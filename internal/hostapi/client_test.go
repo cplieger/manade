@@ -161,6 +161,14 @@ func TestClientTypedErrors(t *testing.T) {
 			t.Errorf("err = %v", err)
 		}
 	})
+	t.Run("probe cancelled by a policy change", func(t *testing.T) {
+		c := linkClient(t, &fakeBackend{probe: func(context.Context) (ProbeReport, error) {
+			return ProbeReport{}, ErrProbeCancelled
+		}})
+		if _, err := c.Probe(t.Context(), time.Minute); !errors.Is(err, ErrProbeCancelled) || errors.Is(err, ErrProbeTimeout) {
+			t.Errorf("err = %v, want the cancellation", err)
+		}
+	})
 	// silentHost is a client of a host that accepts and never answers.
 	silentHost := func(t *testing.T) *Client {
 		t.Helper()

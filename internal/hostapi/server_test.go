@@ -437,6 +437,16 @@ func TestProbe(t *testing.T) {
 			t.Errorf("answer %d %+v", resp.StatusCode, e)
 		}
 	})
+	t.Run("a run cancelled by a policy change is a conflict, not a timeout", func(t *testing.T) {
+		srv := serve(t, &fakeBackend{deadline: 50 * time.Millisecond, probe: func(ctx context.Context) (ProbeReport, error) {
+			<-ctx.Done()
+			return ProbeReport{}, ErrProbeCancelled
+		}})
+		resp, body := do(t, http.MethodPost, srv.URL+"/v1/probe", "")
+		if e := errorOf(t, body); resp.StatusCode != http.StatusConflict || e.Code != codeProbeCancelled {
+			t.Errorf("answer %d %+v", resp.StatusCode, e)
+		}
+	})
 	t.Run("a backend failure is not a timeout", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{probe: func(context.Context) (ProbeReport, error) { return ProbeReport{}, errors.New("no daemon") }})
 		resp, body := do(t, http.MethodPost, srv.URL+"/v1/probe", "")

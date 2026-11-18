@@ -253,6 +253,8 @@ func answerError(op string, resp *http.Response) error {
 		return fmt.Errorf("%w: %s", ErrUnknownRunner, msg)
 	case codeProbeTimeout:
 		return fmt.Errorf("%w: %s", ErrProbeTimeout, msg)
+	case codeProbeCancelled:
+		return fmt.Errorf("%w: %s", ErrProbeCancelled, msg)
 	case codeWaiting:
 		return fmt.Errorf("%w: %s", ErrWaitingForSection, msg)
 	case codeStarting:

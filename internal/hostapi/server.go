@@ -61,6 +61,10 @@ var (
 	ErrUnknownRunner  = errors.New("the host holds no such runner")
 	// ErrProbeTimeout is a probe request that passed its deadline.
 	ErrProbeTimeout = errors.New("the probe request passed its deadline")
+	// ErrProbeCancelled is a probe run the host cancelled because the
+	// policy hash it ran under is no longer the running one; it decides
+	// nothing.
+	ErrProbeCancelled = errors.New("the probe run was cancelled: the host's policy hash changed")
 	// ErrWaitingForSection is a request the host cannot serve before its
 	// first section: no daemon runs yet.
 	ErrWaitingForSection = errors.New("the host is waiting for its first settings")
@@ -110,6 +114,7 @@ const (
 	codeNotReady       = "not_ready"
 	codeUnknownRunner  = "unknown_runner"
 	codeProbeTimeout   = "probe_timeout"
+	codeProbeCancelled = "probe_cancelled"
 	codeSectionRefused = "section_refused"
 	codeWaiting        = "waiting_for_section"
 	codeStarting       = "starting"
@@ -400,7 +405,7 @@ func (s *Server) probe(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusOK, &rep)
 		return
 	}
-	if ctx.Err() != nil && r.Context().Err() == nil && !errors.Is(err, ErrWaitingForSection) && !errors.Is(err, ErrStarting) {
+	if ctx.Err() != nil && r.Context().Err() == nil && !errors.Is(err, ErrWaitingForSection) && !errors.Is(err, ErrStarting) && !errors.Is(err, ErrProbeCancelled) {
 		err = fmt.Errorf("%w of %s", ErrProbeTimeout, bound)
 	}
 	s.writeBackendError(w, err)
@@ -447,6 +452,8 @@ func (s *Server) writeBackendError(w http.ResponseWriter, err error) {
 		status, body.Code = http.StatusNotFound, codeUnknownRunner
 	case errors.Is(err, ErrProbeTimeout):
 		status, body.Code = http.StatusGatewayTimeout, codeProbeTimeout
+	case errors.Is(err, ErrProbeCancelled):
+		status, body.Code = http.StatusConflict, codeProbeCancelled
 	default:
 		status, body.Code = http.StatusInternalServerError, codeInternal
 		s.log.Warn("A host API request failed", "error", textsafe.NewUntrusted(err.Error()))

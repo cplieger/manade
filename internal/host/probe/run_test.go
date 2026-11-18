@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/egress"
+	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
 )
 
@@ -193,12 +194,27 @@ type probeTest struct {
 	attach  func(ctx context.Context) error
 	host    *config.Host
 	noReply string
-	delay   time.Duration
+	// policy is the policy hash the host runs, under policyMu.
+	policy   string
+	delay    time.Duration
+	policyMu sync.Mutex
+}
+
+func (pt *probeTest) setPolicy(p string) {
+	pt.policyMu.Lock()
+	defer pt.policyMu.Unlock()
+	pt.policy = p
+}
+
+func (pt *probeTest) runningPolicy() string {
+	pt.policyMu.Lock()
+	defer pt.policyMu.Unlock()
+	return pt.policy
 }
 
 func newProbeTest(t *testing.T) *probeTest {
 	t.Helper()
-	pt := &probeTest{d: newFakeDaemon(), sets: &fakeSets{}, image: &fakeImage{id: "sha256:probe-0"}, done: make(chan struct{})}
+	pt := &probeTest{d: newFakeDaemon(), sets: &fakeSets{}, image: &fakeImage{id: "sha256:probe-0"}, done: make(chan struct{}), policy: "policy-1"}
 	t.Cleanup(func() { close(pt.done) })
 	pt.host = &config.Host{Name: "nas", DNS: []netip.Addr{netip.MustParseAddr("1.1.1.1")}, Egress: config.Egress{Internet: true}}
 	cfg := &config.Config{Self: &config.Self{Name: "nas"}}
@@ -212,7 +228,8 @@ func newProbeTest(t *testing.T) *probeTest {
 				Sources: []netip.Addr{netip.MustParseAddr("192.168.1.20")},
 			}
 		},
-		Log: slog.New(slog.DiscardHandler), Network: "manade", Started: time.Now(),
+		Policy: pt.runningPolicy,
+		Log:    slog.New(slog.DiscardHandler), Network: "manade", Started: time.Now(),
 	})
 	oldDo, oldOut := doCheck, outputCheck
 	t.Cleanup(func() { doCheck, outputCheck = oldDo, oldOut })
@@ -695,4 +712,53 @@ func TestAHungCleanupFreesTheSlot(t *testing.T) {
 			t.Fatal("a run whose cleanup hangs held the slot")
 		}
 	}
+}
+
+// A run of a policy hash the host no longer runs is cancelled: it answers
+// ErrProbeCancelled, cleans up as any run does and frees the slot (§6.4).
+func TestAPolicyChangeCancelsTheRunInFlight(t *testing.T) {
+	pt := newProbeTest(t)
+	pt.hold = make(chan struct{})
+	done := make(chan error, 1)
+	go func() { _, err := pt.r.Run(t.Context()); done <- err }()
+	waitFor(t, "the run's probe", func() bool { return len(pt.d.callList()) >= 4 })
+	pt.r.Supersede()
+	t.Run("the same policy keeps the run", func(t *testing.T) {
+		select {
+		case err := <-done:
+			t.Fatalf("Run = %v with the policy unchanged", err)
+		case <-time.After(50 * time.Millisecond):
+		}
+	})
+	pt.setPolicy("policy-2")
+	pt.r.Supersede()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the run outlived the policy change")
+	}
+	close(pt.hold)
+	t.Run("the run answers the cancellation", func(t *testing.T) {
+		if !errors.Is(err, hostapi.ErrProbeCancelled) {
+			t.Errorf("Run = %v, want ErrProbeCancelled", err)
+		}
+	})
+	t.Run("its sets are emptied and both containers removed", func(t *testing.T) {
+		if n := len(slices.DeleteFunc(pt.d.callList(), func(c string) bool { return !strings.HasPrefix(c, "remove ") })); n != 2 {
+			t.Errorf("%d removals, want both containers removed", n)
+		}
+		if pt.sets.clears != 1 {
+			t.Errorf("%d clears, want the sets emptied", pt.sets.clears)
+		}
+		if got := pt.r.RunningUntil(); !got.IsZero() {
+			t.Errorf("RunningUntil = %v, want no run", got)
+		}
+	})
+	t.Run("a run of the new policy follows on the free slot", func(t *testing.T) {
+		rep, err := pt.r.Run(t.Context())
+		if err != nil || !rep.Proven {
+			t.Errorf("Run = %v, %+v", err, rep)
+		}
+	})
 }

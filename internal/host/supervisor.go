@@ -560,7 +560,7 @@ func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, cg *
 	s.prober = probe.NewRunner(&probe.Config{
 		Daemon: jobs, Attach: func(ctx context.Context, id string) (probe.Stream, error) { return s.dk.Attach(ctx, id) },
 		Sets: &probeSets{rules: s.net.rules, guard: s.net.rulesGuard, ipv6: h.Egress.IPv6}, Image: s.images,
-		Spec: func() *jobspec.Host { return s.served.Load().Spec }, Host: s.probeHost,
+		Spec: func() *jobspec.Host { return s.served.Load().Spec }, Host: s.probeHost, Policy: s.policyHash,
 		Log: s.log, Network: jobNetwork, Started: time.Now(),
 	})
 	if _, err := s.images.LoadProbe(ctx); err != nil {
@@ -607,6 +607,15 @@ func (s *supervisor) apply(cfg *config.Config, h *config.Host) {
 	s.served.Store(sv)
 	s.runners.setServed(sv)
 	s.images.Reload(h, sv.Profiles)
+	s.supersede()
+}
+
+// supersede cancels a probe run of a policy hash the host no longer runs.
+// The prober exists once the host is up, which phase publishes.
+func (s *supervisor) supersede() {
+	if s.phase.Load() == phaseUp {
+		s.prober.Supersede()
+	}
 }
 
 func (s *supervisor) newServed(cfg *config.Config, h *config.Host) *served {
@@ -614,6 +623,10 @@ func (s *supervisor) newServed(cfg *config.Config, h *config.Host) *served {
 	sv.Profiles = s.checked(cfg, h, sv.Spec)
 	return sv
 }
+
+// policyHash is the policy hash of the section the host runs, under the
+// dial targets its rules hold.
+func (s *supervisor) policyHash() string { return s.net.policyHash(s.host()) }
 
 func (s *supervisor) host() *config.Host {
 	sv := s.served.Load()
@@ -670,7 +683,9 @@ func (s *supervisor) dialsChanged() {
 	d, enrolled := s.link.dials()
 	if err := n.setDials(context.Background(), d, enrolled); err != nil {
 		s.cancelRun(fmt.Errorf("loading the egress rules for the control plane's addresses: %w", err))
+		return
 	}
+	s.supersede()
 }
 
 // reresolve resolves the dial targets' names again before a dial.

@@ -597,6 +597,80 @@ func TestARemovalOnlyPolicyChangeKeepsTheProof(t *testing.T) {
 	}
 }
 
+// A probe of a fingerprint the host's status has left decides nothing: the
+// request in flight is cancelled once the new status is read, a cancelled
+// answer records no proof, and a probe of the new fingerprint follows at
+// once (§6.4).
+func TestAProbeOfAnOldPolicyDecidesNothing(t *testing.T) {
+	t.Parallel()
+	proofs := func(r *rig) int {
+		r.hostLog.mu.Lock()
+		defer r.hostLog.mu.Unlock()
+		return len(r.hostLog.proofs)
+	}
+	t.Run("a status of a new policy cancels the request in flight", func(t *testing.T) {
+		t.Parallel()
+		r := newRig(t, oneHost())
+		h, before := r.hosts[0], proofs(r)
+		entered := make(chan struct{})
+		h.set(func(f *fakeHost) {
+			f.probe = func(ctx context.Context) (hostapi.ProbeReport, error) {
+				close(entered)
+				<-ctx.Done()
+				return hostapi.ProbeReport{}, ctx.Err()
+			}
+		})
+		done := make(chan struct{})
+		go func() { r.p.proveHost(t.Context(), 0); close(done) }()
+		<-entered
+		h.set(func(f *fakeHost) { f.policy, f.probe = "policy-2", nil })
+		r.p.passHost(t.Context(), 0)
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the probe of the old policy was not cancelled")
+		}
+		if got := proofs(r); got != before {
+			t.Errorf("%d proofs recorded, want %d: a cancelled probe decides nothing", got, before)
+		}
+		r.prove()
+		r.assign(r.small(), 1, 0)
+		if h.posts != 1 {
+			t.Errorf("POSTs %d, want the host serving once the new policy is proved", h.posts)
+		}
+	})
+	t.Run("the host's cancelled answer records no proof", func(t *testing.T) {
+		t.Parallel()
+		r := newRig(t, oneHost())
+		h, before := r.hosts[0], proofs(r)
+		cancelled := false
+		h.set(func(f *fakeHost) {
+			f.policy = "policy-2"
+			f.probe = func(context.Context) (hostapi.ProbeReport, error) {
+				if cancelled {
+					return hostapi.ProbeReport{Proven: true}, nil
+				}
+				cancelled = true
+				return hostapi.ProbeReport{}, hostapi.ErrProbeCancelled
+			}
+		})
+		r.p.passHost(t.Context(), 0)
+		r.prove()
+		if got := proofs(r); got != before {
+			t.Errorf("%d proofs recorded, want %d", got, before)
+		}
+		if strings.Contains(r.log.String(), "failed its egress proof") {
+			t.Errorf("the log names a failed proof:\n%s", r.log.String())
+		}
+		r.p.passHost(t.Context(), 0)
+		r.prove()
+		r.assign(r.small(), 1, 0)
+		if h.posts != 1 || !cancelled {
+			t.Errorf("POSTs %d, want the follow-up probe to prove the host", h.posts)
+		}
+	})
+}
+
 func TestTriggersDuringAProofFoldIntoOneFollowUp(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())

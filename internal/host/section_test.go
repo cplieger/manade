@@ -97,7 +97,7 @@ func finishUp(t *testing.T, s *supervisor) (run context.Context) {
 	t.Helper()
 	sv := s.newServed(s.running.cfg, s.running.host)
 	s.served.Store(sv)
-	s.prober = probe.NewRunner(&probe.Config{Log: s.log, Host: s.probeHost})
+	s.prober = probe.NewRunner(&probe.Config{Log: s.log, Host: s.probeHost, Policy: s.policyHash})
 	s.images = images.New(&images.Config{Host: s.running.host, Log: s.log, Profiles: sv.Profiles})
 	s.runners = newRunners(t.Context(), &runnersConfig{Served: sv, Images: s.images, Log: s.log, Cgroups: newFakeCgroups()})
 	run, s.cancelRun = context.WithCancelCause(t.Context())
