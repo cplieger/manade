@@ -74,6 +74,9 @@ func TestTheControlPlanesCertificate(t *testing.T) {
 		t.Error("the certificate was not re-issued a week before its expiry")
 	}
 	cfg := f.serverConfig(t)
+	if chain := cfg.Certificates[0].Certificate; len(chain) != 2 || !bytes.Equal(chain[1], f.e.authority().cert.Raw) {
+		t.Errorf("the chain holds %d certificates, want the leaf then the pool CA a joining host finds by its key hash", len(chain))
+	}
 	if cfg.ClientAuth != tls.VerifyClientCertIfGiven || cfg.VerifyConnection == nil || cfg.Time == nil {
 		t.Errorf("client auth %v, VerifyConnection set %v, Time set %v", cfg.ClientAuth, cfg.VerifyConnection != nil, cfg.Time != nil)
 	}
@@ -376,7 +379,7 @@ func TestResetTheCARacingAFirstEnrolAndANewToken(t *testing.T) {
 			if madeErr != nil {
 				t.Fatal(madeErr)
 			}
-			late, err := ParseToken(made)
+			late, err := hostlink.ParseToken(made)
 			if err != nil {
 				t.Fatal(err)
 			}

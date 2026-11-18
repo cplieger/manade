@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"strings"
 
 	"github.com/cplieger/go/envx"
 	"github.com/cplieger/go/slogx"
@@ -17,8 +18,13 @@ const defaultIPv6Echo = "https://cloudflare.com/cdn-cgi/trace"
 
 // Self is a host's own environment.
 type Self struct {
-	// Name is MANADE_HOST, the hosts key whose section the host serves.
+	// Name is the hosts key whose section the host serves: MANADE_HOST, or
+	// "default" while it is unset, until the host's naming rule decides.
 	Name string
+	// JoinToken is MANADE_JOIN_TOKEN or its file's content, opaque here.
+	JoinToken Secret
+	// ControlPlane is MANADE_CONTROL_PLANE, zero when unset.
+	ControlPlane ControlPlaneAddr
 	// IPv6Echo is where the host learns the machine's /64: host-side, since
 	// the drop of the machine's own IPv6 LAN rests on what it answers.
 	IPv6Echo string
@@ -27,9 +33,17 @@ type Self struct {
 	// Ceiling bounds every section the host accepts.
 	Ceiling  Ceiling
 	LogLevel slog.Level
+	// NameSet reports MANADE_HOST set.
+	NameSet bool
 	// LogLevelInvalid reports a LOG_LEVEL that did not parse, so LogLevel is
 	// the default; the caller warns once its handler is installed.
 	LogLevelInvalid bool
+}
+
+// ControlPlaneAddr is where a host dials: Addr, host:port, or Socket, a
+// unix socket's path; one of them when set.
+type ControlPlaneAddr struct {
+	Addr, Socket string
 }
 
 // RegistryAuth is a Docker client config: File, read again at each pull so
@@ -57,7 +71,7 @@ func LoadSelf() (*Self, error) {
 
 func readSelf() (*Self, []error) {
 	var errs []error
-	s := &Self{Name: cmp.Or(envx.String("MANADE_HOST"), defaultHost)}
+	s := &Self{Name: cmp.Or(envx.String("MANADE_HOST"), defaultHost), NameSet: envx.String("MANADE_HOST") != ""}
 	var ok bool
 	s.LogLevel, ok = slogx.ParseLevel(envx.String("LOG_LEVEL"), slog.LevelInfo)
 	s.LogLevelInvalid = !ok
@@ -71,6 +85,12 @@ func readSelf() (*Self, []error) {
 	if s.RegistryAuth, err = readRegistryAuth(); err != nil {
 		errs = append(errs, err)
 	}
+	if s.ControlPlane, err = parseControlPlane(envx.String("MANADE_CONTROL_PLANE")); err != nil {
+		errs = append(errs, fmt.Errorf("MANADE_CONTROL_PLANE: %w", err))
+	}
+	if s.JoinToken, err = readJoinToken(); err != nil {
+		errs = append(errs, err)
+	}
 	if s.Ceiling, err = readCeiling(); err != nil {
 		errs = append(errs, err)
 	}
@@ -80,6 +100,35 @@ func readSelf() (*Self, []error) {
 		}
 	}
 	return s, errs
+}
+
+// readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form; no error
+// quotes the value.
+func readJoinToken() (Secret, error) {
+	v, err := envx.Secret("MANADE_JOIN_TOKEN")
+	if errors.As(err, new(*envx.MissingError)) {
+		return Secret{}, nil
+	}
+	if err != nil {
+		return Secret{}, err
+	}
+	return newSecret(v), nil
+}
+
+// parseControlPlane reads MANADE_CONTROL_PLANE: host:port, or unix:// and
+// an absolute, clean path.
+func parseControlPlane(raw string) (ControlPlaneAddr, error) {
+	if raw == "" {
+		return ControlPlaneAddr{}, nil
+	}
+	if path, ok := strings.CutPrefix(raw, "unix://"); ok {
+		if _, err := parseHostPath(path); err == nil {
+			return ControlPlaneAddr{Socket: path}, nil
+		}
+	} else if CheckDialAddress(raw) == nil && !strings.Contains(raw, "://") {
+		return ControlPlaneAddr{Addr: raw}, nil
+	}
+	return ControlPlaneAddr{}, invalid("want host:port or unix:// with an absolute path", raw)
 }
 
 // readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE.

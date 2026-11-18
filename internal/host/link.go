@@ -1,0 +1,621 @@
+package host
+
+import (
+	"cmp"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/hostlink"
+)
+
+// renewBefore is how long before its certificate's NotAfter a host renews;
+// renewRetry is the wait after a failed renewal.
+const (
+	renewBefore = 120 * 24 * time.Hour
+	renewRetry  = 24 * time.Hour
+)
+
+// linkDialTimeout bounds a TCP dial and its TLS handshake.
+const linkDialTimeout = 10 * time.Second
+
+// The /enrol retry schedule after an attempt that got no answer.
+const (
+	joinMinWait = time.Second
+	joinMaxWait = 30 * time.Second
+)
+
+// decision is what a host's start makes of its environment and identity
+// (§7.1's MANADE_HOST rule).
+type decision struct {
+	// join is the token the host enrols with at this start, nil for none.
+	join *hostlink.Token
+	// name is the host's name for this run.
+	name string
+	// socket is the socket a socket host dials, empty on any other host.
+	socket string
+	// problem says why the host does not enrol or connect as asked.
+	problem string
+	// connect says the host connects over its identity.
+	connect bool
+}
+
+// decide applies the MANADE_HOST rule to self and id, nil for no identity.
+func decide(self *config.Self, id *identity) decision {
+	tok, problem := tokenOf(self)
+	if tok != nil && id != nil && tok.Spent() == [32]byte(id.Token) {
+		tok = nil
+	}
+	switch {
+	case self.ControlPlane.Socket != "" && (id != nil || tok != nil):
+		return decision{name: cmp.Or(nameOf(id), self.Name), problem: "MANADE_CONTROL_PLANE names a socket, which only a host with no identity and no join token dials; unset it to dial the control plane over TLS"}
+	case id == nil && tok == nil:
+		return decideSocket(self, problem)
+	case id == nil:
+		if self.NameSet && self.Name != tok.Name {
+			return decision{name: self.Name, problem: fmt.Sprintf("the join token is for %q, but MANADE_HOST is %q; give it a token for %q or unset MANADE_HOST", tok.Name, self.Name, self.Name)}
+		}
+		return decision{name: tok.Name, join: tok}
+	}
+	return decideEnrolled(self, id, tok, problem)
+}
+
+// decideSocket is rule 1: no identity and no usable token.
+func decideSocket(self *config.Self, problem string) decision {
+	if self.ControlPlane.Addr != "" {
+		return decision{name: self.Name, problem: cmp.Or(problem, "MANADE_CONTROL_PLANE names a TCP address, which a host reaches only once enrolled: give it a join token")}
+	}
+	if problem != "" {
+		return decision{name: self.Name, problem: problem}
+	}
+	return decision{name: self.Name, socket: cmp.Or(self.ControlPlane.Socket, hostlink.SocketPath)}
+}
+
+// decideEnrolled is rules 3 and 4: a host holding identity id, with tok a
+// token it has not spent, nil for none.
+func decideEnrolled(self *config.Self, id *identity, tok *hostlink.Token, problem string) decision {
+	switch {
+	case !self.NameSet || self.Name == id.Name:
+		d := decision{name: id.Name, connect: true, problem: problem}
+		if tok != nil && tok.Name == id.Name {
+			d.join = tok
+		} else if tok != nil {
+			d.problem = fmt.Sprintf("the join token is for %q, but this host is %q; it keeps connecting as %q", tok.Name, id.Name, id.Name)
+		}
+		return d
+	case tok != nil && tok.Name == self.Name:
+		return decision{name: self.Name, join: tok}
+	case tok != nil:
+		return decision{name: self.Name, problem: fmt.Sprintf("MANADE_HOST is %q, but this host is enrolled as %q and its join token is for %q; give it a token for %q", self.Name, id.Name, tok.Name, self.Name)}
+	}
+	return decision{name: self.Name, problem: fmt.Sprintf("MANADE_HOST is %q, but this host is enrolled as %q; give it a join token for %q to move it, or set MANADE_HOST back", self.Name, id.Name, self.Name)}
+}
+
+func nameOf(id *identity) string {
+	if id == nil {
+		return ""
+	}
+	return id.Name
+}
+
+// tokenOf parses self's join token, nil with the reason when it does not
+// parse.
+func tokenOf(self *config.Self) (tok *hostlink.Token, problem string) {
+	raw := self.JoinToken.Reveal()
+	if raw == "" {
+		return nil, ""
+	}
+	parsed, err := hostlink.ParseToken(raw)
+	if err != nil {
+		return nil, "MANADE_JOIN_TOKEN: " + err.Error()
+	}
+	return &parsed, ""
+}
+
+// link is a host's identity and how it reaches its control plane: its
+// enrolment, its renewal and the order it dials its addresses in.
+type link struct {
+	self *config.Self
+	log  *slog.Logger
+	now  func() time.Time
+	// dial opens a TCP connection to addr, the supervisor's marked dialer
+	// in production; read under mu.
+	dial func(ctx context.Context, addr string) (net.Conn, error)
+	up   *hostlink.Uplink
+	// rearm wakes the renewal timer once renewAt changes.
+	rearm chan struct{}
+	// id is the identity file's, nil for none.
+	id *identity
+	// renewFail is the last failed renewal, nil once one is written.
+	renewFail *hostapi.LinkFailure
+	path      string
+	// joinProblem is an enrolment's refusal or failed answer, kept until a
+	// later identity write succeeds; joinWait is its last unanswered try.
+	joinProblem, joinWait string
+	renewAt               time.Time
+	d                     decision
+	// mu guards every field below up and serialises the identity file's
+	// writes.
+	mu sync.Mutex
+}
+
+// newLink reads the identity at path and decides what self's host does at
+// this start. An identity file that is not one whole identity is an error.
+func newLink(ctx context.Context, self *config.Self, path string, log *slog.Logger) (*link, error) {
+	id, found, err := readIdentity(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	l := &link{self: self, path: path, log: cmp.Or(log, slog.Default()), now: time.Now, rearm: make(chan struct{}, 1)}
+	l.dial = func(ctx context.Context, addr string) (net.Conn, error) {
+		return controlPlaneDialer().DialContext(ctx, "tcp", addr)
+	}
+	if found {
+		l.id = &id
+		l.armFrom(&id)
+	}
+	l.d = decide(self, l.id)
+	if l.d.problem != "" {
+		l.log.Warn("The host does not connect as its environment asks", "problem", l.d.problem)
+	}
+	return l, nil
+}
+
+// name answers the host's name for this run.
+func (l *link) name() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.d.name
+}
+
+// armFrom arms the renewal at id's certificate's NotAfter less renewBefore;
+// mu is held or l is not shared yet.
+func (l *link) armFrom(id *identity) {
+	if c, err := x509.ParseCertificate(id.Cert); err == nil {
+		l.renewAt = c.NotAfter.Add(-renewBefore)
+	}
+}
+
+// renewDue reports a renewal the next dial makes before its upgrade.
+func (l *link) renewDue() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.id != nil && !l.now().Before(l.renewAt)
+}
+
+func (l *link) wake() {
+	select {
+	case l.rearm <- struct{}{}:
+	default:
+	}
+}
+
+// targets answers what the next redial tries, in order: the socket, or
+// MANADE_CONTROL_PLANE alone, or the newest address then the last good one.
+func (l *link) targets() []hostlink.Target {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.d.socket != "" {
+		return hostlink.One(l.d.socket, dialSocket(l.d.socket))()
+	}
+	if !l.d.connect || l.id == nil {
+		return nil
+	}
+	addrs := []string{l.id.Newest, l.id.LastGood}
+	if a := l.self.ControlPlane.Addr; a != "" {
+		addrs = []string{a}
+	}
+	var out []hostlink.Target
+	for _, a := range addrs {
+		if a == "" || (len(out) > 0 && out[0].Addr == a) {
+			continue
+		}
+		out = append(out, hostlink.Target{Addr: a, Dial: func(ctx context.Context) (net.Conn, error) { return l.dialTLS(ctx, a) }})
+	}
+	return out
+}
+
+// dialer answers the TCP dial function.
+func (l *link) dialer() func(ctx context.Context, addr string) (net.Conn, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.dial
+}
+
+// dialTLS opens a connection to addr under the host's identity, renewing on
+// it first when a renewal is due. A written renewal closes that connection
+// and dials again at once with the new certificate.
+func (l *link) dialTLS(ctx context.Context, addr string) (net.Conn, error) {
+	l.mu.Lock()
+	if l.id == nil {
+		l.mu.Unlock()
+		return nil, errors.New("the host holds no identity")
+	}
+	id := *l.id
+	l.mu.Unlock()
+	cert, ca, err := id.tlsParts()
+	if err != nil {
+		return nil, err
+	}
+	conn, err := l.handshake(ctx, addr, hostlink.IdentityTLS(&cert, ca, l.now))
+	if err != nil || !l.renewDue() {
+		return conn, err
+	}
+	written, err := l.renew(ctx, conn, &id, ca)
+	switch {
+	case err != nil:
+		_ = conn.Close()
+		return nil, err
+	case written:
+		_ = conn.Close()
+		return l.dialTLS(ctx, addr)
+	}
+	return conn, nil
+}
+
+// handshake dials addr and completes a TLS handshake under cfg inside
+// linkDialTimeout.
+func (l *link) handshake(ctx context.Context, addr string, cfg *tls.Config) (*tls.Conn, error) {
+	dctx, cancel := context.WithTimeout(ctx, linkDialTimeout)
+	defer cancel()
+	raw, err := l.dialer()(dctx, addr)
+	if err != nil {
+		return nil, err
+	}
+	conn := tls.Client(raw, cfg)
+	if err := conn.HandshakeContext(dctx); err != nil {
+		_ = raw.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// renew runs /renew on conn for id: written once the new certificate is in
+// the identity file. An error is a connection that cannot be upgraded: an
+// unanswered renewal, or the control plane's refusal of the certificate
+// read in place of the answer. Any other failure leaves conn in order.
+func (l *link) renew(ctx context.Context, conn net.Conn, id *identity, ca *x509.Certificate) (bool, error) {
+	is, err := hostlink.Renew(ctx, conn)
+	if err != nil {
+		if _, ok := errors.AsType[*hostlink.RefusedError](err); ok {
+			l.renewFailed(err)
+			return false, nil
+		}
+		if hostlink.ClassifyDial(err) == hostlink.DialFailed {
+			l.renewFailed(err)
+		}
+		return false, err
+	}
+	key, err := id.publicKey()
+	if err != nil {
+		return false, err
+	}
+	c, err := hostlink.CheckIssued(is.Certificate, ca, key, id.Name, l.now())
+	if err != nil {
+		l.renewFailed(err)
+		return false, nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	next := *l.id
+	next.Cert = c.Raw
+	if err := writeIdentity(ctx, l.path, &next); err != nil && !errors.Is(err, errNotDurable) {
+		l.renewFailedLocked(err)
+		return false, nil
+	}
+	l.id, l.renewFail = &next, nil
+	l.armFrom(&next)
+	l.wake()
+	l.log.Info("The host renewed its certificate", "not_after", c.NotAfter)
+	return true, nil
+}
+
+func (l *link) renewFailed(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.renewFailedLocked(err)
+}
+
+func (l *link) renewFailedLocked(err error) {
+	now := l.now()
+	l.renewFail = &hostapi.LinkFailure{At: now, Error: err.Error()}
+	l.renewAt = now.Add(renewRetry)
+	l.wake()
+	l.log.Warn("The host's renewal failed; it tries again in a day", "error", err)
+}
+
+// upgraded records t, an address an upgrade went over, as the last good
+// one.
+func (l *link) upgraded(t hostlink.Target) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.id == nil || l.d.socket != "" || t.Addr == l.id.LastGood {
+		return
+	}
+	next := *l.id
+	next.LastGood = t.Addr
+	l.writeLocked(context.Background(), &next, "last good address")
+}
+
+// sectionAddress saves addr, the pool.host_address of a section the host
+// accepted, as its newest address.
+func (l *link) sectionAddress(ctx context.Context, addr string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if addr == "" || l.id == nil || addr == l.id.Newest {
+		return
+	}
+	next := *l.id
+	next.Newest = addr
+	l.writeLocked(ctx, &next, "newest address")
+}
+
+// writeLocked replaces the identity with next; a failed write keeps the
+// old one, which the host goes on using. mu is held.
+func (l *link) writeLocked(ctx context.Context, next *identity, what string) {
+	if err := writeIdentity(ctx, l.path, next); err != nil && !errors.Is(err, errNotDurable) {
+		l.log.Error("The host's identity was not written, so it keeps its previous "+what, "error", err)
+		return
+	}
+	l.id = next
+}
+
+// run renews on the identity's timer and enrols with this start's join
+// token until ctx ends.
+func (l *link) run(ctx context.Context) {
+	l.mu.Lock()
+	tok := l.d.join
+	l.mu.Unlock()
+	var wg sync.WaitGroup
+	if tok != nil {
+		wg.Go(func() { l.enrol(ctx, tok) })
+	}
+	l.keepRenewing(ctx)
+	wg.Wait()
+}
+
+// keepRenewing closes the open connection when the renewal timer fires, so
+// the redial renews before its upgrade.
+func (l *link) keepRenewing(ctx context.Context) {
+	for {
+		l.mu.Lock()
+		at, has := l.renewAt, l.id != nil
+		l.mu.Unlock()
+		var fired <-chan time.Time
+		t := time.NewTimer(max(0, at.Sub(l.now())))
+		if has {
+			fired = t.C
+		}
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-l.rearm:
+			t.Stop()
+			continue
+		case <-fired:
+		}
+		if l.renewDue() && l.up != nil && l.up.State().Connected() {
+			l.up.Reconnect()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-l.rearm:
+		}
+	}
+}
+
+// enrol runs /enrol with tok until the control plane answers a certificate
+// or refuses the token, retrying an attempt that got no answer on the
+// 1-to-30-second schedule with the same key.
+func (l *link) enrol(ctx context.Context, tok *hostlink.Token) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		l.joinRefused("the host could not make its key: " + err.Error())
+		return
+	}
+	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: tok.Name}, DNSNames: []string{tok.Name}}, key)
+	if err != nil {
+		l.joinRefused("the host could not make its certificate request: " + err.Error())
+		return
+	}
+	wait := joinMinWait
+	for !l.enrolOnce(ctx, tok, key, csr) {
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+		wait = min(2*wait, joinMaxWait)
+	}
+}
+
+// enrolOnce makes one /enrol attempt, answering whether it ended the
+// enrolment: a certificate written, or a refusal no retry can change.
+func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.PrivateKey, csr []byte) bool {
+	addr := cmp.Or(l.self.ControlPlane.Addr, tok.Address)
+	conn, err := l.handshake(ctx, addr, hostlink.JoinTLS(tok.CAKey, l.now))
+	var is *hostlink.Issued
+	if err == nil {
+		is, err = hostlink.Enrol(ctx, conn, &hostlink.EnrolRequest{
+			Token: base64.RawURLEncoding.EncodeToString(tok.Secret[:]), Name: tok.Name, CSR: csr,
+		})
+		_ = conn.Close()
+	}
+	if err != nil {
+		return l.enrolFailed(ctx, addr, err)
+	}
+	ca, err := hostlink.IssuedCA(is.CA, tok.CAKey)
+	var cert *x509.Certificate
+	if err == nil {
+		cert, err = hostlink.CheckIssued(is.Certificate, ca, &key.PublicKey, tok.Name, l.now())
+	}
+	if err != nil {
+		l.joinRefused(fmt.Sprintf("the control plane's enrolment answer failed this host's check (%s); give it a new join token", reasonOf(err)))
+		return true
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		l.joinRefused("the host could not encode its key: " + err.Error())
+		return true
+	}
+	spent := tok.Spent()
+	next := &identity{Name: tok.Name, Key: der, Cert: cert.Raw, CA: ca.Raw, Token: spent[:], Newest: tok.Address, LastGood: addr}
+	l.mu.Lock()
+	if err := writeIdentity(ctx, l.path, next); err != nil && !errors.Is(err, errNotDurable) {
+		l.mu.Unlock()
+		l.joinRefused(fmt.Sprintf("the certificate from the join could not be written to the data volume (%v); fix the volume, then give it a new join token", err))
+		return true
+	}
+	l.id, l.joinProblem, l.joinWait, l.renewFail = next, "", "", nil
+	l.armFrom(next)
+	l.d = decide(l.self, l.id)
+	l.mu.Unlock()
+	l.wake()
+	l.log.Info("The host enrolled with its join token", "host", tok.Name, "not_after", cert.NotAfter)
+	if l.up != nil {
+		l.up.Reconnect()
+	}
+	return true
+}
+
+// enrolFailed records an attempt that ended in err, answering whether it
+// is a refusal: a 4xx but 429, or the control plane's certificate from
+// another authority than the token's.
+func (l *link) enrolFailed(ctx context.Context, addr string, err error) bool {
+	if ref, ok := errors.AsType[*hostlink.RefusedError](err); ok && ref.Status >= 400 && ref.Status < 500 && ref.Status != http.StatusTooManyRequests {
+		l.joinRefused(fmt.Sprintf("the control plane refused this host's join token (%s: %s); give it a new join token", ref.Code, ref.Message))
+		return true
+	}
+	if hostlink.ClassifyDial(err) == hostlink.OtherAuthority {
+		l.joinRefused("the control plane's certificate is not from this token's certificate authority; give it a new join token")
+		l.log.Warn("The certificate at the join's address is not from the token's authority", "address", addr, "error", err)
+		return true
+	}
+	if ctx.Err() == nil {
+		l.mu.Lock()
+		l.joinWait = fmt.Sprintf("the join at %s got no answer (%v); the host tries again", addr, err)
+		l.mu.Unlock()
+		l.log.Warn("The host's join got no answer; it tries again", "address", addr, "error", err)
+	}
+	return false
+}
+
+// joinRefused ends this start's enrolment with text in the host's status.
+func (l *link) joinRefused(text string) {
+	l.mu.Lock()
+	l.d.join, l.joinProblem, l.joinWait = nil, text, ""
+	l.mu.Unlock()
+	l.log.Warn("The host's join ended without a certificate", "problem", text)
+}
+
+func reasonOf(err error) string {
+	if ae, ok := errors.AsType[*hostlink.AnswerError](err); ok {
+		return ae.Reason
+	}
+	return err.Error()
+}
+
+// status is the host's channel as its status reports it.
+func (l *link) status() hostapi.LinkStatus {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ls := hostapi.LinkStatus{RenewalFailure: l.renewFail}
+	var cert *x509.Certificate
+	first := l.d.socket
+	if l.id != nil {
+		ls.Newest, ls.LastGood = l.id.Newest, l.id.LastGood
+		first = cmp.Or(l.self.ControlPlane.Addr, l.id.Newest)
+		if c, err := x509.ParseCertificate(l.id.Cert); err == nil {
+			cert, ls.CertificateNotAfter = c, c.NotAfter
+		}
+	}
+	var dial string
+	if l.up != nil {
+		st := l.up.State()
+		ls.Over = st.Over
+		if f, ok := st.Failures[first]; ok {
+			ls.NewestFailure = &hostapi.LinkFailure{At: f.At, Error: f.Err.Error()}
+		}
+		if !st.Connected() && st.Err != nil {
+			ls.Error = st.Err.Error()
+			dial = dialText(st.Err, cert, l.now())
+		}
+	}
+	ls.Problem = cmp.Or(l.d.problem, l.joinProblem, dial, l.joinWait)
+	return ls
+}
+
+// dialText words the class of err, a failed dial over the host's identity
+// whose certificate is cert (nil for none); empty for a failed dial.
+func dialText(err error, cert *x509.Certificate, now time.Time) string {
+	stamp := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+	switch hostlink.ClassifyDial(err) {
+	case hostlink.CertificateExpired:
+		if cert == nil {
+			return ""
+		}
+		if !now.Before(cert.NotAfter) {
+			return "this host's certificate expired on " + stamp(cert.NotAfter) + "; give it a new join token"
+		}
+		return fmt.Sprintf("the control plane reads this host's certificate as outside its validity (%s to %s), though this machine's clock (%s) does not, so one of the two clocks is wrong: correct it; if this machine's clock was behind and the certificate has expired, or the host still cannot connect once both are right, give it a new join token",
+			stamp(cert.NotBefore), stamp(cert.NotAfter), stamp(now))
+	case hostlink.CertificateRefused:
+		return "the control plane refused this host's certificate (removed, Join again, or a restored store); give it a new join token, after Re-admit on the Hosts screen if it was removed, or Join again on its page if it reads neither waiting to join again nor enrolled, not yet connected"
+	case hostlink.OtherAuthority:
+		return "the control plane's certificate is not from this host's certificate authority; give it a new join token"
+	case hostlink.ClockOutside:
+		if ce, ok := errors.AsType[x509.CertificateInvalidError](err); ok && ce.Cert != nil {
+			return fmt.Sprintf("this machine's clock (%s) or the control plane's is outside the control plane's certificate validity (%s to %s); correct whichever is wrong",
+				stamp(now), stamp(ce.Cert.NotBefore), stamp(ce.Cert.NotAfter))
+		}
+		return "this machine's clock or the control plane's is outside the control plane's certificate validity; correct whichever is wrong"
+	}
+	return ""
+}
+
+// tlsParts answers id's certificate with its key, and its CA.
+func (id *identity) tlsParts() (cert tls.Certificate, ca *x509.Certificate, err error) {
+	k, err := x509.ParsePKCS8PrivateKey(id.Key)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	leaf, err := x509.ParseCertificate(id.Cert)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	if ca, err = x509.ParseCertificate(id.CA); err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	return tls.Certificate{Certificate: [][]byte{id.Cert}, PrivateKey: k, Leaf: leaf}, ca, nil
+}
+
+// publicKey answers id's key's public half.
+func (id *identity) publicKey() (*ecdsa.PublicKey, error) {
+	k, err := x509.ParsePKCS8PrivateKey(id.Key)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := k.(*ecdsa.PrivateKey)
+	if !ok {
+		return nil, errors.New("the identity's key is not ECDSA")
+	}
+	return &key.PublicKey, nil
+}

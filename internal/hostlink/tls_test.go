@@ -256,7 +256,7 @@ func TestAnUpgradeOverTLSIsRefused(t *testing.T) {
 			u := r.hostOver(t, "other", tc.dial)
 			deadline := time.Now().Add(5 * time.Second)
 			for time.Now().Before(deadline) {
-				if ref, ok := errors.AsType[*refusedError](u.State().Err); ok {
+				if ref, ok := errors.AsType[*RefusedError](u.State().Err); ok {
 					if ref.Code != tc.code || ref.Status != http.StatusForbidden {
 						t.Errorf("refused %d %s, want 403 %s", ref.Status, ref.Code, tc.code)
 					}
@@ -356,7 +356,7 @@ func TestASocketHostsNameIsAdmitted(t *testing.T) {
 	u, _ := r.host(t, "nas", "i1", newBackend(), nil)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if ref, ok := errors.AsType[*refusedError](u.State().Err); ok {
+		if ref, ok := errors.AsType[*RefusedError](u.State().Err); ok {
 			if ref.Status != http.StatusConflict || ref.Code != "host_name_in_use" {
 				t.Errorf("refused %d %s, want 409 host_name_in_use", ref.Status, ref.Code)
 			}

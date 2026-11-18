@@ -118,8 +118,8 @@ func writeRefusal(w http.ResponseWriter, status int, r *refusal) {
 	_, _ = w.Write(b)
 }
 
-// refusedError is the control plane's refusal of a host's upgrade.
-type refusedError struct {
+// RefusedError is the control plane's HTTP refusal of a host's upgrade, enrolment or renewal.
+type RefusedError struct {
 	Code    string
 	Message string
 	Want    string
@@ -127,16 +127,19 @@ type refusedError struct {
 	Status  int
 }
 
-func (e *refusedError) Error() string {
+func (e *RefusedError) Error() string {
+	if e.Want != "" || e.Got != "" {
+		return fmt.Sprintf("the control plane refused the connection: status %d (%s): it speaks %s and this host %s: %s", e.Status, e.Code, e.Want, e.Got, e.Message)
+	}
 	return fmt.Sprintf("the control plane refused the connection: status %d (%s): %s", e.Status, e.Code, e.Message)
 }
 
-func refusedFrom(status int, body []byte) *refusedError {
+func refusedFrom(status int, body []byte) *RefusedError {
 	var r refusal
 	if json.Unmarshal(body, &r) != nil || r.Code == "" {
-		return &refusedError{Status: status, Code: "unknown", Message: textsafe.SanitizeSingleLineBounded(string(body), 256)}
+		return &RefusedError{Status: status, Code: "unknown", Message: textsafe.SanitizeSingleLineBounded(string(body), 256)}
 	}
-	return &refusedError{
+	return &RefusedError{
 		Status: status, Code: textsafe.SanitizeSingleLineBounded(r.Code, 64), Message: textsafe.SanitizeSingleLineBounded(r.Message, 512),
 		Want: textsafe.SanitizeSingleLineBounded(r.Want, 64), Got: textsafe.SanitizeSingleLineBounded(r.Got, 64),
 	}

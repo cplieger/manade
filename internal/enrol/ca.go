@@ -177,7 +177,9 @@ func (a *authority) issueServer(now time.Time) (cert *tls.Certificate, leaf *x50
 	if err != nil {
 		return nil, nil, err
 	}
-	return &tls.Certificate{Certificate: [][]byte{leaf.Raw}, PrivateKey: key, Leaf: leaf}, leaf, nil
+	// The CA follows the leaf so a joining host, which holds only the CA's key
+	// hash, can find the CA to verify against (hostlink.JoinTLS).
+	return &tls.Certificate{Certificate: [][]byte{leaf.Raw, a.cert.Raw}, PrivateKey: key, Leaf: leaf}, leaf, nil
 }
 
 // issueHost answers a client certificate for pub naming name alone.

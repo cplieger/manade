@@ -162,10 +162,10 @@ func TestControlPlaneAnswersItsHosts(t *testing.T) {
 	out, stop := startControlPlane(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	up := hostlink.NewUplink(&hostlink.UplinkOptions{
-		Dial: func(ctx context.Context) (net.Conn, error) {
+		Targets: hostlink.One(sock, func(ctx context.Context) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", sock)
-		},
+		}),
 		Hello:   func() hostlink.Hello { return hostlink.Hello{Name: "default", Build: "test", Instance: "i1"} },
 		Handler: http.NotFoundHandler(),
 		Log:     slog.New(slog.DiscardHandler),
@@ -176,7 +176,7 @@ func TestControlPlaneAnswersItsHosts(t *testing.T) {
 		close(done)
 	}()
 	waitFor(t, "the host's connection", out, `msg="A host connected" host=default`)
-	if st := up.State(); !st.Connected {
+	if st := up.State(); !st.Connected() {
 		t.Errorf("the host's state = %+v, want connected", st)
 	}
 	cancel()
@@ -304,10 +304,10 @@ func connectHost(t *testing.T, sock string, out *syncBuffer, h http.Handler) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	up := hostlink.NewUplink(&hostlink.UplinkOptions{
-		Dial: func(ctx context.Context) (net.Conn, error) {
+		Targets: hostlink.One(sock, func(ctx context.Context) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", sock)
-		},
+		}),
 		Hello:   func() hostlink.Hello { return hostlink.Hello{Name: "default", Build: "test", Instance: "i1"} },
 		Handler: h,
 		Log:     slog.New(slog.DiscardHandler),

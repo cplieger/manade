@@ -42,7 +42,8 @@ func ParseSection(self *Self, settings []byte) (*Config, error) {
 	}
 	cfg.Profiles = d.profiles(self.Name, &p)
 	if a := d.Pool.HostAddress; a != "" {
-		p.add("pool.host_address", checkDialAddress(a))
+		p.add("pool.host_address", CheckDialAddress(a))
+		cfg.HostAddress = a
 	}
 	if len(cfg.Hosts) == 1 {
 		cfg.check(&p)
@@ -99,9 +100,9 @@ func (d *docSection) profiles(host string, p *problems) []Profile {
 	return out
 }
 
-// checkDialAddress refuses an address a host could not dial: host:port with
+// CheckDialAddress refuses an address a host could not dial: host:port with
 // a host and a port from 1 to 65535.
-func checkDialAddress(raw string) error {
+func CheckDialAddress(raw string) error {
 	host, port, err := net.SplitHostPort(raw)
 	n, perr := strconv.ParseUint(port, 10, 16)
 	if err != nil || perr != nil || n < 1 || host == "" || strings.ContainsAny(host, "/@") {

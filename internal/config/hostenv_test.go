@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,7 +17,7 @@ import (
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
-		"LOG_LEVEL", "MANADE_HOST",
+		"LOG_LEVEL", "MANADE_HOST", "MANADE_JOIN_TOKEN", "MANADE_JOIN_TOKEN_FILE", "MANADE_CONTROL_PLANE",
 		"MANADE_IPV6_ECHO", "MANADE_REGISTRY_AUTH", "MANADE_REGISTRY_AUTH_FILE",
 		"MANADE_ALLOW_OPEN", "MANADE_ALLOW_INTERNET", "MANADE_ALLOW_IPV6", "MANADE_ALLOW_PRIVATE", "MANADE_BLOCK6",
 		"GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_PRIVATE_KEY_FILE", "GITHUB_TOKEN", "GITHUB_TOKEN_FILE",
@@ -49,8 +50,8 @@ func TestLoadSelf(t *testing.T) {
 	})
 	t.Run("name", func(t *testing.T) {
 		self, err := loadSelf(t, map[string]string{"MANADE_HOST": "nas"})
-		if err != nil || self.Name != "nas" {
-			t.Errorf("self = %+v, %v; want the name nas", self, err)
+		if err != nil || self.Name != "nas" || !self.NameSet {
+			t.Errorf("self = %+v, %v; want the name nas, set", self, err)
 		}
 	})
 	t.Run("formerlyReservedName", func(t *testing.T) {
@@ -87,6 +88,10 @@ func TestLoadSelf(t *testing.T) {
 		{"echoUserinfo", map[string]string{"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "https://u@echo.example"}, []string{"MANADE_IPV6_ECHO: want an https:// URL"}},
 		{"registryAuthBoth", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH": "{}", "MANADE_REGISTRY_AUTH_FILE": "/auth.json"}, []string{"set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE, not both"}},
 		{"registryAuthRelative", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "auth.json"}, []string{"MANADE_REGISTRY_AUTH_FILE: want an absolute, clean path"}},
+		{"controlPlaneNoPort", map[string]string{"MANADE_CONTROL_PLANE": "cp.example"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix:// with an absolute path"}},
+		{"controlPlaneRelativeSocket", map[string]string{"MANADE_CONTROL_PLANE": "unix://hosts.sock"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix://"}},
+		{"controlPlaneURL", map[string]string{"MANADE_CONTROL_PLANE": "https://cp.example:7464"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix://"}},
+		{"joinTokenBoth", map[string]string{"MANADE_JOIN_TOKEN": "manade-join-1.x", "MANADE_JOIN_TOKEN_FILE": "/run/secrets/token"}, []string{"MANADE_JOIN_TOKEN"}},
 		{"credentialGiven", map[string]string{"MANADE_HOST": "nas", "GITHUB_TOKEN": "test-token"}, []string{"GITHUB_TOKEN: a host is never given the control plane's GitHub credential"}},
 		{"keyFileGiven", map[string]string{"MANADE_HOST": "nas", "GITHUB_APP_PRIVATE_KEY_FILE": "/secrets/github-app.pem"}, []string{"GITHUB_APP_PRIVATE_KEY_FILE: a host is never given"}},
 	}
@@ -99,6 +104,37 @@ func TestLoadSelf(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadSelfJoinAndControlPlane(t *testing.T) {
+	t.Run("token", func(t *testing.T) {
+		self, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN": "manade-join-1.abc"})
+		if err != nil || self.JoinToken.Reveal() != "manade-join-1.abc" || self.NameSet {
+			t.Errorf("self = %+v, %v; want the token and MANADE_HOST unset", self, err)
+		}
+	})
+	t.Run("tokenFile", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(path, []byte("manade-join-1.abc\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		self, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": path})
+		if err != nil || self.JoinToken.Reveal() != "manade-join-1.abc" {
+			t.Errorf("self = %+v, %v; want the file's token", self, err)
+		}
+	})
+	t.Run("address", func(t *testing.T) {
+		self, err := loadSelf(t, map[string]string{"MANADE_CONTROL_PLANE": "192.168.1.77:7464"})
+		if err != nil || self.ControlPlane != (ControlPlaneAddr{Addr: "192.168.1.77:7464"}) {
+			t.Errorf("self = %+v, %v; want the address", self, err)
+		}
+	})
+	t.Run("socket", func(t *testing.T) {
+		self, err := loadSelf(t, map[string]string{"MANADE_CONTROL_PLANE": "unix:///run/manade/other.sock"})
+		if err != nil || self.ControlPlane != (ControlPlaneAddr{Socket: "/run/manade/other.sock"}) {
+			t.Errorf("self = %+v, %v; want the socket", self, err)
+		}
+	})
 }
 
 func TestLoadSelfRegistryAuth(t *testing.T) {

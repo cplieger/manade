@@ -102,7 +102,10 @@ type supervisor struct {
 	// cancelRun ends the run with why, set before anything reads it.
 	cancelRun context.CancelCauseFunc
 	// ping asks the daemon for the health verdict: dk.Ping.
-	ping        func(ctx context.Context) error
+	ping func(ctx context.Context) error
+	// link is the host's identity and dial order, nil in a test that dials
+	// a target of its own.
+	link        *link
 	opts        *Options
 	info        docker.Info
 	instance    string
@@ -142,23 +145,41 @@ func newSupervisor(self *config.Self, opts *Options, path string, p *seams) *sup
 // failure later stops the daemon and answers why, and a restart answers
 // ErrRestart.
 func Run(ctx context.Context, self *config.Self, opts *Options) error {
-	return newSupervisor(self, opts, sectionPath, systemSeams(self, opts.Log)).runLinked(ctx, dialSocket(hostlink.SocketPath))
+	l, err := newLink(ctx, self, identityPath, opts.Log)
+	if err != nil {
+		return err
+	}
+	// The run's name is the naming rule's (§7.1), which a join's token or
+	// the identity may set, and which the section must name.
+	named := *self
+	named.Name = l.name()
+	s := newSupervisor(&named, opts, sectionPath, systemSeams(&named, opts.Log))
+	s.link = l
+	return s.runLinked(ctx, l.targets)
 }
 
-// runLinked is Run with the channel dialed by dial. The saved section is
+// runLinked is Run with the channel dialing targets. The saved section is
 // read before the first dial, so every upgrade names its revision; the
 // channel and keepSaving outlive ctx until the run has stopped, so the
 // control plane reads the host through its shutdown.
-func (s *supervisor) runLinked(ctx context.Context, dial func(context.Context) (net.Conn, error)) error {
+func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Target) error {
 	rctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	s.cancelRun = cancel
 	s.bootSaved(ctx)
-	up := hostlink.NewUplink(&hostlink.UplinkOptions{
-		Dial: dial, Hello: s.hello, Handler: hostapi.NewServer(&backend{s: s}, s.instance, s.log).Handler(), Log: s.log,
-	})
+	o := &hostlink.UplinkOptions{
+		Targets: targets, Hello: s.hello, Handler: hostapi.NewServer(&backend{s: s}, s.instance, s.log).Handler(), Log: s.log,
+	}
+	if s.link != nil {
+		o.Upgraded = s.link.upgraded
+	}
+	up := hostlink.NewUplink(o)
 	uctx, stopUplink := context.WithCancel(context.WithoutCancel(ctx))
 	var wg sync.WaitGroup
+	if s.link != nil {
+		s.link.up = up
+		wg.Go(func() { s.link.run(uctx) })
+	}
 	wg.Go(func() { up.Run(uctx) })
 	wg.Go(func() { s.keepSaving(uctx) })
 	s.log.Info("The runner host dials the control plane", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)

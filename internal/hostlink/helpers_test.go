@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"net/http"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -131,7 +132,7 @@ func (r *rig) host(t *testing.T, name, instance string, b *backend, dial func(co
 		dial = r.dial
 	}
 	u = NewUplink(&UplinkOptions{
-		Dial:    dial,
+		Targets: One("test", dial),
 		Hello:   func() Hello { return Hello{Name: name, Build: "v1.0.0-dev.1", Instance: instance} },
 		Handler: hostapi.NewServer(b, instance, nil).Handler(),
 	})
@@ -256,4 +257,9 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+// newBackendHandler is the host API over a fresh backend.
+func newBackendHandler() http.Handler {
+	return hostapi.NewServer(newBackend(), "i1", nil).Handler()
 }

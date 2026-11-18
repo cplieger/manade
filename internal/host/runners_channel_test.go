@@ -73,7 +73,7 @@ func linked(t *testing.T, s *supervisor) *hostlink.Link {
 	ln := newPipeListener()
 	srv := hostlink.NewServer(&hostlink.ServerOptions{Log: log})
 	u := hostlink.NewUplink(&hostlink.UplinkOptions{
-		Dial:    ln.dial,
+		Targets: hostlink.One("test", ln.dial),
 		Hello:   func() hostlink.Hello { return hostlink.Hello{Name: "lan", Build: testBuild, Instance: s.instance} },
 		Handler: hostapi.NewServer(&backend{s: s}, s.instance, log).Handler(),
 		Log:     log,

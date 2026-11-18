@@ -160,7 +160,7 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (string, error
 	if q.Name == hostlink.ControlPlaneName {
 		return "", &FieldError{Field: fieldName, Text: hostlink.ControlPlaneName + " is the control plane's own name"}
 	}
-	if err := checkAddress(q.Address); err != nil {
+	if err := config.CheckDialAddress(q.Address); err != nil {
 		return "", &FieldError{Field: "pool.host_address", Text: err.Error()}
 	}
 	unlock, err := e.o.Locks.Lock(ctx, q.Name)
@@ -178,9 +178,9 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (string, error
 	if refusal := e.checkTokenName(ctx, q, now); refusal != nil {
 		return "", refusal
 	}
-	tok := Token{Name: q.Name, Address: q.Address, CAKey: a.keyHash}
+	tok := hostlink.Token{Name: q.Name, Address: q.Address, CAKey: a.keyHash}
 	_, _ = rand.Read(tok.Secret[:]) // never fails (Go 1.24+)
-	hash := sha256.Sum256(tok.Secret[:])
+	hash := tok.Spent()
 	j := store.Join{CreatedAt: now, ExpiresAt: now.Add(tokenLife), Name: q.Name, CopyFrom: q.CopyFrom}
 	err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
 		return errors.Join(tx.PutJoin(hash[:], &j), tx.JournalJoinTokenCreated(q.By, &j))
@@ -245,21 +245,6 @@ func holdsName(p *store.Pin, now time.Time) bool {
 // pending reports a join token neither used nor expired.
 func pending(j *store.Join, now time.Time) bool { return j.UsedAt.IsZero() && now.Before(j.ExpiresAt) }
 
-// enrolRequest is /enrol's body.
-type enrolRequest struct {
-	// Token is the token's secret, unpadded base64url.
-	Token string `json:"token"`
-	Name  string `json:"name"`
-	// CSR is the certificate request's DER.
-	CSR []byte `json:"csr"`
-}
-
-// Answer is /enrol's answer: the host's certificate and the pool CA's, DER.
-type Answer struct {
-	Certificate []byte `json:"certificate"`
-	CA          []byte `json:"ca"`
-}
-
 // refusal is every /enrol answer but a certificate.
 type refusal struct {
 	Code    string `json:"code"`
@@ -268,7 +253,7 @@ type refusal struct {
 
 // verdict is the outcome of a request's checks.
 type verdict struct {
-	answer *Answer
+	answer *hostlink.Issued
 	reason Reason
 	text   string
 	status int
@@ -365,7 +350,7 @@ func parse(r *http.Request) (parsed, *verdict) {
 		v := refuse(http.StatusMethodNotAllowed, BadRequest, "/enrol takes POST")
 		return parsed{}, &v
 	}
-	var q enrolRequest
+	var q hostlink.EnrolRequest
 	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody+1))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&q); err != nil || dec.InputOffset() > maxBody || dec.Decode(&struct{}{}) != io.EOF {
@@ -442,7 +427,7 @@ func (e *Enrol) enrolLocked(ctx context.Context, a *authority, hash []byte, p *p
 	if err != nil {
 		return verdict{}, err
 	}
-	answer := verdict{answer: &Answer{Certificate: cert.Raw, CA: a.cert.Raw}}
+	answer := verdict{answer: &hostlink.Issued{Certificate: cert.Raw, CA: a.cert.Raw}}
 	if st.lostAnswer(key[:]) {
 		e.o.Log.Info("An enrolment whose answer was lost was answered again", "host", st.join.Name)
 		return answer, nil

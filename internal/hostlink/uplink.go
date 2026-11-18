@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"strings"
@@ -40,10 +41,29 @@ func (b *backoff) after(lasted time.Duration) time.Duration {
 	return d
 }
 
+// Target is one address a host dials.
+type Target struct {
+	// Dial opens a connection to the control plane at Addr, bounding its
+	// own steps: a TLS target's renewal runs inside it, before the upgrade.
+	Dial func(ctx context.Context) (net.Conn, error)
+	// Addr names the target in the uplink's state: the socket's path or
+	// host:port.
+	Addr string
+}
+
+// One answers the one target dial at addr, every redial's.
+func One(addr string, dial func(ctx context.Context) (net.Conn, error)) func() []Target {
+	return func() []Target { return []Target{{Addr: addr, Dial: dial}} }
+}
+
 // UplinkOptions are what a host's side of the channel runs with.
 type UplinkOptions struct {
-	// Dial opens a connection to the control plane.
-	Dial func(ctx context.Context) (net.Conn, error)
+	// Targets answers what each redial tries, in order, until one
+	// upgrades; it is read again at every redial.
+	Targets func() []Target
+	// Upgraded, when set, is told the target an upgrade went over, before
+	// the host API is served on it.
+	Upgraded func(Target)
 	// Hello is called before each upgrade, so each names the section the
 	// host holds at that moment.
 	Hello func() Hello
@@ -54,22 +74,42 @@ type UplinkOptions struct {
 
 // UplinkState is the host's channel as its status reports it.
 type UplinkState struct {
-	// Err is the last dial failure, refusal or close; a *refusedError for a
+	// Err is the last dial failure, refusal or close; a *RefusedError for a
 	// refusal.
-	Err       error
-	Connected bool
+	Err error
+	// Failures holds each target's last failure since an upgrade over it,
+	// by its Addr.
+	Failures map[string]Failure
+	// Over is the Addr of the target the host is connected over, empty
+	// while it is not.
+	Over string
+}
+
+// Connected reports an open connection.
+func (s UplinkState) Connected() bool { return s.Over != "" }
+
+// Failure is one target's last failure.
+type Failure struct {
+	At  time.Time
+	Err error
 }
 
 // Uplink is a host's side of the channel: it dials the control plane, keeps
 // one connection open and redials after any close.
 type Uplink struct {
-	opts  *UplinkOptions
+	opts *UplinkOptions
+	// cur is the open connection, which Reconnect closes; kick cuts a
+	// redial's wait.
+	cur   atomic.Pointer[net.Conn]
+	kick  chan struct{}
 	state atomic.Pointer[UplinkState]
 	// ping, handshake and wait are pingTimeout, handshakeTimeout and the
 	// redial backoff, test seams.
 	ping      time.Duration
 	handshake time.Duration
 	wait      backoff
+	// mu serialises the state's writers, which copy Failures.
+	mu sync.Mutex
 }
 
 // NewUplink makes a host's side of the channel; Run runs it.
@@ -77,13 +117,25 @@ func NewUplink(o *UplinkOptions) *Uplink {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	u := &Uplink{opts: o, ping: pingTimeout, handshake: handshakeTimeout, wait: backoff{min: minBackoff, max: maxBackoff, reset: resetAfter}}
+	u := &Uplink{opts: o, kick: make(chan struct{}, 1), ping: pingTimeout, handshake: handshakeTimeout, wait: backoff{min: minBackoff, max: maxBackoff, reset: resetAfter}}
 	u.state.Store(&UplinkState{})
 	return u
 }
 
 // State answers the channel's state now.
 func (u *Uplink) State() UplinkState { return *u.state.Load() }
+
+// Reconnect closes the open connection, if any, or cuts the wait before
+// the next redial, so the uplink dials again at once.
+func (u *Uplink) Reconnect() {
+	select {
+	case u.kick <- struct{}{}:
+	default:
+	}
+	if c := u.cur.Load(); c != nil {
+		_ = (*c).Close()
+	}
+}
 
 // Run keeps the channel open until ctx ends, then closes it and returns once
 // its server has stopped.
@@ -93,9 +145,9 @@ func (u *Uplink) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		u.state.Store(&UplinkState{Err: err})
+		u.update(func(st *UplinkState) { st.Err, st.Over = err, "" })
 		wait := u.wait.after(lasted)
-		if refused, ok := errors.AsType[*refusedError](err); ok {
+		if refused, ok := errors.AsType[*RefusedError](err); ok {
 			u.opts.Log.Warn("The control plane refused the host's connection; the host dials again", "code", refused.Code, "error", err, "wait", wait)
 		} else if lasted > 0 {
 			u.opts.Log.Info("The host's connection to the control plane closed; the host dials again", "error", err, "connected_for", lasted.Round(time.Second), "wait", wait)
@@ -108,34 +160,83 @@ func (u *Uplink) Run(ctx context.Context) {
 			t.Stop()
 			return
 		case <-t.C:
+		case <-u.kick:
+			t.Stop()
 		}
 	}
+}
+
+// update changes a copy of the state, so a reader never sees Failures
+// change under it.
+func (u *Uplink) update(change func(st *UplinkState)) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	st := *u.state.Load()
+	st.Failures = maps.Clone(st.Failures)
+	change(&st)
+	u.state.Store(&st)
 }
 
 // errClosed is a connection that ended: the control plane closed it, or a
 // ping went unanswered.
 var errClosed = errors.New("the connection to the control plane closed")
 
-// connect dials, upgrades and serves one connection until it closes,
-// answering how long it was connected.
+// errNoTarget is a redial with nothing to dial.
+var errNoTarget = errors.New("the host holds no address to dial")
+
+// connect tries each target in order until one upgrades, then serves that
+// connection until it closes, answering how long it was connected; a
+// redial with every target failing answers the last one's error.
 func (u *Uplink) connect(ctx context.Context) (time.Duration, error) {
-	dctx, cancel := context.WithTimeout(ctx, u.handshake)
-	conn, err := u.opts.Dial(dctx)
-	cancel()
+	err := errNoTarget
+	for _, t := range u.opts.Targets() {
+		var conn net.Conn
+		var br *bufio.Reader
+		var hello Hello
+		if conn, br, hello, err = u.open(ctx, t); err != nil {
+			u.update(func(st *UplinkState) {
+				if st.Failures == nil {
+					st.Failures = map[string]Failure{}
+				}
+				st.Failures[t.Addr] = Failure{At: time.Now(), Err: err}
+			})
+			if ctx.Err() != nil {
+				return 0, err
+			}
+			continue
+		}
+		if u.opts.Upgraded != nil {
+			u.opts.Upgraded(t)
+		}
+		since := time.Now()
+		u.update(func(st *UplinkState) { st.Err, st.Over = nil, t.Addr; delete(st.Failures, t.Addr) })
+		u.opts.Log.Info("The host is connected to the control plane", "host", hello.Name, "section", hello.Section, "over", t.Addr)
+		select {
+		case <-u.kick:
+		default:
+		}
+		u.cur.Store(&conn)
+		u.serve(ctx, &bufferedConn{Conn: conn, r: br})
+		u.cur.Store(nil)
+		return time.Since(since), errClosed
+	}
+	return 0, err
+}
+
+// open dials t and upgrades the connection, answering it, the reader past
+// its 101, and the Hello the upgrade sent.
+func (u *Uplink) open(ctx context.Context, t Target) (net.Conn, *bufio.Reader, Hello, error) {
+	conn, err := t.Dial(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("dialing the control plane: %w", err)
+		return nil, nil, Hello{}, fmt.Errorf("dialing the control plane at %s: %w", t.Addr, err)
 	}
 	hello := u.opts.Hello()
 	br, err := u.upgrade(ctx, conn, &hello)
 	if err != nil {
 		_ = conn.Close()
-		return 0, err
+		return nil, nil, Hello{}, err
 	}
-	since := time.Now()
-	u.state.Store(&UplinkState{Connected: true})
-	u.opts.Log.Info("The host is connected to the control plane", "host", hello.Name, "section", hello.Section)
-	u.serve(ctx, &bufferedConn{Conn: conn, r: br})
-	return time.Since(since), errClosed
+	return conn, br, hello, nil
 }
 
 // upgrade sends the upgrade request and reads its answer, answering the

@@ -27,6 +27,9 @@ type Config struct {
 	Self *Self
 	// ceilings are the hosts' ceilings the rules check against, by name.
 	ceilings map[string]*Ceiling
+	// HostAddress is pool.host_address, the address hosts on other
+	// machines dial; a section carries it as an enrolled host's newest.
+	HostAddress string
 	// PoolName is the GitHub session owner and the runner names' prefix.
 	PoolName string
 	// RunnerVariable names the repository or organization variable that

@@ -1,14 +1,13 @@
-package enrol
+package hostlink
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"strconv"
 	"strings"
 
 	"github.com/cplieger/manade/internal/config"
@@ -35,6 +34,11 @@ type tokenWire struct {
 	Secret  []byte `json:"secret"`
 }
 
+// Spent answers the SHA-256 of the token's secret: the key the control
+// plane stores its pending join under, and what a host keeps of the token
+// it spent.
+func (t *Token) Spent() [32]byte { return sha256.Sum256(t.Secret[:]) }
+
 // String answers the token as the one string a host is given.
 func (t *Token) String() string {
 	//nolint:gosec // G117: the token string exists to carry its secret to the host
@@ -46,7 +50,7 @@ func (t *Token) String() string {
 }
 
 // errToken is every refusal of a token string; it never quotes the input.
-var errToken = errors.New("enrol: not a manade join token")
+var errToken = errors.New("not a manade join token")
 
 // ParseToken parses a token String made, around any surrounding space.
 func ParseToken(s string) (Token, error) {
@@ -67,27 +71,11 @@ func ParseToken(s string) (Token, error) {
 	if config.CheckHostName(w.Name) != nil {
 		return Token{}, fmt.Errorf("%w: its host name is not a DNS label", errToken)
 	}
-	if checkAddress(w.Address) != nil {
+	if config.CheckDialAddress(w.Address) != nil {
 		return Token{}, fmt.Errorf("%w: its address is not host:port", errToken)
 	}
 	if len(w.CA) != 32 || len(w.Secret) != 32 {
 		return Token{}, fmt.Errorf("%w: its key hash or secret is not 32 bytes", errToken)
 	}
 	return Token{Name: w.Name, Address: w.Address, CAKey: [32]byte(w.CA), Secret: [32]byte(w.Secret)}, nil
-}
-
-// checkAddress refuses an address that is not host:port with a port from 1
-// to 65535.
-func checkAddress(addr string) error {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return errors.New("want host:port")
-	}
-	if host == "" {
-		return errors.New("want host:port with a host")
-	}
-	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
-		return errors.New("want a port from 1 to 65535")
-	}
-	return nil
 }

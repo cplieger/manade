@@ -28,6 +28,11 @@ func TestParseSection(t *testing.T) {
 			t.Errorf("host = %+v", h)
 		}
 	})
+	t.Run("theDialAddress", func(t *testing.T) {
+		if cfg.HostAddress != "cp.example:7464" {
+			t.Errorf("host address = %q, want cp.example:7464", cfg.HostAddress)
+		}
+	})
 	t.Run("eachProfileServedByTheHost", func(t *testing.T) {
 		if len(cfg.Profiles) != 2 {
 			t.Fatalf("profiles = %+v", cfg.Profiles)

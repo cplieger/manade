@@ -116,7 +116,7 @@ func TestRunServesItsAPIOverTheChannel(t *testing.T) {
 	s.opts.Version = "v-test"
 	ctx, cancel := context.WithCancel(t.Context())
 	ran := make(chan error, 1)
-	go func() { ran <- s.runLinked(ctx, dialSocket(sock)) }()
+	go func() { ran <- s.runLinked(ctx, hostlink.One(sock, dialSocket(sock))) }()
 	var l *hostlink.Link
 	for deadline := time.Now().Add(10 * time.Second); l == nil; {
 		if time.Now().After(deadline) {
@@ -168,7 +168,7 @@ func TestARunSavesItsStateAgain(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	ran := make(chan error, 1)
 	go func() {
-		ran <- s.runLinked(ctx, func(context.Context) (net.Conn, error) { return nil, errors.New("no control plane") })
+		ran <- s.runLinked(ctx, hostlink.One("cp", func(context.Context) (net.Conn, error) { return nil, errors.New("no control plane") }))
 	}()
 	waitFor(t, "a failed save", func() bool { return s.sectionStatus().SaveFailures > 0 })
 	failing.Store(false)
@@ -206,7 +206,7 @@ func TestARunTakesTheRestartItsStateOwed(t *testing.T) {
 			t.Cleanup(func() { writeFile, saveRetry = inner, retry })
 			ran := make(chan error, 1)
 			go func() {
-				ran <- s.runLinked(t.Context(), func(context.Context) (net.Conn, error) { return nil, errors.New("no control plane") })
+				ran <- s.runLinked(t.Context(), hostlink.One("cp", func(context.Context) (net.Conn, error) { return nil, errors.New("no control plane") }))
 			}()
 			select {
 			case err := <-ran:

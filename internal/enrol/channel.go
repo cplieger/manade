@@ -182,7 +182,7 @@ func (e *Enrol) ServeRenew(w http.ResponseWriter, r *http.Request) {
 	if err == nil && a != nil && found && pins(&p, cert) {
 		var issued *x509.Certificate
 		if issued, err = a.issueHost(name, cert.PublicKey, e.now()); err == nil {
-			writeJSON(w, http.StatusOK, &Answer{Certificate: issued.Raw, CA: a.cert.Raw})
+			writeJSON(w, http.StatusOK, &hostlink.Issued{Certificate: issued.Raw, CA: a.cert.Raw})
 			return
 		}
 	}

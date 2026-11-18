@@ -304,10 +304,15 @@ func (s *supervisor) deliver(ctx context.Context, sec *hostapi.Section) (hostapi
 		s.refuse(sec, sr)
 		return hostapi.SectionAnswer{}, sr
 	}
+	deliver := s.deliverUp
 	if s.phase.Load() == phaseWaiting {
-		return s.deliverFirst(ctx, next)
+		deliver = s.deliverFirst
 	}
-	return s.deliverUp(ctx, next)
+	ans, err := deliver(ctx, next)
+	if err == nil && s.link != nil {
+		s.link.sectionAddress(ctx, next.cfg.HostAddress)
+	}
+	return ans, err
 }
 
 // deliverFirst saves next, the host's first section, marked not booted,

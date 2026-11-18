@@ -173,8 +173,8 @@ func TestUplinkReportsARefusal(t *testing.T) {
 	u, _ := r.host(t, "Bad Name", "i1", newBackend(), nil)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if refused, ok := errors.AsType[*refusedError](u.State().Err); ok {
-			if refused.Status != http.StatusBadRequest || refused.Code != codeBadRequest || u.State().Connected {
+		if refused, ok := errors.AsType[*RefusedError](u.State().Err); ok {
+			if refused.Status != http.StatusBadRequest || refused.Code != codeBadRequest || u.State().Connected() {
 				t.Errorf("state = %+v", u.State())
 			}
 			return
@@ -284,7 +284,7 @@ func TestASilentPeerIsDroppedOnEachSide(t *testing.T) {
 	}
 	u, _ := r.host(t, "nas", "i1", newBackend(), dial)
 	l := r.link(t, "nas", "i1")
-	for !u.State().Connected {
+	for !u.State().Connected() {
 		time.Sleep(time.Millisecond)
 	}
 	// Each side's peer goes silent and never closes, so each side learns of
@@ -303,10 +303,10 @@ func TestASilentPeerIsDroppedOnEachSide(t *testing.T) {
 	if took := time.Since(frozen); took < ping {
 		t.Errorf("the control plane dropped the link after %s, before a ping could go unanswered", took)
 	}
-	for u.State().Connected && time.Since(frozen) < bound {
+	for u.State().Connected() && time.Since(frozen) < bound {
 		time.Sleep(time.Millisecond)
 	}
-	if u.State().Connected {
+	if u.State().Connected() {
 		t.Fatalf("the host kept a silent control plane's connection past %s", bound)
 	}
 }
@@ -388,7 +388,7 @@ func TestTheHostRedialsAfterConnectionRefused(t *testing.T) {
 	for u.State().Err == nil {
 		time.Sleep(time.Millisecond)
 	}
-	if u.State().Connected {
+	if u.State().Connected() {
 		t.Fatal("connected with no control plane")
 	}
 	ln, err := ListenSocket(path)

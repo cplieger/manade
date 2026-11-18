@@ -23,6 +23,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -163,13 +164,13 @@ func (f *fixture) build(t *testing.T, keys ...[]byte) (*Enrol, error) {
 	})
 }
 
-func (f *fixture) token(t *testing.T, name string) Token {
+func (f *fixture) token(t *testing.T, name string) hostlink.Token {
 	t.Helper()
 	s, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: name, Address: "cp.example:7464", By: store.Actor{Kind: "key", ID: "k1"}})
 	if err != nil {
 		t.Fatalf("CreateToken(%s): %v", name, err)
 	}
-	tok, err := ParseToken(s)
+	tok, err := hostlink.ParseToken(s)
 	if err != nil {
 		t.Fatalf("ParseToken: %v", err)
 	}
@@ -195,7 +196,7 @@ func csr(t *testing.T, key crypto.Signer, names ...string) []byte {
 	return der
 }
 
-func body(t *testing.T, tok *Token, name string, req []byte) []byte {
+func body(t *testing.T, tok *hostlink.Token, name string, req []byte) []byte {
 	t.Helper()
 	b, err := json.Marshal(map[string]any{
 		"token": base64.RawURLEncoding.EncodeToString(tok.Secret[:]), "name": name, "csr": req,
@@ -221,7 +222,7 @@ func (f *fixture) send(t *testing.T, method string, b []byte, remote string) *ht
 	return w
 }
 
-func (f *fixture) enrol(t *testing.T, tok *Token, key crypto.Signer) *httptest.ResponseRecorder {
+func (f *fixture) enrol(t *testing.T, tok *hostlink.Token, key crypto.Signer) *httptest.ResponseRecorder {
 	t.Helper()
 	return f.post(t, body(t, tok, tok.Name, csr(t, key, tok.Name)), "192.0.2.1:5000")
 }
@@ -231,7 +232,7 @@ func answerOf(t *testing.T, w *httptest.ResponseRecorder) (cert, ca *x509.Certif
 	if w.Code != http.StatusOK {
 		t.Fatalf("/enrol = %d %s, want 200", w.Code, w.Body)
 	}
-	var a Answer
+	var a hostlink.Issued
 	if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil {
 		t.Fatalf("answer %s: %v", w.Body, err)
 	}

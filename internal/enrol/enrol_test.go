@@ -226,7 +226,7 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 	badSig := slices.Clone(good)
 	badSig[len(badSig)-1] ^= 1
 	secret := base64.RawURLEncoding.EncodeToString(fresh.Secret[:])
-	unknown := sampleToken()
+	unknown := hostlink.Token{Name: "fresh", Address: "cp.example:7464", Secret: [32]byte{9}}
 	cases := map[string]struct {
 		method string
 		body   []byte
@@ -276,7 +276,7 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 func TestTenFailuresAMinuteWaitTheAddress(t *testing.T) {
 	f := newEnrol(t)
 	tok := f.token(t, "nas")
-	other := sampleToken()
+	other := hostlink.Token{Name: "nas", Address: "cp.example:7464", Secret: [32]byte{9}}
 	for range 10 {
 		if w := f.post(t, body(t, &other, "nas", csr(t, hostKey(t))), "203.0.113.9:1"); w.Code != http.StatusForbidden {
 			t.Fatalf("an unknown token = %d, want 403", w.Code)

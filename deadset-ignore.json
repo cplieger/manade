@@ -14,24 +14,6 @@
       "reason": "staging: the settings store's applier, which delivers each host its section, reads it; delete this entry when it does"
     },
     {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/hostlink#Uplink.State",
-      "path": "internal/hostlink/uplink.go",
-      "reason": "staging: the host's status, which reports its newest dial address's last failure once it enrols over TLS, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/hostlink#UplinkState.Err",
-      "path": "internal/hostlink/uplink.go",
-      "reason": "staging: the host's status, which reports its newest dial address's last failure once it enrols over TLS, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/hostlink#UplinkState.Connected",
-      "path": "internal/hostlink/uplink.go",
-      "reason": "staging: the host's status, which reports its newest dial address's last failure once it enrols over TLS, reads it; delete this entry when it does"
-    },
-    {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/manade/internal/egress#DialTarget",
       "path": "internal/egress/policy.go",

@@ -1,4 +1,4 @@
-package enrol
+package hostlink
 
 import "testing"
 

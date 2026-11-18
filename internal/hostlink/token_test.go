@@ -1,7 +1,8 @@
-package enrol
+package hostlink
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"strings"
 	"testing"
@@ -26,6 +27,13 @@ func TestATokenRoundTrips(t *testing.T) {
 	}
 	if got != tok {
 		t.Errorf("ParseToken = %+v, want %+v", got, tok)
+	}
+}
+
+func TestASpentTokenIsItsSecretsHash(t *testing.T) {
+	tok := sampleToken()
+	if got := tok.Spent(); got != sha256.Sum256(tok.Secret[:]) {
+		t.Errorf("Spent = %x, want the secret's SHA-256", got)
 	}
 }
 

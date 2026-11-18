@@ -207,6 +207,7 @@ type Status struct {
 	Version           string          `json:"version"`
 	PolicyHash        string          `json:"policy_hash,omitempty"`
 	Section           SectionStatus   `json:"section"`
+	Link              LinkStatus      `json:"link"`
 	Ceiling           Ceiling         `json:"ceiling"`
 	Daemon            DaemonStatus    `json:"daemon"`
 	Rules             RulesStatus     `json:"rules"`
@@ -223,6 +224,36 @@ type Status struct {
 	// ProbeDeadline bounds a POST /v1/probe: two runs of the host's
 	// current probe plan, the one a request may wait out and its own.
 	ProbeDeadline time.Duration `json:"probe_deadline_ns"`
+}
+
+// LinkStatus is the host's channel to its control plane as the host sees
+// it.
+type LinkStatus struct {
+	// CertificateNotAfter is when the certificate the host's identity holds
+	// expires; zero on a socket host.
+	CertificateNotAfter time.Time `json:"certificate_not_after,omitzero"`
+	// NewestFailure is the last failure of the address the host dials
+	// first since an upgrade over it.
+	NewestFailure *LinkFailure `json:"newest_failure,omitempty"`
+	// RenewalFailure is the host's last failed renewal, nil once one is
+	// written.
+	RenewalFailure *LinkFailure `json:"renewal_failure,omitempty"`
+	// Over is the address the host is connected over; Error is why it is
+	// not, while it is not.
+	Over  string `json:"over,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Newest and LastGood are an enrolled host's two dial addresses.
+	Newest   string `json:"newest,omitempty"`
+	LastGood string `json:"last_good,omitempty"`
+	// Problem says why the host does not enrol or connect as it was asked
+	// to, empty when nothing stops it.
+	Problem string `json:"problem,omitempty"`
+}
+
+// LinkFailure is one failure of the channel and when it happened.
+type LinkFailure struct {
+	At    time.Time `json:"at"`
+	Error string    `json:"error"`
 }
 
 // Outward is the host container's own network: where its traffic leaves.
