@@ -11,8 +11,9 @@ import (
 	"strings"
 
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/envx"
+	"github.com/cplieger/go/envx/v2"
 	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx"
 )
 
@@ -41,14 +42,14 @@ type ControlPlane struct {
 // Token, and the proxy for every GitHub call.
 type GitHub struct {
 	AppKey *creds.AppKey
-	// Proxy is nil without GITHUB_PROXY. Its userinfo may hold a password,
-	// so it is never logged.
-	Proxy *url.URL
-	Token Secret
+	// Proxy is GITHUB_PROXY, a URL ParseProxy accepts, zero without it.
+	// Its userinfo may hold a password.
+	Proxy masked.Secret
+	Token masked.Secret
 }
 
 // Set reports whether the environment holds a credential.
-func (g *GitHub) Set() bool { return g.AppKey != nil || g.Token.Reveal() != "" }
+func (g *GitHub) Set() bool { return g.AppKey != nil || !g.Token.IsZero() }
 
 // LoadControlPlane reads the control plane's environment.
 func LoadControlPlane() (*ControlPlane, error) {
@@ -64,11 +65,10 @@ func LoadControlPlane() (*ControlPlane, error) {
 		errs = append(errs, fmt.Errorf("config: DATA_DIR: %s is not an absolute path", quote(cp.DataDir)))
 	}
 	if raw := envx.String("GITHUB_PROXY"); raw != "" {
-		proxy, err := parseProxy(raw)
-		if err != nil {
+		if _, err := ParseProxy(raw); err != nil {
 			errs = append(errs, fmt.Errorf("config: GITHUB_PROXY: %w", err))
 		}
-		cp.GitHub.Proxy = proxy
+		cp.GitHub.Proxy = masked.NewSecret(raw)
 	}
 	if err := readCredential(&cp.GitHub); err != nil {
 		errs = append(errs, err)
@@ -87,14 +87,14 @@ func LoadControlPlane() (*ControlPlane, error) {
 // or a client ID: envx's errors name only the key.
 func readCredential(gh *GitHub) error {
 	var errs []error
-	secret := func(key envx.Key) (string, bool) {
+	secret := func(key envx.Key) (masked.Secret, bool) {
 		v, err := envx.Secret(key)
 		if errors.As(err, new(*envx.MissingError)) {
-			return "", false
+			return masked.Secret{}, false
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("config: %w", err))
-			return "", false
+			return masked.Secret{}, false
 		}
 		return v, true
 	}
@@ -109,12 +109,12 @@ func readCredential(gh *GitHub) error {
 	case hasApp && hasToken:
 		return errors.New("config: set either GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY, or GITHUB_TOKEN, not both")
 	case hasToken:
-		gh.Token = newSecret(token)
+		gh.Token = token
 	case !hasApp:
 	case clientID == "" || !hasKey:
 		return errors.New("config: set GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY, or neither")
 	default:
-		key, err := creds.ParseAppKeyPEM(clientID, []byte(pemKey))
+		key, err := creds.ParseAppKeyPEM(clientID, []byte(pemKey.Reveal()))
 		if err != nil {
 			return fmt.Errorf("config: GITHUB_APP_PRIVATE_KEY: %w", err)
 		}
@@ -160,11 +160,12 @@ func entryPositions(idx []int) string {
 	return "entries " + strings.Join(n[:len(n)-1], ", ") + " and " + n[len(n)-1]
 }
 
-func parseProxy(raw string) (*url.URL, error) {
+// ParseProxy answers GITHUB_PROXY's value as a URL: http or https, a host,
+// no path, query or fragment. No error quotes the value.
+func ParseProxy(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != schemeHTTPS) || u.Host == "" ||
 		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		// The value may carry a proxy password, so it is never echoed.
 		return nil, errors.New("want an http:// or https:// proxy URL with a host and no path or query")
 	}
 	return u, nil

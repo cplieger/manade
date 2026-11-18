@@ -12,8 +12,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
-	"log/slog"
 	"reflect"
 	"strconv"
 	"strings"
@@ -88,46 +86,6 @@ func (fe FieldErrors) Error() string {
 	}
 	return "config: " + strings.Join(lines, "\n")
 }
-
-// Secret holds a token that prints as "[redacted]" through every fmt verb and
-// slog; only Reveal answers the value. The token sits behind a pointer
-// because fmt formats a holder's unexported field by reflection, skipping the
-// field's own methods, and prints a pointer below the top level as an
-// address, never what it points to.
-type Secret struct{ v *string }
-
-func newSecret(token string) Secret {
-	if token == "" {
-		return Secret{}
-	}
-	return Secret{v: &token}
-}
-
-// Reveal answers the token, or "" when none is set.
-func (s Secret) Reveal() string {
-	if s.v == nil {
-		return ""
-	}
-	return *s.v
-}
-
-// String prints "[redacted]" for a set token.
-func (s Secret) String() string {
-	if s.v == nil {
-		return ""
-	}
-	return "[redacted]"
-}
-
-// Format prints String for every verb, %#v included.
-//
-//deadset:ignore DS1102 -- fmt.Formatter, reached by any print of a Secret, %#v included
-func (s Secret) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(s.String())) }
-
-// LogValue prints String.
-//
-//deadset:ignore DS1101 -- slog.LogValuer, reached by any slog attribute holding a Secret
-func (s Secret) LogValue() slog.Value { return slog.StringValue(s.String()) }
 
 // Parse validates settings document data into the model, answering
 // FieldErrors on a refusal. prev and reported are build's.

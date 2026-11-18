@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -32,17 +33,13 @@ profiles:
 
 func TestNewTransportFailsClosed(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://env-proxy.invalid:3128")
-	proxy, _ := url.Parse("http://proxy.invalid:3128")
-	for _, tc := range []struct {
-		proxy *url.URL
-		want  string
-		name  string
-	}{
-		{name: "direct", proxy: nil, want: ""},
-		{name: "githubProxy", proxy: proxy, want: proxy.String()},
+	const proxy = "http://proxy.invalid:3128"
+	for _, tc := range []struct{ name, proxy, want string }{
+		{name: "direct", proxy: "", want: ""},
+		{name: "githubProxy", proxy: proxy, want: proxy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tr, err := NewTransport(tc.proxy)
+			tr, err := NewTransport(masked.NewSecret(tc.proxy))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -64,7 +61,7 @@ func TestNewTransportFailsClosed(t *testing.T) {
 	}
 	t.Run("refusesUntrustedCertificate", func(t *testing.T) {
 		f := newFake(t)
-		tr, err := NewTransport(nil)
+		tr, err := NewTransport(masked.Secret{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,6 +71,19 @@ func TestNewTransportFailsClosed(t *testing.T) {
 			t.Error("a server outside the system trust store was accepted")
 		}
 	})
+}
+
+// A proxy GITHUB_PROXY's rule refuses builds no transport, and the error
+// keeps its password out.
+func TestNewTransportRefusesABadProxy(t *testing.T) {
+	const password = "proxy-pass-for-the-leak-check"
+	tr, err := NewTransport(masked.NewSecret("ftp://ci:" + password + "@proxy.lan:21"))
+	if err == nil || tr != nil {
+		t.Fatalf("NewTransport = %v, %v; want no transport and an error", tr, err)
+	}
+	if strings.Contains(err.Error(), password) {
+		t.Errorf("the error quotes the proxy's password: %v", err)
+	}
 }
 
 // GITHUB_PROXY is any http or https proxy URL, so an App credential must
@@ -86,10 +96,7 @@ func TestNewRESTAppBehindPrivateProxy(t *testing.T) {
 		{name: "singleLabel", proxy: "http://proxy:3128"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			proxy, err := url.Parse(tc.proxy)
-			if err != nil {
-				t.Fatal(err)
-			}
+			proxy := masked.NewSecret(tc.proxy)
 			tr, err := NewTransport(proxy)
 			if err != nil {
 				t.Fatal(err)
@@ -349,7 +356,7 @@ func TestGetResendsKeptTokenAfter401(t *testing.T) {
 					w.WriteHeader(http.StatusUnauthorized)
 				}
 			})
-			src := &discardSource{patSource: patSource{config.Secret{}}, keep: tc.keep}
+			src := &discardSource{patSource: patSource{masked.Secret{}}, keep: tc.keep}
 			a, err := r.get(t.Context(), r.plain, src, f.srv.URL+"/repos/acme/app")
 			if err != nil || a.status != tc.status {
 				t.Fatalf("get = %d, %v; want %d", a.status, err, tc.status)

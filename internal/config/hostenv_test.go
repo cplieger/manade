@@ -91,7 +91,7 @@ func TestLoadSelf(t *testing.T) {
 		{"controlPlaneNoPort", map[string]string{"MANADE_CONTROL_PLANE": "cp.example"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix:// with an absolute path"}},
 		{"controlPlaneRelativeSocket", map[string]string{"MANADE_CONTROL_PLANE": "unix://hosts.sock"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix://"}},
 		{"controlPlaneURL", map[string]string{"MANADE_CONTROL_PLANE": "https://cp.example:7464"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix://"}},
-		{"joinTokenBoth", map[string]string{"MANADE_JOIN_TOKEN": "manade-join-1.x", "MANADE_JOIN_TOKEN_FILE": "/run/secrets/token"}, []string{"MANADE_JOIN_TOKEN"}},
+		{"joinTokenBoth", map[string]string{"MANADE_JOIN_TOKEN": "manade-join-1.x", "MANADE_JOIN_TOKEN_FILE": "/run/secrets/token"}, []string{"MANADE_JOIN_TOKEN"}}, // gitleaks:allow
 		{"credentialGiven", map[string]string{"MANADE_HOST": "nas", "GITHUB_TOKEN": "test-token"}, []string{"GITHUB_TOKEN: a host is never given the control plane's GitHub credential"}},
 		{"keyFileGiven", map[string]string{"MANADE_HOST": "nas", "GITHUB_APP_PRIVATE_KEY_FILE": "/secrets/github-app.pem"}, []string{"GITHUB_APP_PRIVATE_KEY_FILE: a host is never given"}},
 	}
@@ -108,7 +108,7 @@ func TestLoadSelf(t *testing.T) {
 
 func TestLoadSelfJoinAndControlPlane(t *testing.T) {
 	t.Run("token", func(t *testing.T) {
-		self, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN": "manade-join-1.abc"})
+		self, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN": "manade-join-1.abc"}) // gitleaks:allow
 		if err != nil || self.JoinToken.Reveal() != "manade-join-1.abc" || self.NameSet {
 			t.Errorf("self = %+v, %v; want the token and MANADE_HOST unset", self, err)
 		}

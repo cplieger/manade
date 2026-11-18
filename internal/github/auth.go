@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -190,7 +191,7 @@ func (r *REST) resolve(ctx context.Context, s *config.Scope, src *creds.AppSourc
 }
 
 // patSource answers a personal access token, which never rotates.
-type patSource struct{ token config.Secret }
+type patSource struct{ token masked.Secret }
 
 func (p patSource) Token(context.Context) (string, error) { return p.token.Reveal(), nil }
 func (patSource) Kind() forgeapi.CredKind                 { return forgeapi.CredKindStaticPAT }

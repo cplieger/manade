@@ -18,6 +18,7 @@ import (
 
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -228,6 +229,48 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		if err := st.Close(); err != nil {
 			t.Fatal(err)
 		}
+	})
+}
+
+// No start's log shows the environment's credential or the proxy's
+// password, a served one or a refused one.
+func TestControlPlaneLogsNoCredential(t *testing.T) {
+	const token, password = "test-pat-for-the-leak-check", "proxy-pass-for-the-leak-check"
+	setCredential := func(t *testing.T) {
+		t.Setenv("DATA_DIR", t.TempDir())
+		t.Setenv("GITHUB_TOKEN", token)
+		t.Setenv("GITHUB_PROXY", "http://ci:"+password+"@proxy.lan:3128")
+		useSocket(t)
+	}
+	leaks := func(t *testing.T, out string) {
+		t.Helper()
+		for _, text := range []string{token, password} {
+			if maskedtest.Leak(out, text) {
+				t.Errorf("the log shows %q:\n%s", text, out)
+			}
+		}
+	}
+	t.Run("served", func(t *testing.T) {
+		setCredential(t)
+		out, stop := startControlPlane(t)
+		awaitHealthy(t, out)
+		if c := stop(); c != 0 {
+			t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+		}
+		if !strings.Contains(out.String(), "github=true") {
+			t.Fatalf("the running line names no GitHub client; log:\n%s", out.String())
+		}
+		leaks(t, out.String())
+	})
+	t.Run("refused", func(t *testing.T) {
+		setCredential(t)
+		t.Setenv("GITHUB_APP_CLIENT_ID", "Iv1.test")
+		t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
+		var out bytes.Buffer
+		if code := serveControlPlane(t.Context(), &out); code != 1 {
+			t.Fatalf("serveControlPlane = %d, want 1; log:\n%s", code, out.String())
+		}
+		leaks(t, out.String())
 	})
 }
 

@@ -8,7 +8,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/cplieger/go/envx"
+	"github.com/cplieger/go/envx/v2"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx"
 )
 
@@ -22,7 +23,7 @@ type Self struct {
 	// "default" while it is unset, until the host's naming rule decides.
 	Name string
 	// JoinToken is MANADE_JOIN_TOKEN or its file's content, opaque here.
-	JoinToken Secret
+	JoinToken masked.Secret
 	// ControlPlane is MANADE_CONTROL_PLANE, zero when unset.
 	ControlPlane ControlPlaneAddr
 	// IPv6Echo is where the host learns the machine's /64: host-side, since
@@ -50,7 +51,7 @@ type ControlPlaneAddr struct {
 // a rotated file takes effect, or the Value itself. Both are empty when the
 // host pulls anonymously.
 type RegistryAuth struct {
-	Value Secret
+	Value masked.Secret
 	File  string
 }
 
@@ -104,15 +105,12 @@ func readSelf() (*Self, []error) {
 
 // readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form; no error
 // quotes the value.
-func readJoinToken() (Secret, error) {
+func readJoinToken() (masked.Secret, error) {
 	v, err := envx.Secret("MANADE_JOIN_TOKEN")
 	if errors.As(err, new(*envx.MissingError)) {
-		return Secret{}, nil
+		return masked.Secret{}, nil
 	}
-	if err != nil {
-		return Secret{}, err
-	}
-	return newSecret(v), nil
+	return v, err
 }
 
 // parseControlPlane reads MANADE_CONTROL_PLANE: host:port, or unix:// and
@@ -150,7 +148,9 @@ func readRegistryAuth() (RegistryAuth, error) {
 
 // RegistryAuthValue answers the credentials of a Docker client config given
 // as its content.
-func RegistryAuthValue(content string) RegistryAuth { return RegistryAuth{Value: newSecret(content)} }
+func RegistryAuthValue(content string) RegistryAuth {
+	return RegistryAuth{Value: masked.NewSecret(content)}
+}
 
 func parseEcho(raw string) (string, error) {
 	u, err := url.Parse(raw)

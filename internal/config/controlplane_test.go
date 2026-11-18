@@ -170,7 +170,7 @@ func TestLoadControlPlaneCredential(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cp.GitHub.Set() || cp.GitHub.Proxy != nil {
+		if cp.GitHub.Set() || !cp.GitHub.Proxy.IsZero() {
 			t.Errorf("GitHub = %+v, want no credential and no proxy", cp.GitHub)
 		}
 	})
@@ -194,7 +194,7 @@ func TestLoadControlPlaneCredential(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cp.GitHub.AppKey == nil || cp.GitHub.Token.Reveal() != "" || cp.GitHub.Proxy.Host != "proxy.lan:3128" {
+		if cp.GitHub.AppKey == nil || cp.GitHub.Token.Reveal() != "" || cp.GitHub.Proxy.Reveal() != "http://proxy.lan:3128" {
 			t.Errorf("GitHub = %+v, want the App key behind the proxy", cp.GitHub)
 		}
 	})
