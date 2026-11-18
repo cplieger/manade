@@ -89,7 +89,7 @@ func TestRouteRecordsRoundTrip(t *testing.T) {
 // A host with no connection answers a nil interface, which the pool reads
 // as disconnected.
 func TestHostLinksOfAnUnconnectedHost(t *testing.T) {
-	api, ok := hostLinks{hostlink.NewServer(slog.New(slog.DiscardHandler))}.Host("default")
+	api, ok := hostLinks{hostlink.NewServer(&hostlink.ServerOptions{Log: slog.New(slog.DiscardHandler)})}.Host("default")
 	if ok || api != nil {
 		t.Errorf("Host(default) = %v, %v; want nil and false", api, ok)
 	}

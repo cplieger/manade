@@ -1,6 +1,7 @@
 package hostlink
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -40,31 +41,68 @@ func (l *Link) Close() error {
 // being replaced, which two hosts holding one identity cause.
 const replaceWarnEvery = time.Minute
 
+// Refusal is the control plane's refusal of an upgrade: the status and
+// code the host reads, and why.
+type Refusal struct {
+	Code    string
+	Message string
+	Status  int
+}
+
+// ServerOptions configure NewServer; the zero value admits every socket
+// name and reads time.Now.
+type ServerOptions struct {
+	// Log is slog.Default() when nil.
+	Log *slog.Logger
+	// Now is the wall clock an admitted connection's deadline is read on.
+	Now func() time.Time
+	// AdmitSocket refuses a socket host's name before its upgrade, nil to
+	// admit it.
+	AdmitSocket func(ctx context.Context, name string) *Refusal
+}
+
 // Server is the control plane's side of the host channel: it answers the
 // hosts' upgrades and holds one Link per connected host.
 type Server struct {
 	log    *slog.Logger
+	now    func() time.Time
+	admit  func(ctx context.Context, name string) *Refusal
 	links  map[string]*Link
 	warned map[string]time.Time
-	wg     sync.WaitGroup
-	// ping and handshake are pingTimeout and handshakeTimeout, test seams.
+	// conns holds, by host name, every connection a TLS handshake admitted
+	// with a certificate, until it closes.
+	conns map[string]map[*trackedConn]struct{}
+	wg    sync.WaitGroup
+	// ping and handshake are pingTimeout and handshakeTimeout, sweep is
+	// sweepEvery: test seams.
 	ping      time.Duration
 	handshake time.Duration
+	sweep     time.Duration
 	mu        sync.Mutex
 	// closed, under mu, is set once Serve closes every link: an upgrade
 	// hijacked before then and registered after is closed at once, since
 	// Serve no longer waits for it.
 	closed bool
-	// accepting is set while Serve's accept loop runs.
-	accepting atomic.Bool
+	// accepting and acceptingTLS are set while Serve's and ServeTLS's
+	// accept loops run.
+	accepting    atomic.Bool
+	acceptingTLS atomic.Bool
 }
 
-// NewServer answers hosts' upgrades. log may be nil for slog.Default.
-func NewServer(log *slog.Logger) *Server {
-	if log == nil {
-		log = slog.Default()
+// NewServer answers hosts' upgrades; o may be nil.
+func NewServer(o *ServerOptions) *Server {
+	if o == nil {
+		o = &ServerOptions{}
 	}
-	return &Server{log: log, links: map[string]*Link{}, warned: map[string]time.Time{}, ping: pingTimeout, handshake: handshakeTimeout}
+	s := &Server{
+		log: cmp.Or(o.Log, slog.Default()), now: o.Now, admit: o.AdmitSocket,
+		links: map[string]*Link{}, warned: map[string]time.Time{}, conns: map[string]map[*trackedConn]struct{}{},
+		ping: pingTimeout, handshake: handshakeTimeout, sweep: sweepEvery,
+	}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	return s
 }
 
 // Link answers the open connection of the host named name.
@@ -79,11 +117,16 @@ func (s *Server) Link(name string) (*Link, bool) {
 // failed, or one not served yet, reads false.
 func (s *Server) Accepting() bool { return s.accepting.Load() }
 
-// Serve answers upgrades on ln until ctx ends, then closes ln and every
-// host's connection and waits for them.
+// Serve answers the upgrades of hosts on the control plane's machine on
+// ln, the hosts socket, until ctx ends, then closes ln and every host's
+// connection and waits for them.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+connectPath, s.connect)
+	return s.serve(ctx, ln, mux, &s.accepting)
+}
+
+func (s *Server) serve(ctx context.Context, ln net.Listener, mux http.Handler, accepting *atomic.Bool) error {
 	var http1 http.Protocols
 	http1.SetHTTP1(true)
 	srv := &http.Server{
@@ -97,10 +140,10 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
 	}
 	done := make(chan error, 1)
-	s.accepting.Store(true)
+	accepting.Store(true)
 	go func() {
 		err := srv.Serve(ln)
-		s.accepting.Store(false)
+		accepting.Store(false)
 		done <- err
 	}()
 	var err error
@@ -127,9 +170,37 @@ func (s *Server) closeAll() {
 	for _, l := range s.links {
 		links = append(links, l)
 	}
+	var conns []*trackedConn
+	for _, byName := range s.conns {
+		for c := range byName {
+			conns = append(conns, c)
+		}
+	}
 	s.mu.Unlock()
 	for _, l := range links {
 		_ = l.Close()
+	}
+	for _, c := range conns {
+		_ = c.Close()
+	}
+}
+
+// CloseHost closes the host named name's Link and every connection a
+// handshake admitted for it, and returns once they are closed: the close a
+// pin change, a removal and a connection's deadline use.
+func (s *Server) CloseHost(name string) {
+	s.mu.Lock()
+	l := s.links[name]
+	conns := make([]*trackedConn, 0, len(s.conns[name]))
+	for c := range s.conns[name] {
+		conns = append(conns, c)
+	}
+	s.mu.Unlock()
+	if l != nil {
+		_ = l.Close()
+	}
+	for _, c := range conns {
+		_ = c.Close()
 	}
 }
 
@@ -149,6 +220,10 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 		writeRefusal(w, http.StatusBadRequest, &refusal{Code: codeBadRequest, Message: err.Error()})
 		return
 	}
+	if ref := s.admitName(r, hello.Name); ref != nil {
+		writeRefusal(w, ref.Status, &refusal{Code: ref.Code, Message: ref.Message})
+		return
+	}
 	conn, brw, err := http.NewResponseController(w).Hijack()
 	if err != nil {
 		s.log.Warn("A host's upgrade could not take its connection", "host", textsafe.NewUntrusted(hello.Name), "error", err)
@@ -161,6 +236,26 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.register(link)
+}
+
+// admitName refuses an upgrade's name: over TLS, any but the name of the
+// certificate the handshake admitted, since only a socket's peer is trusted
+// to name itself; over the socket, what AdmitSocket refuses.
+func (s *Server) admitName(r *http.Request, name string) *Refusal {
+	if r.TLS == nil {
+		if s.admit == nil {
+			return nil
+		}
+		return s.admit(r.Context(), name)
+	}
+	certName, ok := PeerName(r.TLS)
+	switch {
+	case !ok:
+		return CertificateRequired()
+	case certName != name:
+		return &Refusal{Status: http.StatusForbidden, Code: codeNameMismatch, Message: "the upgrade names " + name + " but the host's certificate names " + certName}
+	}
+	return nil
 }
 
 // open writes the 101 on conn and makes the client the control plane calls

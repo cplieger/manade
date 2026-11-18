@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,13 +29,10 @@ import (
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
-
-// ControlPlaneName is the DNS name of the control plane's own host-channel
-// certificate, which no host may take.
-const ControlPlaneName = "manade-control-plane"
 
 // tokenLife is how long a join token may be spent.
 const tokenLife = 24 * time.Hour
@@ -78,18 +76,31 @@ type Options struct {
 	Limiter *ratelimit.Limiter
 	Record  Recorder
 	// CloseHost closes every connection registered under the host named
-	// name; it is called with the name's lock held.
+	// name and returns once they are closed; it is called with the name's
+	// lock held.
 	CloseHost func(name string)
+	// TLSServing reports that the TLS host listener's accept loop runs;
+	// nil when HOSTS_LISTEN_ADDR is empty.
+	TLSServing func() bool
 	// Now is time.Now when nil.
 	Now func() time.Time
 	// Log is slog.Default() when nil.
 	Log *slog.Logger
 }
 
-// Enrol makes join tokens and answers /enrol.
+// Enrol makes join tokens, answers /enrol and /renew, and admits the TLS
+// host listener's connections by their key pins.
 type Enrol struct {
-	o  Options
-	ca atomic.Pointer[authority]
+	ca     atomic.Pointer[authority]
+	server atomic.Pointer[serverCert]
+	ready  chan struct{}
+	o      Options
+	// caMu orders Reset the CA's swap against every read of the CA that
+	// issues or signs under it: a token made or an /enrol answered holds
+	// it shared, so none straddles the swap.
+	caMu     sync.RWMutex
+	serverMu sync.Mutex
+	once     sync.Once
 }
 
 // New answers an Enrol over o; Start loads its CA.
@@ -98,7 +109,7 @@ func New(o *Options) (*Enrol, error) {
 	case o.Store == nil, o.Secrets == nil, o.Locks == nil, o.Limiter == nil, o.Record == nil, o.CloseHost == nil:
 		return nil, errors.New("enrol: Store, Secrets, Locks, Limiter, Record and CloseHost are required")
 	}
-	e := &Enrol{o: *o}
+	e := &Enrol{o: *o, ready: make(chan struct{})}
 	if e.o.Now == nil {
 		e.o.Now = time.Now
 	}
@@ -143,15 +154,11 @@ type TokenRequest struct {
 // CreateToken makes a join token for q.Name and answers its string, the
 // one time it exists outside the host. Any refusal of q is a *FieldError.
 func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (string, error) {
-	a := e.authority()
-	if a == nil {
-		return "", &FieldError{Field: "HOSTS_LISTEN_ADDR", Text: "the host listener is held back because the pool CA's key does not open with the sealing key"}
-	}
 	if err := config.CheckHostName(q.Name); err != nil {
 		return "", &FieldError{Field: fieldName, Text: err.Error()}
 	}
-	if q.Name == ControlPlaneName {
-		return "", &FieldError{Field: fieldName, Text: ControlPlaneName + " is the control plane's own name"}
+	if q.Name == hostlink.ControlPlaneName {
+		return "", &FieldError{Field: fieldName, Text: hostlink.ControlPlaneName + " is the control plane's own name"}
 	}
 	if err := checkAddress(q.Address); err != nil {
 		return "", &FieldError{Field: "pool.host_address", Text: err.Error()}
@@ -161,6 +168,12 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (string, error
 		return "", err
 	}
 	defer unlock()
+	e.caMu.RLock()
+	defer e.caMu.RUnlock()
+	a := e.authority()
+	if refusal := e.checkListener(a); refusal != nil {
+		return "", refusal
+	}
 	now := e.now()
 	if refusal := e.checkTokenName(ctx, q, now); refusal != nil {
 		return "", refusal
@@ -176,6 +189,21 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (string, error
 		return "", err
 	}
 	return tok.String(), nil
+}
+
+// checkListener refuses a token while the TLS host listener is not
+// serving, since its host could never enrol.
+func (e *Enrol) checkListener(a *authority) error {
+	const field = "HOSTS_LISTEN_ADDR"
+	switch {
+	case e.o.TLSServing == nil:
+		return &FieldError{Field: field, Text: "it is empty, so the control plane serves no host on another machine"}
+	case a == nil:
+		return &FieldError{Field: field, Text: "the host listener is held back because the pool CA's key does not open with the sealing key; Reset the certificate authority makes a new one"}
+	case !e.o.TLSServing():
+		return &FieldError{Field: field, Text: "the host listener is not serving"}
+	}
+	return nil
 }
 
 // checkTokenName refuses a name a pending join or an enrolled host holding
@@ -256,6 +284,10 @@ func unknownToken() verdict {
 	return refuse(http.StatusForbidden, TokenUnknown, "this join token is unknown or was cancelled; give the host a new join token")
 }
 
+// codeUnavailable is a 503's code: a request the control plane cannot
+// decide now, which the host retries.
+const codeUnavailable = "unavailable"
+
 // errUnavailable is a request the control plane cannot decide now.
 var errUnavailable = errors.New("enrol: unavailable")
 
@@ -274,7 +306,7 @@ func (e *Enrol) ServeEnrol(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		res.Cancel()
 		e.o.Log.Error("An enrolment could not be answered", "error", err)
-		writeJSON(w, http.StatusServiceUnavailable, refusal{Code: "unavailable", Message: "the control plane cannot answer enrolments now; retry"})
+		writeJSON(w, http.StatusServiceUnavailable, refusal{Code: codeUnavailable, Message: "the control plane cannot answer enrolments now; retry"})
 		return
 	case v.answer != nil:
 		res.Succeed()
@@ -368,10 +400,6 @@ func (e *Enrol) decide(r *http.Request) (verdict, error) {
 	if v != nil {
 		return *v, nil
 	}
-	a := e.authority()
-	if a == nil {
-		return verdict{}, fmt.Errorf("%w: the pool CA is held", errUnavailable)
-	}
 	hash := sha256.Sum256(p.secret[:])
 	var j store.Join
 	var found bool
@@ -390,6 +418,12 @@ func (e *Enrol) decide(r *http.Request) (verdict, error) {
 		return verdict{}, err
 	}
 	defer unlock()
+	e.caMu.RLock()
+	defer e.caMu.RUnlock()
+	a := e.authority()
+	if a == nil {
+		return verdict{}, fmt.Errorf("%w: the pool CA is held", errUnavailable)
+	}
 	return e.enrolLocked(r.Context(), a, hash[:], &p)
 }
 

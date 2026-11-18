@@ -161,7 +161,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		r.log.Error("The control plane could not listen for its hosts", "socket", hostsSocket, "error", err)
 		return 1
 	}
-	srv := hostlink.NewServer(r.log)
+	srv := hostlink.NewServer(&hostlink.ServerOptions{Log: r.log})
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(&pool.Settings{Config: first, GitHub: gh}, &pool.Deps{
 		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: settleLog{r.log},

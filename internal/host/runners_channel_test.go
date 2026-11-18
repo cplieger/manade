@@ -71,7 +71,7 @@ func linked(t *testing.T, s *supervisor) *hostlink.Link {
 	log := slog.New(slog.DiscardHandler)
 	ctx, cancel := context.WithCancel(t.Context())
 	ln := newPipeListener()
-	srv := hostlink.NewServer(log)
+	srv := hostlink.NewServer(&hostlink.ServerOptions{Log: log})
 	u := hostlink.NewUplink(&hostlink.UplinkOptions{
 		Dial:    ln.dial,
 		Hello:   func() hostlink.Hello { return hostlink.Hello{Name: "lan", Build: testBuild, Instance: s.instance} },

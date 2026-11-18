@@ -77,6 +77,11 @@ func (e *EnrolView) Joins(fn func(hash []byte, j *Join) (bool, error)) error {
 // Pin answers the pin of the host named name.
 func (e *EnrolView) Pin(name string) (Pin, bool, error) { return pins.Get(e.r, []byte(name)) }
 
+// Pins visits every enrolled host's pin until fn answers false.
+func (e *EnrolView) Pins(fn func(p *Pin) (bool, error)) error {
+	return pins.Scan(e.r, bolttable.Range{}, func(_ []byte, p *Pin) (bool, error) { return fn(p) })
+}
+
 // PutCA records c as the pool CA.
 func (e *EnrolTx) PutCA(c *CA) error { return poolCA.Put(e.tx, caKey, c) }
 
@@ -85,6 +90,37 @@ func (e *EnrolTx) PutJoin(hash []byte, j *Join) error { return joins.Put(e.tx, h
 
 // PutPin records p under its host's name.
 func (e *EnrolTx) PutPin(p *Pin) error { return pins.Put(e.tx, []byte(p.Name), p) }
+
+// DeletePin deletes the pin of the host named name.
+func (e *EnrolTx) DeletePin(name string) error {
+	_, err := pins.Delete(e.tx, []byte(name))
+	return err
+}
+
+// CancelJoin deletes the join token keyed hash and journals it, by by for
+// cause.
+func (e *EnrolTx) CancelJoin(by Actor, hash []byte, j *Join, at time.Time, cause JoinCancelledBy) error {
+	if _, err := joins.Delete(e.tx, hash); err != nil {
+		return err
+	}
+	return write(e.tx, &entry{At: at, Actor: by, Action: actionJoinCancelled, Subject: j.Name, Outcome: outcomeDone, Facts: map[string]string{"cause": string(cause)}})
+}
+
+// JournalJoinAgain journals Join again on the host named name.
+func (e *EnrolTx) JournalJoinAgain(by Actor, name string, at time.Time) error {
+	return write(e.tx, &entry{At: at, Actor: by, Action: actionHostJoinAgain, Subject: name, Outcome: outcomeDone})
+}
+
+// JournalCAReset journals Reset the certificate authority, which put hosts
+// hosts waiting to join again.
+func (e *EnrolTx) JournalCAReset(by Actor, hosts int, at time.Time) error {
+	return write(e.tx, &entry{At: at, Actor: by, Action: actionCAReset, Subject: "pool", Outcome: outcomeDone, Facts: map[string]string{"hosts": strconv.Itoa(hosts)}})
+}
+
+// JournalHostRemoved journals the removal of the enrolled host named name.
+func (e *EnrolTx) JournalHostRemoved(by Actor, name string, at time.Time) error {
+	return write(e.tx, &entry{At: at, Actor: by, Action: actionHostRemoved, Subject: name, Outcome: outcomeDone})
+}
 
 // JournalJoinTokenCreated journals j, made by by.
 func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {

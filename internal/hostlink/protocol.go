@@ -17,8 +17,18 @@ import (
 // protocol is the upgrade token, naming the host API's major.
 const protocol = "manade-host/1"
 
-// connectPath is the one route a host calls before the upgrade.
-const connectPath = "/connect"
+// The routes a host calls before its upgrade: the upgrade itself, and over
+// TLS its enrolment and its renewal.
+const (
+	connectPath = "/connect"
+	EnrolPath   = "/enrol"
+	RenewPath   = "/renew"
+)
+
+// ControlPlaneName is the DNS name of the control plane's host-channel
+// certificate, which a host checks whatever address it dials and which no
+// host may take.
+const ControlPlaneName = "manade-control-plane"
 
 // The headers of the upgrade request.
 const (
@@ -74,8 +84,10 @@ func helloFrom(hd http.Header) (Hello, error) {
 
 // The codes a refusal of the upgrade carries.
 const (
-	codeUpgradeRequired = "upgrade_required"
-	codeBadRequest      = "bad_request"
+	codeUpgradeRequired     = "upgrade_required"
+	codeBadRequest          = "bad_request"
+	codeNameMismatch        = "name_mismatch"
+	codeCertificateRequired = "certificate_required"
 )
 
 // refusal is every answer to /connect but its 101.
@@ -86,6 +98,12 @@ type refusal struct {
 	Want string `json:"want,omitempty"`
 	// Got is the protocol the host asked for, on upgrade_required.
 	Got string `json:"got,omitempty"`
+}
+
+// NameInUse is the refusal of a socket host naming a host enrolled on
+// another machine or a pending join.
+func NameInUse(text string) *Refusal {
+	return &Refusal{Status: http.StatusConflict, Code: "host_name_in_use", Message: text}
 }
 
 func writeRefusal(w http.ResponseWriter, status int, r *refusal) {

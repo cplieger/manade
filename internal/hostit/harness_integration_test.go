@@ -60,7 +60,7 @@ func newControlPlane(t *testing.T) *controlPlane {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cp := &controlPlane{srv: hostlink.NewServer(slog.New(slog.NewTextHandler(os.Stderr, nil))), dir: dir}
+	cp := &controlPlane{srv: hostlink.NewServer(&hostlink.ServerOptions{Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}), dir: dir}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- cp.srv.Serve(ctx, ln) }()

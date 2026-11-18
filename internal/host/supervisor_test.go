@@ -105,7 +105,7 @@ func TestRunServesItsAPIOverTheChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	srvCtx, stopSrv := context.WithCancel(t.Context())
-	srv := hostlink.NewServer(slog.New(slog.DiscardHandler))
+	srv := hostlink.NewServer(&hostlink.ServerOptions{Log: slog.New(slog.DiscardHandler)})
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(srvCtx, ln) }()
 	t.Cleanup(func() {

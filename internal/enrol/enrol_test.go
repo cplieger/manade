@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -53,7 +54,7 @@ func TestCreateTokenRefusals(t *testing.T) {
 		field string
 	}{
 		"bad name":           {TokenRequest{Name: "Bad_Name", Address: "cp:7464"}, "name"},
-		"control plane":      {TokenRequest{Name: ControlPlaneName, Address: "cp:7464"}, "name"},
+		"control plane":      {TokenRequest{Name: hostlink.ControlPlaneName, Address: "cp:7464"}, "name"},
 		"pending join":       {TokenRequest{Name: "pending", Address: "cp:7464"}, "name"},
 		"held":               {TokenRequest{Name: "held", Address: "cp:7464"}, "name"},
 		"no address":         {TokenRequest{Name: "new", Address: ""}, "pool.host_address"},

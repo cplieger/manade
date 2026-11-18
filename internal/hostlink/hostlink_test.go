@@ -118,7 +118,7 @@ func TestUpgradeAnswers(t *testing.T) {
 // a header value (RFC 9110 §5.5).
 func TestPeerTextIsLoggedClean(t *testing.T) {
 	var logs syncBuffer
-	r := &rig{srv: NewServer(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))), path: filepath.Join(t.TempDir(), "hosts.sock")}
+	r := &rig{srv: NewServer(&ServerOptions{Log: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}), path: filepath.Join(t.TempDir(), "hosts.sock")}
 	ln, err := ListenSocket(r.path)
 	if err != nil {
 		t.Fatal(err)
@@ -351,7 +351,7 @@ func TestADroppedLinkLeavesTheRegistry(t *testing.T) {
 // An upgrade that registers its link after Serve has closed every link
 // is closed at once, so no connection outlives Serve.
 func TestALinkRegisteredAfterCloseIsClosed(t *testing.T) {
-	s := NewServer(slog.New(slog.DiscardHandler))
+	s := NewServer(&ServerOptions{Log: slog.New(slog.DiscardHandler)})
 	conn, peer := net.Pipe()
 	t.Cleanup(func() { _ = peer.Close() })
 	go func() { _, _ = io.Copy(io.Discard, peer) }()
@@ -500,7 +500,7 @@ func TestServerAccepting(t *testing.T) {
 		}
 	}
 	t.Run("aFailedAcceptLoop", func(t *testing.T) {
-		s := NewServer(slog.New(slog.DiscardHandler))
+		s := NewServer(&ServerOptions{Log: slog.New(slog.DiscardHandler)})
 		if s.Accepting() {
 			t.Error("Accepting before Serve, want false")
 		}
@@ -522,7 +522,7 @@ func TestServerAccepting(t *testing.T) {
 		_ = ln.Close()
 	})
 	t.Run("aStop", func(t *testing.T) {
-		s := NewServer(slog.New(slog.DiscardHandler))
+		s := NewServer(&ServerOptions{Log: slog.New(slog.DiscardHandler)})
 		ln, err := ListenSocket(filepath.Join(t.TempDir(), "hosts.sock"))
 		if err != nil {
 			t.Fatal(err)
