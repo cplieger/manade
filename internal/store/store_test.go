@@ -210,6 +210,7 @@ func TestOpenDeclaresItsNamespaces(t *testing.T) {
 	want := map[string][]string{
 		"github": {"scalesets", "routes"}, "journal": {"journal"}, "meta": {"meta"},
 		"history": {"runs", "runblobs", "exits", "hostevents", "probes", "hostseen"},
+		"enrol":   {"ca", "joins", "pins"},
 	}
 	if !maps.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("namespaces = %v, want %v", got, want)

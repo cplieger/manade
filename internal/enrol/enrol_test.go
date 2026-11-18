@@ -1,0 +1,292 @@
+package enrol
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cplieger/manade/internal/store"
+)
+
+func TestATokenNamesTheHostTheAddressAndTheCA(t *testing.T) {
+	f := newEnrol(t)
+	tok := f.token(t, "nas")
+	ca := f.e.authority().cert
+	if tok.Name != "nas" || tok.Address != "cp.example:7464" || tok.CAKey != sha256.Sum256(ca.RawSubjectPublicKeyInfo) {
+		t.Errorf("token %+v, want nas, cp.example:7464 and the CA key's SHA-256", tok)
+	}
+	if tok.Secret == ([32]byte{}) {
+		t.Error("the token's secret is zero")
+	}
+	h := sha256.Sum256(tok.Secret[:])
+	err := f.store.ViewEnrol(t.Context(), func(v *store.EnrolView) error {
+		j, found, err := v.Join(h[:])
+		if err == nil && (!found || j.Name != "nas" || !j.ExpiresAt.Equal(t0.Add(24*time.Hour)) || !j.UsedAt.IsZero()) {
+			t.Errorf("the store keeps %+v, %v under the secret's hash; want nas, expiring in 24 hours", j, found)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCreateTokenRefusals(t *testing.T) {
+	f := newEnrol(t)
+	f.token(t, "pending")
+	f.putPin(t, &store.Pin{Name: "held", Key: []byte{1}, LastPresented: t0.Add(time.Hour)})
+	f.putPin(t, &store.Pin{Name: "waiting", Key: []byte{1}, LastPresented: t0.Add(-time.Hour)})
+	for name, tc := range map[string]struct {
+		req   TokenRequest
+		field string
+	}{
+		"bad name":           {TokenRequest{Name: "Bad_Name", Address: "cp:7464"}, "name"},
+		"control plane":      {TokenRequest{Name: ControlPlaneName, Address: "cp:7464"}, "name"},
+		"pending join":       {TokenRequest{Name: "pending", Address: "cp:7464"}, "name"},
+		"held":               {TokenRequest{Name: "held", Address: "cp:7464"}, "name"},
+		"no address":         {TokenRequest{Name: "new", Address: ""}, "pool.host_address"},
+		"address no port":    {TokenRequest{Name: "new", Address: "cp"}, "pool.host_address"},
+		"address bad port":   {TokenRequest{Name: "new", Address: "cp:0"}, "pool.host_address"},
+		"copy onto enrolled": {TokenRequest{Name: "waiting", Address: "cp:7464", CopyFrom: "default"}, "copy_settings_from"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := f.e.CreateToken(t.Context(), &tc.req)
+			var fe *FieldError
+			if !errors.As(err, &fe) || fe.Field != tc.field || fe.Text == "" {
+				t.Errorf("CreateToken(%+v) = %v, want a field error on %s", tc.req, err, tc.field)
+			}
+		})
+	}
+}
+
+func TestCreateTokenAdmitsAWaitingHostAndAnExpiredPendingJoin(t *testing.T) {
+	f := newEnrol(t)
+	f.token(t, "old")
+	f.putPin(t, &store.Pin{Name: "waiting", Key: []byte{1}, LastPresented: t0.Add(-time.Second)})
+	f.putPin(t, &store.Pin{Name: "unconnected", Key: []byte{1}})
+	f.putPin(t, &store.Pin{Name: "reset"})
+	f.token(t, "waiting")
+	f.token(t, "unconnected")
+	f.token(t, "reset")
+	f.clock.Set(t0.Add(24 * time.Hour))
+	f.token(t, "old")
+}
+
+func TestEnrolAnswersACertificateForTheTokensNameOnly(t *testing.T) {
+	f := newEnrol(t)
+	tok := f.token(t, "nas")
+	key := hostKey(t)
+	f.clock.Set(t0.Add(time.Minute))
+	w := f.post(t, body(t, &tok, "nas", csr(t, key, "nas", "other.example")), "192.0.2.1:5000")
+	cert, ca := answerOf(t, w)
+	if !bytes.Equal(ca.Raw, f.e.authority().cert.Raw) {
+		t.Error("the answered CA is not the pool CA")
+	}
+	if !slices.Equal(cert.DNSNames, []string{"nas"}) || len(cert.IPAddresses)+len(cert.URIs)+len(cert.EmailAddresses) != 0 {
+		t.Errorf("certificate names %v %v %v %v, want nas alone", cert.DNSNames, cert.IPAddresses, cert.URIs, cert.EmailAddresses)
+	}
+	if !slices.Equal(cert.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}) || cert.IsCA {
+		t.Errorf("certificate usage %v, CA %v; want client authentication only", cert.ExtKeyUsage, cert.IsCA)
+	}
+	at := t0.Add(time.Minute)
+	if !cert.NotBefore.Equal(at.Add(-time.Hour)) || !cert.NotAfter.Equal(at.AddDate(1, 0, 0)) {
+		t.Errorf("certificate validity %v to %v, want an hour before %v to a year after it", cert.NotBefore, cert.NotAfter, at)
+	}
+	if !bytes.Equal(keyHash(key), func() []byte { h := sha256.Sum256(cert.RawSubjectPublicKeyInfo); return h[:] }()) {
+		t.Error("the certificate is not for the request's key")
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(ca)
+	if _, err := cert.Verify(x509.VerifyOptions{Roots: pool, CurrentTime: at, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
+		t.Errorf("the certificate does not chain to the CA: %v", err)
+	}
+	p, found := f.pin(t, "nas")
+	if !found || !bytes.Equal(p.Key, keyHash(key)) || !p.LastPresented.IsZero() || !p.EnrolledAt.Equal(at) {
+		t.Errorf("pin %+v, %v; want the request's key, no certificate last presented", p, found)
+	}
+	if got := f.closer.closed(); !slices.Equal(got, []string{"nas"}) {
+		t.Errorf("connections closed for %v, want nas", got)
+	}
+	if got := f.rec.reasons(); len(got) != 0 {
+		t.Errorf("an answered /enrol counted refusals %v", got)
+	}
+}
+
+func TestARejoinReplacesThePin(t *testing.T) {
+	f := newEnrol(t)
+	f.putPin(t, &store.Pin{Name: "nas", Key: []byte{1}, LastPresented: t0.Add(-time.Hour)})
+	tok := f.token(t, "nas")
+	key := hostKey(t)
+	answerOf(t, f.enrol(t, &tok, key))
+	if p, _ := f.pin(t, "nas"); !bytes.Equal(p.Key, keyHash(key)) || !p.LastPresented.IsZero() {
+		t.Errorf("pin after a re-join %+v, want the new key and no certificate last presented", p)
+	}
+}
+
+func TestALostAnswerIsAnsweredAgainAfterTheTokenExpires(t *testing.T) {
+	f := newEnrol(t)
+	tok := f.token(t, "nas")
+	key := hostKey(t)
+	f.clock.Set(t0.Add(time.Hour))
+	answerOf(t, f.enrol(t, &tok, key))
+	before, _ := f.pin(t, "nas")
+
+	f.clock.Set(t0.Add(25 * time.Hour))
+	cert, _ := answerOf(t, f.enrol(t, &tok, key))
+	if !cert.NotBefore.Equal(t0.Add(24 * time.Hour)) {
+		t.Errorf("the re-answer's NotBefore %v, want a fresh certificate issued at the retry", cert.NotBefore)
+	}
+	if after, _ := f.pin(t, "nas"); !after.EnrolledAt.Equal(before.EnrolledAt) || !bytes.Equal(after.Key, before.Key) {
+		t.Errorf("the re-answer changed the pin: %+v, was %+v", after, before)
+	}
+	if got := f.closer.closed(); len(got) != 1 {
+		t.Errorf("connections closed %v, want only the first answer's", got)
+	}
+	if got := f.rec.reasons(); len(got) != 0 {
+		t.Errorf("the re-answer counted refusals %v", got)
+	}
+
+	if w := f.enrol(t, &tok, hostKey(t)); w.Code != http.StatusForbidden || codeOf(t, w) != string(TokenExpired) {
+		t.Errorf("another key after expiry = %d %s, want 403 token_expired", w.Code, w.Body)
+	}
+}
+
+func TestAUsedTokenWithAnotherKeyIsSpent(t *testing.T) {
+	f := newEnrol(t)
+	tok := f.token(t, "nas")
+	answerOf(t, f.enrol(t, &tok, hostKey(t)))
+	if w := f.enrol(t, &tok, hostKey(t)); w.Code != http.StatusForbidden || codeOf(t, w) != string(TokenUsed) {
+		t.Errorf("another key = %d %s, want 403 token_used", w.Code, w.Body)
+	}
+}
+
+func TestAPresentedPinIsNotAnsweredAgain(t *testing.T) {
+	f := newEnrol(t)
+	tok := f.token(t, "nas")
+	key := hostKey(t)
+	answerOf(t, f.enrol(t, &tok, key))
+	p, _ := f.pin(t, "nas")
+	p.LastPresented = t0.AddDate(1, 0, 0)
+	f.putPin(t, &p)
+	if w := f.enrol(t, &tok, key); w.Code != http.StatusForbidden || codeOf(t, w) != string(TokenUsed) {
+		t.Errorf("the pinned key once presented = %d %s, want 403 token_used", w.Code, w.Body)
+	}
+}
+
+func TestConcurrentEnrolsOnOneTokenAnswerOne(t *testing.T) {
+	f := newEnrol(t)
+	tok := f.token(t, "nas")
+	bodies := [][]byte{body(t, &tok, "nas", csr(t, hostKey(t))), body(t, &tok, "nas", csr(t, hostKey(t)))}
+	codes := make([]int, 2)
+	var wg sync.WaitGroup
+	for i := range bodies {
+		wg.Go(func() { codes[i] = f.post(t, bodies[i], fmt.Sprintf("192.0.2.%d:1", i+1)).Code })
+	}
+	wg.Wait()
+	slices.Sort(codes)
+	if !slices.Equal(codes, []int{http.StatusOK, http.StatusForbidden}) {
+		t.Errorf("two /enrol on one token answered %v, want one 200 and one 403", codes)
+	}
+}
+
+// csrWithKey answers a request by a key of curve c.
+func csrWithKey(t *testing.T, c elliptic.Curve) []byte {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(c, rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return csr(t, k)
+}
+
+func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
+	f := newEnrol(t)
+	expired := f.token(t, "expired")
+	f.clock.Set(t0.Add(24 * time.Hour))
+	used := f.token(t, "used")
+	answerOf(t, f.enrol(t, &used, hostKey(t)))
+	held := f.token(t, "nas")
+	f.putPin(t, &store.Pin{Name: "nas", Key: []byte{1}, LastPresented: t0.AddDate(1, 0, 0)})
+	fresh := f.token(t, "fresh")
+
+	good := csr(t, hostKey(t))
+	badSig := slices.Clone(good)
+	badSig[len(badSig)-1] ^= 1
+	secret := base64.RawURLEncoding.EncodeToString(fresh.Secret[:])
+	unknown := sampleToken()
+	cases := map[string]struct {
+		method string
+		body   []byte
+		status int
+		reason Reason
+	}{
+		"unknown token":     {http.MethodPost, body(t, &unknown, "fresh", good), 403, TokenUnknown},
+		"expired":           {http.MethodPost, body(t, &expired, "expired", good), 403, TokenExpired},
+		"used":              {http.MethodPost, body(t, &used, "used", good), 403, TokenUsed},
+		"name mismatch":     {http.MethodPost, body(t, &fresh, "other", good), 403, NameMismatch},
+		"name held":         {http.MethodPost, body(t, &held, "nas", good), 403, NameHeld},
+		"signature":         {http.MethodPost, body(t, &fresh, "fresh", badSig), 400, RequestSignature},
+		"truncated request": {http.MethodPost, body(t, &fresh, "fresh", good[:len(good)-12]), 400, BadRequest},
+		"oversized body": {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"` +
+			strings.Repeat("A", maxBody) + `"}`), 400, BadRequest},
+		"malformed JSON":  {http.MethodPost, []byte(`{"token":`), 400, BadRequest},
+		"unknown member":  {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"AAAA","x":1}`), 400, BadRequest},
+		"missing request": {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh"}`), 400, BadRequest},
+		"short secret":    {http.MethodPost, []byte(`{"token":"AAAA","name":"fresh","csr":"AAAA"}`), 400, BadRequest},
+		"P-384 key":       {http.MethodPost, body(t, &fresh, "fresh", csrWithKey(t, elliptic.P384())), 400, BadRequest},
+		"GET":             {http.MethodGet, nil, 405, BadRequest},
+	}
+	covered := map[Reason]bool{RateLimited: true} // TestTenFailuresAMinuteWaitTheAddress
+	n := 0
+	for name, c := range cases {
+		covered[c.reason] = true
+		n++
+		remote := fmt.Sprintf("198.51.100.%d:1", n)
+		t.Run(name, func(t *testing.T) {
+			before := len(f.rec.reasons())
+			w := f.send(t, c.method, c.body, remote)
+			if w.Code != c.status || codeOf(t, w) != string(c.reason) {
+				t.Errorf("= %d %s, want %d %s", w.Code, w.Body, c.status, c.reason)
+			}
+			if got := f.rec.reasons(); len(got) != before+1 || got[len(got)-1] != c.reason {
+				t.Errorf("counted %v after %d, want one %s", got, before, c.reason)
+			}
+		})
+	}
+	for _, r := range Reasons() {
+		if !covered[r] {
+			t.Errorf("reason %s has no 4xx path in this table", r)
+		}
+	}
+}
+
+func TestTenFailuresAMinuteWaitTheAddress(t *testing.T) {
+	f := newEnrol(t)
+	tok := f.token(t, "nas")
+	other := sampleToken()
+	for range 10 {
+		if w := f.post(t, body(t, &other, "nas", csr(t, hostKey(t))), "203.0.113.9:1"); w.Code != http.StatusForbidden {
+			t.Fatalf("an unknown token = %d, want 403", w.Code)
+		}
+	}
+	w := f.post(t, body(t, &tok, "nas", csr(t, hostKey(t))), "203.0.113.9:2")
+	if w.Code != http.StatusTooManyRequests || codeOf(t, w) != string(RateLimited) || w.Header().Get("Retry-After") == "" {
+		t.Errorf("the 11th = %d %s (Retry-After %q), want 429 rate_limited with Retry-After", w.Code, w.Body, w.Header().Get("Retry-After"))
+	}
+	if got := f.rec.reasons(); len(got) != 11 || got[10] != RateLimited {
+		t.Errorf("counted %v, want ten token_unknown and one rate_limited", got)
+	}
+	answerOf(t, f.post(t, body(t, &tok, "nas", csr(t, hostKey(t))), "203.0.113.10:1"))
+}

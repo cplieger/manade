@@ -13,4 +13,7 @@ const (
 	prefixHostEvents byte = 0x08
 	prefixProbes     byte = 0x09
 	prefixHostSeen   byte = 0x0a
+	prefixCA         byte = 0x0b
+	prefixJoins      byte = 0x0c
+	prefixPins       byte = 0x0d
 )

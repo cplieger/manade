@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -90,6 +91,7 @@ var series = map[string]measure.Type{
 	"manade_store_free_bytes":                        measure.TypeGauge,
 	"manade_store_write_failures_total":              measure.TypeCounter,
 	"manade_housekeeping_deadline_timestamp_seconds": measure.TypeGauge,
+	"manade_enrolments_refused_total":                measure.TypeCounter,
 }
 
 // settings is two hosts, two profiles and two scopes: small runs on both
@@ -672,5 +674,23 @@ func TestAFailingStoreReadIsWarnedOncePerStreak(t *testing.T) {
 	gather(t, m)
 	if n := strings.Count(log.String(), line); n != 2 {
 		t.Errorf("warnings after a good read and a new failure = %d, want 2", n)
+	}
+}
+
+func TestEnrolmentRefusalsAreSeededAndCounted(t *testing.T) {
+	snap := fixture()
+	m := newMetrics(t, &snap)
+	m.EnrolmentRefused(enrol.BadRequest)
+	m.EnrolmentRefused(enrol.BadRequest)
+	fams := gather(t, m)
+	for _, r := range []string{
+		"token_unknown", "token_expired", "token_used", "name_mismatch", "name_held",
+		"request_signature", "rate_limited",
+	} {
+		wantValue(t, fams, 0, "manade_enrolments_refused_total", r)
+	}
+	wantValue(t, fams, 2, "manade_enrolments_refused_total", "bad_request")
+	if n := len(family(t, fams, "manade_enrolments_refused_total").Samples); n != 8 {
+		t.Errorf("manade_enrolments_refused_total has %d series, want the eight reasons", n)
 	}
 }

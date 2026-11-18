@@ -50,6 +50,9 @@ type tables struct {
 	probesByHost     *bolttable.Index[uint64, Probe]
 	probesByAge      *bolttable.Index[uint64, Probe]
 	hostSeen         *bolttable.Table[[]byte, HostSeen]
+	poolCA           *bolttable.Table[[]byte, CA]
+	joins            *bolttable.Table[[]byte, Join]
+	pins             *bolttable.Table[[]byte, Pin]
 }
 
 var schema, declared = declare(bolttable.NewSchema(schemaName))
@@ -63,6 +66,7 @@ var (
 	hostEventsByAge, hostSeen    = declared.hostEventsByAge, declared.hostSeen
 	probes, probesByHost         = declared.probes, declared.probesByHost
 	probesByAge                  = declared.probesByAge
+	poolCA, joins, pins          = declared.poolCA, declared.joins, declared.pins
 )
 
 // declare declares every namespace of this build in s.
@@ -99,5 +103,9 @@ func declare(s *bolttable.Schema) (*bolttable.Schema, *tables) {
 		func(p *Probe) string { return p.Host }, func(p *Probe) time.Time { return p.At })
 	t.hostSeen = bolttable.Must(bolttable.Define(hist, prefixHostSeen, "hostseen",
 		bolttable.BytesKey{}, bolttable.JSON[HostSeen](1), bolttable.TableOptions{}))
+	en := bolttable.Must(s.Namespace("enrol"))
+	t.poolCA = bolttable.Must(bolttable.Define(en, prefixCA, "ca", bolttable.BytesKey{}, bolttable.JSON[CA](1), bolttable.TableOptions{}))
+	t.joins = bolttable.Must(bolttable.Define(en, prefixJoins, "joins", bolttable.BytesKey{}, bolttable.JSON[Join](1), bolttable.TableOptions{}))
+	t.pins = bolttable.Must(bolttable.Define(en, prefixPins, "pins", bolttable.BytesKey{}, bolttable.JSON[Pin](1), bolttable.TableOptions{}))
 	return s, &t
 }

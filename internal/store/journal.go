@@ -13,20 +13,25 @@ import (
 type entry struct {
 	At      time.Time         `json:"at"`
 	Facts   map[string]string `json:"facts,omitempty"`
-	Actor   actor             `json:"actor"`
+	Actor   Actor             `json:"actor"`
 	Action  string            `json:"action"`
 	Subject string            `json:"subject"`
 	Outcome string            `json:"outcome"`
 }
 
-// actor is who made a change: the pool, or a session or key by its ID.
-type actor struct {
+// Actor is who made a change: the pool, a host, or a session or key by its
+// ID.
+type Actor struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id,omitempty"`
 }
 
-// actorPool is the pool acting on its own.
-const actorPool = "pool"
+// The actors the store names itself.
+const (
+	actorPool = "pool"
+	// actorHost is a host enrolling, by its name.
+	actorHost = "host"
+)
 
 // The journal's actions.
 const (
@@ -34,6 +39,12 @@ const (
 	// whose record the pool dropped: subject the scope, facts profile and
 	// scale_set_id.
 	actionScaleSetRecordDropped = "scale_set_record_dropped"
+	// actionJoinTokenCreated is a join token made: subject the host's
+	// name, facts expires_at and copy_from.
+	actionJoinTokenCreated = "join_token_created" //nolint:gosec // G101: an action code, not a credential
+	// actionHostEnrolled is an /enrol answered: subject the host's name,
+	// facts rejoin and copy_from.
+	actionHostEnrolled = "host_enrolled"
 )
 
 // The journal's outcomes.
