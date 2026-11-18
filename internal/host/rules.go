@@ -56,17 +56,22 @@ func (l *ruleLoader) check(ctx context.Context, rs *egress.Ruleset) error {
 // addLearned adds ls to the loaded rule set's learned sets, renewing the
 // timeout of any already there; it is a resolver.SetWriter.
 func (l *ruleLoader) addLearned(ctx context.Context, ls []egress.Learned) error {
-	payload := []byte(egress.Refresh(l.Kernel.Backend, ls))
-	var err error
-	if l.Kernel.Backend == egress.NFTables {
-		_, err = l.Run(ctx, payload, "nft", "-f", "-")
-	} else {
-		_, err = l.Run(ctx, payload, "ipset", "restore", "-exist")
-	}
-	if err != nil {
+	if err := l.loadElements(ctx, egress.Refresh(l.Kernel.Backend, ls)); err != nil {
 		return fmt.Errorf("adding learned GitHub addresses: %w", err)
 	}
 	return nil
+}
+
+// loadElements loads payload, a change of set elements only: an `nft -f`
+// transaction or an `ipset restore -exist` payload.
+func (l *ruleLoader) loadElements(ctx context.Context, payload string) error {
+	var err error
+	if l.Kernel.Backend == egress.NFTables {
+		_, err = l.Run(ctx, []byte(payload), "nft", "-f", "-")
+	} else {
+		_, err = l.Run(ctx, []byte(payload), "ipset", "restore", "-exist")
+	}
+	return err
 }
 
 func (l *ruleLoader) loadIPT(ctx context.Context, rs *egress.Ruleset) error {
@@ -396,6 +401,19 @@ func (g *guard) refresh(ctx context.Context, apply func()) error {
 	if err := g.load(ctx, g.want); err != nil {
 		return fmt.Errorf("loading the egress rules again: %w", err)
 	}
+	return nil
+}
+
+// replaceSets loads payload, a replacement of exception set elements, then
+// runs apply under the guard's lock, so no check generates from the old
+// elements after the load. A failed load keeps the old elements.
+func (g *guard) replaceSets(ctx context.Context, payload string, apply func()) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.rules.loadElements(ctx, payload); err != nil {
+		return fmt.Errorf("replacing the control plane's addresses: %w", err)
+	}
+	apply()
 	return nil
 }
 

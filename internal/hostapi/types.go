@@ -202,17 +202,21 @@ type Status struct {
 	GitHub *GitHubStatus `json:"github,omitempty"`
 	// ProbeRunningUntil is the deadline of a probe run in flight, zero while
 	// none runs.
-	ProbeRunningUntil time.Time       `json:"probe_running_until,omitzero"`
-	InstanceID        string          `json:"instance_id"`
-	Version           string          `json:"version"`
-	PolicyHash        string          `json:"policy_hash,omitempty"`
-	Section           SectionStatus   `json:"section"`
-	Link              LinkStatus      `json:"link"`
-	Ceiling           Ceiling         `json:"ceiling"`
-	Daemon            DaemonStatus    `json:"daemon"`
-	Rules             RulesStatus     `json:"rules"`
-	DNS               DNSStatus       `json:"dns"`
-	Profiles          []ProfileStatus `json:"profiles"`
+	ProbeRunningUntil time.Time `json:"probe_running_until,omitzero"`
+	InstanceID        string    `json:"instance_id"`
+	Version           string    `json:"version"`
+	PolicyHash        string    `json:"policy_hash,omitempty"`
+	// PolicyNarrowedFrom is the policy hash before the last dial-target
+	// change when that change only removed targets: a proof that passed
+	// under it holds for PolicyHash. Empty otherwise.
+	PolicyNarrowedFrom string          `json:"policy_narrowed_from,omitempty"`
+	Section            SectionStatus   `json:"section"`
+	Link               LinkStatus      `json:"link"`
+	Ceiling            Ceiling         `json:"ceiling"`
+	Daemon             DaemonStatus    `json:"daemon"`
+	Rules              RulesStatus     `json:"rules"`
+	DNS                DNSStatus       `json:"dns"`
+	Profiles           []ProfileStatus `json:"profiles"`
 	// StartLatency holds one histogram per daemon call a runner start
 	// makes (create, start), over LatencyBuckets.
 	StartLatency []CallLatency `json:"start_latency"`

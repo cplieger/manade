@@ -66,29 +66,32 @@ var errLink = errors.New("fake: the link is down")
 type fakeHost struct {
 	// notUp, set, is a host waiting for its first section or booting it:
 	// its status says so and every other call answers notUp.
-	notUp        error
-	hold         chan struct{}
-	runs         map[string]*hostapi.Runner
-	probe        func(ctx context.Context) (hostapi.ProbeReport, error)
-	notReady     map[string]bool
-	reasons      map[string]hostapi.Reason
-	cfg          *config.Config
-	held         chan struct{}
-	name         string
-	section      string
-	state        hostapi.SectionState
-	deleted      []string
-	probes       int
-	streams      int
-	timeouts     int
-	posts        int
-	inst         int
-	lost         int
-	mu           sync.Mutex
-	down         bool
-	disconnected bool
-	refuse       bool
-	failStart    bool
+	notUp    error
+	hold     chan struct{}
+	runs     map[string]*hostapi.Runner
+	probe    func(ctx context.Context) (hostapi.ProbeReport, error)
+	notReady map[string]bool
+	reasons  map[string]hostapi.Reason
+	cfg      *config.Config
+	held     chan struct{}
+	name     string
+	section  string
+	// policy is the policy hash the status reports, "policy" when empty;
+	// narrowed its PolicyNarrowedFrom.
+	policy, narrowed string
+	state            hostapi.SectionState
+	deleted          []string
+	probes           int
+	streams          int
+	timeouts         int
+	posts            int
+	inst             int
+	lost             int
+	mu               sync.Mutex
+	down             bool
+	disconnected     bool
+	refuse           bool
+	failStart        bool
 }
 
 func newFakeHost(cfg *config.Config, name, section string) *fakeHost {
@@ -108,7 +111,7 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	}
 	h, _ := f.cfg.Host(f.name)
 	st := hostapi.Status{
-		InstanceID: f.instance(), PolicyHash: "policy",
+		InstanceID: f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
 		Section:       hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section},
 		Limits:        hostapi.HostLimits{CPUMode: hostapi.CPUQuota, MilliCPUs: max(h.Capacity.MilliCPUs, 64000), Memory: 1 << 50},
 		Memory:        hostapi.MemoryStatus{Limit: 1 << 50, Admissible: 1 << 49, Reserve: 1 << 28},

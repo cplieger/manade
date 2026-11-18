@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
 )
@@ -136,6 +137,10 @@ type link struct {
 	// in production; read under mu.
 	dial func(ctx context.Context, addr string) (net.Conn, error)
 	up   *hostlink.Uplink
+	// changed is told, outside mu, of each change of dials' answer, and
+	// resolve runs before each dial; both set before run, nil in tests.
+	changed func()
+	resolve func(ctx context.Context)
 	// rearm wakes the renewal timer once renewAt changes.
 	rearm chan struct{}
 	// id is the identity file's, nil for none.
@@ -229,6 +234,39 @@ func (l *link) targets() []hostlink.Target {
 	return out
 }
 
+// dials answers the dial targets that fill the exception sets (§8.2) and
+// whether the host is enrolled, which a socket host is not:
+// MANADE_CONTROL_PLANE alone when set, otherwise the newest and last good
+// addresses while the host connects over its identity and the join
+// token's address while it may enrol with it.
+func (l *link) dials() (egress.Dials, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.d.socket != "" || (l.id == nil && l.d.join == nil) {
+		return egress.Dials{}, false
+	}
+	var d egress.Dials
+	switch {
+	case l.self.ControlPlane.Addr != "":
+		if l.d.connect || l.d.join != nil {
+			d.Newest = l.self.ControlPlane.Addr
+		}
+		return d, true
+	case l.d.connect:
+		d.Newest, d.LastGood = l.id.Newest, l.id.LastGood
+	}
+	if l.d.join != nil {
+		d.Join = l.d.join.Address
+	}
+	return d, true
+}
+
+func (l *link) tell() {
+	if l.changed != nil {
+		l.changed()
+	}
+}
+
 // dialer answers the TCP dial function.
 func (l *link) dialer() func(ctx context.Context, addr string) (net.Conn, error) {
 	l.mu.Lock()
@@ -270,6 +308,9 @@ func (l *link) dialTLS(ctx context.Context, addr string) (net.Conn, error) {
 // handshake dials addr and completes a TLS handshake under cfg inside
 // linkDialTimeout.
 func (l *link) handshake(ctx context.Context, addr string, cfg *tls.Config) (*tls.Conn, error) {
+	if l.resolve != nil {
+		l.resolve(ctx)
+	}
 	dctx, cancel := context.WithTimeout(ctx, linkDialTimeout)
 	defer cancel()
 	raw, err := l.dialer()(dctx, addr)
@@ -342,36 +383,45 @@ func (l *link) renewFailedLocked(err error) {
 // one.
 func (l *link) upgraded(t hostlink.Target) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	if l.id == nil || l.d.socket != "" || t.Addr == l.id.LastGood {
+		l.mu.Unlock()
 		return
 	}
 	next := *l.id
 	next.LastGood = t.Addr
-	l.writeLocked(context.Background(), &next, "last good address")
+	written := l.writeLocked(context.Background(), &next, "last good address")
+	l.mu.Unlock()
+	if written {
+		l.tell()
+	}
 }
 
 // sectionAddress saves addr, the pool.host_address of a section the host
 // accepted, as its newest address.
 func (l *link) sectionAddress(ctx context.Context, addr string) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	if addr == "" || l.id == nil || addr == l.id.Newest {
+		l.mu.Unlock()
 		return
 	}
 	next := *l.id
 	next.Newest = addr
-	l.writeLocked(ctx, &next, "newest address")
+	written := l.writeLocked(ctx, &next, "newest address")
+	l.mu.Unlock()
+	if written {
+		l.tell()
+	}
 }
 
-// writeLocked replaces the identity with next; a failed write keeps the
-// old one, which the host goes on using. mu is held.
-func (l *link) writeLocked(ctx context.Context, next *identity, what string) {
+// writeLocked replaces the identity with next, answering whether it did; a
+// failed write keeps the old one, which the host goes on using. mu is held.
+func (l *link) writeLocked(ctx context.Context, next *identity, what string) bool {
 	if err := writeIdentity(ctx, l.path, next); err != nil && !errors.Is(err, errNotDurable) {
 		l.log.Error("The host's identity was not written, so it keeps its previous "+what, "error", err)
-		return
+		return false
 	}
 	l.id = next
+	return true
 }
 
 // run renews on the identity's timer and enrols with this start's join
@@ -489,6 +539,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	l.d = decide(l.self, l.id)
 	l.mu.Unlock()
 	l.wake()
+	l.tell()
 	l.log.Info("The host enrolled with its join token", "host", tok.Name, "not_after", cert.NotAfter)
 	if l.up != nil {
 		l.up.Reconnect()
@@ -523,6 +574,7 @@ func (l *link) joinRefused(text string) {
 	l.mu.Lock()
 	l.d.join, l.joinProblem, l.joinWait = nil, text, ""
 	l.mu.Unlock()
+	l.tell()
 	l.log.Warn("The host's join ended without a certificate", "problem", text)
 }
 

@@ -54,8 +54,9 @@ type accepted struct {
 type row int
 
 const (
-	// rowAtOnce is a change of the profiles, images.refresh or the dial
-	// address, none of which the rules are built from.
+	// rowAtOnce is a change of the profiles or images.refresh, which the
+	// rules are not built from, or of the dial address, whose sets the
+	// link's change loads (supervisor.dialsChanged).
 	rowAtOnce row = iota
 	// rowSwap is a change of allow or block6, which the rule swap loads.
 	rowSwap
@@ -63,8 +64,8 @@ const (
 	// runner has ended, then the posture rebuilt with a boot's functions.
 	rowPosture
 	// rowRestart is a change of dns, egress.ipv6 or network.subnet, which
-	// fix the job network and every running job's resolvers: the drain,
-	// then a restart.
+	// fix the job network and every running job's resolvers, or a dial
+	// address the namespace has no family for: the drain, then a restart.
 	rowRestart
 )
 
@@ -380,6 +381,9 @@ func (s *supervisor) deliverUp(ctx context.Context, next *accepted) (hostapi.Sec
 		return s.answer(), nil
 	}
 	r := rowOf(s.running.host, next.host)
+	if r < rowRestart && s.addressRestarts(next) {
+		r = rowRestart
+	}
 	refusals, err := s.net.hostRefusals(next.host, r)
 	if err != nil {
 		return hostapi.SectionAnswer{}, err
@@ -456,7 +460,7 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 		s.pending = &pendingSection{next: next, row: r}
 		reason, why := hostapi.ReasonEgressChangePending, fmt.Sprintf("the host applies a change of egress (open %t, internet %t)", next.host.Egress.Open, next.host.Egress.Internet)
 		if r == rowRestart {
-			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.ipv6 or network.subnet"
+			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.ipv6, network.subnet or a dial address its namespace has no route for"
 		}
 		s.runners.holdEgress(reason, why+" once every runner on it has exited or been removed")
 		s.log.Warn("The host takes no start until its runners have ended, then applies the new section", "hash", next.hash, "reason", reason)

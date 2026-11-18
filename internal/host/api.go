@@ -144,7 +144,7 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 	h := s.host()
 	n := s.net
 	st := hostapi.Status{
-		Version: s.opts.Version, PolicyHash: egress.PolicyHash(h), Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
+		Version: s.opts.Version, PolicyHash: n.policyHash(h), PolicyNarrowedFrom: n.narrowedFrom(h), Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
 		Daemon:            hostapi.DaemonStatus{Version: s.info.ServerVersion, StorageDriver: s.info.Driver},
 		Rules:             hostapi.RulesStatus{Backend: backendName(n.Kernel.Backend), Restored: s.restored.Load(), RawOff: n.Kernel.RawOff},
 		DNS:               hostapi.DNSStatus{Configured: h.DNS, Original: n.Original.Addrs, OriginalUnknown: n.Original.Unknown},
@@ -197,7 +197,11 @@ func (s *supervisor) linkStatus() hostapi.LinkStatus {
 	if s.link == nil {
 		return hostapi.LinkStatus{}
 	}
-	return s.link.status()
+	ls := s.link.status()
+	if n := s.dialNet.Load(); n != nil && ls.Problem == "" {
+		ls.Problem = n.dial.Load().note
+	}
+	return ls
 }
 
 func ceilingStatus(c *config.Ceiling) hostapi.Ceiling {

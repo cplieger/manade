@@ -18,10 +18,10 @@ func hashHost() *config.Host {
 
 func TestPolicyHash(t *testing.T) {
 	t.Parallel()
-	base := PolicyHash(hashHost())
+	base := PolicyHash(hashHost(), Dials{})
 	t.Run("stable", func(t *testing.T) {
 		t.Parallel()
-		if got := PolicyHash(hashHost()); got != base {
+		if got := PolicyHash(hashHost(), Dials{}); got != base {
 			t.Errorf("two equal sections hash %s and %s", base, got)
 		}
 		if len(base) != 64 {
@@ -43,7 +43,7 @@ func TestPolicyHash(t *testing.T) {
 			t.Parallel()
 			h := hashHost()
 			tc.change(h)
-			if PolicyHash(h) == base {
+			if PolicyHash(h, Dials{}) == base {
 				t.Error("the hash did not change")
 			}
 		})
@@ -60,8 +60,59 @@ func TestPolicyHash(t *testing.T) {
 			t.Parallel()
 			h := hashHost()
 			tc.change(h)
-			if PolicyHash(h) != base {
+			if PolicyHash(h, Dials{}) != base {
 				t.Error("the hash changed")
+			}
+		})
+	}
+}
+
+func TestPolicyHashDials(t *testing.T) {
+	t.Parallel()
+	base := Dials{Newest: "cp.example:8443", LastGood: "10.0.0.2:8443"}
+	h := PolicyHash(hashHost(), base)
+	if h == PolicyHash(hashHost(), Dials{}) {
+		t.Error("dial targets left the hash as a socket host's")
+	}
+	for _, tc := range []struct {
+		d    Dials
+		name string
+	}{
+		{Dials{Newest: "cp.example:8444", LastGood: base.LastGood}, "newestPort"},
+		{Dials{Newest: base.Newest, LastGood: base.Newest}, "lastGoodPromoted"},
+		{Dials{Newest: base.Newest, LastGood: base.LastGood, Join: "10.0.0.9:8443"}, "joinAdded"},
+		{Dials{Newest: base.LastGood, LastGood: base.Newest}, "rolesSwapped"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if PolicyHash(hashHost(), tc.d) == h {
+				t.Error("the hash did not change")
+			}
+		})
+	}
+}
+
+func TestDialsNarrows(t *testing.T) {
+	t.Parallel()
+	joining := Dials{Newest: "a:1", LastGood: "b:1", Join: "j:1"}
+	for _, tc := range []struct {
+		prev, next Dials
+		name       string
+		want       bool
+	}{
+		{Dials{Newest: "a:1", LastGood: "b:1"}, Dials{Newest: "a:1", LastGood: "a:1"}, "lastGoodPromoted", true},
+		{joining, Dials{Newest: "a:1", LastGood: "b:1"}, "joinEmptied", true},
+		{joining, Dials{Newest: "j:1", LastGood: "j:1"}, "joinAnswered", true},
+		{Dials{Join: "j:1"}, Dials{Newest: "j:1", LastGood: "j:1"}, "firstJoinAnswered", true},
+		{Dials{Newest: "a:1", LastGood: "b:1"}, Dials{Newest: "c:1", LastGood: "b:1"}, "newAddress", false},
+		{Dials{Newest: "a:1"}, Dials{Newest: "a:2"}, "newPort", false},
+		{Dials{Newest: "a:1"}, Dials{Newest: "a:1"}, "unchanged", false},
+		{Dials{Newest: "a:1"}, Dials{Newest: "a:1", Join: "j:1"}, "joinAdded", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.next.Narrows(tc.prev); got != tc.want {
+				t.Errorf("Narrows = %t, want %t", got, tc.want)
 			}
 		})
 	}

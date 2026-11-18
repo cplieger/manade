@@ -88,6 +88,9 @@ type upFixture struct {
 	root      platform.Root
 	lookups   []string
 	events    []string
+	// cpAddrs and cpErr answer a lookup of cp.lan.
+	cpAddrs []netip.Addr
+	cpErr   error
 	// mu serialises lookups, which a first delivery asks at once.
 	mu sync.Mutex
 }

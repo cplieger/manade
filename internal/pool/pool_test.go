@@ -567,6 +567,36 @@ func TestANewInstanceIsProvedBeforeItServes(t *testing.T) {
 	}
 }
 
+// A dial-target change that only removes targets re-keys a passing proof
+// (§6.4); any other policy change needs a new one.
+func TestARemovalOnlyPolicyChangeKeepsTheProof(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, narrowed string
+		serves         bool
+	}{
+		{name: "narrowedFromTheProved", narrowed: "policy", serves: true},
+		{name: "narrowedFromAnother", narrowed: "older"},
+		{name: "notNarrowed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t, oneHost())
+			h := r.hosts[0]
+			probes := h.probes
+			h.set(func(f *fakeHost) { f.policy, f.narrowed = "policy-2", tc.narrowed })
+			r.p.passHost(t.Context(), 0)
+			r.assign(r.small(), 1, 0)
+			if got := h.posts == 1; got != tc.serves {
+				t.Errorf("served = %t before a probe, want %t", got, tc.serves)
+			}
+			if h.probes != probes {
+				t.Errorf("probes = %d, want no new probe run by the status read", h.probes)
+			}
+		})
+	}
+}
+
 func TestTriggersDuringAProofFoldIntoOneFollowUp(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())

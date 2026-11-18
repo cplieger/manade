@@ -78,6 +78,9 @@ type supervisor struct {
 	prober  *probe.Runner
 	oom     *platform.OOMTotal
 	net     *hostNet
+	// dialNet is net while its rules follow the link's dial targets: from
+	// its boot until it stops.
+	dialNet atomic.Pointer[hostNet]
 	// running, pending and refused are the section the host runs, one it
 	// accepted and has not applied, and the last one it refused, all under
 	// sectionMu; view is their status, read without the lock.
@@ -155,6 +158,8 @@ func Run(ctx context.Context, self *config.Self, opts *Options) error {
 	named.Name = l.name()
 	s := newSupervisor(&named, opts, sectionPath, systemSeams(&named, opts.Log))
 	s.link = l
+	s.seams.Dials = l.dials
+	l.changed, l.resolve = s.dialsChanged, s.reresolve
 	return s.runLinked(ctx, l.targets)
 }
 
@@ -227,10 +232,17 @@ func (s *supervisor) run(ctx, rctx context.Context, cancel context.CancelCauseFu
 	if s.net == nil {
 		return ended(ctx, rctx)
 	}
+	s.dialNet.Store(s.net)
+	s.dialsChanged()
 	err = s.serve(rctx, cancel, cg, ms)
 	if err == nil {
 		err = ended(ctx, rctx)
 	}
+	s.dialNet.Store(nil)
+	// Held across the stop so a dial change in flight ends first and none
+	// loads rules after it.
+	s.net.dialMu.Lock()
+	defer s.net.dialMu.Unlock()
 	return errors.Join(err, s.net.stop())
 }
 
@@ -647,12 +659,47 @@ func (s *supervisor) onChecked() {
 	s.opts.Health.Set(ok)
 }
 
+// dialsChanged loads the rules for the link's dial targets once the host
+// is up; a host still booting reads them at its boot. A failed load is one
+// a restore would answer, and it ends the run.
+func (s *supervisor) dialsChanged() {
+	n := s.dialNet.Load()
+	if n == nil {
+		return
+	}
+	d, enrolled := s.link.dials()
+	if err := n.setDials(context.Background(), d, enrolled); err != nil {
+		s.cancelRun(fmt.Errorf("loading the egress rules for the control plane's addresses: %w", err))
+	}
+}
+
+// reresolve resolves the dial targets' names again before a dial.
+func (s *supervisor) reresolve(ctx context.Context) {
+	if n := s.dialNet.Load(); n != nil {
+		if err := n.reresolve(ctx); err != nil {
+			s.log.Warn("The control plane's addresses were not replaced, so the host keeps the last ones", "error", err)
+		}
+	}
+}
+
+// addressRestarts reports a section whose pool.host_address an enrolled
+// host dials in a family its namespace lacks, which only a restart gives
+// it (§7.2); MANADE_CONTROL_PLANE, when set, is the only target.
+func (s *supervisor) addressRestarts(next *accepted) bool {
+	if s.link == nil || s.self.ControlPlane.Addr != "" {
+		return false
+	}
+	d, enrolled := s.link.dials()
+	a := next.cfg.HostAddress
+	return enrolled && a != "" && a != d.Newest && s.net.lacksFamily(a)
+}
+
 // probeHost is what a probe run reads of the host at its start.
 func (s *supervisor) probeHost() probe.Host {
 	h := s.host()
 	n := s.net
 	in := egress.ProbeInput{
-		Host: h, OutwardGateway: n.Gateway4, Original: n.Original,
+		Host: h, OutwardGateway: n.Gateway4, Original: n.Original, ControlPlane: n.controlPlane(),
 	}
 	ph := probe.Host{Sources: []netip.Addr{s.outward.Address}}
 	if h.Egress.IPv6 {

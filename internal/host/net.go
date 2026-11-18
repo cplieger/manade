@@ -75,6 +75,9 @@ type seams struct {
 	Root    platform.Root
 	// Block6 is the host's MANADE_BLOCK6.
 	Block6 []netip.Prefix
+	// Dials answers the host's dial targets and whether it is enrolled;
+	// nil is a socket host.
+	Dials func() (egress.Dials, bool)
 	// original is resolv.conf as the process's first boot read it: a boot
 	// tried again in the same namespace reads the host's own file there.
 	original struct {
@@ -126,6 +129,8 @@ type hostNet struct {
 	// of either replaces it whole through hold.
 	posture  atomic.Pointer[posture]
 	rebuilds chan *rebuild
+	// dial is what the exception sets hold.
+	dial atomic.Pointer[dialState]
 	// dns are the configured resolvers the host's resolver asks.
 	dns     []netip.AddrPort
 	Kernel  *platform.Kernel
@@ -135,11 +140,17 @@ type hostNet struct {
 	Own64   netip.Prefix
 	// Gateway4 and Gateway6 are the host container's default gateways;
 	// Addr6 its own IPv6 address, with ipv6.
-	Gateway4   netip.Addr
-	Gateway6   netip.Addr
-	Addr6      netip.Addr
-	Original   egress.Resolvers
+	Gateway4 netip.Addr
+	Gateway6 netip.Addr
+	Addr6    netip.Addr
+	Original egress.Resolvers
+	// dialMu serialises dial's changes with a posture's replacement, so no
+	// stale guard loads over a new one.
+	dialMu     sync.Mutex
 	NoBridgeNF bool
+	// keep6 is the boot's fact that the namespace keeps IPv6 for a dial
+	// target on a host whose section has it off (§8.2).
+	keep6 bool
 }
 
 // bringUp brings host h up in bring's order. A section h the host's network
@@ -188,6 +199,13 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 	if err := n.namespace(ctx, h, facts, plan); err != nil {
 		return nil, err
 	}
+	n.dial.Store(&dialState{})
+	if p.Dials != nil {
+		if d, enrolled := p.Dials(); enrolled {
+			n.dial.Store(n.resolveDials(ctx, d, nil, n.bootLookup))
+		}
+	}
+	n.keep6 = !h.Egress.Open && !h.Egress.IPv6 && n.dial.Load().needs6()
 	pst := n.newPosture(h)
 	n.posture.Store(pst)
 	if err := pst.guard.bring(ctx); err != nil {

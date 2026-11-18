@@ -3,45 +3,9 @@
   "ignore": [
     {
       "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/egress#ReplaceTarget",
-      "path": "internal/egress/refresh.go",
-      "reason": "staging: the host's enrolment, which fills its newest, last good and join dial addresses' exception sets and re-resolves them, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1102",
       "symbol": "go://github.com/cplieger/manade/internal/hostapi#Client.PutSection",
       "path": "internal/hostapi/client.go",
       "reason": "staging: the settings store's applier, which delivers each host its section, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/manade/internal/egress#DialTarget",
-      "path": "internal/egress/policy.go",
-      "reason": "staging: the host's enrolment, which fills its newest, last good and join dial addresses' exception sets and re-resolves them, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/manade/internal/egress#TargetNewest",
-      "path": "internal/egress/policy.go",
-      "reason": "staging: the host's enrolment, which fills its newest, last good and join dial addresses' exception sets and re-resolves them, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/manade/internal/egress#TargetLastGood",
-      "path": "internal/egress/policy.go",
-      "reason": "staging: the host's enrolment, which fills its newest, last good and join dial addresses' exception sets and re-resolves them, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/manade/internal/egress#TargetJoin",
-      "path": "internal/egress/policy.go",
-      "reason": "staging: the host's enrolment, which fills its newest, last good and join dial addresses' exception sets and re-resolves them, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/manade/internal/egress#ReplaceTarget",
-      "path": "internal/egress/refresh.go",
-      "reason": "staging: the host's enrolment, which fills its newest, last good and join dial addresses' exception sets and re-resolves them, reads it; delete this entry when it does"
     },
     {
       "code": "DS1301",

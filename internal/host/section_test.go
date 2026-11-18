@@ -19,7 +19,6 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
-	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/images"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/host/probe"
@@ -334,47 +333,47 @@ func TestASavedSectionThatNoLongerValidates(t *testing.T) {
 func TestEachRowApplies(t *testing.T) {
 	t.Run("profiles at once, the rules kept", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		rules, policy := f.kernel.save(false), egress.PolicyHash(s.net.section())
+		rules, policy := f.kernel.save(false), s.net.policyHash(s.net.section())
 		ans := deliver(t, s, sectionOf(2, lanHost, smallJSON, largeJSON))
 		if ans.Applies != hostapi.SectionApplied || len(s.served.Load().Profiles) != 2 || len(s.images.Status()) != 2 {
 			t.Errorf("answer %+v, %d profiles served", ans, len(s.served.Load().Profiles))
 		}
-		if string(f.kernel.save(false)) != string(rules) || egress.PolicyHash(s.net.section()) != policy {
+		if string(f.kernel.save(false)) != string(rules) || s.net.policyHash(s.net.section()) != policy {
 			t.Error("a profile change touched the rules or the policy hash")
 		}
 	})
 	t.Run("images.refresh at once, the policy hash kept", func(t *testing.T) {
 		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		policy := egress.PolicyHash(s.net.section())
+		policy := s.net.policyHash(s.net.section())
 		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "images": {"refresh": "30m"}}`)}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.host().ImageRefresh != 30*time.Minute {
 			t.Errorf("answer %+v, refresh %s", ans, s.host().ImageRefresh)
 		}
-		if egress.PolicyHash(s.net.section()) != policy {
+		if s.net.policyHash(s.net.section()) != policy {
 			t.Error("images.refresh changed the policy hash")
 		}
 	})
 	t.Run("a socket host's dial address applied, no rule changed", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		rules, policy := f.kernel.save(false), egress.PolicyHash(s.net.section())
+		rules, policy := f.kernel.save(false), s.net.policyHash(s.net.section())
 		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "pool": {"host_address": "cp.example:7464"}}`)}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.running.raw.Revision != 2 {
 			t.Errorf("answer %+v, running revision %d", ans, s.running.raw.Revision)
 		}
-		if string(f.kernel.save(false)) != string(rules) || egress.PolicyHash(s.net.section()) != policy {
+		if string(f.kernel.save(false)) != string(rules) || s.net.policyHash(s.net.section()) != policy {
 			t.Error("the dial address touched a socket host's rules or policy hash")
 		}
 	})
 	t.Run("allow swapped at once", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		policy := egress.PolicyHash(s.net.section())
+		policy := s.net.policyHash(s.net.section())
 		if ans := deliver(t, s, sectionOf(2, allowHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
 			t.Errorf("answer %+v", ans)
 		}
 		if !slices.ContainsFunc(f.kernel.chain(false, "filter", "MANADE-FWD"), func(r string) bool { return strings.Contains(r, "10.0.0.50/32") }) {
 			t.Error("the allow entry was not loaded")
 		}
-		if egress.PolicyHash(s.net.section()) == policy || len(s.host().Egress.Allow) != 1 {
+		if s.net.policyHash(s.net.section()) == policy || len(s.host().Egress.Allow) != 1 {
 			t.Error("the swap left the policy hash or the section served")
 		}
 	})

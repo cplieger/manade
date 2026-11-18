@@ -120,6 +120,20 @@ func fingerprint(st *hostapi.Status) string {
 		st.Outward, st.DNS.Configured, st.DNS.Original, st.DNS.OriginalUnknown, ipv6)
 }
 
+// rekey moves a passing proof to st's fingerprint when st only narrowed
+// the policy it passed under and no proof runs: a running one is of the
+// old hash and decides nothing for the new.
+func (h *host) rekey(st *hostapi.Status) {
+	if st.PolicyNarrowedFrom == "" || h.proved == "" || h.proved == h.fprint || h.probing != "" {
+		return
+	}
+	was := *st
+	was.PolicyHash = st.PolicyNarrowedFrom
+	if fingerprint(&was) == h.proved {
+		h.proved, h.tried = h.fprint, h.fprint
+	}
+}
+
 // applyStatus takes a status host i answered; g.mu is held.
 func (g *generation) applyStatus(i int, st *hostapi.Status) {
 	h := g.hosts[i]
@@ -132,7 +146,9 @@ func (g *generation) applyStatus(i int, st *hostapi.Status) {
 	}
 	h.st, h.instance, h.reachable, h.judged = st, st.InstanceID, true, true
 	g.judge(i)
-	if h.fprint = fingerprint(st); h.fprint != h.tried || h.reproofDue(g.now()) {
+	h.fprint = fingerprint(st)
+	h.rekey(st)
+	if h.fprint != h.tried || h.reproofDue(g.now()) {
 		wake(h.want)
 	}
 	g.d.Hosts.Status(h.cfg.Name, g.now(), st)
