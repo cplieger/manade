@@ -274,9 +274,28 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	})
 }
 
+// With ALLOWED_HOSTS empty the ops listener still refuses a rebinding name
+// and admits an IP literal another machine would send.
+func TestControlPlaneOpsHostCheckWithNoAllowedHosts(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("ALLOWED_HOSTS", "")
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	awaitHealthy(t, out)
+	if code, body := opsGet(t, out, http.MethodGet, "/metrics", "attacker.example"); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") {
+		t.Errorf("Host attacker.example = %d %s, want 403 host_not_allowed", code, body)
+	}
+	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "192.168.1.77:7465"); code != http.StatusOK {
+		t.Errorf("Host 192.168.1.77:7465 = %d %s, want 200", code, body)
+	}
+	if c := stop(); c != 0 {
+		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	}
+}
+
 // The ops listener answers /healthz and /metrics alone, with no sign-in,
-// to the machine itself and to an ALLOWED_HOSTS name, and refuses a page
-// that rebinds a name of its own to the address.
+// to the machine itself, an IP literal and an ALLOWED_HOSTS name, and
+// refuses a page that rebinds a name of its own to the address.
 func TestControlPlaneOpsListener(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	t.Setenv("ALLOWED_HOSTS", "scrape.lan")
@@ -297,6 +316,7 @@ func TestControlPlaneOpsListener(t *testing.T) {
 	}{
 		{"anAllowedName", http.MethodGet, "/healthz", "scrape.lan:7465", "", http.StatusOK},
 		{"localhostFromTheMachine", http.MethodGet, "/metrics", "localhost", "", http.StatusOK},
+		{"anIPLiteral", http.MethodGet, "/metrics", "[2001:db8::7]:7465", "", http.StatusOK},
 		{"head", http.MethodHead, "/healthz", "", "", http.StatusOK},
 		{"aRebindingName", http.MethodGet, "/metrics", "attacker.example", "host_not_allowed", http.StatusForbidden},
 		{"anotherPath", http.MethodGet, "/api/runs", "", "not_found", http.StatusNotFound},

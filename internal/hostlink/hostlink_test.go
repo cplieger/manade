@@ -294,7 +294,9 @@ func TestASilentPeerIsDroppedOnEachSide(t *testing.T) {
 	hostSide.last().frozen.Store(true)
 	cpSide.last().frozen.Store(true)
 
-	bound := 2*ping + time.Second
+	// The slack absorbs scheduling under -race on a loaded machine; a side
+	// that waits for pingTimeout's production pings (20s) still exceeds it.
+	bound := 2*ping + 5*time.Second
 	select {
 	case <-l.Done():
 	case <-time.After(bound):

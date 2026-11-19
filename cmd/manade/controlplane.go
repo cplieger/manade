@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/history"
+	"github.com/cplieger/manade/internal/hostcheck"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
@@ -76,7 +77,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	defer stopOps()
 	ops, err := httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
 		Metrics: m.Handler(), Healthz: hc.handler(), Logger: log,
-		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, Hosts: cfg.AllowedHosts,
+		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: hostcheck.New(cfg.AllowedHosts, log).Policy,
 	})
 	if err != nil {
 		log.Error("The control plane could not open its ops listener", "error", err)

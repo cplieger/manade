@@ -29,8 +29,8 @@ type ControlPlane struct {
 	DataDir string
 	// OpsAddr is the ops listener's address, never empty.
 	OpsAddr string
-	// AllowedHosts are the Host names the host check admits besides a
-	// request from the machine itself; each is one CanonicalHost accepts.
+	// AllowedHosts are the Host names the host check admits besides its
+	// fixed rule (internal/hostcheck); each is one CanonicalHost accepts.
 	AllowedHosts []string
 	LogLevel     slog.Level
 	// LogLevelInvalid reports a LOG_LEVEL that did not parse, so LogLevel is
@@ -124,8 +124,8 @@ func readCredential(gh *GitHub) error {
 }
 
 // allowedHosts reads ALLOWED_HOSTS, a comma-separated list. An entry no Host
-// can match refuses start rather than being dropped: the ops listener refuses
-// one too, and a scraper whose name is dropped reads as a target down.
+// can match refuses start rather than being dropped: a scraper whose name is
+// dropped reads as a target down.
 func allowedHosts(raw string) ([]string, error) {
 	// Every field keeps its place, blanks included, so a refused entry's
 	// position counts the way the operator counts it in the setting;
