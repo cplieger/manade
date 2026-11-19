@@ -52,10 +52,10 @@ table inet manade {
 		type filter hook output priority filter - 10; policy accept;
 		oifname "lo" accept
 		ct state established,related accept
-		meta mark 0x00004d4e ip daddr @manade-cp4 tcp dport 7464 accept
-		meta mark 0x00004d4e ip6 daddr @manade-cp6 tcp dport 7464 accept
-		meta mark 0x00004d4e ip daddr @manade-cplast4 tcp dport 7464 accept
-		meta mark 0x00004d4e ip6 daddr @manade-cplast6 tcp dport 7464 accept
+		meta mark 0x00004d4e ip daddr @manade-cp4 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip6 daddr @manade-cp6 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip daddr @manade-cplast4 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip6 daddr @manade-cplast6 tcp dport 7464 counter accept
 		meta nfproto ipv6 drop
 		ip daddr { 1.1.1.1, 8.8.8.8 } meta l4proto { tcp, udp } th dport 53 accept
 		ip daddr 192.168.1.0/24 tcp dport 7464 accept

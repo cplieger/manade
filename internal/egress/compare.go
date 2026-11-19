@@ -184,7 +184,7 @@ func (r *rule) canon() string {
 	for _, m := range r.matches() {
 		parts = append(parts, m.canon())
 	}
-	return strings.Join(append(parts, r.action.nft()), "; ")
+	return strings.Join(append(parts, r.verdict()...), "; ")
 }
 
 // parseNFT reads manade's tables out of `nft -j list ruleset`, keyed
@@ -311,7 +311,7 @@ func canonExpr(e map[string]json.RawMessage) string {
 	}
 	for kind, raw := range e {
 		switch kind {
-		case "counter", "accept", "drop", "masquerade":
+		case stmtCounter, verdictAccept, "drop", "masquerade":
 			return kind
 		case "match":
 			var m struct {

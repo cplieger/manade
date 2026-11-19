@@ -107,6 +107,7 @@ const (
 	iptOutDrop     = "MANADE-OUT -d 192.168.0.0/16 ! -o manade+ -j DROP"
 	iptOutResolver = "MANADE-OUT -d 1.1.1.1/32 -p udp -m udp --dport 53 -j RETURN"
 	iptOutAllow    = "MANADE-OUT -d 10.0.0.50/32 -p tcp -m tcp --dport 5432 -j RETURN"
+	iptOutMarked4  = "MANADE-OUT -p tcp -m tcp --dport 7464 -m mark --mark 0x4d4e -m set --match-set manade-cp4 dst -j RETURN"
 )
 
 // The same rules in the nft listings, by what their expressions hold.
@@ -117,6 +118,7 @@ var (
 	nftInBridge4  = nftCount{chain: "input", has: []string{`"iifname"`, "@manade-probe4"}}
 	nftFwdSelf64  = nftCount{chain: "forward", has: []string{"2a01:e0a:1259:2710::", "@manade-probe6"}}
 	nftFwdAfter6  = nftCount{chain: "forward", has: []string{`[{"match":{"left":{"payload":{"field":"saddr","protocol":"ip6"}}`, "@manade-probe6"}}
+	nftOutMarked4 = nftCount{chain: "output", has: []string{`"mark"`, `"@manade-cp4"`}}
 )
 
 func counting(c nftCount, packets uint64) nftCount {
@@ -180,6 +182,13 @@ func TestProbeCounts(t *testing.T) {
 			},
 			nft:  []nftCount{counting(nftFwdBridge4, 3)},
 			want: ProbeCounts{Dropped: 3},
+		},
+		{
+			// The supervisor's control-plane dials count the marked
+			// accepts, never a probe counter.
+			name: "the supervisor's dials", scenario: "enrolled",
+			ipt: map[string]uint64{iptOutMarked4: 9},
+			nft: []nftCount{counting(nftOutMarked4, 9)},
 		},
 		{name: "nothing counted", scenario: "internet-off", ipt: map[string]uint64{}},
 	} {

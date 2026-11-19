@@ -13,6 +13,7 @@ import (
 
 const (
 	verdictAccept = "accept"
+	stmtCounter   = "counter"
 	protoTCP      = "tcp"
 	protoUDP      = "udp"
 )
@@ -104,7 +105,16 @@ func (r *rule) nft() string {
 	for _, m := range r.matches() {
 		w = append(w, m.nft())
 	}
-	return strings.Join(append(w, r.action.nft()), " ")
+	return strings.Join(append(w, r.verdict()...), " ")
+}
+
+// verdict answers the statements after the rule's matches, in listing
+// order.
+func (r *rule) verdict() []string {
+	if r.counted {
+		return []string{stmtCounter, r.action.nft()}
+	}
+	return []string{r.action.nft()}
 }
 
 func (a action) nft() string {
@@ -116,7 +126,7 @@ func (a action) nft() string {
 	case masquerade:
 		return "masquerade"
 	}
-	return "counter"
+	return stmtCounter
 }
 
 // match is one condition of a rule: left op right, in both the payload's

@@ -254,6 +254,9 @@ type rule struct {
 	notDaddr bool
 	// mark matches the sockets carrying Mark.
 	mark bool
+	// counted adds nftables' counter statement ahead of the verdict, so
+	// the rule counts on both backends: iptables counts every rule.
+	counted bool
 	// nd matches ICMPv6 neighbour solicitations and advertisements.
 	nd bool
 	// after marks a counting rule that follows the chain's drops, which a
@@ -397,7 +400,7 @@ func (in *Input) exceptions(v6 bool) exceptionRules {
 		for _, name := range []string{set4, set6} {
 			if t.Port != 0 {
 				port := []config.PortRange{{First: t.Port, Last: t.Port}}
-				ex.accepts = append(ex.accepts, rule{mark: true, daddrSet: name, proto: config.ProtocolTCP, dports: port, action: accept})
+				ex.accepts = append(ex.accepts, rule{mark: true, counted: true, daddrSet: name, proto: config.ProtocolTCP, dports: port, action: accept})
 			}
 		}
 		ex.drops = append(ex.drops, rule{daddrSet: set4, action: drop})

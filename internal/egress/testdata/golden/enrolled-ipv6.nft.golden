@@ -76,12 +76,12 @@ table inet manade {
 		type filter hook output priority filter - 10; policy accept;
 		oifname "lo" accept
 		ct state established,related accept
-		meta mark 0x00004d4e ip daddr @manade-cp4 tcp dport 7464 accept
-		meta mark 0x00004d4e ip6 daddr @manade-cp6 tcp dport 7464 accept
-		meta mark 0x00004d4e ip daddr @manade-cplast4 tcp dport 7464 accept
-		meta mark 0x00004d4e ip6 daddr @manade-cplast6 tcp dport 7464 accept
-		meta mark 0x00004d4e ip daddr @manade-cpjoin4 tcp dport 7465 accept
-		meta mark 0x00004d4e ip6 daddr @manade-cpjoin6 tcp dport 7465 accept
+		meta mark 0x00004d4e ip daddr @manade-cp4 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip6 daddr @manade-cp6 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip daddr @manade-cplast4 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip6 daddr @manade-cplast6 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip daddr @manade-cpjoin4 tcp dport 7465 counter accept
+		meta mark 0x00004d4e ip6 daddr @manade-cpjoin6 tcp dport 7465 counter accept
 		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
 		oifname != "manade*" ip6 daddr 2001:db8:9::/48 ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 		oifname != "manade*" ip6 daddr 2001:db8:9::/48 drop

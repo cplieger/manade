@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,6 +36,7 @@ type tlsControlPlane struct {
 	e    *enrol.Enrol
 	srv  *hostlink.Server
 	st   *store.Store
+	ln   *countingListener
 	port string
 }
 
@@ -82,14 +84,15 @@ func newTLSControlPlane(t *testing.T) *tlsControlPlane {
 		cancel()
 		t.Fatal(err)
 	}
-	ln, err := net.Listen("tcp", ":0")
+	raw, err := net.Listen("tcp", ":0")
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
-	_, cp.port, _ = net.SplitHostPort(ln.Addr().String())
+	cp.ln = &countingListener{Listener: raw, from: map[netip.Addr]int{}}
+	_, cp.port, _ = net.SplitHostPort(raw.Addr().String())
 	done := make(chan error, 1)
-	go func() { done <- cp.srv.ServeTLS(ctx, ln, cp.e) }()
+	go func() { done <- cp.srv.ServeTLS(ctx, cp.ln, cp.e) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
@@ -103,6 +106,33 @@ func newTLSControlPlane(t *testing.T) *tlsControlPlane {
 		}
 	}
 	return cp
+}
+
+// countingListener counts the connections it accepts by their source
+// address.
+type countingListener struct {
+	net.Listener
+	from map[netip.Addr]int
+	mu   sync.Mutex
+}
+
+func (l *countingListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		if ap, perr := netip.ParseAddrPort(c.RemoteAddr().String()); perr == nil {
+			l.mu.Lock()
+			l.from[ap.Addr().Unmap()]++
+			l.mu.Unlock()
+		}
+	}
+	return c, err
+}
+
+// accepted answers the connections accepted from ip so far.
+func (l *countingListener) accepted(ip netip.Addr) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.from[ip]
 }
 
 type nopRecorder struct{}
@@ -258,15 +288,19 @@ func hostVolume(t *testing.T) string {
 }
 
 // startTLSHost runs a host on volume vol given join token tok for name,
-// with no hosts socket, so it dials cp over TLS.
-func startTLSHost(t *testing.T, cp *tlsControlPlane, name, vol, tok string) *host {
+// with no hosts socket, so it dials cp over TLS; extra are more docker run
+// flags.
+func startTLSHost(t *testing.T, cp *tlsControlPlane, name, vol, tok string, extra ...string) *host {
 	t.Helper()
 	needImage(t, baked("host"))
 	h := &host{t: t, srv: cp.srv, name: name, ctr: "manadetest-hostit-" + randHex(t)}
 	t.Cleanup(h.stop)
-	docker(t, "run", "-d", "--name", h.ctr, "--privileged", cgroupns(t),
+	args := []string{
+		"run", "-d", "--name", h.ctr, "--privileged", cgroupns(t),
 		"--memory=8g", "--add-host=ghcr.io:127.0.0.1", "-e", "LOG_LEVEL=debug",
-		"-e", "MANADE_JOIN_TOKEN="+tok, "-v", vol+":/var/lib/docker", baked("host"))
+		"-e", "MANADE_JOIN_TOKEN=" + tok, "-v", vol + ":/var/lib/docker",
+	}
+	docker(t, append(append(args, extra...), baked("host"))...)
 	return h
 }
 
@@ -315,14 +349,16 @@ func (h *host) setHolds(backend, set string, ip netip.Addr) bool {
 
 // dropped checks that a dial to addr from the host's own namespace, which
 // carries no socket mark, gets no connection, while the same dial from a
-// container outside the host's rules connects.
-func (h *host) dropped(addr string) {
+// container outside the host's rules, run with the docker run flags extra,
+// connects.
+func (h *host) dropped(addr string, extra ...string) {
 	h.t.Helper()
 	ip, port, _ := net.SplitHostPort(addr)
 	if out, err := exec.Command("docker", "exec", h.ctr, "nc", "-z", "-w", "5", ip, port).CombinedOutput(); err == nil {
 		h.t.Errorf("an unmarked dial from the host to %s connected: %s", addr, out)
 	}
-	if out, err := exec.Command("docker", "run", "--rm", "--entrypoint", "nc", baked("host"), "-z", "-w", "5", ip, port).CombinedOutput(); err != nil {
+	args := append(append([]string{"run", "--rm", "--entrypoint", "nc"}, extra...), baked("host"), "-z", "-w", "5", ip, port)
+	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
 		h.t.Errorf("a dial to %s from outside the host's rules failed, so the drop proves nothing: %v: %s", addr, err, out)
 	}
 }

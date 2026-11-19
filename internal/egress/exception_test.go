@@ -126,6 +126,31 @@ func TestGenerateMarkOnlyOnTheExceptionAccepts(t *testing.T) {
 	}
 }
 
+// Each marked accept counts on nftables, where a rule counts only with a
+// counter statement, so both backends list the supervisor's dials that
+// passed it; iptables counts every rule.
+func TestGenerateMarkedAcceptsCount(t *testing.T) {
+	t.Parallel()
+	in := scenarioInput(t, "enrolled-ipv6-target")
+	rs, err := Generate(&in, NFTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for line := range strings.Lines(rs.NFT) {
+		if !strings.Contains(line, "meta mark") {
+			continue
+		}
+		n++
+		if !strings.HasSuffix(strings.TrimSpace(line), " counter accept") {
+			t.Errorf("a marked accept does not count: %s", strings.TrimSpace(line))
+		}
+	}
+	if n != 6 {
+		t.Errorf("%d marked accepts rendered, want 6", n)
+	}
+}
+
 // The neighbour discovery accept sits between the marked accepts and the
 // IPv6 drop on a host with ipv6 off only when its namespace keeps IPv6 for
 // a dial target.
@@ -372,6 +397,8 @@ func TestCompareNoticesAnExceptionChange(t *testing.T) {
 			`"right": "@manade-cplast6"}}, {"match": {"op": "==", "left": {"payload": {"protocol": "tcp", "field": "dport"}}, "right": 7465}}`)}, NFTables, "chain output: rule 6 is"},
 		{"nftUnmarked", ReadBack{NFT: edit(t, rb.NFT, `{"match": {"op": "==", "left": {"meta": {"key": "mark"}}, "right": 19790}}, {"match": {"op": "==", "left": {"payload": {"protocol": "ip", "field": "daddr"}}, "right": "@manade-cp4"}}`,
 			`{"match": {"op": "==", "left": {"payload": {"protocol": "ip", "field": "daddr"}}, "right": "@manade-cp4"}}`)}, NFTables, "chain output: rule 3 is"},
+		{"nftMarkedUncounted", ReadBack{NFT: edit(t, rb.NFT, `"right": "@manade-cp4"}}, {"match": {"op": "==", "left": {"payload": {"protocol": "tcp", "field": "dport"}}, "right": 7464}}, {"counter": {"packets": 0, "bytes": 0}}, {"accept": null}`,
+			`"right": "@manade-cp4"}}, {"match": {"op": "==", "left": {"payload": {"protocol": "tcp", "field": "dport"}}, "right": 7464}}, {"accept": null}`)}, NFTables, "chain output: rule 3 is"},
 		{"ipsetMissing", ReadBack{IPv4: rb.IPv4, IPv6: rb.IPv6, IPSets: []byte(strings.Replace(string(rb.IPSets), "Name: manade-cpjoin4", "Name: manade-other", 1))}, IPTables, "ipset manade-cpjoin4 is missing"},
 		{"iptMarkDropped", ReadBack{IPv4: edit(t, rb.IPv4, "--dport 7464 -m mark --mark 0x4d4e -m set --match-set manade-cp4 dst", "--dport 7464 -m set --match-set manade-cp4 dst"), IPv6: rb.IPv6, IPSets: rb.IPSets}, IPTables, "chain MANADE-OUT: rule 3 is"},
 	} {
