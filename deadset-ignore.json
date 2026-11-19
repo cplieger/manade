@@ -8,12 +8,6 @@
       "reason": "staging: the settings store's applier, which delivers each host its section, reads it; delete this entry when it does"
     },
     {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/manade/internal/hostcheck#Check.Set",
-      "path": "internal/hostcheck/hostcheck.go",
-      "reason": "staging: the security settings' save (security.public_url and security.allowed_hosts), which hands the host check the saved hosts, calls it; delete this entry when it does"
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/manade/internal/pool#Waiting.Created",
       "path": "internal/pool/reasons.go",
