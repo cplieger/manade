@@ -273,24 +273,44 @@ func (m *smodel) step(in *bytesIn) {
 		m.settle()
 	case 7:
 		h.set(func(f *fakeHost) {
-			switch in.n(3) {
+			switch in.n(6) {
 			case 0:
 				f.down = !f.down
 			case 1:
 				f.disconnected = !f.disconnected
-			default:
+			case 2:
 				// A host booting its section answers its status alone.
 				if f.notUp == nil {
 					f.notUp = hostapi.ErrStarting
 				} else {
 					f.notUp = nil
 				}
+			case 3:
+				// An enrolled host's connection closed at its renewal or
+				// its certificate's NotAfter, then its redial.
+				f.closed = f.enrolled && !f.closed
+			case 4:
+				if f.enrolled {
+					f.cut = 1 + in.n(2)
+				}
+			default:
+				// Join again: refused until the machine restarts.
+				f.waiting = f.waiting || f.enrolled
 			}
 		})
 	case 8:
-		m.reap()
-		h.restart(255)
-		m.reap()
+		switch {
+		case h.isWaiting():
+			m.reap()
+			h.rejoin()
+			m.reap()
+		case in.n(3) == 0:
+			m.resetCA()
+		default:
+			m.reap()
+			h.restart(crashExitCode)
+			m.reap()
+		}
 	case 9:
 		h.set(func(f *fakeHost) {
 			switch in.n(4) {
@@ -474,11 +494,24 @@ func (m *smodel) restart() {
 	m.open()
 }
 
-// heal ends every fault.
+// resetCA is Reset the CA: every enrolled host's connection closes and its
+// handshakes are refused until its machine restarts with a new token.
+func (m *smodel) resetCA() {
+	for _, h := range m.r.hosts {
+		h.set(func(f *fakeHost) { f.waiting = f.waiting || f.enrolled })
+	}
+}
+
+// heal ends every fault, a waiting host's by its machine's restart with a
+// new token.
 func (m *smodel) heal() {
 	for _, h := range m.r.hosts {
+		if h.isWaiting() {
+			h.rejoin()
+		}
 		h.set(func(f *fakeHost) {
 			f.down, f.disconnected, f.refuse, f.failStart, f.timeouts, f.notUp = false, false, false, false, 0, nil
+			f.closed, f.cut = false, 0
 			f.section = sectionHash(m.r.rev)
 			clear(f.notReady)
 		})

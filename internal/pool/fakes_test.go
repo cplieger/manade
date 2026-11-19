@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -87,11 +88,45 @@ type fakeHost struct {
 	posts            int
 	inst             int
 	lost             int
-	mu               sync.Mutex
-	down             bool
-	disconnected     bool
-	refuse           bool
-	failStart        bool
+	// cut is how many of the next calls close the connection mid-call:
+	// the call's effect lands and its answer is lost.
+	cut          int
+	mu           sync.Mutex
+	down         bool
+	disconnected bool
+	refuse       bool
+	failStart    bool
+	// enrolled is a host on the TLS listener. Its connection is closed
+	// until its next redial, or waiting, refused at every handshake until
+	// its machine restarts with a new token (Join again, Reset the CA).
+	enrolled, closed, waiting bool
+}
+
+// errCut is a call whose connection closed before its answer came.
+var errCut = fmt.Errorf("fake: the connection closed mid-call: %w", net.ErrClosed)
+
+// cutCall reports that the connection closes in the middle of this call,
+// closing it; f.mu is held.
+func (f *fakeHost) cutCall() bool {
+	if f.cut == 0 {
+		return false
+	}
+	f.cut--
+	f.closed = true
+	return true
+}
+
+// rejoin is the machine's restart with its new token: the supervisor
+// restarts, ending every running container, and the host connects again.
+func (f *fakeHost) rejoin() {
+	f.restart(crashExitCode)
+	f.set(func(f *fakeHost) { f.waiting = false })
+}
+
+func (f *fakeHost) isWaiting() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.waiting
 }
 
 func newFakeHost(cfg *config.Config, name, section string) *fakeHost {
@@ -105,6 +140,9 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	defer f.mu.Unlock()
 	if f.down {
 		return hostapi.Status{}, errLink
+	}
+	if f.cutCall() {
+		return hostapi.Status{}, errCut
 	}
 	if f.notUp != nil {
 		return hostapi.Status{InstanceID: f.instance(), Section: hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionWaiting)}}, nil
@@ -154,6 +192,9 @@ func (f *fakeHost) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (
 		r.State, r.Reason = hostapi.StateFailed, "the daemon refused the create"
 	}
 	f.runs[r.Name] = r
+	if f.cutCall() {
+		return hostapi.RunnerAnswer{}, errCut
+	}
 	if f.timeouts > 0 {
 		f.timeouts--
 		return hostapi.RunnerAnswer{}, context.DeadlineExceeded
@@ -169,6 +210,9 @@ func (f *fakeHost) Runners(context.Context) (hostapi.RunnerList, error) {
 	}
 	if f.notUp != nil {
 		return hostapi.RunnerList{}, f.notUp
+	}
+	if f.cutCall() {
+		return hostapi.RunnerList{}, errCut
 	}
 	l := hostapi.RunnerList{InstanceID: f.instance()}
 	for _, name := range slices.Sorted(maps.Keys(f.runs)) {
@@ -192,6 +236,9 @@ func (f *fakeHost) DeleteRunner(_ context.Context, name string, diag bool) ([]by
 	}
 	delete(f.runs, name)
 	f.deleted = append(f.deleted, name)
+	if f.cutCall() {
+		return nil, errCut
+	}
 	if f.lost > 0 {
 		f.lost--
 		return nil, errLink
@@ -209,11 +256,13 @@ func (*fakeHost) Logs(_ context.Context, name string, tail int) ([]byte, error) 
 func (f *fakeHost) Probe(ctx context.Context, _ time.Duration) (hostapi.ProbeReport, error) {
 	f.mu.Lock()
 	f.probes++
-	probe, down, notUp := f.probe, f.down, f.notUp
+	probe, down, notUp, cut := f.probe, f.down, f.notUp, f.cutCall()
 	f.mu.Unlock()
 	switch {
 	case down:
 		return hostapi.ProbeReport{}, errLink
+	case cut:
+		return hostapi.ProbeReport{}, errCut
 	case notUp != nil:
 		return hostapi.ProbeReport{}, notUp
 	case probe != nil:
@@ -283,8 +332,8 @@ func (f *fakeHost) set(fn func(*fakeHost)) {
 	fn(f)
 }
 
-// fakeLinks is the host listener's registry over the fake hosts: a host
-// is connected unless it is marked disconnected.
+// fakeLinks is the host listeners' registry over the fake hosts: a host
+// is connected unless it is marked disconnected, closed or waiting.
 type fakeLinks struct{ hosts []*fakeHost }
 
 func (l *fakeLinks) Host(name string) (HostAPI, bool) {
@@ -294,7 +343,7 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		return h, !h.disconnected
+		return h, !h.disconnected && !h.closed && !h.waiting
 	}
 	return nil, false
 }
