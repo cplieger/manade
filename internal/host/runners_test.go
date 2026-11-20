@@ -301,9 +301,9 @@ func (d *fakeRunnerDaemon) callList() []string {
 }
 
 // fakeImages serves every profile with one image of the test agent, unless
-// not ready or kinds names another agent; each
-// tidy pass runs pass, then tidied, before Tidy returns, as the image
-// manager's Tidied hook does after its pass.
+// not ready or kinds names another agent; each tidy pass runs pass, then
+// tidied, before Tidy returns, as the image manager's Tidied hook does after
+// its pass.
 type fakeImages struct {
 	notReady map[string]hostapi.ProfileStatus
 	kinds    map[string]string
@@ -351,7 +351,11 @@ func (f *fakeImages) Status() []hostapi.ProfileStatus {
 	for _, name := range []string{"small", "large", "dind"} {
 		p, nr := f.notReady[name]
 		if !nr {
-			p = hostapi.ProfileStatus{Name: name, Ready: true}
+			kind := testAgentKind
+			if k, ok := f.kinds[name]; ok {
+				kind = k
+			}
+			p = hostapi.ProfileStatus{Name: name, Ready: true, AgentKind: kind}
 		}
 		st = append(st, p)
 	}
