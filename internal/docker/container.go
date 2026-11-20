@@ -17,12 +17,16 @@ import (
 // The labels this package owns. LabelManaged marks every container and
 // volume the host created, and only those are removed; LabelRunnerImage is baked into
 // each shipped runner image at build, and LabelProbeImage into the probe
-// image the host builds.
+// image the host builds. Every runner image declares its agent's kind in
+// LabelAgentKind and the absolute directory of the agent's diagnostics in
+// LabelAgentDiagnostics.
 const (
-	LabelManaged     = "manade.managed"
-	labelCreated     = "manade.created"
-	LabelRunnerImage = "manade.runner-image"
-	LabelProbeImage  = "manade.probe-image"
+	LabelManaged          = "manade.managed"
+	labelCreated          = "manade.created"
+	LabelRunnerImage      = "manade.runner-image"
+	LabelProbeImage       = "manade.probe-image"
+	LabelAgentKind        = "manade.agent-kind"
+	LabelAgentDiagnostics = "manade.agent-diagnostics"
 
 	managedValue = "true"
 )

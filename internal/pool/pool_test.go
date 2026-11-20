@@ -166,6 +166,35 @@ func TestAnAdoptedRunnerStillStartingIsNotRemoved(t *testing.T) {
 	}
 }
 
+func TestAStartSendsTheAgentGitHubsRegistrationDescribes(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, oneHost())
+	r.assign(r.small(), 1, 0)
+	r.hosts[0].mu.Lock()
+	agents := slices.Clone(r.hosts[0].agents)
+	r.hosts[0].mu.Unlock()
+	want := github.JIT{Config: "jit-config-1", RunnerID: 1}.Agent()
+	if len(agents) == 0 || agents[0].Kind != want.Kind || !slices.Equal(agents[0].Env, want.Env) {
+		t.Errorf("agents POSTed = %+v, want %+v", agents, want)
+	}
+}
+
+func TestAPOSTRefusedForItsAgentKindFreesItsSlotAtOnce(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, oneHost())
+	r.hosts[0].set(func(f *fakeHost) { f.otherKind = true })
+	r.assign(r.small(), 1, 0)
+	if n := r.runners(r.small()); n != 0 {
+		t.Errorf("records after a 409 agent_kind_mismatch = %d, want 0", n)
+	}
+	if !r.gh.wasRemoved(1) {
+		t.Error("the registration of a start the host refused stays")
+	}
+	if r.m.starts["false"] != 1 {
+		t.Errorf("failed starts = %d, want 1", r.m.starts["false"])
+	}
+}
+
 func TestAPOSTRefusedNotReadyFreesItsSlotAtOnce(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())

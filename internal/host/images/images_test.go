@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -30,7 +31,7 @@ func TestStartPullsAndChecks(t *testing.T) {
 			if !s.Ready || s.ImageID != "sha256:a1" || s.Image != baseRef || s.Digest != digest(1) || s.CheckedAt.IsZero() {
 				t.Errorf("status %s = %+v, want ready on the pulled image with its digest and check time", name, s)
 			}
-			if id, ok := hs.m.ForStart(name); !ok || id != "sha256:a1" {
+			if id, ok := hs.forStart(name); !ok || id != "sha256:a1" {
 				t.Errorf("ForStart(%s) = %q, %v; want the checked ID", name, id, ok)
 			}
 		}
@@ -78,7 +79,7 @@ func TestFailedPullBacksOff(t *testing.T) {
 		if s.Ready || s.Reason != hostapi.ReasonPulling || !strings.Contains(s.Failure, "denied") || s.FailedAt.IsZero() {
 			t.Errorf("status = %+v, want not ready, pulling, naming the failure and its time", s)
 		}
-		if _, ok := hs.m.ForStart("small"); ok {
+		if _, ok := hs.forStart("small"); ok {
 			t.Error("ForStart served a profile with no image in service")
 		}
 		delete(hs.d.pullErr, baseRef)
@@ -112,7 +113,7 @@ func TestMissingImagePulledAgain(t *testing.T) {
 			if s.Ready || s.Reason != hostapi.ReasonImageMissing || !strings.Contains(s.Failure, "sha256:a1") || s.FailedAt.IsZero() {
 				t.Errorf("status %s = %+v, want not ready, image_missing, naming the image and the time", name, s)
 			}
-			if _, ok := hs.m.ForStart(name); ok {
+			if _, ok := hs.forStart(name); ok {
 				t.Errorf("ForStart(%s) served a missing image", name)
 			}
 		}
@@ -126,7 +127,7 @@ func TestMissingImagePulledAgain(t *testing.T) {
 		hs.d.mu.Unlock()
 		time.Sleep(retryFirst)
 		synctest.Wait()
-		if id, ok := hs.m.ForStart("small"); !ok || id != "sha256:a2" {
+		if id, ok := hs.forStart("small"); !ok || id != "sha256:a2" {
 			t.Errorf("ForStart = %q, %v; want the image pulled again", id, ok)
 		}
 	})
@@ -153,7 +154,7 @@ func TestStartChecksTheDigestBesideTheStart(t *testing.T) {
 		hs.start()
 		defer hs.stop()
 		before := hs.d.digestCalls()
-		hs.m.ForStart("small")
+		hs.forStart("small")
 		synctest.Wait()
 		if n := hs.d.digestCalls() - before; n != 0 {
 			t.Errorf("digest asks within a minute of the last check = %d, want 0", n)
@@ -163,12 +164,12 @@ func TestStartChecksTheDigestBesideTheStart(t *testing.T) {
 		hs.d.mu.Lock()
 		hs.d.holdDigest = make(chan struct{})
 		hs.d.mu.Unlock()
-		if id, ok := hs.m.ForStart("small"); !ok || id != "sha256:a1" {
+		if id, ok := hs.forStart("small"); !ok || id != "sha256:a1" {
 			t.Errorf("ForStart = %q, %v; want the image in service at once", id, ok)
 		}
-		hs.m.ForStart("small")
+		hs.forStart("small")
 		synctest.Wait()
-		if id, _ := hs.m.ForStart("small"); id != "sha256:a1" {
+		if id, _ := hs.forStart("small"); id != "sha256:a1" {
 			t.Errorf("ForStart during a held digest ask = %q, want the image in service", id)
 		}
 		close(hs.d.holdDigest)
@@ -176,7 +177,7 @@ func TestStartChecksTheDigestBesideTheStart(t *testing.T) {
 		if n := hs.d.digestCalls() - before; n != 1 {
 			t.Errorf("digest asks = %d, want one for two starts in a minute", n)
 		}
-		if id, _ := hs.m.ForStart("small"); id != "sha256:a2" {
+		if id, _ := hs.forStart("small"); id != "sha256:a2" {
 			t.Errorf("ForStart after the digest moved = %q, want the new image", id)
 		}
 		if s := hs.status(t, "small"); s.Digest != digest(2) {
@@ -215,7 +216,7 @@ func TestPinnedImageNeverAskedOfTheRegistry(t *testing.T) {
 		hs := newHarness(t, internetHost(), p)
 		r := shipped("sha256:p1", "", digest(7))
 		r.img.RepoDigests = []string{"registry.example/team/runner@" + digest(7)}
-		r.img.Config.Labels = nil
+		r.img.Config.Labels = agentLabels()
 		hs.d.serve(ref, r)
 		hs.start()
 		defer hs.stop()
@@ -242,9 +243,32 @@ func TestCheckRefusesAnImage(t *testing.T) {
 	root := shipped("sha256:r1", "base", digest(3))
 	root.img.Config.User = "root"
 	unlabelled := shipped("sha256:u1", "base", digest(4))
-	unlabelled.img.Config.Labels = nil
-	for name, r := range map[string]remote{"rootUser": root, "noLabel": unlabelled} {
-		t.Run(name, func(t *testing.T) {
+	delete(unlabelled.img.Config.Labels, docker.LabelRunnerImage)
+	labelled := func(id, label, value string) remote {
+		r := shipped(id, "base", digest(5))
+		if value == "" {
+			delete(r.img.Config.Labels, label)
+		} else {
+			r.img.Config.Labels[label] = value
+		}
+		return r
+	}
+	cases := []struct {
+		r     remote
+		name  string
+		names string
+	}{
+		{name: "rootUser", r: root},
+		{name: "noLabel", r: unlabelled, names: "manade.runner-image"},
+		{name: "noAgentKind", r: labelled("sha256:k1", docker.LabelAgentKind, ""), names: "manade.agent-kind"},
+		{name: "badAgentKind", r: labelled("sha256:k2", docker.LabelAgentKind, "Test Agent"), names: "manade.agent-kind"},
+		{name: "noDiagnostics", r: labelled("sha256:d1", docker.LabelAgentDiagnostics, ""), names: "manade.agent-diagnostics"},
+		{name: "relativeDiagnostics", r: labelled("sha256:d2", docker.LabelAgentDiagnostics, "home/runner/_diag"), names: "manade.agent-diagnostics"},
+		{name: "uncleanDiagnostics", r: labelled("sha256:d3", docker.LabelAgentDiagnostics, "/home/runner/../_diag"), names: "manade.agent-diagnostics"},
+	}
+	for _, tc := range cases {
+		r := tc.r
+		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				hs := newHarness(t, internetHost(), profileOf("small", "base"))
 				hs.d.serve(baseRef, shipped("sha256:a1", "base", digest(1)))
@@ -256,6 +280,9 @@ func TestCheckRefusesAnImage(t *testing.T) {
 				s := hs.status(t, "small")
 				if !s.Ready || s.ImageID != "sha256:a1" || s.Failures != 1 || s.Failure == "" {
 					t.Errorf("status = %+v, want the old image kept in service and the failure counted", s)
+				}
+				if !strings.Contains(s.Failure, tc.names) {
+					t.Errorf("failure %q does not name %s", s.Failure, tc.names)
 				}
 				for _, c := range hs.d.containers {
 					t.Errorf("image check container %s left behind", c.ID)
@@ -410,7 +437,7 @@ func TestReloadKeepsAnUnchangedProfile(t *testing.T) {
 		defer hs.stop()
 		hs.d.pullErr[baseRef] = errors.New("down")
 		hs.m.Reload(internetHost(), []*config.Profile{profileOf("small", "base"), profileOf("build", "build")})
-		if id, ok := hs.m.ForStart("small"); !ok || id != "sha256:a1" {
+		if id, ok := hs.forStart("small"); !ok || id != "sha256:a1" {
 			t.Errorf("ForStart(small) = %q, %v; want its image kept across the reload", id, ok)
 		}
 		synctest.Wait()
@@ -419,6 +446,51 @@ func TestReloadKeepsAnUnchangedProfile(t *testing.T) {
 		}
 		if names := len(hs.m.Status()); names != 2 {
 			t.Errorf("profiles = %d, want 2", names)
+		}
+	})
+}
+
+func TestACustomImageDeclaresItsAgent(t *testing.T) {
+	const ref = "registry.example/team/runner:1"
+	for name, labels := range map[string]map[string]string{"none": nil, "kind only": {docker.LabelAgentKind: testAgentKind}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				hs := newHarness(t, internetHost(), &config.Profile{Name: "custom", Image: ref})
+				r := shipped("sha256:c1", "", digest(8))
+				r.img.Config.Labels = labels
+				hs.d.serve(ref, r)
+				hs.start()
+				defer hs.stop()
+				if s := hs.status(t, "custom"); s.Ready || !strings.Contains(s.Failure, "manade.agent-") {
+					t.Errorf("status = %+v, want not ready, the failure naming the missing label", s)
+				}
+			})
+		})
+	}
+}
+
+func TestStartAnswersTheImagesAgent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hs := newHarness(t, internetHost(), profileOf("small", "base"))
+		r := shipped("sha256:a1", "base", digest(1))
+		r.img.Config.Labels[docker.LabelAgentKind] = "other-agent"
+		r.img.Config.Labels[docker.LabelAgentDiagnostics] = "/opt/agent/logs"
+		hs.d.serve(baseRef, r)
+		hs.start()
+		defer hs.stop()
+		st, ok := hs.m.ForStart("small")
+		if !ok || st.ImageID != "sha256:a1" || st.AgentKind != "other-agent" || st.Diagnostics != "/opt/agent/logs" {
+			t.Errorf("ForStart = %+v, %v; want the image with its declared agent", st, ok)
+		}
+		if s := hs.status(t, "small"); s.AgentKind != "other-agent" {
+			t.Errorf("status agent kind = %q, want other-agent", s.AgentKind)
+		}
+		moved := shipped("sha256:a2", "base", digest(2))
+		hs.d.serve(baseRef, moved)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if st, _ := hs.m.ForStart("small"); st.ImageID != "sha256:a2" || st.AgentKind != testAgentKind || st.Diagnostics != testAgentDiag {
+			t.Errorf("ForStart after the image moved = %+v, want the new image's agent", st)
 		}
 	})
 }

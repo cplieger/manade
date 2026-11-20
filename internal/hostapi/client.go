@@ -58,8 +58,8 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 
 // CreateRunner asks the host to start a runner; repeating it for the same
 // runner answers the record the host holds. It fails with
-// ErrUnknownProfile, ErrProfileRefused or a *NotReadyError, after which the
-// host has created nothing.
+// ErrUnknownProfile, ErrProfileRefused, ErrAgentKindMismatch or a
+// *NotReadyError, after which the host has created nothing.
 func (c *Client) CreateRunner(ctx context.Context, req *RunnerRequest) (RunnerAnswer, error) {
 	var a RunnerAnswer
 	err := c.callJSON(ctx, "create runner", quickTimeout, http.MethodPost, "/v1/runners", req, &a)
@@ -227,6 +227,19 @@ func decodeAnswer(body io.ReadCloser, op string, out any) error {
 	return nil
 }
 
+// codeSentinels are the codes an error answer maps back to a sentinel.
+var codeSentinels = map[string]error{
+	codeUnknownProfile: ErrUnknownProfile,
+	codeRefused:        ErrProfileRefused,
+	codeAgentKind:      ErrAgentKindMismatch,
+	codeUnknownRunner:  ErrUnknownRunner,
+	codeProbeTimeout:   ErrProbeTimeout,
+	codeProbeCancelled: ErrProbeCancelled,
+	codeWaiting:        ErrWaitingForSection,
+	codeStarting:       ErrStarting,
+	codeApplying:       ErrApplying,
+}
+
 // answerError maps an error answer back to the error the host's backend
 // failed with.
 func answerError(op string, resp *http.Response) error {
@@ -239,28 +252,15 @@ func answerError(op string, resp *http.Response) error {
 		return &apiError{Op: op, Status: resp.StatusCode, Code: codeInternal, Message: http.StatusText(resp.StatusCode)}
 	}
 	msg, _ := textsafe.SanitizeSingleLineCapped(body.Message, errorTextLimit, "…")
+	if sentinel, ok := codeSentinels[body.Code]; ok {
+		return fmt.Errorf("%w: %s", sentinel, msg)
+	}
 	switch body.Code {
 	case codeNotReady:
 		profile, _ := textsafe.SanitizeSingleLineCapped(body.Profile, errorTextLimit, "…")
 		reason, _ := textsafe.SanitizeSingleLineCapped(string(body.Reason), errorTextLimit, "…")
 		detail, _ := textsafe.SanitizeSingleLineCapped(body.Detail, errorTextLimit, "…")
 		return &NotReadyError{Profile: profile, Reason: Reason(reason), Detail: detail}
-	case codeUnknownProfile:
-		return fmt.Errorf("%w: %s", ErrUnknownProfile, msg)
-	case codeRefused:
-		return fmt.Errorf("%w: %s", ErrProfileRefused, msg)
-	case codeUnknownRunner:
-		return fmt.Errorf("%w: %s", ErrUnknownRunner, msg)
-	case codeProbeTimeout:
-		return fmt.Errorf("%w: %s", ErrProbeTimeout, msg)
-	case codeProbeCancelled:
-		return fmt.Errorf("%w: %s", ErrProbeCancelled, msg)
-	case codeWaiting:
-		return fmt.Errorf("%w: %s", ErrWaitingForSection, msg)
-	case codeStarting:
-		return fmt.Errorf("%w: %s", ErrStarting, msg)
-	case codeApplying:
-		return fmt.Errorf("%w: %s", ErrApplying, msg)
 	case codeSectionRefused:
 		out := &SectionRefusedError{Errors: make([]FieldError, len(body.Errors))}
 		for i, fe := range body.Errors {

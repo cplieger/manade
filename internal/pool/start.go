@@ -111,7 +111,7 @@ func (g *generation) start(parent context.Context, j launch) {
 	}
 	g.mu.Lock()
 	r.id, r.instance = jit.RunnerID, g.hosts[j.h].instance
-	r.req = &hostapi.RunnerRequest{Profile: b.ss.Profile, RunnerName: r.name, Scope: b.ss.Scope, JITConfig: jit.Config, RunnerID: jit.RunnerID}
+	r.req = &hostapi.RunnerRequest{Profile: b.ss.Profile, RunnerName: r.name, Scope: b.ss.Scope, Agent: jit.Agent(), RunnerID: jit.RunnerID}
 	g.mu.Unlock()
 	g.post(ctx, b, r)
 }
@@ -128,7 +128,8 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	g.mu.Unlock()
 	ans, err := g.api(hi).CreateRunner(ctx, req)
 	var notReady *hostapi.NotReadyError
-	refused := errors.As(err, &notReady) || errors.Is(err, hostapi.ErrUnknownProfile) || errors.Is(err, hostapi.ErrProfileRefused) || notUp(err)
+	refused := errors.As(err, &notReady) || errors.Is(err, hostapi.ErrUnknownProfile) || errors.Is(err, hostapi.ErrProfileRefused) ||
+		errors.Is(err, hostapi.ErrAgentKindMismatch) || notUp(err)
 	g.mu.Lock()
 	r.posting = false
 	held := b.runners[r.name] == r

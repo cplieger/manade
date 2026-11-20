@@ -53,7 +53,10 @@ func profile() *config.Profile {
 }
 
 func runner() *Runner {
-	return &Runner{Scope: "acme/app", Name: "manade-small-0123456789ab", ImageID: "sha256:abc", JITConfig: "jit-secret", ID: 42}
+	return &Runner{
+		Scope: "acme/app", Name: "manade-small-0123456789ab", ImageID: "sha256:abc", ID: 42,
+		Env: []string{"AGENT_TOKEN=start-secret", "AGENT_MODE=a=b"}, Diagnostics: "/opt/agent/diag",
+	}
 }
 
 func TestRunnerQuotaAndPinning(t *testing.T) {
@@ -152,14 +155,17 @@ func TestRunnerRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{LabelScope: "acme/app", LabelProfile: "small", LabelRunner: "manade-small-0123456789ab", LabelRunnerID: "42"}
+	want := map[string]string{
+		LabelScope: "acme/app", LabelProfile: "small", LabelRunner: "manade-small-0123456789ab", LabelRunnerID: "42",
+		"manade.agent-diagnostics": "/opt/agent/diag",
+	}
 	for k, v := range want {
 		if req.Labels[k] != v {
 			t.Errorf("label %s = %q, want %q", k, req.Labels[k], v)
 		}
 	}
 	hc := req.HostConfig
-	if req.Image != "sha256:abc" || !slices.Equal(req.Env, []string{"ACTIONS_RUNNER_INPUT_JITCONFIG=jit-secret"}) || !slices.Equal(req.Entrypoint, p.Command) {
+	if req.Image != "sha256:abc" || !slices.Equal(req.Env, []string{"AGENT_TOKEN=start-secret", "AGENT_MODE=a=b"}) || !slices.Equal(req.Entrypoint, p.Command) {
 		t.Errorf("request = %+v", req)
 	}
 	if hc.NetworkMode != "manade" || !slices.Equal(hc.CapDrop, []string{"ALL"}) || !slices.Equal(hc.CapAdd, []string{"NET_ADMIN"}) ||

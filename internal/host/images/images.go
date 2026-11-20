@@ -129,8 +129,10 @@ type profile struct {
 	ref                 *ref
 	checkedAt, failedAt time.Time
 	id, digest          string
-	failure             string
-	failures            uint64
+	// agent is the agent the image in service declares.
+	agent    agent
+	failure  string
+	failures uint64
 	// missing is an image the daemon lost, until another comes into
 	// service.
 	missing bool
@@ -203,21 +205,29 @@ func (m *Manager) kick() {
 	}
 }
 
-// ForStart answers the checked image ID a runner of profile name is created
-// from, and false while the profile is not ready. It asks for the tag's
-// digest beside the start, at most once a minute, never in front of it.
-func (m *Manager) ForStart(name string) (string, bool) {
+// Start is what a runner of a ready profile is created from: the checked
+// image ID and the agent that image declares.
+type Start struct {
+	ImageID     string
+	AgentKind   string
+	Diagnostics string
+}
+
+// ForStart answers what a runner of profile name is created from, and false
+// while the profile is not ready. It asks for the tag's digest beside the
+// start, at most once a minute, never in front of it.
+func (m *Manager) ForStart(name string) (Start, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p := m.find(name)
 	if p == nil || !p.ready() {
-		return "", false
+		return Start{}, false
 	}
 	if r := p.ref; !r.pinned && time.Since(r.checked) >= startCheck {
 		r.due = true
 		m.kick()
 	}
-	return p.id, true
+	return Start{ImageID: p.id, AgentKind: p.agent.kind, Diagnostics: p.agent.diagnostics}, true
 }
 
 // Missing takes id out of service for profile name after a create the
@@ -264,7 +274,7 @@ func (m *Manager) Status() []hostapi.ProfileStatus {
 	out := make([]hostapi.ProfileStatus, len(m.profiles))
 	for i, p := range m.profiles {
 		s := hostapi.ProfileStatus{
-			Name: p.cfg.Name, Image: p.ref.name, Digest: p.digest, ImageID: p.id, Ready: p.ready(),
+			Name: p.cfg.Name, Image: p.ref.name, Digest: p.digest, ImageID: p.id, Ready: p.ready(), AgentKind: p.agent.kind,
 			CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: p.failures,
 		}
 		switch {

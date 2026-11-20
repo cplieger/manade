@@ -34,9 +34,6 @@ const (
 // container so the host reads its usage after it exits.
 const CgroupDir = "manade-runners"
 
-// jitConfigEnv is the variable GitHub's runner reads its one-time config from.
-const jitConfigEnv = "ACTIONS_RUNNER_INPUT_JITCONFIG"
-
 // The host's daemon socket inside the host container, and where a
 // host-socket job finds it: the Docker CLI's default.
 const (
@@ -124,17 +121,20 @@ func (h *Host) Check(p *config.Profile) error {
 	return fmt.Errorf("%w: profile %s on host %s: %s", errUnenforceable, p.Name, h.host.Name, strings.Join(why, "; "))
 }
 
-// Runner is one runner's identity, its one-time config and what the host
-// gives it beyond its profile.
+// Runner is one runner's identity, its agent's environment and what the
+// host gives it beyond its profile.
 type Runner struct {
 	Scope string
 	Name  string
 	// ImageID is the checked image ID the container is created from, never
 	// a tag, so a tag moved since the check cannot slip past it.
 	ImageID string
-	// JITConfig is the runner's one-time config: a credential, which the
-	// create request carries and nothing may log.
-	JITConfig string
+	// Diagnostics is the agent's diagnostics directory the image declares,
+	// labelled on the container for the copy at its removal.
+	Diagnostics string
+	// Env is the agent's whole environment as NAME=value, which may carry
+	// credentials: the create request holds it and nothing may log it.
+	Env []string
 	// DockerVolume is the docker image's /var/lib/docker volume, required
 	// for that image and refused for any other.
 	DockerVolume string
@@ -171,9 +171,10 @@ func (h *Host) Runner(p *config.Profile, r *Runner) (*docker.CreateRequest, erro
 		Image:      r.ImageID,
 		User:       p.User,
 		Entrypoint: slices.Clone(p.Command),
-		Env:        []string{jitConfigEnv + "=" + r.JITConfig},
+		Env:        slices.Clone(r.Env),
 		Labels: map[string]string{
 			LabelScope: r.Scope, LabelProfile: p.Name, LabelRunner: r.Name, LabelRunnerID: strconv.FormatInt(r.ID, 10),
+			docker.LabelAgentDiagnostics: r.Diagnostics,
 		},
 		HostConfig: *hc,
 	}, nil

@@ -2,7 +2,9 @@
 // reaches a host. The host serves it on the connection it opened to the
 // control plane, whose Client calls it. Requests name a profile and a
 // runner, never a container spec, a mount, a capability or an image: the host
-// builds every container from the section it accepted.
+// builds every container from the section it accepted. The API names no
+// forge: a start carries the runner agent's kind and environment as the
+// control plane built them, and the host sets them as given.
 package hostapi
 
 import (
@@ -14,6 +16,11 @@ import (
 
 	"github.com/cplieger/manade/internal/docker"
 )
+
+// WireVersion is the host API's version: the upgrade token a host asks for,
+// the only one the control plane accepts, so a host and a control plane of
+// different versions refuse at the upgrade, never at a start.
+const WireVersion = "manade-host/2"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -50,8 +57,12 @@ const (
 	// SectionLimit caps a section, which holds every profile the host
 	// serves.
 	SectionLimit = 1 << 20
-	// jitLimit caps a JIT config; GitHub's are a few KiB of base64.
-	jitLimit = 48 << 10
+	// agentKindLimit, agentEnvMax, envNameLimit and envValueLimit bound a
+	// start's agent; requestLimit still caps the request as a whole.
+	agentKindLimit = 63
+	agentEnvMax    = 16
+	envNameLimit   = 128
+	envValueLimit  = 48 << 10
 	// logTailDefault and logTailMax bound a log tail's lines.
 	logTailDefault = 50
 	logTailMax     = 1000
@@ -404,6 +415,8 @@ type ProfileStatus struct {
 	Image   string `json:"image"`
 	Digest  string `json:"digest,omitempty"`
 	ImageID string `json:"image_id,omitempty"`
+	// AgentKind is the runner agent the image in service declares.
+	AgentKind string `json:"agent_kind,omitempty"`
 	// Failure is the last failed pull or check; Failures counts them since
 	// the host started.
 	Failure  string `json:"failure,omitempty"`
@@ -449,10 +462,24 @@ type RunnerRequest struct {
 	Profile    string `json:"profile"`
 	RunnerName string `json:"runner_name"`
 	Scope      string `json:"scope"`
-	// JITConfig is GitHub's one-time runner config, a credential: never
-	// log it.
-	JITConfig string `json:"jit_config"`
-	RunnerID  int64  `json:"runner_id"`
+	Agent      Agent  `json:"agent"`
+	RunnerID   int64  `json:"runner_id"`
+}
+
+// Agent is the runner agent a start runs: its kind, which must be the one
+// the profile's image declares, and its whole environment.
+type Agent struct {
+	Kind string   `json:"kind"`
+	Env  []EnvVar `json:"env"`
+}
+
+// EnvVar is one variable of an agent's environment. A Secret value is a
+// credential: the host never logs or lists it, and its record of the start
+// never holds it.
+type EnvVar struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Secret bool   `json:"secret"`
 }
 
 // RunnerState is a runner's state in a list.

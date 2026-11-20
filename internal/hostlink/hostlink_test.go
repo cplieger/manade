@@ -82,9 +82,9 @@ func TestUpgradeAnswers(t *testing.T) {
 			t.Errorf("link = %+v", l.Hello)
 		}
 	})
-	t.Run("426 for another protocol, naming both", func(t *testing.T) {
-		a := upgradeAnswer(t, r, with("Upgrade", "manade-host/2"))
-		if a.status != http.StatusUpgradeRequired || a.body.Code != codeUpgradeRequired || a.body.Want != protocol || a.body.Got != "manade-host/2" || a.header.Get("Upgrade") != protocol {
+	t.Run("426 for a host of wire version 1, naming both", func(t *testing.T) {
+		a := upgradeAnswer(t, r, with("Upgrade", "manade-host/1"))
+		if a.status != http.StatusUpgradeRequired || a.body.Code != "upgrade_required" || a.body.Want != "manade-host/2" || a.body.Got != "manade-host/1" || a.header.Get("Upgrade") != "manade-host/2" {
 			t.Errorf("answer = %d %+v, Upgrade %q", a.status, a.body, a.header.Get("Upgrade"))
 		}
 	})

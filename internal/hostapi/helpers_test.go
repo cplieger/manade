@@ -177,5 +177,12 @@ func (l *oneListener) Close() error {
 func (*oneListener) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix"} }
 
 func validRequest() RunnerRequest {
-	return RunnerRequest{Profile: "small", RunnerName: "manade-small-0123456789ab", Scope: "acme/app", RunnerID: 42, JITConfig: "eyJqaXQiOiJ0ZXN0In0="}
+	return RunnerRequest{Profile: "small", RunnerName: "manade-small-0123456789ab", Scope: "acme/app", RunnerID: 42, Agent: validAgent()}
+}
+
+func validAgent() Agent {
+	return Agent{Kind: "test-agent", Env: []EnvVar{
+		{Name: "AGENT_TOKEN", Value: "one-time-start-secret", Secret: true},
+		{Name: "AGENT_MODE", Value: "ephemeral"},
+	}}
 }

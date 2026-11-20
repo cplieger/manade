@@ -12,10 +12,11 @@ import (
 
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// protocol is the upgrade token, naming the host API's major.
-const protocol = "manade-host/1"
+// protocol is the upgrade token: the host API's wire version.
+const protocol = hostapi.WireVersion
 
 // The routes a host calls before its upgrade: the upgrade itself, and over
 // TLS its enrolment and its renewal.

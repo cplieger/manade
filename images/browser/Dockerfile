@@ -22,5 +22,5 @@ RUN echo "OS package refresh: ${PKG_REFRESH}" \
     && rm -rf /tmp/node /root/.npm /var/lib/apt/lists/*
 # The browsers a job downloads match these libraries at this version.
 ENV MANADE_PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}
-LABEL manade.runner-image=browser
+LABEL manade.runner-image=browser manade.agent-kind=github-actions manade.agent-diagnostics=/home/runner/_diag
 USER runner

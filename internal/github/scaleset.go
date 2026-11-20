@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostapi"
 )
 
 // defaultGroupID is a repository's one runner group, Default, which the
@@ -34,6 +35,19 @@ type ScaleSet struct {
 type JIT struct {
 	Config   string
 	RunnerID int64
+}
+
+// The agent GitHub's runner images run, and the variable its runner reads
+// the one-time config from.
+const (
+	agentKind    = "github-actions"
+	jitConfigEnv = "ACTIONS_RUNNER_INPUT_JITCONFIG"
+)
+
+// Agent is the host start of j's runner: GitHub's agent, its one-time
+// config as the one secret variable.
+func (j JIT) Agent() hostapi.Agent {
+	return hostapi.Agent{Kind: agentKind, Env: []hostapi.EnvVar{{Name: jitConfigEnv, Value: j.Config, Secret: true}}}
 }
 
 // ErrRunnerBusy reports a runner GitHub refused to remove because it holds

@@ -25,7 +25,8 @@ type Backend interface {
 	// CreateRunner validates req against the host's own profile, records
 	// the runner and answers at once, before any daemon call. A runner the
 	// host already holds answers its record and starts nothing. It fails
-	// with ErrUnknownProfile, ErrProfileRefused or a *NotReadyError.
+	// with ErrUnknownProfile, ErrProfileRefused, ErrAgentKindMismatch or a
+	// *NotReadyError.
 	CreateRunner(ctx context.Context, req *RunnerRequest) (Runner, error)
 	Runners(ctx context.Context) ([]Runner, error)
 	// DeleteRunner stops and removes the runner's container and any orphan
@@ -58,7 +59,10 @@ type Backend interface {
 var (
 	ErrUnknownProfile = errors.New("the host's config defines no such profile")
 	ErrProfileRefused = errors.New("the profile is refused on this host")
-	ErrUnknownRunner  = errors.New("the host holds no such runner")
+	// ErrAgentKindMismatch is a start whose agent is not the kind the
+	// profile's image in service declares.
+	ErrAgentKindMismatch = errors.New("the agent's kind is not the one the profile's image runs")
+	ErrUnknownRunner     = errors.New("the host holds no such runner")
 	// ErrProbeTimeout is a probe request that passed its deadline.
 	ErrProbeTimeout = errors.New("the probe request passed its deadline")
 	// ErrProbeCancelled is a probe run the host cancelled because the
@@ -84,11 +88,15 @@ type SectionRefusedError struct {
 }
 
 func (e *SectionRefusedError) Error() string {
-	lines := make([]string, len(e.Errors))
-	for i, fe := range e.Errors {
+	return "the host refused the section: " + joinFields(e.Errors)
+}
+
+func joinFields(errs []FieldError) string {
+	lines := make([]string, len(errs))
+	for i, fe := range errs {
 		lines[i] = fe.Path + ": " + fe.Message
 	}
-	return "the host refused the section: " + strings.Join(lines, "; ")
+	return strings.Join(lines, "; ")
 }
 
 // NotReadyError is a runner refused because its profile is not ready.
@@ -111,6 +119,7 @@ const (
 	codeBadRequest     = "bad_request"
 	codeUnknownProfile = "unknown_profile"
 	codeRefused        = "profile_refused"
+	codeAgentKind      = "agent_kind_mismatch"
 	codeNotReady       = "not_ready"
 	codeUnknownRunner  = "unknown_runner"
 	codeProbeTimeout   = "probe_timeout"
@@ -136,9 +145,24 @@ type errorBody struct {
 // errorTextLimit caps an error answer's message.
 const errorTextLimit = 1024
 
-// runnerNameRe is a container name Docker accepts that fits GitHub's 64
-// bytes for a runner name.
+// runnerNameRe is a container name Docker accepts that fits 64 bytes, the
+// longest runner name the control plane registers.
 var runnerNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+
+var (
+	agentKindRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	envNameRe   = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+)
+
+// CheckAgentKind refuses a string that is not an agent kind: a lowercase
+// token of at most 63 bytes.
+func CheckAgentKind(kind string) error {
+	if len(kind) > agentKindLimit || !agentKindRe.MatchString(kind) {
+		return fmt.Errorf("%q is not an agent kind: a lowercase letter, then letters, digits and hyphens, at most %d bytes",
+			textsafe.SanitizeSingleLineBounded(kind, 80), agentKindLimit)
+	}
+	return nil
+}
 
 // Server serves the host API for one supervisor run.
 type Server struct {
@@ -208,8 +232,8 @@ func (s *Server) createRunner(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: err.Error()})
 		return
 	}
-	if err := checkRequest(&req); err != nil {
-		s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: err.Error()})
+	if errs := checkRequest(&req); len(errs) > 0 {
+		s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: "the request is refused: " + joinFields(errs), Errors: errs})
 		return
 	}
 	run, err := s.backend.CreateRunner(r.Context(), &req)
@@ -238,25 +262,46 @@ func (s *Server) putSection(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, &ans)
 }
 
-// checkRequest refuses a request no profile could serve.
-func checkRequest(req *RunnerRequest) error {
-	var errs []error
+// checkRequest answers a field error for each field of req no host could
+// serve. No message repeats an environment value.
+func checkRequest(req *RunnerRequest) []FieldError {
+	var errs []FieldError
+	add := func(path, msg string) { errs = append(errs, FieldError{Path: path, Message: msg}) }
 	if req.Profile == "" {
-		errs = append(errs, errors.New("profile is empty"))
+		add("profile", "empty")
 	}
 	if !runnerNameRe.MatchString(req.RunnerName) {
-		errs = append(errs, fmt.Errorf("runner_name %q is not a runner name", textsafe.SanitizeSingleLineBounded(req.RunnerName, 80)))
+		add("runner_name", fmt.Sprintf("%q is not a runner name", textsafe.SanitizeSingleLineBounded(req.RunnerName, 80)))
 	}
 	if req.Scope == "" {
-		errs = append(errs, errors.New("scope is empty"))
+		add("scope", "empty")
 	}
 	if req.RunnerID <= 0 {
-		errs = append(errs, errors.New("runner_id is not a runner ID"))
+		add("runner_id", "not a runner ID")
 	}
-	if req.JITConfig == "" || len(req.JITConfig) > jitLimit {
-		errs = append(errs, fmt.Errorf("jit_config is empty or over %d bytes", jitLimit))
+	if err := CheckAgentKind(req.Agent.Kind); err != nil {
+		add("agent.kind", err.Error())
 	}
-	return errors.Join(errs...)
+	if n := len(req.Agent.Env); n < 1 || n > agentEnvMax {
+		add("agent.env", fmt.Sprintf("%d entries, want 1 to %d", n, agentEnvMax))
+		return errs
+	}
+	seen := make(map[string]bool, len(req.Agent.Env))
+	for i, e := range req.Agent.Env {
+		at := "agent.env[" + strconv.Itoa(i) + "]"
+		switch {
+		case len(e.Name) > envNameLimit || !envNameRe.MatchString(e.Name):
+			add(at+".name", fmt.Sprintf("%q is not a variable name: an uppercase letter or underscore, then uppercase letters, digits and underscores, at most %d bytes",
+				textsafe.SanitizeSingleLineBounded(e.Name, 80), envNameLimit))
+		case seen[e.Name]:
+			add(at+".name", e.Name+" is set twice")
+		}
+		seen[e.Name] = true
+		if len(e.Value) > envValueLimit {
+			add(at+".value", fmt.Sprintf("%d bytes, over %d", len(e.Value), envValueLimit))
+		}
+	}
+	return errs
 }
 
 func (s *Server) runners(w http.ResponseWriter, r *http.Request) {
@@ -448,6 +493,8 @@ func (s *Server) writeBackendError(w http.ResponseWriter, err error) {
 		status, body.Code = http.StatusNotFound, codeUnknownProfile
 	case errors.Is(err, ErrProfileRefused):
 		status, body.Code = http.StatusForbidden, codeRefused
+	case errors.Is(err, ErrAgentKindMismatch):
+		status, body.Code = http.StatusConflict, codeAgentKind
 	case errors.Is(err, ErrUnknownRunner):
 		status, body.Code = http.StatusNotFound, codeUnknownRunner
 	case errors.Is(err, ErrProbeTimeout):

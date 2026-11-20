@@ -11,5 +11,5 @@ RUN echo "OS package refresh: ${PKG_REFRESH}" \
     pkg-config \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
-LABEL manade.runner-image=build
+LABEL manade.runner-image=build manade.agent-kind=github-actions manade.agent-diagnostics=/home/runner/_diag
 USER runner

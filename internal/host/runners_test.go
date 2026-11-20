@@ -16,6 +16,7 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
+	"github.com/cplieger/manade/internal/host/images"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
 )
@@ -25,6 +26,8 @@ type fakeRunnerDaemon struct {
 	ctrs     map[string]*docker.Container
 	volumes  map[string]bool
 	archives map[string][]byte
+	// envs is each create's environment, by container name.
+	envs map[string][]string
 	// create and start, when set, answer a call instead of the default.
 	create func(name string, n int) (docker.Result, bool)
 	start  func(id string, n int) (docker.Result, bool)
@@ -57,7 +60,7 @@ type fakeRunnerDaemon struct {
 func newFakeRunnerDaemon() *fakeRunnerDaemon {
 	return &fakeRunnerDaemon{
 		ctrs: map[string]*docker.Container{}, volumes: map[string]bool{}, archives: map[string][]byte{},
-		events: make(chan string, 16),
+		envs: map[string][]string{}, events: make(chan string, 16),
 	}
 }
 
@@ -96,6 +99,7 @@ func (d *fakeRunnerDaemon) commit(name string, req *docker.CreateRequest) docker
 	defer d.mu.Unlock()
 	d.creates++
 	d.record("create " + name)
+	d.envs[name] = slices.Clone(req.Env)
 	if d.create != nil {
 		if res, ok := d.create(name, d.creates); ok {
 			return res
@@ -296,11 +300,13 @@ func (d *fakeRunnerDaemon) callList() []string {
 	return slices.Clone(d.calls)
 }
 
-// fakeImages serves every profile with one image, unless not ready; each
+// fakeImages serves every profile with one image of the test agent, unless
+// not ready or kinds names another agent; each
 // tidy pass runs pass, then tidied, before Tidy returns, as the image
 // manager's Tidied hook does after its pass.
 type fakeImages struct {
 	notReady map[string]hostapi.ProfileStatus
+	kinds    map[string]string
 	pass     func()
 	tidied   func()
 	missing  []string
@@ -308,11 +314,15 @@ type fakeImages struct {
 	tidies   int
 }
 
-func (f *fakeImages) ForStart(p string) (string, bool) {
+func (f *fakeImages) ForStart(p string) (images.Start, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, nr := f.notReady[p]
-	return "sha256:img-" + p, !nr
+	kind := testAgentKind
+	if k, ok := f.kinds[p]; ok {
+		kind = k
+	}
+	return images.Start{ImageID: "sha256:img-" + p, AgentKind: kind, Diagnostics: "/opt/agent/diag-" + p}, !nr
 }
 
 func (f *fakeImages) Missing(p, id string) {
@@ -382,6 +392,31 @@ type runnersTest struct {
 	free      *atomic.Uint64
 	failReads *atomic.Int32
 	reading   *atomic.Pointer[func()]
+	logs      *syncBuffer
+}
+
+// The agent every test request starts, and its one secret.
+const (
+	testAgentKind = "test-agent"
+	testSecret    = "one-time-start-secret"
+)
+
+// syncBuffer is a log sink safe for the runner set's goroutines.
+type syncBuffer struct {
+	b  strings.Builder
+	mu sync.Mutex
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
 
 // newRunnersTest runs a runnerSet until the test ends; cpus makes it a
@@ -395,13 +430,14 @@ func newRunnersTest(t *testing.T, cpus []int, setup func(d *fakeRunnerDaemon)) *
 	if setup != nil {
 		setup(d)
 	}
-	img := &fakeImages{notReady: map[string]hostapi.ProfileStatus{}}
+	img := &fakeImages{notReady: map[string]hostapi.ProfileStatus{}, kinds: map[string]string{}}
+	logs := &syncBuffer{}
 	free, failReads, reading := &atomic.Uint64{}, &atomic.Int32{}, &atomic.Pointer[func()]{}
 	free.Store(1 << 30)
 	cg := newFakeCgroups()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := newRunners(ctx, &runnersConfig{
-		Daemon: d, Images: img, Served: testServed(cpus != nil), Log: slog.New(slog.DiscardHandler), CPUs: cpus, Cgroups: cg,
+		Daemon: d, Images: img, Served: testServed(cpus != nil), Log: slog.New(slog.NewTextHandler(logs, nil)), CPUs: cpus, Cgroups: cg,
 		DataFree: func() (uint64, error) {
 			if fn := reading.Load(); fn != nil {
 				(*fn)()
@@ -421,7 +457,7 @@ func newRunnersTest(t *testing.T, cpus []int, setup func(d *fakeRunnerDaemon)) *
 	done := make(chan struct{})
 	go func() { r.run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	return &runnersTest{r: r, d: d, img: img, cg: cg, free: free, failReads: failReads, reading: reading}
+	return &runnersTest{r: r, d: d, img: img, cg: cg, free: free, failReads: failReads, reading: reading, logs: logs}
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {
@@ -436,7 +472,9 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 }
 
 func request(name, profile string) *hostapi.RunnerRequest {
-	return &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", JITConfig: "jit-secret", RunnerID: 7}
+	return &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", RunnerID: 7, Agent: hostapi.Agent{
+		Kind: testAgentKind, Env: []hostapi.EnvVar{{Name: "AGENT_TOKEN", Value: testSecret, Secret: true}, {Name: "AGENT_MODE", Value: "ephemeral"}},
+	}}
 }
 
 // listed answers runner name as a fresh list shows it.
@@ -516,13 +554,97 @@ func TestCreateAnswersBeforeTheDaemon(t *testing.T) {
 			t.Errorf("profile label %q, %d creates, want small and 1", img, creates)
 		}
 	})
-	t.Run("the JIT config is never kept in the record", func(t *testing.T) {
-		rt.r.mu.Lock()
-		defer rt.r.mu.Unlock()
-		if jit := rt.r.records["r1"].rec.Request.JITConfig; jit != "" {
-			t.Errorf("record holds %q", jit)
+	t.Run("the container's environment is exactly the agent's entries", func(t *testing.T) {
+		rt.d.mu.Lock()
+		defer rt.d.mu.Unlock()
+		if got := rt.d.envs["r1"]; !slices.Equal(got, []string{"AGENT_TOKEN=" + testSecret, "AGENT_MODE=ephemeral"}) {
+			t.Errorf("environment = %q", got)
 		}
 	})
+	t.Run("a secret value is never kept in the record", func(t *testing.T) {
+		rt.r.mu.Lock()
+		defer rt.r.mu.Unlock()
+		rec := rt.r.records["r1"].rec.Request
+		if strings.Contains(fmt.Sprintf("%+v", rec), testSecret) {
+			t.Errorf("record holds the secret: %+v", rec)
+		}
+		if env := rec.Agent.Env; len(env) != 2 || env[1].Value != "ephemeral" || rec.Agent.Kind != testAgentKind {
+			t.Errorf("record's agent = %+v, want the kind and the plain entry kept", rec.Agent)
+		}
+	})
+}
+
+func TestASecretValueStaysInsideTheStart(t *testing.T) {
+	rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+		d.start = func(id string, n int) (docker.Result, bool) {
+			if id == "id-fails" {
+				return docker.Result{Outcome: docker.Failed, ID: id, Err: errors.New("start refused")}, true
+			}
+			return docker.Result{}, false
+		}
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	events := rt.r.subscribe(ctx)
+	var seen []hostapi.Runner
+	for _, name := range []string{"runs", "fails"} {
+		if _, err := rt.r.accept(t.Context(), request(name, "small")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rt.waitState(t, "runs", hostapi.StateRunning)
+	rt.waitState(t, "fails", hostapi.StateFailed)
+	rt.d.exit("runs", 1, false)
+	rt.waitState(t, "runs", hostapi.StateExited)
+	for drained := false; !drained; {
+		select {
+		case run := <-events:
+			seen = append(seen, run)
+		default:
+			drained = true
+		}
+	}
+	if len(seen) == 0 {
+		t.Fatal("no runner event was published")
+	}
+	list, err := rt.r.list(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.r.remove(t.Context(), "runs", true); err != nil {
+		t.Fatal(err)
+	}
+	for what, v := range map[string]any{"events": seen, "the list": list, "the log": rt.logs.String()} {
+		t.Run("not in "+what, func(t *testing.T) {
+			if s := fmt.Sprintf("%+v", v); strings.Contains(s, testSecret) {
+				t.Errorf("%s holds the secret: %s", what, s)
+			}
+		})
+	}
+	t.Run("the log saw the failed start", func(t *testing.T) {
+		if !strings.Contains(rt.logs.String(), "start refused") {
+			t.Errorf("log = %q, want the failed start logged", rt.logs.String())
+		}
+	})
+}
+
+func TestAnAgentOfAnotherKindIsRefused(t *testing.T) {
+	rt := newRunnersTest(t, nil, nil)
+	rt.img.mu.Lock()
+	rt.img.kinds["small"] = "other-agent"
+	rt.img.mu.Unlock()
+	_, err := rt.r.accept(t.Context(), request("r1", "small"))
+	if !errors.Is(err, hostapi.ErrAgentKindMismatch) || !strings.Contains(err.Error(), "other-agent") || !strings.Contains(err.Error(), testAgentKind) {
+		t.Errorf("accept = %v, want ErrAgentKindMismatch naming both kinds", err)
+	}
+	if _, ok := rt.listed(t, "r1"); ok {
+		t.Error("a refused runner is listed")
+	}
+	rt.d.mu.Lock()
+	defer rt.d.mu.Unlock()
+	if rt.d.creates != 0 {
+		t.Errorf("creates = %d, want none", rt.d.creates)
+	}
 }
 
 func TestCreateRefusals(t *testing.T) {
@@ -1268,10 +1390,10 @@ func TestDelete(t *testing.T) {
 	}
 	rt.waitState(t, "r1", hostapi.StateRunning)
 	rt.d.mu.Lock()
-	rt.d.archives["id-r1:"+defaultDiagDir] = []byte("tar")
+	rt.d.archives["id-r1:/opt/agent/diag-dind"] = []byte("tar")
 	rt.d.mu.Unlock()
 	diag, err := rt.r.remove(t.Context(), "r1", true)
-	t.Run("copies _diag, stops and removes the container, drops the record and its volume", func(t *testing.T) {
+	t.Run("copies the image's diagnostics directory, stops and removes the container, drops the record and its volume", func(t *testing.T) {
 		if err != nil || string(diag) != "tar" {
 			t.Errorf("Delete = %q, %v", diag, err)
 		}

@@ -96,6 +96,10 @@ type fakeHost struct {
 	disconnected bool
 	refuse       bool
 	failStart    bool
+	// otherKind refuses every start as an agent of another kind.
+	otherKind bool
+	// agents is each POST's agent, in order.
+	agents []hostapi.Agent
 	// enrolled is a host on the TLS listener. Its connection is closed
 	// until its next redial, or waiting, refused at every handshake until
 	// its machine restarts with a new token (Join again, Reset the CA).
@@ -168,6 +172,7 @@ func (f *fakeHost) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.posts++
+	f.agents = append(f.agents, req.Agent)
 	if f.down {
 		return hostapi.RunnerAnswer{}, errLink
 	}
@@ -180,6 +185,9 @@ func (f *fakeHost) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (
 	pr, ok := f.cfg.Profile(req.Profile)
 	if !ok || !slices.Contains(pr.Hosts, f.name) {
 		return hostapi.RunnerAnswer{}, hostapi.ErrUnknownProfile
+	}
+	if f.otherKind {
+		return hostapi.RunnerAnswer{}, fmt.Errorf("%w: fake", hostapi.ErrAgentKindMismatch)
 	}
 	if f.refuse || f.notReady[req.Profile] {
 		return hostapi.RunnerAnswer{}, &hostapi.NotReadyError{Profile: req.Profile, Reason: hostapi.ReasonImageMissing}
@@ -500,7 +508,7 @@ func (g *fakeGitHub) JIT(context.Context, *config.Scope, github.ScaleSet, string
 	}
 	g.next++
 	g.regs[g.next] = true
-	return github.JIT{Config: "jit", RunnerID: g.next}, nil
+	return github.JIT{Config: fmt.Sprintf("jit-config-%d", g.next), RunnerID: g.next}, nil
 }
 
 func (g *fakeGitHub) RemoveRunner(_ context.Context, _ *config.Scope, id int64) error {

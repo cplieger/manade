@@ -6,10 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -89,7 +92,7 @@ func TestCreateRunner(t *testing.T) {
 		if a.InstanceID != "inst-1" || a.Runner.Name != validRequest().RunnerName || a.Runner.State != StateCreating {
 			t.Errorf("answer = %+v", a)
 		}
-		if len(b.created) != 1 || b.created[0] != validRequest() {
+		if len(b.created) != 1 || !reflect.DeepEqual(b.created[0], validRequest()) {
 			t.Errorf("backend got %+v", b.created)
 		}
 	})
@@ -114,6 +117,7 @@ func TestCreateRunner(t *testing.T) {
 	}{
 		{name: "unknown profile", err: ErrUnknownProfile, status: http.StatusNotFound, code: codeUnknownProfile},
 		{name: "refused profile", err: ErrProfileRefused, status: http.StatusForbidden, code: codeRefused},
+		{name: "agent kind mismatch", err: fmt.Errorf("%w: test", ErrAgentKindMismatch), status: http.StatusConflict, code: "agent_kind_mismatch"},
 		{name: "backend failure", err: errors.New("disk on fire"), status: http.StatusInternalServerError, code: codeInternal},
 	}
 	for _, tc := range refusals {
@@ -136,20 +140,11 @@ func TestCreateRunner(t *testing.T) {
 }
 
 func TestCreateRunnerRefusesABadBody(t *testing.T) {
-	long := validRequest()
-	long.JITConfig = strings.Repeat("a", jitLimit+1)
 	cases := map[string]string{
-		"oversize body":    `{"profile":"` + strings.Repeat("a", requestLimit) + `"}`,
-		"unknown field":    strings.TrimSuffix(requestJSON(t, validRequest()), "}") + `,"network":"host"}`,
-		"two requests":     requestJSON(t, validRequest()) + requestJSON(t, validRequest()),
-		"not JSON":         "profile=small",
-		"empty profile":    requestJSON(t, RunnerRequest{RunnerName: "r1", Scope: "a/b", RunnerID: 1, JITConfig: "x"}),
-		"bad runner name":  requestJSON(t, RunnerRequest{Profile: "small", RunnerName: "../etc", Scope: "a/b", RunnerID: 1, JITConfig: "x"}),
-		"long runner name": requestJSON(t, RunnerRequest{Profile: "small", RunnerName: strings.Repeat("r", 65), Scope: "a/b", RunnerID: 1, JITConfig: "x"}),
-		"empty scope":      requestJSON(t, RunnerRequest{Profile: "small", RunnerName: "r1", RunnerID: 1, JITConfig: "x"}),
-		"no runner ID":     requestJSON(t, RunnerRequest{Profile: "small", RunnerName: "r1", Scope: "a/b", JITConfig: "x"}),
-		"empty JIT config": requestJSON(t, RunnerRequest{Profile: "small", RunnerName: "r1", Scope: "a/b", RunnerID: 1}),
-		"oversize JIT":     requestJSON(t, long),
+		"oversize body": `{"profile":"` + strings.Repeat("a", requestLimit) + `"}`,
+		"unknown field": strings.TrimSuffix(requestJSON(t, validRequest()), "}") + `,"network":"host"}`,
+		"two requests":  requestJSON(t, validRequest()) + requestJSON(t, validRequest()),
+		"not JSON":      "profile=small",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -164,6 +159,86 @@ func TestCreateRunnerRefusesABadBody(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCreateRunnerRefusesEachBadField pins the start request's bounds: each
+// broken field is a 400 whose field error names it, and the backend is never
+// reached.
+func TestCreateRunnerRefusesEachBadField(t *testing.T) {
+	with := func(edit func(*RunnerRequest)) RunnerRequest {
+		r := validRequest()
+		edit(&r)
+		return r
+	}
+	env := func(n int) []EnvVar {
+		out := make([]EnvVar, n)
+		for i := range out {
+			out[i] = EnvVar{Name: "V" + strconv.Itoa(i), Value: "x"}
+		}
+		return out
+	}
+	cases := []struct {
+		name string
+		req  RunnerRequest
+		path string
+	}{
+		{"empty profile", with(func(r *RunnerRequest) { r.Profile = "" }), "profile"},
+		{"bad runner name", with(func(r *RunnerRequest) { r.RunnerName = "../etc" }), "runner_name"},
+		{"long runner name", with(func(r *RunnerRequest) { r.RunnerName = strings.Repeat("r", 65) }), "runner_name"},
+		{"empty scope", with(func(r *RunnerRequest) { r.Scope = "" }), "scope"},
+		{"no runner ID", with(func(r *RunnerRequest) { r.RunnerID = 0 }), "runner_id"},
+		{"empty kind", with(func(r *RunnerRequest) { r.Agent.Kind = "" }), "agent.kind"},
+		{"kind with a capital", with(func(r *RunnerRequest) { r.Agent.Kind = "Test-agent" }), "agent.kind"},
+		{"kind starting with a digit", with(func(r *RunnerRequest) { r.Agent.Kind = "1agent" }), "agent.kind"},
+		{"kind of 64 bytes", with(func(r *RunnerRequest) { r.Agent.Kind = "a" + strings.Repeat("b", 63) }), "agent.kind"},
+		{"no env entry", with(func(r *RunnerRequest) { r.Agent.Env = nil }), "agent.env"},
+		{"17 env entries", with(func(r *RunnerRequest) { r.Agent.Env = env(17) }), "agent.env"},
+		{"empty name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "" }), "agent.env[1].name"},
+		{"lowercase name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "agent_mode" }), "agent.env[1].name"},
+		{"name starting with a digit", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "1MODE" }), "agent.env[1].name"},
+		{"name with an equals sign", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "MODE=X" }), "agent.env[1].name"},
+		{"name of 129 bytes", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "A" + strings.Repeat("B", 128) }), "agent.env[1].name"},
+		{"duplicate name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "AGENT_TOKEN" }), "agent.env[1].name"},
+		{"value over 48 KiB", with(func(r *RunnerRequest) { r.Agent.Env[0].Value = strings.Repeat("v", 48<<10+1) }), "agent.env[0].value"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &fakeBackend{}
+			srv := serve(t, b)
+			resp, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", requestJSON(t, tc.req))
+			e := errorOf(t, answer)
+			if resp.StatusCode != http.StatusBadRequest || e.Code != codeBadRequest {
+				t.Errorf("answer %d %s, want 400 %s", resp.StatusCode, answer, codeBadRequest)
+			}
+			if len(e.Errors) != 1 || e.Errors[0].Path != tc.path || e.Errors[0].Message == "" {
+				t.Errorf("field errors = %+v, want one at %s", e.Errors, tc.path)
+			}
+			if len(b.created) != 0 {
+				t.Errorf("backend reached with %+v", b.created)
+			}
+		})
+	}
+	t.Run("a secret value is never in the answer", func(t *testing.T) {
+		req := with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "AGENT_TOKEN" })
+		srv := serve(t, &fakeBackend{})
+		_, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", requestJSON(t, req))
+		if strings.Contains(string(answer), "one-time-start-secret") {
+			t.Errorf("answer %s holds the secret", answer)
+		}
+	})
+	t.Run("the bounds themselves pass", func(t *testing.T) {
+		req := with(func(r *RunnerRequest) {
+			r.Agent.Kind = "a" + strings.Repeat("b-9", 20) + "cc"
+			r.Agent.Env = env(16)
+			r.Agent.Env[0] = EnvVar{Name: "_" + strings.Repeat("A", 127), Value: strings.Repeat("v", 48<<10-512), Secret: true}
+		})
+		b := &fakeBackend{}
+		srv := serve(t, b)
+		resp, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", requestJSON(t, req))
+		if resp.StatusCode != http.StatusOK || len(b.created) != 1 {
+			t.Errorf("answer %d %s, want 200 for a request at every bound", resp.StatusCode, answer)
+		}
+	})
 }
 
 func TestRunnersCarriesTheInstanceID(t *testing.T) {

@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/jobspec"
@@ -222,7 +223,7 @@ func (h *host) inner(args ...string) string {
 func (h *host) run(t *testing.T, profile string, within time.Duration) (exited hostapi.Runner, logs string) {
 	t.Helper()
 	name := "manadetest-" + profile + "-" + randHex(t)
-	req := &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", JITConfig: "unused", RunnerID: 1}
+	req := &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", RunnerID: 1, Agent: github.JIT{Config: "unused"}.Agent()}
 	if _, err := h.api().CreateRunner(t.Context(), req); err != nil {
 		t.Fatalf("POST /v1/runners for %s: %v", profile, err)
 	}
