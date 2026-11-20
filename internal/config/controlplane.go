@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -22,6 +24,9 @@ import (
 // Prometheus's default port allocations all leave free.
 const defaultOpsAddr = ":7465"
 
+// defaultHostsAddr is HOSTS_LISTEN_ADDR's while it is unset.
+const defaultHostsAddr = ":7464"
+
 // ControlPlane is the control plane's environment.
 type ControlPlane struct {
 	GitHub GitHub
@@ -29,6 +34,10 @@ type ControlPlane struct {
 	DataDir string
 	// OpsAddr is the ops listener's address, never empty.
 	OpsAddr string
+	// HostsAddr is the TLS host listener's address, empty for none.
+	HostsAddr string
+	// KeyPath is the key file's absolute path, DATA_DIR/keys/key unset.
+	KeyPath string
 	// AllowedHosts are the Host names the host check admits besides its
 	// fixed rule (internal/hostcheck); each is one CanonicalHost accepts.
 	AllowedHosts []string
@@ -57,12 +66,19 @@ func LoadControlPlane() (*ControlPlane, error) {
 		DataDir: cmp.Or(envx.String("DATA_DIR"), "/data"),
 		OpsAddr: httpserver.ListenAddr(envx.String("OPS_LISTEN_ADDR"), defaultOpsAddr),
 	}
+	// sealed refuses a key file in a directory others can enter, and the
+	// image's /data is 0755, so the key file gets a directory of its own,
+	// which sealed's Create makes at 0700.
+	cp.KeyPath = cmp.Or(envx.String("KEY_PATH"), filepath.Join(cp.DataDir, "keys", "key"))
 	var ok bool
 	cp.LogLevel, ok = slogx.ParseLevel(envx.String("LOG_LEVEL"), slog.LevelInfo)
 	cp.LogLevelInvalid = !ok
 	var errs []error
 	if !filepath.IsAbs(cp.DataDir) {
 		errs = append(errs, fmt.Errorf("config: DATA_DIR: %s is not an absolute path", quote(cp.DataDir)))
+	}
+	if !filepath.IsAbs(cp.KeyPath) {
+		errs = append(errs, fmt.Errorf("config: KEY_PATH: %s is not an absolute path", quote(cp.KeyPath)))
 	}
 	if raw := envx.String("GITHUB_PROXY"); raw != "" {
 		if _, err := ParseProxy(raw); err != nil {
@@ -77,10 +93,37 @@ func LoadControlPlane() (*ControlPlane, error) {
 	if cp.AllowedHosts, err = allowedHosts(envx.String("ALLOWED_HOSTS")); err != nil {
 		errs = append(errs, err)
 	}
+	if cp.HostsAddr, err = hostsAddr(); err != nil {
+		errs = append(errs, err)
+	} else if err = httpserver.CheckListenAddrs(
+		httpserver.ListenSetting{Name: "OPS_LISTEN_ADDR", Addr: cp.OpsAddr},
+		httpserver.ListenSetting{Name: "HOSTS_LISTEN_ADDR", Addr: cp.HostsAddr},
+	); err != nil {
+		errs = append(errs, fmt.Errorf("config: %w", err))
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
 	return cp, nil
+}
+
+// hostsAddr reads HOSTS_LISTEN_ADDR: unset is defaultHostsAddr and set
+// empty is no listener, so it is read with os.LookupEnv, since envx reads
+// empty as unset. A value that is no host:port refuses start; a port that
+// does not resolve or bind is the bind's refusal.
+func hostsAddr() (string, error) {
+	raw, set := os.LookupEnv("HOSTS_LISTEN_ADDR")
+	if !set {
+		return defaultHostsAddr, nil
+	}
+	addr := httpserver.ListenAddr(raw, "")
+	if addr == "" {
+		return "", nil
+	}
+	if _, port, err := net.SplitHostPort(addr); err != nil || port == "" {
+		return "", fmt.Errorf("config: HOSTS_LISTEN_ADDR: %s is no host:port address to listen on", quote(addr))
+	}
+	return addr, nil
 }
 
 // readCredential sets at most one credential form. No error quotes a secret

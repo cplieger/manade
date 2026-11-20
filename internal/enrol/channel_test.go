@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/sealed"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -327,7 +328,7 @@ func TestResetTheCA(t *testing.T) {
 
 func TestResetTheCAMakesAKeyWhenNoneOpens(t *testing.T) {
 	f := newEnrol(t)
-	e, err := f.build(t, sealKey(t))
+	e, err := f.build(t, sealed.NewEphemeral())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,7 +481,7 @@ func TestARestoreFromBeforeAResetBringsTheOldCABack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.e = f.start(t, f.keys...)
+	f.e = f.start(t, f.keys.Sealer())
 	if verify(f, cert) != nil {
 		t.Error("a host not re-joined since the backup is refused on its old certificate")
 	}

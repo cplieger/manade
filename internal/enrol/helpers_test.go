@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/access"
 	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/go/sealed"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
@@ -88,29 +88,22 @@ type fixture struct {
 	clock  *clock
 	rec    *recorder
 	closer *closer
-	keys   [][]byte
+	// keys is the key file every Start of the fixture seals under.
+	keys *sealed.KeyFile
 }
 
-func sealKey(t *testing.T) []byte {
+// newKeyFile answers a key file holding one key, in a directory of t's.
+func newKeyFile(t *testing.T) *sealed.KeyFile {
 	t.Helper()
-	k := make([]byte, access.SealerKeySize)
-	if _, err := rand.Read(k); err != nil {
-		t.Fatal(err)
-	}
-	return k
-}
-
-func secretsOf(t *testing.T, keys ...[]byte) *settings.Secrets {
-	t.Helper()
-	sealer, err := access.NewSealer(keys...)
+	kf, err := sealed.OpenKeyFile(t.Context(), filepath.Join(t.TempDir(), "keys", "key"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := settings.NewSecrets(sealer)
-	if err != nil {
+	t.Cleanup(func() { _ = kf.Close() })
+	if err := kf.Create(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return s
+	return kf
 }
 
 func openStore(t *testing.T, path string) *store.Store {
@@ -131,16 +124,16 @@ func newEnrol(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{
 		store: openStore(t, filepath.Join(t.TempDir(), store.File)),
-		clock: &clock{t: t0}, rec: &recorder{}, closer: &closer{}, keys: [][]byte{sealKey(t)},
+		clock: &clock{t: t0}, rec: &recorder{}, closer: &closer{}, keys: newKeyFile(t),
 	}
-	f.e = f.start(t, f.keys...)
+	f.e = f.start(t, f.keys.Sealer())
 	return f
 }
 
-// start answers a started Enrol over f's store under keys.
-func (f *fixture) start(t *testing.T, keys ...[]byte) *Enrol {
+// start answers a started Enrol over f's store under s.
+func (f *fixture) start(t *testing.T, s *sealed.Sealer) *Enrol {
 	t.Helper()
-	e, err := f.build(t, keys...)
+	e, err := f.build(t, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +143,7 @@ func (f *fixture) start(t *testing.T, keys ...[]byte) *Enrol {
 	return e
 }
 
-func (f *fixture) build(t *testing.T, keys ...[]byte) (*Enrol, error) {
+func (f *fixture) build(t *testing.T, s *sealed.Sealer) (*Enrol, error) {
 	t.Helper()
 	lim, err := NewLimiter(t.Context())
 	if err != nil {
@@ -158,7 +151,7 @@ func (f *fixture) build(t *testing.T, keys ...[]byte) (*Enrol, error) {
 	}
 	t.Cleanup(func() { _ = lim.Shutdown(t.Context()) })
 	return New(&Options{
-		Store: f.store, Secrets: secretsOf(t, keys...), Locks: keylock.New(strings.Compare),
+		Store: f.store, Secrets: settings.NewSecrets(s), Locks: keylock.New(strings.Compare),
 		Limiter: lim, Record: f.rec, CloseHost: f.closer.close, TLSServing: func() bool { return true }, Now: f.clock.Now,
 		Log: slog.New(slog.DiscardHandler),
 	})

@@ -82,6 +82,9 @@ func (s *Server) ServeTLS(ctx context.Context, ln net.Listener, a Admission) err
 	mux.HandleFunc("POST "+connectPath, s.connect)
 	mux.HandleFunc(EnrolPath, a.ServeEnrol)
 	mux.HandleFunc(RenewPath, a.ServeRenew)
+	// The admit loop accepts as soon as it exists, so the flag is set
+	// first: a handshake never completes while AcceptingTLS reads false.
+	s.acceptingTLS.Store(true)
 	al := newAdmitListener(ctx, ln, s, a)
 	sctx, stop := context.WithCancel(ctx)
 	defer stop()

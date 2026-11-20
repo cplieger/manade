@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/go/sealed"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -55,34 +55,53 @@ func TestARestartKeepsThePoolCA(t *testing.T) {
 	f := newEnrol(t)
 	before := f.e.authority().cert.Raw
 	f.clock.Set(t0.Add(time.Hour))
-	again := f.start(t, f.keys...)
+	again := f.start(t, f.keys.Sealer())
 	if !bytes.Equal(again.authority().cert.Raw, before) {
 		t.Error("a second Start made another CA")
 	}
 }
 
+// A CA key that opens under neither the key file's key (another key file)
+// nor any key (no key file) holds the CA, kept as it is.
 func TestACAKeyThatDoesNotOpenHoldsTheCA(t *testing.T) {
-	f := newEnrol(t)
-	e, err := f.build(t, sealKey(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.Start(t.Context()); !errors.Is(err, ErrCAKeyLocked) {
-		t.Errorf("Start under another key = %v, want ErrCAKeyLocked", err)
-	}
-	if e.authority() != nil {
-		t.Error("a CA whose key did not open is loaded")
-	}
-	if !bytes.Equal(storedCA(t, f.store).Cert, f.e.authority().cert.Raw) {
-		t.Error("a CA whose key did not open was replaced")
+	for name, s := range map[string]*sealed.Sealer{"anotherKey": sealed.NewEphemeral(), "noKey": nil} {
+		t.Run(name, func(t *testing.T) {
+			f := newEnrol(t)
+			e, err := f.build(t, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.Start(t.Context()); !errors.Is(err, ErrCAKeyLocked) {
+				t.Errorf("Start = %v, want ErrCAKeyLocked", err)
+			}
+			if e.authority() != nil {
+				t.Error("a CA whose key did not open is loaded")
+			}
+			if !bytes.Equal(storedCA(t, f.store).Cert, f.e.authority().cert.Raw) {
+				t.Error("a CA whose key did not open was replaced")
+			}
+		})
 	}
 }
 
+// After the key file's rotation, a Start re-seals the CA key under the new
+// key, so it still opens once the previous key is retired.
 func TestACAKeyOpenedByAPreviousKeyIsResealed(t *testing.T) {
 	f := newEnrol(t)
-	next := sealKey(t)
-	f.start(t, next, f.keys[0])
-	if _, current, err := secretsOf(t, next).OpenKey(settings.PurposePoolCAKey, storedCA(t, f.store).SealedKey); err != nil || !current {
-		t.Errorf("the CA key under the new key: current %v, %v; want resealed", current, err)
+	before := storedCA(t, f.store)
+	if err := f.keys.Rotate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, f.keys.Sealer())
+	after := storedCA(t, f.store)
+	if after.SealedKey == before.SealedKey || !bytes.Equal(after.Cert, before.Cert) {
+		t.Fatal("Start after the rotation did not re-seal the CA's key in place")
+	}
+	if err := f.keys.Retire(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e := f.start(t, f.keys.Sealer())
+	if !bytes.Equal(e.authority().cert.Raw, before.Cert) {
+		t.Error("the CA after the retirement is not the one stored")
 	}
 }

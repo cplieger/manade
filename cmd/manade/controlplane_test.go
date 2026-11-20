@@ -41,9 +41,11 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// useSocket points the control plane's hosts socket at a fresh path.
+// useSocket points the control plane's hosts socket at a fresh path and its
+// TLS host listener at a free loopback port.
 func useSocket(t *testing.T) string {
 	t.Helper()
+	t.Setenv("HOSTS_LISTEN_ADDR", "127.0.0.1:0")
 	old := hostsSocket
 	hostsSocket = filepath.Join(t.TempDir(), "hosts.sock")
 	t.Cleanup(func() { hostsSocket = old })

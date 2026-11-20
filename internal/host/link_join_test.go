@@ -2,7 +2,6 @@ package host
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/x509"
 	"errors"
 	"log/slog"
@@ -14,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/access"
 	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/go/sealed"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
@@ -64,16 +63,7 @@ func newControlPlane(t *testing.T) *controlPlane {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	key := make([]byte, access.SealerKeySize)
-	_, _ = rand.Read(key)
-	sealer, err := access.NewSealer(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	secrets, err := settings.NewSecrets(sealer)
-	if err != nil {
-		t.Fatal(err)
-	}
+	secrets := settings.NewSecrets(sealed.NewEphemeral())
 	ctx, cancel := context.WithCancel(context.Background())
 	lim, err := enrol.NewLimiter(ctx)
 	if err != nil {
@@ -161,10 +151,11 @@ func TestAFirstJoinEnrolsAndConnects(t *testing.T) {
 	tok := cp.token(t, "nas", cp.addr)
 	l := linkOf(t, selfWith(t, "", tok, ""), nil)
 	up := runLink(t, l)
-	waitFor(t, "the host to connect", func() bool { return up.State().Connected() })
-	if _, ok := cp.srv.Link("nas"); !ok {
-		t.Error("the control plane holds no link for nas")
-	}
+	// The host reads the 101 before the control plane registers the link.
+	waitFor(t, "the host to connect as nas", func() bool {
+		_, ok := cp.srv.Link("nas")
+		return up.State().Connected() && ok
+	})
 	id, found := identityAt(t, l.path)
 	if !found || id.Name != "nas" || id.Newest != cp.addr || id.LastGood != cp.addr {
 		t.Errorf("identity = %+v, want nas with the token's address as both", id)

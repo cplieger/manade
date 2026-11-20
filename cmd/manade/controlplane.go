@@ -43,6 +43,7 @@ func runControlPlane(args []string, stderr io.Writer) int {
 var (
 	hostsSocket = hostlink.SocketPath
 	listenHosts = hostlink.ListenSocket
+	listenTLS   = httpserver.Listen
 	runOps      = httpserver.RunWithOps
 	drainHook   = func() {}
 )
@@ -83,6 +84,15 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		log.Error("The control plane could not open its ops listener", "error", err)
 		return 1
 	}
+	var tln net.Listener
+	if cfg.HostsAddr != "" {
+		if tln, err = listenTLS(ctx, httpserver.ListenSetting{Name: "HOSTS_LISTEN_ADDR", Addr: cfg.HostsAddr}); err != nil {
+			log.Error("The control plane could not open its TLS host listener", "error", err)
+			return 1
+		}
+		// ServeTLS closes it too; a second Close is harmless.
+		defer tln.Close()
+	}
 	runCtx, stopRun := context.WithCancel(ctx)
 	defer stopRun()
 	opsDone := make(chan error, 1)
@@ -90,7 +100,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		opsDone <- runOps(opsCtx, ops)
 		stopRun()
 	}()
-	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, ops: ops.Addr(), log: log})
+	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, ops: ops.Addr(), tls: tln, log: log})
 	stopOps()
 	if err := <-opsDone; err != nil {
 		log.Error("The control plane's ops listener stopped on a failure", "error", err)
@@ -105,7 +115,9 @@ type cpRun struct {
 	metrics *obs.Metrics
 	health  *cpHealth
 	ops     net.Addr
-	log     *slog.Logger
+	// tls is the bound TLS host listener, nil with HOSTS_LISTEN_ADDR empty.
+	tls net.Listener
+	log *slog.Logger
 }
 
 // servePool holds the store's lock and runs the pool, its host listener,
@@ -162,7 +174,22 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		r.log.Error("The control plane could not listen for its hosts", "socket", hostsSocket, "error", err)
 		return 1
 	}
-	srv := hostlink.NewServer(&hostlink.ServerOptions{Log: r.log})
+	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
+	defer closeKeys(keys, r.log)
+
+	// The pool's shutdown removes idle runners over the host links and
+	// records their exits, so the host listeners and the recorder stop only
+	// once it has returned.
+	poolCtx, stopPool := context.WithCancel(ctx)
+	defer stopPool()
+	after, stopAfter := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopAfter()
+	hosts, err := startHosts(ctx, after, r, st, keys)
+	if err != nil {
+		r.log.Error("The control plane could not start its enrolment", "error", err)
+		return 1
+	}
+	srv := hosts.srv
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(&pool.Settings{Config: first, GitHub: gh}, &pool.Deps{
 		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: settleLog{r.log},
@@ -170,21 +197,22 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	})
 	keeper := history.NewHousekeeper(st, func() *config.Config { return first }, r.log)
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})
-	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(srv.Accepting), pool: reg.Health, recorder: rec, housekeeper: keeper})
+	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), pool: reg.Health, recorder: rec, housekeeper: keeper})
 
-	// The pool's shutdown removes idle runners over the host links and
-	// records their exits, so the host listener and the recorder stop only
-	// once it has returned.
-	poolCtx, stopPool := context.WithCancel(ctx)
-	defer stopPool()
-	after, stopAfter := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopAfter()
 	var wg sync.WaitGroup
-	var hostsErr error
+	var hostsErr, tlsErr error
 	wg.Go(func() {
 		hostsErr = srv.Serve(after, ln)
 		stopPool()
 	})
+	if r.tls != nil {
+		wg.Go(func() {
+			if tlsErr = srv.ServeTLS(after, r.tls, hosts.enrol); tlsErr != nil {
+				hosts.tlsFailed.Store(true)
+				stopPool()
+			}
+		})
+	}
 	wg.Go(func() { rec.Run(after) })
 	wg.Go(func() { keeper.Run(after) })
 	poolDone := make(chan struct{})
@@ -192,17 +220,25 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		reg.Run(poolCtx)
 		close(poolDone)
 	}()
-	r.log.Info("The control plane is running", "version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket,
-		"github", gh != nil)
+	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket}
+	if r.tls != nil {
+		running = append(running, "hosts_listen", r.tls.Addr().String())
+	}
+	r.log.Info("The control plane is running", append(running, "github", gh != nil)...)
 	<-poolCtx.Done()
 	r.health.beginDrain()
 	drainHook()
 	<-poolDone
 	stopAfter()
 	wg.Wait()
+	code := 0
 	if hostsErr != nil {
 		r.log.Error("The control plane's hosts listener stopped on a failure", "error", hostsErr)
-		return 1
+		code = 1
 	}
-	return 0
+	if tlsErr != nil {
+		r.log.Error("The control plane's TLS host listener stopped on a failure", "error", tlsErr)
+		code = 1
+	}
+	return code
 }

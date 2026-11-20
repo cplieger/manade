@@ -5,7 +5,6 @@ package hostit
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json/v2"
@@ -22,9 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/access"
 	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/go/sealed"
 	"github.com/cplieger/manade/internal/enrol"
+	"github.com/cplieger/manade/internal/github"
+	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
 	atrest "github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
@@ -53,14 +54,12 @@ func newTLSControlPlane(t *testing.T) *tlsControlPlane {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	key := make([]byte, access.SealerKeySize)
-	_, _ = rand.Read(key)
-	sealer, err := access.NewSealer(key)
+	keys, err := sealed.OpenKeyFile(t.Context(), filepath.Join(t.TempDir(), "keys", "key"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	secrets, err := atrest.NewSecrets(sealer)
-	if err != nil {
+	t.Cleanup(func() { _ = keys.Close() })
+	if err := keys.Create(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	// The listener outlives the test's context, which is cancelled before
@@ -73,7 +72,7 @@ func newTLSControlPlane(t *testing.T) *tlsControlPlane {
 	}
 	cp := &tlsControlPlane{st: st, srv: hostlink.NewServer(&hostlink.ServerOptions{Log: log})}
 	cp.e, err = enrol.New(&enrol.Options{
-		Store: st, Secrets: secrets, Locks: keylock.New(strings.Compare), Limiter: lim, Record: nopRecorder{},
+		Store: st, Secrets: atrest.NewSecrets(keys.Sealer()), Locks: keylock.New(strings.Compare), Limiter: lim, Record: nopRecorder{},
 		CloseHost: cp.srv.CloseHost, TLSServing: cp.srv.AcceptingTLS, Log: log,
 	})
 	if err != nil {
@@ -491,4 +490,79 @@ func TestResetTheCARejoinsThroughTheJoinSets(t *testing.T) {
 	if bytes.Equal(id.CA, oldID.CA) || !bytes.Equal(cp.pin(t, "nas"), keyHash) {
 		t.Errorf("after the re-join the host holds the old CA: %v, pin %x for key %x", bytes.Equal(id.CA, oldID.CA), cp.pin(t, "nas"), keyHash)
 	}
+}
+
+// sleeper is a profile member whose runner sleeps an hour in the base
+// image, a job that is still running when its host goes.
+const sleeper = `"sleeper": {"runner_image": "base", "scopes": ["acme/app"], "cpus": 1, "memory": "1GiB", "command": ["/bin/sleep", "3600"]}`
+
+// A host joined again while its runner runs is refused at its next
+// handshake; its machine's restart with a new token re-joins it, and the
+// new supervisor lists that runner ended with the crash code 255 or not at
+// all, either of which the pool closes as lost on the host's new instance.
+func TestARejoinOverARunningRunnerEndsIt(t *testing.T) {
+	cp := newTLSControlPlane(t)
+	addr := cp.at(bridgeGateway(t))
+	vol := hostVolume(t)
+	h := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", addr))
+	first := h.link("")
+	bare := sectionOf("nas", `{}`)
+	if _, err := h.deliver(1, bare); err != nil {
+		t.Fatal(err)
+	}
+	h.up(hashOf(t, bare))
+	h.load("base")
+	sec := sectionOf("nas", `{}`, sleeper)
+	if _, err := h.deliver(2, sec); err != nil {
+		t.Fatal(err)
+	}
+	h.up(hashOf(t, sec))
+	h.await("the sleeper profile ready", 10*time.Minute, func(st *hostapi.Status) bool {
+		return len(st.Profiles) == 1 && st.Profiles[0].Ready
+	})
+	name := "manadetest-sleeper-" + randHex(t)
+	req := &hostapi.RunnerRequest{Profile: "sleeper", RunnerName: name, Scope: "acme/app", RunnerID: 1, Agent: github.JIT{Config: "unused"}.Agent()}
+	if _, err := h.api().CreateRunner(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	h.awaitRunner(name, func(r *hostapi.Runner, listed bool) bool { return listed && r.State == hostapi.StateRunning })
+	if err := cp.e.JoinAgain(t.Context(), testActor, "nas"); err != nil {
+		t.Fatal(err)
+	}
+	closed(t, first, "Join again")
+	h.awaitLog("remote error: tls: bad certificate")
+	h.stop()
+	again := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", addr))
+	again.link(first.Instance)
+	again.up(hashOf(t, sec))
+	r := again.awaitRunner(name, func(r *hostapi.Runner, listed bool) bool { return !listed || r.State != hostapi.StateRunning })
+	switch {
+	case r == nil:
+		t.Log("the re-joined host does not list the runner")
+	case r.State != hostapi.StateExited || r.ExitCode == nil || *r.ExitCode != 255:
+		t.Errorf("the runner on the re-joined host = %+v, want exited with 255 or not listed", r)
+	default:
+		t.Logf("the re-joined host lists the runner exited with %d", *r.ExitCode)
+	}
+}
+
+// awaitRunner polls the host's runner list until ok holds for the runner
+// named name, answering it, nil when it is not listed.
+func (h *host) awaitRunner(name string, ok func(r *hostapi.Runner, listed bool) bool) *hostapi.Runner {
+	h.t.Helper()
+	for deadline := time.Now().Add(3 * time.Minute); time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+		l, err := h.api().Runners(h.t.Context())
+		if err != nil {
+			continue
+		}
+		i := slices.IndexFunc(l.Runners, func(r hostapi.Runner) bool { return r.Name == name })
+		if i < 0 && ok(nil, false) {
+			return nil
+		}
+		if i >= 0 && ok(&l.Runners[i], true) {
+			return &l.Runners[i]
+		}
+	}
+	h.t.Fatalf("host %s: runner %s never reached the awaited state", h.ctr, name)
+	return nil
 }
