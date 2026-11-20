@@ -71,8 +71,8 @@ func TestACAKeyThatDoesNotOpenHoldsTheCA(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := e.Start(t.Context()); !errors.Is(err, ErrCAKeyLocked) {
-				t.Errorf("Start = %v, want ErrCAKeyLocked", err)
+			if err := e.Start(t.Context()); !errors.Is(err, errCAKeyLocked) {
+				t.Errorf("Start = %v, want errCAKeyLocked", err)
 			}
 			if e.authority() != nil {
 				t.Error("a CA whose key did not open is loaded")

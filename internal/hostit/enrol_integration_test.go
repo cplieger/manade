@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json/v2"
-	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -138,70 +137,6 @@ type nopRecorder struct{}
 
 func (nopRecorder) EnrolmentRefused(enrol.Reason) {}
 
-// relay answers on addr from now on, copying each connection to the
-// listener's loopback address, until t ends.
-func (cp *tlsControlPlane) relay(t *testing.T, addr string) {
-	t.Helper()
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				u, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", cp.port))
-				if err != nil {
-					_ = c.Close()
-					return
-				}
-				end := func() { _ = c.Close(); _ = u.Close() }
-				go func() { _, _ = io.Copy(u, c); end() }()
-				_, _ = io.Copy(c, u)
-				end()
-			}()
-		}
-	}()
-}
-
-// answering accepts and closes connections on addr until the returned func
-// is called.
-func answering(t *testing.T, addr string) (stop func()) {
-	t.Helper()
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			_ = c.Close()
-		}
-	}()
-	return func() { _ = ln.Close() }
-}
-
-// freeAddr is an address on ip with a port nothing listens on.
-func freeAddr(t *testing.T, ip netip.Addr) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", net.JoinHostPort(ip.String(), "0"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return addr
-}
-
 // at is the listener's address on ip.
 func (cp *tlsControlPlane) at(ip netip.Addr) string { return net.JoinHostPort(ip.String(), cp.port) }
 
@@ -218,19 +153,33 @@ func (cp *tlsControlPlane) token(t *testing.T, name, address string) string {
 // pin answers the pinned key's hash of the host named name.
 func (cp *tlsControlPlane) pin(t *testing.T, name string) []byte {
 	t.Helper()
-	var key []byte
-	err := cp.st.ViewEnrol(t.Context(), func(v *store.EnrolView) error {
-		return v.Pins(func(p *store.Pin) (bool, error) {
-			if p.Name == name {
-				key = p.Key
-			}
-			return true, nil
-		})
+	var p store.Pin
+	err := cp.st.ViewEnrol(t.Context(), func(v *store.EnrolView) (err error) {
+		p, _, err = v.Pin(name)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return key
+	return p.Key
+}
+
+// unpin clears the pinned key of name's host and closes its connections, so
+// its next handshake is refused until a join token's /enrol pins a new key.
+func (cp *tlsControlPlane) unpin(t *testing.T, name string) {
+	t.Helper()
+	err := cp.st.UpdateEnrol(t.Context(), func(tx *store.EnrolTx) error {
+		p, _, err := tx.Pin(name)
+		if err != nil {
+			return err
+		}
+		p.Key, p.LastPresented = nil, time.Time{}
+		return tx.PutPin(&p)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp.srv.CloseHost(name)
 }
 
 // bridgeGateway is this machine's address on Docker's default bridge, the
@@ -242,35 +191,6 @@ func bridgeGateway(t *testing.T) netip.Addr {
 		t.Fatalf("the default bridge's gateway: %v", err)
 	}
 	return ip
-}
-
-// otherAddress is a private IPv4 address of this machine other than not
-// that host h reaches through its default route: an address inside one of
-// h's own networks, such as its daemon's bridge, would never leave h.
-func otherAddress(t *testing.T, h *host, not netip.Addr) netip.Addr {
-	t.Helper()
-	var local []netip.Prefix
-	for line := range strings.Lines(docker(t, "exec", h.ctr, "ip", "-4", "route", "show")) {
-		if p, err := netip.ParsePrefix(strings.Fields(line)[0]); err == nil {
-			local = append(local, p)
-		}
-	}
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, a := range addrs {
-		p, err := netip.ParsePrefix(a.String())
-		if err != nil {
-			continue
-		}
-		ip := p.Addr()
-		if ip.Is4() && ip.IsPrivate() && ip != not && !slices.ContainsFunc(local, func(l netip.Prefix) bool { return l.Contains(ip) }) {
-			return ip
-		}
-	}
-	t.Fatalf("this machine has no private IPv4 address besides %s outside host %s's routes %v (it has %v)", not, h.ctr, local, addrs)
-	return netip.Addr{}
 }
 
 // hostVolume is a named volume for a host's /var/lib/docker, which keeps its
@@ -307,7 +227,6 @@ func startTLSHost(t *testing.T, cp *tlsControlPlane, name, vol, tok string, extr
 type hostIdentity struct {
 	Name string `json:"name"`
 	Cert []byte `json:"cert"`
-	CA   []byte `json:"ca"`
 }
 
 const identityFile = "/var/lib/docker/manade/identity/identity.json"
@@ -410,93 +329,11 @@ func TestAHostEnrolsOverTLS(t *testing.T) {
 	}
 }
 
-// A removed host's next handshake is refused, and a new token in its
-// environment re-joins it on the same volume with a new key, which the
-// control plane pins.
-func TestARemovedHostRejoinsWithANewKey(t *testing.T) {
-	cp := newTLSControlPlane(t)
-	addr := cp.at(bridgeGateway(t))
-	vol := hostVolume(t)
-	h := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", addr))
-	first := h.link("")
-	_, before := h.identity()
-	if err := cp.e.RemoveHost(t.Context(), testActor, "nas"); err != nil {
-		t.Fatal(err)
-	}
-	closed(t, first, "Remove host")
-	h.awaitLog("remote error: tls: bad certificate")
-	h.stop()
-	again := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", addr))
-	again.link(first.Instance)
-	_, after := again.identity()
-	if bytes.Equal(before, after) {
-		t.Error("the re-joined host kept its old key")
-	}
-	if !bytes.Equal(cp.pin(t, "nas"), after) {
-		t.Errorf("pin %x, want the new key's %x", cp.pin(t, "nas"), after)
-	}
-}
-
-// After Reset the CA the host's own check of the control plane's new
-// certificate fails first. A token whose address is another private one,
-// which the host's loaded rules drop outside the join sets, then re-joins
-// it under the new CA, and it connects over that address. That address
-// answers only once the restarted host's rules hold it in the join sets,
-// so the enrolment that succeeds is one those rules filtered.
-func TestResetTheCARejoinsThroughTheJoinSets(t *testing.T) {
-	cp := newTLSControlPlane(t)
-	gw := bridgeGateway(t)
-	vol := hostVolume(t)
-	h := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", cp.at(gw)))
-	l := h.link("")
-	sec := sectionOf("nas", `{}`)
-	if _, err := h.deliver(1, sec); err != nil {
-		t.Fatal(err)
-	}
-	backend := h.up(hashOf(t, sec)).Rules.Backend
-	other := otherAddress(t, h, gw)
-	next := freeAddr(t, other)
-	oldID, _ := h.identity()
-	stop := answering(t, next)
-	h.dropped(next)
-	stop()
-	reset, err := cp.e.ResetCA(t.Context(), testActor)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(reset.Hosts, []string{"nas"}) {
-		t.Errorf("Reset the CA put %v waiting, want [nas]", reset.Hosts)
-	}
-	closed(t, l, "Reset the CA")
-	h.awaitLog("certificate signed by unknown authority")
-	h.stop()
-	again := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", next))
-	for deadline := time.Now().Add(3 * time.Minute); !again.setHolds(backend, "manade-cpjoin4", other); time.Sleep(time.Second) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the restarted host's join set never held %s", other)
-		}
-	}
-	cp.relay(t, next)
-	again.link(l.Instance)
-	st := again.up(hashOf(t, sec))
-	if st.Link.Over != next || st.Link.Newest != next {
-		t.Errorf("link = %+v, want connected over the new token's %s", st.Link, next)
-	}
-	if !again.setHolds(backend, "manade-cp4", other) || again.setHolds(backend, "manade-cpjoin4", other) {
-		t.Errorf("the newest set holds %s: %v, the join set: %v; want only the newest",
-			other, again.setHolds(backend, "manade-cp4", other), again.setHolds(backend, "manade-cpjoin4", other))
-	}
-	id, keyHash := again.identity()
-	if bytes.Equal(id.CA, oldID.CA) || !bytes.Equal(cp.pin(t, "nas"), keyHash) {
-		t.Errorf("after the re-join the host holds the old CA: %v, pin %x for key %x", bytes.Equal(id.CA, oldID.CA), cp.pin(t, "nas"), keyHash)
-	}
-}
-
 // sleeper is a profile member whose runner sleeps an hour in the base
 // image, a job that is still running when its host goes.
 const sleeper = `"sleeper": {"runner_image": "base", "scopes": ["acme/app"], "cpus": 1, "memory": "1GiB", "command": ["/bin/sleep", "3600"]}`
 
-// A host joined again while its runner runs is refused at its next
+// A host whose pin is cleared while its runner runs is refused at its next
 // handshake; its machine's restart with a new token re-joins it, and the
 // new supervisor lists that runner ended with the crash code 255 or not at
 // all, either of which the pool closes as lost on the host's new instance.
@@ -526,10 +363,8 @@ func TestARejoinOverARunningRunnerEndsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.awaitRunner(name, func(r *hostapi.Runner, listed bool) bool { return listed && r.State == hostapi.StateRunning })
-	if err := cp.e.JoinAgain(t.Context(), testActor, "nas"); err != nil {
-		t.Fatal(err)
-	}
-	closed(t, first, "Join again")
+	cp.unpin(t, "nas")
+	closed(t, first, "the pin cleared")
 	h.awaitLog("remote error: tls: bad certificate")
 	h.stop()
 	again := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", addr))

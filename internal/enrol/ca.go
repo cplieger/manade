@@ -34,9 +34,9 @@ const (
 	reissueBefore = 7 * 24 * time.Hour
 )
 
-// ErrCAKeyLocked reports a stored pool CA whose key the key file's key does
+// errCAKeyLocked reports a stored pool CA whose key the key file's key does
 // not open; the CA is kept and nothing is issued until a key opens it.
-var ErrCAKeyLocked = errors.New("enrol: the pool CA's key does not open with the key file's key")
+var errCAKeyLocked = errors.New("enrol: the pool CA's key does not open with the key file's key")
 
 // authority is the opened pool CA.
 type authority struct {
@@ -57,7 +57,7 @@ func newAuthority(cert *x509.Certificate, key crypto.Signer) *authority {
 
 // Start loads the pool CA, creating it on an empty store, and re-seals its
 // key when only the key file's previous key opened it. A CA key that does not
-// open is ErrCAKeyLocked.
+// open is errCAKeyLocked.
 func (e *Enrol) Start(ctx context.Context) error {
 	c, found, err := e.storedCA(ctx)
 	if err != nil {
@@ -81,7 +81,7 @@ func (e *Enrol) Start(ctx context.Context) error {
 	}
 	key, current, err := e.o.Secrets.OpenKey(settings.PurposePoolCAKey, c.SealedKey)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrCAKeyLocked, err)
+		return fmt.Errorf("%w: %w", errCAKeyLocked, err)
 	}
 	if !current {
 		if err := e.reseal(ctx, &c, key); err != nil {

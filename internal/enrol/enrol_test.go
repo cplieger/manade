@@ -159,7 +159,7 @@ func TestALostAnswerIsAnsweredAgainAfterTheTokenExpires(t *testing.T) {
 		t.Errorf("the re-answer counted refusals %v", got)
 	}
 
-	if w := f.enrol(t, &tok, hostKey(t)); w.Code != http.StatusForbidden || codeOf(t, w) != string(TokenExpired) {
+	if w := f.enrol(t, &tok, hostKey(t)); w.Code != http.StatusForbidden || codeOf(t, w) != string(tokenExpired) {
 		t.Errorf("another key after expiry = %d %s, want 403 token_expired", w.Code, w.Body)
 	}
 }
@@ -168,7 +168,7 @@ func TestAUsedTokenWithAnotherKeyIsSpent(t *testing.T) {
 	f := newEnrol(t)
 	tok := f.token(t, "nas")
 	answerOf(t, f.enrol(t, &tok, hostKey(t)))
-	if w := f.enrol(t, &tok, hostKey(t)); w.Code != http.StatusForbidden || codeOf(t, w) != string(TokenUsed) {
+	if w := f.enrol(t, &tok, hostKey(t)); w.Code != http.StatusForbidden || codeOf(t, w) != string(tokenUsed) {
 		t.Errorf("another key = %d %s, want 403 token_used", w.Code, w.Body)
 	}
 }
@@ -181,7 +181,7 @@ func TestAPresentedPinIsNotAnsweredAgain(t *testing.T) {
 	p, _ := f.pin(t, "nas")
 	p.LastPresented = t0.AddDate(1, 0, 0)
 	f.putPin(t, &p)
-	if w := f.enrol(t, &tok, key); w.Code != http.StatusForbidden || codeOf(t, w) != string(TokenUsed) {
+	if w := f.enrol(t, &tok, key); w.Code != http.StatusForbidden || codeOf(t, w) != string(tokenUsed) {
 		t.Errorf("the pinned key once presented = %d %s, want 403 token_used", w.Code, w.Body)
 	}
 }
@@ -233,12 +233,12 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 		status int
 		reason Reason
 	}{
-		"unknown token":     {http.MethodPost, body(t, &unknown, "fresh", good), 403, TokenUnknown},
-		"expired":           {http.MethodPost, body(t, &expired, "expired", good), 403, TokenExpired},
-		"used":              {http.MethodPost, body(t, &used, "used", good), 403, TokenUsed},
-		"name mismatch":     {http.MethodPost, body(t, &fresh, "other", good), 403, NameMismatch},
-		"name held":         {http.MethodPost, body(t, &held, "nas", good), 403, NameHeld},
-		"signature":         {http.MethodPost, body(t, &fresh, "fresh", badSig), 400, RequestSignature},
+		"unknown token":     {http.MethodPost, body(t, &unknown, "fresh", good), 403, tokenUnknown},
+		"expired":           {http.MethodPost, body(t, &expired, "expired", good), 403, tokenExpired},
+		"used":              {http.MethodPost, body(t, &used, "used", good), 403, tokenUsed},
+		"name mismatch":     {http.MethodPost, body(t, &fresh, "other", good), 403, nameMismatch},
+		"name held":         {http.MethodPost, body(t, &held, "nas", good), 403, nameHeld},
+		"signature":         {http.MethodPost, body(t, &fresh, "fresh", badSig), 400, requestSignature},
 		"truncated request": {http.MethodPost, body(t, &fresh, "fresh", good[:len(good)-12]), 400, BadRequest},
 		"oversized body": {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"` +
 			strings.Repeat("A", maxBody) + `"}`), 400, BadRequest},
@@ -249,7 +249,7 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 		"P-384 key":       {http.MethodPost, body(t, &fresh, "fresh", csrWithKey(t, elliptic.P384())), 400, BadRequest},
 		"GET":             {http.MethodGet, nil, 405, BadRequest},
 	}
-	covered := map[Reason]bool{RateLimited: true} // TestTenFailuresAMinuteWaitTheAddress
+	covered := map[Reason]bool{rateLimited: true} // TestTenFailuresAMinuteWaitTheAddress
 	n := 0
 	for name, c := range cases {
 		covered[c.reason] = true
@@ -283,10 +283,10 @@ func TestTenFailuresAMinuteWaitTheAddress(t *testing.T) {
 		}
 	}
 	w := f.post(t, body(t, &tok, "nas", csr(t, hostKey(t))), "203.0.113.9:2")
-	if w.Code != http.StatusTooManyRequests || codeOf(t, w) != string(RateLimited) || w.Header().Get("Retry-After") == "" {
+	if w.Code != http.StatusTooManyRequests || codeOf(t, w) != string(rateLimited) || w.Header().Get("Retry-After") == "" {
 		t.Errorf("the 11th = %d %s (Retry-After %q), want 429 rate_limited with Retry-After", w.Code, w.Body, w.Header().Get("Retry-After"))
 	}
-	if got := f.rec.reasons(); len(got) != 11 || got[10] != RateLimited {
+	if got := f.rec.reasons(); len(got) != 11 || got[10] != rateLimited {
 		t.Errorf("counted %v, want ten token_unknown and one rate_limited", got)
 	}
 	answerOf(t, f.post(t, body(t, &tok, "nas", csr(t, hostKey(t))), "203.0.113.10:1"))

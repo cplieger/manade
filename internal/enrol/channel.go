@@ -8,7 +8,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/cplieger/manade/internal/hostlink"
@@ -16,12 +15,6 @@ import (
 )
 
 var _ hostlink.Admission = (*Enrol)(nil)
-
-// The refusals of the actions on an enrolled host and a pending join.
-var (
-	ErrNotEnrolled   = errors.New("enrol: no host on another machine is enrolled under this name")
-	ErrNoPendingJoin = errors.New("enrol: no join is pending for this name")
-)
 
 // errNotPinned refuses a certificate whose key is not its host's pin.
 var errNotPinned = errors.New("enrol: the certificate's key is not its host's pinned key")
@@ -68,7 +61,7 @@ func (e *Enrol) TLSConfig() *tls.Config {
 func (e *Enrol) configForClient(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 	a := e.authority()
 	if a == nil {
-		return nil, ErrCAKeyLocked
+		return nil, errCAKeyLocked
 	}
 	cert, err := e.serverCertificate(a)
 	if err != nil {
@@ -175,8 +168,6 @@ func (e *Enrol) ServeRenew(w http.ResponseWriter, r *http.Request) {
 		panic(http.ErrAbortHandler)
 	}
 	defer unlock()
-	e.caMu.RLock()
-	defer e.caMu.RUnlock()
 	a := e.authority()
 	p, found, err := e.pinOf(r.Context(), name)
 	if err == nil && a != nil && found && pins(&p, cert) {
@@ -211,8 +202,8 @@ func (e *Enrol) AdmitSocket(ctx context.Context, name string) *hostlink.Refusal 
 			}
 			return err
 		}
-		js, err := pendingJoins(v, name, now)
-		if len(js) > 0 {
+		held, err := pendingJoin(v, name, now)
+		if held {
 			ref = hostlink.NameInUse("a join is pending for this name")
 		}
 		return err
@@ -224,231 +215,12 @@ func (e *Enrol) AdmitSocket(ctx context.Context, name string) *hostlink.Refusal 
 	return ref
 }
 
-// keyedJoin is a join token's record with its key.
-type keyedJoin struct {
-	j    store.Join
-	hash []byte
-}
-
-// pendingJoins answers the pending joins for name, every one when name is
-// empty.
-func pendingJoins(v *store.EnrolView, name string, now time.Time) ([]keyedJoin, error) {
-	var out []keyedJoin
-	err := v.Joins(func(hash []byte, j *store.Join) (bool, error) {
-		if (name == "" || j.Name == name) && pending(j, now) {
-			out = append(out, keyedJoin{hash: slices.Clone(hash), j: *j})
-		}
-		return true, nil
+// pendingJoin reports a pending join for name.
+func pendingJoin(v *store.EnrolView, name string, now time.Time) (bool, error) {
+	held := false
+	err := v.Joins(func(_ []byte, j *store.Join) (bool, error) {
+		held = j.Name == name && pending(j, now)
+		return !held, nil
 	})
-	return out, err
-}
-
-// JoinAgain clears the pin of the enrolled host named name and closes its
-// connections: it waits to join again, keeping its row, until a join
-// token's /enrol pins a new key. A name with no enrolled host is
-// ErrNotEnrolled.
-func (e *Enrol) JoinAgain(ctx context.Context, by store.Actor, name string) error {
-	return e.changeHost(ctx, name, func(tx *store.EnrolTx, p *store.Pin, now time.Time) error {
-		p.Key, p.LastPresented = nil, time.Time{}
-		return errors.Join(tx.PutPin(p), tx.JournalJoinAgain(by, name, now))
-	})
-}
-
-// RemoveHost deletes the pin of the enrolled host named name, cancels its
-// pending joins and closes its connections, so its next handshake is
-// refused. A name with no enrolled host is ErrNotEnrolled.
-func (e *Enrol) RemoveHost(ctx context.Context, by store.Actor, name string) error {
-	return e.changeHost(ctx, name, func(tx *store.EnrolTx, _ *store.Pin, now time.Time) error {
-		js, err := pendingJoins(&tx.EnrolView, name, now)
-		if err != nil {
-			return err
-		}
-		for i := range js {
-			if err := tx.CancelJoin(by, js[i].hash, &js[i].j, now, store.ByHostRemoved); err != nil {
-				return err
-			}
-		}
-		return errors.Join(tx.DeletePin(name), tx.JournalHostRemoved(by, name, now))
-	})
-}
-
-// changeHost runs change on name's pin under its lock and closes the
-// host's connections once it commits.
-func (e *Enrol) changeHost(ctx context.Context, name string, change func(*store.EnrolTx, *store.Pin, time.Time) error) error {
-	unlock, err := e.o.Locks.Lock(ctx, name)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	now := e.now()
-	found := false
-	err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
-		p, ok, perr := tx.Pin(name)
-		if found = ok; perr != nil || !ok {
-			return perr
-		}
-		return change(tx, &p, now)
-	})
-	switch {
-	case err != nil:
-		return err
-	case !found:
-		return ErrNotEnrolled
-	}
-	e.o.CloseHost(name)
-	return nil
-}
-
-// CancelJoin deletes the pending join for name, whose token is then
-// unknown. None pending is ErrNoPendingJoin.
-func (e *Enrol) CancelJoin(ctx context.Context, by store.Actor, name string) error {
-	unlock, err := e.o.Locks.Lock(ctx, name)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	now := e.now()
-	cancelled := 0
-	err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
-		js, jerr := pendingJoins(&tx.EnrolView, name, now)
-		cancelled = len(js)
-		for i := range js {
-			jerr = errors.Join(jerr, tx.CancelJoin(by, js[i].hash, &js[i].j, now, store.ByCancelJoin))
-		}
-		return jerr
-	})
-	if err == nil && cancelled == 0 {
-		return ErrNoPendingJoin
-	}
-	return err
-}
-
-// Reset is what Reset the certificate authority changed: the enrolled
-// hosts it put waiting to join again and the names of the pending joins it
-// cancelled, each sorted.
-type Reset struct {
-	Hosts []string
-	Joins []string
-}
-
-// ResetCA replaces the pool CA with a new one, clears every enrolled
-// host's pin, cancels every pending join, re-issues the control plane's own
-// certificate under the new CA and closes every enrolled host's
-// connections, all before it returns. It holds the lock of every name it
-// changes, so a first /enrol or a token made meanwhile is ordered before
-// or after it, never across it. It also makes a CA when none opens.
-func (e *Enrol) ResetCA(ctx context.Context, by store.Actor) (Reset, error) {
-	var names []string
-	err := e.o.Store.ViewEnrol(ctx, func(v *store.EnrolView) (err error) {
-		names, err = enrolNames(v, e.now())
-		return err
-	})
-	for err == nil {
-		var unlock func()
-		if unlock, err = e.o.Locks.LockAll(ctx, names); err != nil {
-			break
-		}
-		var out Reset
-		var outside []string
-		out, outside, err = e.resetLocked(ctx, by, names)
-		unlock()
-		if err == nil && len(outside) == 0 {
-			return out, nil
-		}
-		names = append(names, outside...)
-		slices.Sort(names)
-	}
-	return Reset{}, err
-}
-
-// enrolNames answers every enrolled host's name and every pending join's.
-func enrolNames(v *store.EnrolView, now time.Time) ([]string, error) {
-	var names []string
-	err := v.Pins(func(p *store.Pin) (bool, error) {
-		names = append(names, p.Name)
-		return true, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	js, err := pendingJoins(v, "", now)
-	for i := range js {
-		names = append(names, js[i].j.Name)
-	}
-	slices.Sort(names)
-	return slices.Compact(names), err
-}
-
-// resetLocked is ResetCA holding the locks of names. It answers the names
-// its transaction found outside them, having changed nothing, so ResetCA
-// retries holding those too.
-func (e *Enrol) resetLocked(ctx context.Context, by store.Actor, names []string) (out Reset, outside []string, err error) {
-	ca, err := e.newCA()
-	if err != nil {
-		return Reset{}, nil, err
-	}
-	e.caMu.Lock()
-	defer e.caMu.Unlock()
-	now := e.now()
-	err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
-		out, outside = Reset{}, nil
-		found, ferr := enrolNames(&tx.EnrolView, now)
-		if ferr != nil {
-			return ferr
-		}
-		for _, n := range found {
-			if _, held := slices.BinarySearch(names, n); !held {
-				outside = append(outside, n)
-			}
-		}
-		if len(outside) > 0 {
-			return nil
-		}
-		return resetTx(tx, by, &ca.row, now, &out)
-	})
-	if err != nil || len(outside) > 0 {
-		return Reset{}, outside, err
-	}
-	e.setAuthority(ca.authority)
-	if _, err := e.serverCertificate(ca.authority); err != nil {
-		e.o.Log.Error("The control plane's certificate was not re-issued under the new CA; the next handshake issues it", "error", err)
-	}
-	for _, h := range out.Hosts {
-		e.o.CloseHost(h)
-	}
-	return out, nil, nil
-}
-
-// resetTx writes Reset the CA in tx, filling out.
-func resetTx(tx *store.EnrolTx, by store.Actor, ca *store.CA, now time.Time, out *Reset) error {
-	var ps []store.Pin
-	err := tx.Pins(func(p *store.Pin) (bool, error) {
-		ps = append(ps, *p)
-		return true, nil
-	})
-	if err != nil {
-		return err
-	}
-	js, err := pendingJoins(&tx.EnrolView, "", now)
-	if err != nil {
-		return err
-	}
-	if err := tx.PutCA(ca); err != nil {
-		return err
-	}
-	for i := range ps {
-		ps[i].Key, ps[i].LastPresented = nil, time.Time{}
-		if err := tx.PutPin(&ps[i]); err != nil {
-			return err
-		}
-		out.Hosts = append(out.Hosts, ps[i].Name)
-	}
-	for i := range js {
-		if err := tx.CancelJoin(by, js[i].hash, &js[i].j, now, store.ByCAReset); err != nil {
-			return err
-		}
-		out.Joins = append(out.Joins, js[i].j.Name)
-	}
-	slices.Sort(out.Joins)
-	return tx.JournalCAReset(by, len(out.Hosts), now)
+	return held, err
 }

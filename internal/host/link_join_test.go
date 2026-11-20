@@ -215,18 +215,17 @@ func TestAFirstJoinRetriesUntilTheControlPlaneAnswers(t *testing.T) {
 // the refusal.
 func TestARefusedRejoinKeepsTheIdentity(t *testing.T) {
 	cp := newControlPlane(t)
-	first := linkOf(t, selfWith(t, "", cp.token(t, "nas", cp.addr), ""), nil)
+	tok := cp.token(t, "nas", cp.addr)
+	first := linkOf(t, selfWith(t, "", tok, ""), nil)
 	up := runLink(t, first)
 	waitFor(t, "the host to connect", func() bool { return up.State().Connected() })
 	before, _ := identityAt(t, first.path)
-	if err := cp.e.JoinAgain(t.Context(), store.Actor{Kind: "test"}, "nas"); err != nil {
+	unknown, err := hostlink.ParseToken(tok)
+	if err != nil {
 		t.Fatal(err)
 	}
-	again := cp.token(t, "nas", cp.addr)
-	if err := cp.e.CancelJoin(t.Context(), store.Actor{Kind: "test"}, "nas"); err != nil {
-		t.Fatal(err)
-	}
-	l, err := newLink(t.Context(), selfWith(t, "", again, ""), first.path, nil)
+	unknown.Secret[0] ^= 1
+	l, err := newLink(t.Context(), selfWith(t, "", unknown.String(), ""), first.path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

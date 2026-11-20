@@ -45,26 +45,6 @@ const (
 	// actionHostEnrolled is an /enrol answered: subject the host's name,
 	// facts rejoin and copy_from.
 	actionHostEnrolled = "host_enrolled"
-	// actionJoinCancelled is a pending join deleted: subject the host's
-	// name, fact cause (JoinCancelledBy).
-	actionJoinCancelled = "join_cancelled"
-	// actionHostJoinAgain is Join again: subject the host's name.
-	actionHostJoinAgain = "host_join_again"
-	// actionCAReset is Reset the certificate authority: facts hosts, the
-	// number of hosts put waiting to join again.
-	actionCAReset = "ca_reset"
-	// actionHostRemoved is an enrolled host removed: subject its name.
-	actionHostRemoved = "host_removed"
-)
-
-// JoinCancelledBy is what deleted a pending join, its journal row's cause.
-type JoinCancelledBy string
-
-// The causes of a cancelled join.
-const (
-	ByCancelJoin  JoinCancelledBy = "cancel_join"
-	ByCAReset     JoinCancelledBy = "ca_reset"
-	ByHostRemoved JoinCancelledBy = "host_removed"
 )
 
 // The journal's outcomes.

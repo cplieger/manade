@@ -45,19 +45,19 @@ type Reason string
 
 // The refusals' reasons.
 const (
-	TokenUnknown     Reason = "token_unknown"
-	TokenExpired     Reason = "token_expired"
-	TokenUsed        Reason = "token_used"
-	NameMismatch     Reason = "name_mismatch"
-	NameHeld         Reason = "name_held"
-	RequestSignature Reason = "request_signature"
+	tokenUnknown     Reason = "token_unknown"
+	tokenExpired     Reason = "token_expired"
+	tokenUsed        Reason = "token_used"
+	nameMismatch     Reason = "name_mismatch"
+	nameHeld         Reason = "name_held"
+	requestSignature Reason = "request_signature"
 	BadRequest       Reason = "bad_request"
-	RateLimited      Reason = "rate_limited"
+	rateLimited      Reason = "rate_limited"
 )
 
 // Reasons answers every Reason, the closed set a counter is seeded with.
 func Reasons() []Reason {
-	return []Reason{TokenUnknown, TokenExpired, TokenUsed, NameMismatch, NameHeld, RequestSignature, BadRequest, RateLimited}
+	return []Reason{tokenUnknown, tokenExpired, tokenUsed, nameMismatch, nameHeld, requestSignature, BadRequest, rateLimited}
 }
 
 // Recorder counts /enrol's refusals.
@@ -91,14 +91,10 @@ type Options struct {
 // Enrol makes join tokens, answers /enrol and /renew, and admits the TLS
 // host listener's connections by their key pins.
 type Enrol struct {
-	ca     atomic.Pointer[authority]
-	server atomic.Pointer[serverCert]
-	ready  chan struct{}
-	o      Options
-	// caMu orders Reset the CA's swap against every read of the CA that
-	// issues or signs under it: a token made or an /enrol answered holds
-	// it shared, so none straddles the swap.
-	caMu     sync.RWMutex
+	ca       atomic.Pointer[authority]
+	server   atomic.Pointer[serverCert]
+	ready    chan struct{}
+	o        Options
 	serverMu sync.Mutex
 	once     sync.Once
 }
@@ -168,8 +164,6 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (string, error
 		return "", err
 	}
 	defer unlock()
-	e.caMu.RLock()
-	defer e.caMu.RUnlock()
 	a := e.authority()
 	if refusal := e.checkListener(a); refusal != nil {
 		return "", refusal
@@ -222,13 +216,11 @@ func (e *Enrol) checkTokenName(ctx context.Context, q *TokenRequest, now time.Ti
 			refusal = &FieldError{Field: "copy_settings_from", Text: "this host is enrolled and keeps its own settings"}
 			return nil
 		}
-		return v.Joins(func(_ []byte, j *store.Join) (bool, error) {
-			if j.Name == q.Name && pending(j, now) {
-				refusal = &FieldError{Field: fieldName, Text: "a pending join holds this name until it is used, cancelled or expires"}
-				return false, nil
-			}
-			return true, nil
-		})
+		held, err := pendingJoin(v, q.Name, now)
+		if held {
+			refusal = &FieldError{Field: fieldName, Text: "a pending join holds this name until it is used, cancelled or expires"}
+		}
+		return err
 	})
 	if err != nil {
 		return err
@@ -266,7 +258,7 @@ func refuse(status int, reason Reason, text string) verdict {
 // unknownToken is the refusal of a token the store does not hold: never
 // made, or deleted by Cancel join.
 func unknownToken() verdict {
-	return refuse(http.StatusForbidden, TokenUnknown, "this join token is unknown or was cancelled; give the host a new join token")
+	return refuse(http.StatusForbidden, tokenUnknown, "this join token is unknown or was cancelled; give the host a new join token")
 }
 
 // codeUnavailable is a 503's code: a request the control plane cannot
@@ -283,7 +275,7 @@ func (e *Enrol) ServeEnrol(w http.ResponseWriter, r *http.Request) {
 		if re, ok := errors.AsType[*ratelimit.RefusedError](err); ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(max(re.RetryAfter, time.Second).Seconds()))))
 		}
-		e.write(w, refuse(http.StatusTooManyRequests, RateLimited, "too many failed enrolments from this address; wait a minute"))
+		e.write(w, refuse(http.StatusTooManyRequests, rateLimited, "too many failed enrolments from this address; wait a minute"))
 		return
 	}
 	v, err := e.decide(r)
@@ -373,7 +365,7 @@ func parse(r *http.Request) (parsed, *verdict) {
 	// ParseCertificateRequest does not verify the signature, the only
 	// proof that the caller holds the key.
 	if req.CheckSignature() != nil {
-		v := refuse(http.StatusBadRequest, RequestSignature, "the certificate request's signature does not verify")
+		v := refuse(http.StatusBadRequest, requestSignature, "the certificate request's signature does not verify")
 		return parsed{}, &v
 	}
 	return parsed{req: req, name: q.Name, secret: [32]byte(secret)}, nil
@@ -403,8 +395,6 @@ func (e *Enrol) decide(r *http.Request) (verdict, error) {
 		return verdict{}, err
 	}
 	defer unlock()
-	e.caMu.RLock()
-	defer e.caMu.RUnlock()
 	a := e.authority()
 	if a == nil {
 		return verdict{}, fmt.Errorf("%w: the pool CA is held", errUnavailable)
@@ -478,13 +468,13 @@ func (st *enrolState) check(name string, key []byte, now time.Time) (verdict, bo
 	case st.lostAnswer(key):
 		return verdict{}, false
 	case !now.Before(st.join.ExpiresAt):
-		return refuse(http.StatusForbidden, TokenExpired, "this join token expired; give the host a new join token"), true
+		return refuse(http.StatusForbidden, tokenExpired, "this join token expired; give the host a new join token"), true
 	case !st.join.UsedAt.IsZero():
-		return refuse(http.StatusForbidden, TokenUsed, "this join token was already spent; give the host a new join token"), true
+		return refuse(http.StatusForbidden, tokenUsed, "this join token was already spent; give the host a new join token"), true
 	case name != st.join.Name:
-		return refuse(http.StatusForbidden, NameMismatch, "this join token is for another host's name"), true
+		return refuse(http.StatusForbidden, nameMismatch, "this join token is for another host's name"), true
 	case st.pinned && holdsName(&st.pin, now):
-		return refuse(http.StatusForbidden, NameHeld, "an enrolled host holds this name; press Join again on it first"), true
+		return refuse(http.StatusForbidden, nameHeld, "an enrolled host holds this name; press Join again on it first"), true
 	}
 	return verdict{}, false
 }

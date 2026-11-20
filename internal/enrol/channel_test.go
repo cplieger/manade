@@ -4,25 +4,19 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/cplieger/go/sealed"
 	"github.com/cplieger/manade/internal/hostlink"
-	"github.com/cplieger/manade/internal/store"
 )
-
-var operator = store.Actor{Kind: "session", ID: "s1"}
 
 // enrolled enrols name with a new key and answers the key and its
 // certificate.
@@ -32,6 +26,15 @@ func (f *fixture) enrolled(t *testing.T, name string) (*ecdsa.PrivateKey, *x509.
 	key := hostKey(t)
 	cert, _ := answerOf(t, f.enrol(t, &tok, key))
 	return key, cert
+}
+
+// unpin clears the pinned key of name's host and the certificate it last
+// presented.
+func (f *fixture) unpin(t *testing.T, name string) {
+	t.Helper()
+	p, _ := f.pin(t, name)
+	p.Key, p.LastPresented = nil, time.Time{}
+	f.putPin(t, &p)
 }
 
 // serverConfig answers the configuration of a handshake now.
@@ -155,11 +158,9 @@ func TestAdmitIsThePinCheckedWrite(t *testing.T) {
 		t.Errorf("last presented %v, want the older certificate's %v", p.LastPresented, older.NotAfter)
 	}
 	// A pin change between the handshake and its write closes the connection.
-	if err := f.e.JoinAgain(t.Context(), operator, "nas"); err != nil {
-		t.Fatal(err)
-	}
+	f.unpin(t, "nas")
 	if err := f.e.Admit(t.Context(), cert, func() { registered++ }); err == nil || registered != 2 {
-		t.Errorf("Admit after Join again = %v, registered %d; want a refusal and no registration", err, registered)
+		t.Errorf("Admit after the pin changed = %v, registered %d; want a refusal and no registration", err, registered)
 	}
 	if p, _ := f.pin(t, "nas"); !p.LastPresented.IsZero() {
 		t.Errorf("a refused admission wrote last presented %v", p.LastPresented)
@@ -211,199 +212,30 @@ func TestRenewCertifiesThePresentedKeyForThePinnedHost(t *testing.T) {
 	if w, _ := f.renew(t, http.MethodGet, cert); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET /renew = %d", w.Code)
 	}
-	if err := f.e.JoinAgain(t.Context(), operator, "nas"); err != nil {
-		t.Fatal(err)
-	}
+	f.unpin(t, "nas")
 	if w, aborted := f.renew(t, http.MethodPost, cert); !aborted {
 		t.Errorf("/renew after a pin change = %d %s, want no answer", w.Code, w.Body)
 	}
 }
 
-func TestJoinAgainPutsTheHostWaiting(t *testing.T) {
-	f := newEnrol(t)
-	_, cert := f.enrolled(t, "nas")
-	if err := f.e.Admit(t.Context(), cert, func() {}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "cp:7464"}); err == nil {
-		t.Fatal("a token was made for a host holding its name")
-	}
-	n := len(f.closer.closed())
-	if err := f.e.JoinAgain(t.Context(), operator, "nas"); err != nil {
-		t.Fatal(err)
-	}
-	if p, found := f.pin(t, "nas"); !found || len(p.Key) != 0 || !p.LastPresented.IsZero() {
-		t.Errorf("pin after Join again = %+v, %v; want kept with no key", p, found)
-	}
-	if got := f.closer.closed(); len(got) != n+1 || got[n] != "nas" {
-		t.Errorf("closed %v, want nas's connections closed", got)
-	}
-	_, again := f.enrolled(t, "nas")
-	if verify(f, again) != nil || verify(f, cert) == nil {
-		t.Error("the re-joined key is not the one admitted")
-	}
-	if err := f.e.JoinAgain(t.Context(), operator, "ghost"); !errors.Is(err, ErrNotEnrolled) {
-		t.Errorf("Join again on an unknown host = %v, want ErrNotEnrolled", err)
-	}
-}
-
-func TestCancelJoinDeletesThePendingJoin(t *testing.T) {
-	f := newEnrol(t)
-	tok := f.token(t, "nas")
-	if err := f.e.CancelJoin(t.Context(), operator, "nas"); err != nil {
-		t.Fatal(err)
-	}
-	if w := f.enrol(t, &tok, hostKey(t)); codeOf(t, w) != string(TokenUnknown) {
-		t.Errorf("a cancelled token's /enrol = %s, want token_unknown", w.Body)
-	}
-	f.token(t, "nas")
-	if err := f.e.CancelJoin(t.Context(), operator, "ghost"); !errors.Is(err, ErrNoPendingJoin) {
-		t.Errorf("Cancel join with none pending = %v, want ErrNoPendingJoin", err)
-	}
-}
-
-func TestRemoveHostRevokesItsPinAndItsPendingJoins(t *testing.T) {
-	f := newEnrol(t)
-	_, cert := f.enrolled(t, "nas")
-	if err := f.e.JoinAgain(t.Context(), operator, "nas"); err != nil {
-		t.Fatal(err)
-	}
-	tok := f.token(t, "nas")
-	if err := f.e.RemoveHost(t.Context(), operator, "nas"); err != nil {
-		t.Fatal(err)
-	}
-	if _, found := f.pin(t, "nas"); found {
-		t.Error("the removed host's pin is kept")
-	}
-	if got := f.closer.closed(); len(got) == 0 || got[len(got)-1] != "nas" {
-		t.Errorf("closed %v, want nas's connections closed", got)
-	}
-	if verify(f, cert) == nil {
-		t.Error("the removed host's certificate is admitted")
-	}
-	if w := f.enrol(t, &tok, hostKey(t)); codeOf(t, w) != string(TokenUnknown) {
-		t.Errorf("a token made before the removal = %s, want token_unknown", w.Body)
-	}
-	if err := f.e.RemoveHost(t.Context(), operator, "nas"); !errors.Is(err, ErrNotEnrolled) {
-		t.Errorf("removing it again = %v, want ErrNotEnrolled", err)
-	}
-}
-
-func TestResetTheCA(t *testing.T) {
-	f := newEnrol(t)
-	_, a := f.enrolled(t, "a")
-	_, b := f.enrolled(t, "b")
-	f.token(t, "pending")
-	old := f.e.authority()
-	out, err := f.e.ResetCA(t.Context(), operator)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(out.Hosts, []string{"a", "b"}) || !slices.Equal(out.Joins, []string{"pending"}) {
-		t.Errorf("reset %+v, want hosts a and b and the pending join", out)
-	}
-	if f.e.authority().keyHash == old.keyHash {
-		t.Error("the CA's key is unchanged")
-	}
-	for _, name := range []string{"a", "b"} {
-		if p, found := f.pin(t, name); !found || len(p.Key) != 0 || !p.LastPresented.IsZero() {
-			t.Errorf("%s's pin %+v, %v; want kept with no key", name, p, found)
-		}
-	}
-	if got := f.closer.closed(); !slices.Contains(got, "a") || !slices.Contains(got, "b") {
-		t.Errorf("closed %v, want a and b", got)
-	}
-	if verify(f, a) == nil || verify(f, b) == nil {
-		t.Error("a host certificate from before the reset is admitted")
-	}
-	if err := f.serverCert(t).CheckSignatureFrom(f.e.authority().cert); err != nil {
-		t.Errorf("the control plane's certificate is not re-issued under the new CA: %v", err)
-	}
-	tok := f.token(t, "pending")
-	if tok.CAKey != f.e.authority().keyHash {
-		t.Error("a new token does not carry the new CA's key hash")
-	}
-	f.enrolled(t, "a")
-}
-
-func TestResetTheCAMakesAKeyWhenNoneOpens(t *testing.T) {
+func TestALockedCAMakesNoToken(t *testing.T) {
 	f := newEnrol(t)
 	e, err := f.build(t, sealed.NewEphemeral())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.Start(t.Context()); !errors.Is(err, ErrCAKeyLocked) {
-		t.Fatalf("Start = %v, want ErrCAKeyLocked", err)
+	if err := e.Start(t.Context()); !errors.Is(err, errCAKeyLocked) {
+		t.Fatalf("Start = %v, want errCAKeyLocked", err)
 	}
 	select {
 	case <-e.Ready():
-		t.Fatal("Ready while the CA key is held")
+		t.Error("Ready while the CA key is held")
 	default:
 	}
-	if _, err := e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "cp:7464"}); err == nil {
-		t.Fatal("a token was made while the CA key is held")
+	_, err = e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "cp:7464"})
+	if fe, ok := errors.AsType[*FieldError](err); !ok || fe.Field != "HOSTS_LISTEN_ADDR" {
+		t.Errorf("CreateToken while the CA key is held = %v, want a field error naming HOSTS_LISTEN_ADDR", err)
 	}
-	if _, err := e.ResetCA(t.Context(), operator); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-e.Ready():
-	default:
-		t.Fatal("not Ready after Reset the CA made a key")
-	}
-	if _, err := e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "cp:7464"}); err != nil {
-		t.Errorf("CreateToken after the reset: %v", err)
-	}
-}
-
-func TestResetTheCARacingAFirstEnrolAndANewToken(t *testing.T) {
-	for i := range 20 {
-		t.Run(fmt.Sprint(i), func(t *testing.T) {
-			f := newEnrol(t)
-			tok := f.token(t, "first")
-			var wg sync.WaitGroup
-			var made string
-			var madeErr error
-			wg.Go(func() { f.enrol(t, &tok, hostKey(t)) })
-			wg.Go(func() {
-				made, madeErr = f.e.CreateToken(t.Context(), &TokenRequest{Name: "late", Address: "cp:7464"})
-			})
-			wg.Go(func() {
-				if _, err := f.e.ResetCA(t.Context(), operator); err != nil {
-					t.Error(err)
-				}
-			})
-			wg.Wait()
-			if p, found := f.pin(t, "first"); found && len(p.Key) != 0 {
-				t.Error("a key pinned under the old CA outlived the reset")
-			}
-			if madeErr != nil {
-				t.Fatal(madeErr)
-			}
-			late, err := hostlink.ParseToken(made)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if pendingFor(t, f, "late") && late.CAKey != f.e.authority().keyHash {
-				t.Error("a pending join outlived the reset carrying the old CA's key hash")
-			}
-		})
-	}
-}
-
-func pendingFor(t *testing.T, f *fixture, name string) bool {
-	t.Helper()
-	found := false
-	err := f.store.ViewEnrol(t.Context(), func(v *store.EnrolView) error {
-		return v.Joins(func(_ []byte, j *store.Join) (bool, error) {
-			found = found || (j.Name == name && pending(j, f.clock.Now()))
-			return true, nil
-		})
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return found
 }
 
 func TestASocketHostMayNotTakeAnEnrolledOrPendingName(t *testing.T) {
@@ -447,56 +279,12 @@ func TestARestoredStoreAdmitsTheKeyItPins(t *testing.T) {
 		t.Error("a store restored from before a renewal refuses the host")
 	}
 	// A re-join after the backup pinned another key, which the restore drops.
-	if err := f.e.JoinAgain(t.Context(), operator, "nas"); err != nil {
-		t.Fatal(err)
-	}
+	f.unpin(t, "nas")
 	_, rejoined := f.enrolled(t, "nas")
 	f.putPin(t, &backup)
 	if verify(f, rejoined) == nil {
 		t.Error("a host re-joined after the backup is admitted")
 	}
-}
-
-func TestARestoreFromBeforeAResetBringsTheOldCABack(t *testing.T) {
-	f := newEnrol(t)
-	_, cert := f.enrolled(t, "nas")
-	var ca store.CA
-	var pin store.Pin
-	err := f.store.ViewEnrol(t.Context(), func(v *store.EnrolView) (err error) {
-		if ca, _, err = v.CA(); err != nil {
-			return err
-		}
-		pin, _, err = v.Pin("nas")
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.e.ResetCA(t.Context(), operator); err != nil {
-		t.Fatal(err)
-	}
-	err = f.store.UpdateEnrol(t.Context(), func(tx *store.EnrolTx) error {
-		return errors.Join(tx.PutCA(&ca), tx.PutPin(&pin))
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.e = f.start(t, f.keys.Sealer())
-	if verify(f, cert) != nil {
-		t.Error("a host not re-joined since the backup is refused on its old certificate")
-	}
-	if got := sha256.Sum256(f.e.authority().cert.RawSubjectPublicKeyInfo); !bytes.Equal(got[:], keyHashOf(ca.Cert)) {
-		t.Error("the restored CA is not the one loaded")
-	}
-}
-
-func keyHashOf(der []byte) []byte {
-	c, err := x509.ParseCertificate(der)
-	if err != nil {
-		panic(err)
-	}
-	h := sha256.Sum256(c.RawSubjectPublicKeyInfo)
-	return h[:]
 }
 
 func TestRenewAnswerShape(t *testing.T) {
