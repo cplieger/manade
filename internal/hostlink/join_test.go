@@ -50,11 +50,11 @@ func TestEnrolSendsItsRequestAndReadsTheCertificates(t *testing.T) {
 func TestARefusedEnrolmentIsARefusedError(t *testing.T) {
 	conn := callServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
-		_, _ = io.WriteString(w, `{"code":"token_used","message":"this join token was spent"}`)
+		_, _ = io.WriteString(w, `{"code":"token_used","message":"this join token was spent","remediation":"Give the host a new join token.","request_id":"r1"}`)
 	})
 	_, err := Enrol(t.Context(), conn, &EnrolRequest{})
 	ref, ok := errors.AsType[*RefusedError](err)
-	if !ok || ref.Status != http.StatusForbidden || ref.Code != "token_used" {
+	if !ok || ref.Status != http.StatusForbidden || ref.Code != "token_used" || ref.Remediation != "Give the host a new join token." {
 		t.Errorf("Enrol = %v, want a 403 token_used refusal", err)
 	}
 }

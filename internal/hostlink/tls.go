@@ -10,7 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/manade/internal/codes"
 )
 
 // sweepEvery is how often the wall clock is compared with every admitted
@@ -56,13 +58,8 @@ func PeerName(cs *tls.ConnectionState) (string, bool) {
 
 // CertificateRequired is the refusal of a route a connection with no
 // certificate may not reach.
-func CertificateRequired() *Refusal {
-	return &Refusal{Status: http.StatusForbidden, Code: codeCertificateRequired, Message: "this route needs the host's certificate; a host with none may only enrol"}
-}
-
-// WriteRefusal answers ref.
-func WriteRefusal(w http.ResponseWriter, ref *Refusal) {
-	writeRefusal(w, ref.Status, &refusal{Code: ref.Code, Message: ref.Message})
+func CertificateRequired() *httpwire.Error {
+	return &httpwire.Error{Code: codes.CertificateRequired, Message: "this route needs the host's certificate; a host with none may only enrol"}
 }
 
 // AcceptingTLS reports that ServeTLS's accept loop runs.
@@ -78,10 +75,7 @@ func (s *Server) ServeTLS(ctx context.Context, ln net.Listener, a Admission) err
 	case <-ctx.Done():
 		return ln.Close()
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+connectPath, s.connect)
-	mux.HandleFunc(EnrolPath, a.ServeEnrol)
-	mux.HandleFunc(RenewPath, a.ServeRenew)
+	mux := s.mux(map[string]http.HandlerFunc{EnrolPath: a.ServeEnrol, RenewPath: a.ServeRenew})
 	// The admit loop accepts as soon as it exists, so the flag is set
 	// first: a handshake never completes while AcceptingTLS reads false.
 	s.acceptingTLS.Store(true)

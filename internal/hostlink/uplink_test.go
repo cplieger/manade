@@ -83,3 +83,33 @@ func TestARedialWithNoTargetFails(t *testing.T) {
 		t.Errorf("connect = %v, want errNoTarget", err)
 	}
 }
+
+// A Reconnect made while a connection is being set up, before the uplink
+// holds it, still closes it and dials again.
+func TestAReconnectDuringTheUpgradeIsKept(t *testing.T) {
+	r := newRig(t, nil)
+	var u *Uplink
+	var upgrades atomic.Int32
+	u = NewUplink(&UplinkOptions{
+		Targets: func() []Target { return []Target{{Addr: "cp:7464", Dial: r.dial}} },
+		Upgraded: func(Target) {
+			if upgrades.Add(1) == 1 {
+				u.Reconnect()
+			}
+		},
+		Hello:   func() Hello { return Hello{Name: "nas", Build: "v1.0.0-dev.1", Instance: "i1"} },
+		Handler: newBackendHandler(),
+	})
+	u.wait = backoff{min: 10 * time.Millisecond, max: 40 * time.Millisecond, reset: time.Minute}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { u.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	deadline := time.Now().Add(5 * time.Second)
+	for upgrades.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if n := upgrades.Load(); n < 2 {
+		t.Errorf("upgraded %d times, want a second upgrade after the Reconnect", n)
+	}
+}

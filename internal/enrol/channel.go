@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -154,12 +156,13 @@ func (e *Enrol) Admit(ctx context.Context, cert *x509.Certificate, register func
 // gets no answer.
 func (e *Enrol) ServeRenew(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		e.writeRenew(w, refuse(http.StatusMethodNotAllowed, BadRequest, "/renew takes POST"))
+		v := wrongMethod(hostlink.RenewPath)
+		writeRefusal(w, r, &v)
 		return
 	}
 	name, ok := hostlink.PeerName(r.TLS)
 	if !ok {
-		hostlink.WriteRefusal(w, hostlink.CertificateRequired())
+		codes.Catalog.WriteError(w, r, hostlink.CertificateRequired())
 		return
 	}
 	cert := r.TLS.PeerCertificates[0]
@@ -173,27 +176,22 @@ func (e *Enrol) ServeRenew(w http.ResponseWriter, r *http.Request) {
 	if err == nil && a != nil && found && pins(&p, cert) {
 		var issued *x509.Certificate
 		if issued, err = a.issueHost(name, cert.PublicKey, e.now()); err == nil {
-			writeJSON(w, http.StatusOK, &hostlink.Issued{Certificate: issued.Raw, CA: a.cert.Raw})
+			writeIssued(w, &hostlink.Issued{Certificate: issued.Raw, CA: a.cert.Raw})
 			return
 		}
 	}
 	if err != nil || a == nil {
 		e.o.Log.Error("A renewal could not be answered", "host", name, "error", err)
-		writeJSON(w, http.StatusServiceUnavailable, refusal{Code: codeUnavailable, Message: "the control plane cannot answer renewals now; retry"})
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codes.Unavailable, Message: "the control plane cannot answer renewals now"})
 		return
 	}
 	panic(http.ErrAbortHandler)
 }
 
-func (*Enrol) writeRenew(w http.ResponseWriter, v verdict) {
-	w.Header().Set("Allow", http.MethodPost)
-	writeJSON(w, v.status, refusal{Code: string(v.reason), Message: v.text})
-}
-
 // AdmitSocket refuses a socket host naming a host enrolled on another
 // machine or a pending join, so a local container cannot take its place.
-func (e *Enrol) AdmitSocket(ctx context.Context, name string) *hostlink.Refusal {
-	var ref *hostlink.Refusal
+func (e *Enrol) AdmitSocket(ctx context.Context, name string) *httpwire.Error {
+	var ref *httpwire.Error
 	now := e.now()
 	err := e.o.Store.ViewEnrol(ctx, func(v *store.EnrolView) error {
 		if _, found, err := v.Pin(name); err != nil || found {
@@ -210,7 +208,7 @@ func (e *Enrol) AdmitSocket(ctx context.Context, name string) *hostlink.Refusal 
 	})
 	if err != nil {
 		e.o.Log.Error("A socket host's name could not be checked", "host", name, "error", err)
-		return &hostlink.Refusal{Status: http.StatusServiceUnavailable, Code: codeUnavailable, Message: "the control plane cannot check this host's name now; retry"}
+		return &httpwire.Error{Code: codes.Unavailable, Message: "the control plane cannot check this host's name now"}
 	}
 	return ref
 }

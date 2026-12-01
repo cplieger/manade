@@ -249,7 +249,6 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 		"missing request": {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh"}`), 400, BadRequest},
 		"short secret":    {http.MethodPost, []byte(`{"token":"AAAA","name":"fresh","csr":"AAAA"}`), 400, BadRequest},
 		"P-384 key":       {http.MethodPost, body(t, &fresh, "fresh", csrWithKey(t, elliptic.P384())), 400, BadRequest},
-		"GET":             {http.MethodGet, nil, 405, BadRequest},
 	}
 	covered := map[Reason]bool{rateLimited: true} // TestTenFailuresAMinuteWaitTheAddress
 	n := 0
@@ -268,6 +267,16 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 			}
 		})
 	}
+	t.Run("GET", func(t *testing.T) {
+		before := len(f.rec.reasons())
+		w := f.send(t, http.MethodGet, nil, "198.51.100.200:1")
+		if w.Code != http.StatusMethodNotAllowed || codeOf(t, w) != "method_not_allowed" || w.Header().Get("Allow") != http.MethodPost {
+			t.Errorf("= %d %s (Allow %q), want 405 method_not_allowed allowing POST", w.Code, w.Body, w.Header().Get("Allow"))
+		}
+		if got := f.rec.reasons(); len(got) != before+1 || got[len(got)-1] != BadRequest {
+			t.Errorf("counted %v after %d, want one bad_request", got, before)
+		}
+	})
 	for _, r := range Reasons() {
 		if !covered[r] {
 			t.Errorf("reason %s has no 4xx path in this table", r)
@@ -289,7 +298,7 @@ func TestTenFailuresAMinuteWaitTheAddress(t *testing.T) {
 	}
 	f.clock.Set(t0.Add(20 * time.Second))
 	w := f.post(t, body(t, &tok, "nas", csr(t, hostKey(t))), "203.0.113.9:2")
-	if w.Code != http.StatusTooManyRequests || codeOf(t, w) != string(rateLimited) || w.Header().Get("Retry-After") != "40" {
+	if w.Code != http.StatusTooManyRequests || codeOf(t, w) != string(rateLimited) || w.Header().Get("Retry-After") != "40" || envelopeOf(t, w).RetryAfterMS != 40_000 {
 		t.Errorf("the 11th = %d %s (Retry-After %q), want 429 rate_limited with Retry-After 40", w.Code, w.Body, w.Header().Get("Retry-After"))
 	}
 	f.clock.Set(t0.Add(59*time.Second + 500*time.Millisecond))
@@ -321,8 +330,8 @@ func TestOnlyRefusalsMakeAnAddressWait(t *testing.T) {
 		r.RemoteAddr = "192.0.2.1:5000"
 		w := httptest.NewRecorder()
 		f.e.ServeEnrol(w, r)
-		if w.Code != http.StatusServiceUnavailable {
-			t.Fatalf("an enrolment whose request ended = %d %s, want 503", w.Code, w.Body)
+		if w.Code != http.StatusServiceUnavailable || codeOf(t, w) != "unavailable" {
+			t.Fatalf("an enrolment whose request ended = %d %s, want 503 unavailable", w.Code, w.Body)
 		}
 	}
 	answerOf(t, f.enrol(t, &tok, hostKey(t)))

@@ -17,16 +17,16 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
@@ -42,16 +42,17 @@ const maxBody = 16 << 10
 // Reason is why /enrol refused a request, the label it is counted under.
 type Reason string
 
-// The refusals' reasons.
+// The refusals' reasons, each the code it answers but BadRequest, which
+// also counts a request of another method.
 const (
-	tokenUnknown     Reason = "token_unknown"
-	tokenExpired     Reason = "token_expired"
-	tokenUsed        Reason = "token_used"
-	nameMismatch     Reason = "name_mismatch"
-	nameHeld         Reason = "name_held"
-	requestSignature Reason = "request_signature"
-	BadRequest       Reason = "bad_request"
-	rateLimited      Reason = "rate_limited"
+	tokenUnknown     = Reason(codes.TokenUnknown)
+	tokenExpired     = Reason(codes.TokenExpired)
+	tokenUsed        = Reason(codes.TokenUsed)
+	nameMismatch     = Reason(codes.NameMismatch)
+	nameHeld         = Reason(codes.NameHeld)
+	requestSignature = Reason(codes.RequestSignature)
+	BadRequest       = Reason("bad_request")
+	rateLimited      = Reason("rate_limited")
 )
 
 // Reasons answers every Reason, the closed set a counter is seeded with.
@@ -234,34 +235,30 @@ func holdsName(p *store.Pin, now time.Time) bool {
 // pending reports a join token neither used nor expired.
 func pending(j *store.Join, now time.Time) bool { return j.UsedAt.IsZero() && now.Before(j.ExpiresAt) }
 
-// refusal is every /enrol answer but a certificate.
-type refusal struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
 // verdict is the outcome of a request's checks.
 type verdict struct {
 	answer     *hostlink.Issued
 	reason     Reason
+	code       httpserver.ErrorCode
 	text       string
-	status     int
 	retryAfter time.Duration
 }
 
-func refuse(status int, reason Reason, text string) verdict {
-	return verdict{status: status, reason: reason, text: text}
+func refuse(reason Reason, text string) verdict {
+	return verdict{reason: reason, code: httpserver.ErrorCode(reason), text: text}
+}
+
+// wrongMethod is the refusal of a request to path by another method than
+// POST, counted as BadRequest.
+func wrongMethod(path string) verdict {
+	return verdict{reason: BadRequest, code: "method_not_allowed", text: path + " takes POST"}
 }
 
 // unknownToken is the refusal of a token the store does not hold: never
 // made, or deleted by Cancel join.
 func unknownToken() verdict {
-	return refuse(http.StatusForbidden, tokenUnknown, "this join token is unknown or was cancelled; give the host a new join token")
+	return refuse(tokenUnknown, "this join token is unknown or was cancelled")
 }
-
-// codeUnavailable is a 503's code: a request the control plane cannot
-// decide now, which the host retries.
-const codeUnavailable = "unavailable"
 
 // errUnavailable is a request the control plane cannot decide now.
 var errUnavailable = errors.New("enrol: unavailable")
@@ -277,10 +274,10 @@ func (e *Enrol) ServeEnrol(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		e.o.Log.Error("An enrolment could not be answered", "error", err)
-		writeJSON(w, http.StatusServiceUnavailable, refusal{Code: codeUnavailable, Message: "the control plane cannot answer enrolments now; retry"})
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codes.Unavailable, Message: "the control plane cannot answer enrolments now"})
 		return
 	}
-	e.write(w, v)
+	e.write(w, r, v)
 }
 
 // gate asks the failure limiter about one request once: before the
@@ -305,33 +302,34 @@ func (g *gate) admit(failure bool) bool {
 }
 
 func (g *gate) refusal() verdict {
-	v := refuse(http.StatusTooManyRequests, rateLimited, "too many failed enrolments from this address; wait a minute")
+	v := refuse(rateLimited, "too many failed enrolments from this address")
 	v.retryAfter = g.wait
 	return v
 }
 
-func (e *Enrol) write(w http.ResponseWriter, v verdict) {
+func (e *Enrol) write(w http.ResponseWriter, r *http.Request, v verdict) {
 	if v.answer != nil {
-		writeJSON(w, http.StatusOK, v.answer)
+		writeIssued(w, v.answer)
 		return
 	}
 	e.o.Record.EnrolmentRefused(v.reason)
-	if v.retryAfter > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(v.retryAfter.Seconds()))))
-	}
-	if v.status == http.StatusMethodNotAllowed {
-		w.Header().Set("Allow", http.MethodPost)
-	}
-	writeJSON(w, v.status, refusal{Code: string(v.reason), Message: v.text})
+	writeRefusal(w, r, &v)
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	b, err := json.Marshal(v)
+func writeRefusal(w http.ResponseWriter, r *http.Request, v *verdict) {
+	if v.code == "method_not_allowed" {
+		w.Header().Set("Allow", http.MethodPost)
+	}
+	codes.Catalog.WriteError(w, r, &httpwire.Error{Code: v.code, Message: v.text, RetryAfter: v.retryAfter})
+}
+
+func writeIssued(w http.ResponseWriter, is *hostlink.Issued) {
+	b, err := json.Marshal(is)
 	if err != nil {
-		panic(err) // the answers are structs of strings and bytes
+		panic(err) // two byte slices always encode
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
+	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(b)
 }
 
@@ -355,11 +353,11 @@ type parsed struct {
 // parse reads r's body; a refusal is answered in its verdict.
 func parse(r *http.Request) (parsed, *verdict) {
 	bad := func(text string) (parsed, *verdict) {
-		v := refuse(http.StatusBadRequest, BadRequest, text)
+		v := refuse(BadRequest, text)
 		return parsed{}, &v
 	}
 	if r.Method != http.MethodPost {
-		v := refuse(http.StatusMethodNotAllowed, BadRequest, "/enrol takes POST")
+		v := wrongMethod(hostlink.EnrolPath)
 		return parsed{}, &v
 	}
 	var q hostlink.EnrolRequest
@@ -385,7 +383,7 @@ func parse(r *http.Request) (parsed, *verdict) {
 	// ParseCertificateRequest does not verify the signature, the only
 	// proof that the caller holds the key.
 	if req.CheckSignature() != nil {
-		v := refuse(http.StatusBadRequest, requestSignature, "the certificate request's signature does not verify")
+		v := refuse(requestSignature, "the certificate request's signature does not verify")
 		return parsed{}, &v
 	}
 	return parsed{req: req, name: q.Name, secret: [32]byte(secret)}, nil
@@ -491,13 +489,13 @@ func (st *enrolState) check(name string, key []byte, now time.Time) (verdict, bo
 	case st.lostAnswer(key):
 		return verdict{}, false
 	case !now.Before(st.join.ExpiresAt):
-		return refuse(http.StatusForbidden, tokenExpired, "this join token expired; give the host a new join token"), true
+		return refuse(tokenExpired, "this join token expired"), true
 	case !st.join.UsedAt.IsZero():
-		return refuse(http.StatusForbidden, tokenUsed, "this join token was already spent; give the host a new join token"), true
+		return refuse(tokenUsed, "this join token was already spent"), true
 	case name != st.join.Name:
-		return refuse(http.StatusForbidden, nameMismatch, "this join token is for another host's name"), true
+		return refuse(nameMismatch, "this join token is for another host's name"), true
 	case st.pinned && holdsName(&st.pin, now):
-		return refuse(http.StatusForbidden, nameHeld, "an enrolled host holds this name; press Join again on it first"), true
+		return refuse(nameHeld, "an enrolled host holds this name"), true
 	}
 	return verdict{}, false
 }

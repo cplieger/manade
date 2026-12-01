@@ -209,8 +209,8 @@ func TestRenewCertifiesThePresentedKeyForThePinnedHost(t *testing.T) {
 	if w, _ := f.renew(t, http.MethodPost, nil); w.Code != http.StatusForbidden || codeOf(t, w) != "certificate_required" {
 		t.Errorf("/renew with no certificate = %d %s", w.Code, w.Body)
 	}
-	if w, _ := f.renew(t, http.MethodGet, cert); w.Code != http.StatusMethodNotAllowed {
-		t.Errorf("GET /renew = %d", w.Code)
+	if w, _ := f.renew(t, http.MethodGet, cert); w.Code != http.StatusMethodNotAllowed || codeOf(t, w) != "method_not_allowed" || w.Header().Get("Allow") != http.MethodPost {
+		t.Errorf("GET /renew = %d %s (Allow %q), want 405 method_not_allowed allowing POST", w.Code, w.Body, w.Header().Get("Allow"))
 	}
 	f.unpin(t, "nas")
 	if w, aborted := f.renew(t, http.MethodPost, cert); !aborted {
@@ -243,8 +243,8 @@ func TestASocketHostMayNotTakeAnEnrolledOrPendingName(t *testing.T) {
 	f.enrolled(t, "nas")
 	f.token(t, "pending")
 	for _, name := range []string{"nas", "pending"} {
-		if ref := f.e.AdmitSocket(t.Context(), name); ref == nil || ref.Status != http.StatusConflict || ref.Code != "host_name_in_use" {
-			t.Errorf("a socket host named %s: %+v, want 409 host_name_in_use", name, ref)
+		if ref := f.e.AdmitSocket(t.Context(), name); ref == nil || ref.Code != "host_name_in_use" || ref.Message == "" {
+			t.Errorf("a socket host named %s: %+v, want host_name_in_use", name, ref)
 		}
 	}
 	if ref := f.e.AdmitSocket(t.Context(), "default"); ref != nil {

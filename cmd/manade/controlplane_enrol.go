@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/go/sealed"
 	"github.com/cplieger/manade/internal/enrol"
@@ -83,7 +84,7 @@ func startHosts(ctx context.Context, r *cpRun, st *store.Store, keys *sealed.Key
 	h := &cpHosts{}
 	h.srv = hostlink.NewServer(&hostlink.ServerOptions{
 		Log:         r.log,
-		AdmitSocket: func(ctx context.Context, name string) *hostlink.Refusal { return h.enrol.AdmitSocket(ctx, name) },
+		AdmitSocket: func(ctx context.Context, name string) *httpwire.Error { return h.enrol.AdmitSocket(ctx, name) },
 	})
 	var sealer *sealed.Sealer
 	if keys != nil {

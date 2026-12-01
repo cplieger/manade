@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/go/sealed"
 	"github.com/cplieger/manade/internal/hostlink"
@@ -235,19 +236,23 @@ func answerOf(t *testing.T, w *httptest.ResponseRecorder) (cert, ca *x509.Certif
 	return cert, ca
 }
 
+// envelopeOf decodes a refusal as httpwire's error envelope, failing on one
+// with no message, remediation or request ID.
+func envelopeOf(t *testing.T, w *httptest.ResponseRecorder) httpwire.Envelope {
+	t.Helper()
+	env, err := httpwire.DecodeEnvelope(w.Body.Bytes())
+	if err != nil {
+		t.Fatalf("refusal %q is not the envelope: %v", w.Body, err)
+	}
+	if env.Message == "" || env.Remediation == "" || env.RequestID == "" || w.Header().Get("Content-Type") != "application/json" {
+		t.Errorf("refusal %s (Content-Type %q) lacks a message, a remediation or a request ID", w.Body, w.Header().Get("Content-Type"))
+	}
+	return env
+}
+
 func codeOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
-	var r struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil {
-		t.Fatalf("refusal %q: %v", w.Body, err)
-	}
-	if r.Message == "" {
-		t.Errorf("refusal %s carries no message", w.Body)
-	}
-	return r.Code
+	return string(envelopeOf(t, w).Code)
 }
 
 func keyHash(key crypto.Signer) []byte {

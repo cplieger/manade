@@ -15,15 +15,25 @@ The API's version is `manade-host/2`. A host dials the control plane and sends `
 | `Manade-Instance` | An ID for this run of the host |
 | `Manade-Section` | The revision of the section the host last applied, absent before its first |
 
-The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/2`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client. Every refusal before the upgrade is a JSON body with a `code` and a `message`:
+The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/2`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
+
+A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/2` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
+
+Every other refusal before the upgrade, and every answer of `/enrol` and `/renew` but a certificate, is httpwire's error envelope: `code`, `message`, `remediation` and `request_id`, with `retry_after_ms` and a `Retry-After` header when the host should wait:
 
 | Status | Code | When |
 | --- | --- | --- |
-| 426 | `upgrade_required` | The host asked for another version. The answer carries `Upgrade: manade-host/2`, and the body adds `want` (the control plane's version) and `got` (the host's). |
-| 400 | `bad_request` | A header names no valid host |
-| 403 | `name_mismatch` | Over TLS, the name differs from the host's certificate |
-| 403 | `certificate_required` | Over TLS, the host presented no certificate |
+| 400 | `bad_request` | A header names no valid host, or an enrolment's body is malformed |
+| 400 | `request_signature` | An enrolment's certificate request is not signed by the key it names |
+| 403 | `name_mismatch` | Over TLS, the upgrade's name differs from the host's certificate, or an enrolment's from its join token |
+| 403 | `certificate_required` | Over TLS, the host presented no certificate on a route that needs one |
+| 403 | `token_unknown`, `token_expired`, `token_used` | The join token is unknown or cancelled, expired, or already spent |
+| 403 | `name_held` | An enrolled host holds the name an enrolment asks for |
+| 404 | `not_found` | Nothing is served at the path |
+| 405 | `method_not_allowed` | The route takes `POST`, named in `Allow` |
 | 409 | `host_name_in_use` | Over the socket, the name belongs to an enrolled host or a pending join |
+| 429 | `rate_limited` | Ten enrolments from the address were refused within a minute |
+| 503 | `unavailable` | The control plane cannot decide now; the host retries |
 
 A host and a control plane of different versions refuse at the upgrade, so neither ever fails a start on a field the other does not know.
 

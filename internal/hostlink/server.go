@@ -13,7 +13,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -41,14 +43,6 @@ func (l *Link) Close() error {
 // being replaced, which two hosts holding one identity cause.
 const replaceWarnEvery = time.Minute
 
-// Refusal is the control plane's refusal of an upgrade: the status and
-// code the host reads, and why.
-type Refusal struct {
-	Code    string
-	Message string
-	Status  int
-}
-
 // ServerOptions configure NewServer; the zero value admits every socket
 // name and reads time.Now.
 type ServerOptions struct {
@@ -58,7 +52,7 @@ type ServerOptions struct {
 	Now func() time.Time
 	// AdmitSocket refuses a socket host's name before its upgrade, nil to
 	// admit it.
-	AdmitSocket func(ctx context.Context, name string) *Refusal
+	AdmitSocket func(ctx context.Context, name string) *httpwire.Error
 }
 
 // Server is the control plane's side of the host channel: it answers the
@@ -66,7 +60,7 @@ type ServerOptions struct {
 type Server struct {
 	log    *slog.Logger
 	now    func() time.Time
-	admit  func(ctx context.Context, name string) *Refusal
+	admit  func(ctx context.Context, name string) *httpwire.Error
 	links  map[string]*Link
 	warned map[string]time.Time
 	// conns holds, by host name, every connection a TLS handshake admitted
@@ -121,9 +115,7 @@ func (s *Server) Accepting() bool { return s.accepting.Load() }
 // ln, the hosts socket, until ctx ends, then closes ln and every host's
 // connection and waits for them.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+connectPath, s.connect)
-	return s.serve(ctx, ln, mux, &s.accepting)
+	return s.serve(ctx, ln, s.mux(nil), &s.accepting)
 }
 
 func (s *Server) serve(ctx context.Context, ln net.Listener, mux http.Handler, accepting *atomic.Bool) error {
@@ -204,24 +196,40 @@ func (s *Server) CloseHost(name string) {
 	}
 }
 
+// mux routes a listener's requests: /connect, the routes more adds, and
+// not_found for any other path.
+func (s *Server) mux(more map[string]http.HandlerFunc) *http.ServeMux {
+	m := http.NewServeMux()
+	m.HandleFunc(connectPath, s.connect)
+	for path, h := range more {
+		m.HandleFunc(path, h)
+	}
+	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: "not_found", Message: "nothing is served at " + textsafe.SanitizeSingleLineBounded(r.URL.Path, 256)})
+	})
+	return m
+}
+
 // connect answers a host's upgrade with 101 and opens its Link, or refuses
-// it with a refusal body.
+// it.
 func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: "method_not_allowed", Message: connectPath + " takes POST"})
+		return
+	}
 	got := r.Header.Get("Upgrade")
 	if got != protocol || !hasToken(r.Header.Values("Connection"), "upgrade") {
-		writeRefusal(w, http.StatusUpgradeRequired, &refusal{
-			Code: codeUpgradeRequired, Want: protocol, Got: got,
-			Message: "this control plane speaks " + protocol + "; upgrade the host or the control plane so both speak it",
-		})
+		writeVersionRefusal(w, got)
 		return
 	}
 	hello, err := helloFrom(r.Header)
 	if err != nil {
-		writeRefusal(w, http.StatusBadRequest, &refusal{Code: codeBadRequest, Message: err.Error()})
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: "bad_request", Message: err.Error()})
 		return
 	}
 	if ref := s.admitName(r, hello.Name); ref != nil {
-		writeRefusal(w, ref.Status, &refusal{Code: ref.Code, Message: ref.Message})
+		codes.Catalog.WriteError(w, r, ref)
 		return
 	}
 	conn, brw, err := http.NewResponseController(w).Hijack()
@@ -241,7 +249,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 // admitName refuses an upgrade's name: over TLS, any but the name of the
 // certificate the handshake admitted, since only a socket's peer is trusted
 // to name itself; over the socket, what AdmitSocket refuses.
-func (s *Server) admitName(r *http.Request, name string) *Refusal {
+func (s *Server) admitName(r *http.Request, name string) *httpwire.Error {
 	if r.TLS == nil {
 		if s.admit == nil {
 			return nil
@@ -253,7 +261,7 @@ func (s *Server) admitName(r *http.Request, name string) *Refusal {
 	case !ok:
 		return CertificateRequired()
 	case certName != name:
-		return &Refusal{Status: http.StatusForbidden, Code: codeNameMismatch, Message: "the upgrade names " + name + " but the host's certificate names " + certName}
+		return &httpwire.Error{Code: codes.NameMismatch, Message: "the upgrade names " + name + " but the host's certificate names " + certName}
 	}
 	return nil
 }

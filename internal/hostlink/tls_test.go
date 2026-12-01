@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/httpwire"
 )
 
 var tlsT0 = time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
@@ -249,16 +251,16 @@ func TestAnUpgradeOverTLSIsRefused(t *testing.T) {
 		dial func(context.Context) (net.Conn, error)
 		code string
 	}{
-		"naming another host": {r.dialer(t, "nas", tlsT0.AddDate(1, 0, 0)), codeNameMismatch},
-		"with no certificate": {r.dialer(t, "", time.Time{}), codeCertificateRequired},
+		"naming another host": {r.dialer(t, "nas", tlsT0.AddDate(1, 0, 0)), "name_mismatch"},
+		"with no certificate": {r.dialer(t, "", time.Time{}), "certificate_required"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			u := r.hostOver(t, "other", tc.dial)
 			deadline := time.Now().Add(5 * time.Second)
 			for time.Now().Before(deadline) {
 				if ref, ok := errors.AsType[*RefusedError](u.State().Err); ok {
-					if ref.Code != tc.code || ref.Status != http.StatusForbidden {
-						t.Errorf("refused %d %s, want 403 %s", ref.Status, ref.Code, tc.code)
+					if ref.Code != tc.code || ref.Status != http.StatusForbidden || ref.Message == "" || ref.Remediation == "" {
+						t.Errorf("refused %+v, want 403 %s with a message and a remediation", ref, tc.code)
 					}
 					return
 				}
@@ -342,7 +344,7 @@ func TestAConnectionClosesAtItsCertificatesNotAfter(t *testing.T) {
 }
 
 func TestASocketHostsNameIsAdmitted(t *testing.T) {
-	r := &rig{srv: NewServer(&ServerOptions{AdmitSocket: func(_ context.Context, name string) *Refusal {
+	r := &rig{srv: NewServer(&ServerOptions{AdmitSocket: func(_ context.Context, name string) *httpwire.Error {
 		if name == "nas" {
 			return NameInUse("enrolled elsewhere")
 		}
@@ -357,8 +359,8 @@ func TestASocketHostsNameIsAdmitted(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if ref, ok := errors.AsType[*RefusedError](u.State().Err); ok {
-			if ref.Status != http.StatusConflict || ref.Code != "host_name_in_use" {
-				t.Errorf("refused %d %s, want 409 host_name_in_use", ref.Status, ref.Code)
+			if ref.Status != http.StatusConflict || ref.Code != "host_name_in_use" || ref.Message != "enrolled elsewhere" || ref.Remediation == "" {
+				t.Errorf("refused %+v, want 409 host_name_in_use with its message and a remediation", ref)
 			}
 			r.host(t, "default", "i2", newBackend(), nil)
 			r.link(t, "default", "i2")
@@ -388,4 +390,24 @@ func TestEnrolAndRenewAreServedBeforeTheUpgrade(t *testing.T) {
 			t.Errorf("%s answered %q", path, b)
 		}
 	}
+}
+
+func TestTheTLSListenerAnswersTheEnvelope(t *testing.T) {
+	r := newTLSRig(t)
+	close(r.a.ready)
+	dial := r.dialer(t, "nas", tlsT0.AddDate(1, 0, 0))
+	t.Run("405 for another method on /connect", func(t *testing.T) {
+		a := requestAnswer(t, dial, http.MethodGet, "/connect")
+		if env := a.envelope(t); a.status != http.StatusMethodNotAllowed || env.Code != "method_not_allowed" || a.header.Get("Allow") != http.MethodPost {
+			t.Errorf("answer = %d %s, Allow %q", a.status, a.body, a.header.Get("Allow"))
+		}
+	})
+	t.Run("404 for another path", func(t *testing.T) {
+		for _, target := range []string{"/", "/v1/status", "/enrol/x"} {
+			a := requestAnswer(t, dial, http.MethodPost, target)
+			if env := a.envelope(t); a.status != http.StatusNotFound || env.Code != "not_found" {
+				t.Errorf("%s: answer = %d %s", target, a.status, a.body)
+			}
+		}
+	})
 }

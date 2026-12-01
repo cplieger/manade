@@ -188,6 +188,10 @@ var errNoTarget = errors.New("the host holds no address to dial")
 // connection until it closes, answering how long it was connected; a
 // redial with every target failing answers the last one's error.
 func (u *Uplink) connect(ctx context.Context) (time.Duration, error) {
+	select {
+	case <-u.kick: // the dial it asks for starts now
+	default:
+	}
 	err := errNoTarget
 	for _, t := range u.opts.Targets() {
 		var conn net.Conn
@@ -209,13 +213,14 @@ func (u *Uplink) connect(ctx context.Context) (time.Duration, error) {
 			u.opts.Upgraded(t)
 		}
 		since := time.Now()
+		u.cur.Store(&conn)
+		// A Reconnect since the drain found no connection to close; its kick
+		// stays for Run's wait.
+		if len(u.kick) > 0 {
+			_ = conn.Close()
+		}
 		u.update(func(st *UplinkState) { st.Err, st.Over = nil, t.Addr; delete(st.Failures, t.Addr) })
 		u.opts.Log.Info("The host is connected to the control plane", "host", hello.Name, "section", hello.Section, "over", t.Addr)
-		select {
-		case <-u.kick:
-		default:
-		}
-		u.cur.Store(&conn)
 		u.serve(ctx, &bufferedConn{Conn: conn, r: br})
 		u.cur.Store(nil)
 		return time.Since(since), errClosed
