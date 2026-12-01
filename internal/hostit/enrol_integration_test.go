@@ -64,14 +64,9 @@ func newTLSControlPlane(t *testing.T) *tlsControlPlane {
 	// The listener outlives the test's context, which is cancelled before
 	// cleanups run.
 	ctx, cancel := context.WithCancel(context.Background())
-	lim, err := enrol.NewLimiter(ctx)
-	if err != nil {
-		cancel()
-		t.Fatal(err)
-	}
 	cp := &tlsControlPlane{st: st, srv: hostlink.NewServer(&hostlink.ServerOptions{Log: log})}
 	cp.e, err = enrol.New(&enrol.Options{
-		Store: st, Secrets: atrest.NewSecrets(keys.Sealer()), Locks: keylock.New(strings.Compare), Limiter: lim, Record: nopRecorder{},
+		Store: st, Secrets: atrest.NewSecrets(keys.Sealer()), Locks: keylock.New(strings.Compare), Record: nopRecorder{},
 		CloseHost: cp.srv.CloseHost, TLSServing: cp.srv.AcceptingTLS, Log: log,
 	})
 	if err != nil {
@@ -96,7 +91,6 @@ func newTLSControlPlane(t *testing.T) *tlsControlPlane {
 		if err := <-done; err != nil {
 			t.Errorf("the TLS host listener: %v", err)
 		}
-		_ = lim.Shutdown(context.Background())
 	})
 	for deadline := time.Now().Add(10 * time.Second); !cp.srv.AcceptingTLS(); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {

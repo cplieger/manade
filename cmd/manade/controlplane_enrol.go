@@ -78,23 +78,19 @@ func (h *cpHosts) accepting() bool { return h.srv.Accepting() && !h.tlsFailed.Lo
 // startHosts builds the host channel's server and the enrolment over st,
 // sealing under keys, and loads the pool CA. A CA that does not open is
 // logged and holds the TLS host listener's accept loop; it never fails the
-// start. Its limiter prunes until after ends.
-func startHosts(ctx, after context.Context, r *cpRun, st *store.Store, keys *sealed.KeyFile) (*cpHosts, error) {
+// start.
+func startHosts(ctx context.Context, r *cpRun, st *store.Store, keys *sealed.KeyFile) (*cpHosts, error) {
 	h := &cpHosts{}
 	h.srv = hostlink.NewServer(&hostlink.ServerOptions{
 		Log:         r.log,
 		AdmitSocket: func(ctx context.Context, name string) *hostlink.Refusal { return h.enrol.AdmitSocket(ctx, name) },
 	})
-	lim, err := enrol.NewLimiter(after)
-	if err != nil {
-		return nil, err
-	}
 	var sealer *sealed.Sealer
 	if keys != nil {
 		sealer = keys.Sealer()
 	}
 	o := &enrol.Options{
-		Store: st, Secrets: settings.NewSecrets(sealer), Locks: keylock.New(strings.Compare), Limiter: lim,
+		Store: st, Secrets: settings.NewSecrets(sealer), Locks: keylock.New(strings.Compare),
 		Record: r.metrics, CloseHost: h.srv.CloseHost, Log: r.log,
 	}
 	held := "no host on another machine can enrol"
@@ -102,6 +98,7 @@ func startHosts(ctx, after context.Context, r *cpRun, st *store.Store, keys *sea
 		o.TLSServing = h.srv.AcceptingTLS
 		held = "the TLS host listener holds its accept loop and no host on another machine connects"
 	}
+	var err error
 	if h.enrol, err = enrol.New(o); err != nil {
 		return nil, err
 	}

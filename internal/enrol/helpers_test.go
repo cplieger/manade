@@ -145,14 +145,9 @@ func (f *fixture) start(t *testing.T, s *sealed.Sealer) *Enrol {
 
 func (f *fixture) build(t *testing.T, s *sealed.Sealer) (*Enrol, error) {
 	t.Helper()
-	lim, err := NewLimiter(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = lim.Shutdown(t.Context()) })
 	return New(&Options{
 		Store: f.store, Secrets: settings.NewSecrets(s), Locks: keylock.New(strings.Compare),
-		Limiter: lim, Record: f.rec, CloseHost: f.closer.close, TLSServing: func() bool { return true }, Now: f.clock.Now,
+		Record: f.rec, CloseHost: f.closer.close, TLSServing: func() bool { return true }, Now: f.clock.Now,
 		Log: slog.New(slog.DiscardHandler),
 	})
 }

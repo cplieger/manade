@@ -17,12 +17,10 @@ var allowedModules = []string{
 	"github.com/golang-jwt/jwt/v5", // actions/scaleset
 	"github.com/google/uuid",       // actions/scaleset
 	"go.yaml.in/yaml/v4",
-	"go.etcd.io/bbolt",    // bolttable
-	"golang.org/x/crypto", // access
-	"golang.org/x/net",    // httpserver/v2, which parses a page shell's HTML
-	"golang.org/x/sync",   // bolttable
-	"golang.org/x/sys",    // bolttable
-	"golang.org/x/text",   // access
+	"go.etcd.io/bbolt",  // bolttable
+	"golang.org/x/net",  // httpserver/v2, which parses a page shell's HTML
+	"golang.org/x/sync", // bolttable
+	"golang.org/x/sys",  // bolttable
 }
 
 func TestNoThirdPartyModuleBeyondTheAllowedSet(t *testing.T) {

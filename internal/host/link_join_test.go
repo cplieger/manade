@@ -65,14 +65,10 @@ func newControlPlane(t *testing.T) *controlPlane {
 	t.Cleanup(func() { _ = st.Close() })
 	secrets := settings.NewSecrets(sealed.NewEphemeral())
 	ctx, cancel := context.WithCancel(context.Background())
-	lim, err := enrol.NewLimiter(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
 	cp := &controlPlane{clock: &fakeClock{t: time.Now()}}
 	cp.srv = hostlink.NewServer(&hostlink.ServerOptions{Log: log, Now: cp.clock.Now})
 	cp.e, err = enrol.New(&enrol.Options{
-		Store: st, Secrets: secrets, Locks: keylock.New(strings.Compare), Limiter: lim, Record: nopRecorder{},
+		Store: st, Secrets: secrets, Locks: keylock.New(strings.Compare), Record: nopRecorder{},
 		CloseHost: cp.srv.CloseHost, TLSServing: func() bool { return true }, Now: cp.clock.Now, Log: log,
 	})
 	if err != nil {
@@ -91,7 +87,6 @@ func newControlPlane(t *testing.T) *controlPlane {
 	t.Cleanup(func() {
 		cancel()
 		<-done
-		_ = lim.Shutdown(context.Background())
 	})
 	return cp
 }

@@ -25,8 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/access"
-	"github.com/cplieger/access/ratelimit"
+	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostlink"
@@ -71,10 +70,8 @@ type Options struct {
 	Secrets *settings.Secrets
 	// Locks is the one lock per host name every pin change and every close
 	// of a host's connections takes.
-	Locks *keylock.Set[string]
-	// Limiter is NewLimiter's.
-	Limiter *ratelimit.Limiter
-	Record  Recorder
+	Locks  *keylock.Set[string]
+	Record Recorder
 	// CloseHost closes every connection registered under the host named
 	// name and returns once they are closed; it is called with the name's
 	// lock held.
@@ -91,6 +88,7 @@ type Options struct {
 // Enrol makes join tokens, answers /enrol and /renew, and admits the TLS
 // host listener's connections by their key pins.
 type Enrol struct {
+	failures *httpserver.FailureLimiter
 	ca       atomic.Pointer[authority]
 	server   atomic.Pointer[serverCert]
 	ready    chan struct{}
@@ -102,26 +100,25 @@ type Enrol struct {
 // New answers an Enrol over o; Start loads its CA.
 func New(o *Options) (*Enrol, error) {
 	switch {
-	case o.Store == nil, o.Secrets == nil, o.Locks == nil, o.Limiter == nil, o.Record == nil, o.CloseHost == nil:
-		return nil, errors.New("enrol: Store, Secrets, Locks, Limiter, Record and CloseHost are required")
+	case o.Store == nil, o.Secrets == nil, o.Locks == nil, o.Record == nil, o.CloseHost == nil:
+		return nil, errors.New("enrol: Store, Secrets, Locks, Record and CloseHost are required")
 	}
 	e := &Enrol{o: *o, ready: make(chan struct{})}
 	if e.o.Now == nil {
 		e.o.Now = time.Now
 	}
 	e.o.Log = cmp.Or(o.Log, slog.Default())
+	var err error
+	e.failures, err = httpserver.NewFailureLimiter(httpserver.FailureLimits{
+		Now: e.o.Now, PerKey: 10, PerKeyWindow: time.Minute, MaxKeys: 10_000,
+		// Trust exempts a key from a global window, which /enrol keeps none
+		// of; the limiter requires the fields.
+		TrustPerGroup: 1, TrustWindow: time.Minute,
+	})
+	if err != nil {
+		return nil, err
+	}
 	return e, nil
-}
-
-// NewLimiter answers /enrol's limiter: ten failures in a sliding minute
-// from one address, an IPv6 address keyed by its /64, make it wait until
-// the oldest is a minute old. It prunes until ctx ends or Shutdown.
-func NewLimiter(ctx context.Context) (*ratelimit.Limiter, error) {
-	cfg := ratelimit.DefaultConfig()
-	cfg.IP = ratelimit.Rate{Limit: 10, Window: time.Minute}
-	// /enrol carries no device cookie; the limiter requires a sealer anyway.
-	cfg.Devices = access.NewEphemeralSealer()
-	return ratelimit.New(ctx, cfg)
 }
 
 func (e *Enrol) now() time.Time { return e.o.Now() }
@@ -245,10 +242,11 @@ type refusal struct {
 
 // verdict is the outcome of a request's checks.
 type verdict struct {
-	answer *hostlink.Issued
-	reason Reason
-	text   string
-	status int
+	answer     *hostlink.Issued
+	reason     Reason
+	text       string
+	status     int
+	retryAfter time.Duration
 }
 
 func refuse(status int, reason Reason, text string) verdict {
@@ -268,29 +266,48 @@ const codeUnavailable = "unavailable"
 // errUnavailable is a request the control plane cannot decide now.
 var errUnavailable = errors.New("enrol: unavailable")
 
-// ServeEnrol answers POST /enrol.
+// ServeEnrol answers POST /enrol. Ten refusals in a sliding minute from
+// one address, an IPv6 address keyed by its /64, make it wait until the
+// oldest is a minute old; an answer or a 503 charges nothing.
 func (e *Enrol) ServeEnrol(w http.ResponseWriter, r *http.Request) {
-	res, err := e.o.Limiter.Attempt(ratelimit.Attempt{IP: ratelimit.IPKey(clientAddr(r))})
-	if err != nil {
-		if re, ok := errors.AsType[*ratelimit.RefusedError](err); ok {
-			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(max(re.RetryAfter, time.Second).Seconds()))))
-		}
-		e.write(w, refuse(http.StatusTooManyRequests, rateLimited, "too many failed enrolments from this address; wait a minute"))
-		return
+	g := &gate{failures: e.failures, client: clientAddr(r)}
+	v, err := e.decide(r, g)
+	if !g.admit(err == nil && v.answer == nil) {
+		v, err = g.refusal(), nil
 	}
-	v, err := e.decide(r)
-	switch {
-	case err != nil:
-		res.Cancel()
+	if err != nil {
 		e.o.Log.Error("An enrolment could not be answered", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, refusal{Code: codeUnavailable, Message: "the control plane cannot answer enrolments now; retry"})
 		return
-	case v.answer != nil:
-		res.Succeed()
-	default:
-		res.Fail()
 	}
 	e.write(w, v)
+}
+
+// gate asks the failure limiter about one request once: before the
+// certificate a success issues, or at the answer, so a request the limiter
+// throttles has written nothing (httpserver's FailureLimiter.Decide).
+type gate struct {
+	failures  *httpserver.FailureLimiter
+	client    netip.Addr
+	wait      time.Duration
+	asked     bool
+	throttled bool
+}
+
+// admit answers whether the request goes on, charging a failure when the
+// first ask names one; a later ask answers the first's verdict.
+func (g *gate) admit(failure bool) bool {
+	if !g.asked {
+		g.asked = true
+		g.throttled, g.wait = g.failures.Decide(g.client, failure)
+	}
+	return !g.throttled
+}
+
+func (g *gate) refusal() verdict {
+	v := refuse(http.StatusTooManyRequests, rateLimited, "too many failed enrolments from this address; wait a minute")
+	v.retryAfter = g.wait
+	return v
 }
 
 func (e *Enrol) write(w http.ResponseWriter, v verdict) {
@@ -299,6 +316,9 @@ func (e *Enrol) write(w http.ResponseWriter, v verdict) {
 		return
 	}
 	e.o.Record.EnrolmentRefused(v.reason)
+	if v.retryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(v.retryAfter.Seconds()))))
+	}
 	if v.status == http.StatusMethodNotAllowed {
 		w.Header().Set("Allow", http.MethodPost)
 	}
@@ -372,7 +392,7 @@ func parse(r *http.Request) (parsed, *verdict) {
 }
 
 // decide runs a request's checks and, when they pass, its enrolment.
-func (e *Enrol) decide(r *http.Request) (verdict, error) {
+func (e *Enrol) decide(r *http.Request, g *gate) (verdict, error) {
 	p, v := parse(r)
 	if v != nil {
 		return *v, nil
@@ -399,11 +419,11 @@ func (e *Enrol) decide(r *http.Request) (verdict, error) {
 	if a == nil {
 		return verdict{}, fmt.Errorf("%w: the pool CA is held", errUnavailable)
 	}
-	return e.enrolLocked(r.Context(), a, hash[:], &p)
+	return e.enrolLocked(r.Context(), a, hash[:], &p, g)
 }
 
 // enrolLocked decides and writes an enrolment under its name's lock.
-func (e *Enrol) enrolLocked(ctx context.Context, a *authority, hash []byte, p *parsed) (verdict, error) {
+func (e *Enrol) enrolLocked(ctx context.Context, a *authority, hash []byte, p *parsed, g *gate) (verdict, error) {
 	now := e.now()
 	st, err := e.readState(ctx, hash)
 	if err != nil {
@@ -412,6 +432,9 @@ func (e *Enrol) enrolLocked(ctx context.Context, a *authority, hash []byte, p *p
 	key := sha256.Sum256(p.req.RawSubjectPublicKeyInfo)
 	if v, refused := st.check(p.name, key[:], now); refused {
 		return v, nil
+	}
+	if !g.admit(false) {
+		return g.refusal(), nil
 	}
 	cert, err := a.issueHost(st.join.Name, p.req.PublicKey, now)
 	if err != nil {

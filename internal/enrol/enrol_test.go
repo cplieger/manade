@@ -2,6 +2,7 @@ package enrol
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -273,21 +275,55 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 	}
 }
 
+// Ten refusals in a sliding minute make an address wait until the oldest is
+// a minute old, whatever it presents meanwhile, and a request it waits out
+// writes nothing.
 func TestTenFailuresAMinuteWaitTheAddress(t *testing.T) {
 	f := newEnrol(t)
-	tok := f.token(t, "nas")
+	tok, elsewhere := f.token(t, "nas"), f.token(t, "nas2")
 	other := hostlink.Token{Name: "nas", Address: "cp.example:7464", Secret: [32]byte{9}}
 	for range 10 {
 		if w := f.post(t, body(t, &other, "nas", csr(t, hostKey(t))), "203.0.113.9:1"); w.Code != http.StatusForbidden {
 			t.Fatalf("an unknown token = %d, want 403", w.Code)
 		}
 	}
+	f.clock.Set(t0.Add(20 * time.Second))
 	w := f.post(t, body(t, &tok, "nas", csr(t, hostKey(t))), "203.0.113.9:2")
-	if w.Code != http.StatusTooManyRequests || codeOf(t, w) != string(rateLimited) || w.Header().Get("Retry-After") == "" {
-		t.Errorf("the 11th = %d %s (Retry-After %q), want 429 rate_limited with Retry-After", w.Code, w.Body, w.Header().Get("Retry-After"))
+	if w.Code != http.StatusTooManyRequests || codeOf(t, w) != string(rateLimited) || w.Header().Get("Retry-After") != "40" {
+		t.Errorf("the 11th = %d %s (Retry-After %q), want 429 rate_limited with Retry-After 40", w.Code, w.Body, w.Header().Get("Retry-After"))
 	}
-	if got := f.rec.reasons(); len(got) != 11 || got[10] != rateLimited {
-		t.Errorf("counted %v, want ten token_unknown and one rate_limited", got)
+	f.clock.Set(t0.Add(59*time.Second + 500*time.Millisecond))
+	w = f.send(t, http.MethodPost, []byte(`{"token":`), "203.0.113.9:3")
+	if w.Code != http.StatusTooManyRequests || codeOf(t, w) != string(rateLimited) || w.Header().Get("Retry-After") != "1" {
+		t.Errorf("a malformed body while waiting = %d %s (Retry-After %q), want 429 rate_limited with Retry-After 1", w.Code, w.Body, w.Header().Get("Retry-After"))
 	}
-	answerOf(t, f.post(t, body(t, &tok, "nas", csr(t, hostKey(t))), "203.0.113.10:1"))
+	if got := f.rec.reasons(); len(got) != 12 || got[10] != rateLimited || got[11] != rateLimited {
+		t.Errorf("counted %v, want ten token_unknown and two rate_limited", got)
+	}
+	answerOf(t, f.post(t, body(t, &elsewhere, "nas2", csr(t, hostKey(t))), "203.0.113.10:1"))
+	f.clock.Set(t0.Add(time.Minute))
+	answerOf(t, f.post(t, body(t, &tok, "nas", csr(t, hostKey(t))), "203.0.113.9:4"))
+}
+
+// An enrolment answered and a request the control plane could not decide
+// charge the address nothing.
+func TestOnlyRefusalsMakeAnAddressWait(t *testing.T) {
+	f := newEnrol(t)
+	for i := range 11 {
+		tok := f.token(t, fmt.Sprintf("h%d", i))
+		answerOf(t, f.enrol(t, &tok, hostKey(t)))
+	}
+	tok := f.token(t, "last")
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	for range 11 {
+		r := httptest.NewRequestWithContext(gone, http.MethodPost, "/enrol", bytes.NewReader(body(t, &tok, "last", csr(t, hostKey(t)))))
+		r.RemoteAddr = "192.0.2.1:5000"
+		w := httptest.NewRecorder()
+		f.e.ServeEnrol(w, r)
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("an enrolment whose request ended = %d %s, want 503", w.Code, w.Body)
+		}
+	}
+	answerOf(t, f.enrol(t, &tok, hostKey(t)))
 }

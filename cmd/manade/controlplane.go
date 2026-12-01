@@ -184,7 +184,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	defer stopPool()
 	after, stopAfter := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopAfter()
-	hosts, err := startHosts(ctx, after, r, st, keys)
+	hosts, err := startHosts(ctx, r, st, keys)
 	if err != nil {
 		r.log.Error("The control plane could not start its enrolment", "error", err)
 		return 1
