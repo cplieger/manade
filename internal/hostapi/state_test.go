@@ -152,10 +152,10 @@ func TestStateLimitsAndLabels(t *testing.T) {
 	})
 }
 
-// An exited runner shows its container's usage, on the wire as cpu_ns,
-// ran_ns and peak_memory; a running one shows none.
+// An exited runner shows its container's usage, on the wire as cpu_ms,
+// ran_ms and peak_memory; a running one shows none.
 func TestStateShowsAnExitsUsage(t *testing.T) {
-	u := &Usage{CPU: 90 * time.Second, Ran: 5 * time.Minute, PeakMemory: 300 << 20}
+	u := &Usage{CPU: MillisOf(90 * time.Second), Ran: MillisOf(5 * time.Minute), PeakMemory: 300 << 20}
 	exited, _ := State(&Container{Name: "r1", State: docker.StateExited, Usage: u}, nil)
 	if exited.Usage == nil || *exited.Usage != *u {
 		t.Errorf("an exited runner's usage = %+v, want %+v", exited.Usage, u)
@@ -164,7 +164,7 @@ func TestStateShowsAnExitsUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `"usage":{"cpu_ns":90000000000,"ran_ns":300000000000,"peak_memory":314572800}`; !strings.Contains(string(b), want) {
+	if want := `"usage":{"cpu_ms":90000,"ran_ms":300000,"peak_memory":314572800}`; !strings.Contains(string(b), want) {
 		t.Errorf("wire = %s, want %s", b, want)
 	}
 	running, _ := State(&Container{Name: "r1", State: docker.StateRunning, Usage: u}, nil)

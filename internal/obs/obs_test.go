@@ -245,7 +245,7 @@ func TestBeforeReadyTheControlPlaneReadsBooting(t *testing.T) {
 // status seen; acme/app served and read, acme not served.
 func fixture() pool.Snapshot {
 	small := github.ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
-	kills := uint64(2)
+	kills := hostapi.Count(2)
 	st := &hostapi.Status{
 		Version: "v1.0.0-host",
 		Section: hostapi.SectionStatus{State: hostapi.SectionRunning, Hash: "h1"},
@@ -261,7 +261,7 @@ func fixture() pool.Snapshot {
 		Rules:  hostapi.RulesStatus{Restored: 5},
 		OOM:    hostapi.OOMStatus{Kills: &kills},
 		StartLatency: []hostapi.CallLatency{
-			{Call: "create", Buckets: []uint64{0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2}, Count: 2, Sum: 0.3},
+			{Call: "create", Buckets: []hostapi.Count{0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2}, Count: 2, Sum: 0.3},
 		},
 	}
 	nasSeen := &hostapi.Status{Version: "v1.0.0-old", Rules: hostapi.RulesStatus{Restored: 1}, OOM: hostapi.OOMStatus{Kills: &kills}}

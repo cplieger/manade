@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/docker"
 )
 
@@ -81,7 +82,7 @@ const (
 // settings document's vocabulary, which the host parses with the one parser.
 type Section struct {
 	Settings jsontext.Value `json:"settings"`
-	Revision uint64         `json:"revision"`
+	Revision Revision       `json:"revision"`
 }
 
 // Hash answers the SHA-256 of the section's settings in their RFC 8785
@@ -125,11 +126,19 @@ type SectionAnswer struct {
 	Waiting []string `json:"waiting,omitempty"`
 }
 
-// FieldError is one refusal of a section at its settings field path.
-type FieldError struct {
-	Path    string `json:"path"`
-	Message string `json:"message"`
-}
+// The field codes of a refusal's fields: httpwire's names where a rule of
+// its schema check would refuse the value, else the host's own.
+const (
+	// FieldMalformed is a value that does not parse.
+	FieldMalformed = "malformed"
+	// FieldInvalid is a settings value the one parser or the host's facts
+	// refuse.
+	FieldInvalid   = "invalid"
+	fieldRequired  = "required"
+	fieldRange     = "range"
+	fieldPattern   = "pattern"
+	fieldDuplicate = "duplicate"
+)
 
 // SectionState is where the host's section stands.
 type SectionState string
@@ -171,18 +180,18 @@ type SectionStatus struct {
 	Failure string `json:"failure,omitempty"`
 	// Waiting names the runners the pending section waits for.
 	Waiting         []string `json:"waiting,omitempty"`
-	Revision        uint64   `json:"revision,omitempty"`
-	PendingRevision uint64   `json:"pending_revision,omitempty"`
+	Revision        Revision `json:"revision,omitempty"`
+	PendingRevision Revision `json:"pending_revision,omitempty"`
 	// SaveFailures counts this run's failed saves of the host's state file,
 	// whose next start boots the last state saved whole.
-	SaveFailures uint64 `json:"save_failures,omitempty"`
+	SaveFailures Count `json:"save_failures,omitempty"`
 }
 
 // SectionRefusal is a section the host refused.
 type SectionRefusal struct {
-	At     time.Time    `json:"at"`
-	Hash   string       `json:"hash"`
-	Errors []FieldError `json:"errors"`
+	At     time.Time             `json:"at"`
+	Hash   string                `json:"hash"`
+	Errors []httpwire.FieldError `json:"errors"`
 }
 
 // Ceiling is what the host's own environment lets a section set, each
@@ -238,7 +247,7 @@ type Status struct {
 	Data         DataStatus    `json:"data"`
 	// ProbeDeadline bounds a POST /v1/probe: two runs of the host's
 	// current probe plan, the one a request may wait out and its own.
-	ProbeDeadline time.Duration `json:"probe_deadline_ns"`
+	ProbeDeadline Millis `json:"probe_deadline_ms"`
 }
 
 // LinkStatus is the host's channel to its control plane as the host sees
@@ -296,12 +305,12 @@ const (
 type HostLimits struct {
 	CPUMode CPUMode `json:"cpu_mode"`
 	// CPUSet is the host's effective cpuset, as the kernel lists it.
-	CPUSet    string `json:"cpuset"`
-	MilliCPUs int64  `json:"milli_cpus"`
-	Memory    int64  `json:"memory"`
+	CPUSet    string   `json:"cpuset"`
+	MilliCPUs Quantity `json:"milli_cpus"`
+	Memory    Bytes    `json:"memory"`
 	// PIDs is 0 where the kernel has no pids controller, so a profile's
 	// pids is not enforced.
-	PIDs int64 `json:"pids"`
+	PIDs Quantity `json:"pids"`
 	// Disk is true only on overlay2 over XFS with pquota, the one place a
 	// profile's disk is enforced.
 	Disk bool `json:"disk"`
@@ -311,24 +320,24 @@ type HostLimits struct {
 type MemoryStatus struct {
 	// Limit is the host cgroup's memory limit, 0 for none, which admits
 	// nothing.
-	Limit int64 `json:"limit"`
+	Limit Bytes `json:"limit"`
 	// Admissible is the cgroup limit less Reserve: the most a capacity's
 	// memory may be.
-	Admissible int64 `json:"admissible"`
-	Reserve    int64 `json:"reserve"`
+	Admissible Bytes `json:"admissible"`
+	Reserve    Bytes `json:"reserve"`
 	// ReserveRunners is the runner count Reserve covers.
-	ReserveRunners int `json:"reserve_runners"`
+	ReserveRunners Quantity `json:"reserve_runners"`
 	// Own is the host's own non-job memory: resident and file-mapped,
 	// never unmapped page cache.
-	Own int64 `json:"own"`
+	Own Bytes `json:"own"`
 }
 
 // OOMStatus is the host cgroup's OOM kill count, its jobs' kills included.
 type OOMStatus struct {
 	// Kills is nil where the kernel's count is not hierarchical; Absent
 	// then says why.
-	Kills  *uint64 `json:"kills,omitempty"`
-	Absent string  `json:"absent,omitempty"`
+	Kills  *Count `json:"kills,omitempty"`
+	Absent string `json:"absent,omitempty"`
 	// SubtreeWide is true on cgroup v1, where one kill at the host's limit
 	// sets every running job's OOM flag.
 	SubtreeWide bool `json:"subtree_wide"`
@@ -342,8 +351,8 @@ type DaemonStatus struct {
 
 // DataStatus is the data root's filesystem, the host's disk budget.
 type DataStatus struct {
-	Size uint64 `json:"size"`
-	Free uint64 `json:"free"`
+	Size Bytes `json:"size"`
+	Free Bytes `json:"free"`
 }
 
 // RulesStatus is the host's egress rules.
@@ -352,7 +361,7 @@ type RulesStatus struct {
 	Backend string `json:"backend"`
 	// Restored counts the rule sets loaded again after the 5-second check
 	// found them changed.
-	Restored uint64 `json:"restored"`
+	Restored Count `json:"restored"`
 	// RawOff is true where the kernel has no iptables raw table, so
 	// Docker's raw rules are off.
 	RawOff bool `json:"raw_off"`
@@ -420,7 +429,7 @@ type ProfileStatus struct {
 	// Failure is the last failed pull or check; Failures counts them since
 	// the host started.
 	Failure  string `json:"failure,omitempty"`
-	Failures uint64 `json:"failures"`
+	Failures Count  `json:"failures"`
 	Ready    bool   `json:"ready"`
 }
 
@@ -439,8 +448,8 @@ type GitHubStatus struct {
 	Source string `json:"source"`
 	// Addresses are the learned IPv4 addresses held, the only family an
 	// internet: false host learns; Refused counts adds a full set refused.
-	Addresses int    `json:"addresses"`
-	Refused   uint64 `json:"refused"`
+	Addresses Quantity `json:"addresses"`
+	Refused   Count    `json:"refused"`
 }
 
 // LatencyBuckets are the upper bounds, in seconds, of a CallLatency's
@@ -451,19 +460,19 @@ var LatencyBuckets = []float64{0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 180}
 type CallLatency struct {
 	Call string `json:"call"`
 	// Buckets are cumulative counts, one per LatencyBuckets bound.
-	Buckets []uint64 `json:"buckets"`
-	Count   uint64   `json:"count"`
+	Buckets []Count `json:"buckets"`
+	Count   Count   `json:"count"`
 	// Sum is in seconds.
 	Sum float64 `json:"sum"`
 }
 
 // RunnerRequest is a POST /v1/runners body.
 type RunnerRequest struct {
-	Profile    string `json:"profile"`
-	RunnerName string `json:"runner_name"`
-	Scope      string `json:"scope"`
-	Agent      Agent  `json:"agent"`
-	RunnerID   int64  `json:"runner_id"`
+	Profile    string   `json:"profile"`
+	RunnerName string   `json:"runner_name"`
+	Scope      string   `json:"scope"`
+	Agent      Agent    `json:"agent"`
+	RunnerID   RunnerID `json:"runner_id"`
 }
 
 // Agent is the runner agent a start runs: its kind, which must be the one
@@ -499,10 +508,10 @@ const (
 type Limits struct {
 	// CPUSet is the pinned CPUs on a pinning host; MilliCPUs the quota
 	// elsewhere.
-	CPUSet    string `json:"cpuset,omitempty"`
-	MilliCPUs int64  `json:"milli_cpus,omitempty"`
-	Memory    int64  `json:"memory"`
-	Disk      int64  `json:"disk,omitempty"`
+	CPUSet    string   `json:"cpuset,omitempty"`
+	MilliCPUs Quantity `json:"milli_cpus,omitempty"`
+	Memory    Bytes    `json:"memory"`
+	Disk      Bytes    `json:"disk,omitempty"`
 }
 
 // Runner is one runner the host has accepted, as a list shows it.
@@ -510,7 +519,7 @@ type Runner struct {
 	StartedAt time.Time `json:"started_at,omitzero"`
 	ExitedAt  time.Time `json:"exited_at,omitzero"`
 	// ExitCode is set for an exited runner only.
-	ExitCode *int        `json:"exit_code,omitempty"`
+	ExitCode *ExitCode   `json:"exit_code,omitempty"`
 	Name     string      `json:"name"`
 	Profile  string      `json:"profile"`
 	Scope    string      `json:"scope"`
@@ -525,22 +534,22 @@ type Runner struct {
 	Orphans []string `json:"orphans,omitempty"`
 	// Usage is an exited runner's, read from its own cgroup; nil when the
 	// host found none.
-	Usage     *Usage `json:"usage,omitempty"`
-	Limits    Limits `json:"limits"`
-	RunnerID  int64  `json:"runner_id"`
-	OOMKilled bool   `json:"oom_killed"`
+	Usage     *Usage   `json:"usage,omitempty"`
+	Limits    Limits   `json:"limits"`
+	RunnerID  RunnerID `json:"runner_id"`
+	OOMKilled bool     `json:"oom_killed"`
 }
 
 // Usage is what a runner used over its container's life.
 type Usage struct {
 	// CPU is its processes' CPU time; Ran is its container's start to its
 	// exit, the span CPU covers.
-	CPU time.Duration `json:"cpu_ns"`
-	Ran time.Duration `json:"ran_ns"`
+	CPU Millis `json:"cpu_ms"`
+	Ran Millis `json:"ran_ms"`
 	// PeakMemory is the highest working set sampled while it ran, or its
 	// cgroup's watermark after an OOM kill or with no sample; 0 when
 	// neither was read.
-	PeakMemory int64 `json:"peak_memory,omitempty"`
+	PeakMemory Bytes `json:"peak_memory,omitempty"`
 }
 
 // RunnerAnswer is a POST /v1/runners answer.
@@ -599,10 +608,10 @@ type ProbeCheck struct {
 	Target  string `json:"target"`
 	Outcome string `json:"outcome"`
 	// Reason says why the check failed; "" when it passed.
-	Reason   string        `json:"reason,omitempty"`
-	Duration time.Duration `json:"duration_ns"`
-	Pass     bool          `json:"pass"`
-	Required bool          `json:"required"`
+	Reason   string `json:"reason,omitempty"`
+	Duration Millis `json:"duration_ms"`
+	Pass     bool   `json:"pass"`
+	Required bool   `json:"required"`
 	// Unproven is a timeout no drop counted.
 	Unproven bool `json:"unproven"`
 }

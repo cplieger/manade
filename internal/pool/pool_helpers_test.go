@@ -190,7 +190,7 @@ func (m *smodel) take() {
 		}
 		j := s.assigned[0]
 		s.assigned = s.assigned[1:]
-		j.runner, j.id = name, rr.RunnerID
+		j.runner, j.id = name, int64(rr.RunnerID)
 		s.running = append(s.running, j)
 		m.jobOf[name] = j
 		s.pending = append(s.pending, github.Event{Kind: github.Started, RunID: j.run, Name: "job", Runner: name})

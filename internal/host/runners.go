@@ -625,12 +625,12 @@ func fromDocker(ctr *docker.Container) (*hostapi.Container, bool) {
 	id, _ := strconv.ParseInt(l[jobspec.LabelRunnerID], 10, 64)
 	disk, _ := ctr.DiskBytes()
 	return &hostapi.Container{
-		ID: ctr.ID, Name: name, Profile: l[jobspec.LabelProfile], Scope: l[jobspec.LabelScope], RunnerID: id,
+		ID: ctr.ID, Name: name, Profile: l[jobspec.LabelProfile], Scope: l[jobspec.LabelScope], RunnerID: hostapi.RunnerID(id),
 		State: ctr.State.Status, StartedAt: ctr.State.StartedAt, FinishedAt: ctr.State.FinishedAt,
-		ExitCode: ctr.State.ExitCode, OOMKilled: ctr.State.OOMKilled,
+		ExitCode: hostapi.ExitCode(ctr.State.ExitCode), OOMKilled: ctr.State.OOMKilled,
 		Limits: hostapi.Limits{
-			CPUSet: ctr.HostConfig.CpusetCpus, MilliCPUs: ctr.HostConfig.NanoCPUs / 1_000_000,
-			Memory: ctr.HostConfig.Memory, Disk: disk,
+			CPUSet: ctr.HostConfig.CpusetCpus, MilliCPUs: hostapi.Quantity(ctr.HostConfig.NanoCPUs / 1_000_000),
+			Memory: hostapi.Bytes(ctr.HostConfig.Memory), Disk: hostapi.Bytes(disk),
 		},
 	}, true
 }
@@ -980,11 +980,11 @@ func (r *runnerSet) accept(_ context.Context, req *hostapi.RunnerRequest) (hosta
 			r.failRecord(rr, fmt.Sprintf("the host has %d free CPUs of its cpuset, and profile %s needs %d", r.pins.free(), p.Name, p.MilliCPUs/1000))
 		}
 	}
-	rr.rec.Limits = hostapi.Limits{Memory: p.Memory, Disk: p.Disk}
+	rr.rec.Limits = hostapi.Limits{Memory: hostapi.Bytes(p.Memory), Disk: hostapi.Bytes(p.Disk)}
 	if cpus != nil {
 		rr.rec.Limits.CPUSet = formatCPUSet(cpus)
 	} else if r.pins == nil {
-		rr.rec.Limits.MilliCPUs = p.MilliCPUs
+		rr.rec.Limits.MilliCPUs = hostapi.Quantity(p.MilliCPUs)
 	}
 	if rr.rec.State != hostapi.RecordFailed {
 		ctx, cancel := context.WithCancel(r.base)
@@ -992,7 +992,7 @@ func (r *runnerSet) accept(_ context.Context, req *hostapi.RunnerRequest) (hosta
 		spec := r.served.Spec
 		run := &jobspec.Runner{
 			Scope: req.Scope, Name: req.RunnerName, ImageID: start.ImageID, Diagnostics: start.Diagnostics,
-			Env: environment(req.Agent.Env), CPUs: cpus, ID: req.RunnerID,
+			Env: environment(req.Agent.Env), CPUs: cpus, ID: int64(req.RunnerID),
 		}
 		r.work.Go(func() {
 			r.build(ctx, rr, spec, run)

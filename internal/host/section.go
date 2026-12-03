@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/host/netsetup"
@@ -87,7 +88,7 @@ func rowOf(run, next *config.Host) row {
 func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 	hash, err := sec.Hash()
 	if err != nil {
-		return nil, &hostapi.SectionRefusedError{Errors: []hostapi.FieldError{{Message: "want one JSON object: " + err.Error()}}}
+		return nil, &hostapi.SectionRefusedError{Errors: []httpwire.FieldError{{Code: hostapi.FieldMalformed, Message: "want one JSON object: " + err.Error()}}}
 	}
 	cfg, err := config.ParseSection(self, sec.Settings)
 	if fe, ok := errors.AsType[config.FieldErrors](err); ok {
@@ -101,9 +102,9 @@ func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 }
 
 func refusedError(fe []config.FieldError) *hostapi.SectionRefusedError {
-	out := make([]hostapi.FieldError, len(fe))
+	out := make([]httpwire.FieldError, len(fe))
 	for i, e := range fe {
-		out[i] = hostapi.FieldError{Path: e.Path, Message: e.Message}
+		out[i] = httpwire.FieldError{Path: e.Path, Code: hostapi.FieldInvalid, Message: e.Message}
 	}
 	return &hostapi.SectionRefusedError{Errors: out}
 }
@@ -337,7 +338,7 @@ func (s *supervisor) deliverFirst(ctx context.Context, next *accepted) (hostapi.
 	s.phase.Store(phaseBooting)
 	s.publish()
 	s.arrived <- next
-	s.log.Info("The host received its first section and boots on it", "hash", next.hash, "revision", slog.Uint64Value(next.raw.Revision))
+	s.log.Info("The host received its first section and boots on it", "hash", next.hash, "revision", slog.Uint64Value(uint64(next.raw.Revision)))
 	return s.answer(), nil
 }
 
@@ -473,7 +474,7 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 func (s *supervisor) applyNow(next *accepted) {
 	s.running = next
 	s.apply(next.cfg, next.host)
-	s.log.Info("The host applied its section", "hash", next.hash, "revision", slog.Uint64Value(next.raw.Revision))
+	s.log.Info("The host applied its section", "hash", next.hash, "revision", slog.Uint64Value(uint64(next.raw.Revision)))
 }
 
 // wake wakes changes.
@@ -513,7 +514,7 @@ func (s *supervisor) applyPending(ctx context.Context) error {
 		return nil
 	}
 	if p.row == rowRestart {
-		s.log.Warn("The host is restarting to apply settings", "hash", p.next.hash, "revision", slog.Uint64Value(p.next.raw.Revision))
+		s.log.Warn("The host is restarting to apply settings", "hash", p.next.hash, "revision", slog.Uint64Value(uint64(p.next.raw.Revision)))
 		close(s.restarting)
 		return ErrRestart
 	}
@@ -644,7 +645,7 @@ func (s *supervisor) publish() {
 // section waits for.
 func (s *supervisor) sectionStatus() hostapi.SectionStatus {
 	st := *s.view.Load()
-	st.SaveFailures = s.saveFailures.Load()
+	st.SaveFailures = hostapi.Count(s.saveFailures.Load())
 	if st.PendingHash != "" && st.Failure == "" && s.phase.Load() == phaseUp {
 		st.Waiting = s.runners.holdWaiting()
 	}

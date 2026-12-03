@@ -66,5 +66,8 @@ func reserveRunners(cg *platform.Cgroup, profiles []*config.Profile) int {
 func memoryStatus(cg *platform.Cgroup, profiles []*config.Profile) hostapi.MemoryStatus {
 	n := reserveRunners(cg, profiles)
 	reserve := int64(reserveBase + reserveProbe + n*reservePerRunner)
-	return hostapi.MemoryStatus{Limit: cg.Memory, Admissible: max(0, cg.Memory-reserve), Reserve: reserve, ReserveRunners: n, Own: cg.OwnMemory}
+	return hostapi.MemoryStatus{
+		Limit: hostapi.Bytes(cg.Memory), Admissible: hostapi.Bytes(max(0, cg.Memory-reserve)), Reserve: hostapi.Bytes(reserve),
+		ReserveRunners: hostapi.Quantity(n), Own: hostapi.Bytes(cg.OwnMemory),
+	}
 }

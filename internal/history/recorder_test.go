@@ -294,7 +294,7 @@ func equalRun(a, b *store.Run) bool {
 // time over a 5-minute life and a peak of peak.
 func usageExit(name string, cpu time.Duration, peak int64, at time.Time) *pool.RunnerExit {
 	x := exitOf(name, pool.ExitCompleted, 0, at)
-	x.Usage = &hostapi.Usage{CPU: cpu, Ran: 5*time.Minute + 1500*time.Microsecond, PeakMemory: peak}
+	x.Usage = &hostapi.Usage{CPU: hostapi.MillisOf(cpu), Ran: hostapi.MillisOf(5*time.Minute + 1500*time.Microsecond), PeakMemory: hostapi.Bytes(peak)}
 	return x
 }
 

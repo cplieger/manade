@@ -173,7 +173,7 @@ func (g *generation) judge(i int) {
 	}
 	hb := &g.l.hosts[i]
 	if hb.reported {
-		hb.budget.cpu, hb.budget.mem = st.Limits.MilliCPUs, max(0, st.Memory.Admissible)
+		hb.budget.cpu, hb.budget.mem = int64(st.Limits.MilliCPUs), int64(st.Memory.Admissible)
 		h.admit = nil
 		return
 	}
@@ -252,7 +252,7 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 		g.mu.Unlock()
 		return
 	}
-	fp, deadline := h.fprint, h.st.ProbeDeadline
+	fp, deadline := h.fprint, h.st.ProbeDeadline.Duration()
 	pctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	h.tried, h.probing, h.probeUntil, h.stopProbe = fp, fp, g.now().Add(deadline), stop

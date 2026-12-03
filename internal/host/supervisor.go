@@ -19,6 +19,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/egress"
@@ -199,7 +200,7 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 func (s *supervisor) hello() hostlink.Hello {
 	h := hostlink.Hello{Name: s.self.Name, Build: s.opts.Version, Instance: s.instance}
 	if st := s.view.Load(); st.Hash != "" {
-		h.Section = strconv.FormatUint(st.Revision, 10)
+		h.Section = strconv.FormatUint(uint64(st.Revision), 10)
 	}
 	return h
 }
@@ -303,7 +304,7 @@ func (s *supervisor) cameUp(ctx context.Context) {
 // its section: the facts check's, or a later step's of a section not yet
 // booted on this host, which b records; nil when err is the host's own,
 // a stop's among them.
-func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unbooted bool) []hostapi.FieldError {
+func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unbooted bool) []httpwire.FieldError {
 	if sr, ok := errors.AsType[*hostapi.SectionRefusedError](err); ok {
 		return sr.Errors
 	}
@@ -312,7 +313,7 @@ func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unboo
 		return nil
 	}
 	b.written = true
-	return []hostapi.FieldError{{Path: "hosts." + s.self.Name + "." + se.at, Message: se.Error()}}
+	return []httpwire.FieldError{{Path: "hosts." + s.self.Name + "." + se.at, Code: hostapi.FieldInvalid, Message: se.Error()}}
 }
 
 // booting is what the boots of one run left in the namespace.
@@ -330,7 +331,7 @@ type booting struct {
 // waiting host would read it, as a fresh one would; a restart whose state
 // was not saved would boot the refused section again, so the host then
 // waits here with the refusal and owes the restart until a save succeeds.
-func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted, errs []hostapi.FieldError) error {
+func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted, errs []httpwire.FieldError) error {
 	ctx = context.WithoutCancel(ctx)
 	s.sectionMu.Lock()
 	defer s.sectionMu.Unlock()
@@ -425,7 +426,7 @@ func (s *supervisor) bootSaved(ctx context.Context) {
 	s.running = next
 	s.phase.Store(phaseBooting)
 	s.publish()
-	s.log.Info("The host boots on the section it saved", "hash", next.hash, "revision", slog.Uint64Value(next.raw.Revision))
+	s.log.Info("The host boots on the section it saved", "hash", next.hash, "revision", slog.Uint64Value(uint64(next.raw.Revision)))
 }
 
 // awaitSection answers the section the host boots on: bootSaved's, or else

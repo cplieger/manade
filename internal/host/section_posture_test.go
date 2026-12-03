@@ -88,7 +88,7 @@ func postureView(t *testing.T, s *supervisor) string {
 }
 
 // appliedRevision waits for s to run revision rev of its section.
-func appliedRevision(t *testing.T, s *supervisor, rev uint64) {
+func appliedRevision(t *testing.T, s *supervisor, rev hostapi.Revision) {
 	t.Helper()
 	waitFor(t, "the section applied", func() bool {
 		st := s.sectionStatus()
@@ -305,7 +305,7 @@ func TestStatusAndTheProbeAnswerDuringARebuild(t *testing.T) {
 			defer close(answered)
 			c := apiOf(s)
 			if st, err = c.Status(t.Context()); err == nil {
-				rep, err = c.Probe(t.Context(), st.ProbeDeadline)
+				rep, err = c.Probe(t.Context(), st.ProbeDeadline.Duration())
 			}
 		}()
 		synctest.Wait()

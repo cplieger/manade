@@ -275,7 +275,7 @@ func (m *Manager) Status() []hostapi.ProfileStatus {
 	for i, p := range m.profiles {
 		s := hostapi.ProfileStatus{
 			Name: p.cfg.Name, Image: p.ref.name, Digest: p.digest, ImageID: p.id, Ready: p.ready(), AgentKind: p.agent.kind,
-			CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: p.failures,
+			CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: hostapi.Count(p.failures),
 		}
 		switch {
 		case p.ref.refused != nil:

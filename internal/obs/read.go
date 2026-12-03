@@ -255,7 +255,11 @@ func (m *Metrics) emitCounters(e *measure.Emitter, h string, st *hostapi.Status)
 		e.Emit(d.refused, float64(gh.Refused), h, familyIPv4)
 	}
 	for _, c := range st.StartLatency {
-		e.EmitHistogram(d.startLatency, c.Buckets, c.Count, c.Sum, h, c.Call)
+		buckets := make([]uint64, len(c.Buckets))
+		for i, b := range c.Buckets {
+			buckets[i] = uint64(b)
+		}
+		e.EmitHistogram(d.startLatency, buckets, uint64(c.Count), c.Sum, h, c.Call)
 	}
 }
 

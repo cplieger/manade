@@ -98,7 +98,7 @@ type latencies struct {
 func newLatencies() *latencies {
 	l := &latencies{h: map[string]*hostapi.CallLatency{}}
 	for _, c := range latencyCalls {
-		l.h[c] = &hostapi.CallLatency{Call: c, Buckets: make([]uint64, len(hostapi.LatencyBuckets))}
+		l.h[c] = &hostapi.CallLatency{Call: c, Buckets: make([]hostapi.Count, len(hostapi.LatencyBuckets))}
 	}
 	return l
 }
@@ -128,7 +128,7 @@ func (l *latencies) snapshot() []hostapi.CallLatency {
 	out := make([]hostapi.CallLatency, 0, len(latencyCalls))
 	for _, c := range latencyCalls {
 		h := *l.h[c]
-		h.Buckets = append([]uint64(nil), h.Buckets...)
+		h.Buckets = append([]hostapi.Count(nil), h.Buckets...)
 		out = append(out, h)
 	}
 	return out
@@ -146,18 +146,18 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 	st := hostapi.Status{
 		Version: s.opts.Version, PolicyHash: n.policyHash(h), PolicyNarrowedFrom: n.narrowedFrom(h), Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
 		Daemon:            hostapi.DaemonStatus{Version: s.info.ServerVersion, StorageDriver: s.info.Driver},
-		Rules:             hostapi.RulesStatus{Backend: backendName(n.Kernel.Backend), Restored: s.restored.Load(), RawOff: n.Kernel.RawOff},
+		Rules:             hostapi.RulesStatus{Backend: backendName(n.Kernel.Backend), Restored: hostapi.Count(s.restored.Load()), RawOff: n.Kernel.RawOff},
 		DNS:               hostapi.DNSStatus{Configured: h.DNS, Original: n.Original.Addrs, OriginalUnknown: n.Original.Unknown},
 		Profiles:          s.runners.profileStatus(),
 		StartLatency:      s.lat.snapshot(),
 		Outward:           s.outward,
 		IPv6:              n.iPv6Status(),
 		GitHub:            n.gitHubStatus(),
-		ProbeDeadline:     s.prober.Deadline(),
+		ProbeDeadline:     hostapi.MillisOf(s.prober.Deadline()),
 		ProbeRunningUntil: s.prober.RunningUntil(),
 	}
 	if u, err := platform.DataUsage(dataRoot); err == nil {
-		st.Data = hostapi.DataStatus{Size: u.Size, Free: u.Free}
+		st.Data = hostapi.DataStatus{Size: hostapi.BytesOf(u.Size), Free: hostapi.BytesOf(u.Free)}
 	} else {
 		s.log.Warn("Reading the data volume's usage failed", "error", err)
 	}
@@ -167,7 +167,7 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 		return st
 	}
 	st.Limits = hostapi.HostLimits{
-		CPUMode: hostapi.CPUQuota, CPUSet: cg.CPUSet, MilliCPUs: cg.MilliCPUs, Memory: cg.Memory, PIDs: cg.PIDs, Disk: s.plat.Disk,
+		CPUMode: hostapi.CPUQuota, CPUSet: cg.CPUSet, MilliCPUs: hostapi.Quantity(cg.MilliCPUs), Memory: hostapi.Bytes(cg.Memory), PIDs: hostapi.Quantity(cg.PIDs), Disk: s.plat.Disk,
 	}
 	if !cg.Quota {
 		st.Limits.CPUMode = hostapi.CPUPinning
@@ -188,7 +188,8 @@ func (s *supervisor) oomStatus(ctx context.Context, cg *platform.Cgroup) hostapi
 	if err != nil {
 		s.log.Warn("Saving the OOM kill total failed; the next status saves it", "error", err)
 	}
-	st.Kills = &total
+	kills := hostapi.Count(total)
+	st.Kills = &kills
 	return st
 }
 

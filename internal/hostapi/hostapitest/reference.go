@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -124,7 +125,7 @@ func (*referenceHost) ProbeDeadline() time.Duration { return time.Minute }
 func (h *referenceHost) PutSection(_ context.Context, sec *hostapi.Section) (hostapi.SectionAnswer, error) {
 	hash, err := sec.Hash()
 	if err != nil {
-		return hostapi.SectionAnswer{}, &hostapi.SectionRefusedError{Errors: []hostapi.FieldError{{Path: "settings", Message: err.Error()}}}
+		return hostapi.SectionAnswer{}, &hostapi.SectionRefusedError{Errors: []httpwire.FieldError{{Path: "settings", Code: hostapi.FieldMalformed, Message: err.Error()}}}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

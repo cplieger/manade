@@ -42,7 +42,7 @@ A host and a control plane of different versions refuse at the upgrade, so neith
 Every route answers an error as `application/json`:
 
 ```json
-{"code": "bad_request", "message": "the request is refused: agent.env[1].name: AGENT_TOKEN is set twice", "errors": [{"path": "agent.env[1].name", "message": "AGENT_TOKEN is set twice"}]}
+{"code": "bad_request", "message": "the request is refused: agent.env[1].name: AGENT_TOKEN is set twice", "errors": [{"path": "agent.env[1].name", "code": "duplicate", "message": "AGENT_TOKEN is set twice"}]}
 ```
 
 `message` is one line of at most 1024 bytes. `errors` lists a refused start's or section's fields, each at its path. A `not_ready` answer adds `profile`, `reason` and `detail`.
@@ -72,7 +72,7 @@ The host cuts each request at its bound, and the client waits 15 seconds longer 
 | `GET /v1/status`, `POST /v1/runners` | 30 seconds |
 | `GET /v1/runners`, `GET /v1/runners/{name}/logs`, `PUT /v1/section` | 3 minutes 30 seconds |
 | `DELETE /v1/runners/{name}` | 24 minutes 40 seconds: the 10-second stop grace and eight daemon calls of 3 minutes each, plus 30 seconds |
-| `POST /v1/probe` | The `probe_deadline_ns` the host's status reports |
+| `POST /v1/probe` | The `probe_deadline_ms` the host's status reports |
 | `GET /v1/events` | One hour, then the client reconnects and lists again |
 
 ## Starting a runner: `POST /v1/runners`
@@ -199,7 +199,7 @@ The host's account of itself. A host waiting for its first section answers `vers
 | `ceiling` | What the host's environment lets a section set: `allow_open`, `allow_internet`, `allow_ipv6`, `allow_private` and `block6` |
 | `profiles` | Each profile's readiness and image in service (below) |
 | `policy_hash`, `policy_narrowed_from` | The egress policy the host runs, and the one before a change that only removed targets |
-| `probe_deadline_ns`, `probe_running_until` | The probe request's bound, and the deadline of a run in flight |
+| `probe_deadline_ms`, `probe_running_until` | The probe request's bound, and the deadline of a run in flight |
 | `link` | The channel as the host sees it: the address it is connected over, its dial addresses, its certificate's expiry and its last failures |
 | `daemon`, `rules`, `dns`, `outward`, `ipv6` | The host's own Docker daemon, egress rules, resolvers and network |
 | `limits`, `memory`, `oom`, `data` | What the host's cgroup and data volume allow its jobs |
@@ -226,7 +226,7 @@ Each `profiles` entry names the profile's `image` reference and, once an image i
 The host runs its egress probe after any run in progress ends and answers its report, with no body in the request:
 
 ```json
-{"instance_id": "…", "started_at": "…", "ended_at": "…", "proven": true, "checks": [{"name": "…", "leg": "job", "target": "…", "outcome": "…", "pass": true, "required": true, "unproven": false, "duration_ns": 12000000}]}
+{"instance_id": "…", "started_at": "…", "ended_at": "…", "proven": true, "checks": [{"name": "…", "leg": "job", "target": "…", "outcome": "…", "pass": true, "required": true, "unproven": false, "duration_ms": 12}]}
 ```
 
-`proven` holds only when the run finished and every required check passed. `unproven` says why a run ended before its checks did. A run past `probe_deadline_ns` is `probe_timeout`, and a run the host cancelled because its policy changed is `probe_cancelled`.
+`proven` holds only when the run finished and every required check passed. `unproven` says why a run ended before its checks did. A run past `probe_deadline_ms` is `probe_timeout`, and a run the host cancelled because its policy changed is `probe_cancelled`.

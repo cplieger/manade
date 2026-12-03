@@ -92,7 +92,7 @@ func TestALostDeleteAnswerClosesTheRecordWithinOnePass(t *testing.T) {
 
 func TestAnExitTheHostRemovedForADeleteClosesAsRemoved(t *testing.T) {
 	t.Parallel()
-	code := 137
+	code := hostapi.ExitCode(137)
 	removed := func(name string) *hostapi.Runner {
 		return &hostapi.Runner{
 			Name: name, Scope: app, Profile: "small", RunnerID: 1, State: hostapi.StateExited,

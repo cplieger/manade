@@ -142,7 +142,7 @@ func (h *host) api() *hostapi.Client { return h.link("").API }
 // answers that it is starting or applying, as the control plane does.
 func (h *host) deliver(rev uint64, settings string) (hostapi.SectionAnswer, error) {
 	h.t.Helper()
-	sec := &hostapi.Section{Revision: rev, Settings: jsontext.Value(settings)}
+	sec := &hostapi.Section{Revision: hostapi.Revision(rev), Settings: jsontext.Value(settings)}
 	for deadline := time.Now().Add(5 * time.Minute); ; {
 		ctx, cancel := context.WithTimeout(h.t.Context(), 2*time.Minute)
 		ans, err := h.api().PutSection(ctx, sec)

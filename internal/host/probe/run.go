@@ -415,7 +415,7 @@ func (r *Runner) check(ctx context.Context, c *egress.Check, x *exchanger, dns [
 	}
 	return hostapi.ProbeCheck{
 		Name: c.Name, Leg: leg, Target: c.Addr, Outcome: o.String(), Reason: v.Reason,
-		Duration: took, Pass: v.Pass, Required: v.Required, Unproven: v.Unproven,
+		Duration: hostapi.MillisOf(took), Pass: v.Pass, Required: v.Required, Unproven: v.Unproven,
 	}, nil
 }
 

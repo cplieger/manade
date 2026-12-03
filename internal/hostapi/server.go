@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 )
 
@@ -84,14 +85,14 @@ var (
 // SectionRefusedError is a section the host refused, each refusal at its
 // settings field path.
 type SectionRefusedError struct {
-	Errors []FieldError
+	Errors []httpwire.FieldError
 }
 
 func (e *SectionRefusedError) Error() string {
 	return "the host refused the section: " + joinFields(e.Errors)
 }
 
-func joinFields(errs []FieldError) string {
+func joinFields(errs []httpwire.FieldError) string {
 	lines := make([]string, len(errs))
 	for i, fe := range errs {
 		lines[i] = fe.Path + ": " + fe.Message
@@ -139,7 +140,7 @@ type errorBody struct {
 	Reason  Reason `json:"reason,omitempty"`
 	Detail  string `json:"detail,omitempty"`
 	// Errors are a refused section's field errors.
-	Errors []FieldError `json:"errors,omitempty"`
+	Errors []httpwire.FieldError `json:"errors,omitempty"`
 }
 
 // errorTextLimit caps an error answer's message.
@@ -264,26 +265,28 @@ func (s *Server) putSection(w http.ResponseWriter, r *http.Request) {
 
 // checkRequest answers a field error for each field of req no host could
 // serve. No message repeats an environment value.
-func checkRequest(req *RunnerRequest) []FieldError {
-	var errs []FieldError
-	add := func(path, msg string) { errs = append(errs, FieldError{Path: path, Message: msg}) }
+func checkRequest(req *RunnerRequest) []httpwire.FieldError {
+	var errs []httpwire.FieldError
+	add := func(path, code, msg string) {
+		errs = append(errs, httpwire.FieldError{Path: path, Code: code, Message: msg})
+	}
 	if req.Profile == "" {
-		add("profile", "empty")
+		add("profile", fieldRequired, "empty")
 	}
 	if !runnerNameRe.MatchString(req.RunnerName) {
-		add("runner_name", fmt.Sprintf("%q is not a runner name", textsafe.SanitizeSingleLineBounded(req.RunnerName, 80)))
+		add("runner_name", fieldPattern, fmt.Sprintf("%q is not a runner name", textsafe.SanitizeSingleLineBounded(req.RunnerName, 80)))
 	}
 	if req.Scope == "" {
-		add("scope", "empty")
+		add("scope", fieldRequired, "empty")
 	}
 	if req.RunnerID <= 0 {
-		add("runner_id", "not a runner ID")
+		add("runner_id", fieldRange, "not a runner ID")
 	}
 	if err := CheckAgentKind(req.Agent.Kind); err != nil {
-		add("agent.kind", err.Error())
+		add("agent.kind", fieldPattern, err.Error())
 	}
 	if n := len(req.Agent.Env); n < 1 || n > agentEnvMax {
-		add("agent.env", fmt.Sprintf("%d entries, want 1 to %d", n, agentEnvMax))
+		add("agent.env", fieldRange, fmt.Sprintf("%d entries, want 1 to %d", n, agentEnvMax))
 		return errs
 	}
 	seen := make(map[string]bool, len(req.Agent.Env))
@@ -291,14 +294,14 @@ func checkRequest(req *RunnerRequest) []FieldError {
 		at := "agent.env[" + strconv.Itoa(i) + "]"
 		switch {
 		case len(e.Name) > envNameLimit || !envNameRe.MatchString(e.Name):
-			add(at+".name", fmt.Sprintf("%q is not a variable name: an uppercase letter or underscore, then uppercase letters, digits and underscores, at most %d bytes",
+			add(at+".name", fieldPattern, fmt.Sprintf("%q is not a variable name: an uppercase letter or underscore, then uppercase letters, digits and underscores, at most %d bytes",
 				textsafe.SanitizeSingleLineBounded(e.Name, 80), envNameLimit))
 		case seen[e.Name]:
-			add(at+".name", e.Name+" is set twice")
+			add(at+".name", fieldDuplicate, e.Name+" is set twice")
 		}
 		seen[e.Name] = true
 		if len(e.Value) > envValueLimit {
-			add(at+".value", fmt.Sprintf("%d bytes, over %d", len(e.Value), envValueLimit))
+			add(at+".value", fieldRange, fmt.Sprintf("%d bytes, over %d", len(e.Value), envValueLimit))
 		}
 	}
 	return errs

@@ -56,7 +56,7 @@ func TestStatusReportsARunningProbe(t *testing.T) {
 	}()
 	<-d.listing
 	st := statusOf(t, s)
-	run := st.ProbeDeadline / 2
+	run := st.ProbeDeadline.Duration() / 2
 	if got := st.ProbeRunningUntil; got.Before(before.Add(run)) || got.After(time.Now().Add(run)) {
 		t.Errorf("during the run, probe_running_until = %v, want one run (%s) after its start", got, run)
 	}

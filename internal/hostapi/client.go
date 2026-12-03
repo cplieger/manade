@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 )
 
@@ -262,9 +263,10 @@ func answerError(op string, resp *http.Response) error {
 		detail, _ := textsafe.SanitizeSingleLineCapped(body.Detail, errorTextLimit, "…")
 		return &NotReadyError{Profile: profile, Reason: Reason(reason), Detail: detail}
 	case codeSectionRefused:
-		out := &SectionRefusedError{Errors: make([]FieldError, len(body.Errors))}
+		out := &SectionRefusedError{Errors: make([]httpwire.FieldError, len(body.Errors))}
 		for i, fe := range body.Errors {
 			out.Errors[i].Path, _ = textsafe.SanitizeSingleLineCapped(fe.Path, errorTextLimit, "…")
+			out.Errors[i].Code, _ = textsafe.SanitizeSingleLineCapped(fe.Code, errorTextLimit, "…")
 			out.Errors[i].Message, _ = textsafe.SanitizeSingleLineCapped(fe.Message, errorTextLimit, "…")
 		}
 		return out

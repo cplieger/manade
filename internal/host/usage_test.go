@@ -153,7 +153,7 @@ func TestAnExitedRunnerReportsItsUsage(t *testing.T) {
 				t.Fatal("an exited runner with a cgroup reports no usage")
 			}
 			ran := run.ExitedAt.Sub(run.StartedAt)
-			if want := (hostapi.Usage{CPU: 90 * time.Second, Ran: ran, PeakMemory: tc.peak}); *run.Usage != want {
+			if want := (hostapi.Usage{CPU: hostapi.MillisOf(90 * time.Second), Ran: hostapi.MillisOf(ran), PeakMemory: hostapi.Bytes(tc.peak)}); *run.Usage != want {
 				t.Errorf("usage = %+v, want %+v", *run.Usage, want)
 			}
 		})
@@ -178,7 +178,7 @@ func TestTheExitEventCarriesTheUsage(t *testing.T) {
 			if run.State != hostapi.StateExited {
 				continue
 			}
-			if run.Usage == nil || run.Usage.CPU != time.Second || run.Usage.PeakMemory != 64*mib {
+			if run.Usage == nil || run.Usage.CPU.Duration() != time.Second || run.Usage.PeakMemory != 64*mib {
 				t.Errorf("the exit event's usage = %+v, want 1 s and 64 MiB", run.Usage)
 			}
 			return

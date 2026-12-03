@@ -38,8 +38,8 @@ type Container struct {
 	// Usage is an ended container's, nil while it runs or when unread.
 	Usage     *Usage
 	Limits    Limits
-	RunnerID  int64
-	ExitCode  int
+	RunnerID  RunnerID
+	ExitCode  ExitCode
 	OOMKilled bool
 }
 

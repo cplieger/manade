@@ -143,7 +143,7 @@ func TestAClosedStoreSkipsTheRecordersWrites(t *testing.T) {
 // rules restored restored times, and each profile name's digest from
 // digests, "" while it pulls.
 func status(inst, policy string, restored uint64, digests ...string) *hostapi.Status {
-	st := &hostapi.Status{InstanceID: inst, PolicyHash: policy, Rules: hostapi.RulesStatus{Restored: restored}}
+	st := &hostapi.Status{InstanceID: inst, PolicyHash: policy, Rules: hostapi.RulesStatus{Restored: hostapi.Count(restored)}}
 	for i := 0; i < len(digests); i += 2 {
 		st.Profiles = append(st.Profiles, hostapi.ProfileStatus{Name: digests[i], Image: "ghcr.io/cplieger/manade-runner:" + digests[i], Digest: digests[i+1]})
 	}
@@ -218,7 +218,7 @@ func TestAStatusWritesWhatChanged(t *testing.T) {
 func TestProofsWriteProbesAndVerdictChanges(t *testing.T) {
 	at := queued
 	rec, st := recorder(t, &at)
-	pass := &hostapi.ProbeReport{InstanceID: "i1", Proven: true, Checks: []hostapi.ProbeCheck{{Name: "github", Leg: "job", Target: "github.com:443", Outcome: "connected", Duration: 1500 * time.Millisecond, Pass: true, Required: true}}}
+	pass := &hostapi.ProbeReport{InstanceID: "i1", Proven: true, Checks: []hostapi.ProbeCheck{{Name: "github", Leg: "job", Target: "github.com:443", Outcome: "connected", Duration: 1500, Pass: true, Required: true}}}
 	rec.writeProbe(t.Context(), new(probeOf("nas", at, pass, "")))
 	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(time.Minute), pass, "")))
 	rec.writeProbe(t.Context(), new(probeOf("nas", at.Add(2*time.Minute), &hostapi.ProbeReport{InstanceID: "i1"}, "dns: refused")))

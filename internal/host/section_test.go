@@ -46,7 +46,7 @@ const (
 
 // sectionOf is host lan's section at revision, its host part host, serving
 // profiles.
-func sectionOf(revision uint64, host string, profiles ...string) *hostapi.Section {
+func sectionOf(revision hostapi.Revision, host string, profiles ...string) *hostapi.Section {
 	return &hostapi.Section{Revision: revision, Settings: []byte(`{"hosts": {"lan": ` + host + `}, "profiles": {` + strings.Join(profiles, ", ") + `}}`)}
 }
 

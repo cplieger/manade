@@ -132,7 +132,7 @@ func TestTheControlPlaneIsTheSupervisorsAlone(t *testing.T) {
 		return slices.ContainsFunc(st.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == "pulled" && p.Failures > 0 })
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Minute)
-	rep, err := h.api().Probe(ctx, failed.ProbeDeadline)
+	rep, err := h.api().Probe(ctx, failed.ProbeDeadline.Duration())
 	cancel()
 	if err != nil {
 		t.Fatalf("POST /v1/probe: %v", err)

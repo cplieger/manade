@@ -155,10 +155,10 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	st := hostapi.Status{
 		InstanceID: f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
 		Section:       hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section},
-		Limits:        hostapi.HostLimits{CPUMode: hostapi.CPUQuota, MilliCPUs: max(h.Capacity.MilliCPUs, 64000), Memory: 1 << 50},
+		Limits:        hostapi.HostLimits{CPUMode: hostapi.CPUQuota, MilliCPUs: hostapi.Quantity(max(h.Capacity.MilliCPUs, 64000)), Memory: 1 << 50},
 		Memory:        hostapi.MemoryStatus{Limit: 1 << 50, Admissible: 1 << 49, Reserve: 1 << 28},
 		Data:          hostapi.DataStatus{Size: 1 << 50, Free: 1 << 49},
-		ProbeDeadline: time.Minute,
+		ProbeDeadline: hostapi.MillisOf(time.Minute),
 	}
 	for i := range f.cfg.Profiles {
 		if pr := &f.cfg.Profiles[i]; slices.Contains(pr.Hosts, f.name) {
@@ -194,7 +194,7 @@ func (f *fakeHost) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (
 	}
 	r := &hostapi.Runner{
 		Name: req.RunnerName, Profile: req.Profile, Scope: req.Scope, RunnerID: req.RunnerID, State: hostapi.StateRunning,
-		Limits: hostapi.Limits{MilliCPUs: pr.MilliCPUs, Memory: pr.Memory, Disk: pr.Disk},
+		Limits: hostapi.Limits{MilliCPUs: hostapi.Quantity(pr.MilliCPUs), Memory: hostapi.Bytes(pr.Memory), Disk: hostapi.Bytes(pr.Disk)},
 	}
 	if f.failStart {
 		r.State, r.Reason = hostapi.StateFailed, "the daemon refused the create"
@@ -292,7 +292,7 @@ func (f *fakeHost) Events(ctx context.Context, _ func(*hostapi.Event)) error {
 }
 
 // exitUsage is what every runner the fake host ends reports it used.
-var exitUsage = hostapi.Usage{CPU: 90 * time.Second, Ran: 5 * time.Minute, PeakMemory: 300 << 20}
+var exitUsage = hostapi.Usage{CPU: hostapi.MillisOf(90 * time.Second), Ran: hostapi.MillisOf(5 * time.Minute), PeakMemory: 300 << 20}
 
 // exit ends runner name's container with code, reporting exitUsage.
 func (f *fakeHost) exit(name string, code int) {
@@ -300,7 +300,8 @@ func (f *fakeHost) exit(name string, code int) {
 	defer f.mu.Unlock()
 	if r := f.runs[name]; r != nil && r.State == hostapi.StateRunning {
 		u := exitUsage
-		r.State, r.ExitCode, r.Usage = hostapi.StateExited, &code, &u
+		c := hostapi.ExitCode(code)
+		r.State, r.ExitCode, r.Usage = hostapi.StateExited, &c, &u
 	}
 }
 
@@ -313,7 +314,7 @@ func (f *fakeHost) restart(code int) {
 	for name, r := range f.runs {
 		switch r.State {
 		case hostapi.StateRunning:
-			c := code
+			c := hostapi.ExitCode(code)
 			r.State, r.ExitCode = hostapi.StateExited, &c
 		case hostapi.StateFailed, hostapi.StateCreating, hostapi.StateStarting:
 			delete(f.runs, name)

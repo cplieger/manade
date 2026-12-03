@@ -43,7 +43,7 @@ func TestARunnersUsage(t *testing.T) {
 		if u == nil {
 			t.Fatal("the exited runner reports no usage")
 		}
-		if u.CPU <= 0 || u.Ran < 3*time.Second || u.PeakMemory < 64<<20 || u.PeakMemory > 512<<20 {
+		if u.CPU <= 0 || u.Ran.Duration() < 3*time.Second || u.PeakMemory < 64<<20 || u.PeakMemory > 512<<20 {
 			t.Errorf("usage = %+v, want some CPU over at least 3 s and a peak between 64 and 512 MiB", *u)
 		}
 	})

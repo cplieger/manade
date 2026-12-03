@@ -44,7 +44,7 @@ func linkClient(t *testing.T, b *fakeBackend) *Client {
 
 func TestClientRoundTrips(t *testing.T) {
 	b := &fakeBackend{
-		status:  Status{Version: "v1.0.0-dev.11", ProbeDeadline: time.Minute},
+		status:  Status{Version: "v1.0.0-dev.11", ProbeDeadline: MillisOf(time.Minute)},
 		runners: []Runner{{Name: "r1", State: StateFailed, Reason: "create refused", Orphans: []string{"c9"}}},
 		logs:    []byte("one\ntwo\n"),
 		diag:    []byte("tar"),
@@ -54,7 +54,7 @@ func TestClientRoundTrips(t *testing.T) {
 
 	t.Run("status", func(t *testing.T) {
 		st, err := c.Status(t.Context())
-		if err != nil || st.InstanceID != "inst-1" || st.Version != "v1.0.0-dev.11" || st.ProbeDeadline != time.Minute {
+		if err != nil || st.InstanceID != "inst-1" || st.Version != "v1.0.0-dev.11" || st.ProbeDeadline.Duration() != time.Minute {
 			t.Errorf("status = %+v, %v", st, err)
 		}
 	})

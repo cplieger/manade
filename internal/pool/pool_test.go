@@ -151,7 +151,7 @@ func TestAnAdoptedRunnerStillStartingIsNotRemoved(t *testing.T) {
 	r.gh.set(func(g *fakeGitHub) { g.regs[id] = true })
 	r.hosts[0].set(func(f *fakeHost) {
 		f.runs["manade-small-1"] = &hostapi.Runner{
-			Name: "manade-small-1", Scope: app, Profile: "small", RunnerID: id, State: hostapi.StateCreating,
+			Name: "manade-small-1", Scope: app, Profile: "small", RunnerID: hostapi.RunnerID(id), State: hostapi.StateCreating,
 			Limits: hostapi.Limits{MilliCPUs: 2000, Memory: 4 * gib},
 		}
 	})
@@ -453,7 +453,7 @@ func TestBootRemovesAnIdleRunnerOfAPreviousProcess(t *testing.T) {
 func TestBootCountsAnExitedRunnerNoRecordHoldsByItsExitCode(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
-	crash, done := 255, 0
+	crash, done := hostapi.ExitCode(255), hostapi.ExitCode(0)
 	r.gh.set(func(g *fakeGitHub) { g.regs[77], g.regs[78] = true, true })
 	r.hosts[0].set(func(f *fakeHost) {
 		for name, rn := range map[string]*hostapi.Runner{

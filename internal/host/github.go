@@ -95,7 +95,7 @@ func (n *hostNet) gitHubStatus() *hostapi.GitHubStatus {
 		return nil
 	}
 	l, c := g.source.List(), g.learner.Counts()
-	return &hostapi.GitHubStatus{DomainsAt: l.At, Source: l.Source, Addresses: c.Held, Refused: c.Refused}
+	return &hostapi.GitHubStatus{DomainsAt: l.At, Source: l.Source, Addresses: hostapi.Quantity(c.Held), Refused: hostapi.Count(c.Refused)}
 }
 
 // gitHubName reports a name an internet: false posture reaches by name: one

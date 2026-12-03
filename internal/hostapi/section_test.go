@@ -8,11 +8,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/httpwire"
 )
 
 func TestSectionHash(t *testing.T) {
 	t.Parallel()
-	hash := func(t *testing.T, settings string, revision uint64) string {
+	hash := func(t *testing.T, settings string, revision Revision) string {
 		t.Helper()
 		s := Section{Settings: []byte(settings), Revision: revision}
 		h, err := s.Hash()
@@ -66,7 +68,7 @@ func TestPutSection(t *testing.T) {
 		}
 	})
 	t.Run("aRefusalNamesEachField", func(t *testing.T) {
-		b := &fakeBackend{err: &SectionRefusedError{Errors: []FieldError{
+		b := &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.FieldError{
 			{Path: "hosts.nas.egress.allow[0].to", Message: "outside MANADE_ALLOW_PRIVATE"},
 			{Path: "profiles.p.memory", Message: "not a\nsize"},
 		}}}
@@ -80,7 +82,7 @@ func TestPutSection(t *testing.T) {
 		}
 	})
 	t.Run("aRefusalIs422", func(t *testing.T) {
-		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []FieldError{{Path: "hosts", Message: "x"}}}})
+		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.FieldError{{Path: "hosts", Message: "x"}}}})
 		r, body := do(t, http.MethodPut, srv.URL+"/v1/section", `{"settings": {}, "revision": 1}`)
 		if e := errorOf(t, body); r.StatusCode != http.StatusUnprocessableEntity || e.Code != codeSectionRefused || len(e.Errors) != 1 {
 			t.Errorf("status %d, body %s", r.StatusCode, body)

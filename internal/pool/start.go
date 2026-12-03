@@ -111,7 +111,7 @@ func (g *generation) start(parent context.Context, j launch) {
 	}
 	g.mu.Lock()
 	r.id, r.instance = jit.RunnerID, g.hosts[j.h].instance
-	r.req = &hostapi.RunnerRequest{Profile: b.ss.Profile, RunnerName: r.name, Scope: b.ss.Scope, Agent: jit.Agent(), RunnerID: jit.RunnerID}
+	r.req = &hostapi.RunnerRequest{Profile: b.ss.Profile, RunnerName: r.name, Scope: b.ss.Scope, Agent: jit.Agent(), RunnerID: hostapi.RunnerID(jit.RunnerID)}
 	g.mu.Unlock()
 	g.post(ctx, b, r)
 }
