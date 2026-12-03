@@ -434,25 +434,43 @@ func (e *Enrol) enrolLocked(ctx context.Context, a *authority, hash []byte, p *p
 	if !g.admit(false) {
 		return g.refusal(), nil
 	}
+	if st.lostAnswer(key[:]) {
+		e.o.Log.Info("An enrolment whose answer was lost was answered again", "host", st.join.Name)
+	} else {
+		spent, serr := e.spend(ctx, hash, &st, key[:], now)
+		if serr != nil {
+			return verdict{}, serr
+		}
+		if spent {
+			return refuse(tokenUsed, "this join token was already spent"), nil
+		}
+		e.o.CloseHost(st.join.Name)
+	}
 	cert, err := a.issueHost(st.join.Name, p.req.PublicKey, now)
 	if err != nil {
 		return verdict{}, err
 	}
-	answer := verdict{answer: &hostlink.Issued{Certificate: cert.Raw, CA: a.cert.Raw}}
-	if st.lostAnswer(key[:]) {
-		e.o.Log.Info("An enrolment whose answer was lost was answered again", "host", st.join.Name)
-		return answer, nil
-	}
+	return verdict{answer: &hostlink.Issued{Certificate: cert.Raw, CA: a.cert.Raw}}, nil
+}
+
+// spend marks the token used and pins key in one transaction that compares
+// the token's state, answering true when another enrolment spent it first.
+// The name lock serializes one process only; this comparison is what keeps
+// a token to one certificate, so the CA signs only after it commits.
+func (e *Enrol) spend(ctx context.Context, hash []byte, st *enrolState, key []byte, now time.Time) (spent bool, err error) {
 	st.join.UsedAt = now
-	werr := e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
-		return errors.Join(tx.PutJoin(hash, &st.join), tx.PutPin(&store.Pin{EnrolledAt: now, Name: st.join.Name, Key: key[:]}),
+	err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
+		j, found, rerr := tx.Join(hash)
+		if rerr != nil {
+			return rerr
+		}
+		if spent = !found || !j.UsedAt.IsZero(); spent {
+			return nil
+		}
+		return errors.Join(tx.PutJoin(hash, &st.join), tx.PutPin(&store.Pin{EnrolledAt: now, Name: st.join.Name, Key: key}),
 			tx.JournalEnrolled(&st.join, st.pinned))
 	})
-	if werr != nil {
-		return verdict{}, werr
-	}
-	e.o.CloseHost(st.join.Name)
-	return answer, nil
+	return spent, err
 }
 
 // enrolState is what a token's enrolment reads.

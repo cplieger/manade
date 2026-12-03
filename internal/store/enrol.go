@@ -58,7 +58,7 @@ func (s *Store) ViewEnrol(ctx context.Context, fn func(*EnrolView) error) error 
 }
 
 // UpdateEnrol runs fn in one write transaction. An error fn returns is a
-// failed write, so a refusal is decided in ViewEnrol first.
+// failed write, so fn answers a refusal by writing nothing and returning nil.
 func (s *Store) UpdateEnrol(ctx context.Context, fn func(*EnrolTx) error) error {
 	return s.update(ctx, func(tx *bolttable.Tx) error { return fn(&EnrolTx{EnrolView{r: tx.Read()}, tx}) })
 }

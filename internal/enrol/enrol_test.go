@@ -204,6 +204,48 @@ func TestConcurrentEnrolsOnOneTokenAnswerOne(t *testing.T) {
 	}
 }
 
+// The store's spend decides which of two enrolments on one token gets a
+// certificate, so a second Enrol over the store, holding locks of its own,
+// cannot have a second one signed.
+func TestOneTokenSignsOneCertificateWhateverAnswersIt(t *testing.T) {
+	f := newEnrol(t)
+	servers := []*Enrol{f.e, f.start(t, f.keys.Sealer())}
+	for i := range 20 {
+		name := fmt.Sprintf("nas-%d", i)
+		tok := f.token(t, name)
+		keys := []*ecdsa.PrivateKey{hostKey(t), hostKey(t)}
+		answers := make([]*httptest.ResponseRecorder, 2)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for j := range servers {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/enrol", bytes.NewReader(body(t, &tok, name, csr(t, keys[j]))))
+			r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1", 2*i+j+1)
+			wg.Go(func() {
+				<-start
+				answers[j] = httptest.NewRecorder()
+				servers[j].ServeEnrol(answers[j], r)
+			})
+		}
+		close(start)
+		wg.Wait()
+		won := slices.IndexFunc(answers, func(w *httptest.ResponseRecorder) bool { return w.Code == http.StatusOK })
+		if won < 0 || answers[1-won].Code == http.StatusOK {
+			t.Fatalf("%s: two /enrol on one token answered %d and %d, want one 200", name, answers[0].Code, answers[1].Code)
+		}
+		lost := answers[1-won]
+		if lost.Code != http.StatusForbidden || codeOf(t, lost) != string(tokenUsed) {
+			t.Errorf("%s: the other enrolment = %d %s, want 403 token_used", name, lost.Code, lost.Body)
+		}
+		cert, _ := answerOf(t, answers[won])
+		if !keys[won].PublicKey.Equal(cert.PublicKey) {
+			t.Errorf("%s: the certificate is not for the winning request's key", name)
+		}
+		if p, _ := f.pin(t, name); !bytes.Equal(p.Key, keyHash(keys[won])) {
+			t.Errorf("%s: the pin is %x, want the certificate's key %x", name, p.Key, keyHash(keys[won]))
+		}
+	}
+}
+
 // csrWithKey answers a request by a key of curve c.
 func csrWithKey(t *testing.T, c elliptic.Curve) []byte {
 	t.Helper()
