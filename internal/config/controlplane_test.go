@@ -67,19 +67,50 @@ func TestLoadControlPlaneAllowedHosts(t *testing.T) {
 	}
 }
 
+// A leading blank field still counts: ",bad/path" names entry 2.
+func TestLoadControlPlaneCountsALeadingBlankField(t *testing.T) {
+	clearControlPlaneEnv(t)
+	t.Setenv("ALLOWED_HOSTS", ",bad/path")
+	_, err := LoadControlPlane()
+	if err == nil || !strings.Contains(err.Error(), "no Host can match entry 2:") {
+		t.Fatalf("LoadControlPlane() = %v, want a refusal naming entry 2", err)
+	}
+}
+
 // An entry no Host can match refuses start, naming the variable and the
-// entry: the ops listener would refuse it, and a scraper whose name was
-// dropped reads as a target down.
+// entry's position in the list: the ops listener would refuse it, and a
+// scraper whose name was dropped reads as a target down. The value itself is
+// never echoed, because a credential miswired into the setting would reach
+// the log.
 func TestLoadControlPlaneRefusesAnUnusableAllowedHost(t *testing.T) {
 	for _, entry := range []string{"https://manade.lan", "manade.lan/metrics", "10.0.0.0/8"} {
 		t.Run(strings.ReplaceAll(entry, "/", "_"), func(t *testing.T) {
 			clearControlPlaneEnv(t)
 			t.Setenv("ALLOWED_HOSTS", "manade,"+entry)
 			_, err := LoadControlPlane()
-			if err == nil || !strings.Contains(err.Error(), "ALLOWED_HOSTS") || !strings.Contains(err.Error(), entry) {
-				t.Errorf("LoadControlPlane() = %v, want a refusal naming ALLOWED_HOSTS and %q", err, entry)
+			if err == nil || !strings.Contains(err.Error(), "ALLOWED_HOSTS") || !strings.Contains(err.Error(), "no Host can match entry 2:") {
+				t.Fatalf("LoadControlPlane() = %v, want a refusal naming ALLOWED_HOSTS and entry 2", err)
+			}
+			if strings.Contains(err.Error(), entry) {
+				t.Errorf("LoadControlPlane() = %v, which echoes the entry %q", err, entry)
 			}
 		})
+	}
+}
+
+// Several unusable entries are named together, by position, counted from one
+// as the operator counts the fields of the setting, blank fields included.
+func TestLoadControlPlaneNamesEveryUnusableAllowedHost(t *testing.T) {
+	clearControlPlaneEnv(t)
+	t.Setenv("ALLOWED_HOSTS", "manade, ,https://a.lan,ok.lan,b.lan/x")
+	_, err := LoadControlPlane()
+	if err == nil || !strings.Contains(err.Error(), "no Host can match entries 3 and 5:") {
+		t.Fatalf("LoadControlPlane() = %v, want a refusal naming entries 3 and 5", err)
+	}
+	for _, v := range []string{"https://a.lan", "b.lan/x"} {
+		if strings.Contains(err.Error(), v) {
+			t.Errorf("LoadControlPlane() = %v, which echoes %q", err, v)
+		}
 	}
 }
 

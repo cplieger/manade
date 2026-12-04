@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/forgeapi/v3/creds"
@@ -126,20 +127,37 @@ func readCredential(gh *GitHub) error {
 // can match refuses start rather than being dropped: the ops listener refuses
 // one too, and a scraper whose name is dropped reads as a target down.
 func allowedHosts(raw string) ([]string, error) {
+	// Every field keeps its place, blanks included, so a refused entry's
+	// position counts the way the operator counts it in the setting;
+	// ParseHostList skips a blank field but keeps its index.
+	entries := strings.Split(raw, ",")
 	var hosts []string
-	for e := range strings.SplitSeq(raw, ",") {
-		if e = strings.TrimSpace(e); e != "" {
-			hosts = append(hosts, e)
+	for i, e := range entries {
+		entries[i] = strings.TrimSpace(e)
+		if entries[i] != "" {
+			hosts = append(hosts, entries[i])
 		}
 	}
-	_, invalid := httpserver.ParseHostList(hosts)
+	_, invalid := httpserver.ParseHostList(entries)
 	if len(invalid) == 0 {
 		return hosts, nil
 	}
-	for i, v := range invalid {
-		invalid[i] = quote(v)
+	// Positions, never values: a credential miswired into the setting must
+	// not reach the log.
+	return nil, fmt.Errorf("config: ALLOWED_HOSTS: no Host can match %s: give bare host names or IP addresses, with no scheme, path or prefix", entryPositions(invalid))
+}
+
+// entryPositions names zero-based list indexes for an operator, counted
+// from one: "entry 2" or "entries 2 and 4" or "entries 1, 3 and 5".
+func entryPositions(idx []int) string {
+	n := make([]string, len(idx))
+	for i, v := range idx {
+		n[i] = strconv.Itoa(v + 1)
 	}
-	return nil, fmt.Errorf("config: ALLOWED_HOSTS: no Host can match %s: give bare host names or IP addresses, with no scheme, path or prefix", strings.Join(invalid, ", "))
+	if len(n) == 1 {
+		return "entry " + n[0]
+	}
+	return "entries " + strings.Join(n[:len(n)-1], ", ") + " and " + n[len(n)-1]
 }
 
 func parseProxy(raw string) (*url.URL, error) {
