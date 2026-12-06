@@ -200,7 +200,7 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 func (s *supervisor) hello() hostlink.Hello {
 	h := hostlink.Hello{Name: s.self.Name, Build: s.opts.Version, Instance: s.instance}
 	if st := s.view.Load(); st.Hash != "" {
-		h.Section = strconv.FormatUint(uint64(st.Revision), 10)
+		h.Section = strconv.FormatInt(int64(st.Revision), 10)
 	}
 	return h
 }
@@ -426,7 +426,7 @@ func (s *supervisor) bootSaved(ctx context.Context) {
 	s.running = next
 	s.phase.Store(phaseBooting)
 	s.publish()
-	s.log.Info("The host boots on the section it saved", "hash", next.hash, "revision", slog.Uint64Value(uint64(next.raw.Revision)))
+	s.log.Info("The host boots on the section it saved", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 }
 
 // awaitSection answers the section the host boots on: bootSaved's, or else

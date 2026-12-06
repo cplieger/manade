@@ -145,7 +145,7 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 	st := hostapi.Status{
 		Version: s.opts.Version, PolicyHash: n.policyHash(h), PolicyNarrowedFrom: n.narrowedFrom(h), Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
 		Daemon:            hostapi.DaemonStatus{Version: s.info.ServerVersion, StorageDriver: s.info.Driver},
-		Rules:             hostapi.RulesStatus{Restored: hostapi.Count(s.restored.Load()), RawOff: n.Kernel.RawOff},
+		Rules:             hostapi.RulesStatus{Restored: hostapi.CountOf(s.restored.Load()), RawOff: n.Kernel.RawOff},
 		DNS:               hostapi.DNSStatus{Configured: h.DNS, Original: n.Original.Addrs, OriginalUnknown: n.Original.Unknown},
 		Profiles:          s.runners.profileStatus(),
 		StartLatency:      s.lat.snapshot(),
@@ -184,7 +184,7 @@ func (s *supervisor) oomStatus(ctx context.Context, cg *platform.Cgroup) hostapi
 	if err != nil {
 		s.log.Warn("Saving the OOM kill total failed; the next status saves it", "error", err)
 	}
-	kills := hostapi.Count(total)
+	kills := hostapi.CountOf(total)
 	st.Kills = &kills
 	return st
 }

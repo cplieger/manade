@@ -29,6 +29,7 @@ func TestTheWireTypesMeetWiregensRules(t *testing.T) {
 		wiregen.TypeRef[hostapi.SectionStatus](),
 		wiregen.TypeRef[hostapi.SectionRefusal](),
 		wiregen.TypeRef[httpwire.FieldError](),
+		wiregen.TypeRef[httpwire.FieldRange](),
 		wiregen.TypeRef[hostapi.Ceiling](),
 		wiregen.TypeRef[hostapi.Status](),
 		wiregen.TypeRef[hostapi.LinkStatus](),
@@ -75,6 +76,9 @@ func TestEvery64BitFieldIsBounded(t *testing.T) {
 		case reflect.Int, reflect.Int64, reflect.Uint, reflect.Uint64:
 			if !typ.Implements(reflect.TypeFor[ranged]()) && !strings.Contains(tag, ",string") {
 				t.Errorf("%s: %s has no Range and no ,string", path, typ)
+			}
+			if typ.Implements(reflect.TypeFor[ranged]()) && (typ.Kind() == reflect.Uint || typ.Kind() == reflect.Uint64) {
+				t.Errorf("%s: %s is unsigned: httpwire takes a Range only on a signed integer type", path, typ)
 			}
 		case reflect.Struct:
 			if seen[typ] || typ.PkgPath() != reflect.TypeFor[hostapi.Status]().PkgPath() {

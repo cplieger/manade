@@ -44,7 +44,7 @@ type facts struct {
 
 func factsOf(st *hostapi.Status) facts {
 	f := facts{
-		instance: clip(st.InstanceID), policy: clip(st.PolicyHash), restored: uint64(st.Rules.Restored),
+		instance: clip(st.InstanceID), policy: clip(st.PolicyHash), restored: st.Rules.Restored.Uint64(),
 		digests: map[string]string{}, images: map[string]string{},
 	}
 	for i := range st.Profiles {

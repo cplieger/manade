@@ -257,9 +257,9 @@ func (m *Metrics) emitCounters(e *measure.Emitter, h string, st *hostapi.Status)
 	for _, c := range st.StartLatency {
 		buckets := make([]uint64, len(c.Buckets))
 		for i, b := range c.Buckets {
-			buckets[i] = uint64(b)
+			buckets[i] = b.Uint64()
 		}
-		e.EmitHistogram(d.startLatency, buckets, uint64(c.Count), c.Sum, h, c.Call)
+		e.EmitHistogram(d.startLatency, buckets, c.Count.Uint64(), c.Sum, h, c.Call)
 	}
 }
 

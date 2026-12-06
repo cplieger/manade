@@ -10,10 +10,22 @@ import (
 const maxSafe = 1<<53 - 1
 
 // Count is a non-negative counter or tally.
-type Count uint64
+type Count int64
 
 // Range bounds a Count to the integers a JSON number holds exactly.
 func (Count) Range() (lo, hi int64) { return 0, maxSafe }
+
+// CountOf answers n as a Count, capped at the largest value Count holds on
+// the wire.
+func CountOf(n uint64) Count { return Count(min(n, maxSafe)) }
+
+// Uint64 answers c as a uint64, a negative c, which no host sends, as 0.
+func (c Count) Uint64() uint64 {
+	if c < 0 {
+		return 0
+	}
+	return uint64(c)
+}
 
 // Quantity is a non-negative amount of a unit its field names: milli-CPUs,
 // processes, addresses or runners.
@@ -46,7 +58,7 @@ func MillisOf(d time.Duration) Millis { return Millis(max(0, d.Milliseconds())) 
 func (m Millis) Duration() time.Duration { return time.Duration(m) * time.Millisecond }
 
 // Revision is a settings revision.
-type Revision uint64
+type Revision int64
 
 // Range bounds a Revision to the integers a JSON number holds exactly.
 func (Revision) Range() (lo, hi int64) { return 0, maxSafe }

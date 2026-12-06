@@ -338,7 +338,7 @@ func (s *supervisor) deliverFirst(ctx context.Context, next *accepted) (hostapi.
 	s.phase.Store(phaseBooting)
 	s.publish()
 	s.arrived <- next
-	s.log.Info("The host received its first section and boots on it", "hash", next.hash, "revision", slog.Uint64Value(uint64(next.raw.Revision)))
+	s.log.Info("The host received its first section and boots on it", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 	return s.answer(), nil
 }
 
@@ -474,7 +474,7 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 func (s *supervisor) applyNow(next *accepted) {
 	s.running = next
 	s.apply(next.cfg, next.host)
-	s.log.Info("The host applied its section", "hash", next.hash, "revision", slog.Uint64Value(uint64(next.raw.Revision)))
+	s.log.Info("The host applied its section", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 }
 
 // wake wakes changes.
@@ -514,7 +514,7 @@ func (s *supervisor) applyPending(ctx context.Context) error {
 		return nil
 	}
 	if p.row == rowRestart {
-		s.log.Warn("The host is restarting to apply settings", "hash", p.next.hash, "revision", slog.Uint64Value(uint64(p.next.raw.Revision)))
+		s.log.Warn("The host is restarting to apply settings", "hash", p.next.hash, "revision", slog.Int64Value(int64(p.next.raw.Revision)))
 		close(s.restarting)
 		return ErrRestart
 	}
@@ -645,7 +645,7 @@ func (s *supervisor) publish() {
 // section waits for.
 func (s *supervisor) sectionStatus() hostapi.SectionStatus {
 	st := *s.view.Load()
-	st.SaveFailures = hostapi.Count(s.saveFailures.Load())
+	st.SaveFailures = hostapi.CountOf(s.saveFailures.Load())
 	if st.PendingHash != "" && st.Failure == "" && s.phase.Load() == phaseUp {
 		st.Waiting = s.runners.holdWaiting()
 	}
