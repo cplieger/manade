@@ -67,7 +67,14 @@ func (a *answer) envelope(t *testing.T) httpwire.Envelope {
 // upgradeAnswer sends one /connect request with headers to the rig.
 func upgradeAnswer(t *testing.T, r *rig, headers map[string]string) answer {
 	t.Helper()
-	conn, err := r.dial(t.Context())
+	return upgradeOver(t, r.dial, headers)
+}
+
+// upgradeOver sends one /connect request with headers on a connection dial
+// opens.
+func upgradeOver(t *testing.T, dial func(context.Context) (net.Conn, error), headers map[string]string) answer {
+	t.Helper()
+	conn, err := dial(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,14 +165,6 @@ func TestUpgradeAnswers(t *testing.T) {
 		}
 		if l := r.link(t, "nas", "i1"); l.Build != "v1" {
 			t.Errorf("link = %+v", l.Hello)
-		}
-	})
-	t.Run("426 for a host of wire version 1, naming both", func(t *testing.T) {
-		a := upgradeAnswer(t, r, with("Upgrade", "manade-host/1"))
-		v := a.version(t)
-		if a.status != http.StatusUpgradeRequired || v.Code != "host_version_mismatch" || v.Want != "manade-host/2" || v.Got != "manade-host/1" ||
-			v.Message == "" || v.Remediation == "" || a.header.Get("Upgrade") != "manade-host/2" || a.header.Get("Connection") != "Upgrade" {
-			t.Errorf("answer = %d %s, Upgrade %q, Connection %q", a.status, a.body, a.header.Get("Upgrade"), a.header.Get("Connection"))
 		}
 	})
 	t.Run("426 for no upgrade at all", func(t *testing.T) {

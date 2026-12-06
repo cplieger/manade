@@ -60,6 +60,17 @@ func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
 	}
 }
 
+// TestTheWireVersionMovesWithTheDocument holds the upgrade token to the
+// document it was cut at: a wire change moves the document's Wire-Version
+// and fails here until WireVersion's major is raised and the new
+// Wire-Version recorded as wire.
+func TestTheWireVersionMovesWithTheDocument(t *testing.T) {
+	const major, wire = "manade-host/3", "7fa2fb17ab1be92d"
+	if got := httpwire.WireVersion(hostapi.Document); hostapi.WireVersion != major || got != wire {
+		t.Errorf("WireVersion %s with the document at Wire-Version %s; recorded %s at %s: raise the major and record the new Wire-Version", hostapi.WireVersion, got, major, wire)
+	}
+}
+
 func TestTheStreamRowDeclaresItsEvents(t *testing.T) {
 	for _, ep := range hostapi.Table().Endpoints {
 		if ep.Name != "events.stream" {
