@@ -35,7 +35,7 @@ func (t handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req.Body = http.NoBody
 	}
 	rec := httptest.NewRecorder()
-	t.h.ServeHTTP(rec, req)
+	t.h.ServeHTTP(rec, req.WithContext(hostapi.OverLink(req.Context(), nil)))
 	return rec.Result(), nil
 }
 

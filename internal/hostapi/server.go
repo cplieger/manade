@@ -142,7 +142,7 @@ func NewServer(backend Backend, instanceID string, log *slog.Logger) *Server {
 // Handler answers every row of the host table under /v1, each bounded as
 // its row's wait needs.
 func (s *Server) Handler() http.Handler {
-	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(Document), httpwire.WithLogger(s.log))
+	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(Document), httpwire.WithGuard(linkGuard{}), httpwire.WithLogger(s.log))
 	if err != nil {
 		panic("hostapi: the host table does not bind: " + err.Error())
 	}

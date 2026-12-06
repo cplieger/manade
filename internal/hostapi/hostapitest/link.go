@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cplieger/manade/internal/hostapi"
 )
 
 // served serves h over HTTP/2 with prior knowledge on one in-memory
@@ -19,7 +21,7 @@ func served(t *testing.T, h http.Handler) http.RoundTripper {
 	srvConn, cliConn := net.Pipe()
 	var h2c http.Protocols
 	h2c.SetUnencryptedHTTP2(true)
-	srv := &http.Server{Handler: h, Protocols: &h2c, ReadHeaderTimeout: time.Minute}
+	srv := &http.Server{Handler: h, Protocols: &h2c, ReadHeaderTimeout: time.Minute, ConnContext: hostapi.OverLink}
 	ln := &oneListener{conn: srvConn, closed: make(chan struct{})}
 	done := make(chan struct{})
 	go func() {

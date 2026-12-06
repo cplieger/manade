@@ -127,7 +127,7 @@ func overH2C(t *testing.T, h http.Handler) *http.Client {
 	srvConn, cliConn := net.Pipe()
 	var h2c http.Protocols
 	h2c.SetUnencryptedHTTP2(true)
-	srv := &http.Server{Handler: h, Protocols: &h2c}
+	srv := &http.Server{Handler: h, Protocols: &h2c, ConnContext: OverLink}
 	ln := &oneListener{conn: srvConn, closed: make(chan struct{})}
 	done := make(chan struct{})
 	go func() {

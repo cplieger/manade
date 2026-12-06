@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/cplieger/manade/internal/hostapi"
 )
 
 // The host's redial backoff: minBackoff doubling to maxBackoff, back to
@@ -297,6 +299,7 @@ func (u *Uplink) serve(ctx context.Context, conn *bufferedConn) {
 		ReadHeaderTimeout: u.handshake,
 		MaxHeaderBytes:    16 << 10,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ConnContext:       hostapi.OverLink,
 		ErrorLog:          slog.NewLogLogger(u.opts.Log.Handler(), slog.LevelWarn),
 	}
 	done := make(chan struct{})

@@ -24,7 +24,16 @@ import (
 
 func serve(t *testing.T, b *fakeBackend) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(NewServer(b, "inst-1", nil).Handler())
+	return linkServer(t, NewServer(b, "inst-1", nil).Handler())
+}
+
+// linkServer serves h with each connection marked as the host's link, until
+// the test ends.
+func linkServer(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(h)
+	srv.Config.ConnContext = OverLink
+	srv.Start()
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -316,8 +325,7 @@ func TestDeleteRunner(t *testing.T) {
 	t.Run("an oversized diag is dropped with a warning and answers 204", func(t *testing.T) {
 		var logs bytes.Buffer
 		b := &fakeBackend{diag: make([]byte, DiagLimit+1)}
-		srv := httptest.NewServer(NewServer(b, "inst-1", slog.New(slog.NewTextHandler(&logs, nil))).Handler())
-		t.Cleanup(srv.Close)
+		srv := linkServer(t, NewServer(b, "inst-1", slog.New(slog.NewTextHandler(&logs, nil))).Handler())
 		resp, body := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=true", "")
 		if resp.StatusCode != http.StatusNoContent || len(body) != 0 || len(b.deleted) != 1 {
 			t.Errorf("answer %d with %d bytes, deleted %v; want 204 and the runner deleted", resp.StatusCode, len(body), b.deleted)
@@ -361,8 +369,7 @@ func TestDeleteRunner(t *testing.T) {
 func TestABackendFailureIsLoggedClean(t *testing.T) {
 	var logs bytes.Buffer
 	b := &fakeBackend{err: errors.New("disk\u202eon\x01fire\nnext")}
-	srv := httptest.NewServer(NewServer(b, "inst-1", slog.New(slog.NewJSONHandler(&logs, nil))).Handler())
-	t.Cleanup(srv.Close)
+	srv := linkServer(t, NewServer(b, "inst-1", slog.New(slog.NewJSONHandler(&logs, nil))).Handler())
 	if resp, _ := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1", ""); resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("answer %d, want 500", resp.StatusCode)
 	}
@@ -425,8 +432,7 @@ func TestEvents(t *testing.T) {
 	b := &fakeBackend{changes: make(chan Runner)}
 	s := NewServer(b, "inst-1", nil)
 	s.heartbeat = 20 * time.Millisecond
-	srv := httptest.NewServer(s.Handler())
-	t.Cleanup(srv.Close)
+	srv := linkServer(t, s.Handler())
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/v1/events", http.NoBody)
 	if err != nil {
 		t.Fatal(err)

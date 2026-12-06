@@ -36,7 +36,7 @@ func linkClient(t *testing.T, b *fakeBackend) *Client {
 	}
 	var p http.Protocols
 	p.SetUnencryptedHTTP2(true)
-	srv := &http.Server{Handler: NewServer(b, "inst-1", nil).Handler(), Protocols: &p, ReadHeaderTimeout: quickTimeout}
+	srv := &http.Server{Handler: NewServer(b, "inst-1", nil).Handler(), Protocols: &p, ReadHeaderTimeout: quickTimeout, ConnContext: OverLink}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return h2cConn(t, ln.Addr().String())
