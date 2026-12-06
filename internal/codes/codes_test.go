@@ -23,6 +23,16 @@ var wantStatus = map[httpserver.ErrorCode]int{
 	"name_held":             http.StatusForbidden,
 	"request_signature":     http.StatusBadRequest,
 	"unavailable":           http.StatusServiceUnavailable,
+	"unknown_profile":       http.StatusNotFound,
+	"profile_refused":       http.StatusForbidden,
+	"not_ready":             http.StatusConflict,
+	"unknown_runner":        http.StatusNotFound,
+	"probe_timeout":         http.StatusGatewayTimeout,
+	"probe_cancelled":       http.StatusConflict,
+	"section_refused":       http.StatusUnprocessableEntity,
+	"waiting_for_section":   http.StatusServiceUnavailable,
+	"starting":              http.StatusServiceUnavailable,
+	"applying":              http.StatusServiceUnavailable,
 }
 
 func TestEveryCodeHasItsStatusAndARemediation(t *testing.T) {

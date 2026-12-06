@@ -1,0 +1,2839 @@
+{
+  "components": {
+    "schemas": {
+      "Agent": {
+        "additionalProperties": false,
+        "properties": {
+          "env": {
+            "items": {
+              "$ref": "#/components/schemas/EnvVar"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "env"
+        ],
+        "type": "object"
+      },
+      "CallLatency": {
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "call": {
+            "type": "string"
+          },
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sum": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "call",
+          "buckets",
+          "count",
+          "sum"
+        ],
+        "type": "object"
+      },
+      "Ceiling": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_internet": {
+            "type": "boolean"
+          },
+          "allow_ipv6": {
+            "type": "boolean"
+          },
+          "allow_open": {
+            "type": "boolean"
+          },
+          "allow_private": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "block6": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "allow_private",
+          "block6",
+          "allow_open",
+          "allow_internet",
+          "allow_ipv6"
+        ],
+        "type": "object"
+      },
+      "DNSStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "original": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "original_unknown": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "configured",
+          "original",
+          "original_unknown"
+        ],
+        "type": "object"
+      },
+      "DaemonStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "storage_driver": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "storage_driver"
+        ],
+        "type": "object"
+      },
+      "DataStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "free": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "size": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size",
+          "free"
+        ],
+        "type": "object"
+      },
+      "EnvVar": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "Envelope": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {},
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "runner": {
+            "$ref": "#/components/schemas/Runner"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "type",
+          "instance_id"
+        ],
+        "type": "object"
+      },
+      "FieldError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/FieldRange"
+          }
+        },
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "FieldRange": {
+        "additionalProperties": false,
+        "properties": {
+          "max": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "min": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "of": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "of"
+        ],
+        "type": "object"
+      },
+      "GitHubStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "domains_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refused": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domains_at",
+          "source",
+          "addresses",
+          "refused"
+        ],
+        "type": "object"
+      },
+      "HostLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "cpuset": {
+            "type": "string"
+          },
+          "disk": {
+            "type": "boolean"
+          },
+          "memory": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "milli_cpus": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pids": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cpuset",
+          "milli_cpus",
+          "memory",
+          "pids",
+          "disk"
+        ],
+        "type": "object"
+      },
+      "IPv6Status": {
+        "additionalProperties": false,
+        "properties": {
+          "prefix": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "properties": {
+          "disk": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "memory": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "milli_cpus": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "memory"
+        ],
+        "type": "object"
+      },
+      "LinkFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "error"
+        ],
+        "type": "object"
+      },
+      "LinkStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "certificate_not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "last_good": {
+            "type": "string"
+          },
+          "newest": {
+            "type": "string"
+          },
+          "newest_failure": {
+            "$ref": "#/components/schemas/LinkFailure"
+          },
+          "over": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "renewal_failure": {
+            "$ref": "#/components/schemas/LinkFailure"
+          }
+        },
+        "type": "object"
+      },
+      "MemoryStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "admissible": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "own": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reserve": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reserve_runners": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "admissible",
+          "reserve",
+          "reserve_runners",
+          "own"
+        ],
+        "type": "object"
+      },
+      "OOMStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "absent": {
+            "type": "string"
+          },
+          "kills": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "subtree_wide": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "subtree_wide"
+        ],
+        "type": "object"
+      },
+      "Outward": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "address6": {
+            "type": "string"
+          },
+          "gateway": {
+            "type": "string"
+          },
+          "gateway6": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "gateway"
+        ],
+        "type": "object"
+      },
+      "ProbeCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "leg": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "pass": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "target": {
+            "type": "string"
+          },
+          "unproven": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "leg",
+          "target",
+          "outcome",
+          "duration_ms",
+          "pass",
+          "required",
+          "unproven"
+        ],
+        "type": "object"
+      },
+      "ProbeReport": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ProbeCheck"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "proven": {
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "unproven": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "started_at",
+          "ended_at",
+          "instance_id",
+          "checks",
+          "proven"
+        ],
+        "type": "object"
+      },
+      "ProfileStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failure": {
+            "type": "string"
+          },
+          "failures": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "image",
+          "failures",
+          "ready"
+        ],
+        "type": "object"
+      },
+      "RulesStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "raw_off": {
+            "type": "boolean"
+          },
+          "restored": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "restored",
+          "raw_off"
+        ],
+        "type": "object"
+      },
+      "Runner": {
+        "additionalProperties": false,
+        "properties": {
+          "exit_code": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "exited_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "name": {
+            "type": "string"
+          },
+          "oom_killed": {
+            "type": "boolean"
+          },
+          "orphans": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "removed_by": {
+            "type": "string"
+          },
+          "runner_id": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          }
+        },
+        "required": [
+          "name",
+          "profile",
+          "scope",
+          "state",
+          "limits",
+          "runner_id",
+          "oom_killed"
+        ],
+        "type": "object"
+      },
+      "RunnerAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "runner": {
+            "$ref": "#/components/schemas/Runner"
+          }
+        },
+        "required": [
+          "instance_id",
+          "runner"
+        ],
+        "type": "object"
+      },
+      "RunnerList": {
+        "additionalProperties": false,
+        "properties": {
+          "instance_id": {
+            "type": "string"
+          },
+          "runners": {
+            "items": {
+              "$ref": "#/components/schemas/Runner"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "instance_id",
+          "runners"
+        ],
+        "type": "object"
+      },
+      "RunnerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/Agent"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "runner_id": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "runner_name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "runner_name",
+          "scope",
+          "agent",
+          "runner_id"
+        ],
+        "type": "object"
+      },
+      "Section": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "settings": {}
+        },
+        "required": [
+          "settings",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "SectionAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "applies": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "waiting": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hash",
+          "applies"
+        ],
+        "type": "object"
+      },
+      "SectionRefusal": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "hash",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "SectionStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "failed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failure": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "pending_hash": {
+            "type": "string"
+          },
+          "pending_revision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refused": {
+            "$ref": "#/components/schemas/SectionRefusal"
+          },
+          "retry_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "save_failures": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "waiting": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "Status": {
+        "additionalProperties": false,
+        "properties": {
+          "ceiling": {
+            "$ref": "#/components/schemas/Ceiling"
+          },
+          "daemon": {
+            "$ref": "#/components/schemas/DaemonStatus"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DataStatus"
+          },
+          "dns": {
+            "$ref": "#/components/schemas/DNSStatus"
+          },
+          "github": {
+            "$ref": "#/components/schemas/GitHubStatus"
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "ipv6": {
+            "$ref": "#/components/schemas/IPv6Status"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/HostLimits"
+          },
+          "link": {
+            "$ref": "#/components/schemas/LinkStatus"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/MemoryStatus"
+          },
+          "oom": {
+            "$ref": "#/components/schemas/OOMStatus"
+          },
+          "outward": {
+            "$ref": "#/components/schemas/Outward"
+          },
+          "policy_hash": {
+            "type": "string"
+          },
+          "policy_narrowed_from": {
+            "type": "string"
+          },
+          "probe_deadline_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "probe_running_until": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileStatus"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RulesStatus"
+          },
+          "section": {
+            "$ref": "#/components/schemas/SectionStatus"
+          },
+          "start_latency": {
+            "items": {
+              "$ref": "#/components/schemas/CallLatency"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "version",
+          "section",
+          "link",
+          "ceiling",
+          "daemon",
+          "dns",
+          "profiles",
+          "start_latency",
+          "outward",
+          "oom",
+          "limits",
+          "memory",
+          "data",
+          "rules",
+          "probe_deadline_ms"
+        ],
+        "type": "object"
+      },
+      "Upstream": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service",
+          "message"
+        ],
+        "type": "object"
+      },
+      "Usage": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "peak_memory": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ran_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cpu_ms",
+          "ran_ms"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "The API a runner host serves to the control plane over the link it opened.",
+    "title": "manade host API",
+    "version": "3"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/events": {
+      "get": {
+        "description": "Streams each runner change and a heartbeat while none changes; restarting is the last event before the host restarts. The request is authenticated by the listener that admitted the host's link.",
+        "operationId": "events.stream",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-events": {
+                  "heartbeat": {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  "restarting": {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  "runner": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: idempotency_key_unsupported",
+            "x-error-codes": {
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: host_not_allowed",
+            "x-error-codes": {
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: held_limit",
+            "x-error-codes": {
+              "held_limit": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for an open request or stream to end, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "starting": {
+                "no_effect": true,
+                "remediation": "Retry once the host has brought its section up.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              },
+              "waiting_for_section": {
+                "no_effect": true,
+                "remediation": "Deliver the host its section first.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Stream runner changes",
+        "x-access": {
+          "class": "public"
+        }
+      }
+    },
+    "/v1/probe": {
+      "post": {
+        "description": "Runs the egress probe after any run in progress ends. The request is authenticated by the listener that admitted the host's link.",
+        "operationId": "probe.run",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: idempotency_key_unsupported",
+            "x-error-codes": {
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, host_not_allowed",
+            "x-error-codes": {
+              "cross_origin_refused": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: probe_cancelled, wire_mismatch, account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "probe_cancelled": {
+                "no_effect": true,
+                "remediation": "Run the probe again under the host's current policy.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "starting": {
+                "no_effect": true,
+                "remediation": "Retry once the host has brought its section up.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              },
+              "waiting_for_section": {
+                "no_effect": true,
+                "remediation": "Deliver the host its section first.",
+                "status": 503
+              }
+            }
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Gateway Timeout: probe_timeout",
+            "x-error-codes": {
+              "probe_timeout": {
+                "no_effect": true,
+                "remediation": "Run the probe again.",
+                "status": 504
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Run the egress probe",
+        "x-access": {
+          "class": "public"
+        }
+      }
+    },
+    "/v1/runners": {
+      "get": {
+        "description": "Answers every runner the host holds. The request is authenticated by the listener that admitted the host's link.",
+        "operationId": "runners.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: idempotency_key_unsupported",
+            "x-error-codes": {
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: host_not_allowed",
+            "x-error-codes": {
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "starting": {
+                "no_effect": true,
+                "remediation": "Retry once the host has brought its section up.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              },
+              "waiting_for_section": {
+                "no_effect": true,
+                "remediation": "Deliver the host its section first.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "List the runners",
+        "x-access": {
+          "class": "public"
+        }
+      },
+      "post": {
+        "description": "Records the runner and answers at once; a runner the host already holds answers its record. The request is authenticated by the listener that admitted the host's link.",
+        "operationId": "runners.start",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "invalid_body": {
+                "no_effect": true,
+                "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: profile_refused, cross_origin_refused, host_not_allowed",
+            "x-error-codes": {
+              "cross_origin_refused": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              },
+              "profile_refused": {
+                "no_effect": true,
+                "remediation": "List this host in the profile, or start the runner on a host the profile lists.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: unknown_profile, not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              },
+              "unknown_profile": {
+                "no_effect": true,
+                "remediation": "Deliver a section that defines the profile before starting a runner of it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: not_ready, wire_mismatch, account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "not_ready": {
+                "no_effect": true,
+                "remediation": "Retry once the host reports the profile ready; the reason says what it waits for.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "starting": {
+                "no_effect": true,
+                "remediation": "Retry once the host has brought its section up.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              },
+              "waiting_for_section": {
+                "no_effect": true,
+                "remediation": "Deliver the host its section first.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Start a runner",
+        "x-access": {
+          "class": "public"
+        },
+        "x-reasons": {
+          "not_ready": {
+            "listed": [
+              "pulling",
+              "image_missing",
+              "refused",
+              "data_full",
+              "egress_change_pending",
+              "egress_change_failed",
+              "restart_pending"
+            ]
+          }
+        }
+      }
+    },
+    "/v1/runners/{name}": {
+      "delete": {
+        "description": "Stops and removes the runner's container and its record; with diag, answers its _diag tar first, or 204 when it has none. The request is authenticated by the listener that admitted the host's link.",
+        "operationId": "runners.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-max-bytes": 64
+            }
+          },
+          {
+            "in": "query",
+            "name": "diag",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-tar": {}
+            },
+            "description": "OK"
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_query, idempotency_key_unsupported",
+            "x-error-codes": {
+              "bad_query": {
+                "no_effect": true,
+                "remediation": "Fix the query parameters as the fields describe, then resend the request.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, host_not_allowed",
+            "x-error-codes": {
+              "cross_origin_refused": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: invalid_path, not_found",
+            "x-error-codes": {
+              "invalid_path": {
+                "no_effect": true,
+                "remediation": "Check the path's values; nothing is served at them.",
+                "status": 404
+              },
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: wire_mismatch, account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "starting": {
+                "no_effect": true,
+                "remediation": "Retry once the host has brought its section up.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              },
+              "waiting_for_section": {
+                "no_effect": true,
+                "remediation": "Deliver the host its section first.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Remove a runner",
+        "x-access": {
+          "class": "public"
+        }
+      }
+    },
+    "/v1/runners/{name}/logs": {
+      "get": {
+        "description": "Answers the runner's last tail lines. The request is authenticated by the listener that admitted the host's link.",
+        "operationId": "runners.logs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-max-bytes": 64
+            }
+          },
+          {
+            "in": "query",
+            "name": "tail",
+            "required": false,
+            "schema": {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {}
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_query, idempotency_key_unsupported",
+            "x-error-codes": {
+              "bad_query": {
+                "no_effect": true,
+                "remediation": "Fix the query parameters as the fields describe, then resend the request.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: host_not_allowed",
+            "x-error-codes": {
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: unknown_runner, invalid_path, not_found",
+            "x-error-codes": {
+              "invalid_path": {
+                "no_effect": true,
+                "remediation": "Check the path's values; nothing is served at them.",
+                "status": 404
+              },
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              },
+              "unknown_runner": {
+                "no_effect": true,
+                "remediation": "List the host's runners and name one it holds.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "starting": {
+                "no_effect": true,
+                "remediation": "Retry once the host has brought its section up.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              },
+              "waiting_for_section": {
+                "no_effect": true,
+                "remediation": "Deliver the host its section first.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Read a runner's log",
+        "x-access": {
+          "class": "public"
+        }
+      }
+    },
+    "/v1/section": {
+      "put": {
+        "description": "Checks the section, writes it and applies it, answering how. The request is authenticated by the listener that admitted the host's link.",
+        "operationId": "section.put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Section"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SectionAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "invalid_body": {
+                "no_effect": true,
+                "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, host_not_allowed",
+            "x-error-codes": {
+              "cross_origin_refused": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: wire_mismatch, account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: section_refused",
+            "x-error-codes": {
+              "section_refused": {
+                "no_effect": true,
+                "remediation": "Fix each field the refusal names, then deliver the section again.",
+                "status": 422
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: waiting_for_section, starting, applying, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "applying": {
+                "no_effect": true,
+                "remediation": "Deliver the section again once the host has applied the one before.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "starting": {
+                "no_effect": true,
+                "remediation": "Retry once the host has brought its section up.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              },
+              "waiting_for_section": {
+                "no_effect": true,
+                "remediation": "Deliver the host its section first.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Deliver the host's section",
+        "x-access": {
+          "class": "public"
+        }
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "description": "Answers the host's link, section, limits, profiles and checks. The request is authenticated by the listener that admitted the host's link.",
+        "operationId": "status.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: idempotency_key_unsupported",
+            "x-error-codes": {
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: host_not_allowed",
+            "x-error-codes": {
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Read the host's status",
+        "x-access": {
+          "class": "public"
+        }
+      }
+    }
+  }
+}
