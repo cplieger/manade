@@ -16,6 +16,10 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/manade/internal/codes"
 )
 
 func serve(t *testing.T, b *fakeBackend) *httptest.Server {
@@ -36,6 +40,9 @@ func do(t *testing.T, method, url, body string) (reply, []byte) {
 	req, err := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -58,11 +65,18 @@ func requestJSON(t *testing.T, req RunnerRequest) string {
 	return string(b)
 }
 
-func errorOf(t *testing.T, b []byte) errorBody {
+const (
+	codeInternalError httpserver.ErrorCode = "internal_error"
+)
+
+func errorOf(t *testing.T, b []byte) httpwire.Envelope {
 	t.Helper()
-	var e errorBody
-	if err := json.Unmarshal(b, &e); err != nil {
+	e, err := httpwire.DecodeEnvelope(b)
+	if err != nil {
 		t.Fatalf("error answer %q: %v", b, err)
+	}
+	if e.Remediation == "" || e.RequestID == "" {
+		t.Errorf("error answer %q has no remediation or request ID", b)
 	}
 	return e
 }
@@ -111,12 +125,12 @@ func TestCreateRunner(t *testing.T) {
 	refusals := []struct {
 		err    error
 		name   string
-		code   string
+		code   httpserver.ErrorCode
 		status int
 	}{
-		{name: "unknown profile", err: ErrUnknownProfile, status: http.StatusNotFound, code: codeUnknownProfile},
-		{name: "refused profile", err: ErrProfileRefused, status: http.StatusForbidden, code: codeRefused},
-		{name: "backend failure", err: errors.New("disk on fire"), status: http.StatusInternalServerError, code: codeInternal},
+		{name: "unknown profile", err: ErrUnknownProfile, status: http.StatusNotFound, code: codes.UnknownProfile},
+		{name: "refused profile", err: ErrProfileRefused, status: http.StatusForbidden, code: codes.ProfileRefused},
+		{name: "backend failure", err: errors.New("disk on fire"), status: http.StatusInternalServerError, code: codeInternalError},
 	}
 	for _, tc := range refusals {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,30 +141,34 @@ func TestCreateRunner(t *testing.T) {
 			}
 		})
 	}
-	t.Run("not ready is 409 with the profile and reason", func(t *testing.T) {
+	t.Run("not ready is 409 with the reason and the detail as the message", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{err: &NotReadyError{Profile: "small", Reason: ReasonImageMissing, Detail: "pulling again"}})
 		resp, body := do(t, http.MethodPost, srv.URL+"/v1/runners", requestJSON(t, validRequest()))
 		e := errorOf(t, body)
-		if resp.StatusCode != http.StatusConflict || e.Code != codeNotReady || e.Profile != "small" || e.Reason != ReasonImageMissing || e.Detail != "pulling again" {
+		if resp.StatusCode != http.StatusConflict || e.Code != codes.NotReady || e.Reason != string(ReasonImageMissing) || e.Message != "pulling again" {
 			t.Errorf("answer %d %+v", resp.StatusCode, e)
 		}
 	})
 }
 
 func TestCreateRunnerRefusesABadBody(t *testing.T) {
-	cases := map[string]string{
-		"oversize body": `{"profile":"` + strings.Repeat("a", requestLimit) + `"}`,
-		"unknown field": strings.TrimSuffix(requestJSON(t, validRequest()), "}") + `,"network":"host"}`,
-		"two requests":  requestJSON(t, validRequest()) + requestJSON(t, validRequest()),
-		"not JSON":      "profile=small",
+	cases := map[string]struct {
+		body   string
+		code   httpserver.ErrorCode
+		status int
+	}{
+		"oversize body": {`{"profile":"` + strings.Repeat("a", requestLimit) + `"}`, "body_too_large", http.StatusRequestEntityTooLarge},
+		"unknown field": {strings.TrimSuffix(requestJSON(t, validRequest()), "}") + `,"network":"host"}`, codeInvalidBody, http.StatusBadRequest},
+		"two requests":  {requestJSON(t, validRequest()) + requestJSON(t, validRequest()), "bad_body", http.StatusBadRequest},
+		"not JSON":      {"profile=small", "bad_body", http.StatusBadRequest},
 	}
-	for name, body := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			b := &fakeBackend{}
 			srv := serve(t, b)
-			resp, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", body)
-			if resp.StatusCode != http.StatusBadRequest || errorOf(t, answer).Code != codeBadRequest {
-				t.Errorf("answer %d %s, want 400", resp.StatusCode, answer)
+			resp, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", tc.body)
+			if resp.StatusCode != tc.status || errorOf(t, answer).Code != tc.code {
+				t.Errorf("answer %d %s, want %d %s", resp.StatusCode, answer, tc.status, tc.code)
 			}
 			if len(b.created) != 0 {
 				t.Errorf("backend reached with %+v", b.created)
@@ -201,11 +219,11 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 			srv := serve(t, b)
 			resp, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", requestJSON(t, tc.req))
 			e := errorOf(t, answer)
-			if resp.StatusCode != http.StatusBadRequest || e.Code != codeBadRequest {
-				t.Errorf("answer %d %s, want 400 %s", resp.StatusCode, answer, codeBadRequest)
+			if resp.StatusCode != http.StatusBadRequest || e.Code != codeInvalidBody {
+				t.Errorf("answer %d %s, want 400 %s", resp.StatusCode, answer, codeInvalidBody)
 			}
-			if len(e.Errors) != 1 || e.Errors[0].Path != tc.path || e.Errors[0].Message == "" {
-				t.Errorf("field errors = %+v, want one at %s", e.Errors, tc.path)
+			if len(e.Fields) != 1 || e.Fields[0].Path != tc.path || e.Fields[0].Message == "" {
+				t.Errorf("field errors = %+v, want one at %s", e.Fields, tc.path)
 			}
 			if len(b.created) != 0 {
 				t.Errorf("backend reached with %+v", b.created)
@@ -290,7 +308,7 @@ func TestDeleteRunner(t *testing.T) {
 	t.Run("diag asked and found answers the tar", func(t *testing.T) {
 		b := &fakeBackend{diag: []byte("tar bytes")}
 		srv := serve(t, b)
-		resp, body := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=1", "")
+		resp, body := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=true", "")
 		if resp.StatusCode != http.StatusOK || string(body) != "tar bytes" || !b.diagAsk || resp.Header.Get("Content-Type") != "application/x-tar" {
 			t.Errorf("answer %d %q diag %v", resp.StatusCode, body, b.diagAsk)
 		}
@@ -300,7 +318,7 @@ func TestDeleteRunner(t *testing.T) {
 		b := &fakeBackend{diag: make([]byte, DiagLimit+1)}
 		srv := httptest.NewServer(NewServer(b, "inst-1", slog.New(slog.NewTextHandler(&logs, nil))).Handler())
 		t.Cleanup(srv.Close)
-		resp, body := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=1", "")
+		resp, body := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=true", "")
 		if resp.StatusCode != http.StatusNoContent || len(body) != 0 || len(b.deleted) != 1 {
 			t.Errorf("answer %d with %d bytes, deleted %v; want 204 and the runner deleted", resp.StatusCode, len(body), b.deleted)
 		}
@@ -311,14 +329,14 @@ func TestDeleteRunner(t *testing.T) {
 	t.Run("a diag at the limit is answered whole", func(t *testing.T) {
 		b := &fakeBackend{diag: make([]byte, DiagLimit)}
 		srv := serve(t, b)
-		resp, body := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=1", "")
+		resp, body := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=true", "")
 		if resp.StatusCode != http.StatusOK || len(body) != DiagLimit {
 			t.Errorf("answer %d with %d bytes, want 200 with %d", resp.StatusCode, len(body), DiagLimit)
 		}
 	})
 	t.Run("diag asked with no container answers 204", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{})
-		resp, _ := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=1", "")
+		resp, _ := do(t, http.MethodDelete, srv.URL+"/v1/runners/r1?diag=true", "")
 		if resp.StatusCode != http.StatusNoContent {
 			t.Errorf("answer %d, want 204", resp.StatusCode)
 		}
@@ -333,8 +351,8 @@ func TestDeleteRunner(t *testing.T) {
 	t.Run("a path that names no runner", func(t *testing.T) {
 		b := &fakeBackend{}
 		srv := serve(t, b)
-		resp, _ := do(t, http.MethodDelete, srv.URL+"/v1/runners/-r1", "")
-		if resp.StatusCode != http.StatusBadRequest || len(b.deleted) != 0 {
+		resp, body := do(t, http.MethodDelete, srv.URL+"/v1/runners/-r1", "")
+		if resp.StatusCode != http.StatusNotFound || errorOf(t, body).Code != "invalid_path" || len(b.deleted) != 0 {
 			t.Errorf("answer %d, deleted %v", resp.StatusCode, b.deleted)
 		}
 	})
@@ -397,7 +415,7 @@ func TestLogs(t *testing.T) {
 	t.Run("an unknown runner is 404", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{err: ErrUnknownRunner})
 		resp, body := do(t, http.MethodGet, srv.URL+"/v1/runners/r1/logs", "")
-		if resp.StatusCode != http.StatusNotFound || errorOf(t, body).Code != codeUnknownRunner {
+		if resp.StatusCode != http.StatusNotFound || errorOf(t, body).Code != codes.UnknownRunner {
 			t.Errorf("answer %d %s", resp.StatusCode, body)
 		}
 	})
@@ -457,8 +475,8 @@ func TestEvents(t *testing.T) {
 // every route but status and the section does, which the client reads as
 // the same refusal.
 func TestEventsBeforeTheHostIsUp(t *testing.T) {
-	for code, err := range map[string]error{codeWaiting: ErrWaitingForSection, codeStarting: ErrStarting} {
-		t.Run(code, func(t *testing.T) {
+	for code, err := range map[httpserver.ErrorCode]error{codes.WaitingForSection: ErrWaitingForSection, codes.Starting: ErrStarting} {
+		t.Run(string(code), func(t *testing.T) {
 			b := &fakeBackend{subscribeErr: err}
 			resp, body := do(t, http.MethodGet, serve(t, b).URL+"/v1/events", "")
 			if resp.StatusCode != http.StatusServiceUnavailable || errorOf(t, body).Code != code {
@@ -524,7 +542,7 @@ func TestProbe(t *testing.T) {
 		}})
 		resp, body := do(t, http.MethodPost, srv.URL+"/v1/probe", "")
 		e := errorOf(t, body)
-		if resp.StatusCode != http.StatusGatewayTimeout || e.Code != codeProbeTimeout || !strings.Contains(e.Message, "50ms") {
+		if resp.StatusCode != http.StatusGatewayTimeout || e.Code != codes.ProbeTimeout || !strings.Contains(e.Message, "50ms") {
 			t.Errorf("answer %d %+v", resp.StatusCode, e)
 		}
 	})
@@ -534,14 +552,14 @@ func TestProbe(t *testing.T) {
 			return ProbeReport{}, ErrProbeCancelled
 		}})
 		resp, body := do(t, http.MethodPost, srv.URL+"/v1/probe", "")
-		if e := errorOf(t, body); resp.StatusCode != http.StatusConflict || e.Code != codeProbeCancelled {
+		if e := errorOf(t, body); resp.StatusCode != http.StatusConflict || e.Code != codes.ProbeCancelled {
 			t.Errorf("answer %d %+v", resp.StatusCode, e)
 		}
 	})
 	t.Run("a backend failure is not a timeout", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{probe: func(context.Context) (ProbeReport, error) { return ProbeReport{}, errors.New("no daemon") }})
 		resp, body := do(t, http.MethodPost, srv.URL+"/v1/probe", "")
-		if resp.StatusCode != http.StatusInternalServerError || errorOf(t, body).Code != codeInternal {
+		if resp.StatusCode != http.StatusInternalServerError || errorOf(t, body).Code != codeInternalError {
 			t.Errorf("answer %d %s", resp.StatusCode, body)
 		}
 	})

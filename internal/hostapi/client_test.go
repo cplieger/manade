@@ -127,10 +127,10 @@ func TestClientTypedErrors(t *testing.T) {
 		}
 	})
 	t.Run("not ready on one line", func(t *testing.T) {
-		c := linkClient(t, &fakeBackend{err: &NotReadyError{Profile: "small\nlevel=ERROR", Reason: "pulling\r\nforged", Detail: "x"}})
+		c := linkClient(t, &fakeBackend{err: &NotReadyError{Profile: "other", Reason: ReasonPulling, Detail: "pulling\r\nlevel=ERROR forged"}})
 		_, err := c.CreateRunner(t.Context(), &req)
 		nr, ok := errors.AsType[*NotReadyError](err)
-		if !ok || strings.ContainsAny(err.Error(), "\r\n") || strings.ContainsAny(nr.Profile+string(nr.Reason), "\r\n") || !strings.Contains(nr.Profile, "small") {
+		if !ok || strings.ContainsAny(err.Error(), "\r\n") || strings.ContainsAny(nr.Detail, "\r\n") || nr.Profile != req.Profile || nr.Reason != ReasonPulling {
 			t.Errorf("err = %q (%#v), want one line", err, err)
 		}
 	})
@@ -152,7 +152,7 @@ func TestClientTypedErrors(t *testing.T) {
 		c := linkClient(t, &fakeBackend{err: errors.New("daemon gone")})
 		_, err := c.Runners(t.Context())
 		e, ok := errors.AsType[*apiError](err)
-		if !ok || e.Status != http.StatusInternalServerError || e.Code != codeInternal || !strings.Contains(e.Message, "daemon gone") {
+		if !ok || e.Status != http.StatusInternalServerError || e.Code != string(codeInternalError) || strings.Contains(e.Message, "daemon gone") {
 			t.Errorf("err = %#v", err)
 		}
 	})

@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/manade/internal/codes"
 )
 
 // apiError is an error answer the client has no sentinel for.
@@ -24,11 +25,16 @@ type apiError struct {
 	Op      string
 	Code    string
 	Message string
+	Fields  []httpwire.FieldError
 	Status  int
 }
 
 func (e *apiError) Error() string {
-	return "host API " + e.Op + ": status " + strconv.Itoa(e.Status) + " (" + e.Code + "): " + e.Message
+	s := "host API " + e.Op + ": status " + strconv.Itoa(e.Status) + " (" + e.Code + "): " + e.Message
+	if len(e.Fields) > 0 {
+		s += ": " + joinFields(e.Fields)
+	}
+	return s
 }
 
 // Client calls one host's API. It is safe for concurrent use.
@@ -64,6 +70,9 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 func (c *Client) CreateRunner(ctx context.Context, req *RunnerRequest) (RunnerAnswer, error) {
 	var a RunnerAnswer
 	err := c.callJSON(ctx, "create runner", quickTimeout, http.MethodPost, "/v1/runners", req, &a)
+	if nr, ok := errors.AsType[*NotReadyError](err); ok {
+		nr.Profile = req.Profile
+	}
 	return a, err
 }
 
@@ -80,7 +89,7 @@ func (c *Client) Runners(ctx context.Context) (RunnerList, error) {
 func (c *Client) DeleteRunner(ctx context.Context, name string, diag bool) ([]byte, error) {
 	path := "/v1/runners/" + url.PathEscape(name)
 	if diag {
-		path += "?diag=1"
+		path += "?diag=true"
 	}
 	b, status, err := c.callBytes(ctx, "delete runner", deleteBound, http.MethodDelete, path, DiagLimit)
 	if err != nil || status == http.StatusNoContent {
@@ -228,47 +237,44 @@ func decodeAnswer(body io.ReadCloser, op string, out any) error {
 	return nil
 }
 
-// codeSentinels are the codes an error answer maps back to a sentinel.
-var codeSentinels = map[string]error{
-	codeUnknownProfile: ErrUnknownProfile,
-	codeRefused:        ErrProfileRefused,
-	codeUnknownRunner:  ErrUnknownRunner,
-	codeProbeTimeout:   ErrProbeTimeout,
-	codeProbeCancelled: ErrProbeCancelled,
-	codeWaiting:        ErrWaitingForSection,
-	codeStarting:       ErrStarting,
-	codeApplying:       ErrApplying,
-}
+// codeUnknown is an error answer that is not the envelope.
+const codeUnknown = "unknown"
 
 // answerError maps an error answer back to the error the host's backend
 // failed with.
 func answerError(op string, resp *http.Response) error {
-	var body errorBody
 	b, err := httpclient.ReadLimitedBody(resp.Body, answerLimit)
-	if err == nil {
-		err = json.Unmarshal(b, &body)
+	if err != nil {
+		return &apiError{Op: op, Status: resp.StatusCode, Code: codeUnknown, Message: http.StatusText(resp.StatusCode)}
 	}
-	if err != nil || body.Code == "" {
-		return &apiError{Op: op, Status: resp.StatusCode, Code: codeInternal, Message: http.StatusText(resp.StatusCode)}
+	env, err := httpwire.DecodeEnvelope(b)
+	if err != nil {
+		return &apiError{Op: op, Status: resp.StatusCode, Code: codeUnknown, Message: oneLine(string(b))}
 	}
-	msg, _ := textsafe.SanitizeSingleLineCapped(body.Message, errorTextLimit, "…")
-	if sentinel, ok := codeSentinels[body.Code]; ok {
-		return fmt.Errorf("%w: %s", sentinel, msg)
-	}
-	switch body.Code {
-	case codeNotReady:
-		profile, _ := textsafe.SanitizeSingleLineCapped(body.Profile, errorTextLimit, "…")
-		reason, _ := textsafe.SanitizeSingleLineCapped(string(body.Reason), errorTextLimit, "…")
-		detail, _ := textsafe.SanitizeSingleLineCapped(body.Detail, errorTextLimit, "…")
-		return &NotReadyError{Profile: profile, Reason: Reason(reason), Detail: detail}
-	case codeSectionRefused:
-		out := &SectionRefusedError{Errors: make([]httpwire.FieldError, len(body.Errors))}
-		for i, fe := range body.Errors {
-			out.Errors[i].Path, _ = textsafe.SanitizeSingleLineCapped(fe.Path, errorTextLimit, "…")
-			out.Errors[i].Code, _ = textsafe.SanitizeSingleLineCapped(fe.Code, errorTextLimit, "…")
-			out.Errors[i].Message, _ = textsafe.SanitizeSingleLineCapped(fe.Message, errorTextLimit, "…")
+	msg := oneLine(env.Message)
+	for _, sc := range sentinelCodes {
+		if env.Code == sc.code {
+			return fmt.Errorf("%w: %s", sc.err, msg)
 		}
-		return out
 	}
-	return &apiError{Op: op, Status: resp.StatusCode, Code: body.Code, Message: msg}
+	switch env.Code {
+	case codes.NotReady:
+		return &NotReadyError{Reason: Reason(oneLine(env.Reason)), Detail: msg}
+	case codes.SectionRefused:
+		return &SectionRefusedError{Errors: oneLineFields(env.Fields)}
+	}
+	return &apiError{Op: op, Status: resp.StatusCode, Code: string(env.Code), Message: msg, Fields: oneLineFields(env.Fields)}
+}
+
+func oneLine(s string) string {
+	out, _ := textsafe.SanitizeSingleLineCapped(s, errorTextLimit, "…")
+	return out
+}
+
+func oneLineFields(fs []httpwire.FieldError) []httpwire.FieldError {
+	out := make([]httpwire.FieldError, len(fs))
+	for i, fe := range fs {
+		out[i] = httpwire.FieldError{Path: oneLine(fe.Path), Code: oneLine(fe.Code), Message: oneLine(fe.Message)}
+	}
+	return out
 }

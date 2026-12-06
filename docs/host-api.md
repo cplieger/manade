@@ -39,28 +39,32 @@ A host and a control plane of different versions refuse at the upgrade, so neith
 
 ## Error answers
 
-Every route answers an error as `application/json`:
+Every route under `/v1` answers an error as httpwire's error envelope, in `application/json`, with the code's status and remediation from manade's catalog:
 
 ```json
-{"code": "bad_request", "message": "the request is refused: agent.env[1].name: AGENT_TOKEN is set twice", "errors": [{"path": "agent.env[1].name", "code": "duplicate", "message": "AGENT_TOKEN is set twice"}]}
+{"code": "invalid_body", "message": "the request is refused", "remediation": "Fix the request body as the fields describe, then resend it under a new key.", "fields": [{"path": "agent.env[1].name", "code": "duplicate", "message": "AGENT_TOKEN is set twice"}], "request_id": "…"}
 ```
 
-`message` is one line of at most 1024 bytes. `errors` lists a refused start's or section's fields, each at its path. A `not_ready` answer adds `profile`, `reason` and `detail`.
+`message` is one line. `fields` lists a refused start's or section's fields, each at its path. A `not_ready` answer carries its reason in `reason` and what it means now in `message`. The client reads every answer with `httpwire.DecodeEnvelope`.
 
 | Status | Code | Meaning | The client's error |
 | --- | --- | --- | --- |
-| 400 | `bad_request` | The request is malformed, or a field breaks its bound | an error naming each field |
+| 400 | `bad_body` | The body is not one JSON value | an error naming the code |
+| 400 | `invalid_body` | A field of the body breaks its bound, or the body holds a field the request has not | an error naming each field |
+| 400 | `bad_query` | A query parameter breaks its bound | an error naming each field |
 | 403 | `profile_refused` | The profile does not list this host, or the host cannot run it | `ErrProfileRefused` |
+| 404 | `invalid_path` | The path names no valid runner name | an error naming the code |
 | 404 | `unknown_profile` | The host's settings define no such profile | `ErrUnknownProfile` |
 | 404 | `unknown_runner` | The host holds no such runner | `ErrUnknownRunner` |
 | 409 | `not_ready` | The profile is not ready on this host (the reasons are under "Status") | `*NotReadyError` |
 | 409 | `probe_cancelled` | The host's policy changed during the probe run | `ErrProbeCancelled` |
-| 422 | `section_refused` | The host refused the section, each field in `errors` | `*SectionRefusedError` |
+| 413 | `body_too_large` | The body passes the route's limit | an error naming the code |
+| 422 | `section_refused` | The host refused the section, each field in `fields` | `*SectionRefusedError` |
 | 503 | `waiting_for_section` | The host has had no section yet | `ErrWaitingForSection` |
 | 503 | `starting` | The host is bringing its first section up | `ErrStarting` |
 | 503 | `applying` | The host is rebuilding its egress for the section before, so deliver again | `ErrApplying` |
 | 504 | `probe_timeout` | The probe request passed its deadline | `ErrProbeTimeout` |
-| 500 | `internal` | Anything else | an error with the message |
+| 500 | `internal_error` | Anything else; the host logs the cause | an error naming the code |
 
 ## Time bounds
 
@@ -101,7 +105,7 @@ The body is at most 64 KiB:
 | `agent.env[i].value` | At most 48 KiB |
 | `agent.env[i].secret` | A secret value is never logged, listed, sent in an event or a status, and the host's record of the start never holds it |
 
-An unknown field or a second JSON value in the body is `bad_request`. A broken bound is `bad_request` with one field error per field. No error message repeats an environment value.
+A body that is not one JSON value is `bad_body`. An unknown field or a broken bound is `invalid_body` with one field error per field. No error message repeats an environment value.
 
 The host checks the profile, then that the profile is ready. It records the runner and answers at once, before any daemon call:
 
@@ -156,11 +160,11 @@ A `runner` line is a runner whose state changed, in the list's shape. `restartin
 
 The host cuts any work in flight for the runner, stops its container with a 10-second grace, removes it and any orphan of its name, and drops its record. A runner the host does not hold is no error. The answer is `204 No Content`.
 
-With `?diag=1` the host first copies the agent's diagnostics folder, the one the image's `manade.agent-diagnostics` label names, and answers it as an `application/x-tar` of at most 8 MiB. It answers `204` when there is no folder or the tar passes the limit.
+With `?diag=true` the host first copies the agent's diagnostics folder, the one the image's `manade.agent-diagnostics` label names, and answers it as an `application/x-tar` of at most 8 MiB. It answers `204` when there is no folder or the tar passes the limit.
 
 ## A runner's log: `GET /v1/runners/{name}/logs?tail=N`
 
-The answer is `text/plain; charset=utf-8`: the runner's last `N` lines, 50 by default, 1 to 1000, each ending in a newline, at most 256 KiB, cut at a line. A `tail` out of bounds, or a path naming no valid runner name, is `bad_request`. A runner whose container the host does not hold is `unknown_runner`.
+The answer is `text/plain; charset=utf-8`: the runner's last `N` lines, 50 by default, 1 to 1000, each ending in a newline, at most 256 KiB, cut at a line. A `tail` out of bounds is `bad_query`, and a path naming no valid runner name is `invalid_path`. A runner whose container the host does not hold is `unknown_runner`.
 
 ## Delivering the section: `PUT /v1/section`
 
@@ -170,7 +174,7 @@ The body is at most 1 MiB:
 {"settings": {"hosts": {"lan": {}}, "profiles": {"small": {…}}}, "revision": 7}
 ```
 
-`settings` is an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. Anything else is `bad_request`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
+`settings` is an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. Anything else is `invalid_body`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
 
 ```json
 {"hash": "458d…", "applies": "applied"}

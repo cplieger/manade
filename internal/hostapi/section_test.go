@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/manade/internal/codes"
 )
 
 func TestSectionHash(t *testing.T) {
@@ -84,7 +86,7 @@ func TestPutSection(t *testing.T) {
 	t.Run("aRefusalIs422", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.FieldError{{Path: "hosts", Message: "x"}}}})
 		r, body := do(t, http.MethodPut, srv.URL+"/v1/section", `{"settings": {}, "revision": 1}`)
-		if e := errorOf(t, body); r.StatusCode != http.StatusUnprocessableEntity || e.Code != codeSectionRefused || len(e.Errors) != 1 {
+		if e := errorOf(t, body); r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused || len(e.Fields) != 1 {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
 	})
@@ -92,7 +94,7 @@ func TestPutSection(t *testing.T) {
 		b := &fakeBackend{err: ErrWaitingForSection}
 		srv := serve(t, b)
 		r, body := do(t, http.MethodGet, srv.URL+"/v1/runners", "")
-		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codeWaiting {
+		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.WaitingForSection {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
 		if _, err := linkClient(t, b).Runners(t.Context()); !errors.Is(err, ErrWaitingForSection) {
@@ -104,7 +106,7 @@ func TestPutSection(t *testing.T) {
 		// probe timeout.
 		b := &fakeBackend{err: ErrStarting, deadline: time.Nanosecond}
 		r, body := do(t, http.MethodPost, serve(t, b).URL+"/v1/probe", "")
-		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codeStarting {
+		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.Starting {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
 		if _, err := linkClient(t, b).PutSection(t.Context(), &Section{Settings: []byte(`{}`)}); !errors.Is(err, ErrStarting) {
@@ -114,23 +116,27 @@ func TestPutSection(t *testing.T) {
 	t.Run("applyingTheSectionBefore", func(t *testing.T) {
 		b := &fakeBackend{err: ErrApplying}
 		r, body := do(t, http.MethodPut, serve(t, b).URL+"/v1/section", `{"settings": {}, "revision": 2}`)
-		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codeApplying {
+		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.Applying {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
 		if _, err := linkClient(t, b).PutSection(t.Context(), &Section{Settings: []byte(`{}`)}); !errors.Is(err, ErrApplying) {
 			t.Errorf("err = %v", err)
 		}
 	})
-	for name, body := range map[string]string{
-		"settingsNotAnObject": `{"settings": [], "revision": 1}`,
-		"noSettings":          `{"revision": 1}`,
-		"unknownField":        `{"settings": {}, "revision": 1, "hash": "x"}`,
-		"overTheLimit":        `{"settings": {"x": "` + strings.Repeat("x", SectionLimit) + `"}}`,
+	for name, tc := range map[string]struct {
+		body   string
+		code   httpserver.ErrorCode
+		status int
+	}{
+		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codeInvalidBody, http.StatusBadRequest},
+		"noSettings":          {`{"revision": 1}`, codeInvalidBody, http.StatusBadRequest},
+		"unknownField":        {`{"settings": {}, "revision": 1, "hash": "x"}`, codeInvalidBody, http.StatusBadRequest},
+		"overTheLimit":        {`{"settings": {"x": "` + strings.Repeat("x", SectionLimit) + `"}}`, "body_too_large", http.StatusRequestEntityTooLarge},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := &fakeBackend{}
-			r, out := do(t, http.MethodPut, serve(t, b).URL+"/v1/section", body)
-			if r.StatusCode != http.StatusBadRequest || errorOf(t, out).Code != codeBadRequest || len(b.sections) != 0 {
+			r, out := do(t, http.MethodPut, serve(t, b).URL+"/v1/section", tc.body)
+			if r.StatusCode != tc.status || errorOf(t, out).Code != tc.code || len(b.sections) != 0 {
 				t.Errorf("status %d, body %.200s, the backend got %d", r.StatusCode, out, len(b.sections))
 			}
 		})

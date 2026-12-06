@@ -18,6 +18,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -250,16 +251,8 @@ type answer struct {
 	code   string
 	fields []string
 	status int
-}
-
-// wireError is an error answer's body.
-type wireError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Errors  []struct {
-		Path    string `json:"path"`
-		Message string `json:"message"`
-	} `json:"errors"`
+	// anyFields skips the field paths of a body the decoder refuses whole.
+	anyFields bool
 }
 
 func (a *answer) onWire(t *testing.T, f *Fixture, got *reply) {
@@ -279,21 +272,30 @@ func (a *answer) onWire(t *testing.T, f *Fixture, got *reply) {
 		}
 		return
 	}
+	a.envelope(t, got)
+}
+
+// envelope checks an error answer against the case's code and field paths.
+func (a *answer) envelope(t *testing.T, got *reply) {
+	t.Helper()
 	if got.typ != typeJSON {
 		t.Errorf("an error answer's Content-Type %q, want %s", got.typ, typeJSON)
 	}
-	var e wireError
-	if err := json.Unmarshal(got.body, &e); err != nil {
+	e, err := httpwire.DecodeEnvelope(got.body)
+	if err != nil {
 		t.Fatalf("the error answer %s: %v", got.body, err)
 	}
-	paths := make([]string, len(e.Errors))
-	for i, fe := range e.Errors {
+	if e.Remediation == "" || e.RequestID == "" {
+		t.Errorf("the error answer %s has no remediation or request ID", got.body)
+	}
+	paths := make([]string, len(e.Fields))
+	for i, fe := range e.Fields {
 		paths[i] = fe.Path
 		if fe.Message == "" {
 			t.Errorf("the field error at %s has no message", fe.Path)
 		}
 	}
-	if e.Code != a.code || e.Message == "" || !slices.Equal(paths, a.fields) {
+	if string(e.Code) != a.code || e.Message == "" || !a.anyFields && !slices.Equal(paths, a.fields) {
 		t.Errorf("error answer code %q, message %q, fields %q; want code %q, a message, fields %q", e.Code, e.Message, paths, a.code, a.fields)
 	}
 }

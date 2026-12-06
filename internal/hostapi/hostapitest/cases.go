@@ -109,23 +109,25 @@ var refusals = []struct {
 	{func(r *hostapi.RunnerRequest, _ *Fixture) { r.Agent.Env[1].Value = strings.Repeat("v", 48<<10+1) }, "a value over 48 KiB", "agent.env[1].value"},
 }
 
-// malformed are start bodies no host reads, each a 400 with no field.
+// malformed are start bodies no host reads.
 var malformed = []struct {
-	name string
-	body string
+	name   string
+	body   string
+	code   string
+	status int
 }{
-	{"a body that is not JSON", `{"profile": `},
-	{"an unknown field", `{"profile": "small", "image": "any"}`},
-	{"two objects", `{} {}`},
-	{"a body over 64 KiB", `{"profile": "` + strings.Repeat("p", 64<<10) + `"}`},
+	{"a body that is not JSON", `{"profile": `, "bad_body", http.StatusBadRequest},
+	{"an unknown field", `{"profile": "small", "image": "any"}`, codeInvalidBody, http.StatusBadRequest},
+	{"two objects", `{} {}`, "bad_body", http.StatusBadRequest},
+	{"a body over 64 KiB", `{"profile": "` + strings.Repeat("p", 64<<10) + `"}`, "body_too_large", http.StatusRequestEntityTooLarge},
 }
 
 const (
-	codeBadRequest = "bad_request"
-	pathFirstName  = "agent.env[0].name"
-	typeJSON       = "application/json"
-	typeText       = "text/plain; charset=utf-8"
-	typeEvents     = "application/x-ndjson"
+	codeInvalidBody = "invalid_body"
+	pathFirstName   = "agent.env[0].name"
+	typeJSON        = "application/json"
+	typeText        = "text/plain; charset=utf-8"
+	typeEvents      = "application/x-ndjson"
 )
 
 var cases = func() []contractCase {
@@ -203,7 +205,7 @@ var cases = func() []contractCase {
 			call: func(ctx context.Context, c *hostapi.Client, _ *Fixture) (any, error) {
 				return c.Logs(ctx, "-contract", 2)
 			},
-			want: answer{status: http.StatusBadRequest, code: codeBadRequest},
+			want: answer{status: http.StatusNotFound, code: "invalid_path", fields: []string{"name"}},
 		},
 		{
 			name: "the events stream opens on a heartbeat", request: get("/v1/events"), during: get("/v1/status"),
@@ -234,7 +236,7 @@ var cases = func() []contractCase {
 			call: func(ctx context.Context, c *hostapi.Client, _ *Fixture) (any, error) {
 				return c.PutSection(ctx, notAnObject)
 			},
-			want: answer{status: http.StatusBadRequest, code: codeBadRequest},
+			want: answer{status: http.StatusBadRequest, code: codeInvalidBody, fields: []string{"settings"}},
 		},
 	}...)
 	for _, tail := range []struct {
@@ -243,7 +245,7 @@ var cases = func() []contractCase {
 	}{{"0", 0}, {"1001", 1001}, {"two", -1}} {
 		tc := contractCase{
 			name: "a log tail of " + tail.query, given: []func(*Fixture) request{start}, request: get("/v1/runners/" + runnerName + "/logs?tail=" + tail.query),
-			want: answer{status: http.StatusBadRequest, code: codeBadRequest},
+			want: answer{status: http.StatusBadRequest, code: "bad_query", fields: []string{"tail"}},
 		}
 		if tail.lines >= 0 {
 			tc.call = func(ctx context.Context, c *hostapi.Client, _ *Fixture) (any, error) {
@@ -255,7 +257,7 @@ var cases = func() []contractCase {
 	for _, r := range refusals {
 		cs = append(cs, contractCase{
 			name: "a start with " + r.name, request: post(r.edit), call: callStart(r.edit),
-			want: answer{status: http.StatusBadRequest, code: codeBadRequest, fields: []string{r.path}},
+			want: answer{status: http.StatusBadRequest, code: codeInvalidBody, fields: []string{r.path}},
 		})
 	}
 	for _, m := range malformed {
@@ -264,7 +266,7 @@ var cases = func() []contractCase {
 			request: func(*Fixture) request {
 				return request{method: http.MethodPost, target: "/v1/runners", raw: []byte(m.body)}
 			},
-			want: answer{status: http.StatusBadRequest, code: codeBadRequest},
+			want: answer{status: m.status, code: m.code, anyFields: true},
 		})
 	}
 	return cs
