@@ -33,7 +33,7 @@ const (
 // route, IPv6 forwarding off and the kernel's IPv6 nat table.
 func withIPv6(t *testing.T, f *upFixture) {
 	t.Helper()
-	f.kernel = newFakeIPT(true)
+	f.kernel = newFakeNFT(true)
 	writeAt(t, f.root, "/proc/net/if_inet6", "fd0000c8000000000000000000000002 07 40 00 80     eth0\n")
 	writeAt(t, f.root, "/proc/net/ipv6_route", "00000000000000000000000000000000 00 00000000000000000000000000000000 00 fd0000c8000000000000000000000001 00000400 00000001 00000000 00000003     eth0\n")
 	writeAt(t, f.root, forwarding6, "0\n")
@@ -136,7 +136,7 @@ func TestAFirstSectionTheNetworkRefuses(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newUpFixture(t)
-			f.kernel = newFakeIPT(true)
+			f.kernel = newFakeNFT(true)
 			p := f.platform()
 			inner := p.Lookup
 			p.Lookup = func(ctx context.Context, server netip.Addr, name string) ([]netip.Addr, error) {
@@ -167,27 +167,52 @@ func TestAFirstSectionTheNetworkRefuses(t *testing.T) {
 	}
 }
 
-// A first section whose network facts cannot be read is saved and handed
-// to the boot, which ends the run with the cause.
-func TestAFirstSectionOnAHostWithNoRuleBackend(t *testing.T) {
-	f := newUpFixture(t)
-	f.kernel.fail["nft list tables"] = errors.New("nft: not found")
-	f.kernel.fail[platform.LegacyDir+"/iptables"] = errors.New("iptables: not found")
-	s := waitingOn(t, lanSelf(), f.platform())
-	done := bootAsync(t, s)
-	if ans := put(t, s, sectionOf(1, lanHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
-		t.Errorf("PUT = %+v, want the section taken", ans)
-	}
-	select {
-	case b := <-done:
-		if err := b.err; err == nil || !strings.Contains(err.Error(), "nft: not found") {
-			t.Errorf("boot = %v, want the run ended naming the missing backend", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the boot did not end")
-	}
-	if _, ok, err := readSection(t.Context(), s.sectionPath); !ok || err != nil {
-		t.Errorf("the section was not saved: %v, %v", ok, err)
+// A first section on a kernel without nf_tables or without CFS bandwidth
+// control is saved and handed to the boot, which ends the run naming the
+// kernel's release and the feature, with no rule loaded and no daemon
+// started.
+func TestAFirstSectionOnAKernelItCannotRunOn(t *testing.T) {
+	const remedy = ": this host needs a kernel with nftables and CFS bandwidth control"
+	for _, tc := range []struct {
+		lack func(f *upFixture)
+		name string
+		want string
+	}{
+		{
+			name: "noNFTables", lack: func(f *upFixture) { f.kernel.fail["nft list tables"] = errors.New("nft: Operation not supported") },
+			want: "manade-host: kernel 4.4.302+ lacks nf_tables" + remedy,
+		},
+		{name: "noCFSBandwidthControl", lack: func(f *upFixture) {
+			for _, n := range []string{"cpu.cfs_quota_us", "cpu.cfs_period_us"} {
+				if err := os.Remove(f.root.Path("/sys/fs/cgroup/cpu/" + n)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}, want: "manade-host: kernel 4.4.302+ lacks CFS bandwidth control" + remedy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newUpFixture(t)
+			tc.lack(f)
+			s := waitingOn(t, lanSelf(), f.platform())
+			done := bootAsync(t, s)
+			if ans := put(t, s, sectionOf(1, lanHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
+				t.Errorf("PUT = %+v, want the section taken", ans)
+			}
+			select {
+			case b := <-done:
+				if b.err == nil || b.err.Error() != tc.want {
+					t.Errorf("boot = %v, want the run ended with %q", b.err, tc.want)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the boot did not end")
+			}
+			if l := f.kernel.payloads(); len(l) != 0 {
+				t.Errorf("rules loaded: %q", l)
+			}
+			if slices.Contains(f.events, "daemon") {
+				t.Error("the daemon started")
+			}
+		})
 	}
 }
 
@@ -196,7 +221,7 @@ func TestAFirstSectionOnAHostWithNoRuleBackend(t *testing.T) {
 // refuses the same settings delivered again, and accepts other ones.
 func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 	f := newUpFixture(t)
-	f.kernel = newFakeIPT(true)
+	f.kernel = newFakeNFT(true)
 	before := sectionOf(1, lanHost, smallJSON)
 	s, _ := upOn(t, before, f.platform())
 	refused := sectionOf(2, ipv6Host, smallJSON)
@@ -206,7 +231,7 @@ func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 	// The restart: a new run on the same saved files, in a fresh namespace
 	// that has no IPv6 address.
 	g := newUpFixture(t)
-	g.kernel = newFakeIPT(true)
+	g.kernel = newFakeNFT(true)
 	r := restarted(s, g.platform())
 	r.bootSaved(t.Context())
 	bootUp(t, r)
@@ -279,7 +304,7 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 			}
 		}},
 		{"the rule load", allowHost, "hosts.lan.egress", func(_ *testing.T, f *upFixture, _ *seams) {
-			f.kernel.failOnce[platform.LegacyDir+"/iptables-restore"] = errors.New("refused")
+			f.kernel.failOnce["nft -f -"] = errors.New("refused")
 		}},
 		{"GitHub's domain list", closedHost, "hosts.lan.egress.internet", func(_ *testing.T, f *upFixture, _ *seams) {
 			f.fetchErr = errors.New("403 rate limit exceeded")
@@ -536,7 +561,7 @@ func TestARestartKeepsTheRunningSectionAsFallback(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newUpFixture(t)
-			f.kernel = newFakeIPT(true)
+			f.kernel = newFakeNFT(true)
 			s, _ := upOn(t, before, f.platform())
 			restart := sectionOf(2, ipv6Host, smallJSON)
 			put(t, s, restart)

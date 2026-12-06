@@ -439,3 +439,50 @@ func nftElem(s string) any {
 	}
 	return s
 }
+
+// isRuleLoad reports whether a command is a whole rule load, an
+// `nft -f -` payload that declares chains.
+func isRuleLoad(stdin []byte, name string) bool {
+	return name == "nft" && strings.Contains(string(stdin), "chain ")
+}
+
+// commands answers every command f ran, in order.
+func (f *fakeNFT) commands() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.ran)
+}
+
+// payloads answers every `nft -f -` payload f applied, in order.
+func (f *fakeNFT) payloads() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.files)
+}
+
+// chain answers the rule lines of chain name in manade's inet table.
+func (f *fakeNFT) chain(name string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if t := f.tables["inet manade"]; t != nil && t.chains[name] != nil {
+		return slices.Clone(t.chains[name].rules)
+	}
+	return nil
+}
+
+// set answers the elements of set name in manade's inet table.
+func (f *fakeNFT) set(name string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if t := f.tables["inet manade"]; t != nil && t.sets[name] != nil {
+		return slices.Clone(t.sets[name].elems)
+	}
+	return nil
+}
+
+// save answers the tables as `nft -j list ruleset` lists them.
+func (f *fakeNFT) save() []byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.list()
+}

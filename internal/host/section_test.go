@@ -333,12 +333,12 @@ func TestASavedSectionThatNoLongerValidates(t *testing.T) {
 func TestEachRowApplies(t *testing.T) {
 	t.Run("profiles at once, the rules kept", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		rules, policy := f.kernel.save(false), s.net.policyHash(s.net.section())
+		rules, policy := f.kernel.save(), s.net.policyHash(s.net.section())
 		ans := deliver(t, s, sectionOf(2, lanHost, smallJSON, largeJSON))
 		if ans.Applies != hostapi.SectionApplied || len(s.served.Load().Profiles) != 2 || len(s.images.Status()) != 2 {
 			t.Errorf("answer %+v, %d profiles served", ans, len(s.served.Load().Profiles))
 		}
-		if string(f.kernel.save(false)) != string(rules) || s.net.policyHash(s.net.section()) != policy {
+		if string(f.kernel.save()) != string(rules) || s.net.policyHash(s.net.section()) != policy {
 			t.Error("a profile change touched the rules or the policy hash")
 		}
 	})
@@ -355,12 +355,12 @@ func TestEachRowApplies(t *testing.T) {
 	})
 	t.Run("a socket host's dial address applied, no rule changed", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		rules, policy := f.kernel.save(false), s.net.policyHash(s.net.section())
+		rules, policy := f.kernel.save(), s.net.policyHash(s.net.section())
 		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "pool": {"host_address": "192.0.2.1:7464"}}`)}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.running.raw.Revision != 2 {
 			t.Errorf("answer %+v, running revision %d", ans, s.running.raw.Revision)
 		}
-		if string(f.kernel.save(false)) != string(rules) || s.net.policyHash(s.net.section()) != policy {
+		if string(f.kernel.save()) != string(rules) || s.net.policyHash(s.net.section()) != policy {
 			t.Error("the dial address touched a socket host's rules or policy hash")
 		}
 	})
@@ -370,7 +370,7 @@ func TestEachRowApplies(t *testing.T) {
 		if ans := deliver(t, s, sectionOf(2, allowHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
 			t.Errorf("answer %+v", ans)
 		}
-		if !slices.ContainsFunc(f.kernel.chain(false, "filter", "MANADE-FWD"), func(r string) bool { return strings.Contains(r, "10.0.0.50/32") }) {
+		if !slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
 			t.Error("the allow entry was not loaded")
 		}
 		if s.net.policyHash(s.net.section()) == policy || len(s.host().Egress.Allow) != 1 {
@@ -379,7 +379,7 @@ func TestEachRowApplies(t *testing.T) {
 	})
 	t.Run("a swap that fails keeps the old rules and holds starts", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		f.kernel.failOnce[platform.LegacyDir+"/iptables-restore"] = errors.New("refused")
+		f.kernel.failOnce["nft -f -"] = errors.New("refused")
 		ans := deliver(t, s, sectionOf(2, allowHost, smallJSON))
 		if ans.Applies != hostapi.SectionFailed || ans.Detail == "" || len(s.host().Egress.Allow) != 0 {
 			t.Errorf("answer %+v, allow %v", ans, s.host().Egress.Allow)

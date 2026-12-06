@@ -123,17 +123,17 @@ func TestLearnedAddressesInTheRules(t *testing.T) {
 			{Addr: netip.MustParseAddr("140.82.121.10"), TTL: time.Minute},
 			{Addr: netip.MustParseAddr("192.168.1.10"), TTL: time.Minute},
 		})
-		_, ipset := f.kernel.payloads()
-		if last := ipset[len(ipset)-1]; last != "add manade-gh4 140.82.121.10 timeout 660\n" {
+		ipset := f.kernel.payloads()
+		if last := ipset[len(ipset)-1]; !strings.Contains(last, "add element inet manade manade-gh4 { 140.82.121.10 timeout 660s }") || strings.Contains(last, "192.168.1.10") {
 			t.Errorf("learned payload = %q, want the public address with its TTL plus 10 minutes", last)
 		}
 		time.Sleep(2 * time.Minute)
-		f.kernel.edit(func(tb map[bool]map[string]*xtable) { tb[false]["filter"].chains["MANADE-FWD"] = []string{} })
+		f.kernel.edit(func(tb map[string]*nftTableState) { tb["inet manade"].chains["forward"].rules = nil })
 		if err := n.rulesGuard().check(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		_, ipset = f.kernel.payloads()
-		if last := ipset[len(ipset)-1]; !strings.Contains(last, "add manade-gh4 140.82.121.10 timeout 540\n") || strings.Contains(last, "192.168.1.10") {
+		ipset = f.kernel.payloads()
+		if last := ipset[len(ipset)-1]; !strings.Contains(last, "140.82.121.10 timeout 540s") || strings.Contains(last, "192.168.1.10") {
 			t.Errorf("restore payload = %q, want the held address with its remaining 540 s", last)
 		}
 		if st := n.gitHubStatus(); st.Addresses != 1 {
@@ -210,13 +210,13 @@ func TestAnInternetFalseHostLearnsNoIPv6(t *testing.T) {
 	inMachine64 := netip.MustParseAddr("2a01:e0a:1259:2710::153")
 	unlearned := func(t *testing.T, f *upFixture, n *hostNet) {
 		t.Helper()
-		_, before := f.kernel.payloads()
+		before := f.kernel.payloads()
 		learn(t.Context(), n.posture.Load().gh.learner, []resolver.Record{{Addr: inMachine64, TTL: time.Minute}})
-		if _, after := f.kernel.payloads(); len(after) != len(before) {
+		if after := f.kernel.payloads(); len(after) != len(before) {
 			t.Errorf("an IPv6 address was written to the learned set: %q", after[len(before):])
 		}
-		if slices.ContainsFunc(fwd6(f), func(r string) bool { return strings.Contains(r, "manade-gh") }) {
-			t.Errorf("MANADE-FWD6 = %q, want no learned set matched under ip6tables", fwd6(f))
+		if slices.ContainsFunc(fwd6(f), func(r string) bool { return strings.Contains(r, "ip6 daddr @manade-gh") }) {
+			t.Errorf("forward = %q, want no learned set matched for IPv6", fwd6(f))
 		}
 	}
 	t.Run("cold", func(t *testing.T) {

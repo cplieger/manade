@@ -62,7 +62,7 @@ func TestTheLinksDialTargets(t *testing.T) {
 	})
 }
 
-// netOf brings an iptables floor host up on section h with dial targets d.
+// netOf brings a floor host up on section h with dial targets d.
 func netOf(t *testing.T, h *config.Host, d egress.Dials) (*upFixture, *hostNet) {
 	t.Helper()
 	f := newUpFixture(t)
@@ -83,22 +83,11 @@ func dialLookups(f *upFixture) []string {
 	return slices.DeleteFunc(slices.Clone(f.lookups), func(l string) bool { return strings.HasSuffix(l, " api.github.com") })
 }
 
-func lastIPSet(f *upFixture) string {
-	_, ipset := f.kernel.payloads()
-	if len(ipset) == 0 {
-		return ""
-	}
-	return ipset[len(ipset)-1]
-}
-
 func TestTheExceptionSetsAreFilled(t *testing.T) {
 	t.Run("atBootFromTheLiterals", func(t *testing.T) {
 		f, n := netOf(t, section(), egress.Dials{Newest: "10.0.0.2:7464", LastGood: "10.0.0.3:7464"})
-		got := lastIPSet(f)
-		for _, w := range []string{"add manade-cp4-next 10.0.0.2", "add manade-cplast4-next 10.0.0.3"} {
-			if !strings.Contains(got, w) {
-				t.Errorf("ipset payload lacks %q:\n%s", w, got)
-			}
+		if cp, last := f.kernel.set("manade-cp4"), f.kernel.set("manade-cplast4"); !slices.Equal(cp, []string{"10.0.0.2"}) || !slices.Equal(last, []string{"10.0.0.3"}) {
+			t.Errorf("manade-cp4 = %q, manade-cplast4 = %q; want 10.0.0.2 and 10.0.0.3", cp, last)
 		}
 		if l := dialLookups(f); len(l) != 0 {
 			t.Errorf("lookups = %q, want none for a dial target", l)
@@ -119,17 +108,16 @@ func TestTheExceptionSetsAreFilled(t *testing.T) {
 	})
 	t.Run("aPromotedLastGoodReloadsTheRules", func(t *testing.T) {
 		f, n := netOf(t, section(), egress.Dials{Newest: "10.0.0.4:7464", LastGood: "10.0.0.2:7464"})
-		_, before := f.kernel.payloads()
+		before := f.kernel.payloads()
 		loads := len(before)
 		if err := n.setDials(t.Context(), egress.Dials{Newest: "10.0.0.4:7464", LastGood: "10.0.0.4:7464"}, true); err != nil {
 			t.Fatal(err)
 		}
-		if _, after := f.kernel.payloads(); len(after) != loads+1 {
-			t.Errorf("ipset loads = %d, want one more than %d", len(after), loads)
+		if after := f.kernel.payloads(); len(after) != loads+1 || !isRuleLoad([]byte(after[len(after)-1]), "nft") {
+			t.Errorf("nft loads = %d, want one rule load more than %d", len(after), loads)
 		}
-		got := lastIPSet(f)
-		if !strings.Contains(got, "add manade-cplast4-next 10.0.0.4") || strings.Contains(got, "10.0.0.2") {
-			t.Errorf("ipset payload does not hold exactly the literals:\n%s", got)
+		if last := f.kernel.set("manade-cplast4"); !slices.Equal(last, []string{"10.0.0.4"}) {
+			t.Errorf("manade-cplast4 = %q, want exactly 10.0.0.4", last)
 		}
 		if l := dialLookups(f); len(l) != 0 {
 			t.Errorf("lookups = %q, want none for a dial target", l)
@@ -138,7 +126,7 @@ func TestTheExceptionSetsAreFilled(t *testing.T) {
 	t.Run("aSocketHostHasNone", func(t *testing.T) {
 		f := newUpFixture(t)
 		upNet(t, f, section())
-		_, ipset := f.kernel.payloads()
+		ipset := f.kernel.payloads()
 		if strings.Contains(strings.Join(ipset, ""), "manade-cp") {
 			t.Error("a socket host rendered exception sets")
 		}
@@ -149,10 +137,10 @@ func TestTheExceptionSetsAreFilled(t *testing.T) {
 		if err := n.setDials(t.Context(), egress.Dials{Newest: "10.0.0.2:7464", LastGood: "10.0.0.2:7464", Join: "10.0.0.9:7465"}, true); err != nil {
 			t.Fatal(err)
 		}
-		if got := lastIPSet(f); !strings.Contains(got, "add manade-cpjoin4-next 10.0.0.9") {
-			t.Errorf("ipset payload lacks the join target:\n%s", got)
+		if join := f.kernel.set("manade-cpjoin4"); !slices.Equal(join, []string{"10.0.0.9"}) {
+			t.Errorf("manade-cpjoin4 = %q, want the join target", join)
 		}
-		if !slices.ContainsFunc(f.kernel.chain(false, "filter", "MANADE-OUT"), func(r string) bool { return strings.Contains(r, "manade-cpjoin4") && strings.Contains(r, "7465") }) {
+		if !slices.ContainsFunc(f.kernel.chain("output"), func(r string) bool { return strings.Contains(r, "manade-cpjoin4") && strings.Contains(r, "7465") }) {
 			t.Error("no marked accept on the join target's port")
 		}
 		if n.policyHash(section()) == before || n.narrowedFrom(section()) != "" {
@@ -183,7 +171,7 @@ func TestTheNamespaceKeepsIPv6ForADialTarget(t *testing.T) {
 		if readAt(t, f.root, disableAll) != "0\n" {
 			t.Error("IPv6 turned off in a namespace whose dial target needs it")
 		}
-		if !slices.ContainsFunc(f.kernel.chain(true, "filter", "MANADE-OUT"), func(r string) bool { return strings.Contains(r, "135") }) {
+		if !slices.ContainsFunc(f.kernel.chain("output"), func(r string) bool { return strings.Contains(r, "nd-neighbor-solicit") }) {
 			t.Error("no neighbour discovery accept for the IPv6 dial target")
 		}
 	})

@@ -169,13 +169,16 @@ func bringUp(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*
 	return n, err
 }
 
-// bring checks the cgroup namespace, picks the storage driver, rule backend
-// and job subnets, writes resolv.conf, brings h's posture up (its rules
-// loaded and compared), starts the host's resolver, reads an internet:
-// false host's domain list, resolves GitHub's API name, and only then
-// starts the daemon and creates the job network.
+// bring checks the cgroup namespace and the kernel, picks the storage
+// driver, rule backend and job subnets, writes resolv.conf, brings h's
+// posture up (its rules loaded and compared), starts the host's resolver,
+// reads an internet: false host's domain list, resolves GitHub's API name,
+// and only then starts the daemon and creates the job network.
 func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*hostNet, error) {
 	if err := platform.CheckPrivateNamespace(p.Root); err != nil {
+		return nil, err
+	}
+	if err := platform.CheckKernel(ctx, platform.Bounded(p.Run), p.Root); err != nil {
 		return nil, err
 	}
 	n := &hostNet{log: p.Log, echo: p.Echo, echoURL: p.EchoURL, seams: p, hooks: hooks, rebuilds: make(chan *rebuild), dns: p.Upstreams(h.DNS)}
