@@ -1,0 +1,15 @@
+{
+  "roots": {
+    "patterns": [
+      "go://github.com/cplieger/manade/internal/hostapi#Count.Range",
+      "go://github.com/cplieger/manade/internal/hostapi#Quantity.Range",
+      "go://github.com/cplieger/manade/internal/hostapi#Bytes.Range",
+      "go://github.com/cplieger/manade/internal/hostapi#Millis.Range",
+      "go://github.com/cplieger/manade/internal/hostapi#Revision.Range",
+      "go://github.com/cplieger/manade/internal/hostapi#RunnerID.Range",
+      "go://github.com/cplieger/manade/internal/hostapi#ExitCode.Range",
+      "go://github.com/cplieger/manade/internal/hostapi#logTail.Range",
+      "go://github.com/cplieger/manade/internal/hostapi#runnerName.MaxBytes"
+    ]
+  }
+}

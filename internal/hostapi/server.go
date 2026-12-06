@@ -291,7 +291,7 @@ func (s *Server) runners(ctx context.Context, _ httpwire.Call[none, none, none, 
 }
 
 func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) error {
-	name, ok := s.runnerName(w, r)
+	name, ok := pathRunner(w, r)
 	if !ok {
 		return nil
 	}
@@ -313,7 +313,7 @@ func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) error {
-	name, ok := s.runnerName(w, r)
+	name, ok := pathRunner(w, r)
 	if !ok {
 		return nil
 	}
@@ -341,9 +341,9 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// runnerName answers the path's runner name, or writes invalid_path for one
+// pathRunner answers the path's runner name, or writes invalid_path for one
 // Docker would refuse.
-func (s *Server) runnerName(w http.ResponseWriter, r *http.Request) (string, bool) {
+func pathRunner(w http.ResponseWriter, r *http.Request) (string, bool) {
 	name := r.PathValue("name")
 	if !runnerNameRe.MatchString(name) {
 		codes.Catalog.WriteError(w, r, &httpwire.Error{

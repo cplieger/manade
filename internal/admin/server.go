@@ -40,7 +40,7 @@ func Handler(o *Options) http.Handler {
 		s.log = slog.Default()
 	}
 	h, err := httpwire.New(Table(), []httpwire.Binding{httpwire.Bind("hosts.token", s.hostToken)},
-		httpwire.WithSchema(Document), httpwire.WithGuard(peerGuard{}), httpwire.WithLogger(s.log))
+		httpwire.WithSchema(document), httpwire.WithGuard(peerGuard{}), httpwire.WithLogger(s.log))
 	if err != nil {
 		panic("admin: the admin table does not bind: " + err.Error())
 	}

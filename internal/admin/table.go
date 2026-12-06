@@ -17,11 +17,11 @@ import (
 // SocketPath is the admin socket, in the directory the image makes for it.
 const SocketPath = "/run/manade-admin/admin.sock"
 
-// Document is the admin table's OpenAPI document, which cmd/wiregen writes
+// document is the admin table's OpenAPI document, which cmd/wiregen writes
 // from Table.
 //
 //go:embed openapi.json
-var Document []byte
+var document []byte
 
 // bySocket admits every row: the socket's peer check admits the caller
 // before any row runs.

@@ -33,10 +33,10 @@ func Exec(ctx context.Context, stdin []byte, name string, args ...string) ([]byt
 // the load, restore or probe step it serves instead of holding it for ever.
 var commandTimeout = time.Minute
 
-// XtablesWait is the -w seconds an iptables-family call waits for the
+// xtablesWait is the -w seconds an iptables-family call waits for the
 // xtables lock: below commandTimeout, so a held lock fails the call by
 // name before the bound cuts it.
-const XtablesWait = "30"
+const xtablesWait = "30"
 
 // Bounded answers run with each call held to commandTimeout.
 func Bounded(run Command) Command {
@@ -77,8 +77,8 @@ func ProbeKernel(ctx context.Context, run Command) *Kernel {
 		return err == nil
 	}
 	return &Kernel{
-		RawOff:  !ok("iptables", "-w", XtablesWait, "-t", "raw", "-n", "-L"),
-		IPv6NAT: ok("ip6tables", "-w", XtablesWait, "-t", "nat", "-n", "-L"),
+		RawOff:  !ok("iptables", "-w", xtablesWait, "-t", "raw", "-n", "-L"),
+		IPv6NAT: ok("ip6tables", "-w", xtablesWait, "-t", "nat", "-n", "-L"),
 	}
 }
 

@@ -26,14 +26,13 @@ type dialState struct {
 type role struct {
 	t    *egress.Target
 	addr string
-	d    egress.DialTarget
 }
 
 func roles(cp *egress.ControlPlane, d egress.Dials) []role {
 	return []role{
-		{d: egress.TargetNewest, t: &cp.Newest, addr: d.Newest},
-		{d: egress.TargetLastGood, t: &cp.LastGood, addr: d.LastGood},
-		{d: egress.TargetJoin, t: &cp.Join, addr: d.Join},
+		{t: &cp.Newest, addr: d.Newest},
+		{t: &cp.LastGood, addr: d.LastGood},
+		{t: &cp.Join, addr: d.Join},
 	}
 }
 
@@ -56,16 +55,17 @@ func (n *hostNet) literalDials(d egress.Dials) *dialState {
 	return st
 }
 
-func splitTarget(addr string) (host string, port uint16, err error) {
+// targetHost answers addr's host, refusing an addr without a port in 1 to
+// 65535.
+func targetHost(addr string) (string, error) {
 	host, p, err := net.SplitHostPort(addr)
 	if err != nil {
-		return "", 0, err
+		return "", err
 	}
-	n, err := strconv.ParseUint(p, 10, 16)
-	if err != nil || n == 0 {
-		return "", 0, fmt.Errorf("port %q", p)
+	if n, err := strconv.ParseUint(p, 10, 16); err != nil || n == 0 {
+		return "", fmt.Errorf("port %q", p)
 	}
-	return host, uint16(n), nil
+	return host, nil
 }
 
 // needs6 reports a target the host dials over IPv6: an IPv6 literal.
@@ -107,7 +107,7 @@ func (n *hostNet) ipv6Off() bool {
 // lacksFamily reports a dial address in a family the namespace lacks: an
 // IPv6 literal while IPv6 is off there, which only a boot changes (§7.2).
 func (n *hostNet) lacksFamily(addr string) bool {
-	host, _, err := splitTarget(addr)
+	host, err := targetHost(addr)
 	if err != nil {
 		return false
 	}

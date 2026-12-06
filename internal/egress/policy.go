@@ -35,30 +35,30 @@ const (
 // which the host's daemon runs).
 const Mark = 0x4d4e
 
-// DialTarget is one of an enrolled host's dial targets, each with its own
+// dialTarget is one of an enrolled host's dial targets, each with its own
 // pair of exception sets.
-type DialTarget int
+type dialTarget int
 
-// The dial targets; the zero DialTarget is none of them.
+// The dial targets; the zero dialTarget is none of them.
 const (
-	// TargetNewest is the newest address, or MANADE_CONTROL_PLANE.
-	TargetNewest DialTarget = iota + 1
-	// TargetLastGood is the address the last successful upgrade went over.
-	TargetLastGood
-	// TargetJoin is an unspent join token's address.
-	TargetJoin
+	// targetNewest is the newest address, or MANADE_CONTROL_PLANE.
+	targetNewest dialTarget = iota + 1
+	// targetLastGood is the address the last successful upgrade went over.
+	targetLastGood
+	// targetJoin is an unspent join token's address.
+	targetJoin
 )
 
-var dialTargets = []DialTarget{TargetNewest, TargetLastGood, TargetJoin}
+var dialTargets = []dialTarget{targetNewest, targetLastGood, targetJoin}
 
 // sets answers the target's IPv4 and IPv6 exception sets.
-func (d DialTarget) sets() (v4, v6 string) {
+func (d dialTarget) sets() (v4, v6 string) {
 	switch d {
-	case TargetNewest:
+	case targetNewest:
 		return setCP4, setCP6
-	case TargetLastGood:
+	case targetLastGood:
 		return setLast4, setLast6
-	case TargetJoin:
+	case targetJoin:
 		return setJoin4, setJoin6
 	}
 	return "", ""
@@ -78,11 +78,11 @@ type ControlPlane struct {
 	Newest, LastGood, Join Target
 }
 
-func (cp *ControlPlane) target(d DialTarget) *Target {
+func (cp *ControlPlane) target(d dialTarget) *Target {
 	switch d {
-	case TargetNewest:
+	case targetNewest:
 		return &cp.Newest
-	case TargetLastGood:
+	case targetLastGood:
 		return &cp.LastGood
 	}
 	return &cp.Join
@@ -237,10 +237,9 @@ type set struct {
 	elems []Learned
 	// addrs are an exception set's elements, which have no timeout and are
 	// replaced whole.
-	addrs     []netip.Addr
-	family    family
-	timeout   bool
-	exception bool
+	addrs   []netip.Addr
+	family  family
+	timeout bool
 }
 
 const (
@@ -351,7 +350,7 @@ func (in *Input) exceptions(v6 bool) exceptionRules {
 		t := in.ControlPlane.target(d)
 		set4, set6 := d.sets()
 		v4s, v6s := splitFamilies(t.Addrs)
-		ex.sets = append(ex.sets, set{name: set4, family: ipv4, addrs: v4s, exception: true}, set{name: set6, family: ipv6, addrs: v6s, exception: true})
+		ex.sets = append(ex.sets, set{name: set4, family: ipv4, addrs: v4s}, set{name: set6, family: ipv6, addrs: v6s})
 		for _, name := range []string{set4, set6} {
 			if t.Port != 0 {
 				port := []config.PortRange{{First: t.Port, Last: t.Port}}

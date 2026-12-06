@@ -22,34 +22,34 @@ var channel = httpwire.Access{Class: httpwire.Public}
 
 const byListener = " The request is authenticated by the listener that admitted the host's link."
 
-// RunnerParams is a runner row's path.
-type RunnerParams struct {
-	Name RunnerName `json:"name"`
+// runnerParams is a runner row's path.
+type runnerParams struct {
+	Name runnerName `json:"name"`
 }
 
-// RunnerName is a runner's container name.
-type RunnerName string
+// runnerName is a runner's container name.
+type runnerName string
 
 // MaxBytes bounds a runner name to the longest one the control plane
 // registers.
-func (RunnerName) MaxBytes() int { return 64 }
+func (runnerName) MaxBytes() int { return 64 }
 
-// DeleteQuery is a runners.delete query.
-type DeleteQuery struct {
+// deleteQuery is a runners.delete query.
+type deleteQuery struct {
 	// Diag asks for the runner's _diag tar before the removal.
 	Diag bool `json:"diag,omitempty"`
 }
 
-// LogsQuery is a runners.logs query.
-type LogsQuery struct {
-	Tail *LogTail `json:"tail,omitempty"`
+// logsQuery is a runners.logs query.
+type logsQuery struct {
+	Tail *logTail `json:"tail,omitempty"`
 }
 
-// LogTail is a log tail's line count.
-type LogTail int64
+// logTail is a log tail's line count.
+type logTail int64
 
 // Range bounds a tail.
-func (LogTail) Range() (lo, hi int64) { return 1, logTailMax }
+func (logTail) Range() (lo, hi int64) { return 1, logTailMax }
 
 var upCodes = []httpserver.ErrorCode{codes.WaitingForSection, codes.Starting}
 
@@ -64,7 +64,7 @@ func withUp(cs ...httpserver.ErrorCode) []httpserver.ErrorCode {
 
 // Table answers the host API's table.
 func Table() *httpwire.Table {
-	runner := reflect.TypeFor[RunnerParams]()
+	runner := reflect.TypeFor[runnerParams]()
 	return &httpwire.Table{
 		Catalog: codes.Catalog,
 		Prefix:  "/v1",
@@ -93,13 +93,13 @@ func Table() *httpwire.Table {
 				Description: "Stops and removes the runner's container and its record; with diag, answers its _diag tar first, or 204 when it has none." + byListener,
 				Kind:        httpwire.Raw, ContentTypes: []string{"application/x-tar"},
 				Successes: []httpwire.Success{{Status: http.StatusNoContent}},
-				Params:    runner, Query: reflect.TypeFor[DeleteQuery](), Codes: withUp(),
+				Params:    runner, Query: reflect.TypeFor[deleteQuery](), Codes: withUp(),
 			},
 			{
 				Name: "runners.logs", Method: http.MethodGet, Path: "/runners/{name}/logs", Access: channel,
 				Summary: "Read a runner's log", Description: "Answers the runner's last tail lines." + byListener,
 				Kind: httpwire.Raw, ContentTypes: []string{"text/plain"},
-				Params: runner, Query: reflect.TypeFor[LogsQuery](), Codes: withUp(codes.UnknownRunner),
+				Params: runner, Query: reflect.TypeFor[logsQuery](), Codes: withUp(codes.UnknownRunner),
 			},
 			{
 				Name: "events.stream", Method: http.MethodGet, Path: "/events", Access: channel,
