@@ -48,6 +48,8 @@ github.com/cplieger/go/httpwire v1.0.0-dev.17 h1:+ZJIJoq5XF/RkdyahHAdKNIZt6oFeZ7
 github.com/cplieger/go/httpwire v1.0.0-dev.17/go.mod h1:+TAe0INVrdjjPpNafAD6QccJEaDcYCtHwN+AJDzfU6w=
 github.com/cplieger/go/httpwire v1.0.0-dev.18 h1:+m+TyQ4ALGzuEEY6GfHGj3Q4koFnpv3/jayZDvMy4b8=
 github.com/cplieger/go/httpwire v1.0.0-dev.18/go.mod h1:Wz3sGbL0oRgOyalMGP1jHpeaQ96orGofyV+7ZKFOeGo=
+github.com/cplieger/go/httpwire v1.0.0-dev.19 h1:a4GoExfUjJpD923zTy42nZa5hDYR8FWCbrkjSPdJxKg=
+github.com/cplieger/go/httpwire v1.0.0-dev.19/go.mod h1:JmgLkmMZ+lCa1PRi2ZqXuUE722XQCYF7hhyo23ZG8Wo=
 github.com/cplieger/go/httpwire v1.0.0-dev.9 h1:cDZ3Nw8hQucVsZ78xn+xEbwY4MVd7nCryhWNJ2GUrdc=
 github.com/cplieger/go/httpwire v1.0.0-dev.9/go.mod h1:50IxhTz1RxPQBH4jvmP8thv8wQQc3CuiyLFXIXFqQyk=
 github.com/cplieger/go/jsonx v1.1.0 h1:/XBHr3vJVqKYVDteO8cZEMAdTgmT3Df/SeyNw1pdak8=
