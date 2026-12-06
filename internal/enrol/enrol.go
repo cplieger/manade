@@ -145,30 +145,36 @@ type TokenRequest struct {
 	CopyFrom string
 }
 
-// CreateToken makes a join token for q.Name and answers its string, the
-// one time it exists outside the host. Any refusal of q is a *FieldError.
-func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (string, error) {
+// JoinToken is a join token as it is shown, once.
+type JoinToken struct {
+	ExpiresAt time.Time
+	Token     string
+}
+
+// CreateToken makes a join token for q.Name and answers it, the one time
+// it exists outside the host. Any refusal of q is a *FieldError.
+func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, error) {
 	if err := config.CheckHostName(q.Name); err != nil {
-		return "", &FieldError{Field: fieldName, Text: err.Error()}
+		return JoinToken{}, &FieldError{Field: fieldName, Text: err.Error()}
 	}
 	if q.Name == hostlink.ControlPlaneName {
-		return "", &FieldError{Field: fieldName, Text: hostlink.ControlPlaneName + " is the control plane's own name"}
+		return JoinToken{}, &FieldError{Field: fieldName, Text: hostlink.ControlPlaneName + " is the control plane's own name"}
 	}
 	if err := config.CheckDialAddress(q.Address); err != nil {
-		return "", &FieldError{Field: "pool.host_address", Text: err.Error()}
+		return JoinToken{}, &FieldError{Field: "pool.host_address", Text: err.Error()}
 	}
 	unlock, err := e.o.Locks.Lock(ctx, q.Name)
 	if err != nil {
-		return "", err
+		return JoinToken{}, err
 	}
 	defer unlock()
 	a := e.authority()
 	if refusal := e.checkListener(a); refusal != nil {
-		return "", refusal
+		return JoinToken{}, refusal
 	}
 	now := e.now()
 	if refusal := e.checkTokenName(ctx, q, now); refusal != nil {
-		return "", refusal
+		return JoinToken{}, refusal
 	}
 	tok := hostlink.Token{Name: q.Name, Address: q.Address, CAKey: a.keyHash}
 	_, _ = rand.Read(tok.Secret[:]) // never fails (Go 1.24+)
@@ -178,9 +184,9 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (string, error
 		return errors.Join(tx.PutJoin(hash[:], &j), tx.JournalJoinTokenCreated(q.By, &j))
 	})
 	if err != nil {
-		return "", err
+		return JoinToken{}, err
 	}
-	return tok.String(), nil
+	return JoinToken{ExpiresAt: j.ExpiresAt, Token: tok.String()}, nil
 }
 
 // checkListener refuses a token while the TLS host listener is not

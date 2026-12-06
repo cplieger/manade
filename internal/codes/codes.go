@@ -29,6 +29,11 @@ const (
 	RequestSignature httpserver.ErrorCode = "request_signature"
 )
 
+// The admin socket's codes.
+const (
+	JoinTokenRefused httpserver.ErrorCode = "join_token_refused" //nolint:gosec // G101: an error code, not a credential
+)
+
 // The host API's codes.
 const (
 	UnknownProfile    httpserver.ErrorCode = "unknown_profile"
@@ -66,6 +71,7 @@ var own = map[httpserver.ErrorCode]httpserver.CodeSpec{
 	WaitingForSection:   {Status: http.StatusServiceUnavailable, Remediation: "Deliver the host its section first.", NoEffect: true},
 	Starting:            {Status: http.StatusServiceUnavailable, Remediation: "Retry once the host has brought its section up.", NoEffect: true},
 	Applying:            {Status: http.StatusServiceUnavailable, Remediation: "Deliver the section again once the host has applied the one before.", NoEffect: true},
+	JoinTokenRefused:    {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then ask for the join token again.", NoEffect: true},
 }
 
 // Catalog is the catalog every manade listener writes its errors through.

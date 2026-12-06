@@ -141,7 +141,7 @@ func (cp *tlsControlPlane) token(t *testing.T, name, address string) string {
 	if err != nil {
 		t.Fatalf("CreateToken(%s, %s): %v", name, address, err)
 	}
-	return s
+	return s.Token
 }
 
 // pin answers the pinned key's hash of the host named name.

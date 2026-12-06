@@ -6,18 +6,38 @@ package wirespec
 import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/wiregen/v3"
+	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// HostDocument is the host table's document, relative to the module root.
-const HostDocument = "internal/hostapi/openapi.json"
+// The tables' documents, relative to the module root.
+const (
+	HostDocument  = "internal/hostapi/openapi.json"
+	AdminDocument = "internal/admin/openapi.json"
+)
 
-// Host answers the registry of the host API's derived table. Every row is
-// DocumentOnly, since the control plane's Go client calls the host; the
-// types the rows reach are still registered, as wiregen requires, so
-// Generate also writes TypeScript types nothing reads.
+// Host answers the registry of the host API's derived table.
 func Host() (*wiregen.Registry, error) {
-	d, err := httpwire.Derive(hostapi.Table(), nil)
+	return goOnly(hostapi.Table(), hostTypes, wiregen.OpenAPIInfo{
+		Title: "manade host API", Version: "3",
+		Description: "The API a runner host serves to the control plane over the link it opened.",
+	})
+}
+
+// Admin answers the registry of the admin socket's derived table.
+func Admin() (*wiregen.Registry, error) {
+	return goOnly(admin.Table(), nil, wiregen.OpenAPIInfo{
+		Title: "manade admin socket", Version: "1",
+		Description: "The host-only verbs the control plane serves on its admin socket to `manade admin`.",
+	})
+}
+
+// goOnly answers t's registry with every row DocumentOnly, since only
+// manade's Go clients call it; the types the rows reach are still
+// registered, as wiregen requires, so Generate also writes TypeScript
+// types nothing reads.
+func goOnly(t *httpwire.Table, types []wiregen.Type, info wiregen.OpenAPIInfo) (*wiregen.Registry, error) {
+	d, err := httpwire.Derive(t, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -25,10 +45,7 @@ func Host() (*wiregen.Registry, error) {
 	for i := range d.Endpoints {
 		only[i] = d.Endpoints[i].Name
 	}
-	return &wiregen.Registry{Table: d, Types: hostTypes, DocumentOnly: only, OpenAPI: wiregen.OpenAPIInfo{
-		Title: "manade host API", Version: "3",
-		Description: "The API a runner host serves to the control plane over the link it opened.",
-	}}, nil
+	return &wiregen.Registry{Table: d, Types: types, DocumentOnly: only, OpenAPI: info}, nil
 }
 
 var hostTypes = []wiregen.Type{

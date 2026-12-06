@@ -41,11 +41,12 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// useSocket points the control plane's hosts socket at a fresh path and its
-// TLS host listener at a free loopback port.
+// useSocket points the control plane's hosts and admin sockets at fresh
+// paths and its TLS host listener at a free loopback port.
 func useSocket(t *testing.T) string {
 	t.Helper()
 	t.Setenv("HOSTS_LISTEN_ADDR", "127.0.0.1:0")
+	useAdminSocket(t)
 	old := hostsSocket
 	hostsSocket = filepath.Join(t.TempDir(), "hosts.sock")
 	t.Cleanup(func() { hostsSocket = old })
@@ -223,6 +224,31 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		var out bytes.Buffer
 		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not listen for its hosts") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the socket; log:\n%s", code, out.String())
+		}
+		st, err := openStoreAt(filepath.Join(dir, store.File))
+		if err != nil {
+			t.Fatalf("the store stayed held after the refused start: %v", err)
+		}
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("an admin socket in a directory others can open", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("DATA_DIR", dir)
+		t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
+		useSocket(t)
+		open := filepath.Join(t.TempDir(), "admin")
+		if err := os.Mkdir(open, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(open, 0o707); err != nil {
+			t.Fatal(err)
+		}
+		adminSocket = filepath.Join(open, "admin.sock")
+		var out bytes.Buffer
+		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not open its admin socket") {
+			t.Errorf("serveControlPlane = %d, want 1 naming the admin socket; log:\n%s", code, out.String())
 		}
 		st, err := openStoreAt(filepath.Join(dir, store.File))
 		if err != nil {

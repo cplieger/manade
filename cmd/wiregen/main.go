@@ -18,23 +18,36 @@ func main() {
 	}
 }
 
+var documents = []struct {
+	registry func() (*wiregen.Registry, error)
+	path     string
+}{
+	{wirespec.Host, wirespec.HostDocument},
+	{wirespec.Admin, wirespec.AdminDocument},
+}
+
 func run() error {
-	r, err := wirespec.Host()
-	if err != nil {
-		return err
-	}
 	ts, err := os.MkdirTemp("", "manade-wiregen-")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(ts) }()
-	return r.Generate(context.Background(), options(ts)...)
+	for _, d := range documents {
+		r, err := d.registry()
+		if err != nil {
+			return err
+		}
+		if err := r.Generate(context.Background(), options(ts, d.path)...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// options are the generator's options, the same for Generate and the
-// freshness test's Check. ts takes the TypeScript files wiregen writes for
-// the registered types, which nothing in manade reads, so only the document
-// is committed.
-func options(ts string) []wiregen.Option {
-	return []wiregen.Option{wiregen.WithTSDir(ts), wiregen.WithOpenAPIFiles(wirespec.HostDocument)}
+// options are the generator's options for the document at path, the same
+// for Generate and the freshness test's Check. ts takes the TypeScript files
+// wiregen writes for the registered types, which nothing in manade reads,
+// so only the documents are committed.
+func options(ts, path string) []wiregen.Option {
+	return []wiregen.Option{wiregen.WithTSDir(ts), wiregen.WithOpenAPIFiles(path)}
 }

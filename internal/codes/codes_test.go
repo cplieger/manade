@@ -33,6 +33,7 @@ var wantStatus = map[httpserver.ErrorCode]int{
 	"waiting_for_section":   http.StatusServiceUnavailable,
 	"starting":              http.StatusServiceUnavailable,
 	"applying":              http.StatusServiceUnavailable,
+	"join_token_refused":    http.StatusUnprocessableEntity,
 }
 
 func TestEveryCodeHasItsStatusAndARemediation(t *testing.T) {

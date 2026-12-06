@@ -25,7 +25,17 @@ import (
 
 func TestATokenNamesTheHostTheAddressAndTheCA(t *testing.T) {
 	f := newEnrol(t)
-	tok := f.token(t, "nas")
+	jt, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "192.0.2.1:7464"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !jt.ExpiresAt.Equal(t0.Add(24 * time.Hour)) {
+		t.Errorf("the token expires at %v, want 24 hours after it is made", jt.ExpiresAt)
+	}
+	tok, err := hostlink.ParseToken(jt.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ca := f.e.authority().cert
 	if tok.Name != "nas" || tok.Address != "192.0.2.1:7464" || tok.CAKey != sha256.Sum256(ca.RawSubjectPublicKeyInfo) {
 		t.Errorf("token %+v, want nas, 192.0.2.1:7464 and the CA key's SHA-256", tok)
@@ -34,7 +44,7 @@ func TestATokenNamesTheHostTheAddressAndTheCA(t *testing.T) {
 		t.Error("the token's secret is zero")
 	}
 	h := sha256.Sum256(tok.Secret[:])
-	err := f.store.ViewEnrol(t.Context(), func(v *store.EnrolView) error {
+	err = f.store.ViewEnrol(t.Context(), func(v *store.EnrolView) error {
 		j, found, err := v.Join(h[:])
 		if err == nil && (!found || j.Name != "nas" || !j.ExpiresAt.Equal(t0.Add(24*time.Hour)) || !j.UsedAt.IsZero()) {
 			t.Errorf("the store keeps %+v, %v under the secret's hash; want nas, expiring in 24 hours", j, found)

@@ -26,6 +26,10 @@ type Actor struct {
 	ID   string `json:"id,omitempty"`
 }
 
+// ActorAdminSocket is a change asked for on the admin socket, which names
+// no principal.
+const ActorAdminSocket = "admin_socket"
+
 // The actors the store names itself.
 const (
 	actorPool = "pool"

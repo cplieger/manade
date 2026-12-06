@@ -1,0 +1,145 @@
+package admin
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/ownersock"
+	"github.com/cplieger/manade/internal/enrol"
+	"github.com/cplieger/manade/internal/store"
+)
+
+type fakeTokens struct {
+	err error
+	tok enrol.JoinToken
+	got []enrol.TokenRequest
+	mu  sync.Mutex
+}
+
+func (f *fakeTokens) create(_ context.Context, q *enrol.TokenRequest) (enrol.JoinToken, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got = append(f.got, *q)
+	return f.tok, f.err
+}
+
+func (f *fakeTokens) calls() []enrol.TokenRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.got)
+}
+
+const hostAddress = "192.0.2.10:7464"
+
+const shownToken = "manade-join-1.test-key" // gitleaks:allow
+
+// serve answers the admin table on a peer-checked socket and the socket's
+// path; log takes the server's log lines.
+func serve(t *testing.T, f *fakeTokens, log *bytes.Buffer) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "admin", "admin.sock")
+	ln, err := ownersock.Listen(ownersock.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(&Options{CreateToken: f.create, HostAddress: func() string { return hostAddress }, Log: slog.New(slog.NewTextHandler(log, nil))})
+	srv := &http.Server{Handler: h, ConnContext: ownersock.ConnContext, ReadHeaderTimeout: time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return path
+}
+
+// The admin socket holds only the acts that need no principal: no verb
+// mints a key, stores or reads a credential (design §5.8, §16).
+func TestTheAdminTableHoldsOnlyItsHostOnlyVerbs(t *testing.T) {
+	var names []string
+	for _, e := range Table().Endpoints {
+		names = append(names, e.Name)
+	}
+	if want := []string{"hosts.token"}; !slices.Equal(names, want) {
+		t.Errorf("the admin table's rows = %v, want %v", names, want)
+	}
+}
+
+func TestAHostTokenOverTheSocket(t *testing.T) {
+	expires := time.Date(2026, 12, 6, 20, 0, 0, 0, time.UTC)
+	f := &fakeTokens{tok: enrol.JoinToken{Token: shownToken, ExpiresAt: expires}}
+	path := serve(t, f, &bytes.Buffer{})
+	got, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1", CopySettingsFrom: "default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (JoinToken{Name: "nas-1", Token: shownToken, ExpiresAt: expires}); got != want {
+		t.Errorf("CreateHostToken = %+v, want %+v", got, want)
+	}
+	want := enrol.TokenRequest{By: store.Actor{Kind: store.ActorAdminSocket}, Name: "nas-1", Address: hostAddress, CopyFrom: "default"}
+	if calls := f.calls(); len(calls) != 1 || calls[0] != want {
+		t.Errorf("the enrolment was asked %+v, want once %+v", calls, want)
+	}
+}
+
+func TestAHostTokenRefusalNamesItsField(t *testing.T) {
+	f := &fakeTokens{err: &enrol.FieldError{Field: "pool.host_address", Text: "want ip:port: hosts dial an IP address"}}
+	path := serve(t, f, &bytes.Buffer{})
+	_, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1"})
+	re, ok := errors.AsType[*RefusedError](err)
+	if !ok {
+		t.Fatalf("CreateHostToken = %v, want a refusal", err)
+	}
+	env := re.Envelope
+	if re.Status != http.StatusUnprocessableEntity || env.Code != "join_token_refused" || env.Remediation == "" || env.RequestID == "" {
+		t.Errorf("the refusal = %d %+v, want 422 join_token_refused with a remediation and a request ID", re.Status, env)
+	}
+	if len(env.Fields) != 1 || env.Fields[0].Path != "pool.host_address" || env.Fields[0].Code != "invalid" || env.Fields[0].Message != "want ip:port: hosts dial an IP address" {
+		t.Errorf("the refusal's fields = %+v, want pool.host_address invalid with the enrolment's text", env.Fields)
+	}
+}
+
+func TestAFailedHostTokenAnswersNoCause(t *testing.T) {
+	f := &fakeTokens{err: errors.New("bolt: the store's secret cause")}
+	var log bytes.Buffer
+	path := serve(t, f, &log)
+	_, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1"})
+	re, ok := errors.AsType[*RefusedError](err)
+	if !ok || re.Status != http.StatusInternalServerError || re.Envelope.Code != "internal_error" {
+		t.Fatalf("CreateHostToken = %v, want 500 internal_error", err)
+	}
+	if strings.Contains(re.Envelope.Message, "secret cause") {
+		t.Errorf("the answer carries the cause: %q", re.Envelope.Message)
+	}
+	if n := strings.Count(log.String(), "secret cause"); n != 1 {
+		t.Errorf("the cause is logged %d times, want once; log:\n%s", n, log.String())
+	}
+}
+
+// The table answers only on a connection the admin socket's peer check
+// marked, so mounted on any other listener it runs nothing.
+func TestTheAdminTableAnswersOnlyOnThePeerCheckedSocket(t *testing.T) {
+	f := &fakeTokens{}
+	path := filepath.Join(t.TempDir(), "plain.sock")
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: Handler(&Options{CreateToken: f.create, HostAddress: func() string { return hostAddress }}), ReadHeaderTimeout: time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	_, err = CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1"})
+	re, ok := errors.AsType[*RefusedError](err)
+	if !ok || re.Status != http.StatusInternalServerError || re.Envelope.Code != "internal_not_run" {
+		t.Errorf("CreateHostToken on an unchecked socket = %v, want 500 internal_not_run", err)
+	}
+	if calls := f.calls(); len(calls) != 0 {
+		t.Errorf("the enrolment was asked %+v on an unchecked socket", calls)
+	}
+}

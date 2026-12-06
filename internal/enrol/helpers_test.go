@@ -159,7 +159,7 @@ func (f *fixture) token(t *testing.T, name string) hostlink.Token {
 	if err != nil {
 		t.Fatalf("CreateToken(%s): %v", name, err)
 	}
-	tok, err := hostlink.ParseToken(s)
+	tok, err := hostlink.ParseToken(s.Token)
 	if err != nil {
 		t.Fatalf("ParseToken: %v", err)
 	}

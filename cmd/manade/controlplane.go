@@ -15,7 +15,9 @@ import (
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/history"
 	"github.com/cplieger/manade/internal/hostcheck"
@@ -43,6 +45,7 @@ func runControlPlane(args []string, stderr io.Writer) int {
 var (
 	hostsSocket = hostlink.SocketPath
 	listenHosts = hostlink.ListenSocket
+	listenAdmin = ownersock.Listen
 	listenTLS   = httpserver.Listen
 	runOps      = httpserver.RunWithOps
 	drainHook   = func() {}
@@ -174,6 +177,13 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		r.log.Error("The control plane could not listen for its hosts", "socket", hostsSocket, "error", err)
 		return 1
 	}
+	aln, err := listenAdmin(ownersock.Config{Path: adminSocket, Logger: r.log})
+	if err != nil {
+		r.log.Error("The control plane could not open its admin socket", "socket", adminSocket, "error", err)
+		return 1
+	}
+	// httpserver.Run closes it too; a second Close is harmless.
+	defer aln.Close()
 	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
 	defer closeKeys(keys, r.log)
 
@@ -195,12 +205,17 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: settleLog{r.log},
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Log: r.log,
 	})
-	keeper := history.NewHousekeeper(st, func() *config.Config { return first }, r.log)
+	settings := func() *config.Config { return first }
+	keeper := history.NewHousekeeper(st, settings, r.log)
+	adm := httpserver.New(admin.Handler(&admin.Options{
+		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return settings().HostAddress }, Log: r.log,
+	}))
+	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})
 	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), pool: reg.Health, recorder: rec, housekeeper: keeper})
 
 	var wg sync.WaitGroup
-	var hostsErr, tlsErr error
+	var hostsErr, tlsErr, adminErr error
 	wg.Go(func() {
 		hostsErr = srv.Serve(after, ln)
 		stopPool()
@@ -213,6 +228,11 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 			}
 		})
 	}
+	wg.Go(func() {
+		if adminErr = httpserver.Run(after, adm, aln); adminErr != nil {
+			stopPool()
+		}
+	})
 	wg.Go(func() { rec.Run(after) })
 	wg.Go(func() { keeper.Run(after) })
 	poolDone := make(chan struct{})
@@ -220,7 +240,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		reg.Run(poolCtx)
 		close(poolDone)
 	}()
-	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket}
+	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket, "admin_socket", adminSocket}
 	if r.tls != nil {
 		running = append(running, "hosts_listen", r.tls.Addr().String())
 	}
@@ -238,6 +258,10 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	}
 	if tlsErr != nil {
 		r.log.Error("The control plane's TLS host listener stopped on a failure", "error", tlsErr)
+		code = 1
+	}
+	if adminErr != nil {
+		r.log.Error("The control plane's admin socket stopped on a failure", "error", adminErr)
 		code = 1
 	}
 	return code

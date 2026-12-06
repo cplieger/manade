@@ -98,7 +98,7 @@ func (cp *controlPlane) token(t *testing.T, name, address string) string {
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
 	}
-	return s
+	return s.Token
 }
 
 // plainDial dials with no socket mark, which an unprivileged test cannot
