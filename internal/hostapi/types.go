@@ -233,7 +233,6 @@ type Status struct {
 	Link               LinkStatus      `json:"link"`
 	Ceiling            Ceiling         `json:"ceiling"`
 	Daemon             DaemonStatus    `json:"daemon"`
-	Rules              RulesStatus     `json:"rules"`
 	DNS                DNSStatus       `json:"dns"`
 	Profiles           []ProfileStatus `json:"profiles"`
 	// StartLatency holds one histogram per daemon call a runner start
@@ -244,6 +243,7 @@ type Status struct {
 	Limits       HostLimits    `json:"limits"`
 	Memory       MemoryStatus  `json:"memory"`
 	Data         DataStatus    `json:"data"`
+	Rules        RulesStatus   `json:"rules"`
 	// ProbeDeadline bounds a POST /v1/probe: two runs of the host's
 	// current probe plan, the one a request may wait out and its own.
 	ProbeDeadline Millis `json:"probe_deadline_ms"`
@@ -287,22 +287,9 @@ type Outward struct {
 	Gateway6 netip.Addr `json:"gateway6,omitzero"`
 }
 
-// CPUMode is how a host enforces a profile's cpus.
-type CPUMode string
-
-// The CPU modes.
-const (
-	// CPUQuota is a CFS quota per runner.
-	CPUQuota CPUMode = "quota"
-	// CPUPinning gives each runner whole CPUs of the host's cpuset, on a
-	// kernel without CFS quota.
-	CPUPinning CPUMode = "pinning"
-)
-
 // HostLimits are the limits the host's kernel enforces on all its jobs
 // together, read from its cgroup.
 type HostLimits struct {
-	CPUMode CPUMode `json:"cpu_mode"`
 	// CPUSet is the host's effective cpuset, as the kernel lists it.
 	CPUSet    string   `json:"cpuset"`
 	MilliCPUs Quantity `json:"milli_cpus"`
@@ -356,8 +343,6 @@ type DataStatus struct {
 
 // RulesStatus is the host's egress rules.
 type RulesStatus struct {
-	// Backend is "nftables" or "iptables".
-	Backend string `json:"backend"`
 	// Restored counts the rule sets loaded again after the 5-second check
 	// found them changed.
 	Restored Count `json:"restored"`
@@ -501,9 +486,6 @@ const (
 // Limits are what a runner's container was built with, or for a runner
 // still creating, what it will be built with.
 type Limits struct {
-	// CPUSet is the pinned CPUs on a pinning host; MilliCPUs the quota
-	// elsewhere.
-	CPUSet    string   `json:"cpuset,omitempty"`
 	MilliCPUs Quantity `json:"milli_cpus,omitempty"`
 	Memory    Bytes    `json:"memory"`
 	Disk      Bytes    `json:"disk,omitempty"`
@@ -514,11 +496,14 @@ type Runner struct {
 	StartedAt time.Time `json:"started_at,omitzero"`
 	ExitedAt  time.Time `json:"exited_at,omitzero"`
 	// ExitCode is set for an exited runner only.
-	ExitCode *ExitCode   `json:"exit_code,omitempty"`
-	Name     string      `json:"name"`
-	Profile  string      `json:"profile"`
-	Scope    string      `json:"scope"`
-	State    RunnerState `json:"state"`
+	ExitCode *ExitCode `json:"exit_code,omitempty"`
+	// Usage is an exited runner's, read from its own cgroup; nil when the
+	// host found none.
+	Usage   *Usage      `json:"usage,omitempty"`
+	Name    string      `json:"name"`
+	Profile string      `json:"profile"`
+	Scope   string      `json:"scope"`
+	State   RunnerState `json:"state"`
 	// Reason says why a failed runner failed.
 	Reason string `json:"reason,omitempty"`
 	// RemovedBy names who removed the runner's container and why, so its
@@ -526,10 +511,7 @@ type Runner struct {
 	RemovedBy string `json:"removed_by,omitempty"`
 	// Orphans are containers of this runner's name that outlived its
 	// failed entry; its DELETE removes them.
-	Orphans []string `json:"orphans,omitempty"`
-	// Usage is an exited runner's, read from its own cgroup; nil when the
-	// host found none.
-	Usage     *Usage   `json:"usage,omitempty"`
+	Orphans   []string `json:"orphans,omitempty"`
 	Limits    Limits   `json:"limits"`
 	RunnerID  RunnerID `json:"runner_id"`
 	OOMKilled bool     `json:"oom_killed"`

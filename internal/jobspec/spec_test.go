@@ -59,7 +59,7 @@ func runner() *Runner {
 	}
 }
 
-func TestRunnerQuotaAndPinning(t *testing.T) {
+func TestRunnerQuota(t *testing.T) {
 	t.Run("a quota host sets a CFS quota", func(t *testing.T) {
 		h, _ := testHost(t, false, Platform{PIDs: true, Swap: true})
 		req, err := h.Runner(profile(), runner())
@@ -67,36 +67,8 @@ func TestRunnerQuotaAndPinning(t *testing.T) {
 			t.Fatal(err)
 		}
 		hc := req.HostConfig
-		if hc.NanoCPUs != 2_000_000_000 || hc.CpusetCpus != "" || hc.Memory != 4<<30 || hc.MemorySwap != 4<<30 || hc.PidsLimit == nil || *hc.PidsLimit != 4096 {
+		if hc.NanoCPUs != 2_000_000_000 || hc.Memory != 4<<30 || hc.MemorySwap != 4<<30 || hc.PidsLimit == nil || *hc.PidsLimit != 4096 {
 			t.Errorf("limits = %+v", hc)
-		}
-	})
-	t.Run("a pinning host pins whole CPUs and sets no quota", func(t *testing.T) {
-		h, _ := testHost(t, false, Platform{Pinning: true, CPUs: 2})
-		r := runner()
-		r.CPUs = []int{0, 1}
-		req, err := h.Runner(profile(), r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if hc := req.HostConfig; hc.CpusetCpus != "0,1" || hc.NanoCPUs != 0 {
-			t.Errorf("limits = %+v", hc)
-		}
-	})
-	t.Run("pinned CPUs that do not match cpus are refused", func(t *testing.T) {
-		h, _ := testHost(t, false, Platform{Pinning: true, CPUs: 4})
-		r := runner()
-		r.CPUs = []int{3}
-		if _, err := h.Runner(profile(), r); err == nil {
-			t.Error("one pinned CPU built a 2-CPU runner")
-		}
-	})
-	t.Run("pinned CPUs on a quota host are refused", func(t *testing.T) {
-		h, _ := testHost(t, false, Platform{})
-		r := runner()
-		r.CPUs = []int{0, 1}
-		if _, err := h.Runner(profile(), r); err == nil {
-			t.Error("a quota host took pinned CPUs")
 		}
 	})
 	t.Run("a kernel without pids or swap accounting gets no pids limit and unlimited swap", func(t *testing.T) {
@@ -117,10 +89,8 @@ func TestCheck(t *testing.T) {
 		want string
 		plat Platform
 	}{
-		"disk off XFS pquota":           {edit: func(p *config.Profile) { p.Disk = 10 << 30 }, want: "XFS"},
-		"swap without accounting":       {edit: func(p *config.Profile) { p.Swap = 1 << 30 }, want: "swap"},
-		"fractional cpus on a pin host": {edit: func(p *config.Profile) { p.MilliCPUs = 1500 }, plat: Platform{Pinning: true, CPUs: 4}, want: "whole CPUs"},
-		"more cpus than the cpuset":     {edit: func(p *config.Profile) { p.MilliCPUs = 3000 }, plat: Platform{Pinning: true, CPUs: 2}, want: "the host's 2 CPUs"},
+		"disk off XFS pquota":     {edit: func(p *config.Profile) { p.Disk = 10 << 30 }, want: "XFS"},
+		"swap without accounting": {edit: func(p *config.Profile) { p.Swap = 1 << 30 }, want: "swap"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -134,13 +104,13 @@ func TestCheck(t *testing.T) {
 		})
 	}
 	t.Run("what the host enforces passes", func(t *testing.T) {
-		h, _ := testHost(t, false, Platform{Disk: true, Swap: true, Pinning: true, CPUs: 2})
+		h, _ := testHost(t, false, Platform{Disk: true, Swap: true})
 		p := profile()
 		p.Disk, p.Swap = 10<<30, 1<<30
 		if err := h.Check(p); err != nil {
 			t.Errorf("Check = %v", err)
 		}
-		req, err := h.Runner(p, &Runner{ImageID: "sha256:abc", CPUs: []int{0, 1}})
+		req, err := h.Runner(p, &Runner{ImageID: "sha256:abc"})
 		if err != nil || req.HostConfig.StorageOpt["size"] != "10737418240" || req.HostConfig.MemorySwap != 5<<30 {
 			t.Errorf("Runner = %+v, %v", req, err)
 		}

@@ -170,7 +170,7 @@ func bringUp(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*
 }
 
 // bring checks the cgroup namespace and the kernel, picks the storage
-// driver, rule backend and job subnets, writes resolv.conf, brings h's
+// driver and job subnets, writes resolv.conf, brings h's
 // posture up (its rules loaded and compared), starts the host's resolver,
 // reads an internet: false host's domain list, resolves GitHub's API name,
 // and only then starts the daemon and creates the job network.
@@ -187,9 +187,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 		return nil, err
 	}
 	run := platform.Bounded(p.Run)
-	if n.Kernel, err = platform.ProbeKernel(ctx, run); err != nil {
-		return nil, err
-	}
+	n.Kernel = platform.ProbeKernel(ctx, run)
 	facts, err := readNetFacts(p.Root, n.Kernel, h, true)
 	if err != nil {
 		return nil, err
@@ -198,7 +196,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 	if len(refusals) > 0 {
 		return nil, refusedError(refusals)
 	}
-	n.rules = &ruleLoader{Run: run, Kernel: n.Kernel, Root: p.Root}
+	n.rules = &ruleLoader{Run: run, Root: p.Root}
 	if err := n.namespace(ctx, h, facts, plan); err != nil {
 		return nil, err
 	}
@@ -303,11 +301,7 @@ func (f *netFacts) plan(h *config.Host) (netPlan, []config.FieldError) {
 // bootRefusals answers what of section h the host's network refuses, read
 // as a boot on p reads it.
 func bootRefusals(ctx context.Context, p *seams, h *config.Host) ([]config.FieldError, error) {
-	k, err := platform.ProbeKernel(ctx, platform.Bounded(p.Run))
-	if err != nil {
-		return nil, err
-	}
-	f, err := readNetFacts(p.Root, k, h, true)
+	f, err := readNetFacts(p.Root, platform.ProbeKernel(ctx, platform.Bounded(p.Run)), h, true)
 	if err != nil {
 		return nil, err
 	}

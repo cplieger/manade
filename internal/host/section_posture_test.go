@@ -433,8 +433,8 @@ func TestARunningJobResolvesAcrossInternetChanges(t *testing.T) {
 	}
 	job := jobResolver(udp.LocalAddr().String())
 	learned := func() bool {
-		ipset := f.kernel.payloads()
-		return slices.ContainsFunc(ipset, func(p string) bool {
+		loaded := f.kernel.payloads()
+		return slices.ContainsFunc(loaded, func(p string) bool {
 			return strings.HasPrefix(p, "add element inet manade manade-gh4 { 140.82.121.10 ")
 		})
 	}

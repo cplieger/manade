@@ -138,52 +138,17 @@ func block6Input() Input {
 	}
 }
 
-// iptGolden is the iptables backend's output in one file.
-func iptGolden(rs *Ruleset) []byte {
-	var b strings.Builder
-	b.WriteString("# ipset restore -exist\n" + rs.IPSet)
-	b.WriteString("# iptables-restore --noflush\n" + rs.IPv4)
-	b.WriteString("# ip6tables-restore --noflush\n" + rs.IPv6)
-	writeJumps := func(js []Jump) {
-		for _, j := range js {
-			if j.IPv6 {
-				b.WriteString("ip6 ")
-			}
-			b.WriteString(j.Table + " " + j.Chain + " -j " + j.Target + "\n")
-		}
-	}
-	b.WriteString("# jumps\n")
-	writeJumps(rs.Jumps)
-	b.WriteString("# ip6tables-restore --noflush, where a nat table lists\n" + rs.IPv6NATReset)
-	b.WriteString("# stale jumps, the nat one where a nat table lists\n")
-	writeJumps(rs.StaleJumps)
-	b.WriteString("# stale ipsets, destroyed where the kernel holds them\n")
-	for _, s := range rs.StaleSets {
-		b.WriteString(s + "\n")
-	}
-	return []byte(b.String())
-}
-
 func TestGenerateGolden(t *testing.T) {
 	t.Parallel()
 	for _, sc := range scenarios() {
-		for _, b := range []struct {
-			render func(*Ruleset) []byte
-			ext    string
-			be     Backend
-		}{
-			{func(rs *Ruleset) []byte { return []byte(rs.NFT) }, "nft", NFTables},
-			{iptGolden, "iptables", IPTables},
-		} {
-			t.Run(sc.name+"_"+b.ext, func(t *testing.T) {
-				t.Parallel()
-				rs, err := Generate(&sc.in, b.be)
-				if err != nil {
-					t.Fatal(err)
-				}
-				checkGolden(t, filepath.Join("testdata", "golden", sc.name+"."+b.ext+".golden"), b.render(rs))
-			})
-		}
+		t.Run(sc.name, func(t *testing.T) {
+			t.Parallel()
+			rs, err := Generate(&sc.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkGolden(t, filepath.Join("testdata", "golden", sc.name+".nft.golden"), []byte(rs.NFT))
+		})
 	}
 }
 
@@ -206,8 +171,7 @@ func checkGolden(t *testing.T, path string, got []byte) {
 
 func TestGenerateLearnedTimeoutCeiling(t *testing.T) {
 	t.Parallel()
-	// IPSET_MAX_TIMEOUT is (UINT_MAX >> 1) / MSEC_PER_SEC seconds; a DNS
-	// TTL may reach 2^31-1 s (RFC 2181 section 8).
+	// A DNS TTL may reach 2^31-1 s (RFC 2181 section 8).
 	in := Input{
 		Host: &config.Host{Name: "offline", DNS: config.DefaultDNS},
 		State: State{GitHub: []Learned{
@@ -216,33 +180,12 @@ func TestGenerateLearnedTimeoutCeiling(t *testing.T) {
 			{Addr: addr("140.82.112.5"), Left: (1<<31 - 1) * time.Second},
 		}},
 	}
-	for _, tc := range []struct {
-		payload func(*Ruleset) string
-		name    string
-		be      Backend
-		want    []string
-	}{
-		{func(rs *Ruleset) string { return rs.NFT }, "nftables", NFTables, []string{
-			"140.82.112.3 timeout 2147483s, 140.82.112.4 timeout 2147483s, 140.82.112.5 timeout 2147483s",
-		}},
-		{func(rs *Ruleset) string { return rs.IPSet }, "iptables", IPTables, []string{
-			"add manade-gh4 140.82.112.3 timeout 2147483\n",
-			"add manade-gh4 140.82.112.4 timeout 2147483\n",
-			"add manade-gh4 140.82.112.5 timeout 2147483\n",
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			rs, err := Generate(&in, tc.be)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, w := range tc.want {
-				if !strings.Contains(tc.payload(rs), w) {
-					t.Errorf("payload lacks %q:\n%s", w, tc.payload(rs))
-				}
-			}
-		})
+	rs, err := Generate(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := "140.82.112.3 timeout 2147483s, 140.82.112.4 timeout 2147483s, 140.82.112.5 timeout 2147483s"; !strings.Contains(rs.NFT, w) {
+		t.Errorf("payload lacks %q:\n%s", w, rs.NFT)
 	}
 }
 
@@ -272,32 +215,19 @@ func TestGenerateLearnedLeavesBlockedOut(t *testing.T) {
 	}
 	in.State.GitHub = append(in.State.GitHub, Learned{Addr: addr("::ffff:10.9.9.9"), Left: hour})
 	left = append(left, "10.9.9.9")
-	for _, tc := range []struct {
-		payload func(*Ruleset) string
-		name    string
-		be      Backend
-	}{
-		{func(rs *Ruleset) string { return rs.NFT }, "nftables", NFTables},
-		{func(rs *Ruleset) string { return rs.IPSet }, "iptables", IPTables},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			rs, err := Generate(&in, tc.be)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := tc.payload(rs)
-			for _, a := range kept {
-				if !strings.Contains(got, " "+a+" timeout") {
-					t.Errorf("payload lacks the learned %s:\n%s", a, got)
-				}
-			}
-			for _, a := range left {
-				if strings.Contains(got, " "+a+" timeout") {
-					t.Errorf("payload holds the blocked %s:\n%s", a, got)
-				}
-			}
-		})
+	rs, err := Generate(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range kept {
+		if !strings.Contains(rs.NFT, " "+a+" timeout") {
+			t.Errorf("payload lacks the learned %s:\n%s", a, rs.NFT)
+		}
+	}
+	for _, a := range left {
+		if strings.Contains(rs.NFT, " "+a+" timeout") {
+			t.Errorf("payload holds the blocked %s:\n%s", a, rs.NFT)
+		}
 	}
 }
 
@@ -308,33 +238,31 @@ func TestGenerateBlock6ComesFirst(t *testing.T) {
 	t.Parallel()
 	in := block6Input()
 	block, allow, resolver := pfx("2001:db8:1:5::/64"), pfx("2001:db8:1::/48"), pfx("2001:db8:1:7::53/128")
-	for _, be := range []Backend{NFTables, IPTables} {
-		rs, err := Generate(&in, be)
-		if err != nil {
-			t.Fatal(err)
-		}
-		at := func(hook string, a action, p netip.Prefix) int {
-			for _, c := range rs.chains {
-				if c.hook != hook {
-					continue
-				}
-				for i, r := range c.rules {
-					if r.action == a && slices.Contains(r.daddr, p) {
-						return i
-					}
+	rs, err := Generate(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(hook string, a action, p netip.Prefix) int {
+		for _, c := range rs.chains {
+			if c.hook != hook {
+				continue
+			}
+			for i, r := range c.rules {
+				if r.action == a && slices.Contains(r.daddr, p) {
+					return i
 				}
 			}
-			t.Fatalf("backend %d: chain %s has no rule %d to %s", be, hook, a, p)
-			return 0
 		}
-		for _, hook := range []string{hookForward, hookOutput} {
-			if d, a := at(hook, drop, block), at(hook, accept, allow); d > a {
-				t.Errorf("backend %d: %s drops %s at %d, after the allow accept at %d", be, hook, block, d, a)
-			}
+		t.Fatalf("chain %s has no rule %d to %s", hook, a, p)
+		return 0
+	}
+	for _, hook := range []string{hookForward, hookOutput} {
+		if d, a := at(hook, drop, block), at(hook, accept, allow); d > a {
+			t.Errorf("%s drops %s at %d, after the allow accept at %d", hook, block, d, a)
 		}
-		if d, r := at(hookOutput, drop, block), at(hookOutput, accept, resolver); d > r {
-			t.Errorf("backend %d: output drops %s at %d, after the resolver accept at %d", be, block, d, r)
-		}
+	}
+	if d, r := at(hookOutput, drop, block), at(hookOutput, accept, resolver); d > r {
+		t.Errorf("output drops %s at %d, after the resolver accept at %d", block, d, r)
 	}
 }
 
@@ -373,16 +301,14 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 				t.Fatal(err)
 			}
 			in := Input{Host: &cfg.Hosts[0], Job6: pfx("fdc6:6d61:6e61:6465::/64"), Block6: tc.ceiling.Block6, State: State{Own64: own64, Self64: self64}}
-			for _, be := range []Backend{NFTables, IPTables} {
-				rs, err := Generate(&in, be)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, kept := range slices.Concat([]netip.Prefix{own64, self64}, tc.ceiling.Block6) {
-					for _, c := range rs.chains {
-						if c.hook != hookInput {
-							checkDroppedFirst(t, c, kept)
-						}
+			rs, err := Generate(&in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, kept := range slices.Concat([]netip.Prefix{own64, self64}, tc.ceiling.Block6) {
+				for _, c := range rs.chains {
+					if c.hook != hookInput {
+						checkDroppedFirst(t, c, kept)
 					}
 				}
 			}

@@ -496,14 +496,14 @@ func (s *supervisor) serve(rctx context.Context, cancel context.CancelCauseFunc,
 		return fmt.Errorf("reading the host daemon's info: %w", err)
 	}
 	s.log.Info("The host's daemon answered", "version", s.info.ServerVersion, "api_version", s.dk.APIVersion(),
-		"storage_driver", s.info.Driver, "rule_backend", backendName(s.net.Kernel.Backend))
+		"storage_driver", s.info.Driver)
 	gid, err := socketGID()
 	if err != nil {
 		return err
 	}
 	s.plat = jobspec.Platform{
-		Network: jobNetwork, Mounts: platform.StartMounts(ms), CPUs: cg.CPUs, SocketGID: gid,
-		Pinning: !cg.Quota, PIDs: cg.PIDsController, Swap: cg.Swap,
+		Network: jobNetwork, Mounts: platform.StartMounts(ms), SocketGID: gid,
+		PIDs: cg.PIDsController, Swap: cg.Swap,
 		Disk: s.net.Storage.Driver == platform.Overlay2 && platform.ProjectQuota(ms, dataRoot),
 	}
 	s.outward = s.outwardAddrs()
@@ -511,7 +511,7 @@ func (s *supervisor) serve(rctx context.Context, cancel context.CancelCauseFunc,
 	sv := s.newServed(s.running.cfg, h)
 	s.served.Store(sv)
 	s.warnNoMemoryLimit(sv, cg)
-	if err := s.build(rctx, h, sv, cg, ms); err != nil {
+	if err := s.build(rctx, h, sv, ms); err != nil {
 		return err
 	}
 	s.hold(rctx, cancel)
@@ -533,27 +533,20 @@ func (s *supervisor) warnNoMemoryLimit(sv *served, cg *platform.Cgroup) {
 // loads the probe image and the daemon's runner containers. ctx is the
 // host's run, which each runner's work runs under; ms are the host's
 // mounts.
-func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, cg *platform.Cgroup, ms []platform.Mount) error {
+func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, ms []platform.Mount) error {
 	s.images = images.New(&images.Config{
 		Daemon: s.dk, Host: h, RegistryAuth: s.self.RegistryAuth, Lookup: lookupRegistry, ByName: s.net.gitHubName, Log: s.log,
 		Keep:    images.Keep{Runner: func(n string) bool { return s.runners.holds(n) }, ProbeLeftover: func(r string) bool { return s.prober.Leftover(r) }},
 		Version: s.opts.Version, StateDir: stateDir, Binary: binaryPath, Profiles: sv.Profiles,
 		Tidied: func() { s.runners.tidied() },
 	})
-	var cpus []int
-	if !cg.Quota {
-		var err error
-		if cpus, err = platform.ParseCPUList(cg.CPUSet); err != nil {
-			return fmt.Errorf("the host's cpuset %q: %w", cg.CPUSet, err)
-		}
-	}
 	runnerCgroups, err := platform.OpenRunnerCgroups(platform.System, ms, jobspec.CgroupDir)
 	if err != nil {
 		return err
 	}
 	jobs := &jobDaemon{Client: s.dk, network: jobNetworkSpec(s.net.Subnet, s.net.Job6), log: s.log}
 	s.runners = newRunners(ctx, &runnersConfig{
-		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, CPUs: cpus, DataFree: dataFree, Cgroups: runnerCgroups,
+		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, DataFree: dataFree, Cgroups: runnerCgroups,
 	})
 	if err := s.runners.load(ctx); err != nil {
 		return err

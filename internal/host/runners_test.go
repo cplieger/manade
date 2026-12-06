@@ -112,7 +112,7 @@ func (d *fakeRunnerDaemon) commit(name string, req *docker.CreateRequest) docker
 	c.Config.Labels = maps.Clone(req.Labels)
 	c.Config.Labels[docker.LabelManaged] = "true"
 	c.State.Status = docker.StateCreated
-	c.HostConfig.CpusetCpus, c.HostConfig.NanoCPUs, c.HostConfig.Memory = req.HostConfig.CpusetCpus, req.HostConfig.NanoCPUs, req.HostConfig.Memory
+	c.HostConfig.NanoCPUs, c.HostConfig.Memory = req.HostConfig.NanoCPUs, req.HostConfig.Memory
 	d.ctrs[name] = c
 	return docker.Result{Outcome: docker.Done, ID: c.ID}
 }
@@ -362,7 +362,7 @@ func testProfile(name string, cpus int64) config.Profile {
 
 // testServed is host nas serving profiles small (1 CPU), large (2 CPUs),
 // dind (the docker image) and elsewhere, which lists another host only.
-func testServed(pinning bool) *served {
+func testServed() *served {
 	other := testProfile("elsewhere", 1)
 	other.Hosts = []string{"other"}
 	dind := testProfile("dind", 1)
@@ -373,7 +373,7 @@ func testServed(pinning bool) *served {
 	}
 	h := &config.Host{Name: "nas", Egress: config.Egress{Internet: true}}
 	cfg.Hosts = []config.Host{*h}
-	plat := &jobspec.Platform{Network: jobNetwork, CPUs: 4, Pinning: pinning, PIDs: true, Swap: true}
+	plat := &jobspec.Platform{Network: jobNetwork, PIDs: true, Swap: true}
 	return &served{Config: cfg, Host: "nas", Spec: jobspec.NewHost(cfg, h, plat)}
 }
 
@@ -411,9 +411,8 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-// newRunnersTest runs a runnerSet until the test ends; cpus makes it a
-// pinning host.
-func newRunnersTest(t *testing.T, cpus []int, setup func(d *fakeRunnerDaemon)) *runnersTest {
+// newRunnersTest runs a runnerSet until the test ends.
+func newRunnersTest(t *testing.T, setup func(d *fakeRunnerDaemon)) *runnersTest {
 	t.Helper()
 	old, oldGap, oldSample := pendingRetry, freeReadGap, sampleEvery
 	pendingRetry, freeReadGap, sampleEvery = 10*time.Millisecond, time.Millisecond, time.Millisecond
@@ -429,7 +428,7 @@ func newRunnersTest(t *testing.T, cpus []int, setup func(d *fakeRunnerDaemon)) *
 	cg := newFakeCgroups()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := newRunners(ctx, &runnersConfig{
-		Daemon: d, Images: img, Served: testServed(cpus != nil), Log: slog.New(slog.NewTextHandler(logs, nil)), CPUs: cpus, Cgroups: cg,
+		Daemon: d, Images: img, Served: testServed(), Log: slog.New(slog.NewTextHandler(logs, nil)), Cgroups: cg,
 		DataFree: func() (uint64, error) {
 			if fn := reading.Load(); fn != nil {
 				(*fn)()
@@ -512,7 +511,7 @@ func (rt *runnersTest) waitState(t *testing.T, name string, want hostapi.RunnerS
 
 func TestCreateAnswersBeforeTheDaemon(t *testing.T) {
 	gate := make(chan struct{})
-	rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.gate = gate })
+	rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.gate = gate })
 	run, err := rt.r.accept(t.Context(), request("r1", "small"))
 	if err != nil {
 		t.Fatal(err)
@@ -567,7 +566,7 @@ func TestCreateAnswersBeforeTheDaemon(t *testing.T) {
 }
 
 func TestASecretValueStaysInsideTheStart(t *testing.T) {
-	rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+	rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 		d.start = func(id string, n int) (docker.Result, bool) {
 			if id == "id-fails" {
 				return docker.Result{Outcome: docker.Failed, ID: id, Err: errors.New("start refused")}, true
@@ -621,7 +620,7 @@ func TestASecretValueStaysInsideTheStart(t *testing.T) {
 }
 
 func TestCreateRefusals(t *testing.T) {
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	rt.img.notReady["large"] = hostapi.ProfileStatus{Name: "large", Reason: hostapi.ReasonImageMissing, Detail: "pulling again"}
 	for _, tc := range []struct {
 		name, profile string
@@ -651,7 +650,7 @@ func TestCreateRefusals(t *testing.T) {
 }
 
 func TestPendingCallsAreRetriedNeverRemoved(t *testing.T) {
-	rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+	rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 		d.create = func(_ string, n int) (docker.Result, bool) {
 			return docker.Result{Outcome: docker.Pending, Err: errors.New("timed out")}, n == 1
 		}
@@ -674,7 +673,7 @@ func TestPendingCallsAreRetriedNeverRemoved(t *testing.T) {
 // A start whose fate is unknown that ran a runner which then exited is not
 // issued again: the daemon would run the exited container a second time.
 func TestAStartThatRanDuringItsPendingIsNotIssuedAgain(t *testing.T) {
-	rt := newRunnersTest(t, []int{0, 1}, func(d *fakeRunnerDaemon) {
+	rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 		d.start = func(id string, n int) (docker.Result, bool) {
 			c := d.byID(id)
 			c.State.Status, c.State.ExitCode = docker.StateExited, 3
@@ -711,18 +710,12 @@ func TestAStartThatRanDuringItsPendingIsNotIssuedAgain(t *testing.T) {
 			t.Errorf("%d starts, want 1", rt.d.starts)
 		}
 	})
-	t.Run("its CPUs are free for the next runner", func(t *testing.T) {
-		run, err := rt.r.accept(t.Context(), request("r2", "large"))
-		if err != nil || run.Limits.CPUSet != "0,1" {
-			t.Errorf("r2 = %+v, %v, want r1's CPUs 0,1", run, err)
-		}
-	})
 }
 
 // A start whose fate is unknown whose container then vanished fails, and
 // is never issued again.
 func TestAPendingStartWhoseContainerIsGoneFails(t *testing.T) {
-	rt := newRunnersTest(t, []int{0, 1}, func(d *fakeRunnerDaemon) {
+	rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 		d.start = func(id string, n int) (docker.Result, bool) {
 			for name, c := range d.ctrs {
 				if c.ID == id {
@@ -759,18 +752,12 @@ func TestAPendingStartWhoseContainerIsGoneFails(t *testing.T) {
 			t.Errorf("%d starts, want 1", rt.d.starts)
 		}
 	})
-	t.Run("its CPUs, held by the list's view, are free with no list after", func(t *testing.T) {
-		run, err := rt.r.accept(t.Context(), request("r2", "large"))
-		if err != nil || run.State == hostapi.StateFailed || run.Limits.CPUSet != "0,1" {
-			t.Errorf("r2 = %+v, %v, want r1's CPUs 0,1", run, err)
-		}
-	})
 }
 
 // An inspect that fails after a start whose fate is unknown leaves the
 // runner pending, read again until it answers.
 func TestAFailedReadAfterAPendingStartKeepsItPending(t *testing.T) {
-	rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+	rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 		d.start = func(id string, n int) (docker.Result, bool) {
 			return docker.Result{Outcome: docker.Pending, ID: id, Err: errors.New("timed out")}, n == 1
 		}
@@ -790,7 +777,7 @@ func TestAFailedReadAfterAPendingStartKeepsItPending(t *testing.T) {
 
 func TestFailedStarts(t *testing.T) {
 	t.Run("a refused start fails, naming the call, and removes its container", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 			d.start = func(id string, _ int) (docker.Result, bool) {
 				return docker.Result{Outcome: docker.Failed, ID: id, Err: errors.New("OCI runtime create failed")}, true
 			}
@@ -808,7 +795,7 @@ func TestFailedStarts(t *testing.T) {
 	})
 	t.Run("a list during the removal shows the runner failed, never exited", func(t *testing.T) {
 		entered, release := make(chan struct{}), make(chan struct{})
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 			d.start = func(id string, _ int) (docker.Result, bool) {
 				return docker.Result{Outcome: docker.Failed, ID: id, Err: errors.New("OCI runtime create failed")}, true
 			}
@@ -827,10 +814,10 @@ func TestFailedStarts(t *testing.T) {
 			t.Errorf("listed %+v during the removal, want failed", got)
 		}
 	})
-	t.Run("a failed start a list saw frees its CPUs and lists no orphan with no list after", func(t *testing.T) {
+	t.Run("a failed start a list saw lists no orphan with no list after", func(t *testing.T) {
 		entered, release := make(chan struct{}), make(chan struct{})
 		var once atomic.Bool
-		rt := newRunnersTest(t, []int{0, 1}, func(d *fakeRunnerDaemon) {
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 			d.start = func(id string, n int) (docker.Result, bool) {
 				return docker.Result{Outcome: docker.Failed, ID: id, Err: errors.New("OCI runtime create failed")}, n == 1
 			}
@@ -860,13 +847,9 @@ func TestFailedStarts(t *testing.T) {
 		if got.State != hostapi.StateFailed || len(got.Orphans) != 0 {
 			t.Errorf("r1 = %+v, want failed with no orphan", got)
 		}
-		run, err := rt.r.accept(t.Context(), request("r2", "large"))
-		if err != nil || run.State == hostapi.StateFailed || run.Limits.CPUSet != "0,1" {
-			t.Errorf("r2 = %+v, %v, want r1's CPUs 0,1", run, err)
-		}
 	})
 	t.Run("a missing image takes it out of service", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 			d.create = func(string, int) (docker.Result, bool) {
 				return docker.Result{Outcome: docker.Failed, Err: fmt.Errorf("%w: sha256:img-small", docker.ErrImageMissing)}, true
 			}
@@ -905,7 +888,7 @@ func (rt *runnersTest) freesOnTidy(n uint64) {
 
 func TestAFullVolume(t *testing.T) {
 	t.Run("fails the start naming the volume, holds starts as not ready and tidies", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
 		rt.freesOnTidy(1 << 20)
 		rt.img.notReady["large"] = hostapi.ProfileStatus{Name: "large", Reason: hostapi.ReasonPulling, Detail: "no image of base has passed its pull and check yet"}
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
@@ -957,7 +940,7 @@ func TestAFullVolume(t *testing.T) {
 		rt.waitState(t, "r4", hostapi.StateRunning)
 	})
 	t.Run("an exit seen only by the list lifts the hold", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 			t.Fatal(err)
 		}
@@ -976,7 +959,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("with no runner running, the hold lifts only once a pass frees the margin past the free space after the removal", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
 		rt.d.mu.Lock()
 		rt.d.removed = func(string) { rt.free.Add(64 << 10) }
 		rt.d.mu.Unlock()
@@ -1013,7 +996,7 @@ func TestAFullVolume(t *testing.T) {
 	})
 	t.Run("a list while the refused start's container is removed keeps the hold", func(t *testing.T) {
 		entered, release := make(chan struct{}), make(chan struct{})
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 			d.start = noSpaceOnce(1)
 			d.removed = func(string) {
 				close(entered)
@@ -1033,7 +1016,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("a list that finds the volume grown lifts the hold", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 			t.Fatal(err)
 		}
@@ -1046,8 +1029,8 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("a served profile's disk above 1 GiB raises the margin", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
-		sv := testServed(false)
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
+		sv := testServed()
 		sv.Config.Profiles[1].Disk = 4 << 30
 		sv.Profiles = []*config.Profile{&sv.Config.Profiles[0], &sv.Config.Profiles[1]}
 		rt.r.setServed(sv)
@@ -1068,7 +1051,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("a first read that fails is tried again before the pass, which then keeps the hold if it frees nothing", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
 		rt.failReads.Store(1)
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 			t.Fatal(err)
@@ -1080,7 +1063,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("a first read that fails is tried again before the pass, whose freed space lifts the hold", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
 		rt.failReads.Store(1)
 		rt.freesOnTidy(2 << 30)
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
@@ -1093,7 +1076,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("a hold no read could measure lifts at the pass's end with no runner running", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
 		rt.failReads.Store(int32(freeReads))
 		var heldAtPass atomic.Bool
 		var detail atomic.Value
@@ -1120,7 +1103,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("an exit from before the hold does not lift it", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(3) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(3) })
 		for _, name := range []string{"r1", "r2"} {
 			if _, err := rt.r.accept(t.Context(), request(name, "small")); err != nil {
 				t.Fatal(err)
@@ -1140,7 +1123,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("a deleted runner's removal lifts the hold", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 			t.Fatal(err)
 		}
@@ -1157,7 +1140,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("a deleted runner's removal lifts the hold once it has exited", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 			t.Fatal(err)
 		}
@@ -1178,7 +1161,7 @@ func TestAFullVolume(t *testing.T) {
 	})
 	t.Run("the refused start's DELETE during its removal neither cuts it nor lifts the hold", func(t *testing.T) {
 		entered, gate := make(chan struct{}), make(chan struct{})
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 			d.start = noSpaceOnce(1)
 			d.removing = func(ctx context.Context, ref string) error {
 				if ref != "id-r1" {
@@ -1227,7 +1210,7 @@ func TestAFullVolume(t *testing.T) {
 	t.Run("a DELETE removing a refused start's container that never ran keeps the hold", func(t *testing.T) {
 		var fails atomic.Bool
 		fails.Store(true)
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 			d.start = noSpaceOnce(1)
 			d.removing = func(context.Context, string) error {
 				if fails.CompareAndSwap(true, false) {
@@ -1252,7 +1235,7 @@ func TestAFullVolume(t *testing.T) {
 		}
 	})
 	t.Run("the detail names the margin the host serves now", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(1) })
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 			t.Fatal(err)
 		}
@@ -1261,7 +1244,7 @@ func TestAFullVolume(t *testing.T) {
 		if d := rt.r.profileStatus()[0].Detail; !strings.Contains(d, "1024 MiB more free space") {
 			t.Errorf("status detail %q, want the 1 GiB margin", d)
 		}
-		sv := testServed(false)
+		sv := testServed()
 		sv.Config.Profiles[1].Disk = 4 << 30
 		sv.Profiles = []*config.Profile{&sv.Config.Profiles[0], &sv.Config.Profiles[1]}
 		rt.r.setServed(sv)
@@ -1269,8 +1252,8 @@ func TestAFullVolume(t *testing.T) {
 			t.Errorf("status detail %q after a reload serving a 4 GiB disk, want the 4 GiB margin", d)
 		}
 	})
-	t.Run("a refused start frees its CPUs once its container is removed", func(t *testing.T) {
-		rt := newRunnersTest(t, []int{0, 1}, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
+	t.Run("a runner exiting during the baseline's read lifts the hold for the next start", func(t *testing.T) {
+		rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.start = noSpaceOnce(2) })
 		if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 			t.Fatal(err)
 		}
@@ -1299,13 +1282,13 @@ func TestAFullVolume(t *testing.T) {
 			t.Fatal("r1's exit did not lift the hold during the baseline's read")
 		}
 		if bigErr != nil || big.State == hostapi.StateFailed {
-			t.Errorf("a POST for both CPUs during the baseline's read = %+v, %v, want it taken", big, bigErr)
+			t.Errorf("a POST during the baseline's read = %+v, %v, want it taken", big, bigErr)
 		}
 	})
 }
 
 func TestRestartListsCreatedContainersFailed(t *testing.T) {
-	rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) {
+	rt := newRunnersTest(t, func(d *fakeRunnerDaemon) {
 		c := &docker.Container{ID: "id-old"}
 		c.Config.Labels = map[string]string{docker.LabelManaged: "true", jobspec.LabelRunner: "old", jobspec.LabelProfile: "small", jobspec.LabelRunnerID: "9"}
 		c.State.Status = docker.StateCreated
@@ -1317,47 +1300,8 @@ func TestRestartListsCreatedContainersFailed(t *testing.T) {
 	}
 }
 
-func TestPinning(t *testing.T) {
-	setup := func(d *fakeRunnerDaemon) {
-		c := &docker.Container{ID: "id-kept"}
-		c.Config.Labels = map[string]string{docker.LabelManaged: "true", jobspec.LabelRunner: "kept", jobspec.LabelProfile: "small"}
-		c.State.Status, c.HostConfig.CpusetCpus = docker.StateRunning, "0"
-		d.ctrs["kept"] = c
-	}
-	rt := newRunnersTest(t, []int{0, 1, 2, 3}, setup)
-	t.Run("a supervisor restart keeps a running container's CPUs", func(t *testing.T) {
-		run, err := rt.r.accept(t.Context(), request("a", "large"))
-		if err != nil || run.Limits.CPUSet != "1,2" || run.Limits.MilliCPUs != 0 {
-			t.Errorf("a = %+v, %v, want CPUs 1,2 beside kept's 0", run, err)
-		}
-	})
-	t.Run("more than the free CPUs fails the runner", func(t *testing.T) {
-		run, err := rt.r.accept(t.Context(), request("b", "large"))
-		if err != nil || run.State != hostapi.StateFailed || !strings.Contains(run.Reason, "1 free CPUs") {
-			t.Errorf("b = %+v, %v", run, err)
-		}
-	})
-	rt.waitState(t, "a", hostapi.StateRunning)
-	t.Run("an exited container frees its CPUs", func(t *testing.T) {
-		rt.d.exit("kept", 0, false)
-		rt.waitState(t, "kept", hostapi.StateExited)
-		run, err := rt.r.accept(t.Context(), request("c", "large"))
-		if err != nil || run.Limits.CPUSet != "0,3" {
-			t.Errorf("c = %+v, %v, want CPUs 0,3", run, err)
-		}
-	})
-	t.Run("the CPUs reach the container", func(t *testing.T) {
-		rt.waitState(t, "c", hostapi.StateRunning)
-		rt.d.mu.Lock()
-		defer rt.d.mu.Unlock()
-		if got := rt.d.ctrs["c"].HostConfig.CpusetCpus; got != "0,3" {
-			t.Errorf("CpusetCpus = %q", got)
-		}
-	})
-}
-
 func TestDelete(t *testing.T) {
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	if _, err := rt.r.accept(t.Context(), request("r1", "dind")); err != nil {
 		t.Fatal(err)
 	}
@@ -1406,7 +1350,7 @@ func TestDelete(t *testing.T) {
 }
 
 func TestEventsAndLogs(t *testing.T) {
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	ch := rt.r.subscribe(ctx)
@@ -1456,7 +1400,7 @@ func TestEventsAndLogs(t *testing.T) {
 // not take the running container back out of the view.
 func TestARefreshKeepsWritesMadeDuringIt(t *testing.T) {
 	read, release := make(chan struct{}), make(chan struct{})
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	rt.d.mu.Lock()
 	rt.d.listed = func() {
 		close(read)
@@ -1493,7 +1437,7 @@ func TestARefreshKeepsWritesMadeDuringIt(t *testing.T) {
 // container before it answers, so no failed runner outlives the DELETE.
 func TestADeleteWaitsOutACutCreate(t *testing.T) {
 	gate := make(chan struct{})
-	rt := newRunnersTest(t, nil, func(d *fakeRunnerDaemon) { d.gate, d.commitLate = gate, true })
+	rt := newRunnersTest(t, func(d *fakeRunnerDaemon) { d.gate, d.commitLate = gate, true })
 	if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 		t.Fatal(err)
 	}
@@ -1535,7 +1479,7 @@ func TestWorkRunsUnderTheHostsRunFromTheStart(t *testing.T) {
 	d := newFakeRunnerDaemon()
 	d.gate = make(chan struct{})
 	ctx, cancel := context.WithCancel(t.Context())
-	r := newRunners(ctx, &runnersConfig{Daemon: d, Images: &fakeImages{}, Served: testServed(false), Log: slog.New(slog.DiscardHandler), Cgroups: newFakeCgroups()})
+	r := newRunners(ctx, &runnersConfig{Daemon: d, Images: &fakeImages{}, Served: testServed(), Log: slog.New(slog.DiscardHandler), Cgroups: newFakeCgroups()})
 	if _, err := r.accept(t.Context(), request("r1", "small")); err != nil {
 		t.Fatal(err)
 	}
@@ -1554,7 +1498,7 @@ func TestWorkRunsUnderTheHostsRunFromTheStart(t *testing.T) {
 // die was handled leaves the exited view.
 func TestAStartsInspectDoesNotHideAnExit(t *testing.T) {
 	read, release := make(chan struct{}), make(chan struct{})
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	var first atomic.Bool
 	rt.d.mu.Lock()
 	rt.d.inspected = func(ref string) {
@@ -1593,7 +1537,7 @@ func TestAStartsInspectDoesNotHideAnExit(t *testing.T) {
 // put the deleted runner back.
 func TestAnExitsInspectDoesNotUndoADelete(t *testing.T) {
 	read, release := make(chan struct{}), make(chan struct{})
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 		t.Fatal(err)
 	}
@@ -1630,33 +1574,6 @@ func TestAnExitsInspectDoesNotUndoADelete(t *testing.T) {
 	}
 }
 
-// A failed create's CPUs are free as soon as its work ends, with no list
-// between.
-func TestAFailedCreateFreesItsCPUsAtOnce(t *testing.T) {
-	rt := newRunnersTest(t, []int{0, 1}, func(d *fakeRunnerDaemon) {
-		d.create = func(name string, _ int) (docker.Result, bool) {
-			return docker.Result{Outcome: docker.Failed, Err: errors.New("invalid mount")}, name == "r1"
-		}
-	})
-	if _, err := rt.r.accept(t.Context(), request("r1", "large")); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "r1's work ended", func() bool {
-		rt.r.mu.Lock()
-		defer rt.r.mu.Unlock()
-		select {
-		case <-rt.r.records["r1"].done:
-			return true
-		default:
-			return false
-		}
-	})
-	run, err := rt.r.accept(t.Context(), request("r2", "large"))
-	if err != nil || run.State == hostapi.StateFailed || run.Limits.CPUSet != "0,1" {
-		t.Errorf("r2 = %+v, %v, want r1's CPUs 0,1", run, err)
-	}
-}
-
 // egressHeld reports every profile not ready with reason, the detail
 // naming each of names.
 func egressHeld(t *testing.T, rt *runnersTest, reason hostapi.Reason, names ...string) {
@@ -1689,7 +1606,7 @@ func closed(ch <-chan struct{}) bool {
 func TestAnEgressHoldWaitsForTheRunnersThenHolds(t *testing.T) {
 	setup := func(t *testing.T) (*runnersTest, <-chan struct{}) {
 		t.Helper()
-		rt := newRunnersTest(t, nil, nil)
+		rt := newRunnersTest(t, nil)
 		for _, name := range []string{"done", "r1"} {
 			if _, err := rt.r.accept(t.Context(), request(name, "small")); err != nil {
 				t.Fatal(err)
@@ -1747,7 +1664,7 @@ func TestAnEgressHoldWaitsForTheRunnersThenHolds(t *testing.T) {
 		egressHeld(t, rt, hostapi.ReasonEgressChangePending, "retry", "r1")
 	})
 	t.Run("a hold with no runner busy is idle at once", func(t *testing.T) {
-		rt := newRunnersTest(t, nil, nil)
+		rt := newRunnersTest(t, nil)
 		if !closed(rt.r.holdEgress(hostapi.ReasonEgressChangePending, "x")) {
 			t.Error("an idle host's hold waits")
 		}
@@ -1763,7 +1680,7 @@ func TestAnEgressHoldWaitsForTheRunnersThenHolds(t *testing.T) {
 func TestAnExitWinsOverAnOlderReadWrittenFirst(t *testing.T) {
 	startRead, exitRead := make(chan struct{}), make(chan struct{})
 	releaseStart, releaseExit := make(chan struct{}), make(chan struct{})
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	var calls atomic.Int32
 	rt.d.mu.Lock()
 	rt.d.inspected = func(ref string) {
@@ -1811,7 +1728,7 @@ func TestAnExitWinsOverAnOlderReadWrittenFirst(t *testing.T) {
 func TestAListsExitWinsOverAStartsOlderRead(t *testing.T) {
 	startRead, releaseStart := make(chan struct{}), make(chan struct{})
 	listRead, releaseList := make(chan struct{}), make(chan struct{})
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	var first atomic.Bool
 	rt.d.mu.Lock()
 	rt.d.inspected = func(ref string) {

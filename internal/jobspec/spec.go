@@ -60,12 +60,8 @@ type Platform struct {
 	// Mounts are the host container's mount points as its start read them,
 	// the root filesystem and Docker's per-container file mounts left out.
 	Mounts []string
-	// CPUs is the size of the host's effective cpuset.
-	CPUs int
 	// SocketGID owns the host's daemon socket, for a host-socket job.
 	SocketGID uint32
-	// Pinning is a kernel without CFS quota: cpus are whole pinned CPUs.
-	Pinning bool
 	// PIDs, Swap and Disk say whether the kernel enforces a pids limit, a
 	// swap limit and a writable-layer size (overlay2 over XFS pquota).
 	PIDs bool
@@ -109,12 +105,6 @@ func (h *Host) Check(p *config.Profile) error {
 	if p.Swap > 0 && !h.plat.Swap {
 		why = append(why, "swap needs the kernel's swap accounting")
 	}
-	if h.plat.Pinning && p.MilliCPUs%1000 != 0 {
-		why = append(why, "cpus must be whole CPUs on a kernel without CFS quota")
-	}
-	if h.plat.Pinning && int(p.MilliCPUs/1000) > h.plat.CPUs {
-		why = append(why, fmt.Sprintf("cpus %d is more than the host's %d CPUs", p.MilliCPUs/1000, h.plat.CPUs))
-	}
 	if len(why) == 0 {
 		return nil
 	}
@@ -132,16 +122,13 @@ type Runner struct {
 	// Diagnostics is the agent's diagnostics directory the image declares,
 	// labelled on the container for the copy at its removal.
 	Diagnostics string
-	// Env is the agent's whole environment as NAME=value, which may carry
-	// credentials: the create request holds it and nothing may log it.
-	Env []string
 	// DockerVolume is the docker image's /var/lib/docker volume, required
 	// for that image and refused for any other.
 	DockerVolume string
-	// CPUs are the runner's pinned CPUs on a pinning host, as many as the
-	// profile's cpus; nil on a quota host.
-	CPUs []int
-	ID   int64
+	// Env is the agent's whole environment as NAME=value, which may carry
+	// credentials: the create request holds it and nothing may log it.
+	Env []string
+	ID  int64
 }
 
 // Runner is the create request for r on profile p, which Check passed. Each
@@ -149,11 +136,9 @@ type Runner struct {
 // just before the create: on a host that is not open a source that reaches
 // a protected path or leaves the host's mounts fails with errMountRefused.
 func (h *Host) Runner(p *config.Profile, r *Runner) (*docker.CreateRequest, error) {
-	hc, err := h.limits(p, r.CPUs)
-	if err != nil {
-		return nil, err
-	}
+	hc := h.limits(p)
 	hc.CgroupParent = "/" + CgroupDir + "/" + r.Name
+	var err error
 	if hc.Mounts, err = h.mounts(p); err != nil {
 		return nil, err
 	}
@@ -181,7 +166,7 @@ func (h *Host) Runner(p *config.Profile, r *Runner) (*docker.CreateRequest, erro
 }
 
 // limits is p's HostConfig without its mounts.
-func (h *Host) limits(p *config.Profile, cpus []int) (*docker.HostConfig, error) {
+func (h *Host) limits(p *config.Profile) *docker.HostConfig {
 	initOn := true
 	hc := &docker.HostConfig{
 		Memory:      p.Memory,
@@ -194,16 +179,7 @@ func (h *Host) limits(p *config.Profile, cpus []int) (*docker.HostConfig, error)
 		NetworkMode: h.plat.Network,
 		LogConfig:   docker.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "10m", "max-file": "3"}},
 	}
-	switch {
-	case !h.plat.Pinning && cpus != nil:
-		return nil, fmt.Errorf("jobspec: profile %s: pinned CPUs on a host with CFS quota", p.Name)
-	case !h.plat.Pinning:
-		hc.NanoCPUs = p.MilliCPUs * 1_000_000
-	case int64(len(cpus))*1000 != p.MilliCPUs:
-		return nil, fmt.Errorf("jobspec: profile %s: %d pinned CPUs for cpus %d", p.Name, len(cpus), p.MilliCPUs/1000)
-	default:
-		hc.CpusetCpus = cpuList(cpus)
-	}
+	hc.NanoCPUs = p.MilliCPUs * 1_000_000
 	hc.MemorySwap = h.memorySwap(p.Memory + p.Swap)
 	if h.plat.PIDs {
 		pids := p.PIDs
@@ -223,7 +199,7 @@ func (h *Host) limits(p *config.Profile, cpus []int) (*docker.HostConfig, error)
 		// running what it builds there, such as go test's binaries.
 		hc.Tmpfs[t.Path] = "size=" + strconv.FormatInt(t.Size, 10) + ",exec"
 	}
-	return hc, nil
+	return hc
 }
 
 // memorySwap is the MemorySwap for a memory-plus-swap limit of total. On a
@@ -236,14 +212,6 @@ func (h *Host) memorySwap(total int64) int64 {
 		return -1
 	}
 	return total
-}
-
-func cpuList(cpus []int) string {
-	s := make([]string, len(cpus))
-	for i, c := range cpus {
-		s[i] = strconv.Itoa(c)
-	}
-	return strings.Join(s, ",")
 }
 
 // Probe is a probe run's container: the probe stepped over its attached

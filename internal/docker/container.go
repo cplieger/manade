@@ -64,7 +64,6 @@ type HostConfig struct {
 	// CgroupParent is the cgroup the container's own is made under, the
 	// daemon's default when empty.
 	CgroupParent string   `json:"CgroupParent,omitempty"`
-	CpusetCpus   string   `json:"CpusetCpus,omitempty"`
 	Mounts       []Mount  `json:"Mounts,omitempty"`
 	CapAdd       []string `json:"CapAdd,omitempty"`
 	CapDrop      []string `json:"CapDrop,omitempty"`
@@ -201,8 +200,6 @@ func withLimits(ctr *Container, want *HostConfig) Result {
 		field, have, asked = "MemorySwap", got.MemorySwap, want.MemorySwap
 	case want.NanoCPUs != 0 && got.NanoCPUs != want.NanoCPUs:
 		field, have, asked = "NanoCpus", got.NanoCPUs, want.NanoCPUs
-	case want.CpusetCpus != "" && got.CpusetCpus != want.CpusetCpus:
-		field, have, asked = "CpusetCpus", strconv.Quote(got.CpusetCpus), strconv.Quote(want.CpusetCpus)
 	case want.PidsLimit != nil && (got.PidsLimit == nil || *got.PidsLimit != *want.PidsLimit):
 		field, have, asked = "PidsLimit", pids(got.PidsLimit), *want.PidsLimit
 	case want.StorageOpt["size"] != "" && got.StorageOpt["size"] != want.StorageOpt["size"]:
@@ -389,7 +386,6 @@ type Container struct {
 	HostConfig struct {
 		StorageOpt map[string]string
 		PidsLimit  *int64
-		CpusetCpus string
 		NanoCPUs   int64 `json:"NanoCpus"`
 		Memory     int64
 		MemorySwap int64

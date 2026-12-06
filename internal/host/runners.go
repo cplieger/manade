@@ -103,7 +103,6 @@ type runnerSet struct {
 	// dataFree answers the data volume's free bytes.
 	dataFree func() (uint64, error)
 	ctrs     map[string]*hostapi.Container
-	pins     *pins
 	records  map[string]*record
 	served   *served
 	last     map[string]hostapi.Runner
@@ -185,25 +184,18 @@ type runnersConfig struct {
 	DataFree func() (uint64, error)
 	// Cgroups are the runners' own cgroups, their usage's source.
 	Cgroups usageCgroups
-	// CPUs is the host's effective cpuset on a pinning host; nil on a host
-	// with CFS quota.
-	CPUs []int
 }
 
 // newRunners answers an empty record whose runners' work runs under ctx,
 // the host's run; load reads the daemon's containers into it and run
 // serves it.
 func newRunners(ctx context.Context, cfg *runnersConfig) *runnerSet {
-	r := &runnerSet{
+	return &runnerSet{
 		daemon: cfg.Daemon, images: cfg.Images, served: cfg.Served, log: cfg.Log, dataFree: cfg.DataFree,
 		records: map[string]*record{}, ctrs: map[string]*hostapi.Container{},
 		last: map[string]hostapi.Runner{}, subs: map[chan hostapi.Runner]struct{}{},
 		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log),
 	}
-	if cfg.CPUs != nil {
-		r.pins = newPins(cfg.CPUs)
-	}
-	return r
 }
 
 // setServed swaps what the host serves; runners already accepted keep the
@@ -319,19 +311,12 @@ func (r *runnerSet) egressDetail() string {
 }
 
 // load reads the daemon's labelled runner containers, so a supervisor
-// restart lists them and keeps the CPUs they were pinned to.
+// restart lists them.
 func (r *runnerSet) load(ctx context.Context) error {
 	if err := r.refresh(ctx); err != nil {
 		return fmt.Errorf("listing the host's runner containers: %w", err)
 	}
 	r.mu.Lock()
-	if r.pins != nil {
-		for name, c := range r.ctrs {
-			if cpus, ok := parseCPUSet(c.Limits.CPUSet); ok && holdsCPUs(c.State) {
-				r.pins.hold(name, cpus)
-			}
-		}
-	}
 	for name := range r.ctrs {
 		r.last[name], _ = r.listed(name)
 	}
@@ -461,7 +446,7 @@ func stage(state string) int {
 	switch {
 	case state == docker.StateCreated:
 		return 0
-	case holdsCPUs(state):
+	case live(state):
 		return 1
 	}
 	return 2
@@ -629,8 +614,8 @@ func fromDocker(ctr *docker.Container) (*hostapi.Container, bool) {
 		State: ctr.State.Status, StartedAt: ctr.State.StartedAt, FinishedAt: ctr.State.FinishedAt,
 		ExitCode: hostapi.ExitCode(ctr.State.ExitCode), OOMKilled: ctr.State.OOMKilled,
 		Limits: hostapi.Limits{
-			CPUSet: ctr.HostConfig.CpusetCpus, MilliCPUs: hostapi.Quantity(ctr.HostConfig.NanoCPUs / 1_000_000),
-			Memory: hostapi.Bytes(ctr.HostConfig.Memory), Disk: hostapi.Bytes(disk),
+			MilliCPUs: hostapi.Quantity(ctr.HostConfig.NanoCPUs / 1_000_000),
+			Memory:    hostapi.Bytes(ctr.HostConfig.Memory), Disk: hostapi.Bytes(disk),
 		},
 	}, true
 }
@@ -642,7 +627,7 @@ func (r *runnerSet) liftOnExit() {
 		return
 	}
 	for _, c := range r.ctrs {
-		if !holdsCPUs(c.State) && c.FinishedAt.After(r.space.at) {
+		if !live(c.State) && c.FinishedAt.After(r.space.at) {
 			r.lift("a runner exited")
 			return
 		}
@@ -817,8 +802,8 @@ func (r *runnerSet) profileStatus() []hostapi.ProfileStatus {
 	return st
 }
 
-// holdsCPUs reports a container state that still holds its pinned CPUs.
-func holdsCPUs(state string) bool {
+// live reports a container state that has not ended.
+func live(state string) bool {
 	switch state {
 	case docker.StateExited, docker.StateDead, docker.StateRemoving:
 		return false
@@ -836,14 +821,11 @@ func (r *runnerSet) listed(name string) (hostapi.Runner, bool) {
 }
 
 // changed publishes runner name when its listed state moved since the last
-// publish, and releases its CPUs and its part in an egress hold once it is
-// no longer busy; r.mu is held.
+// publish, and releases its part in an egress hold once it is no longer
+// busy; r.mu is held.
 func (r *runnerSet) changed(name string) {
 	run, ok := r.listed(name)
 	if !r.busy(name) {
-		if r.pins != nil {
-			r.pins.release(name)
-		}
 		r.drained(name)
 	}
 	if !ok {
@@ -880,7 +862,7 @@ func (r *runnerSet) busy(name string) bool {
 		}
 	}
 	c := r.ctrs[name]
-	return c != nil && holdsCPUs(c.State)
+	return c != nil && live(c.State)
 }
 
 // drained takes runner name, no longer busy, out of the egress hold's
@@ -970,33 +952,19 @@ func (r *runnerSet) accept(_ context.Context, req *hostapi.RunnerRequest) (hosta
 	rr := &record{profile: p, rec: hostapi.Record{Request: *req, State: hostapi.RecordCreating}}
 	rr.rec.Request.Agent.Env = withoutSecrets(req.Agent.Env)
 	r.records[req.RunnerName] = rr
-	var cpus []int
-	if r.pins != nil {
-		var ok bool
-		if cpus, ok = r.pins.take(req.RunnerName, int(p.MilliCPUs/1000)); !ok {
-			r.failRecord(rr, fmt.Sprintf("the host has %d free CPUs of its cpuset, and profile %s needs %d", r.pins.free(), p.Name, p.MilliCPUs/1000))
-		}
+	rr.rec.Limits = hostapi.Limits{MilliCPUs: hostapi.Quantity(p.MilliCPUs), Memory: hostapi.Bytes(p.Memory), Disk: hostapi.Bytes(p.Disk)}
+	ctx, cancel := context.WithCancel(r.base)
+	rr.cancel, rr.done = cancel, make(chan struct{})
+	spec := r.served.Spec
+	job := &jobspec.Runner{
+		Scope: req.Scope, Name: req.RunnerName, ImageID: start.ImageID, Diagnostics: start.Diagnostics,
+		Env: environment(req.Agent.Env), ID: int64(req.RunnerID),
 	}
-	rr.rec.Limits = hostapi.Limits{Memory: hostapi.Bytes(p.Memory), Disk: hostapi.Bytes(p.Disk)}
-	if cpus != nil {
-		rr.rec.Limits.CPUSet = formatCPUSet(cpus)
-	} else if r.pins == nil {
-		rr.rec.Limits.MilliCPUs = hostapi.Quantity(p.MilliCPUs)
-	}
-	if rr.rec.State != hostapi.RecordFailed {
-		ctx, cancel := context.WithCancel(r.base)
-		rr.cancel, rr.done = cancel, make(chan struct{})
-		spec := r.served.Spec
-		run := &jobspec.Runner{
-			Scope: req.Scope, Name: req.RunnerName, ImageID: start.ImageID, Diagnostics: start.Diagnostics,
-			Env: environment(req.Agent.Env), CPUs: cpus, ID: int64(req.RunnerID),
-		}
-		r.work.Go(func() {
-			r.build(ctx, rr, spec, run)
-			cancel()
-			r.finished(rr)
-		})
-	}
+	r.work.Go(func() {
+		r.build(ctx, rr, spec, job)
+		cancel()
+		r.finished(rr)
+	})
 	r.changed(req.RunnerName)
 	run, _ := r.listed(req.RunnerName)
 	return run, nil
@@ -1240,9 +1208,6 @@ func (r *runnerSet) removeFailed(ctx context.Context, rr *record, id string) {
 	}
 	r.mu.Lock()
 	r.drop(name)
-	if r.pins != nil {
-		r.pins.release(name)
-	}
 	r.mu.Unlock()
 }
 

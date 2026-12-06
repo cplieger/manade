@@ -117,8 +117,8 @@ func fingerprint(st *hostapi.Status) string {
 	if st.IPv6 != nil {
 		ipv6 = st.IPv6.Prefix.String()
 	}
-	return fmt.Sprintf("%s|%s|%d|%s|%t|%v|%v|%v|%t|%s",
-		st.InstanceID, st.PolicyHash, st.Rules.Restored, st.Rules.Backend, st.Rules.RawOff,
+	return fmt.Sprintf("%s|%s|%d|%t|%v|%v|%v|%t|%s",
+		st.InstanceID, st.PolicyHash, st.Rules.Restored, st.Rules.RawOff,
 		st.Outward, st.DNS.Configured, st.DNS.Original, st.DNS.OriginalUnknown, ipv6)
 }
 

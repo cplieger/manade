@@ -20,11 +20,9 @@ const (
 	disableDefault = "/proc/sys/net/ipv6/conf/default/disable_ipv6"
 )
 
-func iptKernel() *platform.Kernel { return &platform.Kernel{Backend: egress.IPTables, RawOff: true} }
-
 func generateFor(t *testing.T, h *config.Host) func() (*egress.Ruleset, error) {
 	t.Helper()
-	return func() (*egress.Ruleset, error) { return egress.Generate(&egress.Input{Host: h}, egress.IPTables) }
+	return func() (*egress.Ruleset, error) { return egress.Generate(&egress.Input{Host: h}) }
 }
 
 func mustGenerate(t *testing.T, h *config.Host) *egress.Ruleset {
@@ -36,111 +34,38 @@ func mustGenerate(t *testing.T, h *config.Host) *egress.Ruleset {
 	return rs
 }
 
-func TestRulesLoadIPTables(t *testing.T) {
-	t.Run("loaded, jumped first and read back", func(t *testing.T) {
-		k := newFakeIPT(false)
-		l := &ruleLoader{Run: k.run, Kernel: iptKernel(), Root: tree(t, nil)}
-		if err := l.load(t.Context(), mustGenerate(t, section("10.0.0.50/32"))); err != nil {
-			t.Fatalf("Load: %v", err)
-		}
-		for _, j := range []struct {
-			chain, target string
-			v6            bool
-		}{
-			{"FORWARD", "DOCKER-USER", false},
-			{"OUTPUT", "MANADE-OUT", false},
-			{"INPUT", "MANADE-IN", false},
-			{"DOCKER-USER", "MANADE-FWD", false},
-			{"FORWARD", "MANADE-FWD", true},
-			{"OUTPUT", "MANADE-OUT", true},
-			{"INPUT", "MANADE-IN", true},
-		} {
-			if r := k.chain(j.v6, "filter", j.chain); len(r) == 0 || r[0] != "-j "+j.target {
-				t.Errorf("ipv6 %t %s = %q, want -j %s first", j.v6, j.chain, r, j.target)
-			}
-		}
-		for _, c := range k.commands() {
-			if strings.HasPrefix(c, "iptables") || strings.HasPrefix(c, "ip6tables") {
-				t.Errorf("%q ran the nf_tables variant, not the legacy binary", c)
-			}
-		}
-	})
-	t.Run("a reload keeps one jump per chain", func(t *testing.T) {
-		k := newFakeIPT(false)
-		l := &ruleLoader{Run: k.run, Kernel: iptKernel(), Root: tree(t, nil)}
-		rs := mustGenerate(t, section())
-		for range 2 {
-			if err := l.load(t.Context(), rs); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if got := k.chain(false, "filter", "OUTPUT"); !slices.Equal(got, []string{"-j MANADE-OUT"}) {
-			t.Errorf("OUTPUT = %q, want one jump", got)
-		}
-	})
-	t.Run("a jump the daemon moved down is put back first, once", func(t *testing.T) {
-		k := newFakeIPT(false)
-		l := &ruleLoader{Run: k.run, Kernel: iptKernel(), Root: tree(t, nil)}
+func TestRulesLoad(t *testing.T) {
+	t.Run("one transaction, read back", func(t *testing.T) {
+		k := newFakeNFT(false)
+		l := &ruleLoader{Run: k.run, Root: tree(t, nil)}
 		rs := mustGenerate(t, section())
 		if err := l.load(t.Context(), rs); err != nil {
 			t.Fatal(err)
 		}
-		k.edit(func(tb map[bool]map[string]*xtable) {
-			f := tb[true]["filter"]
-			f.chains["FORWARD"] = slices.Insert(f.chains["FORWARD"], 0, "-j DOCKER-FORWARD")
-		})
-		if err := l.check(t.Context(), rs); err == nil {
-			t.Fatal("Check passed with MANADE-FWD second in ip6tables FORWARD")
+		if got := k.payloads(); len(got) != 1 || got[0] != rs.NFT {
+			t.Errorf("nft -f - read %d payloads, want the rule set's once", len(got))
 		}
-		if err := l.load(t.Context(), rs); err != nil {
-			t.Fatal(err)
-		}
-		if got := k.chain(true, "filter", "FORWARD"); !slices.Equal(got, []string{"-j MANADE-FWD", "-j DOCKER-FORWARD"}) {
-			t.Errorf("ip6tables FORWARD = %q, want MANADE-FWD first and no second copy", got)
+		if !slices.Contains(k.commands(), "nft -j list ruleset") {
+			t.Errorf("ran %q, want the rules read back", k.commands())
 		}
 	})
-	t.Run("no ip_set", func(t *testing.T) {
-		k := newFakeIPT(false)
-		k.fail["ipset list -n"] = errors.New("Kernel error received: ipset protocol error")
-		l := &ruleLoader{Run: k.run, Kernel: iptKernel(), Root: tree(t, nil)}
-		if err := l.load(t.Context(), mustGenerate(t, section())); err == nil || !strings.Contains(err.Error(), "ip_set") {
-			t.Errorf("Load = %v, want a refusal naming ip_set", err)
+	t.Run("a refused load names the rules", func(t *testing.T) {
+		k := newFakeNFT(false)
+		k.fail["nft -f"] = errors.New("Error: Could not process rule")
+		l := &ruleLoader{Run: k.run, Root: tree(t, nil)}
+		if err := l.load(t.Context(), mustGenerate(t, section())); err == nil || !strings.Contains(err.Error(), "loading the egress rules") {
+			t.Errorf("load = %v", err)
 		}
 	})
-	t.Run("no xt_set", func(t *testing.T) {
-		k := newFakeIPT(false)
-		k.noSetMatch = true
-		l := &ruleLoader{Run: k.run, Kernel: iptKernel(), Root: tree(t, map[string]string{ipTablesMatches: "conntrack\ntcp\nudp\n"})}
-		if err := l.load(t.Context(), mustGenerate(t, section())); err == nil || !strings.Contains(err.Error(), "xt_set") {
-			t.Errorf("Load = %v, want a refusal naming xt_set", err)
-		}
-	})
-}
-
-func TestRulesLoadNFTables(t *testing.T) {
-	k := newFakeIPT(false)
-	k.nft = true
-	l := &ruleLoader{Run: k.run, Kernel: &platform.Kernel{Backend: egress.NFTables}, Root: tree(t, nil)}
-	rs, err := egress.Generate(&egress.Input{Host: section()}, egress.NFTables)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = l.load(t.Context(), rs)
-	if len(k.nftFiles) != 1 || k.nftFiles[0] != rs.NFT {
-		t.Errorf("nft -f - read %d payloads, want the rule set's once", len(k.nftFiles))
-	}
-	if err == nil || !strings.Contains(err.Error(), "differ") {
-		t.Errorf("Load = %v, want a refusal of a kernel that holds none of the table", err)
-	}
 }
 
 // guardFixture is a loaded host the guard holds: IPv4 only, IPv6 off,
 // resolv.conf written.
-func guardFixture(t *testing.T) (*fakeIPT, platform.Root, *guard, *[]string) {
+func guardFixture(t *testing.T) (*fakeNFT, platform.Root, *guard, *[]string) {
 	t.Helper()
-	k := newFakeIPT(false)
+	k := newFakeNFT(false)
 	r := tree(t, map[string]string{disableAll: "1\n", disableDefault: "1\n", "/etc/resolv.conf": resolvRendered})
-	l := &ruleLoader{Run: k.run, Kernel: iptKernel(), Root: r}
+	l := &ruleLoader{Run: k.run, Root: r}
 	want := wanted{Generate: generateFor(t, section()), IPv6Off: true}
 	rs, _ := want.Generate()
 	if err := l.load(t.Context(), rs); err != nil {
@@ -176,21 +101,21 @@ func TestGuardCheck(t *testing.T) {
 		k, _, g, _ := guardFixture(t)
 		checked := 0
 		g.hooks.Checked = func() { checked++ }
-		k.edit(func(tb map[bool]map[string]*xtable) { tb[false]["filter"].chains["MANADE-OUT"] = []string{} })
-		k.fail[platform.LegacyDir+"/iptables-restore"] = errors.New("refused")
+		k.edit(func(tb map[string]*nftTableState) { tb["inet manade"].chains["output"].rules = nil })
+		k.fail["nft -f"] = errors.New("refused")
 		if err := g.check(t.Context()); err == nil || checked != 0 {
 			t.Errorf("Check = %v, checked %d, want the failure and no hook", err, checked)
 		}
 	})
 	t.Run("flushed rules are loaded again and counted", func(t *testing.T) {
 		k, _, g, restored := guardFixture(t)
-		want := k.chain(false, "filter", "MANADE-FWD")
-		k.edit(func(tb map[bool]map[string]*xtable) { tb[false]["filter"].chains["MANADE-FWD"] = []string{} })
+		want := k.chain("forward")
+		k.edit(func(tb map[string]*nftTableState) { tb["inet manade"].chains["forward"].rules = nil })
 		if err := g.check(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(*restored, []string{restoredRules}) || !slices.Equal(k.chain(false, "filter", "MANADE-FWD"), want) {
-			t.Errorf("restored %q, MANADE-FWD back %t", *restored, slices.Equal(k.chain(false, "filter", "MANADE-FWD"), want))
+		if !slices.Equal(*restored, []string{restoredRules}) || !slices.Equal(k.chain("forward"), want) {
+			t.Errorf("restored %q, forward back %t", *restored, slices.Equal(k.chain("forward"), want))
 		}
 	})
 	t.Run("IPv6 back on is turned off again", func(t *testing.T) {
@@ -217,8 +142,8 @@ func TestGuardCheck(t *testing.T) {
 	})
 	t.Run("a failed restore is answered", func(t *testing.T) {
 		k, _, g, restored := guardFixture(t)
-		k.edit(func(tb map[bool]map[string]*xtable) { tb[false]["filter"].chains["MANADE-OUT"] = []string{} })
-		k.fail[platform.LegacyDir+"/iptables-restore"] = errors.New("iptables-restore: line 3 failed")
+		k.edit(func(tb map[string]*nftTableState) { tb["inet manade"].chains["output"].rules = nil })
+		k.fail["nft -f"] = errors.New("Error: Could not process rule")
 		if err := g.check(t.Context()); err == nil || !strings.Contains(err.Error(), "restoring the egress rules") || len(*restored) != 0 {
 			t.Errorf("Check = %v, restored %q, want the failure and no restore counted", err, *restored)
 		}
@@ -230,8 +155,8 @@ func TestGuardRun(t *testing.T) {
 		k, _, g, _ := guardFixture(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		k.edit(func(tb map[bool]map[string]*xtable) { tb[false]["filter"].chains["MANADE-OUT"] = []string{} })
-		k.fail[platform.LegacyDir+"/iptables-restore"] = errors.New("refused")
+		k.edit(func(tb map[string]*nftTableState) { tb["inet manade"].chains["output"].rules = nil })
+		k.fail["nft -f"] = errors.New("refused")
 		done := make(chan error, 1)
 		go func() { done <- g.run(ctx) }()
 		synctest.Wait()
@@ -265,31 +190,31 @@ func TestGuardSwap(t *testing.T) {
 		if kept != nil || fatal != nil {
 			t.Fatalf("Swap = %v, %v", kept, fatal)
 		}
-		if !slices.ContainsFunc(k.chain(false, "filter", "MANADE-FWD"), func(r string) bool { return strings.Contains(r, "10.0.0.50/32") }) {
+		if !slices.ContainsFunc(k.chain("forward"), func(r string) bool { return strings.Contains(r, "10.0.0.50") }) {
 			t.Error("the new allow entry is not loaded")
 		}
 	})
 	t.Run("a section the kernel took but did not read back is unloaded", func(t *testing.T) {
 		k, _, g, _ := guardFixture(t)
-		old := k.chain(false, "filter", "MANADE-FWD")
-		k.failOnce[platform.LegacyDir+"/iptables-save"] = errors.New("iptables-save: resource busy")
+		old := k.chain("forward")
+		k.failOnce["nft -j list ruleset"] = errors.New("netlink: Error: Device or resource busy")
 		kept, fatal := g.swap(t.Context(), wanted{Generate: generateFor(t, section("10.0.0.50/32")), IPv6Off: true})
 		if kept == nil || fatal != nil {
 			t.Fatalf("Swap = %v, %v, want kept", kept, fatal)
 		}
-		if !slices.Equal(k.chain(false, "filter", "MANADE-FWD"), old) {
+		if !slices.Equal(k.chain("forward"), old) {
 			t.Error("the half-loaded section's rules stayed in the kernel")
 		}
 	})
 	t.Run("a section that fails to load keeps the old rules", func(t *testing.T) {
 		k, r, g, _ := guardFixture(t)
-		old := k.chain(false, "filter", "MANADE-FWD")
+		old := k.chain("forward")
 		bad := wanted{Generate: func() (*egress.Ruleset, error) { return nil, errors.New("no backend") }}
 		kept, fatal := g.swap(t.Context(), bad)
 		if kept == nil || fatal != nil {
 			t.Fatalf("Swap = %v, %v, want kept", kept, fatal)
 		}
-		if !slices.Equal(k.chain(false, "filter", "MANADE-FWD"), old) || readAt(t, r, "/etc/resolv.conf") != resolvRendered {
+		if !slices.Equal(k.chain("forward"), old) || readAt(t, r, "/etc/resolv.conf") != resolvRendered {
 			t.Error("a kept swap changed the rules or resolv.conf")
 		}
 	})
@@ -302,8 +227,8 @@ func (l *heldLocker) Lock()   { l.held = true }
 func (l *heldLocker) Unlock() { l.held = false }
 
 func TestGuardLoadsUnderLoading(t *testing.T) {
-	k := newFakeIPT(false)
-	l := &ruleLoader{Run: k.run, Kernel: iptKernel(), Root: tree(t, map[string]string{"/etc/resolv.conf": resolvRendered, disableAll: "1\n", disableDefault: "1\n"})}
+	k := newFakeNFT(false)
+	l := &ruleLoader{Run: k.run, Root: tree(t, map[string]string{"/etc/resolv.conf": resolvRendered, disableAll: "1\n", disableDefault: "1\n"})}
 	lock := &heldLocker{}
 	var held []string
 	want := func(name string) wanted {
@@ -311,7 +236,7 @@ func TestGuardLoadsUnderLoading(t *testing.T) {
 			if lock.held {
 				held = append(held, name)
 			}
-			return egress.Generate(&egress.Input{Host: section()}, egress.IPTables)
+			return egress.Generate(&egress.Input{Host: section()})
 		}}
 	}
 	g := newGuard(l, want("restore"), slog.New(slog.DiscardHandler), guardHooks{})

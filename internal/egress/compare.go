@@ -12,27 +12,13 @@ import (
 	"strings"
 )
 
-// ReadBack is what the host read from the kernel after loading a rule set.
-type ReadBack struct {
-	// NFT is `nft -j list ruleset`.
-	NFT []byte
-	// IPv4 and IPv6 are iptables-save and ip6tables-save of every table.
-	IPv4, IPv6 []byte
-	// IPSets is `ipset list -t`.
-	IPSets []byte
-}
-
-// Compare reports how the rules rb shows differ from rs, or nil when they
-// match: tables, base chains with their hook, priority and policy, every
-// rule in order, the jumps' positions and the sets' definitions. It never
-// compares set elements or counters, which change while the rules hold.
-func (rs *Ruleset) Compare(rb *ReadBack) error {
-	var errs []error
-	if rs.Backend == NFTables {
-		errs = rs.compareNFT(rb.NFT)
-	} else {
-		errs = rs.compareIPT(rb)
-	}
+// Compare reports how listing, the kernel's `nft -j list ruleset` after
+// loading rs, differs from rs, or nil when they match: tables, base chains
+// with their hook, priority and policy, every rule in order and the sets'
+// definitions. It never compares set elements or counters, which change
+// while the rules hold.
+func (rs *Ruleset) Compare(listing []byte) error {
+	errs := rs.compareNFT(listing)
 	if len(errs) == 0 {
 		return nil
 	}
@@ -96,7 +82,7 @@ func (rs *Ruleset) nftExpected() *nftTableState {
 	t := &nftTableState{chains: map[string]nftChainDef{}, rules: map[string][]string{}, sets: map[string]nftSetDef{}}
 	for _, c := range rs.chains {
 		name := nftChainNames[c.hook]
-		t.chains[name] = nftChainDef{Type: tableFilter, Hook: c.hook, Prio: nftPriority, Policy: verdictAccept}
+		t.chains[name] = nftChainDef{Type: "filter", Hook: c.hook, Prio: nftPriority, Policy: verdictAccept}
 		t.rules[name] = []string{}
 		for i := range c.rules {
 			t.rules[name] = append(t.rules[name], c.rules[i].canon())
@@ -517,109 +503,4 @@ func sortedWords(ws []string) []string {
 	s := slices.Clone(ws)
 	slices.Sort(s)
 	return s
-}
-
-func (rs *Ruleset) compareIPT(rb *ReadBack) []error {
-	byFamily := map[bool]map[string]saved{false: parseSave(rb.IPv4), true: parseSave(rb.IPv6)}
-	if rs.open {
-		return append(compareOpenIPT(byFamily), compareNoNAT(byFamily[true])...)
-	}
-	var errs []error
-	for _, f := range []family{ipv4, ipv6} {
-		v6 := f == ipv6
-		for _, c := range rs.chains {
-			name := iptChainNames[c.hook]
-			if err := compareChain(tool(v6)+" "+tableFilter, name, byFamily[v6][tableFilter], rs.iptChain(f, name)); err != nil {
-				errs = append(errs, err)
-			}
-		}
-	}
-	if rs.nat != nil {
-		if err := compareChain(tool(true)+" nat", iptNAT, byFamily[true]["nat"], rs.nat.ipt(ipv6)); err != nil {
-			errs = append(errs, err)
-		}
-	} else {
-		errs = append(errs, compareNoNAT(byFamily[true])...)
-	}
-	jumps := append(slices.Clone(rs.Jumps), Jump{Table: tableFilter, Chain: iptDocker, Target: iptFwd})
-	for _, j := range jumps {
-		rules := byFamily[j.IPv6][j.Table].rules[j.Chain]
-		if len(rules) == 0 || rules[0] != "-j "+j.Target {
-			errs = append(errs, fmt.Errorf("%s %s %s: the jump to %s is not its first rule", tool(j.IPv6), j.Table, j.Chain, j.Target))
-		}
-	}
-	return append(errs, rs.compareIPSets(ipsetDefs(rb.IPSets))...)
-}
-
-// compareOpenIPT checks that an open host's chains hold no rule.
-func compareOpenIPT(byFamily map[bool]map[string]saved) []error {
-	var errs []error
-	for _, f := range []family{ipv4, ipv6} {
-		for _, name := range ownChains(f) {
-			if rules := byFamily[f == ipv6][tableFilter].rules[name]; len(rules) > 0 {
-				errs = append(errs, fmt.Errorf("%s filter %s holds rules on an open host: %s", tool(f == ipv6), name, rules[0]))
-			}
-		}
-	}
-	return errs
-}
-
-// compareNoNAT checks that ip6tables' nat table, where the kernel has one,
-// neither masquerades nor jumps to MANADE-NAT for a rule set without IPv6
-// jobs.
-func compareNoNAT(v6 map[string]saved) []error {
-	nat, ok := v6["nat"]
-	if !ok {
-		return nil
-	}
-	var errs []error
-	if rules := nat.rules[iptNAT]; len(rules) > 0 {
-		errs = append(errs, fmt.Errorf("ip6tables nat %s holds rules on a host without IPv6 jobs: %s", iptNAT, rules[0]))
-	}
-	if slices.Contains(nat.rules[natJump.Chain], "-j "+iptNAT) {
-		errs = append(errs, fmt.Errorf("ip6tables nat %s jumps to %s on a host without IPv6 jobs", natJump.Chain, iptNAT))
-	}
-	return errs
-}
-
-func (rs *Ruleset) compareIPSets(defs map[string]ipsetDef) []error {
-	var errs []error
-	for i := range rs.sets {
-		s := &rs.sets[i]
-		got, ok := defs[s.name]
-		switch want := s.ipsetDef(); {
-		case !ok:
-			errs = append(errs, fmt.Errorf("ipset %s is missing", s.name))
-		case got != want:
-			errs = append(errs, fmt.Errorf("ipset %s is %s family %s maxelem %s timeout %q, want %s family %s maxelem %s timeout %q",
-				s.name, got.typ, got.family, got.maxelem, got.timeout, want.typ, want.family, want.maxelem, want.timeout))
-		}
-	}
-	return errs
-}
-
-func compareChain(where, name string, table saved, want []string) error {
-	got, ok := table.rules[name]
-	if !ok {
-		return fmt.Errorf("%s: chain %s is missing", where, name)
-	}
-	return compareRules(where+" chain "+name, got, want)
-}
-
-// iptChain answers chain name's rules under family f, after "-A <name> ".
-func (rs *Ruleset) iptChain(f family, name string) []string {
-	out := []string{}
-	for _, l := range rs.iptLines(f) {
-		if r, ok := strings.CutPrefix(l, "-A "+name+" "); ok {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-func tool(v6 bool) string {
-	if v6 {
-		return "ip6tables"
-	}
-	return "iptables"
 }

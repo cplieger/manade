@@ -14,7 +14,7 @@ import (
 // a 384 MiB reserve leaves 7808 MiB to jobs, on a 100 GiB data volume.
 func status() *hostapi.Status {
 	return &hostapi.Status{
-		Limits: hostapi.HostLimits{CPUMode: hostapi.CPUQuota, MilliCPUs: 8000, Memory: 8 << 30},
+		Limits: hostapi.HostLimits{MilliCPUs: 8000, Memory: 8 << 30},
 		Memory: hostapi.MemoryStatus{Limit: 8 << 30, Admissible: 8<<30 - 384<<20, Reserve: 384 << 20},
 		Data:   hostapi.DataStatus{Size: 100 << 30},
 	}
@@ -51,10 +51,6 @@ func TestAdmit(t *testing.T) {
 			"diskAboveTheVolume", func(c *config.Capacity, _ *hostapi.Status) { c.Disk = 101 << 30 },
 			[]string{"hosts.nas.capacity.disk 108447924224 bytes is more than the host's data volume holds (107374182400 bytes)"},
 		},
-		{"fractionalOnAPinningHost", func(c *config.Capacity, st *hostapi.Status) {
-			c.MilliCPUs = 1500
-			st.Limits.CPUMode = hostapi.CPUPinning
-		}, []string{"hosts.nas.capacity.cpus 1.5 is not whole CPUs"}},
 		{
 			"everyRefusalAtOnce", func(c *config.Capacity, _ *hostapi.Status) { c.MilliCPUs, c.Memory = 9000, 9<<30 },
 			[]string{"capacity.cpus 9", "capacity.memory 9663676416 bytes"},
@@ -75,14 +71,6 @@ func TestAdmit(t *testing.T) {
 			}
 		})
 	}
-	t.Run("wholeCPUsOnAPinningHost", func(t *testing.T) {
-		t.Parallel()
-		st := status()
-		st.Limits.CPUMode = hostapi.CPUPinning
-		if err := admit(host(fits), st); err != nil {
-			t.Errorf("admit = %v, want nil", err)
-		}
-	})
 }
 
 func TestReadiness(t *testing.T) {

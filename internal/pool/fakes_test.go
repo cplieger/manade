@@ -153,7 +153,7 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	st := hostapi.Status{
 		InstanceID: f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
 		Section:       hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section},
-		Limits:        hostapi.HostLimits{CPUMode: hostapi.CPUQuota, MilliCPUs: hostapi.Quantity(max(h.Capacity.MilliCPUs, 64000)), Memory: 1 << 50},
+		Limits:        hostapi.HostLimits{MilliCPUs: hostapi.Quantity(max(h.Capacity.MilliCPUs, 64000)), Memory: 1 << 50},
 		Memory:        hostapi.MemoryStatus{Limit: 1 << 50, Admissible: 1 << 49, Reserve: 1 << 28},
 		Data:          hostapi.DataStatus{Size: 1 << 50, Free: 1 << 49},
 		ProbeDeadline: hostapi.MillisOf(time.Minute),

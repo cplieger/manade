@@ -10,12 +10,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/platform"
 )
 
 func TestDaemonArgv(t *testing.T) {
-	s := &daemonSpec{Kernel: iptKernel(), Storage: platform.Btrfs}
+	s := &daemonSpec{Kernel: &platform.Kernel{RawOff: true}, Storage: platform.Btrfs}
 	got := s.argv()
 	want := []string{
 		"dind", "dockerd", "--host=unix:///run/docker.sock", "--data-root=/var/lib/docker", "--storage-driver=btrfs",
@@ -28,10 +27,10 @@ func TestDaemonArgv(t *testing.T) {
 
 func TestDaemonEnv(t *testing.T) {
 	base := []string{"HOME=/root", "PATH=/usr/local/bin:/usr/bin", "DOCKER_INSECURE_NO_IPTABLES_RAW=0"}
-	t.Run("the floor", func(t *testing.T) {
-		got := (&daemonSpec{Kernel: iptKernel(), NoBridgeNF: true}).env(base)
+	t.Run("a kernel without the raw table or bridge netfilter opts out of both", func(t *testing.T) {
+		got := (&daemonSpec{Kernel: &platform.Kernel{RawOff: true}, NoBridgeNF: true}).env(base)
 		want := []string{
-			"HOME=/root", "PATH=" + platform.LegacyDir + ":/usr/local/bin:/usr/bin",
+			"HOME=/root", "PATH=/usr/local/bin:/usr/bin",
 			"DOCKER_INSECURE_NO_IPTABLES_RAW=1", "DOCKER_IGNORE_BR_NETFILTER_ERROR=1",
 		}
 		if !slices.Equal(got, want) {
@@ -39,7 +38,7 @@ func TestDaemonEnv(t *testing.T) {
 		}
 	})
 	t.Run("a new kernel leaves the environment alone", func(t *testing.T) {
-		got := (&daemonSpec{Kernel: &platform.Kernel{Backend: egress.NFTables}}).env(base[:2])
+		got := (&daemonSpec{Kernel: &platform.Kernel{}}).env(base[:2])
 		if !slices.Equal(got, base[:2]) {
 			t.Errorf("Env = %q, want %q", got, base[:2])
 		}

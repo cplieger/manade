@@ -259,13 +259,13 @@ func TestAStartNamesNoAgentKind(t *testing.T) {
 
 func TestRunnersCarriesTheInstanceID(t *testing.T) {
 	t.Run("a list", func(t *testing.T) {
-		srv := serve(t, &fakeBackend{runners: []Runner{{Name: "r1", State: StateRunning, RunnerID: 3, Limits: Limits{CPUSet: "1", Memory: 1 << 30}, RemovedBy: ""}}})
+		srv := serve(t, &fakeBackend{runners: []Runner{{Name: "r1", State: StateRunning, RunnerID: 3, Limits: Limits{MilliCPUs: 1000, Memory: 1 << 30}, RemovedBy: ""}}})
 		_, body := do(t, http.MethodGet, srv.URL+"/v1/runners", "")
 		var l RunnerList
 		if err := json.Unmarshal(body, &l); err != nil {
 			t.Fatal(err)
 		}
-		if l.InstanceID != "inst-1" || len(l.Runners) != 1 || l.Runners[0].RunnerID != 3 || l.Runners[0].Limits.CPUSet != "1" {
+		if l.InstanceID != "inst-1" || len(l.Runners) != 1 || l.Runners[0].RunnerID != 3 || l.Runners[0].Limits.MilliCPUs != 1000 {
 			t.Errorf("list = %+v", l)
 		}
 	})

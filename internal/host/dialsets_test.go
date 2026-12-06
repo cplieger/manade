@@ -126,8 +126,8 @@ func TestTheExceptionSetsAreFilled(t *testing.T) {
 	t.Run("aSocketHostHasNone", func(t *testing.T) {
 		f := newUpFixture(t)
 		upNet(t, f, section())
-		ipset := f.kernel.payloads()
-		if strings.Contains(strings.Join(ipset, ""), "manade-cp") {
+		loaded := f.kernel.payloads()
+		if strings.Contains(strings.Join(loaded, ""), "manade-cp") {
 			t.Error("a socket host rendered exception sets")
 		}
 	})

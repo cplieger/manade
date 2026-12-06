@@ -39,10 +39,8 @@ type Cgroup struct {
 	// OOMKills is the kernel's OOM kill count of the cgroup holding the
 	// memory limit and every cgroup below it.
 	OOMKills uint64
-	// CPUs is the number of CPUs in CPUSet.
-	CPUs int
-	// Quota is a kernel with CFS bandwidth control; without it a profile's
-	// cpus are whole pinned CPUs.
+	// Quota is a kernel with CFS bandwidth control, which CheckKernel
+	// requires.
 	Quota bool
 	// PIDsController, Swap: the kernel enforces a pids limit, a swap limit.
 	PIDsController bool
@@ -325,11 +323,11 @@ func (c *Cgroup) readCPUSet(r Root, dirs []string, names ...string) error {
 			return err
 		}
 	}
-	cpus, err := ParseCPUList(s)
+	cpus, err := parseCPUList(s)
 	if err != nil {
 		return fmt.Errorf("%w: cpuset %q: %w", errCgroup, s, err)
 	}
-	c.CPUSet, c.CPUs = s, len(cpus)
+	c.CPUSet = s
 	if c.MilliCPUs == 0 {
 		c.MilliCPUs = int64(len(cpus)) * 1000
 	}
@@ -437,8 +435,8 @@ func parseQuotaUS(s string) (v int64, set bool, err error) {
 	return v, err == nil && v > 0, err
 }
 
-// ParseCPUList parses the kernel's CPU list format ("0-3,8,10-11").
-func ParseCPUList(s string) ([]int, error) {
+// parseCPUList parses the kernel's CPU list format ("0-3,8,10-11").
+func parseCPUList(s string) ([]int, error) {
 	var out []int
 	for part := range strings.SplitSeq(strings.TrimSpace(s), ",") {
 		if part == "" {

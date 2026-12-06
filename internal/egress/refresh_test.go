@@ -11,17 +11,14 @@ func TestRefresh(t *testing.T) {
 		{Addr: netip.MustParseAddr("::ffff:140.82.121.10"), Left: 1500 * time.Millisecond},
 		{Addr: netip.MustParseAddr("140.82.121.11"), Left: 11 * time.Minute},
 	}
-	if got, want := Refresh(IPTables, ls), "add manade-gh4 140.82.121.10 timeout 2\nadd manade-gh4 140.82.121.11 timeout 660\n"; got != want {
-		t.Errorf("Refresh(IPTables) = %q, want %q", got, want)
-	}
 	want := "add element inet manade manade-gh4 { 140.82.121.10 timeout 2s }\n" +
 		"delete element inet manade manade-gh4 { 140.82.121.10 }\n" +
 		"add element inet manade manade-gh4 { 140.82.121.10 timeout 2s }\n" +
 		"add element inet manade manade-gh4 { 140.82.121.11 timeout 660s }\n" +
 		"delete element inet manade manade-gh4 { 140.82.121.11 }\n" +
 		"add element inet manade manade-gh4 { 140.82.121.11 timeout 660s }\n"
-	if got := Refresh(NFTables, ls); got != want {
-		t.Errorf("Refresh(NFTables) = %q, want %q", got, want)
+	if got := Refresh(ls); got != want {
+		t.Errorf("Refresh = %q, want %q", got, want)
 	}
 }
 
@@ -64,23 +61,23 @@ func TestProbeSets(t *testing.T) {
 		want string
 	}{
 		{
-			"nftables sources on an ipv6 host", ProbeSources(NFTables, true, []netip.Addr{a4, a6}),
+			"sources on an ipv6 host", ProbeSources(true, []netip.Addr{a4, a6}),
 			"flush set inet manade manade-probe4\nflush set inet manade manade-target4\nflush set inet manade manade-probe6\nflush set inet manade manade-target6\n" +
 				"add element inet manade manade-probe4 { 172.18.0.2 }\nadd element inet manade manade-probe6 { fd00::2 }\n",
 		},
 		{
-			"ipset sources leave IPv6 out without ipv6", ProbeSources(IPTables, false, []netip.Addr{a4, a6}),
-			"flush manade-probe4\nflush manade-target4\nadd manade-probe4 172.18.0.2\n",
+			"sources leave IPv6 out without ipv6", ProbeSources(false, []netip.Addr{a4, a6}),
+			"flush set inet manade manade-probe4\nflush set inet manade manade-target4\nadd element inet manade manade-probe4 { 172.18.0.2 }\n",
 		},
 		{
-			"a target alone", ProbeTarget(IPTables, true, netip.MustParseAddr("::ffff:10.0.0.1")),
-			"flush manade-target4\nflush manade-target6\nadd manade-target4 10.0.0.1\n",
+			"a target alone", ProbeTarget(true, netip.MustParseAddr("::ffff:10.0.0.1")),
+			"flush set inet manade manade-target4\nflush set inet manade manade-target6\nadd element inet manade manade-target4 { 10.0.0.1 }\n",
 		},
 		{
-			"the zero target empties the target sets", ProbeTarget(NFTables, false, netip.Addr{}),
+			"the zero target empties the target sets", ProbeTarget(false, netip.Addr{}),
 			"flush set inet manade manade-target4\n",
 		},
-		{"clearing", ProbeSources(IPTables, false, nil), "flush manade-probe4\nflush manade-target4\n"},
+		{"clearing", ProbeSources(false, nil), "flush set inet manade manade-probe4\nflush set inet manade manade-target4\n"},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("%s:\n%s\nwant\n%s", tc.name, tc.got, tc.want)

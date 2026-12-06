@@ -242,14 +242,11 @@ func (h *host) identity() (id hostIdentity, keyHash []byte) {
 	return id, sum[:]
 }
 
-// setHolds reports whether the host's exception set named set holds ip, read
-// through backend, a status's Rules.Backend; a set not loaded holds nothing.
-func (h *host) setHolds(backend, set string, ip netip.Addr) bool {
+// setHolds reports whether the host's exception set named set holds ip; a
+// set not loaded holds nothing.
+func (h *host) setHolds(set string, ip netip.Addr) bool {
 	h.t.Helper()
 	args := []string{"exec", h.ctr, "nft", "list", "set", "inet", "manade", set}
-	if backend == "iptables" {
-		args = []string{"exec", h.ctr, "ipset", "list", set}
-	}
 	out, err := exec.CommandContext(h.t.Context(), "docker", args...).Output()
 	if err != nil {
 		return false
@@ -311,9 +308,9 @@ func TestAHostEnrolsOverTLS(t *testing.T) {
 	if id.Name != "nas" || !bytes.Equal(cp.pin(t, "nas"), keyHash) {
 		t.Errorf("identity %s with key %x, pin %x; want nas pinned to its key", id.Name, keyHash, cp.pin(t, "nas"))
 	}
-	if b := st.Rules.Backend; !h.setHolds(b, "manade-cp4", gw) || h.setHolds(b, "manade-cpjoin4", gw) {
+	if !h.setHolds("manade-cp4", gw) || h.setHolds("manade-cpjoin4", gw) {
 		t.Errorf("the newest set holds %s: %v, the join set: %v; want only the newest once the token is spent",
-			gw, h.setHolds(b, "manade-cp4", gw), h.setHolds(b, "manade-cpjoin4", gw))
+			gw, h.setHolds("manade-cp4", gw), h.setHolds("manade-cpjoin4", gw))
 	}
 	h.dropped(addr)
 	select {

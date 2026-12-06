@@ -40,8 +40,7 @@ func servedProfiles(cfg *config.Config, host string) []*config.Profile {
 // serving profiles: its memory limit over the smallest profile memory and
 // its CPUs over the smallest profile cpus, each counted only where set. The
 // pool's capacity for the host stays inside those limits, so the reserve
-// covers every runner the pool can place. A pinning host serves only
-// whole-CPU profiles, so the division counts whole CPUs.
+// covers every runner the pool can place.
 func reserveRunners(cg *platform.Cgroup, profiles []*config.Profile) int {
 	if len(profiles) == 0 {
 		return 0

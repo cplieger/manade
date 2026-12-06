@@ -55,14 +55,11 @@ func TestSubnetChangeRestartsTheHost(t *testing.T) {
 	if _, err := h.deliver(1, first); err != nil {
 		t.Fatal(err)
 	}
-	st := h.up(hashOf(t, first))
+	h.up(hashOf(t, first))
 	before := h.link("")
-	// Rules no boot writes, in the backend the host loads: present after the
-	// restart only if the old namespace's rules were kept.
+	// A table no boot writes: present after the restart only if the old
+	// namespace's rules were kept.
 	marker := [2][]string{{"nft", "add", "table", "inet", "manadetest_marker"}, {"nft", "list", "table", "inet", "manadetest_marker"}}
-	if st.Rules.Backend == "iptables" {
-		marker = [2][]string{{"iptables-legacy", "-N", "MANADETEST_MARKER"}, {"iptables-legacy", "-S", "MANADETEST_MARKER"}}
-	}
 	docker(t, append([]string{"exec", h.ctr}, marker[0]...)...)
 	events := make(chan []hostapi.EventType, 1)
 	go func() {

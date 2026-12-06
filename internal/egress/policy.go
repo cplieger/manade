@@ -1,5 +1,5 @@
-// Package egress generates a runner host's egress rules for either kernel
-// backend and compares what the kernel holds with them. It does no I/O: the
+// Package egress generates a runner host's nftables egress rules and
+// compares what the kernel holds with them. It does no I/O: the
 // host loads the payloads and reads the kernel back.
 package egress
 
@@ -13,16 +13,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-// Backend is the kernel interface the rules load through.
-type Backend int
-
-// The backends; the zero Backend is neither.
-const (
-	NFTables Backend = iota + 1
-	IPTables
-)
-
-// The named sets, under the same names on both backends.
+// The named sets.
 const (
 	setProbe4  = "manade-probe4"
 	setTarget4 = "manade-target4"
@@ -98,7 +89,7 @@ func (cp *ControlPlane) target(d DialTarget) *Target {
 }
 
 // LearnedMax bounds the learned set, in the kernel and in the host's own
-// record, as ipset's default maxelem does.
+// record.
 const LearnedMax = 65536
 
 // globalUnicast6 is the only IPv6 jobs reach under internet.
@@ -164,39 +155,11 @@ type Ruleset struct {
 	nat *rule
 	// NFT is an `nft -f` payload that replaces manade's tables in one
 	// transaction.
-	NFT string
-	// IPSet, IPv4 and IPv6 load in that order: `ipset restore -exist`, then
-	// `iptables-restore --noflush` and `ip6tables-restore --noflush`. The
-	// IPv4 payload owns DOCKER-USER, which must exist before the daemon
-	// starts.
-	IPSet, IPv4, IPv6 string
-	// Jumps must each be the first rule of their chain once the payloads
-	// are loaded; the loader inserts any that is not.
-	Jumps []Jump
-	// IPv6NATReset (ip6tables-restore --noflush) empties MANADE-NAT on an
-	// iptables rule set without IPv6 jobs, only where ip6tables lists a nat
-	// table: a kernel without IPv6 NAT refuses a payload naming one.
-	IPv6NATReset string
-	// StaleJumps are jumps the loader deletes every copy of: the one to
-	// MANADE-NAT beside IPv6NATReset, under the same condition, and on an
-	// open host those into manade's filter chains.
-	StaleJumps []Jump
-	// StaleSets are the ipsets an IPTables rule set does not declare, which
-	// the loader destroys once the payloads no longer reference them, so a
-	// learned or probe set does not outlive the policy that had it.
-	StaleSets []string
-	chains    []chain
-	sets      []set
-	Backend   Backend
-	open      bool
-	ipv6      bool
-}
-
-// Jump is a rule `-j Target` that must be first in Chain of Table, under
-// ip6tables when IPv6 is true.
-type Jump struct {
-	Table, Chain, Target string
-	IPv6                 bool
+	NFT    string
+	chains []chain
+	sets   []set
+	open   bool
+	ipv6   bool
 }
 
 // family is the address family a rule matches; anyFamily matches both.
@@ -236,7 +199,7 @@ const (
 	ctNew         = "new"
 )
 
-// rule is one rule in backend-neutral form. A rule whose daddr holds several
+// rule is one rule before rendering. A rule whose daddr holds several
 // prefixes matches any of them.
 type rule struct {
 	daddrSet string
@@ -254,8 +217,7 @@ type rule struct {
 	notDaddr bool
 	// mark matches the sockets carrying Mark.
 	mark bool
-	// counted adds nftables' counter statement ahead of the verdict, so
-	// the rule counts on both backends: iptables counts every rule.
+	// counted adds a counter statement ahead of the verdict.
 	counted bool
 	// nd matches ICMPv6 neighbour solicitations and advertisements.
 	nd bool
@@ -289,27 +251,20 @@ const (
 	hookPostrouting = "postrouting"
 )
 
-// Generate builds in's rule set for backend b.
-func Generate(in *Input, b Backend) (*Ruleset, error) {
-	if b != NFTables && b != IPTables {
-		return nil, errors.New("egress: unknown backend")
-	}
+// Generate builds in's rule set.
+func Generate(in *Input) (*Ruleset, error) {
 	if in == nil || in.Host == nil {
 		return nil, errors.New("egress: no host section")
 	}
 	e := &in.Host.Egress
-	rs := &Ruleset{Backend: b, open: e.Open, ipv6: e.IPv6}
+	rs := &Ruleset{open: e.Open, ipv6: e.IPv6}
 	if !e.Open {
 		if err := in.check(); err != nil {
 			return nil, err
 		}
 		rs.build(in)
 	}
-	if b == NFTables {
-		rs.NFT = rs.renderNFT()
-	} else {
-		rs.renderIPTables()
-	}
+	rs.NFT = rs.renderNFT()
 	return rs, nil
 }
 

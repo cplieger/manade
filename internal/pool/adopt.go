@@ -3,8 +3,6 @@ package pool
 import (
 	"context"
 	"errors"
-	"strconv"
-	"strings"
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
@@ -142,36 +140,12 @@ func (g *generation) endListed(ctx context.Context, i int, lr *hostapi.Runner) b
 }
 
 // limits is the reservation of a runner built with lim on host i: its
-// pinned CPUs or quota, memory, and its disk where the host's budget
+// quota, memory, and its disk where the host's budget
 // counts disk; g.mu is held.
 func (g *generation) limits(i int, lim *hostapi.Limits) res {
 	r := res{cpu: int64(lim.MilliCPUs), mem: int64(lim.Memory), runners: 1}
-	if lim.CPUSet != "" {
-		r.cpu = 1000 * int64(cpusIn(lim.CPUSet))
-	}
 	if g.l.hosts[i].disk {
 		r.disk = int64(lim.Disk)
 	}
 	return r
-}
-
-// cpusIn counts the CPUs of a cpuset list such as "0-1,3"; a malformed
-// part counts none.
-func cpusIn(set string) int {
-	n := 0
-	for part := range strings.SplitSeq(set, ",") {
-		lo, hi, isRange := strings.Cut(part, "-")
-		a, err := strconv.Atoi(lo)
-		if err != nil {
-			continue
-		}
-		b := a
-		if isRange {
-			if b, err = strconv.Atoi(hi); err != nil || b < a {
-				continue
-			}
-		}
-		n += b - a + 1
-	}
-	return n
 }

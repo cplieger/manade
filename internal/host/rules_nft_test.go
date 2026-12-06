@@ -5,7 +5,6 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/egress"
-	"github.com/cplieger/manade/internal/host/platform"
 )
 
 // The fake's listing of a loaded rule set reads back as egress's own
@@ -18,8 +17,8 @@ func TestTheFakeNFTKernelListsWhatItLoaded(t *testing.T) {
 	for name, h := range map[string]*config.Host{"internet": section(), "allow": section("10.0.0.50/32"), "internetOff": internetOff, "open": open} {
 		t.Run(name, func(t *testing.T) {
 			k := newFakeNFT(false)
-			l := &ruleLoader{Run: k.run, Kernel: &platform.Kernel{Backend: egress.NFTables}, Root: tree(t, nil)}
-			rs, err := egress.Generate(&egress.Input{Host: h}, egress.NFTables)
+			l := &ruleLoader{Run: k.run, Root: tree(t, nil)}
+			rs, err := egress.Generate(&egress.Input{Host: h})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -30,8 +29,8 @@ func TestTheFakeNFTKernelListsWhatItLoaded(t *testing.T) {
 	}
 	t.Run("a rule taken out reads as differing", func(t *testing.T) {
 		k := newFakeNFT(false)
-		l := &ruleLoader{Run: k.run, Kernel: &platform.Kernel{Backend: egress.NFTables}, Root: tree(t, nil)}
-		rs, err := egress.Generate(&egress.Input{Host: section()}, egress.NFTables)
+		l := &ruleLoader{Run: k.run, Root: tree(t, nil)}
+		rs, err := egress.Generate(&egress.Input{Host: section()})
 		if err != nil {
 			t.Fatal(err)
 		}

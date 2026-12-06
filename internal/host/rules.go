@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,29 +13,17 @@ import (
 	"github.com/cplieger/manade/internal/host/platform"
 )
 
-// maxJumpDeletes bounds the deletes of a misplaced jump's copies.
-const maxJumpDeletes = 64
-
-// ipTablesMatches lists the iptables matches the kernel has loaded.
-const ipTablesMatches = "/proc/net/ip_tables_matches"
-
-// ruleLoader loads rule sets through the kernel's backend and reads them back.
+// ruleLoader loads rule sets with `nft -f` and reads them back.
 type ruleLoader struct {
-	Run    platform.Command
-	Kernel *platform.Kernel
-	Root   platform.Root
+	Run  platform.Command
+	Root platform.Root
 }
 
-// load loads rs, then reads the kernel back and compares, so a load the
-// kernel took differently fails like one it refused.
+// load loads rs in one transaction, then reads the kernel back and
+// compares, so a load the kernel took differently fails like one it
+// refused.
 func (l *ruleLoader) load(ctx context.Context, rs *egress.Ruleset) error {
-	var err error
-	if rs.Backend == egress.NFTables {
-		_, err = l.Run(ctx, []byte(rs.NFT), "nft", "-f", "-")
-	} else {
-		err = l.loadIPT(ctx, rs)
-	}
-	if err != nil {
+	if err := l.nft(ctx, rs.NFT); err != nil {
 		return fmt.Errorf("loading the egress rules: %w", err)
 	}
 	return l.check(ctx, rs)
@@ -46,172 +31,30 @@ func (l *ruleLoader) load(ctx context.Context, rs *egress.Ruleset) error {
 
 // check reads the kernel's rules back and compares them with rs.
 func (l *ruleLoader) check(ctx context.Context, rs *egress.Ruleset) error {
-	rb, err := l.readBack(ctx, rs)
+	listing, err := l.readBack(ctx)
 	if err != nil {
 		return fmt.Errorf("reading the egress rules back: %w", err)
 	}
-	return rs.Compare(rb)
+	return rs.Compare(listing)
 }
 
 // addLearned adds ls to the loaded rule set's learned sets, renewing the
 // timeout of any already there; it is a resolver.SetWriter.
 func (l *ruleLoader) addLearned(ctx context.Context, ls []egress.Learned) error {
-	if err := l.loadElements(ctx, egress.Refresh(l.Kernel.Backend, ls)); err != nil {
+	if err := l.nft(ctx, egress.Refresh(ls)); err != nil {
 		return fmt.Errorf("adding learned GitHub addresses: %w", err)
 	}
 	return nil
 }
 
-// loadElements loads payload, a change of set elements only: an `nft -f`
-// transaction or an `ipset restore -exist` payload.
-func (l *ruleLoader) loadElements(ctx context.Context, payload string) error {
-	var err error
-	if l.Kernel.Backend == egress.NFTables {
-		_, err = l.Run(ctx, []byte(payload), "nft", "-f", "-")
-	} else {
-		_, err = l.Run(ctx, []byte(payload), "ipset", "restore", "-exist")
-	}
+// nft loads payload as one `nft -f` transaction.
+func (l *ruleLoader) nft(ctx context.Context, payload string) error {
+	_, err := l.Run(ctx, []byte(payload), "nft", "-f", "-")
 	return err
 }
 
-func (l *ruleLoader) loadIPT(ctx context.Context, rs *egress.Ruleset) error {
-	if err := l.loadSets(ctx, rs); err != nil {
-		return err
-	}
-	if err := errors.Join(l.restore(ctx, rs, false, rs.IPv4), l.restore(ctx, rs, true, rs.IPv6)); err != nil {
-		return err
-	}
-	if rs.IPv6NATReset != "" && l.Kernel.IPv6NAT {
-		if err := l.restore(ctx, rs, true, rs.IPv6NATReset); err != nil {
-			return err
-		}
-	}
-	for _, j := range rs.StaleJumps {
-		if j.Table != "nat" || l.Kernel.IPv6NAT {
-			l.deleteJump(ctx, j)
-		}
-	}
-	for _, j := range rs.Jumps {
-		if err := l.ensureFirst(ctx, j); err != nil {
-			return err
-		}
-	}
-	return l.destroyStale(ctx, rs)
-}
-
-// destroyStale destroys each of rs's stale sets the kernel holds, once the
-// restores have dropped every rule matching it: the kernel refuses to
-// destroy a set a rule still references.
-func (l *ruleLoader) destroyStale(ctx context.Context, rs *egress.Ruleset) error {
-	if len(rs.StaleSets) == 0 {
-		return nil
-	}
-	// A kernel without ip_set fails the list and holds no set.
-	out, lerr := l.Run(ctx, nil, "ipset", "list", "-n")
-	var held []string
-	if lerr == nil {
-		held = strings.Fields(string(out))
-	}
-	for _, name := range rs.StaleSets {
-		if !slices.Contains(held, name) {
-			continue
-		}
-		if _, err := l.Run(ctx, nil, "ipset", "destroy", name); err != nil {
-			return fmt.Errorf("destroying the ipset %s the rules no longer use: %w", name, err)
-		}
-	}
-	return nil
-}
-
-func (l *ruleLoader) loadSets(ctx context.Context, rs *egress.Ruleset) error {
-	if rs.IPSet == "" {
-		return nil
-	}
-	if _, err := l.Run(ctx, nil, "ipset", "list", "-n"); err != nil {
-		return fmt.Errorf("the kernel offers no ip_set, which an iptables host needs loaded on the machine with xt_set: %w", err)
-	}
-	_, err := l.Run(ctx, []byte(rs.IPSet), "ipset", "restore", "-exist")
-	return err
-}
-
-func (l *ruleLoader) restore(ctx context.Context, rs *egress.Ruleset, v6 bool, payload string) error {
-	if payload == "" {
-		return nil
-	}
-	_, err := l.Run(ctx, []byte(payload), l.Kernel.Binary(saveTool(v6)+"-restore"), "-w", platform.XtablesWait, "--noflush")
-	if err != nil && rs.IPSet != "" && !l.hasSetMatch() {
-		return fmt.Errorf("%w; the kernel lists no set match, so xt_set may be missing on the machine", err)
-	}
-	return err
-}
-
-func (l *ruleLoader) hasSetMatch() bool {
-	b, err := os.ReadFile(l.Root.Path(ipTablesMatches))
-	return err == nil && slices.Contains(strings.Fields(string(b)), "set")
-}
-
-// ensureFirst makes j its chain's first rule, removing any copy elsewhere.
-func (l *ruleLoader) ensureFirst(ctx context.Context, j egress.Jump) error {
-	bin := l.Kernel.Binary(saveTool(j.IPv6))
-	out, err := l.Run(ctx, nil, bin, "-w", platform.XtablesWait, "-t", j.Table, "-S", j.Chain)
-	if err != nil {
-		return err
-	}
-	if firstRule(string(out), j.Chain) == "-j "+j.Target {
-		return nil
-	}
-	l.deleteJump(ctx, j)
-	_, err = l.Run(ctx, nil, bin, "-w", platform.XtablesWait, "-t", j.Table, "-I", j.Chain, "1", "-j", j.Target)
-	return err
-}
-
-// deleteJump deletes every copy of j; the delete of a missing rule fails,
-// which ends the loop.
-func (l *ruleLoader) deleteJump(ctx context.Context, j egress.Jump) {
-	bin := l.Kernel.Binary(saveTool(j.IPv6))
-	for range maxJumpDeletes {
-		if _, err := l.Run(ctx, nil, bin, "-w", platform.XtablesWait, "-t", j.Table, "-D", j.Chain, "-j", j.Target); err != nil {
-			return
-		}
-	}
-}
-
-// firstRule answers the first rule `iptables -S chain` lists, after its
-// "-A chain " prefix.
-func firstRule(s, chain string) string {
-	for line := range strings.Lines(s) {
-		if r, ok := strings.CutPrefix(strings.TrimSpace(line), "-A "+chain+" "); ok {
-			return r
-		}
-	}
-	return ""
-}
-
-func saveTool(v6 bool) string {
-	if v6 {
-		return "ip6tables"
-	}
-	return "iptables"
-}
-
-func (l *ruleLoader) readBack(ctx context.Context, rs *egress.Ruleset) (*egress.ReadBack, error) {
-	rb := &egress.ReadBack{}
-	var err error
-	if rs.Backend == egress.NFTables {
-		rb.NFT, err = l.Run(ctx, nil, "nft", "-j", "list", "ruleset")
-		return rb, err
-	}
-	// -c lists each rule's counters, which the probe's verdicts read.
-	if rb.IPv4, err = l.Run(ctx, nil, l.Kernel.Binary("iptables-save"), "-c"); err != nil {
-		return nil, err
-	}
-	if rb.IPv6, err = l.Run(ctx, nil, l.Kernel.Binary("ip6tables-save"), "-c"); err != nil {
-		return nil, err
-	}
-	if rs.IPSet != "" {
-		rb.IPSets, err = l.Run(ctx, nil, "ipset", "list", "-t")
-	}
-	return rb, err
+func (l *ruleLoader) readBack(ctx context.Context) ([]byte, error) {
+	return l.Run(ctx, nil, "nft", "-j", "list", "ruleset")
 }
 
 // What the 5-second check restores, as guardHooks.Restored names it.
@@ -439,9 +282,9 @@ func (g *guard) probeCounts(ctx context.Context) (egress.ProbeCounts, error) {
 	if err != nil {
 		return egress.ProbeCounts{}, err
 	}
-	rb, err := g.rules.readBack(ctx, rs)
+	listing, err := g.rules.readBack(ctx)
 	if err != nil {
 		return egress.ProbeCounts{}, fmt.Errorf("reading the probe counters: %w", err)
 	}
-	return rs.ProbeCounts(rb)
+	return rs.ProbeCounts(listing)
 }

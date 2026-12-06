@@ -16,8 +16,8 @@ var errCapacity = errors.New("pool: the host cannot give its configured capacity
 
 // admit refuses host h's capacity where it is above the CPU limit, the
 // admissible memory (the cgroup limit less the host reserve) or the data
-// volume's size the host reports, or is a fractional cpus on a host that
-// pins CPUs. The error names each refused figure and what bounds it.
+// volume's size the host reports. The error names each refused figure and
+// what bounds it.
 func admit(h *config.Host, st *hostapi.Status) error {
 	c := &h.Capacity
 	at := "hosts." + h.Name + ".capacity"
@@ -27,9 +27,6 @@ func admit(h *config.Host, st *hostapi.Status) error {
 	}
 	if c.MilliCPUs > int64(st.Limits.MilliCPUs) {
 		refuse("%s.cpus %s is more than the host's CPU limit %s", at, cpus(c.MilliCPUs), cpus(int64(st.Limits.MilliCPUs)))
-	}
-	if st.Limits.CPUMode == hostapi.CPUPinning && c.MilliCPUs%1000 != 0 {
-		refuse("%s.cpus %s is not whole CPUs, which a host pinning CPUs (its kernel has no CFS quota) needs", at, cpus(c.MilliCPUs))
 	}
 	switch m := &st.Memory; {
 	case m.Limit == 0:

@@ -12,7 +12,6 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/egress"
-	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/host/resolver"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -123,8 +122,8 @@ func TestLearnedAddressesInTheRules(t *testing.T) {
 			{Addr: netip.MustParseAddr("140.82.121.10"), TTL: time.Minute},
 			{Addr: netip.MustParseAddr("192.168.1.10"), TTL: time.Minute},
 		})
-		ipset := f.kernel.payloads()
-		if last := ipset[len(ipset)-1]; !strings.Contains(last, "add element inet manade manade-gh4 { 140.82.121.10 timeout 660s }") || strings.Contains(last, "192.168.1.10") {
+		loaded := f.kernel.payloads()
+		if last := loaded[len(loaded)-1]; !strings.Contains(last, "add element inet manade manade-gh4 { 140.82.121.10 timeout 660s }") || strings.Contains(last, "192.168.1.10") {
 			t.Errorf("learned payload = %q, want the public address with its TTL plus 10 minutes", last)
 		}
 		time.Sleep(2 * time.Minute)
@@ -132,8 +131,8 @@ func TestLearnedAddressesInTheRules(t *testing.T) {
 		if err := n.rulesGuard().check(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		ipset = f.kernel.payloads()
-		if last := ipset[len(ipset)-1]; !strings.Contains(last, "140.82.121.10 timeout 540s") || strings.Contains(last, "192.168.1.10") {
+		loaded = f.kernel.payloads()
+		if last := loaded[len(loaded)-1]; !strings.Contains(last, "140.82.121.10 timeout 540s") || strings.Contains(last, "192.168.1.10") {
 			t.Errorf("restore payload = %q, want the held address with its remaining 540 s", last)
 		}
 		if st := n.gitHubStatus(); st.Addresses != 1 {
@@ -163,39 +162,39 @@ func TestAddLearned(t *testing.T) {
 		{Addr: netip.MustParseAddr("140.82.121.10"), Left: 90 * time.Second},
 		{Addr: netip.MustParseAddr("140.82.121.11"), Left: 10 * time.Minute},
 	}
-	t.Run("nftables", func(t *testing.T) {
-		k := newFakeIPT(false)
-		k.nft = true
-		l := &ruleLoader{Run: k.run, Kernel: &platform.Kernel{Backend: egress.NFTables}}
+	loaded := func(t *testing.T) (*fakeNFT, *ruleLoader) {
+		t.Helper()
+		k := newFakeNFT(false)
+		l := &ruleLoader{Run: k.run, Root: tree(t, nil)}
+		h := section()
+		h.Egress.Internet = false
+		if err := l.load(t.Context(), mustGenerate(t, h)); err != nil {
+			t.Fatal(err)
+		}
+		return k, l
+	}
+	t.Run("one transaction renews each address", func(t *testing.T) {
+		k, l := loaded(t)
 		if err := l.addLearned(t.Context(), ls); err != nil {
 			t.Fatal(err)
 		}
-		nft, _ := k.payloads()
+		nft := k.payloads()
 		want := "add element inet manade manade-gh4 { 140.82.121.10 timeout 90s }\n" +
 			"delete element inet manade manade-gh4 { 140.82.121.10 }\n" +
 			"add element inet manade manade-gh4 { 140.82.121.10 timeout 90s }\n" +
 			"add element inet manade manade-gh4 { 140.82.121.11 timeout 600s }\n" +
 			"delete element inet manade manade-gh4 { 140.82.121.11 }\n" +
 			"add element inet manade manade-gh4 { 140.82.121.11 timeout 600s }\n"
-		if len(nft) != 1 || nft[0] != want {
-			t.Errorf("nft payloads = %q, want one transaction %q", nft, want)
+		if len(nft) != 2 || nft[1] != want {
+			t.Errorf("nft payloads = %q, want the load and one transaction %q", nft, want)
 		}
-	})
-	t.Run("iptables", func(t *testing.T) {
-		k := newFakeIPT(false)
-		l := &ruleLoader{Run: k.run, Kernel: iptKernel()}
-		if err := l.addLearned(t.Context(), ls); err != nil {
-			t.Fatal(err)
-		}
-		_, ipset := k.payloads()
-		if want := "add manade-gh4 140.82.121.10 timeout 90\nadd manade-gh4 140.82.121.11 timeout 600\n"; len(ipset) != 1 || ipset[0] != want {
-			t.Errorf("ipset payloads = %q, want %q", ipset, want)
+		if got := k.set("manade-gh4"); len(got) != 2 {
+			t.Errorf("manade-gh4 holds %q, want both addresses", got)
 		}
 	})
 	t.Run("a refused write names what it added", func(t *testing.T) {
-		k := newFakeIPT(false)
-		k.fail["ipset restore"] = errors.New("Hash is full")
-		l := &ruleLoader{Run: k.run, Kernel: iptKernel()}
+		k, l := loaded(t)
+		k.fail["nft -f"] = errors.New("Error: Could not process rule: Argument list too long")
 		if err := l.addLearned(t.Context(), ls); err == nil || !strings.Contains(err.Error(), "learned GitHub addresses") {
 			t.Errorf("AddLearned = %v", err)
 		}

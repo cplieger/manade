@@ -8,9 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os/exec"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,23 +16,9 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// markedPackets sums the packets the host's marked output accepts counted,
-// read through backend, a status's Rules.Backend.
-func (h *host) markedPackets(backend string) int {
+// markedPackets sums the packets the host's marked output accepts counted.
+func (h *host) markedPackets() int {
 	h.t.Helper()
-	if backend == "iptables" {
-		n := 0
-		for _, tool := range []string{"iptables-save", "ip6tables-save"} {
-			out := docker(h.t, "exec", h.ctr, "/usr/local/sbin/.iptables-legacy/"+tool, "-c")
-			for line := range strings.Lines(out) {
-				if m := savedPackets.FindStringSubmatch(line); m != nil && strings.Contains(line, "--mark 0x4d4e") {
-					p, _ := strconv.Atoi(m[1])
-					n += p
-				}
-			}
-		}
-		return n
-	}
 	var doc struct {
 		Nftables []struct {
 			Rule *struct {
@@ -59,8 +43,6 @@ func (h *host) markedPackets(backend string) int {
 	}
 	return n
 }
-
-var savedPackets = regexp.MustCompile(`^\[(\d+):\d+\] -A MANADE-OUT `)
 
 func isMarkMatch(e map[string]any) bool {
 	m, ok := e["match"].(map[string]any)
@@ -124,8 +106,8 @@ func TestTheControlPlaneIsTheSupervisorsAlone(t *testing.T) {
 	h.await("profile tiny ready", 5*time.Minute, func(st *hostapi.Status) bool {
 		return slices.ContainsFunc(st.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == "tiny" && p.Ready })
 	})
-	backend, policy, restored := st.Rules.Backend, st.PolicyHash, st.Rules.Restored
-	counted, accepted := h.markedPackets(backend), cp.ln.accepted(h.ip())
+	policy, restored := st.PolicyHash, st.Rules.Restored
+	counted, accepted := h.markedPackets(), cp.ln.accepted(h.ip())
 
 	h.redial()
 	failed := h.await("the pull from the control plane's address to fail", 5*time.Minute, func(st *hostapi.Status) bool {
@@ -152,7 +134,7 @@ func TestTheControlPlaneIsTheSupervisorsAlone(t *testing.T) {
 	if end.PolicyHash != policy || end.Rules.Restored != restored {
 		t.Fatalf("the rules were loaded again during the count: policy %s to %s, restored %d to %d", policy, end.PolicyHash, restored, end.Rules.Restored)
 	}
-	dCounted, dAccepted := h.markedPackets(backend)-counted, cp.ln.accepted(h.ip())-accepted
+	dCounted, dAccepted := h.markedPackets()-counted, cp.ln.accepted(h.ip())-accepted
 	if dCounted != 2 || dAccepted != 2 {
 		t.Errorf("the marked accepts counted %d new connections and the control plane accepted %d from the host; want the 2 redials each", dCounted, dAccepted)
 	}
@@ -205,8 +187,8 @@ func TestAnIPv6DialTargetOnAHostWithoutIPv6(t *testing.T) {
 	if _, err := h.deliver(2, full); err != nil {
 		t.Fatal(err)
 	}
-	st := h.up(hashOf(t, full))
-	if b := st.Rules.Backend; !h.setHolds(b, "manade-cp6", gw6) {
+	h.up(hashOf(t, full))
+	if !h.setHolds("manade-cp6", gw6) {
 		t.Errorf("the newest IPv6 set does not hold %s", gw6)
 	}
 	docker(t, "exec", h.ctr, "ip", "-6", "neigh", "flush", "all")

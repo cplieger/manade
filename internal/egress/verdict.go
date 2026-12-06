@@ -55,22 +55,15 @@ func (pc ProbeCounts) Since(before ProbeCounts) ProbeCounts {
 	return ProbeCounts{Dropped: since(pc.Dropped, before.Dropped), Passed: since(pc.Passed, before.Passed)}
 }
 
-// ProbeCounts sums the probe's counting rules in rb, which must hold rs as
-// Compare checks it; an open host has none.
-func (rs *Ruleset) ProbeCounts(rb *ReadBack) (ProbeCounts, error) {
+// ProbeCounts sums the probe's counting rules in listing, which must hold
+// rs as Compare checks it; an open host has none.
+func (rs *Ruleset) ProbeCounts(listing []byte) (ProbeCounts, error) {
 	if rs.open {
 		return ProbeCounts{}, errors.New("egress: an open host has no probe counters")
 	}
-	if err := rs.Compare(rb); err != nil {
+	if err := rs.Compare(listing); err != nil {
 		return ProbeCounts{}, err
 	}
-	if rs.Backend == NFTables {
-		return rs.nftProbeCounts(rb.NFT)
-	}
-	return rs.iptProbeCounts(rb), nil
-}
-
-func (rs *Ruleset) nftProbeCounts(listing []byte) (ProbeCounts, error) {
 	tables, err := parseNFT(listing)
 	if err != nil {
 		return ProbeCounts{}, err
@@ -84,26 +77,6 @@ func (rs *Ruleset) nftProbeCounts(listing []byte) (ProbeCounts, error) {
 		}
 	}
 	return pc, nil
-}
-
-// iptProbeCounts reads each rule's lines: one rule is a line per
-// destination, protocol and port, in iptLines' order.
-func (rs *Ruleset) iptProbeCounts(rb *ReadBack) ProbeCounts {
-	var pc ProbeCounts
-	for f, listing := range map[family][]byte{ipv4: rb.IPv4, ipv6: rb.IPv6} {
-		table := parseSave(listing)[tableFilter]
-		for _, c := range rs.chains {
-			packets := table.packets[iptChainNames[c.hook]]
-			n := 0
-			for i := range c.rules {
-				for range c.rules[i].ipt(f) {
-					pc.add(&c.rules[i], packets[n])
-					n++
-				}
-			}
-		}
-	}
-	return pc
 }
 
 func (pc *ProbeCounts) add(r *rule, packets uint64) {

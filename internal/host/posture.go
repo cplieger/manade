@@ -60,7 +60,7 @@ func (n *hostNet) want(p *posture, h *config.Host) wanted {
 			}
 			cp := n.controlPlane()
 			in := &egress.Input{Host: h, Job6: n.Job6, Block6: n.seams.Block6, State: st, ControlPlane: cp, KeepIPv6: n.keep6 && cp != nil && !h.Egress.IPv6}
-			return egress.Generate(in, n.Kernel.Backend)
+			return egress.Generate(in)
 		},
 		IPv6Off:   !h.Egress.Open && !h.Egress.IPv6 && !n.keep6,
 		BridgeNF6: h.Egress.IPv6 && bridge6,

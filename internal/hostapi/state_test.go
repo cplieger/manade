@@ -116,7 +116,7 @@ func TestStateUnknownDockerState(t *testing.T) {
 
 func TestStateLimitsAndLabels(t *testing.T) {
 	recorded := Limits{MilliCPUs: 2000, Memory: 4 << 30}
-	built := Limits{CPUSet: "0,1", Memory: 4 << 30}
+	built := Limits{MilliCPUs: 1500, Memory: 4 << 30}
 	req := RunnerRequest{RunnerName: "r1", Profile: "small", Scope: "acme/app", RunnerID: 7}
 	started := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
 

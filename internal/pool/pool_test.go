@@ -790,7 +790,7 @@ func TestAJobCompletedEndsAPendingRegistrationRemoval(t *testing.T) {
 	}
 }
 
-func TestAnAdoptedPinnedRunnerReservesItsCPUs(t *testing.T) {
+func TestAnAdoptedRunnerReservesItsCPUs(t *testing.T) {
 	t.Parallel()
 	cfg := poolConfig([]hostSpec{{name: "default", cpus: 4, mem: 32}},
 		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app)
@@ -799,22 +799,13 @@ func TestAnAdoptedPinnedRunnerReservesItsCPUs(t *testing.T) {
 	r.hosts[0].set(func(f *fakeHost) {
 		f.runs["manade-small-1"] = &hostapi.Runner{
 			Name: "manade-small-1", Scope: app, Profile: "small", RunnerID: 50, State: hostapi.StateRunning,
-			Limits: hostapi.Limits{CPUSet: "0-3", Memory: 4 * gib},
+			Limits: hostapi.Limits{MilliCPUs: 4000, Memory: 4 * gib},
 		}
 	})
 	r.restart()
 	r.assign(r.small(), 2, 1)
 	if r.hosts[0].posts != 0 {
-		t.Errorf("POSTs = %d beside a runner pinned to all 4 CPUs, want 0", r.hosts[0].posts)
-	}
-}
-
-func TestCPUsIn(t *testing.T) {
-	t.Parallel()
-	for set, want := range map[string]int{"0-1,3": 3, "5": 1, "": 0, "x": 0, "3-1": 0, "0-x": 0, "2,4-7": 5} {
-		if got := cpusIn(set); got != want {
-			t.Errorf("cpusIn(%q) = %d, want %d", set, got, want)
-		}
+		t.Errorf("POSTs = %d beside a runner holding all 4 CPUs, want 0", r.hosts[0].posts)
 	}
 }
 

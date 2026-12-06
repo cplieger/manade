@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
-	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -146,7 +145,7 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 	st := hostapi.Status{
 		Version: s.opts.Version, PolicyHash: n.policyHash(h), PolicyNarrowedFrom: n.narrowedFrom(h), Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
 		Daemon:            hostapi.DaemonStatus{Version: s.info.ServerVersion, StorageDriver: s.info.Driver},
-		Rules:             hostapi.RulesStatus{Backend: backendName(n.Kernel.Backend), Restored: hostapi.Count(s.restored.Load()), RawOff: n.Kernel.RawOff},
+		Rules:             hostapi.RulesStatus{Restored: hostapi.Count(s.restored.Load()), RawOff: n.Kernel.RawOff},
 		DNS:               hostapi.DNSStatus{Configured: h.DNS, Original: n.Original.Addrs, OriginalUnknown: n.Original.Unknown},
 		Profiles:          s.runners.profileStatus(),
 		StartLatency:      s.lat.snapshot(),
@@ -167,10 +166,7 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 		return st
 	}
 	st.Limits = hostapi.HostLimits{
-		CPUMode: hostapi.CPUQuota, CPUSet: cg.CPUSet, MilliCPUs: hostapi.Quantity(cg.MilliCPUs), Memory: hostapi.Bytes(cg.Memory), PIDs: hostapi.Quantity(cg.PIDs), Disk: s.plat.Disk,
-	}
-	if !cg.Quota {
-		st.Limits.CPUMode = hostapi.CPUPinning
+		CPUSet: cg.CPUSet, MilliCPUs: hostapi.Quantity(cg.MilliCPUs), Memory: hostapi.Bytes(cg.Memory), PIDs: hostapi.Quantity(cg.PIDs), Disk: s.plat.Disk,
 	}
 	st.Memory = memoryStatus(cg, sv.Profiles)
 	st.OOM = s.oomStatus(ctx, cg)
@@ -206,11 +202,4 @@ func ceilingStatus(c *config.Ceiling) hostapi.Ceiling {
 		AllowPrivate: c.Private, Block6: c.Block6, Warnings: c.Warnings,
 		AllowOpen: c.Open, AllowInternet: !c.NoInternet, AllowIPv6: c.IPv6,
 	}
-}
-
-func backendName(b egress.Backend) string {
-	if b == egress.NFTables {
-		return "nftables"
-	}
-	return "iptables"
 }
