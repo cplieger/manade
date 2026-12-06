@@ -4,10 +4,8 @@ import (
 	"cmp"
 	"encoding/json/v2"
 	"maps"
-	"net"
+	"net/netip"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -100,13 +98,13 @@ func (d *docSection) profiles(host string, p *problems) []Profile {
 	return out
 }
 
-// CheckDialAddress refuses an address a host could not dial: host:port with
-// a host and a port from 1 to 65535.
+// CheckDialAddress refuses an address a host could not dial without a
+// lookup: an IPv4 literal or a bracketed IPv6 literal, with a port from 1 to
+// 65535. The error quotes nothing of raw.
 func CheckDialAddress(raw string) error {
-	host, port, err := net.SplitHostPort(raw)
-	n, perr := strconv.ParseUint(port, 10, 16)
-	if err != nil || perr != nil || n < 1 || host == "" || strings.ContainsAny(host, "/@") {
-		return invalid("want host:port, a name or an address with a port", raw)
+	ap, err := netip.ParseAddrPort(raw)
+	if err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" || ap.Addr().Is4In6() {
+		return problemError("want ip:port: hosts dial an IP address")
 	}
 	return nil
 }

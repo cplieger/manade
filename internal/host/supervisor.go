@@ -160,7 +160,7 @@ func Run(ctx context.Context, self *config.Self, opts *Options) error {
 	s := newSupervisor(&named, opts, sectionPath, systemSeams(&named, opts.Log))
 	s.link = l
 	s.seams.Dials = l.dials
-	l.changed, l.resolve = s.dialsChanged, s.reresolve
+	l.changed = s.dialsChanged
 	return s.runLinked(ctx, l.targets)
 }
 
@@ -687,15 +687,6 @@ func (s *supervisor) dialsChanged() {
 		return
 	}
 	s.supersede()
-}
-
-// reresolve resolves the dial targets' names again before a dial.
-func (s *supervisor) reresolve(ctx context.Context) {
-	if n := s.dialNet.Load(); n != nil {
-		if err := n.reresolve(ctx); err != nil {
-			s.log.Warn("The control plane's addresses were not replaced, so the host keeps the last ones", "error", err)
-		}
-	}
 }
 
 // addressRestarts reports a section whose pool.host_address an enrolled

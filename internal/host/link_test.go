@@ -40,8 +40,8 @@ func selfWith(t *testing.T, hostVar, token, cp string) *config.Self {
 
 // §7.1's MANADE_HOST rule, one case per rule and arm.
 func TestTheHostsNamingRule(t *testing.T) {
-	nasToken, nas := tokenFor(t, "nas", "cp.example:7464")
-	lanToken, _ := tokenFor(t, "lan", "cp.example:7464")
+	nasToken, nas := tokenFor(t, "nas", "192.0.2.1:7464")
+	lanToken, _ := tokenFor(t, "lan", "192.0.2.1:7464")
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
 	spent := *id
 	sum := nas.Spent()
@@ -128,10 +128,10 @@ func addrs(ts []hostlink.Target) []string {
 
 func TestAnEnrolledHostsDialOrder(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
-	id.Newest, id.LastGood = "new.example:7464", "old.example:7464"
+	id.Newest, id.LastGood = "10.0.0.1:7464", "10.0.0.2:7464"
 	t.Run("newestThenLastGood", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", ""), id)
-		if got := addrs(l.targets()); len(got) != 2 || got[0] != "new.example:7464" || got[1] != "old.example:7464" {
+		if got := addrs(l.targets()); len(got) != 2 || got[0] != "10.0.0.1:7464" || got[1] != "10.0.0.2:7464" {
 			t.Errorf("targets = %q, want the newest, then the last good", got)
 		}
 	})
@@ -139,7 +139,7 @@ func TestAnEnrolledHostsDialOrder(t *testing.T) {
 		same := *id
 		same.LastGood = same.Newest
 		l := linkOf(t, selfWith(t, "", "", ""), &same)
-		if got := addrs(l.targets()); len(got) != 1 || got[0] != "new.example:7464" {
+		if got := addrs(l.targets()); len(got) != 1 || got[0] != "10.0.0.1:7464" {
 			t.Errorf("targets = %q, want the one address", got)
 		}
 	})
@@ -167,7 +167,7 @@ func TestAnEnrolledHostsDialOrder(t *testing.T) {
 // one, and a section's pool.host_address is saved as the newest.
 func TestTheHostsTwoAddresses(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
-	id.Newest, id.LastGood = "new.example:7464", "old.example:7464"
+	id.Newest, id.LastGood = "10.0.0.1:7464", "10.0.0.2:7464"
 	read := func(t *testing.T, l *link) identity {
 		t.Helper()
 		got, found, err := readIdentity(t.Context(), l.path)
@@ -178,15 +178,15 @@ func TestTheHostsTwoAddresses(t *testing.T) {
 	}
 	t.Run("anUpgradeOverTheLastGoodChangesNothing", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", ""), id)
-		l.upgraded(hostlink.Target{Addr: "old.example:7464"})
-		if got := read(t, l); got.Newest != "new.example:7464" || got.LastGood != "old.example:7464" {
+		l.upgraded(hostlink.Target{Addr: "10.0.0.2:7464"})
+		if got := read(t, l); got.Newest != "10.0.0.1:7464" || got.LastGood != "10.0.0.2:7464" {
 			t.Errorf("addresses = %s, %s", got.Newest, got.LastGood)
 		}
 	})
 	t.Run("anUpgradeOverTheNewestPromotesIt", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", ""), id)
-		l.upgraded(hostlink.Target{Addr: "new.example:7464"})
-		if got := read(t, l); got.LastGood != "new.example:7464" {
+		l.upgraded(hostlink.Target{Addr: "10.0.0.1:7464"})
+		if got := read(t, l); got.LastGood != "10.0.0.1:7464" {
 			t.Errorf("last good = %s, want the newest", got.LastGood)
 		}
 		if got := addrs(l.targets()); len(got) != 1 {
@@ -196,28 +196,28 @@ func TestTheHostsTwoAddresses(t *testing.T) {
 	t.Run("anUpgradeOverTheOverrideRecordsIt", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", "10.0.0.5:7464"), id)
 		l.upgraded(hostlink.Target{Addr: "10.0.0.5:7464"})
-		if got := read(t, l); got.LastGood != "10.0.0.5:7464" || got.Newest != "new.example:7464" {
+		if got := read(t, l); got.LastGood != "10.0.0.5:7464" || got.Newest != "10.0.0.1:7464" {
 			t.Errorf("addresses = %s, %s; want the override as the last good one", got.Newest, got.LastGood)
 		}
 	})
 	t.Run("aSectionsAddressIsTheNewest", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", ""), id)
-		l.sectionAddress(t.Context(), "moved.example:7464")
-		if got := read(t, l); got.Newest != "moved.example:7464" || got.LastGood != "old.example:7464" {
+		l.sectionAddress(t.Context(), "10.0.0.8:7464")
+		if got := read(t, l); got.Newest != "10.0.0.8:7464" || got.LastGood != "10.0.0.2:7464" {
 			t.Errorf("addresses = %s, %s", got.Newest, got.LastGood)
 		}
-		if got := addrs(l.targets()); got[0] != "moved.example:7464" {
+		if got := addrs(l.targets()); got[0] != "10.0.0.8:7464" {
 			t.Errorf("targets = %q, want the section's address first", got)
 		}
 		l.sectionAddress(t.Context(), "")
-		if got := read(t, l); got.Newest != "moved.example:7464" {
+		if got := read(t, l); got.Newest != "10.0.0.8:7464" {
 			t.Errorf("a section with no address replaced the newest with %q", got.Newest)
 		}
 	})
 	t.Run("aSocketHostWritesNothing", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", ""), nil)
 		l.upgraded(hostlink.Target{Addr: hostlink.SocketPath})
-		l.sectionAddress(t.Context(), "cp.example:7464")
+		l.sectionAddress(t.Context(), "192.0.2.1:7464")
 		if _, found, _ := readIdentity(t.Context(), l.path); found {
 			t.Error("a socket host wrote an identity")
 		}

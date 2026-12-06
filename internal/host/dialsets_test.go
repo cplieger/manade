@@ -1,8 +1,6 @@
 package host
 
 import (
-	"context"
-	"errors"
 	"net/netip"
 	"slices"
 	"strings"
@@ -17,9 +15,9 @@ import (
 // The exception sets follow the link's dial targets (§6.2, §8.2).
 func TestTheLinksDialTargets(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
-	id.Newest, id.LastGood = "new.example:7464", "10.0.0.2:7464"
-	nasToken, nas := tokenFor(t, "nas", "join.example:7464")
-	lanToken, _ := tokenFor(t, "lan", "join.example:7464")
+	id.Newest, id.LastGood = "10.0.0.1:7464", "10.0.0.2:7464"
+	nasToken, nas := tokenFor(t, "nas", "10.0.0.9:7464")
+	lanToken, _ := tokenFor(t, "lan", "10.0.0.9:7464")
 	for name, tc := range map[string]struct {
 		self     *config.Self
 		id       *identity
@@ -33,7 +31,7 @@ func TestTheLinksDialTargets(t *testing.T) {
 		"a first join's override": {self: selfWith(t, "", nasToken, "10.0.0.5:7464"), enrolled: true, want: egress.Dials{Newest: "10.0.0.5:7464"}},
 		"a re-join":               {self: selfWith(t, "", nasToken, ""), id: id, enrolled: true, want: egress.Dials{Newest: id.Newest, LastGood: id.LastGood, Join: nas.Address}},
 		"another host's token":    {self: selfWith(t, "", lanToken, ""), id: id, enrolled: true, want: egress.Dials{Newest: id.Newest, LastGood: id.LastGood}},
-		"a rename":                {self: selfWith(t, "lan", lanToken, ""), id: id, enrolled: true, want: egress.Dials{Join: "join.example:7464"}},
+		"a rename":                {self: selfWith(t, "lan", lanToken, ""), id: id, enrolled: true, want: egress.Dials{Join: "10.0.0.9:7464"}},
 		"a refused rename":        {self: selfWith(t, "lan", nasToken, ""), id: id, enrolled: true},
 	} {
 		t.Run(strings.ReplaceAll(name, "'", ""), func(t *testing.T) {
@@ -56,31 +54,19 @@ func TestTheLinksDialTargets(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", ""), id)
 		var changes int
 		l.changed = func() { changes++ }
-		l.sectionAddress(t.Context(), "moved.example:7464")
-		l.upgraded(hostlink.Target{Addr: "moved.example:7464"})
-		if got, _ := l.dials(); got.Newest != "moved.example:7464" || got.LastGood != "moved.example:7464" || changes != 2 {
+		l.sectionAddress(t.Context(), "10.0.0.8:7464")
+		l.upgraded(hostlink.Target{Addr: "10.0.0.8:7464"})
+		if got, _ := l.dials(); got.Newest != "10.0.0.8:7464" || got.LastGood != "10.0.0.8:7464" || changes != 2 {
 			t.Errorf("dials = %+v after %d changes", got, changes)
 		}
 	})
 }
 
-// netOf brings an iptables floor host up on section h with dial targets d,
-// cp.lan resolving to 10.0.0.3 through any resolver.
+// netOf brings an iptables floor host up on section h with dial targets d.
 func netOf(t *testing.T, h *config.Host, d egress.Dials) (*upFixture, *hostNet) {
 	t.Helper()
 	f := newUpFixture(t)
 	p := f.platform()
-	inner := p.Lookup
-	p.Lookup = func(ctx context.Context, s netip.Addr, name string) ([]netip.Addr, error) {
-		if name == "cp.lan" {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			f.lookups = append(f.lookups, s.String()+" "+name)
-			return f.cpAddrs, f.cpErr
-		}
-		return inner(ctx, s, name)
-	}
-	f.cpAddrs = []netip.Addr{netip.MustParseAddr("10.0.0.3")}
 	p.Dials = func() (egress.Dials, bool) { return d, true }
 	n, err := bringUp(t.Context(), h, p, guardHooks{})
 	if err != nil {
@@ -88,6 +74,13 @@ func netOf(t *testing.T, h *config.Host, d egress.Dials) (*upFixture, *hostNet) 
 	}
 	t.Cleanup(func() { _ = n.stop() })
 	return f, n
+}
+
+// dialLookups answers the lookups of f that named a dial target's host.
+func dialLookups(f *upFixture) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(f.lookups), func(l string) bool { return strings.HasSuffix(l, " api.github.com") })
 }
 
 func lastIPSet(f *upFixture) string {
@@ -99,20 +92,47 @@ func lastIPSet(f *upFixture) string {
 }
 
 func TestTheExceptionSetsAreFilled(t *testing.T) {
-	t.Run("atBootThroughTheMachinesResolver", func(t *testing.T) {
-		f, n := netOf(t, section(), egress.Dials{Newest: "10.0.0.2:7464", LastGood: "cp.lan:7464"})
+	t.Run("atBootFromTheLiterals", func(t *testing.T) {
+		f, n := netOf(t, section(), egress.Dials{Newest: "10.0.0.2:7464", LastGood: "10.0.0.3:7464"})
 		got := lastIPSet(f)
 		for _, w := range []string{"add manade-cp4-next 10.0.0.2", "add manade-cplast4-next 10.0.0.3"} {
 			if !strings.Contains(got, w) {
 				t.Errorf("ipset payload lacks %q:\n%s", w, got)
 			}
 		}
-		if !slices.Contains(f.lookups, "192.168.1.1 cp.lan") {
-			t.Errorf("lookups = %q, want cp.lan asked of the machine's resolver", f.lookups)
+		if l := dialLookups(f); len(l) != 0 {
+			t.Errorf("lookups = %q, want none for a dial target", l)
 		}
 		cp := n.controlPlane()
-		if cp == nil || cp.Newest.Port != 7464 || !slices.Equal(cp.LastGood.Addrs, f.cpAddrs) || cp.Join.Port != 0 {
+		if cp == nil || cp.Newest.Port != 7464 || !slices.Equal(cp.LastGood.Addrs, []netip.Addr{netip.MustParseAddr("10.0.0.3")}) || cp.Join.Port != 0 {
 			t.Errorf("control plane = %+v", cp)
+		}
+	})
+	t.Run("aNameLeavesItsSetsEmpty", func(t *testing.T) {
+		f, n := netOf(t, section(), egress.Dials{Newest: "10.0.0.2:7464", LastGood: "cp.lan:7464"})
+		if cp := n.controlPlane(); len(cp.LastGood.Addrs) != 0 || cp.LastGood.Port != 0 || len(cp.Newest.Addrs) != 1 {
+			t.Errorf("control plane = %+v, want the name's sets empty", cp)
+		}
+		if l := dialLookups(f); len(l) != 0 {
+			t.Errorf("lookups = %q, want none for a dial target", l)
+		}
+	})
+	t.Run("aPromotedLastGoodReloadsTheRules", func(t *testing.T) {
+		f, n := netOf(t, section(), egress.Dials{Newest: "10.0.0.4:7464", LastGood: "10.0.0.2:7464"})
+		_, before := f.kernel.payloads()
+		loads := len(before)
+		if err := n.setDials(t.Context(), egress.Dials{Newest: "10.0.0.4:7464", LastGood: "10.0.0.4:7464"}, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, after := f.kernel.payloads(); len(after) != loads+1 {
+			t.Errorf("ipset loads = %d, want one more than %d", len(after), loads)
+		}
+		got := lastIPSet(f)
+		if !strings.Contains(got, "add manade-cplast4-next 10.0.0.4") || strings.Contains(got, "10.0.0.2") {
+			t.Errorf("ipset payload does not hold exactly the literals:\n%s", got)
+		}
+		if l := dialLookups(f); len(l) != 0 {
+			t.Errorf("lookups = %q, want none for a dial target", l)
 		}
 	})
 	t.Run("aSocketHostHasNone", func(t *testing.T) {
@@ -155,37 +175,6 @@ func TestTheExceptionSetsAreFilled(t *testing.T) {
 			t.Error("a new address after a narrowing still reads as narrowing")
 		}
 	})
-	t.Run("aReResolutionSwapsTheElements", func(t *testing.T) {
-		f, n := netOf(t, section(), egress.Dials{Newest: "cp.lan:7464", LastGood: "cp.lan:7464"})
-		before, rules := n.policyHash(section()), f.kernel.save(false)
-		f.cpAddrs = []netip.Addr{netip.MustParseAddr("10.0.0.4")}
-		if err := n.reresolve(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		got := lastIPSet(f)
-		for _, w := range []string{"add manade-cp4-next 10.0.0.4", "swap manade-cp4-next manade-cp4", "swap manade-cplast4-next manade-cplast4"} {
-			if !strings.Contains(got, w) {
-				t.Errorf("payload lacks %q:\n%s", w, got)
-			}
-		}
-		if !slices.Contains(f.lookups, "127.0.0.1 cp.lan") {
-			t.Errorf("lookups = %q, want cp.lan asked of the host's own resolver", f.lookups)
-		}
-		if n.policyHash(section()) != before || string(f.kernel.save(false)) != string(rules) {
-			t.Error("a re-resolution changed the policy hash or the rules")
-		}
-	})
-	t.Run("aFailedLookupKeepsTheLastAddresses", func(t *testing.T) {
-		f, n := netOf(t, section(), egress.Dials{Newest: "cp.lan:7464"})
-		_, before := f.kernel.payloads()
-		f.cpErr = errors.New("no answer")
-		if err := n.reresolve(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		if _, after := f.kernel.payloads(); len(after) != len(before) || !slices.Equal(n.controlPlane().Newest.Addrs, []netip.Addr{netip.MustParseAddr("10.0.0.3")}) {
-			t.Error("a failed lookup replaced the set's elements")
-		}
-	})
 }
 
 func TestTheNamespaceKeepsIPv6ForADialTarget(t *testing.T) {
@@ -206,7 +195,7 @@ func TestTheNamespaceKeepsIPv6ForADialTarget(t *testing.T) {
 	})
 	t.Run("aNewIPv6AddressRestarts", func(t *testing.T) {
 		_, n := netOf(t, section(), egress.Dials{Newest: "10.0.0.2:7464"})
-		for addr, want := range map[string]bool{"[2001:db8::2]:7464": true, "10.0.0.7:7464": false, "cp.example:7464": false, "": false} {
+		for addr, want := range map[string]bool{"[2001:db8::2]:7464": true, "10.0.0.7:7464": false, "": false} {
 			if got := n.lacksFamily(addr); got != want {
 				t.Errorf("lacksFamily(%q) = %t, want %t", addr, got, want)
 			}
@@ -240,19 +229,5 @@ func TestAnIPv6AddressTheNamespaceLacksRestarts(t *testing.T) {
 				t.Errorf("restarts = %t, want %t", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestAnIPv6OnlyNameIsNoted(t *testing.T) {
-	f, n := netOf(t, section(), egress.Dials{Newest: "cp.lan:7464"})
-	if n.dial.Load().note != "" {
-		t.Fatal("an IPv4 name noted")
-	}
-	f.cpAddrs = []netip.Addr{netip.MustParseAddr("2001:db8::3")}
-	if err := n.reresolve(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if note := n.dial.Load().note; !strings.Contains(note, "cp.lan:7464") || !strings.Contains(note, "next start") {
-		t.Errorf("note = %q, want the target named and the next start", note)
 	}
 }

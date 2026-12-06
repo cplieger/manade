@@ -10,7 +10,7 @@ import (
 
 func sampleToken() Token {
 	return Token{
-		Name: "nas", Address: "cp.example:7464",
+		Name: "nas", Address: "192.0.2.1:7464",
 		CAKey: [32]byte(bytes.Repeat([]byte{1}, 32)), Secret: [32]byte(bytes.Repeat([]byte{2}, 32)),
 	}
 }
@@ -58,13 +58,14 @@ func TestParseTokenRefusals(t *testing.T) {
 		"no payload":      "manade-join-1.",
 		"not base64url":   "manade-join-1.!!!",
 		"not JSON":        payload("nope"),
-		"unknown member":  payload(`{"name":"nas","address":"a:1","ca":"` + b32 + `","secret":"` + b32 + `","x":1}`),
-		"bad name":        payload(`{"name":"NAS","address":"a:1","ca":"` + b32 + `","secret":"` + b32 + `"}`),
+		"unknown member":  payload(`{"name":"nas","address":"192.0.2.1:1","ca":"` + b32 + `","secret":"` + b32 + `","x":1}`),
+		"bad name":        payload(`{"name":"NAS","address":"192.0.2.1:1","ca":"` + b32 + `","secret":"` + b32 + `"}`),
 		"no address":      payload(`{"name":"nas","address":"","ca":"` + b32 + `","secret":"` + b32 + `"}`),
-		"address no port": payload(`{"name":"nas","address":"cp.example","ca":"` + b32 + `","secret":"` + b32 + `"}`),
-		"short ca":        payload(`{"name":"nas","address":"a:1","ca":"` + b31 + `","secret":"` + b32 + `"}`),
-		"short secret":    payload(`{"name":"nas","address":"a:1","ca":"` + b32 + `","secret":"` + b31 + `"}`),
-		"no secret":       payload(`{"name":"nas","address":"a:1","ca":"` + b32 + `"}`),
+		"address no port": payload(`{"name":"nas","address":"192.0.2.1","ca":"` + b32 + `","secret":"` + b32 + `"}`),
+		"address a name":  payload(`{"name":"nas","address":"cp.example:7464","ca":"` + b32 + `","secret":"` + b32 + `"}`),
+		"short ca":        payload(`{"name":"nas","address":"192.0.2.1:1","ca":"` + b31 + `","secret":"` + b32 + `"}`),
+		"short secret":    payload(`{"name":"nas","address":"192.0.2.1:1","ca":"` + b32 + `","secret":"` + b31 + `"}`),
+		"no secret":       payload(`{"name":"nas","address":"192.0.2.1:1","ca":"` + b32 + `"}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got, err := ParseToken(s); err == nil {

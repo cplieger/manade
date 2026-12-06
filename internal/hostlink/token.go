@@ -72,7 +72,7 @@ func ParseToken(s string) (Token, error) {
 		return Token{}, fmt.Errorf("%w: its host name is not a DNS label", errToken)
 	}
 	if config.CheckDialAddress(w.Address) != nil {
-		return Token{}, fmt.Errorf("%w: its address is not host:port", errToken)
+		return Token{}, fmt.Errorf("%w: its address is not ip:port", errToken)
 	}
 	if len(w.CA) != 32 || len(w.Secret) != 32 {
 		return Token{}, fmt.Errorf("%w: its key hash or secret is not 32 bytes", errToken)

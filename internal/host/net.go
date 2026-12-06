@@ -202,7 +202,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 	n.dial.Store(&dialState{})
 	if p.Dials != nil {
 		if d, enrolled := p.Dials(); enrolled {
-			n.dial.Store(n.resolveDials(ctx, d, nil, n.bootLookup))
+			n.dial.Store(n.literalDials(d))
 		}
 	}
 	n.keep6 = !h.Egress.Open && !h.Egress.IPv6 && n.dial.Load().needs6()

@@ -27,8 +27,8 @@ func TestATokenNamesTheHostTheAddressAndTheCA(t *testing.T) {
 	f := newEnrol(t)
 	tok := f.token(t, "nas")
 	ca := f.e.authority().cert
-	if tok.Name != "nas" || tok.Address != "cp.example:7464" || tok.CAKey != sha256.Sum256(ca.RawSubjectPublicKeyInfo) {
-		t.Errorf("token %+v, want nas, cp.example:7464 and the CA key's SHA-256", tok)
+	if tok.Name != "nas" || tok.Address != "192.0.2.1:7464" || tok.CAKey != sha256.Sum256(ca.RawSubjectPublicKeyInfo) {
+		t.Errorf("token %+v, want nas, 192.0.2.1:7464 and the CA key's SHA-256", tok)
 	}
 	if tok.Secret == ([32]byte{}) {
 		t.Error("the token's secret is zero")
@@ -55,14 +55,15 @@ func TestCreateTokenRefusals(t *testing.T) {
 		req   TokenRequest
 		field string
 	}{
-		"bad name":           {TokenRequest{Name: "Bad_Name", Address: "cp:7464"}, "name"},
-		"control plane":      {TokenRequest{Name: hostlink.ControlPlaneName, Address: "cp:7464"}, "name"},
-		"pending join":       {TokenRequest{Name: "pending", Address: "cp:7464"}, "name"},
-		"held":               {TokenRequest{Name: "held", Address: "cp:7464"}, "name"},
+		"bad name":           {TokenRequest{Name: "Bad_Name", Address: "192.0.2.1:7464"}, "name"},
+		"control plane":      {TokenRequest{Name: hostlink.ControlPlaneName, Address: "192.0.2.1:7464"}, "name"},
+		"pending join":       {TokenRequest{Name: "pending", Address: "192.0.2.1:7464"}, "name"},
+		"held":               {TokenRequest{Name: "held", Address: "192.0.2.1:7464"}, "name"},
 		"no address":         {TokenRequest{Name: "new", Address: ""}, "pool.host_address"},
-		"address no port":    {TokenRequest{Name: "new", Address: "cp"}, "pool.host_address"},
-		"address bad port":   {TokenRequest{Name: "new", Address: "cp:0"}, "pool.host_address"},
-		"copy onto enrolled": {TokenRequest{Name: "waiting", Address: "cp:7464", CopyFrom: "default"}, "copy_settings_from"},
+		"address no port":    {TokenRequest{Name: "new", Address: "192.0.2.1"}, "pool.host_address"},
+		"address bad port":   {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "pool.host_address"},
+		"address a name":     {TokenRequest{Name: "new", Address: "cp.example:7464"}, "pool.host_address"},
+		"copy onto enrolled": {TokenRequest{Name: "waiting", Address: "192.0.2.1:7464", CopyFrom: "default"}, "copy_settings_from"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.e.CreateToken(t.Context(), &tc.req)
@@ -270,7 +271,7 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 	badSig := slices.Clone(good)
 	badSig[len(badSig)-1] ^= 1
 	secret := base64.RawURLEncoding.EncodeToString(fresh.Secret[:])
-	unknown := hostlink.Token{Name: "fresh", Address: "cp.example:7464", Secret: [32]byte{9}}
+	unknown := hostlink.Token{Name: "fresh", Address: "192.0.2.1:7464", Secret: [32]byte{9}}
 	cases := map[string]struct {
 		method string
 		body   []byte
@@ -332,7 +333,7 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 func TestTenFailuresAMinuteWaitTheAddress(t *testing.T) {
 	f := newEnrol(t)
 	tok, elsewhere := f.token(t, "nas"), f.token(t, "nas2")
-	other := hostlink.Token{Name: "nas", Address: "cp.example:7464", Secret: [32]byte{9}}
+	other := hostlink.Token{Name: "nas", Address: "192.0.2.1:7464", Secret: [32]byte{9}}
 	for range 10 {
 		if w := f.post(t, body(t, &other, "nas", csr(t, hostKey(t))), "203.0.113.9:1"); w.Code != http.StatusForbidden {
 			t.Fatalf("an unknown token = %d, want 403", w.Code)

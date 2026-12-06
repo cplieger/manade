@@ -404,19 +404,6 @@ func (g *guard) refresh(ctx context.Context, apply func()) error {
 	return nil
 }
 
-// replaceSets loads payload, a replacement of exception set elements, then
-// runs apply under the guard's lock, so no check generates from the old
-// elements after the load. A failed load keeps the old elements.
-func (g *guard) replaceSets(ctx context.Context, payload string, apply func()) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if err := g.rules.loadElements(ctx, payload); err != nil {
-		return fmt.Errorf("replacing the control plane's addresses: %w", err)
-	}
-	apply()
-	return nil
-}
-
 // bring turns IPv6 off in the namespace where g.want holds it off, then
 // loads g.want's rules: a posture's first load.
 func (g *guard) bring(ctx context.Context) error {

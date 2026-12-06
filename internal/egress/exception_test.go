@@ -273,57 +273,6 @@ func TestGenerateRefusesABadControlPlane(t *testing.T) {
 	}
 }
 
-// A replacement flushes and fills each set in one nft transaction, and on
-// iptables fills a temporary set and swaps it in, never flushing, deleting
-// from or destroying the live set; it writes both families, so a target
-// whose name moved to one family empties the other's set.
-func TestReplaceTarget(t *testing.T) {
-	t.Parallel()
-	addrs := []netip.Addr{addr("2001:db8:7::20"), addr("203.0.113.20"), addr("::ffff:203.0.113.20"), addr("203.0.113.5")}
-	for _, tc := range []struct {
-		name  string
-		addrs []netip.Addr
-		want  string
-		be    Backend
-	}{
-		{"nft", addrs, "flush set inet manade manade-cpjoin4\n" +
-			"add element inet manade manade-cpjoin4 { 203.0.113.5, 203.0.113.20 }\n" +
-			"flush set inet manade manade-cpjoin6\n" +
-			"add element inet manade manade-cpjoin6 { 2001:db8:7::20 }\n", NFTables},
-		{"nftEmptied", nil, "flush set inet manade manade-cpjoin4\nflush set inet manade manade-cpjoin6\n", NFTables},
-		{"ipset", addrs, "create manade-cpjoin4-next hash:ip family inet maxelem 65536\nflush manade-cpjoin4-next\n" +
-			"add manade-cpjoin4-next 203.0.113.5\nadd manade-cpjoin4-next 203.0.113.20\n" +
-			"swap manade-cpjoin4-next manade-cpjoin4\ndestroy manade-cpjoin4-next\n" +
-			"create manade-cpjoin6-next hash:ip family inet6 maxelem 65536\nflush manade-cpjoin6-next\n" +
-			"add manade-cpjoin6-next 2001:db8:7::20\n" +
-			"swap manade-cpjoin6-next manade-cpjoin6\ndestroy manade-cpjoin6-next\n", IPTables},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got := ReplaceTarget(tc.be, TargetJoin, tc.addrs)
-			if got != tc.want {
-				t.Errorf("payload:\n%s\nwant:\n%s", got, tc.want)
-			}
-			if tc.be != IPTables {
-				return
-			}
-			for line := range strings.Lines(got) {
-				f := strings.Fields(line)
-				if f[0] != "swap" && (f[1] == setJoin4 || f[1] == setJoin6) {
-					t.Errorf("the payload touches the live set: %s", line)
-				}
-			}
-		})
-	}
-	for _, d := range dialTargets {
-		set4, set6 := d.sets()
-		got := ReplaceTarget(NFTables, d, []netip.Addr{addr("192.168.1.80")})
-		if !strings.Contains(got, "manade "+set4+" { 192.168.1.80 }") || !strings.Contains(got, "flush set inet manade "+set6+"\n") {
-			t.Errorf("target %d payload:\n%s", d, got)
-		}
-	}
-}
-
 // A full load of an exception set on iptables goes through the same swap,
 // so a reload never empties a live exception set either.
 func TestGenerateIPSetSwapsExceptionSets(t *testing.T) {

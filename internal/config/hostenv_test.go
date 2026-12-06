@@ -88,9 +88,13 @@ func TestLoadSelf(t *testing.T) {
 		{"echoUserinfo", map[string]string{"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "https://u@echo.example"}, []string{"MANADE_IPV6_ECHO: want an https:// URL"}},
 		{"registryAuthBoth", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH": "{}", "MANADE_REGISTRY_AUTH_FILE": "/auth.json"}, []string{"set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE, not both"}},
 		{"registryAuthRelative", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "auth.json"}, []string{"MANADE_REGISTRY_AUTH_FILE: want an absolute, clean path"}},
-		{"controlPlaneNoPort", map[string]string{"MANADE_CONTROL_PLANE": "cp.example"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix:// with an absolute path"}},
-		{"controlPlaneRelativeSocket", map[string]string{"MANADE_CONTROL_PLANE": "unix://hosts.sock"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix://"}},
-		{"controlPlaneURL", map[string]string{"MANADE_CONTROL_PLANE": "https://cp.example:7464"}, []string{"MANADE_CONTROL_PLANE: want host:port or unix://"}},
+		{"controlPlaneNoPort", map[string]string{"MANADE_CONTROL_PLANE": "192.168.1.77"}, []string{cpWant}},
+		{"controlPlaneName", map[string]string{"MANADE_CONTROL_PLANE": "cp.example:7464"}, []string{cpWant}},
+		{"controlPlaneUnbracketed6", map[string]string{"MANADE_CONTROL_PLANE": "fd00::1:7464"}, []string{cpWant}},
+		{"controlPlaneZone", map[string]string{"MANADE_CONTROL_PLANE": "[fe80::1%eth0]:7464"}, []string{cpWant}},
+		{"controlPlanePortZero", map[string]string{"MANADE_CONTROL_PLANE": "192.168.1.77:0"}, []string{cpWant}},
+		{"controlPlaneRelativeSocket", map[string]string{"MANADE_CONTROL_PLANE": "unix://hosts.sock"}, []string{cpWant}},
+		{"controlPlaneURL", map[string]string{"MANADE_CONTROL_PLANE": "https://192.168.1.77:7464"}, []string{cpWant}},
 		{"joinTokenBoth", map[string]string{"MANADE_JOIN_TOKEN": "manade-join-1.x", "MANADE_JOIN_TOKEN_FILE": "/run/secrets/token"}, []string{"MANADE_JOIN_TOKEN"}}, // gitleaks:allow
 		{"credentialGiven", map[string]string{"MANADE_HOST": "nas", "GITHUB_TOKEN": "test-token"}, []string{"GITHUB_TOKEN: a host is never given the control plane's GitHub credential"}},
 		{"keyFileGiven", map[string]string{"MANADE_HOST": "nas", "GITHUB_APP_PRIVATE_KEY_FILE": "/secrets/github-app.pem"}, []string{"GITHUB_APP_PRIVATE_KEY_FILE: a host is never given"}},
@@ -102,9 +106,14 @@ func TestLoadSelf(t *testing.T) {
 			if err != nil && strings.Contains(err.Error(), "test-token") {
 				t.Errorf("err = %q quotes the credential", err)
 			}
+			if cp := tt.env["MANADE_CONTROL_PLANE"]; err != nil && cp != "" && strings.Contains(err.Error(), cp) {
+				t.Errorf("err = %q quotes MANADE_CONTROL_PLANE's value", err)
+			}
 		})
 	}
 }
+
+const cpWant = "MANADE_CONTROL_PLANE: want ip:port or unix://path, not a host name"
 
 func TestLoadSelfJoinAndControlPlane(t *testing.T) {
 	t.Run("token", func(t *testing.T) {
@@ -127,6 +136,12 @@ func TestLoadSelfJoinAndControlPlane(t *testing.T) {
 		self, err := loadSelf(t, map[string]string{"MANADE_CONTROL_PLANE": "192.168.1.77:7464"})
 		if err != nil || self.ControlPlane != (ControlPlaneAddr{Addr: "192.168.1.77:7464"}) {
 			t.Errorf("self = %+v, %v; want the address", self, err)
+		}
+	})
+	t.Run("address6", func(t *testing.T) {
+		self, err := loadSelf(t, map[string]string{"MANADE_CONTROL_PLANE": "[fd00::7]:7464"})
+		if err != nil || self.ControlPlane != (ControlPlaneAddr{Addr: "[fd00::7]:7464"}) {
+			t.Errorf("self = %+v, %v; want the bracketed IPv6 address", self, err)
 		}
 	})
 	t.Run("socket", func(t *testing.T) {

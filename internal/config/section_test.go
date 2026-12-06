@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -14,7 +16,7 @@ func TestParseSection(t *testing.T) {
 	t.Parallel()
 	const d = `{"hosts": {"nas": {"dns": ["9.9.9.9"], "egress": {"allow": [{"to": "10.0.0.50", "ports": [5432]}]}, "network": {"subnet": "10.250.1.0/24"}}},
 		"profiles": {"p": {"scopes": ["acme/app"], "cpus": 1, "memory": "512MiB"}, "q": {"cpus": 2, "memory": "1GiB", "scopes": ["acme/app"]}},
-		"images": {"refresh": "30m"}, "pool": {"host_address": "cp.example:7464"}}`
+		"images": {"refresh": "30m"}, "pool": {"host_address": "192.168.1.77:7464"}}`
 	cfg, err := ParseSection(nasSelf(), []byte(d))
 	if err != nil {
 		t.Fatal(err)
@@ -29,8 +31,8 @@ func TestParseSection(t *testing.T) {
 		}
 	})
 	t.Run("theDialAddress", func(t *testing.T) {
-		if cfg.HostAddress != "cp.example:7464" {
-			t.Errorf("host address = %q, want cp.example:7464", cfg.HostAddress)
+		if cfg.HostAddress != "192.168.1.77:7464" {
+			t.Errorf("host address = %q, want 192.168.1.77:7464", cfg.HostAddress)
 		}
 	})
 	t.Run("eachProfileServedByTheHost", func(t *testing.T) {
@@ -74,9 +76,11 @@ func TestParseSectionRefusals(t *testing.T) {
 		{"profileRetiring", `{"hosts": {"nas": {}}, "profiles": {"p": {"retiring": ["acme/app"]}}}`, "profiles.p.retiring"},
 		{"scopes", `{"hosts": {"nas": {}}, "scopes": []}`, "scopes"},
 		{"queue", `{"hosts": {"nas": {}}, "queue": {}}`, "queue"},
-		{"addressNoPort", `{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example"}}`, "pool.host_address"},
+		{"addressNoPort", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77"}}`, "pool.host_address"},
 		{"addressNoHost", `{"hosts": {"nas": {}}, "pool": {"host_address": ":7464"}}`, "pool.host_address"},
-		{"addressPortZero", `{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:0"}}`, "pool.host_address"},
+		{"addressPortZero", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77:0"}}`, "pool.host_address"},
+		{"addressName", `{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`, "pool.host_address"},
+		{"addressSocket", `{"hosts": {"nas": {}}, "pool": {"host_address": "unix:///run/manade/hosts.sock"}}`, "pool.host_address"},
 		{"notAnObject", `[]`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -116,5 +120,21 @@ func TestParseSectionMatchesTheDocument(t *testing.T) {
 				t.Errorf("section paths = %q, document paths = %q", got, want)
 			}
 		})
+	}
+}
+
+func TestAHostAddressNamingAHostIsRefused(t *testing.T) {
+	t.Parallel()
+	_, err := ParseSection(nasSelf(), []byte(`{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`))
+	var fe FieldErrors
+	if !errors.As(err, &fe) || len(fe) != 1 || fe[0].Path != "pool.host_address" || fe[0].Message != "want ip:port: hosts dial an IP address" {
+		t.Fatalf("err = %v, want one pool.host_address refusal", err)
+	}
+	if strings.Contains(err.Error(), "cp.example") {
+		t.Errorf("err = %q quotes the value", err)
+	}
+	cfg, err := ParseSection(nasSelf(), []byte(`{"hosts": {"nas": {}}, "pool": {"host_address": "[fd00::7]:7464"}}`))
+	if err != nil || cfg.HostAddress != "[fd00::7]:7464" {
+		t.Errorf("cfg, err = %+v, %v; want the bracketed IPv6 address", cfg, err)
 	}
 }

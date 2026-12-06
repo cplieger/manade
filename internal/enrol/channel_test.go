@@ -232,7 +232,7 @@ func TestALockedCAMakesNoToken(t *testing.T) {
 		t.Error("Ready while the CA key is held")
 	default:
 	}
-	_, err = e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "cp:7464"})
+	_, err = e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "192.0.2.1:7464"})
 	if fe, ok := errors.AsType[*FieldError](err); !ok || fe.Field != "HOSTS_LISTEN_ADDR" {
 		t.Errorf("CreateToken while the CA key is held = %v, want a field error naming HOSTS_LISTEN_ADDR", err)
 	}
@@ -257,7 +257,7 @@ func TestATokenNeedsTheTLSListener(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newEnrol(t)
 			f.e.o.TLSServing = serving
-			_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "cp:7464"})
+			_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "192.0.2.1:7464"})
 			if fe, ok := errors.AsType[*FieldError](err); !ok || fe.Field != "HOSTS_LISTEN_ADDR" {
 				t.Errorf("CreateToken = %v, want a field error naming HOSTS_LISTEN_ADDR", err)
 			}

@@ -137,10 +137,9 @@ type link struct {
 	// in production; read under mu.
 	dial func(ctx context.Context, addr string) (net.Conn, error)
 	up   *hostlink.Uplink
-	// changed is told, outside mu, of each change of dials' answer, and
-	// resolve runs before each dial; both set before run, nil in tests.
+	// changed is told, outside mu, of each change of dials' answer; set
+	// before run, nil in tests.
 	changed func()
-	resolve func(ctx context.Context)
 	// rearm wakes the renewal timer once renewAt changes.
 	rearm chan struct{}
 	// id is the identity file's, nil for none.
@@ -308,9 +307,6 @@ func (l *link) dialTLS(ctx context.Context, addr string) (net.Conn, error) {
 // handshake dials addr and completes a TLS handshake under cfg inside
 // linkDialTimeout.
 func (l *link) handshake(ctx context.Context, addr string, cfg *tls.Config) (*tls.Conn, error) {
-	if l.resolve != nil {
-		l.resolve(ctx)
-	}
 	dctx, cancel := context.WithTimeout(ctx, linkDialTimeout)
 	defer cancel()
 	raw, err := l.dialer()(dctx, addr)

@@ -155,7 +155,7 @@ func (f *fixture) build(t *testing.T, s *sealed.Sealer) (*Enrol, error) {
 
 func (f *fixture) token(t *testing.T, name string) hostlink.Token {
 	t.Helper()
-	s, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: name, Address: "cp.example:7464", By: store.Actor{Kind: "key", ID: "k1"}})
+	s, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: name, Address: "192.0.2.1:7464", By: store.Actor{Kind: "key", ID: "k1"}})
 	if err != nil {
 		t.Fatalf("CreateToken(%s): %v", name, err)
 	}

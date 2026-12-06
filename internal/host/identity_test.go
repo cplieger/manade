@@ -49,7 +49,7 @@ func testIdentity(t *testing.T, name string, notAfter time.Time) (*identity, fun
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &identity{Name: name, Key: k, Cert: issue(notAfter), CA: ca, Token: bytes.Repeat([]byte{1}, 32), Newest: "cp:7464", LastGood: "cp:7464"}, issue
+	return &identity{Name: name, Key: k, Cert: issue(notAfter), CA: ca, Token: bytes.Repeat([]byte{1}, 32), Newest: "192.0.2.1:7464", LastGood: "192.0.2.1:7464"}, issue
 }
 
 func TestTheIdentityFileRoundTripsOwnerOnly(t *testing.T) {
@@ -66,7 +66,7 @@ func TestTheIdentityFileRoundTripsOwnerOnly(t *testing.T) {
 		t.Errorf("mode %v, %v; want 0600", fi.Mode().Perm(), err)
 	}
 	got, found, err := readIdentity(t.Context(), path)
-	if err != nil || !found || got.Name != "nas" || !bytes.Equal(got.Cert, id.Cert) || got.LastGood != "cp:7464" {
+	if err != nil || !found || got.Name != "nas" || !bytes.Equal(got.Cert, id.Cert) || got.LastGood != "192.0.2.1:7464" {
 		t.Errorf("read %+v, %v, %v", got.Name, found, err)
 	}
 }

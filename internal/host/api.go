@@ -198,11 +198,7 @@ func (s *supervisor) linkStatus() hostapi.LinkStatus {
 	if s.link == nil {
 		return hostapi.LinkStatus{}
 	}
-	ls := s.link.status()
-	if n := s.dialNet.Load(); n != nil && ls.Problem == "" {
-		ls.Problem = n.dial.Load().note
-	}
-	return ls
+	return s.link.status()
 }
 
 func ceilingStatus(c *config.Ceiling) hostapi.Ceiling {
