@@ -1,6 +1,8 @@
-// Package hostapitest is the host API's contract suite, which
-// docs/host-api.md describes: one case table that Run drives against a host
-// behind hostapi's server, over the wire and through hostapi's client.
+// Package hostapitest holds the host API's behaviour cases, the ones its
+// generated document cannot state: a start retried by its name, a secret
+// never echoed, the heartbeat cadence and restarting as the last line. Run
+// drives them against a host behind hostapi's server, over the wire and
+// through hostapi's client.
 package hostapitest
 
 import (
@@ -9,7 +11,6 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
-	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -17,16 +18,20 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// Fixture is one host under the contract: up on Section, serving Profile.
+// Fixture is one host under the contract: up on Section, serving Profile,
+// its section changes applied while the case runs.
 type Fixture struct {
 	// Handler is hostapi.NewServer's handler over the host.
 	Handler http.Handler
 	Section *hostapi.Section
+	// Restart is a section the host applies only by restarting.
+	Restart *hostapi.Section
 	Profile string
 }
 
@@ -45,7 +50,7 @@ func Run(t *testing.T, start func(t *testing.T) *Fixture) {
 					hc := &http.Client{Transport: served(t, f.Handler)}
 					given(t, hc, f, c.given)
 					var got reply
-					if c.during != nil {
+					if c.during != nil || c.wait > 0 {
 						got = stream(t, hc, f, c)
 					} else {
 						got = do(t.Context(), t, hc, c.request(f))
@@ -53,9 +58,6 @@ func Run(t *testing.T, start func(t *testing.T) *Fixture) {
 					c.want.onWire(t, f, &got)
 				})
 			})
-			if c.call == nil {
-				return
-			}
 			t.Run("client", func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					f := start(t)
@@ -106,8 +108,8 @@ func do(ctx context.Context, t *testing.T, hc *http.Client, r request) reply {
 }
 
 // stream opens the case's request as a stream, makes its during request
-// once the stream settles, and answers the lines read until the host
-// settles again.
+// and waits its wait once the stream settles, and answers the lines read
+// until the host settles again.
 func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -133,10 +135,13 @@ func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 		}
 	}(resp.Body)
 	synctest.Wait()
-	during := c.during(f)
-	if d := do(t.Context(), t, hc, during); d.status/100 != 2 {
-		t.Fatalf("during the stream, %s %s = %d %s", during.method, during.target, d.status, d.body)
+	if c.during != nil {
+		during := c.during(f)
+		if d := do(t.Context(), t, hc, during); d.status/100 != 2 {
+			t.Fatalf("during the stream, %s %s = %d %s", during.method, during.target, d.status, d.body)
+		}
 	}
+	time.Sleep(c.wait)
 	synctest.Wait()
 	mu.Lock()
 	got.body = bytes.Clone(lines.Bytes())
@@ -146,19 +151,17 @@ func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	return got
 }
 
-// request is one request of the contract: Body is sent as JSON, Raw as
-// given.
+// request is one request of the contract, its body sent as JSON.
 type request struct {
 	body   any
 	method string
 	target string
-	raw    []byte
 }
 
 func (r *request) bytes(t *testing.T) []byte {
 	t.Helper()
-	if r.raw != nil || r.body == nil {
-		return r.raw
+	if r.body == nil {
+		return nil
 	}
 	b, err := json.Marshal(r.body)
 	if err != nil {
@@ -243,16 +246,13 @@ func canonical(t *testing.T, b []byte) []byte {
 
 // answer is what a case wants: on the wire, a status with a content type
 // and a body holds checks, or an error answer's code and field paths; of
-// the client, no error and the same holds, or the error is answers.
+// the client, no error and the same holds, or an error naming the fields.
 type answer struct {
 	holds  func(f *Fixture, body []byte) error
-	is     error
 	typ    string
 	code   string
 	fields []string
 	status int
-	// anyFields skips the field paths of a body the decoder refuses whole.
-	anyFields bool
 }
 
 func (a *answer) onWire(t *testing.T, f *Fixture, got *reply) {
@@ -295,15 +295,9 @@ func (a *answer) envelope(t *testing.T, got *reply) {
 			t.Errorf("the field error at %s has no message", fe.Path)
 		}
 	}
-	if string(e.Code) != a.code || e.Message == "" || !a.anyFields && !slices.Equal(paths, a.fields) {
+	if string(e.Code) != a.code || e.Message == "" || !slices.Equal(paths, a.fields) {
 		t.Errorf("error answer code %q, message %q, fields %q; want code %q, a message, fields %q", e.Code, e.Message, paths, a.code, a.fields)
 	}
-}
-
-// sentinels are every error the client answers for a code.
-var sentinels = []error{
-	hostapi.ErrUnknownProfile, hostapi.ErrProfileRefused, hostapi.ErrUnknownRunner,
-	hostapi.ErrProbeTimeout, hostapi.ErrProbeCancelled, hostapi.ErrWaitingForSection, hostapi.ErrStarting, hostapi.ErrApplying,
 }
 
 func (a *answer) ofClient(t *testing.T, f *Fixture, got any, err error) {
@@ -317,11 +311,6 @@ func (a *answer) ofClient(t *testing.T, f *Fixture, got any, err error) {
 	}
 	if strings.Contains(err.Error(), secretValue) {
 		t.Errorf("the client's error holds the start's secret value: %v", err)
-	}
-	for _, s := range sentinels {
-		if errors.Is(err, s) != errors.Is(a.is, s) {
-			t.Errorf("errors.Is(%v, %v) = %v, want %v", err, s, !errors.Is(a.is, s), errors.Is(a.is, s))
-		}
 	}
 	for _, p := range a.fields {
 		if !strings.Contains(err.Error(), p+":") {
