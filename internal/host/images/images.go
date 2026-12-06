@@ -209,7 +209,6 @@ func (m *Manager) kick() {
 // image ID and the agent that image declares.
 type Start struct {
 	ImageID     string
-	AgentKind   string
 	Diagnostics string
 }
 
@@ -227,7 +226,7 @@ func (m *Manager) ForStart(name string) (Start, bool) {
 		r.due = true
 		m.kick()
 	}
-	return Start{ImageID: p.id, AgentKind: p.agent.kind, Diagnostics: p.agent.diagnostics}, true
+	return Start{ImageID: p.id, Diagnostics: p.agent.diagnostics}, true
 }
 
 // Missing takes id out of service for profile name after a create the
@@ -274,7 +273,7 @@ func (m *Manager) Status() []hostapi.ProfileStatus {
 	out := make([]hostapi.ProfileStatus, len(m.profiles))
 	for i, p := range m.profiles {
 		s := hostapi.ProfileStatus{
-			Name: p.cfg.Name, Image: p.ref.name, Digest: p.digest, ImageID: p.id, Ready: p.ready(), AgentKind: p.agent.kind,
+			Name: p.cfg.Name, Image: p.ref.name, Digest: p.digest, ImageID: p.id, Ready: p.ready(),
 			CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: hostapi.Count(p.failures),
 		}
 		switch {

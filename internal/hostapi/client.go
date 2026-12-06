@@ -59,8 +59,8 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 
 // CreateRunner asks the host to start a runner; repeating it for the same
 // runner answers the record the host holds. It fails with
-// ErrUnknownProfile, ErrProfileRefused, ErrAgentKindMismatch or a
-// *NotReadyError, after which the host has created nothing.
+// ErrUnknownProfile, ErrProfileRefused or a *NotReadyError, after which the
+// host has created nothing.
 func (c *Client) CreateRunner(ctx context.Context, req *RunnerRequest) (RunnerAnswer, error) {
 	var a RunnerAnswer
 	err := c.callJSON(ctx, "create runner", quickTimeout, http.MethodPost, "/v1/runners", req, &a)
@@ -232,7 +232,6 @@ func decodeAnswer(body io.ReadCloser, op string, out any) error {
 var codeSentinels = map[string]error{
 	codeUnknownProfile: ErrUnknownProfile,
 	codeRefused:        ErrProfileRefused,
-	codeAgentKind:      ErrAgentKindMismatch,
 	codeUnknownRunner:  ErrUnknownRunner,
 	codeProbeTimeout:   ErrProbeTimeout,
 	codeProbeCancelled: ErrProbeCancelled,

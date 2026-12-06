@@ -1,8 +1,6 @@
 // Package hostapitest is the host API's contract suite, which
-// docs/host-api.md describes. One case table runs two ways: Host drives a
-// host implementation over the wire through hostapi's server, and Client
-// drives hostapi's client against the reference host, which Host holds to
-// the same table.
+// docs/host-api.md describes: one case table that Run drives against a host
+// behind hostapi's server, over the wire and through hostapi's client.
 package hostapitest
 
 import (
@@ -23,58 +21,50 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// Fixture is one host under the contract: up on Section, serving Profile,
-// whose image in service declares AgentKind.
+// Fixture is one host under the contract: up on Section, serving Profile.
 type Fixture struct {
 	// Handler is hostapi.NewServer's handler over the host.
-	Handler   http.Handler
-	Section   *hostapi.Section
-	Profile   string
-	AgentKind string
+	Handler http.Handler
+	Section *hostapi.Section
+	Profile string
 }
 
-// Host runs every case against a fresh host from start. Each case runs in
-// its own synctest bubble, and start runs inside it.
-func Host(t *testing.T, start func(t *testing.T) *Fixture) {
+// Run runs every case against a fresh host from start, each in its own
+// synctest bubble with start inside it: once over the wire, and once
+// through hostapi's client, which must send the case's request and answer
+// what the case wants of it.
+func Run(t *testing.T, start func(t *testing.T) *Fixture) {
 	t.Helper()
 	for i := range cases {
 		c := &cases[i]
 		t.Run(c.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := start(t)
-				hc := &http.Client{Transport: served(t, f.Handler)}
-				given(t, hc, f, c.given)
-				var got reply
-				if c.during != nil {
-					got = stream(t, hc, f, c)
-				} else {
-					got = do(t.Context(), t, hc, c.request(f))
-				}
-				c.want.onWire(t, f, &got)
+			t.Run("wire", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					f := start(t)
+					hc := &http.Client{Transport: served(t, f.Handler)}
+					given(t, hc, f, c.given)
+					var got reply
+					if c.during != nil {
+						got = stream(t, hc, f, c)
+					} else {
+						got = do(t.Context(), t, hc, c.request(f))
+					}
+					c.want.onWire(t, f, &got)
+				})
 			})
-		})
-	}
-}
-
-// Client runs every case hostapi's client can make against the reference
-// host: the client must send the case's request and answer what the case
-// wants of it.
-func Client(t *testing.T) {
-	t.Helper()
-	for i := range cases {
-		c := &cases[i]
-		if c.call == nil {
-			continue
-		}
-		t.Run(c.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := reference(t)
-				rec := &recorder{h: f.Handler}
-				rt := served(t, rec)
-				given(t, &http.Client{Transport: rt}, f, c.given)
-				got, err := c.call(t.Context(), hostapi.NewClient(rt), f)
-				rec.holds(t, c.request(f))
-				c.want.ofClient(t, f, got, err)
+			if c.call == nil {
+				return
+			}
+			t.Run("client", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					f := start(t)
+					rec := &recorder{h: f.Handler}
+					rt := served(t, rec)
+					given(t, &http.Client{Transport: rt}, f, c.given)
+					got, err := c.call(t.Context(), hostapi.NewClient(rt), f)
+					rec.holds(t, c.request(f))
+					c.want.ofClient(t, f, got, err)
+				})
 			})
 		})
 	}
@@ -193,6 +183,19 @@ func (r *request) build(ctx context.Context, t *testing.T) *http.Request {
 	return req
 }
 
+// recorder records each request it serves before h serves it.
+type recorder struct {
+	h    http.Handler
+	sent []sent
+	mu   sync.Mutex
+}
+
+// sent is one request a client sent: its method, its target and its body.
+type sent struct {
+	method, target string
+	body           []byte
+}
+
 func (rec *recorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -297,7 +300,7 @@ func (a *answer) onWire(t *testing.T, f *Fixture, got *reply) {
 
 // sentinels are every error the client answers for a code.
 var sentinels = []error{
-	hostapi.ErrUnknownProfile, hostapi.ErrProfileRefused, hostapi.ErrAgentKindMismatch, hostapi.ErrUnknownRunner,
+	hostapi.ErrUnknownProfile, hostapi.ErrProfileRefused, hostapi.ErrUnknownRunner,
 	hostapi.ErrProbeTimeout, hostapi.ErrProbeCancelled, hostapi.ErrWaitingForSection, hostapi.ErrStarting, hostapi.ErrApplying,
 }
 

@@ -26,8 +26,7 @@ type Backend interface {
 	// CreateRunner validates req against the host's own profile, records
 	// the runner and answers at once, before any daemon call. A runner the
 	// host already holds answers its record and starts nothing. It fails
-	// with ErrUnknownProfile, ErrProfileRefused, ErrAgentKindMismatch or a
-	// *NotReadyError.
+	// with ErrUnknownProfile, ErrProfileRefused or a *NotReadyError.
 	CreateRunner(ctx context.Context, req *RunnerRequest) (Runner, error)
 	Runners(ctx context.Context) ([]Runner, error)
 	// DeleteRunner stops and removes the runner's container and any orphan
@@ -60,10 +59,7 @@ type Backend interface {
 var (
 	ErrUnknownProfile = errors.New("the host's config defines no such profile")
 	ErrProfileRefused = errors.New("the profile is refused on this host")
-	// ErrAgentKindMismatch is a start whose agent is not the kind the
-	// profile's image in service declares.
-	ErrAgentKindMismatch = errors.New("the agent's kind is not the one the profile's image runs")
-	ErrUnknownRunner     = errors.New("the host holds no such runner")
+	ErrUnknownRunner  = errors.New("the host holds no such runner")
 	// ErrProbeTimeout is a probe request that passed its deadline.
 	ErrProbeTimeout = errors.New("the probe request passed its deadline")
 	// ErrProbeCancelled is a probe run the host cancelled because the
@@ -120,7 +116,6 @@ const (
 	codeBadRequest     = "bad_request"
 	codeUnknownProfile = "unknown_profile"
 	codeRefused        = "profile_refused"
-	codeAgentKind      = "agent_kind_mismatch"
 	codeNotReady       = "not_ready"
 	codeUnknownRunner  = "unknown_runner"
 	codeProbeTimeout   = "probe_timeout"
@@ -150,20 +145,7 @@ const errorTextLimit = 1024
 // longest runner name the control plane registers.
 var runnerNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 
-var (
-	agentKindRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-	envNameRe   = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
-)
-
-// CheckAgentKind refuses a string that is not an agent kind: a lowercase
-// token of at most 63 bytes.
-func CheckAgentKind(kind string) error {
-	if len(kind) > agentKindLimit || !agentKindRe.MatchString(kind) {
-		return fmt.Errorf("%q is not an agent kind: a lowercase letter, then letters, digits and hyphens, at most %d bytes",
-			textsafe.SanitizeSingleLineBounded(kind, 80), agentKindLimit)
-	}
-	return nil
-}
+var envNameRe = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
 // Server serves the host API for one supervisor run.
 type Server struct {
@@ -281,9 +263,6 @@ func checkRequest(req *RunnerRequest) []httpwire.FieldError {
 	}
 	if req.RunnerID <= 0 {
 		add("runner_id", fieldRange, "not a runner ID")
-	}
-	if err := CheckAgentKind(req.Agent.Kind); err != nil {
-		add("agent.kind", fieldPattern, err.Error())
 	}
 	if n := len(req.Agent.Env); n < 1 || n > agentEnvMax {
 		add("agent.env", fieldRange, fmt.Sprintf("%d entries, want 1 to %d", n, agentEnvMax))
@@ -496,8 +475,6 @@ func (s *Server) writeBackendError(w http.ResponseWriter, err error) {
 		status, body.Code = http.StatusNotFound, codeUnknownProfile
 	case errors.Is(err, ErrProfileRefused):
 		status, body.Code = http.StatusForbidden, codeRefused
-	case errors.Is(err, ErrAgentKindMismatch):
-		status, body.Code = http.StatusConflict, codeAgentKind
 	case errors.Is(err, ErrUnknownRunner):
 		status, body.Code = http.StatusNotFound, codeUnknownRunner
 	case errors.Is(err, ErrProbeTimeout):

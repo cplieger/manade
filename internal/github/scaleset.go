@@ -37,17 +37,14 @@ type JIT struct {
 	RunnerID int64
 }
 
-// The agent GitHub's runner images run, and the variable its runner reads
-// the one-time config from.
-const (
-	agentKind    = "github-actions"
-	jitConfigEnv = "ACTIONS_RUNNER_INPUT_JITCONFIG"
-)
+// jitConfigEnv is the variable GitHub's runner reads its one-time config
+// from.
+const jitConfigEnv = "ACTIONS_RUNNER_INPUT_JITCONFIG"
 
-// Agent is the host start of j's runner: GitHub's agent, its one-time
-// config as the one secret variable.
+// Agent is the host start of j's runner: its one-time config as the one
+// secret variable.
 func (j JIT) Agent() hostapi.Agent {
-	return hostapi.Agent{Kind: agentKind, Env: []hostapi.EnvVar{{Name: jitConfigEnv, Value: j.Config, Secret: true}}}
+	return hostapi.Agent{Env: []hostapi.EnvVar{{Name: jitConfigEnv, Value: j.Config, Secret: true}}}
 }
 
 // ErrRunnerBusy reports a runner GitHub refused to remove because it holds

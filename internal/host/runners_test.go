@@ -300,13 +300,12 @@ func (d *fakeRunnerDaemon) callList() []string {
 	return slices.Clone(d.calls)
 }
 
-// fakeImages serves every profile with one image of the test agent, unless
-// not ready or kinds names another agent; each tidy pass runs pass, then
+// fakeImages serves every profile with one image unless it is not ready;
+// each tidy pass runs pass, then
 // tidied, before Tidy returns, as the image manager's Tidied hook does after
 // its pass.
 type fakeImages struct {
 	notReady map[string]hostapi.ProfileStatus
-	kinds    map[string]string
 	pass     func()
 	tidied   func()
 	missing  []string
@@ -318,11 +317,7 @@ func (f *fakeImages) ForStart(p string) (images.Start, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, nr := f.notReady[p]
-	kind := testAgentKind
-	if k, ok := f.kinds[p]; ok {
-		kind = k
-	}
-	return images.Start{ImageID: "sha256:img-" + p, AgentKind: kind, Diagnostics: "/opt/agent/diag-" + p}, !nr
+	return images.Start{ImageID: "sha256:img-" + p, Diagnostics: "/opt/agent/diag-" + p}, !nr
 }
 
 func (f *fakeImages) Missing(p, id string) {
@@ -351,11 +346,7 @@ func (f *fakeImages) Status() []hostapi.ProfileStatus {
 	for _, name := range []string{"small", "large", "dind"} {
 		p, nr := f.notReady[name]
 		if !nr {
-			kind := testAgentKind
-			if k, ok := f.kinds[name]; ok {
-				kind = k
-			}
-			p = hostapi.ProfileStatus{Name: name, Ready: true, AgentKind: kind}
+			p = hostapi.ProfileStatus{Name: name, Ready: true}
 		}
 		st = append(st, p)
 	}
@@ -400,10 +391,7 @@ type runnersTest struct {
 }
 
 // The agent every test request starts, and its one secret.
-const (
-	testAgentKind = "test-agent"
-	testSecret    = "one-time-start-secret"
-)
+const testSecret = "one-time-start-secret"
 
 // syncBuffer is a log sink safe for the runner set's goroutines.
 type syncBuffer struct {
@@ -434,7 +422,7 @@ func newRunnersTest(t *testing.T, cpus []int, setup func(d *fakeRunnerDaemon)) *
 	if setup != nil {
 		setup(d)
 	}
-	img := &fakeImages{notReady: map[string]hostapi.ProfileStatus{}, kinds: map[string]string{}}
+	img := &fakeImages{notReady: map[string]hostapi.ProfileStatus{}}
 	logs := &syncBuffer{}
 	free, failReads, reading := &atomic.Uint64{}, &atomic.Int32{}, &atomic.Pointer[func()]{}
 	free.Store(1 << 30)
@@ -477,7 +465,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 
 func request(name, profile string) *hostapi.RunnerRequest {
 	return &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", RunnerID: 7, Agent: hostapi.Agent{
-		Kind: testAgentKind, Env: []hostapi.EnvVar{{Name: "AGENT_TOKEN", Value: testSecret, Secret: true}, {Name: "AGENT_MODE", Value: "ephemeral"}},
+		Env: []hostapi.EnvVar{{Name: "AGENT_TOKEN", Value: testSecret, Secret: true}, {Name: "AGENT_MODE", Value: "ephemeral"}},
 	}}
 }
 
@@ -572,8 +560,8 @@ func TestCreateAnswersBeforeTheDaemon(t *testing.T) {
 		if strings.Contains(fmt.Sprintf("%+v", rec), testSecret) {
 			t.Errorf("record holds the secret: %+v", rec)
 		}
-		if env := rec.Agent.Env; len(env) != 2 || env[1].Value != "ephemeral" || rec.Agent.Kind != testAgentKind {
-			t.Errorf("record's agent = %+v, want the kind and the plain entry kept", rec.Agent)
+		if env := rec.Agent.Env; len(env) != 2 || env[1].Value != "ephemeral" {
+			t.Errorf("record's agent = %+v, want the plain entry kept", rec.Agent)
 		}
 	})
 }
@@ -630,25 +618,6 @@ func TestASecretValueStaysInsideTheStart(t *testing.T) {
 			t.Errorf("log = %q, want the failed start logged", rt.logs.String())
 		}
 	})
-}
-
-func TestAnAgentOfAnotherKindIsRefused(t *testing.T) {
-	rt := newRunnersTest(t, nil, nil)
-	rt.img.mu.Lock()
-	rt.img.kinds["small"] = "other-agent"
-	rt.img.mu.Unlock()
-	_, err := rt.r.accept(t.Context(), request("r1", "small"))
-	if !errors.Is(err, hostapi.ErrAgentKindMismatch) || !strings.Contains(err.Error(), "other-agent") || !strings.Contains(err.Error(), testAgentKind) {
-		t.Errorf("accept = %v, want ErrAgentKindMismatch naming both kinds", err)
-	}
-	if _, ok := rt.listed(t, "r1"); ok {
-		t.Error("a refused runner is listed")
-	}
-	rt.d.mu.Lock()
-	defer rt.d.mu.Unlock()
-	if rt.d.creates != 0 {
-		t.Errorf("creates = %d, want none", rt.d.creates)
-	}
 }
 
 func TestCreateRefusals(t *testing.T) {

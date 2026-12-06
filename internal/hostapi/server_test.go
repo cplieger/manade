@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -117,7 +116,6 @@ func TestCreateRunner(t *testing.T) {
 	}{
 		{name: "unknown profile", err: ErrUnknownProfile, status: http.StatusNotFound, code: codeUnknownProfile},
 		{name: "refused profile", err: ErrProfileRefused, status: http.StatusForbidden, code: codeRefused},
-		{name: "agent kind mismatch", err: fmt.Errorf("%w: test", ErrAgentKindMismatch), status: http.StatusConflict, code: "agent_kind_mismatch"},
 		{name: "backend failure", err: errors.New("disk on fire"), status: http.StatusInternalServerError, code: codeInternal},
 	}
 	for _, tc := range refusals {
@@ -187,10 +185,6 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 		{"long runner name", with(func(r *RunnerRequest) { r.RunnerName = strings.Repeat("r", 65) }), "runner_name"},
 		{"empty scope", with(func(r *RunnerRequest) { r.Scope = "" }), "scope"},
 		{"no runner ID", with(func(r *RunnerRequest) { r.RunnerID = 0 }), "runner_id"},
-		{"empty kind", with(func(r *RunnerRequest) { r.Agent.Kind = "" }), "agent.kind"},
-		{"kind with a capital", with(func(r *RunnerRequest) { r.Agent.Kind = "Test-agent" }), "agent.kind"},
-		{"kind starting with a digit", with(func(r *RunnerRequest) { r.Agent.Kind = "1agent" }), "agent.kind"},
-		{"kind of 64 bytes", with(func(r *RunnerRequest) { r.Agent.Kind = "a" + strings.Repeat("b", 63) }), "agent.kind"},
 		{"no env entry", with(func(r *RunnerRequest) { r.Agent.Env = nil }), "agent.env"},
 		{"17 env entries", with(func(r *RunnerRequest) { r.Agent.Env = env(17) }), "agent.env"},
 		{"empty name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "" }), "agent.env[1].name"},
@@ -228,7 +222,6 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 	})
 	t.Run("the bounds themselves pass", func(t *testing.T) {
 		req := with(func(r *RunnerRequest) {
-			r.Agent.Kind = "a" + strings.Repeat("b-9", 20) + "cc"
 			r.Agent.Env = env(16)
 			r.Agent.Env[0] = EnvVar{Name: "_" + strings.Repeat("A", 127), Value: strings.Repeat("v", 48<<10-512), Secret: true}
 		})
@@ -239,6 +232,29 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 			t.Errorf("answer %d %s, want 200 for a request at every bound", resp.StatusCode, answer)
 		}
 	})
+}
+
+// A start names no agent kind: its agent is its environment alone.
+func TestAStartNamesNoAgentKind(t *testing.T) {
+	b, err := json.Marshal(validAgent())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(b, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := keys["env"]; len(keys) != 1 || !ok {
+		t.Errorf("agent = %s, want env as its one member", b)
+	}
+	be := &fakeBackend{}
+	srv := serve(t, be)
+	body := `{"profile":"small","runner_name":"manade-small-0123456789ab","scope":"acme/app","runner_id":42,` +
+		`"agent":{"env":[{"name":"AGENT_TOKEN","value":"one-time-start-secret","secret":true}]}}`
+	resp, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", body)
+	if resp.StatusCode != http.StatusOK || len(be.created) != 1 {
+		t.Errorf("answer %d %s, want 200 for a start with no agent kind", resp.StatusCode, answer)
+	}
 }
 
 func TestRunnersCarriesTheInstanceID(t *testing.T) {

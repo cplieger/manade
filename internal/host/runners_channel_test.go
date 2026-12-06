@@ -426,7 +426,7 @@ func (d *imageDaemon) publish(ref, id string, n int) {
 	img := docker.Image{ID: id, RepoDigests: []string{jobspec.RunnerRepo + "@" + fmt.Sprintf("sha256:%064x", n)}}
 	img.Config.User = "runner"
 	img.Config.Labels = map[string]string{
-		docker.LabelRunnerImage: "base", docker.LabelAgentKind: testAgentKind, docker.LabelAgentDiagnostics: "/home/runner/_diag",
+		docker.LabelRunnerImage: "base", docker.LabelAgentDiagnostics: "/home/runner/_diag", docker.LabelAgentJobProcess: "Runner.Worker",
 	}
 	d.imu.Lock()
 	defer d.imu.Unlock()

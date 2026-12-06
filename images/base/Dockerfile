@@ -60,5 +60,5 @@ RUN echo "OS package refresh: ${PKG_REFRESH}" \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=licenses /out/ /usr/share/licenses/
 COPY LICENSE NOTICE /usr/share/licenses/manade-runner/
-LABEL manade.runner-image=base manade.agent-kind=github-actions manade.agent-diagnostics=/home/runner/_diag
+LABEL manade.runner-image=base manade.agent-diagnostics=/home/runner/_diag manade.agent-job-process=Runner.Worker
 USER runner

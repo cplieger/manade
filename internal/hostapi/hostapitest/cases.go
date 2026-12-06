@@ -39,7 +39,7 @@ type contractCase struct {
 func startOf(f *Fixture) *hostapi.RunnerRequest {
 	return &hostapi.RunnerRequest{
 		Profile: f.Profile, RunnerName: runnerName, Scope: "binding-1", RunnerID: 101,
-		Agent: hostapi.Agent{Kind: f.AgentKind, Env: []hostapi.EnvVar{
+		Agent: hostapi.Agent{Env: []hostapi.EnvVar{
 			{Name: "CONTRACT_SECRET", Value: secretValue, Secret: true},
 			{Name: "CONTRACT_MODE", Value: "ephemeral"},
 		}},
@@ -95,9 +95,6 @@ var refusals = []struct {
 	{func(r *hostapi.RunnerRequest, _ *Fixture) { r.RunnerName = strings.Repeat("r", 65) }, "a runner name of 65 bytes", "runner_name"},
 	{func(r *hostapi.RunnerRequest, _ *Fixture) { r.Scope = "" }, "an empty scope", "scope"},
 	{func(r *hostapi.RunnerRequest, _ *Fixture) { r.RunnerID = 0 }, "no runner ID", "runner_id"},
-	{func(r *hostapi.RunnerRequest, _ *Fixture) { r.Agent.Kind = "" }, "an empty agent kind", pathKind},
-	{func(r *hostapi.RunnerRequest, _ *Fixture) { r.Agent.Kind = "Contract" }, "an agent kind with a capital", pathKind},
-	{func(r *hostapi.RunnerRequest, _ *Fixture) { r.Agent.Kind = "a" + strings.Repeat("b", 63) }, "an agent kind of 64 bytes", pathKind},
 	{func(r *hostapi.RunnerRequest, _ *Fixture) { r.Agent.Env = []hostapi.EnvVar{} }, "no environment", "agent.env"},
 	{func(r *hostapi.RunnerRequest, _ *Fixture) {
 		for i := range 16 {
@@ -125,7 +122,6 @@ var malformed = []struct {
 
 const (
 	codeBadRequest = "bad_request"
-	pathKind       = "agent.kind"
 	pathFirstName  = "agent.env[0].name"
 	typeJSON       = "application/json"
 	typeText       = "text/plain; charset=utf-8"
@@ -158,10 +154,6 @@ var cases = func() []contractCase {
 			name: "a profile the host does not define", request: post(func(r *hostapi.RunnerRequest, _ *Fixture) { r.Profile = "contract-undefined" }),
 			call: callStart(func(r *hostapi.RunnerRequest, _ *Fixture) { r.Profile = "contract-undefined" }),
 			want: answer{status: http.StatusNotFound, code: "unknown_profile", is: hostapi.ErrUnknownProfile},
-		},
-		{
-			name: "an agent of another kind than the image's", request: post(otherKind), call: callStart(otherKind),
-			want: answer{status: http.StatusConflict, code: "agent_kind_mismatch", is: hostapi.ErrAgentKindMismatch},
 		},
 		{
 			name: "an empty host lists no runner", request: get("/v1/runners"),
@@ -278,8 +270,6 @@ var cases = func() []contractCase {
 	return cs
 }()
 
-func otherKind(r *hostapi.RunnerRequest, f *Fixture) { r.Agent.Kind = f.AgentKind + "-other" }
-
 var notAnObject = &hostapi.Section{Revision: 2, Settings: jsontext.Value(`[1]`)}
 
 func putSection(sec func(*Fixture) *hostapi.Section) func(*Fixture) request {
@@ -324,8 +314,8 @@ func holdsStatus(f *Fixture, body []byte) error {
 		return fmt.Errorf("the status names instance %q, version %q, section %+v; want both set and section %s applied", st.InstanceID, st.Version, st.Section, hash)
 	}
 	i := slices.IndexFunc(st.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == f.Profile })
-	if i < 0 || !st.Profiles[i].Ready || st.Profiles[i].AgentKind != f.AgentKind {
-		return fmt.Errorf("the status's profiles %+v; want %s ready, running agent %s", st.Profiles, f.Profile, f.AgentKind)
+	if i < 0 || !st.Profiles[i].Ready {
+		return fmt.Errorf("the status's profiles %+v; want %s ready", st.Profiles, f.Profile)
 	}
 	return nil
 }

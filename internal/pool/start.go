@@ -129,7 +129,7 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	ans, err := g.api(hi).CreateRunner(ctx, req)
 	var notReady *hostapi.NotReadyError
 	refused := errors.As(err, &notReady) || errors.Is(err, hostapi.ErrUnknownProfile) || errors.Is(err, hostapi.ErrProfileRefused) ||
-		errors.Is(err, hostapi.ErrAgentKindMismatch) || notUp(err)
+		notUp(err)
 	g.mu.Lock()
 	r.posting = false
 	held := b.runners[r.name] == r

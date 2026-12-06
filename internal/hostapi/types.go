@@ -3,8 +3,8 @@
 // control plane, whose Client calls it. Requests name a profile and a
 // runner, never a container spec, a mount, a capability or an image: the host
 // builds every container from the section it accepted. The API names no
-// forge: a start carries the runner agent's kind and environment as the
-// control plane built them, and the host sets them as given.
+// forge: a start carries the runner agent's environment as the control
+// plane built it, and the host sets it as given.
 package hostapi
 
 import (
@@ -58,12 +58,11 @@ const (
 	// SectionLimit caps a section, which holds every profile the host
 	// serves.
 	SectionLimit = 1 << 20
-	// agentKindLimit, agentEnvMax, envNameLimit and envValueLimit bound a
-	// start's agent; requestLimit still caps the request as a whole.
-	agentKindLimit = 63
-	agentEnvMax    = 16
-	envNameLimit   = 128
-	envValueLimit  = 48 << 10
+	// agentEnvMax, envNameLimit and envValueLimit bound a start's agent;
+	// requestLimit still caps the request as a whole.
+	agentEnvMax   = 16
+	envNameLimit  = 128
+	envValueLimit = 48 << 10
 	// logTailDefault and logTailMax bound a log tail's lines.
 	logTailDefault = 50
 	logTailMax     = 1000
@@ -424,8 +423,6 @@ type ProfileStatus struct {
 	Image   string `json:"image"`
 	Digest  string `json:"digest,omitempty"`
 	ImageID string `json:"image_id,omitempty"`
-	// AgentKind is the runner agent the image in service declares.
-	AgentKind string `json:"agent_kind,omitempty"`
 	// Failure is the last failed pull or check; Failures counts them since
 	// the host started.
 	Failure  string `json:"failure,omitempty"`
@@ -475,11 +472,9 @@ type RunnerRequest struct {
 	RunnerID   RunnerID `json:"runner_id"`
 }
 
-// Agent is the runner agent a start runs: its kind, which must be the one
-// the profile's image declares, and its whole environment.
+// Agent is the runner agent a start runs: its whole environment.
 type Agent struct {
-	Kind string   `json:"kind"`
-	Env  []EnvVar `json:"env"`
+	Env []EnvVar `json:"env"`
 }
 
 // EnvVar is one variable of an agent's environment. A Secret value is a

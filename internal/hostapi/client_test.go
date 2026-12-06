@@ -64,7 +64,7 @@ func TestClientRoundTrips(t *testing.T) {
 		if err != nil || a.InstanceID != "inst-1" || a.Runner.Name != req.RunnerName || a.Runner.RunnerID != req.RunnerID {
 			t.Errorf("answer = %+v, %v", a, err)
 		}
-		if len(b.created) != 1 || b.created[0].Agent.Kind != req.Agent.Kind || !slices.Equal(b.created[0].Agent.Env, req.Agent.Env) {
+		if len(b.created) != 1 || !slices.Equal(b.created[0].Agent.Env, req.Agent.Env) {
 			t.Errorf("the host received %+v, want the agent %+v as sent", b.created, req.Agent)
 		}
 	})
@@ -134,7 +134,7 @@ func TestClientTypedErrors(t *testing.T) {
 			t.Errorf("err = %q (%#v), want one line", err, err)
 		}
 	})
-	for name, sentinel := range map[string]error{"unknown profile": ErrUnknownProfile, "refused profile": ErrProfileRefused, "agent kind mismatch": ErrAgentKindMismatch} {
+	for name, sentinel := range map[string]error{"unknown profile": ErrUnknownProfile, "refused profile": ErrProfileRefused} {
 		t.Run(name, func(t *testing.T) {
 			c := linkClient(t, &fakeBackend{err: sentinel})
 			if _, err := c.CreateRunner(t.Context(), &req); !errors.Is(err, sentinel) {

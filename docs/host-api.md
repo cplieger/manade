@@ -1,8 +1,8 @@
 # The host API
 
-The host API is how the control plane drives a runner host. This page is its contract: what a host implementation must serve and what the control plane's client may rely on. The suite in `internal/hostapi/hostapitest` checks it from both sides. `Host` runs it against a host implementation, and `Client` runs it against the control plane's client.
+The host API is how the control plane drives a runner host. This page is its contract: what a host implementation must serve and what the control plane's client may rely on. The suite in `internal/hostapi/hostapitest` checks it from both sides: `Run` drives the host behind `hostapi`'s server over the wire and through the control plane's client.
 
-The API names no forge, no account and no repository. A start carries the runner agent's kind and its environment as the control plane built them, and the host sets them as given.
+The API names no forge, no account and no repository. A start carries the runner agent's environment as the control plane built it, and the host sets it as given.
 
 ## The version and the channel
 
@@ -53,7 +53,6 @@ Every route answers an error as `application/json`:
 | 403 | `profile_refused` | The profile does not list this host, or the host cannot run it | `ErrProfileRefused` |
 | 404 | `unknown_profile` | The host's settings define no such profile | `ErrUnknownProfile` |
 | 404 | `unknown_runner` | The host holds no such runner | `ErrUnknownRunner` |
-| 409 | `agent_kind_mismatch` | The start's agent is not the kind the profile's image declares | `ErrAgentKindMismatch` |
 | 409 | `not_ready` | The profile is not ready on this host (the reasons are under "Status") | `*NotReadyError` |
 | 409 | `probe_cancelled` | The host's policy changed during the probe run | `ErrProbeCancelled` |
 | 422 | `section_refused` | The host refused the section, each field in `errors` | `*SectionRefusedError` |
@@ -86,7 +85,6 @@ The body is at most 64 KiB:
   "scope": "binding-1",
   "runner_id": 42,
   "agent": {
-    "kind": "github-actions",
     "env": [{"name": "ACTIONS_RUNNER_INPUT_JITCONFIG", "value": "…", "secret": true}]
   }
 }
@@ -98,7 +96,6 @@ The body is at most 64 KiB:
 | `runner_name` | A container name Docker accepts: a letter or digit, then letters, digits, `_`, `.` and `-`, at most 64 bytes |
 | `scope` | Not empty. The host labels the runner with it and lists it back. |
 | `runner_id` | Greater than 0 |
-| `agent.kind` | A lowercase letter, then lowercase letters, digits and `-`, at most 63 bytes |
 | `agent.env` | 1 to 16 entries |
 | `agent.env[i].name` | An uppercase letter or `_`, then uppercase letters, digits and `_`, at most 128 bytes, each name once |
 | `agent.env[i].value` | At most 48 KiB |
@@ -106,7 +103,7 @@ The body is at most 64 KiB:
 
 An unknown field or a second JSON value in the body is `bad_request`. A broken bound is `bad_request` with one field error per field. No error message repeats an environment value.
 
-The host checks the profile, then that the profile is ready, then the agent's kind against the image in service. It records the runner and answers at once, before any daemon call:
+The host checks the profile, then that the profile is ready. It records the runner and answers at once, before any daemon call:
 
 ```json
 {"instance_id": "a057c65d57ec99da", "runner": {"name": "manade-small-0123456789ab", "profile": "small", "scope": "binding-1", "runner_id": 42, "state": "creating", "limits": {"milli_cpus": 1000, "memory": 536870912}}}
@@ -120,8 +117,8 @@ A runner image declares its agent in two labels, and the host checks both when i
 
 | Label | Value |
 | --- | --- |
-| `manade.agent-kind` | The agent kind, under the bound of `agent.kind` |
 | `manade.agent-diagnostics` | The absolute, clean path of the folder the agent writes its diagnostics to |
+| `manade.agent-job-process` | The name of the process the agent runs only while it runs a job, with no `/` |
 
 An image missing either label, or with a malformed value, stays out of service, and its profile reports the failure naming the label.
 
@@ -207,7 +204,7 @@ The host's account of itself. A host waiting for its first section answers `vers
 
 ### Image pulls and profile readiness
 
-Each `profiles` entry names the profile's `image` reference and, once an image is in service, its `digest`, `image_id` and `agent_kind`. `ready` holds while a start may run on it. Otherwise `reason` says why, and `detail` says what that means now:
+Each `profiles` entry names the profile's `image` reference and, once an image is in service, its `digest` and `image_id`. `ready` holds while a start may run on it. Otherwise `reason` says why, and `detail` says what that means now:
 
 | Reason | Meaning |
 | --- | --- |

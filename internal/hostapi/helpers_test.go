@@ -181,7 +181,7 @@ func validRequest() RunnerRequest {
 }
 
 func validAgent() Agent {
-	return Agent{Kind: "test-agent", Env: []EnvVar{
+	return Agent{Env: []EnvVar{
 		{Name: "AGENT_TOKEN", Value: "one-time-start-secret", Secret: true},
 		{Name: "AGENT_MODE", Value: "ephemeral"},
 	}}

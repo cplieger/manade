@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/cplieger/manade/internal/docker"
-	"github.com/cplieger/manade/internal/github"
-	"github.com/cplieger/manade/internal/hostapi"
 )
 
 // TestEveryRunnerImageDeclaresItsAgent reads each shipped runner image's
@@ -28,12 +26,8 @@ func TestEveryRunnerImageDeclaresItsAgent(t *testing.T) {
 		}
 		runners++
 		t.Run(name, func(t *testing.T) {
-			kind := labels[docker.LabelAgentKind]
-			if err := hostapi.CheckAgentKind(kind); err != nil {
-				t.Errorf("%s: %s: %v", f, docker.LabelAgentKind, err)
-			}
-			if want := (github.JIT{}).Agent().Kind; kind != want {
-				t.Errorf("%s: %s = %q, want %q, the agent GitHub's adapter starts", f, docker.LabelAgentKind, kind, want)
+			if p := labels[docker.LabelAgentJobProcess]; p != "Runner.Worker" {
+				t.Errorf("%s: %s = %q, want Runner.Worker, the process GitHub's runner starts per job", f, docker.LabelAgentJobProcess, p)
 			}
 			if d := labels[docker.LabelAgentDiagnostics]; !path.IsAbs(d) || path.Clean(d) != d {
 				t.Errorf("%s: %s = %q, want an absolute clean path", f, docker.LabelAgentDiagnostics, d)

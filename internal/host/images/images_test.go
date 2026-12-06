@@ -260,8 +260,8 @@ func TestCheckRefusesAnImage(t *testing.T) {
 	}{
 		{name: "rootUser", r: root},
 		{name: "noLabel", r: unlabelled, names: "manade.runner-image"},
-		{name: "noAgentKind", r: labelled("sha256:k1", docker.LabelAgentKind, ""), names: "manade.agent-kind"},
-		{name: "badAgentKind", r: labelled("sha256:k2", docker.LabelAgentKind, "Test Agent"), names: "manade.agent-kind"},
+		{name: "noJobProcess", r: labelled("sha256:k1", docker.LabelAgentJobProcess, ""), names: "manade.agent-job-process"},
+		{name: "jobProcessPath", r: labelled("sha256:k2", docker.LabelAgentJobProcess, "/bin/Runner.Worker"), names: "manade.agent-job-process"},
 		{name: "noDiagnostics", r: labelled("sha256:d1", docker.LabelAgentDiagnostics, ""), names: "manade.agent-diagnostics"},
 		{name: "relativeDiagnostics", r: labelled("sha256:d2", docker.LabelAgentDiagnostics, "home/runner/_diag"), names: "manade.agent-diagnostics"},
 		{name: "uncleanDiagnostics", r: labelled("sha256:d3", docker.LabelAgentDiagnostics, "/home/runner/../_diag"), names: "manade.agent-diagnostics"},
@@ -452,7 +452,7 @@ func TestReloadKeepsAnUnchangedProfile(t *testing.T) {
 
 func TestACustomImageDeclaresItsAgent(t *testing.T) {
 	const ref = "registry.example/team/runner:1"
-	for name, labels := range map[string]map[string]string{"none": nil, "kind only": {docker.LabelAgentKind: testAgentKind}} {
+	for name, labels := range map[string]map[string]string{"none": nil, "job process only": {docker.LabelAgentJobProcess: testAgentJob}} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				hs := newHarness(t, internetHost(), &config.Profile{Name: "custom", Image: ref})
@@ -473,23 +473,19 @@ func TestStartAnswersTheImagesAgent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		hs := newHarness(t, internetHost(), profileOf("small", "base"))
 		r := shipped("sha256:a1", "base", digest(1))
-		r.img.Config.Labels[docker.LabelAgentKind] = "other-agent"
 		r.img.Config.Labels[docker.LabelAgentDiagnostics] = "/opt/agent/logs"
 		hs.d.serve(baseRef, r)
 		hs.start()
 		defer hs.stop()
 		st, ok := hs.m.ForStart("small")
-		if !ok || st.ImageID != "sha256:a1" || st.AgentKind != "other-agent" || st.Diagnostics != "/opt/agent/logs" {
+		if !ok || st.ImageID != "sha256:a1" || st.Diagnostics != "/opt/agent/logs" {
 			t.Errorf("ForStart = %+v, %v; want the image with its declared agent", st, ok)
-		}
-		if s := hs.status(t, "small"); s.AgentKind != "other-agent" {
-			t.Errorf("status agent kind = %q, want other-agent", s.AgentKind)
 		}
 		moved := shipped("sha256:a2", "base", digest(2))
 		hs.d.serve(baseRef, moved)
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if st, _ := hs.m.ForStart("small"); st.ImageID != "sha256:a2" || st.AgentKind != testAgentKind || st.Diagnostics != testAgentDiag {
+		if st, _ := hs.m.ForStart("small"); st.ImageID != "sha256:a2" || st.Diagnostics != testAgentDiag {
 			t.Errorf("ForStart after the image moved = %+v, want the new image's agent", st)
 		}
 	})

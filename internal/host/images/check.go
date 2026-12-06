@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
-	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
 )
 
@@ -212,15 +212,16 @@ func shippedLabel(name string, img *docker.Image) error {
 
 // agent is the runner agent an image declares in its labels.
 type agent struct {
-	kind, diagnostics string
+	diagnostics string
 }
 
-// agentOf reads img's agent, refusing an image that does not declare one
-// the host can start and copy diagnostics from.
+// agentOf reads img's agent, refusing an image that does not declare where
+// its diagnostics are and which process runs only during a job.
 func agentOf(img *docker.Image) (agent, error) {
-	a := agent{kind: img.Config.Labels[docker.LabelAgentKind], diagnostics: img.Config.Labels[docker.LabelAgentDiagnostics]}
-	if err := hostapi.CheckAgentKind(a.kind); err != nil {
-		return agent{}, fmt.Errorf("image %s's %s label: %w", img.ID, docker.LabelAgentKind, err)
+	a := agent{diagnostics: img.Config.Labels[docker.LabelAgentDiagnostics]}
+	if p := img.Config.Labels[docker.LabelAgentJobProcess]; p == "" || strings.Contains(p, "/") {
+		return agent{}, fmt.Errorf("image %s's %s label %q is not a bare process name", img.ID, docker.LabelAgentJobProcess,
+			textsafe.SanitizeSingleLineBounded(p, 200))
 	}
 	if !path.IsAbs(a.diagnostics) || path.Clean(a.diagnostics) != a.diagnostics {
 		return agent{}, fmt.Errorf("image %s's %s label %q is not an absolute clean path", img.ID, docker.LabelAgentDiagnostics,

@@ -1,48 +1,45 @@
 package main
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
+	"bytes"
+	"os/exec"
 	"strings"
 	"testing"
 )
 
-// hostSide are the packages of the host API's two ends below the control
-// plane: they name no forge, so another forge's agent changes none of them.
-var hostSide = []string{"internal/hostapi", "internal/host", "internal/jobspec"}
+// forgeNeutral are the packages behind the forge boundary's contract side:
+// none may depend on GitHub's adapter or its client library.
+var forgeNeutral = []string{
+	"./internal/store/...", "./internal/settings", "./internal/config",
+	"./internal/hostapi/...", "./internal/hostlink", "./internal/host/...", "./internal/jobspec",
+	"./internal/egress", "./internal/docker",
+}
 
-// forgeTerms are the forge's own names the host side never holds, matched
-// case-insensitively anywhere in a file: the runner agent's one-time
-// configuration and its variables.
-var forgeTerms = []string{"jit", "actions_runner"}
+// forgeOnly are the import paths only the forge's own adapter may reach.
+var forgeOnly = []string{
+	"github.com/cplieger/manade/internal/github",
+	"github.com/actions/scaleset",
+}
 
-func TestTheHostSideNamesNoForge(t *testing.T) {
-	root := filepath.Join("..", "..")
-	files := 0
-	for _, dir := range hostSide {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || filepath.Ext(p) != ".go" {
-				return err
-			}
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			files++
-			text := strings.ToLower(string(b))
-			for _, term := range forgeTerms {
-				if before, _, found := strings.Cut(text, term); found {
-					t.Errorf("%s:%d names %q", p, strings.Count(before, "\n")+1, term)
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
+func TestTheForgeNeutralPackagesImportNoForge(t *testing.T) {
+	args := append([]string{"list", "-deps", "-test", "-f", "{{.ImportPath}}"}, forgeNeutral...)
+	cmd := exec.Command("go", args...)
+	cmd.Dir = "../.."
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, stderr.Bytes())
 	}
-	if files < 3 {
-		t.Fatalf("read %d files under %v, want the host side's sources", files, hostSide)
+	deps := strings.Fields(string(out))
+	if len(deps) < len(forgeNeutral) {
+		t.Fatalf("go list named %d packages, want at least the forge-neutral ones", len(deps))
+	}
+	for _, d := range deps {
+		for _, f := range forgeOnly {
+			if d == f || strings.HasPrefix(d, f+"/") {
+				t.Errorf("a forge-neutral package depends on %s", d)
+			}
+		}
 	}
 }

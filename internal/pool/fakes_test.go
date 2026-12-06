@@ -96,8 +96,6 @@ type fakeHost struct {
 	disconnected bool
 	refuse       bool
 	failStart    bool
-	// otherKind refuses every start as an agent of another kind.
-	otherKind bool
 	// agents is each POST's agent, in order.
 	agents []hostapi.Agent
 	// enrolled is a host on the TLS listener. Its connection is closed
@@ -185,9 +183,6 @@ func (f *fakeHost) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (
 	pr, ok := f.cfg.Profile(req.Profile)
 	if !ok || !slices.Contains(pr.Hosts, f.name) {
 		return hostapi.RunnerAnswer{}, hostapi.ErrUnknownProfile
-	}
-	if f.otherKind {
-		return hostapi.RunnerAnswer{}, fmt.Errorf("%w: fake", hostapi.ErrAgentKindMismatch)
 	}
 	if f.refuse || f.notReady[req.Profile] {
 		return hostapi.RunnerAnswer{}, &hostapi.NotReadyError{Profile: req.Profile, Reason: hostapi.ReasonImageMissing}

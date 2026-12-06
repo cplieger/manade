@@ -967,9 +967,6 @@ func (r *runnerSet) accept(_ context.Context, req *hostapi.RunnerRequest) (hosta
 	if !ready {
 		return hostapi.Runner{}, r.notReady(p.Name)
 	}
-	if req.Agent.Kind != start.AgentKind {
-		return hostapi.Runner{}, fmt.Errorf("%w: profile %s's image runs %s, the start asks for %s", hostapi.ErrAgentKindMismatch, p.Name, start.AgentKind, req.Agent.Kind)
-	}
 	rr := &record{profile: p, rec: hostapi.Record{Request: *req, State: hostapi.RecordCreating}}
 	rr.rec.Request.Agent.Env = withoutSecrets(req.Agent.Env)
 	r.records[req.RunnerName] = rr
