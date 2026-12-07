@@ -43,7 +43,7 @@ envsubst --version >/dev/null || fail "envsubst --version"
 case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) fail "no Node build for $(uname -m)" ;; esac
 v=$(curl -fsSL --retry 3 --retry-all-errors https://nodejs.org/dist/index.json | jq -r '[.[] | select(.lts != false)][0].version')
 tarball="node-$v-linux-$arch.tar.xz"
-curl -fsSL --retry 3 --retry-all-errorsO "https://nodejs.org/dist/$v/$tarball"
+curl -fsSLO --retry 3 --retry-all-errors "https://nodejs.org/dist/$v/$tarball"
 curl -fsSL --retry 3 --retry-all-errors "https://nodejs.org/dist/$v/SHASUMS256.txt" | grep " $tarball\$" | sha256sum -c --quiet || fail "node checksum"
 mkdir node && tar -xJf "$tarball" -C node --strip-components=1
 [ "$(node/bin/node -e 'console.log(6 * 7)')" = 42 ] || fail "node $v did not run"
