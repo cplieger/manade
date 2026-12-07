@@ -91,6 +91,18 @@ func TestWaitingMatchesAssignmentsByRunAndName(t *testing.T) {
 			t.Errorf("named = %v after the job started, want none", a.named)
 		}
 	})
+	t.Run("aStartedJobLeavesAStaleRead", func(t *testing.T) {
+		a := newAssignments()
+		a.apply(poll(&github.Stats{Assigned: 1}, assigned(1, "lint")))
+		a.apply(poll(&github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, RunID: 1, Name: "lint"}))
+		if got, want := names(a.waiting(queued)), []string{"test", "lint", "docs"}; !slices.Equal(got, want) {
+			t.Errorf("waiting = %q, want %q: the read predates the start", got, want)
+		}
+		a.prune(queued)
+		if got := len(a.waiting(queued)); got != 4 {
+			t.Errorf("waiting = %d jobs after a new read, want 4: a job listed again waits again", got)
+		}
+	})
 	t.Run("aCompleteReadPrunesWhatItNoLongerLists", func(t *testing.T) {
 		a := newAssignments()
 		a.apply(poll(&github.Stats{Assigned: 2}, assigned(1, "lint"), assigned(9, "gone")))
