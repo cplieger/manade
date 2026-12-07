@@ -191,8 +191,11 @@ func TestHoldLearns64(t *testing.T) {
 		}
 		time.Sleep(echoInterval)
 		synctest.Wait()
-		if st := n.iPv6Status(); st.Prefix != pfx("2a01:e0a:aaaa:bbbb::/64") {
-			t.Errorf("IPv6Status after a failed ask = %+v, want the last /64 kept", st)
+		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_IPV6_ECHO") {
+			t.Errorf("IPv6Status after a failed ask = %+v, want the failure, no /64 kept", st)
+		}
+		if passes6(fwd6(f)) {
+			t.Error("job IPv6 still passes after a failed ask, under a /64 that may have rotated")
 		}
 		cancel()
 		if err := <-done; err != nil {

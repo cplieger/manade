@@ -48,15 +48,14 @@ func (h *Host) mounts(p *config.Profile) ([]docker.Mount, error) {
 // host container's mounts, or when it nests with another source
 // (checkNesting).
 func (h *Host) checkSource(profile string, k int, m *config.Mount) (string, error) {
-	src := m.Source
-	w, err := resolve(src)
+	w, err := resolve(m.Source)
 	if err != nil {
-		return "", fmt.Errorf("%w: profile %s: source %s: %w", errMountRefused, profile, src, err)
+		return "", fmt.Errorf("%w: profile %s: mounts[%d]: the source could not be resolved", errMountRefused, profile, k)
 	}
 	for _, s := range w.forms {
 		for _, prot := range h.protected {
 			if pathinside.Root(prot).Contains(s) || pathinside.Root(s).Contains(prot) {
-				return "", fmt.Errorf("%w: profile %s: source %s reaches %s, which host %s protects", errMountRefused, profile, describe(src, s), prot, h.host.Name)
+				return "", fmt.Errorf("%w: profile %s: mounts[%d]: the source reaches a path host %s protects", errMountRefused, profile, k, h.host.Name)
 			}
 		}
 	}
@@ -65,8 +64,8 @@ func (h *Host) checkSource(profile string, k int, m *config.Mount) (string, erro
 			return w.final, h.checkNesting(profile, k, m, &w)
 		}
 	}
-	return "", fmt.Errorf("%w: profile %s: source %s lies outside every mount of host %s's container; mount the path into the host service first",
-		errMountRefused, profile, describe(src, w.final), h.host.Name)
+	return "", fmt.Errorf("%w: profile %s: mounts[%d]: the source lies outside every mount of host %s's container; mount the path into the host service first",
+		errMountRefused, profile, k, h.host.Name)
 }
 
 // checkNesting refuses mount k of profile, walked as mine, when a path its
@@ -87,39 +86,32 @@ func (h *Host) checkNesting(profile string, k int, m *config.Mount, mine *walk) 
 		// decides the nesting; that source's own create refuses it.
 		theirs, _ := resolve(b.Mount.Source)
 		if !b.Mount.ReadOnly {
-			if a, o, ok := strictlyUnder(mine.read(), theirs.forms); ok {
-				return fmt.Errorf("%w: profile %s: source %s lies under %s, a source profile %s's jobs may write on host %s; mount the two apart",
-					errMountRefused, profile, describe(m.Source, a), o, b.Profile, h.host.Name)
+			if strictlyUnder(mine.read(), theirs.forms) {
+				return fmt.Errorf("%w: profile %s: mounts[%d]: the source lies under a source profile %s's jobs may write on host %s; mount the two apart",
+					errMountRefused, profile, k, b.Profile, h.host.Name)
 			}
 		}
 		if !m.ReadOnly {
-			if o, a, ok := strictlyUnder(theirs.read(), mine.forms); ok {
-				return fmt.Errorf("%w: profile %s: source %s is writable to jobs and an ancestor of %s, a source of profile %s, on host %s; mount it read-only, or mount the two apart",
-					errMountRefused, profile, describe(m.Source, a), o, b.Profile, h.host.Name)
+			if strictlyUnder(theirs.read(), mine.forms) {
+				return fmt.Errorf("%w: profile %s: mounts[%d]: the source is writable to jobs and an ancestor of a source of profile %s, on host %s; mount it read-only, or mount the two apart",
+					errMountRefused, profile, k, b.Profile, h.host.Name)
 			}
 		}
 	}
 	return nil
 }
 
-// strictlyUnder answers the first path of paths strictly under one of
-// roots, and that root.
-func strictlyUnder(paths, roots []string) (path, root string, ok bool) {
+// strictlyUnder reports whether a path of paths lies strictly under one of
+// roots.
+func strictlyUnder(paths, roots []string) bool {
 	for _, p := range paths {
 		for _, r := range roots {
 			if p != r && pathinside.Root(r).Contains(p) {
-				return p, r, true
+				return true
 			}
 		}
 	}
-	return "", "", false
-}
-
-func describe(src, resolved string) string {
-	if src == resolved {
-		return src
-	}
-	return src + " (" + resolved + ")"
+	return false
 }
 
 // withResolved answers p and, when it exists and differs, p with its

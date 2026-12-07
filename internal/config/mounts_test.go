@@ -44,6 +44,24 @@ func TestProtectedPaths(t *testing.T) {
 	}
 }
 
+func TestProtectedSocket(t *testing.T) {
+	t.Parallel()
+	self := &Config{Self: &Self{Name: "h", ControlPlane: ControlPlaneAddr{Socket: "/srv/cp/hosts.sock"}}}
+	for name, source := range map[string]string{"socket": "/srv/cp/hosts.sock", "itsDirectory": "/srv/cp", "anAncestor": "/srv"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := buildDoc(self, mountDoc("", "{bind: "+source+", target: /m, read_only: true}"))
+			wantErr(t, err, "profiles.p.mounts[0].bind: reaches MANADE_CONTROL_PLANE, which hosts.h protects")
+		})
+	}
+	t.Run("aSibling", func(t *testing.T) {
+		t.Parallel()
+		if err := buildDoc(self, mountDoc("", "{bind: /srv/data, target: /m, read_only: true}")); err != nil {
+			t.Errorf("a source beside the socket's directory = %v, want it accepted", err)
+		}
+	})
+}
+
 func TestProtectedPathsAccepted(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, lines, mounts string }{

@@ -17,9 +17,9 @@ var fixedProtected = []string{
 }
 
 // Protected answers the paths in host h's container that no job on a host
-// that is not open may reach. The registry credentials file comes from the
-// host's own environment, known only on the host itself, which checks its
-// own section.
+// that is not open may reach. The registry credentials file and a hosts
+// socket away from /run/manade come from the host's own environment, known
+// only on the host itself, which checks its own section.
 func (c *Config) Protected(h *Host) []string {
 	out := slices.Clone(fixedProtected)
 	if c.Self == nil || c.Self.Name != h.Name {
@@ -28,22 +28,28 @@ func (c *Config) Protected(h *Host) []string {
 	if f := c.Self.RegistryAuth.File; f != "" {
 		out = append(out, f)
 	}
+	if s := c.Self.ControlPlane.Socket; s != "" {
+		out = append(out, s)
+	}
 	return out
 }
 
-// protectedName names protected path prot: a fixed path as itself, the
-// registry credentials file by its variable, since its path is the
-// operator's value.
-func protectedName(prot string) string {
-	if slices.Contains(fixedProtected, prot) {
+// protectedName names protected path prot of self's host: a fixed path as
+// itself, a path from the environment by its variable, since its value is
+// the operator's.
+func protectedName(self *Self, prot string) string {
+	switch {
+	case slices.Contains(fixedProtected, prot):
 		return prot
+	case self != nil && prot == self.ControlPlane.Socket:
+		return "MANADE_CONTROL_PLANE"
 	}
 	return "MANADE_REGISTRY_AUTH_FILE"
 }
 
 // checkMounts refuses a bind source equal to, under or an ancestor of one
 // of protected, compared as written.
-func checkMounts(pr *Profile, h *Host, protected []string, at func(string) string, p *problems) {
+func checkMounts(self *Self, pr *Profile, h *Host, protected []string, at func(string) string, p *problems) {
 	for i, m := range pr.Mounts {
 		if !m.Bind || m.Source == "" {
 			continue
@@ -51,7 +57,7 @@ func checkMounts(pr *Profile, h *Host, protected []string, at func(string) strin
 		for _, prot := range protected {
 			if pathinside.Root(prot).Contains(m.Source) || pathinside.Root(m.Source).Contains(prot) {
 				p.addf(at("mounts["+strconv.Itoa(i)+"].bind"), "reaches %s, which %s protects; mount another path, or give the profile an open host",
-					protectedName(prot), hostPath(h.Name))
+					protectedName(self, prot), hostPath(h.Name))
 				break
 			}
 		}

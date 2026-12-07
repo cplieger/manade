@@ -230,7 +230,7 @@ func TestRunnerMounts(t *testing.T) {
 	t.Run("/tmp is refused on every host", func(t *testing.T) {
 		cfg := &config.Config{}
 		h := NewHost(cfg, &config.Host{Name: "nas"}, &Platform{Mounts: []string{"/"}})
-		if _, err := h.Runner(bind("/tmp"), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "/tmp") {
+		if _, err := h.Runner(bind("/tmp"), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "reaches a path host nas protects") || strings.Contains(err.Error(), "/tmp") {
 			t.Errorf("Runner = %v", err)
 		}
 	})
@@ -249,8 +249,8 @@ func TestRunnerMounts(t *testing.T) {
 		if err := os.Symlink(filepath.Join(root, "secrets"), src); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := h.Runner(bind(src), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), filepath.Join(root, "secrets")) {
-			t.Errorf("second create = %v, want the link refused naming its target", err)
+		if _, err := h.Runner(bind(src), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "reaches a path host nas protects") || strings.Contains(err.Error(), root) {
+			t.Errorf("second create = %v, want the link refused, naming no path", err)
 		}
 	})
 	t.Run("inside a mount that holds a protected path", func(t *testing.T) {
@@ -261,7 +261,7 @@ func TestRunnerMounts(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, src := range map[string]string{"an ancestor of the credentials": root, "a link to the credentials": link} {
-			if _, err := h.Runner(bind(src), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "which host nas protects") {
+			if _, err := h.Runner(bind(src), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "reaches a path host nas protects") || strings.Contains(err.Error(), root) {
 				t.Errorf("%s: Runner = %v, want it refused as protected", name, err)
 			}
 		}
@@ -347,7 +347,7 @@ func TestRunnerMountNesting(t *testing.T) {
 		h, small := serve(root, work, true, link, false)
 		swap(t, root, x)
 		_, err := h.Runner(small, runner())
-		if !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "writable to jobs and an ancestor of "+x) {
+		if !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "writable to jobs and an ancestor of a source of profile big") || strings.Contains(err.Error(), x) {
 			t.Errorf("Runner = %v, want refused for the link it holds", err)
 		}
 	})
@@ -531,9 +531,10 @@ func TestNewHostProtects(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{Self: &config.Self{Name: "nas", RegistryAuth: config.RegistryAuth{File: link}}}
+	sock := filepath.Join(root, "cp", "hosts.sock")
+	cfg := &config.Config{Self: &config.Self{Name: "nas", RegistryAuth: config.RegistryAuth{File: link}, ControlPlane: config.ControlPlaneAddr{Socket: sock}}}
 	h := NewHost(cfg, &config.Host{Name: "nas"}, &Platform{})
-	for _, want := range []string{link, real, "/run/docker.sock", "/var/lib/docker", "/run/manade", "/tmp", "/proc", "/sys", "/dev"} {
+	for _, want := range []string{link, real, sock, "/run/docker.sock", "/var/lib/docker", "/run/manade", "/tmp", "/proc", "/sys", "/dev"} {
 		if !slices.Contains(h.protected, want) {
 			t.Errorf("protected %v lacks %s", h.protected, want)
 		}

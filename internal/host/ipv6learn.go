@@ -95,7 +95,9 @@ func unasked64() *learned64 {
 
 // learn64 asks the host's echo endpoint for posture p at once and every echoInterval until
 // ctx ends, answering nil then. A changed /64 loads the rules again, and a
-// failed load ends it with the failure; a failed ask keeps the last /64.
+// failed load ends it with the failure. A failed ask forgets the /64 and
+// loads the rules that drop job IPv6: the prefix may have rotated unseen,
+// and the old /64's drop would let the new LAN prefix through.
 func (n *hostNet) learn64(ctx context.Context, p *posture) error {
 	t := time.NewTicker(echoInterval)
 	defer t.Stop()
@@ -117,18 +119,21 @@ func (n *hostNet) learnOnce(ctx context.Context, p *posture) error {
 		return nil
 	}
 	old := p.self64.Load()
+	next := &learned64{prefix: got}
 	switch {
 	case err != nil:
+		n.log.Warn("The machine's IPv6 /64 was not learned; job IPv6 stays dropped until it is", "cause", err)
+		next = &learned64{err: err}
 		if !old.prefix.IsValid() {
-			p.self64.Store(&learned64{err: err})
+			p.self64.Store(next)
+			return nil
 		}
-		n.log.Warn("The machine's IPv6 /64 was not learned; job IPv6 stays dropped until it is", "err", err, "kept", old.prefix)
-		return nil
 	case got == old.prefix:
 		return nil
+	default:
+		n.log.Info("Learned the machine's IPv6 /64", "prefix", got, "was", old.prefix)
 	}
-	n.log.Info("Learned the machine's IPv6 /64", "prefix", got, "was", old.prefix)
-	err = p.guard.refresh(ctx, func() { p.self64.Store(&learned64{prefix: got}) })
+	err = p.guard.refresh(ctx, func() { p.self64.Store(next) })
 	if ctx.Err() != nil {
 		// A change or a stop ended the posture mid-load: a change loads the next posture's rules, a stop takes the daemon down.
 		return nil
