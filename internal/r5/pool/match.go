@@ -22,7 +22,10 @@ type assignments struct {
 	named map[jobKey]struct{}
 	// kept holds the last poll's reassignment cancels, whose slots stay
 	// reserved until the next poll returns.
-	kept  map[jobKey]struct{}
+	kept map[jobKey]struct{}
+	// gone holds the jobs a message started or ended since the last
+	// complete read: a read taken before that message still lists them.
+	gone  map[jobKey]struct{}
 	stats github.Stats
 	// unbacked is how many assignments the previous process left that the
 	// budget has not funded yet; they hold no reservation until owed funds
@@ -31,7 +34,7 @@ type assignments struct {
 }
 
 func newAssignments() *assignments {
-	return &assignments{named: map[jobKey]struct{}{}, kept: map[jobKey]struct{}{}}
+	return &assignments{named: map[jobKey]struct{}{}, kept: map[jobKey]struct{}{}, gone: map[jobKey]struct{}{}}
 }
 
 // owed is the slots the scale set's assignments hold: those with a
@@ -63,6 +66,7 @@ func (a *assignments) apply(p *github.Poll) {
 			a.named[k], again[k] = struct{}{}, true
 		case e.Kind == github.Started:
 			delete(a.named, k)
+			a.gone[k] = struct{}{}
 		case reassigned(e):
 			_, ours := a.named[k]
 			delete(a.named, k)
@@ -73,6 +77,7 @@ func (a *assignments) apply(p *github.Poll) {
 			a.kept[k] = struct{}{}
 		default:
 			delete(a.named, k)
+			a.gone[k] = struct{}{}
 		}
 	}
 	for k := range a.kept {
@@ -135,7 +140,8 @@ func (a *assignments) waiting(queued []github.QueuedJob) []github.QueuedJob {
 		k := jobKey{j.Name, j.RunID}
 		_, n := a.named[k]
 		_, kept := a.kept[k]
-		if !kept && (!n || seen[k] > 1) {
+		_, gone := a.gone[k]
+		if !kept && (!n && !gone || seen[k] > 1) {
 			open = append(open, j)
 		}
 	}
@@ -146,7 +152,10 @@ func (a *assignments) waiting(queued []github.QueuedJob) []github.QueuedJob {
 
 // prune forgets named assignments a complete read no longer lists as
 // queued: their jobs started or ended, whether or not a message said so.
+// It forgets every gone job too, so a job queued again under the same run
+// and name, such as a re-run, waits from that read on.
 func (a *assignments) prune(queued []github.QueuedJob) {
+	clear(a.gone)
 	listed := map[jobKey]bool{}
 	for _, j := range queued {
 		listed[jobKey{j.Name, j.RunID}] = true
