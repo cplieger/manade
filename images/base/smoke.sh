@@ -37,14 +37,14 @@ envsubst --version >/dev/null || fail "envsubst --version"
 # shellcheck disable=SC2016 # envsubst expands the literal $X itself.
 [ "$(printf '$X' | X=smoke envsubst)" = smoke ] || fail "envsubst did not substitute"
 { git init -q lfs && git -C lfs lfs track '*.bin' >/dev/null && grep -q 'filter=lfs' lfs/.gitattributes; } || fail "git lfs track"
-ssh -V 2>&1 | grep -q OpenSSH || fail "ssh is not OpenSSH"
+[[ "$(ssh -V 2>&1)" == *OpenSSH* ]] || fail "ssh is not OpenSSH"
 
 # What actions/setup-node does: nodejs.org's newest LTS build, run as uid 1001.
 case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) fail "no Node build for $(uname -m)" ;; esac
-v=$(curl -fsSL https://nodejs.org/dist/index.json | jq -r '[.[] | select(.lts != false)][0].version')
+v=$(curl -fsSL --retry 3 --retry-all-errors https://nodejs.org/dist/index.json | jq -r '[.[] | select(.lts != false)][0].version')
 tarball="node-$v-linux-$arch.tar.xz"
-curl -fsSLO "https://nodejs.org/dist/$v/$tarball"
-curl -fsSL "https://nodejs.org/dist/$v/SHASUMS256.txt" | grep " $tarball\$" | sha256sum -c --quiet || fail "node checksum"
+curl -fsSL --retry 3 --retry-all-errorsO "https://nodejs.org/dist/$v/$tarball"
+curl -fsSL --retry 3 --retry-all-errors "https://nodejs.org/dist/$v/SHASUMS256.txt" | grep " $tarball\$" | sha256sum -c --quiet || fail "node checksum"
 mkdir node && tar -xJf "$tarball" -C node --strip-components=1
 [ "$(node/bin/node -e 'console.log(6 * 7)')" = 42 ] || fail "node $v did not run"
 
