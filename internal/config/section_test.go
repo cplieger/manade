@@ -140,3 +140,39 @@ func TestAHostAddressNamingAHostIsRefused(t *testing.T) {
 		t.Errorf("cfg, err = %+v, %v; want the bracketed IPv6 address", cfg, err)
 	}
 }
+
+// Jobs never reach the control plane's address, whatever an allow entry
+// says, so an entry holding it is refused where it is saved.
+func TestAnAllowOverTheControlPlaneIsRefused(t *testing.T) {
+	t.Parallel()
+	allow := func(to string) string {
+		return `{"hosts": {"nas": {"egress": {"allow": [{"to": "10.0.0.9", "ports": [80]}, {"to": "` + to + `", "ports": [445]}]}}}, "pool": {"host_address": "10.0.0.50:7464"}}`
+	}
+	for name, to := range map[string]string{"theAddress": "10.0.0.50", "aCoveringPrefix": "10.0.0.0/24"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := ParseSection(nasSelf(), []byte(allow(to)))
+			wantErr(t, err, "hosts.nas.egress.allow[1].to: holds the control plane's address")
+		})
+	}
+	t.Run("anotherAddress", func(t *testing.T) {
+		t.Parallel()
+		if _, err := ParseSection(nasSelf(), []byte(allow("10.0.1.0/24"))); err != nil {
+			t.Errorf("ParseSection = %v, want an allow beside the control plane accepted", err)
+		}
+	})
+	t.Run("theHostsOwnOverride", func(t *testing.T) {
+		t.Parallel()
+		self := nasSelf()
+		self.ControlPlane.Addr = "10.0.0.60:7464"
+		_, err := ParseSection(self, []byte(`{"hosts": {"nas": {"egress": {"allow": [{"to": "10.0.0.60", "ports": [445]}]}}}}`))
+		wantErr(t, err, "hosts.nas.egress.allow[0].to: holds the control plane's address")
+	})
+	t.Run("theSettings", func(t *testing.T) {
+		t.Parallel()
+		d := `{"scopes": [{"repo": "acme/app", "default_profile": "p"}], "hosts": {"default": {"egress": {"allow": [{"to": "192.168.1.0/24", "ports": [445]}]}}},
+			"profiles": {"p": {"scopes": ["acme/app"]}}, "pool": {"host_address": "192.168.1.77:7464"}}`
+		_, err := Parse([]byte(d), nil, nil)
+		wantErr(t, err, "hosts.default.egress.allow[0].to: holds the control plane's address")
+	})
+}

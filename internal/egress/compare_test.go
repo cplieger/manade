@@ -87,7 +87,8 @@ func TestCompareNFT(t *testing.T) {
 		{"natTableMissing", "ipv6", stripNAT(t, v6, true), "table ip6 manade-nat is missing"},
 		{"natRuleMissing", "ipv6", stripNAT(t, v6, false), "table ip6 manade-nat chain postrouting: rule 1 is missing"},
 		{
-			"ruleChanged", "ipv6", edit(t, v6, `"right": "1.1.1.1"`, `"right": "1.0.0.1"`),
+			"ruleChanged", "ipv6", edit(t, v6, `{"match": {"op": "==", "left": {"payload": {"protocol": "ip", "field": "daddr"}}, "right": "1.1.1.1"}}`,
+				`{"match": {"op": "==", "left": {"payload": {"protocol": "ip", "field": "daddr"}}, "right": "1.0.0.1"}}`),
 			"table inet manade chain output: rule 4 is",
 		},
 		{

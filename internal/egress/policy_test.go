@@ -266,6 +266,74 @@ func TestGenerateBlock6ComesFirst(t *testing.T) {
 	}
 }
 
+// D2: a job reaches port 53 only at the host's configured resolvers. The
+// forward chain drops job DNS to every other address of each family, after
+// the allow entries and with no accept behind it.
+func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		host      *config.Host
+		want4     []netip.Prefix
+		want6     []netip.Prefix
+		ipv6Rules bool
+	}{
+		{
+			name:      "bothFamilies",
+			host:      &config.Host{Name: "h", DNS: []netip.Addr{addr("1.1.1.1"), addr("8.8.8.8"), addr("2606:4700:4700::1111")}, Egress: config.Egress{Internet: true, IPv6: true}},
+			want4:     []netip.Prefix{pfx("1.1.1.1/32"), pfx("8.8.8.8/32")},
+			want6:     []netip.Prefix{pfx("2606:4700:4700::1111/128")},
+			ipv6Rules: true,
+		},
+		{
+			name:      "noIPv6Resolver",
+			host:      &config.Host{Name: "h", DNS: []netip.Addr{addr("1.1.1.1")}, Egress: config.Egress{Internet: true, IPv6: true}},
+			want4:     []netip.Prefix{pfx("1.1.1.1/32")},
+			ipv6Rules: true,
+		},
+		{
+			name:  "ipv4Only",
+			host:  &config.Host{Name: "h", DNS: []netip.Addr{addr("9.9.9.9")}, Egress: config.Egress{Internet: true}},
+			want4: []netip.Prefix{pfx("9.9.9.9/32")},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			in := Input{Host: tc.host, Job6: pfx("fdc6:6d61:6e61:6465::/64"), State: State{Self64: pfx("2a01:e0a:1259:2710::/64")}}
+			rs, err := Generate(&in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fwd chain
+			for _, c := range rs.chains {
+				if c.hook == hookForward {
+					fwd = c
+				}
+			}
+			found := map[family]bool{}
+			for i, r := range fwd.rules {
+				if r.action != drop || !slices.Equal(r.dports, ports([2]uint16{53, 53})) {
+					continue
+				}
+				f := r.matchFamily()
+				found[f] = true
+				want := map[family][]netip.Prefix{ipv4: tc.want4, ipv6: tc.want6}[f]
+				if r.proto != config.ProtocolBoth || r.iif != jobBridges || !slices.Equal(r.daddr, want) || r.notDaddr != (len(want) > 0) {
+					t.Errorf("job DNS drop %+v, want TCP and UDP from the job bridges to all but %v", r, want)
+				}
+				for _, after := range fwd.rules[i+1:] {
+					if after.action == accept {
+						t.Errorf("forward accepts %+v after the job DNS drop", after)
+					}
+				}
+			}
+			if !found[ipv4] || found[ipv6] != tc.ipv6Rules {
+				t.Errorf("job DNS drops by family = %v, want IPv4 and IPv6 %v", found, tc.ipv6Rules)
+			}
+		})
+	}
+}
+
 // Every section a ceiling accepts renders rules in which the host's own
 // /64, its learned /64 and each MANADE_BLOCK6 prefix are dropped before any
 // accept reaches them: the ceiling lists none of them.

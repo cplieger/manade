@@ -307,7 +307,7 @@ func (rs *Ruleset) build(in *Input) {
 	v6 := rs.ipv6
 	// Job IPv6 to the internet waits for the machine's /64; the host's own
 	// does not, since the learner asks the echo endpoint over it.
-	jobs := destinations(in, v6, e.Internet && in.State.Self64.IsValid())
+	jobs := slices.Concat(destinations(in, v6, e.Internet && in.State.Self64.IsValid()), jobDNS(in.Host.DNS, v6))
 	own := destinations(in, v6, e.Internet)
 	var block []rule
 	if v6 && len(in.Block6) > 0 {
@@ -440,6 +440,34 @@ func destinations(in *Input, v6, global6 bool) []rule {
 	}
 	if !e.Internet {
 		rs = append(rs, rule{family: ipv4, action: drop})
+	}
+	return rs
+}
+
+// jobDNS drops job port 53 to every address of each family but the host's
+// configured resolvers (D2): a job's lookups go through the daemon's resolver
+// to them, and a direct query elsewhere would bypass the host's choice.
+// They follow the allow accepts, so an allow entry naming port 53 stands.
+func jobDNS(dns []netip.Addr, v6 bool) []rule {
+	dns53 := []config.PortRange{{First: 53, Last: 53}}
+	var rs []rule
+	for _, f := range []family{ipv4, ipv6} {
+		if f == ipv6 && !v6 {
+			break
+		}
+		var own []netip.Prefix
+		for _, a := range dns {
+			if familyOf(a) == f {
+				own = append(own, netip.PrefixFrom(a, a.BitLen()))
+			}
+		}
+		r := rule{proto: config.ProtocolBoth, dports: dns53, action: drop}
+		if len(own) > 0 {
+			r.daddr, r.notDaddr = outermost(own), true
+		} else {
+			r.family = f
+		}
+		rs = append(rs, r)
 	}
 	return rs
 }

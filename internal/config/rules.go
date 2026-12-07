@@ -21,9 +21,11 @@ const registryPort = 443
 // serves, and each host's ceiling where one is known. Every field is parsed
 // by then.
 func (c *Config) check(p *problems) {
+	cp := c.controlPlaneAddrs()
 	for i := range c.Hosts {
 		h := &c.Hosts[i]
 		checkHost(h, c.ceilings[h.Name], p)
+		checkAllowsMissControlPlane(h, cp, p)
 	}
 	for i := range c.Profiles {
 		c.checkProfile(&c.Profiles[i], p)
@@ -76,6 +78,36 @@ func (c *Config) checkDeleting(prev *Config, p *problems) {
 					p.addf(profilePath(old.Name)+".retiring["+strconv.Itoa(j)+"]", "the profile is being deleted, so no scope may start using it")
 				}
 			}
+		}
+	}
+}
+
+// controlPlaneAddrs answers the control plane's addresses jobs never reach:
+// pool.host_address and, on a host, its MANADE_CONTROL_PLANE address.
+func (c *Config) controlPlaneAddrs() []netip.Addr {
+	var out []netip.Addr
+	raw := []string{c.HostAddress}
+	if c.Self != nil {
+		raw = append(raw, c.Self.ControlPlane.Addr)
+	}
+	for _, r := range raw {
+		if ap, err := netip.ParseAddrPort(r); err == nil {
+			out = append(out, ap.Addr().Unmap())
+		}
+	}
+	return out
+}
+
+// checkAllowsMissControlPlane refuses an allow entry of h holding one of
+// addrs: the job rules drop the control plane's address ahead of every
+// allow entry, so the entry could never open it (design §8).
+func checkAllowsMissControlPlane(h *Host, addrs []netip.Addr, p *problems) {
+	if h.Egress.Open {
+		return
+	}
+	for i, a := range h.Egress.Allow {
+		if slices.ContainsFunc(addrs, a.To.Contains) {
+			p.addf(hostPath(h.Name)+".egress.allow["+strconv.Itoa(i)+"].to", "holds the control plane's address, which jobs never reach; narrow the entry to leave it out")
 		}
 	}
 }

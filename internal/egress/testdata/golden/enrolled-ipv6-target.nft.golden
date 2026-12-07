@@ -53,6 +53,8 @@ table inet manade {
 		iifname "manade*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop
 		iifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 counter
 		iifname "manade*" meta nfproto ipv4 drop
+		iifname "manade*" ip daddr != { 1.1.1.1, 8.8.8.8 } ip saddr @manade-probe4 ip daddr @manade-target4 meta l4proto { tcp, udp } th dport 53 counter
+		iifname "manade*" ip daddr != { 1.1.1.1, 8.8.8.8 } meta l4proto { tcp, udp } th dport 53 drop
 		oifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 ct state new counter
 		oifname "manade*" ct state new drop
 		ip saddr @manade-probe4 ip daddr @manade-target4 counter
