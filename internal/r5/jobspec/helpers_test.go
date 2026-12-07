@@ -28,6 +28,9 @@ func load(t *testing.T, extra string) *config.Config {
 		"GITHUB_APP_CLIENT_ID": "", "GITHUB_APP_PRIVATE_KEY": "", "GITHUB_APP_PRIVATE_KEY_FILE": "", "GITHUB_TOKEN_FILE": "",
 	} {
 		t.Setenv(k, v)
+		if v == "" {
+			_ = os.Unsetenv(k) // blank means unset; t.Setenv restores it
+		}
 	}
 	cfg, err := config.Load(t.Context())
 	if err != nil {

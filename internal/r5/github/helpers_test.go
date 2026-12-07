@@ -61,6 +61,9 @@ func load(t *testing.T, app bool, file string) *config.Config {
 	}
 	for k, v := range env {
 		t.Setenv(k, v)
+		if v == "" {
+			_ = os.Unsetenv(k) // blank means unset; t.Setenv restores it
+		}
 	}
 	cfg, err := config.Load(t.Context())
 	if err != nil {

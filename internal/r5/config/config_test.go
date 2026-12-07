@@ -287,8 +287,8 @@ func TestLoadCredential(t *testing.T) {
 		{"clientIDOnly", map[string]string{"GITHUB_TOKEN": "", "GITHUB_APP_CLIENT_ID": "Iv1.abc"}, "set GITHUB_APP_CLIENT_ID with"},
 		{"keyOnly", map[string]string{"GITHUB_TOKEN": "", "GITHUB_APP_PRIVATE_KEY_FILE": keyFile}, "set GITHUB_APP_CLIENT_ID with"},
 		{"keyNotPEM", map[string]string{"GITHUB_TOKEN": "", "GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY": "not-a-key"}, "GITHUB_APP_PRIVATE_KEY: "},
-		{"whitespaceTokenFile", map[string]string{"GITHUB_TOKEN": "", "GITHUB_TOKEN_FILE": " "}, "read secret file for GITHUB_TOKEN"},
-		{"missingTokenFile", map[string]string{"GITHUB_TOKEN_FILE": "/nonexistent/token"}, "/nonexistent/token"},
+		{"whitespaceTokenFile", map[string]string{"GITHUB_TOKEN": "", "GITHUB_TOKEN_FILE": " "}, "GITHUB_TOKEN_FILE: secret file path is blank"},
+		{"missingTokenFile", map[string]string{"GITHUB_TOKEN_FILE": "/nonexistent/token"}, "GITHUB_TOKEN_FILE: secret file could not be read"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setEnv(t, validDoc)
@@ -299,6 +299,9 @@ func TestLoadCredential(t *testing.T) {
 			wantErr(t, err, tc.want)
 			if err != nil && strings.Contains(err.Error(), "not-a-key") {
 				t.Errorf("err = %q echoes the key", err)
+			}
+			if err != nil && strings.Contains(err.Error(), "/nonexistent/token") {
+				t.Errorf("err = %q echoes the secret file path", err)
 			}
 		})
 	}

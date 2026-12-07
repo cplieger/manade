@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -71,6 +72,9 @@ func load(t *testing.T, app bool, layout string) (*config.Config, *config.GitHub
 	}
 	for k, v := range env {
 		t.Setenv(k, v)
+		if v == "" {
+			_ = os.Unsetenv(k) // blank means unset; t.Setenv restores it
+		}
 	}
 	cp, err := config.LoadControlPlane()
 	if err != nil {
