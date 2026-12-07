@@ -34,7 +34,7 @@ require (
 require (
 	github.com/cplieger/go/errcode v1.0.0-dev.1 // indirect
 	github.com/cplieger/go/jsonx v1.2.0-dev.1 // indirect
-	github.com/cplieger/go/sse/v2 v2.3.0-dev.26 // indirect
+	github.com/cplieger/go/sse/v2 v2.3.0-dev.28 // indirect
 	github.com/cplieger/go/ssrf v1.1.0 // indirect
 	github.com/cplieger/go/urlform v1.2.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
