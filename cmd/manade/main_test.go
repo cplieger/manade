@@ -85,6 +85,9 @@ func setEnv(t *testing.T, d *fakeDaemon) {
 		"GITHUB_PROXY": "", "DIAG_DIR": "", "DIAG_RETENTION": "", "POOL_NAME": "", "METRICS_LISTEN_ADDR": "", "LOG_LEVEL": "",
 	} {
 		t.Setenv(k, v)
+		if v == "" {
+			_ = os.Unsetenv(k) // blank means unset; t.Setenv restores it
+		}
 	}
 }
 

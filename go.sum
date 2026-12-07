@@ -6,8 +6,8 @@ github.com/cplieger/forgeapi/v3 v3.0.0-dev.13 h1:ZfZprmZNTdDwhJoXHG55v2RK/paJzSu
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.13/go.mod h1:5iYBwxgRWSCBPYuIdAsahhRIfV98qLUt8X95nv4BFkQ=
 github.com/cplieger/go/chartdata v1.0.0-dev.14 h1:MtHxpsEN8W1RM/b+Tl9Mub1MLbyPRlhTHtmLZ+TywDc=
 github.com/cplieger/go/chartdata v1.0.0-dev.14/go.mod h1:RDQuHD0Bm2DdhK2ZcbchHgDQRo37fr3rkwYdHTMBN0I=
-github.com/cplieger/go/envx/v2 v2.0.0-dev.1 h1:wD/C4/xfT68gAKUgWMlb2Ev4A0dGGS3ZzW0i69kMXpQ=
-github.com/cplieger/go/envx/v2 v2.0.0-dev.1/go.mod h1:8tW2M5tRWGVUD/meU45+zATd4Ir2p6VqpdqCVF+Isoo=
+github.com/cplieger/go/envx/v2 v2.0.0-dev.3 h1:Qdex5852+ivrBXr8OB3HHqZwcryMtWjCR87in6H5Lso=
+github.com/cplieger/go/envx/v2 v2.0.0-dev.3/go.mod h1:VL7XZP8Y+O+iyDfsHnpZ5qxauwbGXJl/4LFxXqd0iYc=
 github.com/cplieger/go/errcode v1.0.0-dev.1 h1:Ky5azCs1QfS2EcMTH35z3j9Ltckn84ZAUKhzYR2vZvc=
 github.com/cplieger/go/errcode v1.0.0-dev.1/go.mod h1:Nlix0YJ9gZH2HaZS/1XLrxyBIGNiGyF5wSBRXL87zSw=
 github.com/cplieger/go/filesafe v1.2.0 h1:gSl9nLKDhrWee2SvBX2CD8CJKVlrpG1OJ4Sz0veLN2c=
@@ -28,8 +28,8 @@ github.com/cplieger/go/httpwire v1.0.0-dev.19 h1:a4GoExfUjJpD923zTy42nZa5hDYR8FW
 github.com/cplieger/go/httpwire v1.0.0-dev.19/go.mod h1:JmgLkmMZ+lCa1PRi2ZqXuUE722XQCYF7hhyo23ZG8Wo=
 github.com/cplieger/go/jsonx v1.2.0-dev.1 h1:NZ1p0qpnwq8FibSv8znTjmiJbXFNQ+MDfqIZdRQVrKY=
 github.com/cplieger/go/jsonx v1.2.0-dev.1/go.mod h1:ry6co0JYAadIhjHtkktBSK3to4YdtEak1P7mdmQlr7U=
-github.com/cplieger/go/keylock v1.1.0 h1:yjY1RVKMdpiLDUTG4C1ESNANVHC3NNgZQo7aQOI8OuY=
-github.com/cplieger/go/keylock v1.1.0/go.mod h1:6SVZHsMB3trTMYj0x6lVkHqPDI2Np2rrw/biMUzPBxM=
+github.com/cplieger/go/keylock v1.2.0-dev.1 h1:Qw0He+VXaVxa/YK7Go2LHQ3Jp+kDhT4eZWh/lthLOGA=
+github.com/cplieger/go/keylock v1.2.0-dev.1/go.mod h1:6SVZHsMB3trTMYj0x6lVkHqPDI2Np2rrw/biMUzPBxM=
 github.com/cplieger/go/masked v1.0.0 h1:CwTyrN8Vwak5nrHPAT65WNVOZw/PwrwT8VPFlclOgoA=
 github.com/cplieger/go/masked v1.0.0/go.mod h1:jRx6ZGlfjrDaAQ5n8MTd023wl5rLuacKmtDbnJgrD+g=
 github.com/cplieger/go/measure v1.3.0-dev.1 h1:TEqZtk/CrcVMwhY56s9hobL1PV7uwgfJnk8e2K1U55M=
@@ -68,8 +68,8 @@ github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57Hu
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-go.etcd.io/bbolt v1.5.0 h1:S7GAl7Fxv12yohbwFfIbQCGDWbQbtDGPET4P/bD4lxU=
-go.etcd.io/bbolt v1.5.0/go.mod h1:mkltfYE5aUHQxUct9N9V+Kp7aSjFqjgrhcXIS70Lrdk=
+go.etcd.io/bbolt v1.5.1 h1:v4da8N7R61m6hI4G2EsIU+ulvUSwtYwH9KYUuQZMX+U=
+go.etcd.io/bbolt v1.5.1/go.mod h1:wJ+gvLWjH/eyjGJU4UIt+a8xdTsqv5uk8W8XrutjDN8=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 go.yaml.in/yaml/v4 v4.0.0 h1:/LG1pNO84Z4l603j/xMn69CcS5OYhMQ/f7l2LoQUGuw=

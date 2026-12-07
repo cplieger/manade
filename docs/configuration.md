@@ -2,7 +2,7 @@
 
 This page lists every setting manade reads, in the environment, the config file and each profile. It is for anyone who writes or changes the pool's config.
 
-manade reads both once at start, so restart the container after a change. Busy runners keep running through a restart, and the next start adopts them. An invalid value never falls back to a default. The start stops with one error that names every field to fix, by its path in the file, such as `profiles.build.memory`.
+manade reads both once at start, so restart the container after a change. Busy runners keep running through a restart, and the next start adopts them. An invalid value never falls back to a default. The start stops with one error that names every field to fix, by its path in the file, such as `profiles.build.memory`. A `GITHUB_APP_PRIVATE_KEY_FILE` or `GITHUB_TOKEN_FILE` that is set but blank also stops the start, so remove the one your deployment does not use.
 
 ## Environment
 

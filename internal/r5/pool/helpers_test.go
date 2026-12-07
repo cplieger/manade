@@ -60,6 +60,9 @@ func load(tb testing.TB, file string) *config.Config {
 		"GITHUB_APP_CLIENT_ID": "", "GITHUB_APP_PRIVATE_KEY": "", "GITHUB_APP_PRIVATE_KEY_FILE": "", "GITHUB_TOKEN_FILE": "",
 	} {
 		tb.Setenv(k, v)
+		if v == "" {
+			_ = os.Unsetenv(k) // blank means unset; tb.Setenv restores it
+		}
 	}
 	cfg, err := config.Load(context.Background())
 	if err != nil {

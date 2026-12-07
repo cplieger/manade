@@ -66,7 +66,7 @@ Run `docker logs manade`. You should see `Runner started` within about a minute 
 
 ## Configuration reference
 
-manade reads its environment and `config/config.yaml` once at start, so restart the container after a change. An invalid value stops the start with one error that names every field to fix.
+manade reads its environment and `config/config.yaml` once at start, so restart the container after a change. An invalid value stops the start with one error that names every field to fix. A `GITHUB_APP_PRIVATE_KEY_FILE` or `GITHUB_TOKEN_FILE` that is set but blank also stops the start, so remove the one your deployment does not use.
 
 | Variable | Description | Default |
 | --- | --- | --- |
