@@ -56,12 +56,12 @@ func ParseSection(self *Self, settings []byte) (*Config, error) {
 func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host, bool) {
 	for _, other := range slices.Sorted(maps.Keys(d.Hosts)) {
 		if other != name {
-			p.addf(hostPath(other), "a section holds only this host's settings, and this host is %s", quote(name))
+			p.addf(hostPath(other), "a section holds only this host's settings, named by its MANADE_HOST")
 		}
 	}
 	dh, ok := d.Hosts[name]
 	if !ok {
-		p.addf("hosts", "names no host %s, the MANADE_HOST of this host", quote(name))
+		p.addf("hosts", "names no host by this host's MANADE_HOST")
 		return Host{}, false
 	}
 	path := hostPath(name)

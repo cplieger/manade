@@ -86,7 +86,7 @@ func (de *docEgress) parse(path string, p *problems) Egress {
 	for i, raw := range de.Block6 {
 		b, err := parsePrefix(raw)
 		if err == nil && !b.Addr().Is6() {
-			err = invalid("want an IPv6 prefix such as 2001:db8:1::/48", raw)
+			err = invalid("want an IPv6 prefix such as 2001:db8:1::/48")
 		}
 		p.add(at("block6["+strconv.Itoa(i)+"]"), err)
 		e.Block6 = append(e.Block6, b)
@@ -108,7 +108,7 @@ func (da *docAllow) parse(path string, p *problems) Allow {
 	case "both":
 		a.Protocol = ProtocolBoth
 	default:
-		p.add(path+".protocol", invalid("want tcp, udp or both", da.Protocol))
+		p.add(path+".protocol", invalid("want tcp, udp or both"))
 	}
 	if len(da.Ports) == 0 {
 		p.addf(path+".ports", "required: list the ports, such as [5432] or [8000-8100]")
@@ -133,7 +133,7 @@ func parsePortRange(raw string) (PortRange, error) {
 		last, ok2 = port(hi)
 	}
 	if !ok1 || !ok2 || last < first {
-		return PortRange{}, invalid("want a port from 1 to 65535 or a range such as 8000-8100", raw)
+		return PortRange{}, invalid("want a port from 1 to 65535 or a range such as 8000-8100")
 	}
 	return PortRange{First: first, Last: last}, nil
 }

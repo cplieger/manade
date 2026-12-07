@@ -62,15 +62,15 @@ func TestTheHostsNamingRule(t *testing.T) {
 		"a token that does not parse":         {self: selfWith(t, "", "manade-join-1.x", ""), want: "default", problemHas: []string{"MANADE_JOIN_TOKEN"}},
 		"a first join takes the token's name": {self: selfWith(t, "", nasToken, ""), want: "nas", join: "nas"},
 		"a first join under its MANADE_HOST":  {self: selfWith(t, "nas", nasToken, ""), want: "nas", join: "nas"},
-		"a first join under another name":     {self: selfWith(t, "lan", nasToken, ""), want: "lan", problemHas: []string{`"lan"`, `"nas"`}},
+		"a first join under another name":     {self: selfWith(t, "lan", nasToken, ""), want: "lan", problemHas: []string{"MANADE_HOST", "join token"}},
 		"an identity":                         {self: selfWith(t, "", "", ""), id: id, want: "nas", connect: true},
 		"an identity under its MANADE_HOST":   {self: selfWith(t, "nas", "", ""), id: id, want: "nas", connect: true},
 		"the spent token ignored":             {self: selfWith(t, "", nasToken, ""), id: &spent, want: "nas", connect: true},
 		"a re-join":                           {self: selfWith(t, "", nasToken, ""), id: id, want: "nas", connect: true, join: "nas"},
-		"another host's token":                {self: selfWith(t, "", lanToken, ""), id: id, want: "nas", connect: true, problemHas: []string{`"lan"`, `"nas"`}},
-		"an identity under another name":      {self: selfWith(t, "lan", "", ""), id: id, want: "lan", problemHas: []string{`"lan"`, `"nas"`}},
+		"another host's token":                {self: selfWith(t, "", lanToken, ""), id: id, want: "nas", connect: true, problemHas: []string{"join token", "enrolled"}},
+		"an identity under another name":      {self: selfWith(t, "lan", "", ""), id: id, want: "lan", problemHas: []string{"MANADE_HOST", "enrolled"}},
 		"a rename":                            {self: selfWith(t, "lan", lanToken, ""), id: id, want: "lan", join: "lan"},
-		"a rename's token for a third name":   {self: selfWith(t, "lan", nasToken, ""), id: id, want: "lan", problemHas: []string{`"lan"`, `"nas"`}},
+		"a rename's token for a third name":   {self: selfWith(t, "lan", nasToken, ""), id: id, want: "lan", problemHas: []string{"MANADE_HOST", "a third"}},
 		"an identity given a socket":          {self: selfWith(t, "", "", "unix:///run/manade/hosts.sock"), id: id, want: "nas", problemHas: []string{"MANADE_CONTROL_PLANE", "socket"}},
 	} {
 		t.Run(strings.ReplaceAll(name, "'", ""), func(t *testing.T) {
@@ -97,6 +97,9 @@ func TestTheHostsNamingRule(t *testing.T) {
 				if !strings.Contains(got.problem, w) {
 					t.Errorf("problem = %q, want it to name %s", got.problem, w)
 				}
+			}
+			if strings.Contains(got.problem, `"lan"`) || strings.Contains(got.problem, `"nas"`) {
+				t.Errorf("problem = %q, want no host name in it", got.problem)
 			}
 		})
 	}

@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -261,6 +262,9 @@ func TestAnUpgradeOverTLSIsRefused(t *testing.T) {
 				if ref, ok := errors.AsType[*RefusedError](u.State().Err); ok {
 					if ref.Code != tc.code || ref.Status != http.StatusForbidden || ref.Message == "" || ref.Remediation == "" {
 						t.Errorf("refused %+v, want 403 %s with a message and a remediation", ref, tc.code)
+					}
+					if strings.Contains(ref.Message, "names nas") || strings.Contains(ref.Message, "names other") {
+						t.Errorf("refused %+v, want a message naming neither host", ref)
 					}
 					return
 				}

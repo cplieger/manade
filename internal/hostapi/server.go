@@ -249,7 +249,7 @@ func checkRequest(req *RunnerRequest) []httpwire.FieldError {
 		add("profile", fieldRequired, "empty")
 	}
 	if !runnerNameRe.MatchString(req.RunnerName) {
-		add("runner_name", fieldPattern, fmt.Sprintf("%q is not a runner name", textsafe.SanitizeSingleLineBounded(req.RunnerName, 80)))
+		add("runner_name", fieldPattern, "not a runner name")
 	}
 	if req.Scope == "" {
 		add("scope", fieldRequired, "empty")
@@ -266,10 +266,9 @@ func checkRequest(req *RunnerRequest) []httpwire.FieldError {
 		at := "agent.env[" + strconv.Itoa(i) + "]"
 		switch {
 		case len(e.Name) > envNameLimit || !envNameRe.MatchString(e.Name):
-			add(at+".name", fieldPattern, fmt.Sprintf("%q is not a variable name: an uppercase letter or underscore, then uppercase letters, digits and underscores, at most %d bytes",
-				textsafe.SanitizeSingleLineBounded(e.Name, 80), envNameLimit))
+			add(at+".name", fieldPattern, fmt.Sprintf("not a variable name: an uppercase letter or underscore, then uppercase letters, digits and underscores, at most %d bytes", envNameLimit))
 		case seen[e.Name]:
-			add(at+".name", fieldDuplicate, e.Name+" is set twice")
+			add(at+".name", fieldDuplicate, "repeats an earlier entry's name")
 		}
 		seen[e.Name] = true
 		if len(e.Value) > envValueLimit {

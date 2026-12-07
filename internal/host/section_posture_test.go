@@ -575,7 +575,7 @@ func TestAnInternetSectionRebuildsThe64(t *testing.T) {
 				t.Errorf("the closed rules were restored %d times after the change, want them held as loaded", got-loads)
 			}
 			deliverAndWait(t, s, sectionOf(3, v6Host, smallJSON))
-			if st := statusOf(t, s).IPv6; st == nil || st.Prefix.IsValid() || !strings.Contains(st.Reason, "unreachable") {
+			if st := statusOf(t, s).IPv6; st == nil || st.Prefix.IsValid() || !strings.Contains(st.Reason, "could not be reached") {
 				t.Errorf("IPv6 status = %+v, want the failed ask, not the /64 learned before internet was off", st)
 			}
 			if passes6(fwd6(f)) {
@@ -600,7 +600,7 @@ func TestAnInternetSectionRebuildsThe64(t *testing.T) {
 			deliverAndWait(t, s, sectionOf(2, closedV6Host, smallJSON))
 			close(release)
 			deliverAndWait(t, s, sectionOf(3, v6Host, smallJSON))
-			if st := statusOf(t, s).IPv6; st == nil || st.Prefix.IsValid() || !strings.Contains(st.Reason, "unreachable") {
+			if st := statusOf(t, s).IPv6; st == nil || st.Prefix.IsValid() || !strings.Contains(st.Reason, "could not be reached") {
 				t.Errorf("IPv6 status = %+v, want the failed ask, not the answer that came after the change", st)
 			}
 		})

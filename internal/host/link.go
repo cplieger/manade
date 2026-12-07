@@ -68,7 +68,7 @@ func decide(self *config.Self, id *identity) decision {
 		return decideSocket(self, problem)
 	case id == nil:
 		if self.NameSet && self.Name != tok.Name {
-			return decision{name: self.Name, problem: fmt.Sprintf("the join token is for %q, but MANADE_HOST is %q; give it a token for %q or unset MANADE_HOST", tok.Name, self.Name, self.Name)}
+			return decision{name: self.Name, problem: "the join token names another host than MANADE_HOST; give it a token for MANADE_HOST, or unset MANADE_HOST"}
 		}
 		return decision{name: tok.Name, join: tok}
 	}
@@ -95,15 +95,15 @@ func decideEnrolled(self *config.Self, id *identity, tok *hostlink.Token, proble
 		if tok != nil && tok.Name == id.Name {
 			d.join = tok
 		} else if tok != nil {
-			d.problem = fmt.Sprintf("the join token is for %q, but this host is %q; it keeps connecting as %q", tok.Name, id.Name, id.Name)
+			d.problem = "the join token names another host than the one this host is enrolled as; it keeps connecting as its enrolled name"
 		}
 		return d
 	case tok != nil && tok.Name == self.Name:
 		return decision{name: self.Name, join: tok}
 	case tok != nil:
-		return decision{name: self.Name, problem: fmt.Sprintf("MANADE_HOST is %q, but this host is enrolled as %q and its join token is for %q; give it a token for %q", self.Name, id.Name, tok.Name, self.Name)}
+		return decision{name: self.Name, problem: "MANADE_HOST names another host than the one this host is enrolled as, and the join token names a third; give it a token for MANADE_HOST"}
 	}
-	return decision{name: self.Name, problem: fmt.Sprintf("MANADE_HOST is %q, but this host is enrolled as %q; give it a join token for %q to move it, or set MANADE_HOST back", self.Name, id.Name, self.Name)}
+	return decision{name: self.Name, problem: "MANADE_HOST names another host than the one this host is enrolled as; give it a join token for MANADE_HOST to move it, or set MANADE_HOST back"}
 }
 
 func nameOf(id *identity) string {
@@ -506,7 +506,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 		_ = conn.Close()
 	}
 	if err != nil {
-		return l.enrolFailed(ctx, addr, err)
+		return l.enrolFailed(ctx, err)
 	}
 	ca, err := hostlink.IssuedCA(is.CA, tok.CAKey)
 	var cert *x509.Certificate
@@ -519,7 +519,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	}
 	der, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
-		l.joinRefused("the host could not encode its key: " + err.Error())
+		l.joinRefused("the host could not encode its key")
 		return true
 	}
 	spent := tok.Spent()
@@ -527,7 +527,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	l.mu.Lock()
 	if err := writeIdentity(ctx, l.path, next); err != nil && !errors.Is(err, errNotDurable) {
 		l.mu.Unlock()
-		l.joinRefused(fmt.Sprintf("the certificate from the join could not be written to the data volume (%v); fix the volume, then give it a new join token", err))
+		l.joinRefused("the certificate from the join could not be written to the data volume; fix the volume, then give it a new join token")
 		return true
 	}
 	l.id, l.joinProblem, l.joinWait, l.renewFail = next, "", "", nil
@@ -546,21 +546,21 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 // enrolFailed records an attempt that ended in err, answering whether it
 // is a refusal: a 4xx but 429, or the control plane's certificate from
 // another authority than the token's.
-func (l *link) enrolFailed(ctx context.Context, addr string, err error) bool {
+func (l *link) enrolFailed(ctx context.Context, err error) bool {
 	if ref, ok := errors.AsType[*hostlink.RefusedError](err); ok && ref.Status >= 400 && ref.Status < 500 && ref.Status != http.StatusTooManyRequests {
 		l.joinRefused(fmt.Sprintf("the control plane refused this host's join token (%s: %s); give it a new join token", ref.Code, ref.Message))
 		return true
 	}
 	if hostlink.ClassifyDial(err) == hostlink.OtherAuthority {
 		l.joinRefused("the control plane's certificate is not from this token's certificate authority; give it a new join token")
-		l.log.Warn("The certificate at the join's address is not from the token's authority", "address", addr, "error", err)
+		l.log.Warn("The certificate at the join's address is not from the token's authority")
 		return true
 	}
 	if ctx.Err() == nil {
 		l.mu.Lock()
-		l.joinWait = fmt.Sprintf("the join at %s got no answer (%v); the host tries again", addr, err)
+		l.joinWait = "the join got no answer from the token's address; the host tries again"
 		l.mu.Unlock()
-		l.log.Warn("The host's join got no answer; it tries again", "address", addr, "error", err)
+		l.log.Warn("The host's join got no answer from the token's address; it tries again")
 	}
 	return false
 }

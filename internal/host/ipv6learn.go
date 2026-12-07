@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -48,13 +47,18 @@ func echoOverIPv6() echoFunc {
 }
 
 // ask64 asks echo at url for the host's IPv6 egress address, its `ip=`
-// line, and answers that address's /64, the machine's.
+// line, and answers that address's /64, the machine's. An error names the
+// endpoint by its variable and never carries the URL, which may hold a
+// credential, or the endpoint's own text.
 func ask64(ctx context.Context, echo echoFunc, url string) (netip.Prefix, error) {
 	ctx, cancel := context.WithTimeout(ctx, echoTimeout)
 	defer cancel()
 	body, err := echo(ctx, url)
 	if err != nil {
-		return netip.Prefix{}, fmt.Errorf("asking %s for the host's IPv6 address: %w", url, err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return netip.Prefix{}, errors.New("MANADE_IPV6_ECHO did not answer in time")
+		}
+		return netip.Prefix{}, errors.New("MANADE_IPV6_ECHO could not be reached over IPv6")
 	}
 	sc := bufio.NewScanner(bytes.NewReader(body))
 	for sc.Scan() {
@@ -65,15 +69,15 @@ func ask64(ctx context.Context, echo echoFunc, url string) (netip.Prefix, error)
 		a, err := netip.ParseAddr(v)
 		switch {
 		case err != nil:
-			return netip.Prefix{}, fmt.Errorf("%s answered ip=%q, not an address", url, v)
+			return netip.Prefix{}, errors.New("MANADE_IPV6_ECHO answered an ip= line that is not an address")
 		case a.Is4() || a.Is4In6():
-			return netip.Prefix{}, fmt.Errorf("%s answered the IPv4 address %s, so the machine's /64 is unknown; give the host IPv6 egress or set a MANADE_IPV6_ECHO that answers over IPv6", url, a.Unmap())
+			return netip.Prefix{}, errors.New("MANADE_IPV6_ECHO answered an IPv4 address, so the machine's /64 is unknown; give the host IPv6 egress or set a MANADE_IPV6_ECHO that answers over IPv6")
 		case !globalUnicast6.Contains(a):
-			return netip.Prefix{}, fmt.Errorf("%s answered %s, which is not a global IPv6 address", url, a)
+			return netip.Prefix{}, errors.New("MANADE_IPV6_ECHO answered an address that is not a global IPv6 address")
 		}
 		return netip.PrefixFrom(a, 64).Masked(), nil
 	}
-	return netip.Prefix{}, fmt.Errorf("%s answered no ip= line", url)
+	return netip.Prefix{}, errors.New("MANADE_IPV6_ECHO answered no ip= line")
 }
 
 var globalUnicast6 = netip.MustParsePrefix("2000::/3")

@@ -31,6 +31,16 @@ func (c *Config) Protected(h *Host) []string {
 	return out
 }
 
+// protectedName names protected path prot: a fixed path as itself, the
+// registry credentials file by its variable, since its path is the
+// operator's value.
+func protectedName(prot string) string {
+	if slices.Contains(fixedProtected, prot) {
+		return prot
+	}
+	return "MANADE_REGISTRY_AUTH_FILE"
+}
+
 // checkMounts refuses a bind source equal to, under or an ancestor of one
 // of protected, compared as written.
 func checkMounts(pr *Profile, h *Host, protected []string, at func(string) string, p *problems) {
@@ -40,8 +50,8 @@ func checkMounts(pr *Profile, h *Host, protected []string, at func(string) strin
 		}
 		for _, prot := range protected {
 			if pathinside.Root(prot).Contains(m.Source) || pathinside.Root(m.Source).Contains(prot) {
-				p.addf(at("mounts["+strconv.Itoa(i)+"].bind"), "%s reaches %s, which host %s protects; mount another path, or give the profile an open host",
-					quote(m.Source), prot, quote(h.Name))
+				p.addf(at("mounts["+strconv.Itoa(i)+"].bind"), "reaches %s, which %s protects; mount another path, or give the profile an open host",
+					protectedName(prot), hostPath(h.Name))
 				break
 			}
 		}
@@ -78,8 +88,8 @@ func checkAncestor(a *BindSource, all []BindSource, host string, reported map[[2
 			continue
 		}
 		reported[key] = true
-		p.addf(a.at(), "%s is writable to jobs and an ancestor of %s, the source of %s, on host %s; mount it read-only, or mount the two apart",
-			quote(a.Mount.Source), quote(b.Mount.Source), b.at(), quote(host))
+		p.addf(a.at(), "is writable to jobs and an ancestor of the source of %s, on %s; mount it read-only, or mount the two apart",
+			b.at(), hostPath(host))
 	}
 }
 

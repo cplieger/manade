@@ -209,13 +209,13 @@ func TestLoadSelfCeiling(t *testing.T) {
 	}{
 		{name: "openTrue", env: map[string]string{"MANADE_ALLOW_OPEN": "true"}, want: Ceiling{Open: true}},
 		{name: "openFalse", env: map[string]string{"MANADE_ALLOW_OPEN": "false"}},
-		{name: "openMisspelt", env: map[string]string{"MANADE_ALLOW_OPEN": "TRUE"}, warnings: []string{"MANADE_ALLOW_OPEN: \"TRUE\" is neither true nor false, so it reads false"}},
-		{name: "openOne", env: map[string]string{"MANADE_ALLOW_OPEN": "1"}, warnings: []string{"MANADE_ALLOW_OPEN: \"1\""}},
+		{name: "openMisspelt", env: map[string]string{"MANADE_ALLOW_OPEN": "TRUE"}, warnings: []string{"MANADE_ALLOW_OPEN: the value is neither true nor false, so it reads false"}},
+		{name: "openOne", env: map[string]string{"MANADE_ALLOW_OPEN": "1"}, warnings: []string{"MANADE_ALLOW_OPEN: the value is neither"}},
 		{name: "internetFalse", env: map[string]string{"MANADE_ALLOW_INTERNET": "false"}, want: Ceiling{NoInternet: true}},
 		{name: "internetTrue", env: map[string]string{"MANADE_ALLOW_INTERNET": "true"}},
-		{name: "internetMisspelt", env: map[string]string{"MANADE_ALLOW_INTERNET": "yes"}, want: Ceiling{NoInternet: true}, warnings: []string{"MANADE_ALLOW_INTERNET: \"yes\""}},
+		{name: "internetMisspelt", env: map[string]string{"MANADE_ALLOW_INTERNET": "yes"}, want: Ceiling{NoInternet: true}, warnings: []string{"MANADE_ALLOW_INTERNET: the value is neither"}},
 		{name: "ipv6True", env: map[string]string{"MANADE_ALLOW_IPV6": "true"}, want: Ceiling{IPv6: true}},
-		{name: "ipv6Misspelt", env: map[string]string{"MANADE_ALLOW_IPV6": "on"}, warnings: []string{"MANADE_ALLOW_IPV6: \"on\""}},
+		{name: "ipv6Misspelt", env: map[string]string{"MANADE_ALLOW_IPV6": "on"}, warnings: []string{"MANADE_ALLOW_IPV6: the value is neither"}},
 		{
 			name: "private", env: map[string]string{"MANADE_ALLOW_PRIVATE": "10.0.0.0/8, fd00::/8,192.168.1.53"},
 			want: Ceiling{Private: []netip.Prefix{pfx("10.0.0.0/8"), pfx("fd00::/8"), pfx("192.168.1.53/32")}},
@@ -223,7 +223,7 @@ func TestLoadSelfCeiling(t *testing.T) {
 		{
 			name: "privateMalformedSkipped", env: map[string]string{"MANADE_ALLOW_PRIVATE": "10.0.0.0/8,lan,10.0.0.1/8"},
 			want:     Ceiling{Private: []netip.Prefix{pfx("10.0.0.0/8")}},
-			warnings: []string{"MANADE_ALLOW_PRIVATE: skipped \"lan\"", "MANADE_ALLOW_PRIVATE: skipped \"10.0.0.1/8\""},
+			warnings: []string{"MANADE_ALLOW_PRIVATE: skipped entry 2,", "MANADE_ALLOW_PRIVATE: skipped entry 3,"},
 		},
 		{
 			name: "block6", env: map[string]string{"MANADE_BLOCK6": "2001:db8:1::/48 , 2001:db8:2::/48"},
@@ -254,9 +254,9 @@ func TestLoadSelfCeiling(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct{ name, raw, want string }{
-		{"block6Malformed", "2001:db8:1::/48,lan", `MANADE_BLOCK6: want an IP address or a prefix such as 10.0.0.0/24, got "lan"`},
-		{"block6IPv4", "10.0.0.0/8", `MANADE_BLOCK6: want an IPv6 prefix such as 2001:db8:1::/48, got "10.0.0.0/8"`},
-		{"block6Unmasked", "2001:db8:1::1/48", `MANADE_BLOCK6: want an IP address or a prefix`},
+		{"block6Malformed", "2001:db8:1::/48,,lan", `MANADE_BLOCK6: entry 3: want an IP address or a prefix such as 10.0.0.0/24`},
+		{"block6IPv4", "10.0.0.0/8", `MANADE_BLOCK6: entry 1: want an IPv6 prefix such as 2001:db8:1::/48`},
+		{"block6Unmasked", "2001:db8:1::1/48", `MANADE_BLOCK6: entry 1: want an IP address or a prefix`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := loadSelf(t, map[string]string{"MANADE_HOST": "nas", "MANADE_BLOCK6": tc.raw})

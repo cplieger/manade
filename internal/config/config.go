@@ -117,22 +117,30 @@ func build(cfg *Config, data []byte, prev *Config, reported map[string]*Ceiling)
 }
 
 // decodeError answers a document that did not decode as its one refusal: a
-// decode stops at the first value it cannot read.
+// decode stops at the first value it cannot read. The decoder's own text
+// quotes the input, so only its class is kept, and an unknown key is
+// reported at the object holding it.
 func decodeError(err error) FieldError {
 	var se *json.SemanticError
 	var sy *jsontext.SyntacticError
 	switch {
 	case errors.As(err, &sy):
-		return FieldError{Path: pointerPath(sy.JSONPointer), Message: "want one JSON object: " + sy.Err.Error()}
+		return FieldError{Path: pointerPath(sy.JSONPointer), Message: "want one JSON object: the document is not valid JSON"}
 	case !errors.As(err, &se):
-		return FieldError{Message: "want one JSON object: " + err.Error()}
+		return FieldError{Message: "want one JSON object"}
 	}
 	path := pointerPath(se.JSONPointer)
+	var pe problemError
 	switch {
 	case errors.Is(se.Err, json.ErrUnknownName):
-		return FieldError{Path: path, Message: "unknown key"}
+		if parent := pointerPath(se.JSONPointer.Parent()); parent != "" {
+			return FieldError{Path: parent, Message: "holds an unknown key"}
+		}
+		return FieldError{Message: "the document holds an unknown key"}
+	case errors.As(se.Err, &pe):
+		return FieldError{Path: path, Message: pe.Error()}
 	case se.Err != nil:
-		return FieldError{Path: path, Message: se.Err.Error()}
+		return FieldError{Path: path, Message: "want another kind of value"}
 	case se.GoType == nil:
 		return FieldError{Path: path, Message: "want another kind of value"}
 	}
@@ -159,8 +167,12 @@ func pointerPath(ptr jsontext.Pointer) string {
 	for tok := range ptr.Tokens() {
 		_, err := strconv.Atoi(tok)
 		switch {
-		case err == nil && (depth != 1 || (prev != "hosts" && prev != "profiles")):
+		case err == nil && (depth != 1 || (prev != hostsTable && prev != profilesTable)):
 			b.WriteString("[" + tok + "]")
+		case depth == 1 && prev == hostsTable:
+			b.WriteString(strings.TrimPrefix(hostPath(tok), hostsTable))
+		case depth == 1 && prev == profilesTable:
+			b.WriteString(strings.TrimPrefix(profilePath(tok), profilesTable))
 		case depth == 0:
 			b.WriteString(tok)
 		default:

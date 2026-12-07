@@ -141,7 +141,7 @@ func TestProfileInvalidForms(t *testing.T) {
 		{"capNumber", "capabilities: [7], scopes: [acme/app]", "profiles.p.capabilities[0]"},
 		{"tmpfsNoSize", "tmpfs: [{path: /scratch}]", "profiles.p.tmpfs[0].size"},
 		{"tmpfsRelative", "tmpfs: [{path: scratch, size: 1GiB}]", "profiles.p.tmpfs[0].path"},
-		{"unknownKey", "allow_public: true", "allow_public"},
+		{"unknownKey", "allow_public: true", "profiles.p: holds an unknown key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -152,7 +152,7 @@ func TestProfileInvalidForms(t *testing.T) {
 	t.Run("name", func(t *testing.T) {
 		t.Parallel()
 		err := buildDoc(&Config{}, header+"profiles:\n  Large: {}\n")
-		wantErr(t, err, `profiles."Large": want a name of 1 to 32`)
+		wantErr(t, err, `profiles: want a name of 1 to 32`)
 	})
 	t.Run("swapOverflow", func(t *testing.T) {
 		t.Parallel()

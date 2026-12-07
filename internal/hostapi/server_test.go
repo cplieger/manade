@@ -208,14 +208,14 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 		path string
 	}{
 		{"empty profile", with(func(r *RunnerRequest) { r.Profile = "" }), "profile"},
-		{"bad runner name", with(func(r *RunnerRequest) { r.RunnerName = "../etc" }), "runner_name"},
+		{"bad runner name", with(func(r *RunnerRequest) { r.RunnerName = "../Canary7x" }), "runner_name"},
 		{"long runner name", with(func(r *RunnerRequest) { r.RunnerName = strings.Repeat("r", 65) }), "runner_name"},
 		{"empty scope", with(func(r *RunnerRequest) { r.Scope = "" }), "scope"},
 		{"no runner ID", with(func(r *RunnerRequest) { r.RunnerID = 0 }), "runner_id"},
 		{"no env entry", with(func(r *RunnerRequest) { r.Agent.Env = nil }), "agent.env"},
 		{"17 env entries", with(func(r *RunnerRequest) { r.Agent.Env = env(17) }), "agent.env"},
 		{"empty name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "" }), "agent.env[1].name"},
-		{"lowercase name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "agent_mode" }), "agent.env[1].name"},
+		{"lowercase name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "canary7x" }), "agent.env[1].name"},
 		{"name starting with a digit", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "1MODE" }), "agent.env[1].name"},
 		{"name with an equals sign", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "MODE=X" }), "agent.env[1].name"},
 		{"name of 129 bytes", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "A" + strings.Repeat("B", 128) }), "agent.env[1].name"},
@@ -232,7 +232,10 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 				t.Errorf("answer %d %s, want 400 %s", resp.StatusCode, answer, codeInvalidBody)
 			}
 			if len(e.Fields) != 1 || e.Fields[0].Path != tc.path || e.Fields[0].Message == "" {
-				t.Errorf("field errors = %+v, want one at %s", e.Fields, tc.path)
+				t.Fatalf("field errors = %+v, want one at %s", e.Fields, tc.path)
+			}
+			if strings.Contains(strings.ToLower(e.Fields[0].Message), "canary7x") || strings.Contains(e.Fields[0].Message, "AGENT_TOKEN") {
+				t.Errorf("field error = %+v, want no value of the request in it", e.Fields[0])
 			}
 			if len(b.created) != 0 {
 				t.Errorf("backend reached with %+v", b.created)

@@ -278,7 +278,7 @@ func TestAFirstBootWaitsForItsSection(t *testing.T) {
 		if _, err := b.PutSection(t.Context(), sectionOf(1, `{"bogus": 1}`)); err == nil {
 			t.Fatal("refused nothing")
 		}
-		if st := b.Status(t.Context()).Section; st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts.lan.bogus" {
+		if st := b.Status(t.Context()).Section; st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts.lan" {
 			t.Errorf("section status = %+v", st)
 		}
 	})
@@ -530,7 +530,7 @@ func TestARefusedSection(t *testing.T) {
 }
 
 // TestARefusalIsLoggedClean delivers a section whose unknown key holds a
-// bidi rune, which the refusal's path carries.
+// bidi rune: the refusal names the object holding it, never the key.
 func TestARefusalIsLoggedClean(t *testing.T) {
 	s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 	var logs bytes.Buffer
@@ -543,8 +543,8 @@ func TestARefusalIsLoggedClean(t *testing.T) {
 	if err := json.Unmarshal(logs.Bytes(), &rec); err != nil || strings.Count(logs.String(), "\n") != 1 {
 		t.Fatalf("logs = %q (%v), want one JSON line", logs.String(), err)
 	}
-	if rec.Msg != "The host refused a section and runs the one it had" || rec.Error != "the host refused the section: hosts.lan.x y: unknown key" {
-		t.Errorf("logged %+v, want the refusal with its bidi rune replaced", rec)
+	if rec.Msg != "The host refused a section and runs the one it had" || rec.Error != "the host refused the section: hosts.lan: holds an unknown key" {
+		t.Errorf("logged %+v, want the refusal at the object, with no key", rec)
 	}
 }
 

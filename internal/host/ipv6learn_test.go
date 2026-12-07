@@ -65,19 +65,21 @@ func TestLearn64(t *testing.T) {
 		err   string
 	}{
 		{name: "an IPv6 answer", reply: answer("2a01:e0a:1259:2710:1c29:a0ff:fed1:7008"), want: "2a01:e0a:1259:2710::/64"},
-		{name: "an IPv4 answer", reply: answer("82.65.12.34"), err: "IPv4 address 82.65.12.34"},
-		{name: "a mapped IPv4 answer", reply: answer("::ffff:82.65.12.34"), err: "IPv4 address 82.65.12.34"},
+		{name: "an IPv4 answer", reply: answer("82.65.12.34"), err: "an IPv4 address"},
+		{name: "a mapped IPv4 answer", reply: answer("::ffff:82.65.12.34"), err: "an IPv4 address"},
 		{name: "a ULA answer", reply: answer("fd00::1"), err: "not a global IPv6 address"},
 		{name: "no ip line", reply: func() ([]byte, error) { return []byte("h=cloudflare.com\n"), nil }, err: "no ip= line"},
-		{name: "a bad ip line", reply: func() ([]byte, error) { return []byte("ip=nope\n"), nil }, err: `ip="nope"`},
-		{name: "a failure", reply: func() ([]byte, error) { return nil, errors.New("dial tcp6: network is unreachable") }, err: "network is unreachable"},
+		{name: "a bad ip line", reply: func() ([]byte, error) { return []byte("ip=nope\n"), nil }, err: "not an address"},
+		{name: "a failure", reply: func() ([]byte, error) { return nil, errors.New("Get " + url + ": dial tcp6: network is unreachable") }, err: "could not be reached"},
+		{name: "a timeout", reply: func() ([]byte, error) { return nil, context.DeadlineExceeded }, err: "did not answer in time"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := &echoes{replies: []func() ([]byte, error){tc.reply}}
 			p, err := ask64(t.Context(), e.echo, url)
 			if tc.err != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.err) || !strings.Contains(err.Error(), url) {
-					t.Errorf("Learn64 = %v, %v, want an error naming %q and the echo", p, err, tc.err)
+				if err == nil || !strings.Contains(err.Error(), tc.err) || !strings.Contains(err.Error(), "MANADE_IPV6_ECHO") ||
+					strings.Contains(err.Error(), "cloudflare") || strings.Contains(err.Error(), "nope") || strings.Contains(err.Error(), "82.65") {
+					t.Errorf("Learn64 = %v, %v, want an error naming %q and MANADE_IPV6_ECHO, with no URL or answer text", p, err, tc.err)
 				}
 				return
 			}
@@ -165,7 +167,7 @@ func TestHoldLearns64(t *testing.T) {
 		done := make(chan error)
 		go func() { done <- n.hold(ctx) }()
 		synctest.Wait()
-		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "timeout") {
+		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_IPV6_ECHO") {
 			t.Errorf("IPv6Status after a failed ask = %+v, want the failure", st)
 		}
 		time.Sleep(echoInterval)

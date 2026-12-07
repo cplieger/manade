@@ -155,7 +155,7 @@ func RegistryAuthValue(content string) RegistryAuth {
 func parseEcho(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != schemeHTTPS || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
-		return "", invalid("want an https:// URL", raw)
+		return "", invalid("want an https:// URL")
 	}
 	return raw, nil
 }

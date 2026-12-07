@@ -261,7 +261,7 @@ func (s *Server) admitName(r *http.Request, name string) *httpwire.Error {
 	case !ok:
 		return CertificateRequired()
 	case certName != name:
-		return &httpwire.Error{Code: codes.NameMismatch, Message: "the upgrade names " + name + " but the host's certificate names " + certName}
+		return &httpwire.Error{Code: codes.NameMismatch, Message: "the upgrade names another host than the host's certificate"}
 	}
 	return nil
 }

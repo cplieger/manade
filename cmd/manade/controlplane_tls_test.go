@@ -161,7 +161,7 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"unsafe", "key file is refused", func(t *testing.T, key string) {
+		{"unsafe", "not private to this user", func(t *testing.T, key string) {
 			if err := os.Chmod(key, 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -189,10 +189,13 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 			before, _ := os.ReadFile(key)
 			out, stop = startControlPlane(t)
 			awaitHealthy(t, out)
-			for _, text := range []string{"KEY_PATH", key, tc.logs, "holds its accept loop"} {
+			for _, text := range []string{"KEY_PATH", tc.logs, "holds its accept loop"} {
 				if !strings.Contains(out.String(), text) {
 					t.Errorf("the log does not name %q:\n%s", text, out.String())
 				}
+			}
+			if strings.Contains(out.String(), dir) {
+				t.Errorf("the log names the data directory's path:\n%s", out.String())
 			}
 			addr, ok := hostsAddr(t, out)
 			if !ok {

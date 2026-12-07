@@ -44,19 +44,19 @@ func (c *Config) checkDefault(s *Scope, p *problems) {
 	pr, ok := c.Profile(s.DefaultProfile)
 	switch {
 	case !ok:
-		p.addf(at, "names no profile %s; define it or choose another", quote(s.DefaultProfile))
+		p.addf(at, "names no profile; define it or choose another")
 		return
 	case pr.Usable(s.Key):
 		return
 	case pr.Deleting:
-		p.addf(at, "%s is being deleted; choose another default profile", quote(pr.Name))
+		p.addf(at, "%s is being deleted; choose another default profile", profilePath(pr.Name))
 		return
 	}
 	if slices.ContainsFunc(c.Profiles, func(o Profile) bool { return o.Usable(s.Key) }) {
-		p.addf(at, "%s is this scope's default profile but %s may not use it; choose another", quote(pr.Name), quote(s.Key))
+		p.addf(at, "%s is this scope's default profile but may not serve it; choose another", profilePath(pr.Name))
 		return
 	}
-	p.addf(s.path, "%s is the only profile %s may use: turn the scope off, or let it use another profile", quote(pr.Name), quote(s.Key))
+	p.addf(s.path, "%s is the only profile this scope may use: turn the scope off, or let it use another profile", profilePath(pr.Name))
 }
 
 // checkDeleting refuses a profile prev holds as being deleted that c holds
@@ -69,11 +69,11 @@ func (c *Config) checkDeleting(prev *Config, p *problems) {
 		switch {
 		case !ok || !old.Deleting:
 		case !pr.Deleting:
-			p.addf(profilePath(old.Name), "%s is still being deleted; choose another name, or wait until it is gone", quote(old.Name))
+			p.addf(profilePath(old.Name), "still being deleted; choose another name, or wait until it is gone")
 		default:
 			for j, key := range pr.Retiring {
 				if !old.leaving(key) {
-					p.addf(profilePath(old.Name)+".retiring["+strconv.Itoa(j)+"]", "%s is being deleted, so no scope may start using it", quote(old.Name))
+					p.addf(profilePath(old.Name)+".retiring["+strconv.Itoa(j)+"]", "the profile is being deleted, so no scope may start using it")
 				}
 			}
 		}
@@ -90,9 +90,9 @@ func checkHost(h *Host, c *Ceiling, p *problems) {
 	}
 	checkSubnet(h, at, p)
 	if !h.Egress.IPv6 && !h.Egress.Open {
-		for _, r := range h.DNS {
+		for i, r := range h.DNS {
 			if r.Is6() {
-				p.addf(at("dns"), "%s is IPv6, which needs egress.ipv6: true: without it the host turns IPv6 off in its own network", r)
+				p.addf(at("dns["+strconv.Itoa(i)+"]"), "is IPv6, which needs egress.ipv6: true: without it the host turns IPv6 off in its own network")
 			}
 		}
 	}
@@ -128,12 +128,12 @@ func checkSubnet(h *Host, at func(string) string, p *problems) {
 	}
 	for _, r := range h.DNS {
 		if s.Contains(r) {
-			p.addf(at("network.subnet"), "%s contains the resolver %s of %s: the job network would capture the host's own lookups", s, r, at("dns"))
+			p.addf(at("network.subnet"), "contains a resolver of %s: the job network would capture the host's own lookups", at("dns"))
 		}
 	}
 	for i, a := range h.Egress.Allow {
 		if a.To.IsValid() && s.Overlaps(a.To) {
-			p.addf(at("network.subnet"), "%s overlaps %s of %s: jobs could not reach that destination", s, show(a.To), at("egress.allow["+strconv.Itoa(i)+"]"))
+			p.addf(at("network.subnet"), "overlaps %s: jobs could not reach that destination", at("egress.allow["+strconv.Itoa(i)+"]"))
 		}
 	}
 }
@@ -144,15 +144,15 @@ func checkAllow(h *Host, to netip.Prefix, c *Ceiling, at string, p *problems) {
 	switch {
 	case !to.IsValid():
 	case to.Addr().Is4() && !within(to, PrivateRanges) && c != nil && c.NoInternet:
-		p.addf(at, "%s is public, and MANADE_ALLOW_INTERNET=false on host %s's machine refuses every public allow entry", show(to), quote(h.Name))
+		p.addf(at, "is public, and MANADE_ALLOW_INTERNET=false on this host's machine refuses every public allow entry")
 	case to.Addr().Is4() && !within(to, PrivateRanges):
-		p.addf(at, "%s is not private: allow names destinations inside %s, and egress.internet governs public ones", show(to), prefixList(PrivateRanges))
+		p.addf(at, "is not private: allow names destinations inside %s, and egress.internet governs public ones", prefixList(PrivateRanges))
 	case to.Addr().Is6() && !h.Egress.IPv6:
-		p.addf(at, "%s is IPv6, which needs egress.ipv6: true", show(to))
+		p.addf(at, "is IPv6, which needs egress.ipv6: true")
 	case to.Addr().Is6() && !within(to, ipv6AllowRanges):
-		p.addf(at, "%s lies outside %s", show(to), prefixList(ipv6AllowRanges))
+		p.addf(at, "lies outside %s", prefixList(ipv6AllowRanges))
 	case c != nil:
-		c.checkAllow(to, quote(h.Name), at, p)
+		c.checkAllow(to, at, p)
 	}
 }
 
@@ -161,11 +161,11 @@ func (c *Config) checkProfile(pr *Profile, p *problems) {
 	for _, name := range pr.Hosts {
 		h, ok := c.Host(name)
 		if !ok {
-			p.addf(at("hosts"), "names no host %s; define it under hosts or list another", quote(name))
+			p.addf(at("hosts"), "names no host; define it under hosts or list another")
 			continue
 		}
 		if why := h.elevated(); why != "" && pr.Scopes == nil {
-			p.addf(at("scopes"), "required: host %s %s, so every profile it serves lists its scopes", quote(name), why)
+			p.addf(at("scopes"), "required: %s %s, so every profile it serves lists its scopes", hostPath(name), why)
 		}
 		checkFits(pr, h, at, p)
 		if h.Egress.Open {
@@ -213,7 +213,7 @@ func (h *Host) elevated() string {
 // the host's network stack or leave its container.
 func checkConfined(pr *Profile, h *Host, at func(string) string, p *problems) {
 	refuse := func(key, what string) {
-		p.addf(at(key), "%s is refused on host %s, whose egress is not open; give the profile an open host", what, quote(h.Name))
+		p.addf(at(key), "%s is refused on %s, whose egress is not open; give the profile an open host", what, hostPath(h.Name))
 	}
 	if pr.Privileged {
 		refuse("privileged", "privileged: true")
@@ -241,11 +241,11 @@ func checkRegistry(pr *Profile, h *Host, at func(string) string, p *problems) {
 	addr = addr.Unmap()
 	switch {
 	case name == "":
-		p.addf(at("image"), "%s is on Docker Hub, which host %s cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover",
-			quote(pr.Image), quote(h.Name))
+		p.addf(at("image"), "is on Docker Hub, which %s cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover",
+			hostPath(h.Name))
 	case err == nil && !h.Egress.AllowsTCP(addr, port):
-		p.addf(at("image"), "%s is on the registry %s, which no allow entry of host %s covers on TCP port %d, and the host has egress.internet: false",
-			quote(pr.Image), addr, quote(h.Name), port)
+		p.addf(at("image"), "is on a registry no allow entry of %s covers on its TCP port, and the host has egress.internet: false",
+			hostPath(h.Name))
 	}
 }
 
@@ -276,15 +276,6 @@ func Registry(ref string) (name string, port uint16) {
 		return "", registryPort
 	}
 	return name, port
-}
-
-// show prints a single-address prefix as its address, as the document wrote
-// it.
-func show(pfx netip.Prefix) string {
-	if pfx.IsSingleIP() {
-		return pfx.Addr().String()
-	}
-	return pfx.String()
 }
 
 func prefixList(ps []netip.Prefix) string {

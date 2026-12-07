@@ -38,7 +38,7 @@ func TestProtectedPaths(t *testing.T) {
 				t.Parallel()
 				mount := "{bind: " + tc.source + ", target: /m, read_only: true}"
 				err := buildDoc(onHost(), mountDoc("", mount))
-				wantErr(t, err, `profiles.p.mounts[0].bind: "`+tc.source+`" reaches `, `which host "h" protects; mount another path, or give the profile an open host`)
+				wantErr(t, err, `profiles.p.mounts[0].bind: reaches `, `which hosts.h protects; mount another path, or give the profile an open host`)
 			})
 		}
 	}
@@ -69,7 +69,7 @@ func TestProtectedOwnPaths(t *testing.T) {
 	t.Run("hostsOwn", func(t *testing.T) {
 		t.Parallel()
 		err := buildDoc(onHost(), mountDoc("", "{bind: /registry/auth.json, target: /a}"))
-		wantErr(t, err, `profiles.p.mounts[0].bind: "/registry/auth.json" reaches /registry/auth.json`)
+		wantErr(t, err, `profiles.p.mounts[0].bind: reaches MANADE_REGISTRY_AUTH_FILE`)
 	})
 	t.Run("anotherHostsFileFree", func(t *testing.T) {
 		t.Parallel()
@@ -101,13 +101,13 @@ profiles:
 		t.Parallel()
 		doc := oneHost("", ", mounts: [{bind: /srv/data/a, target: /a, read_only: true}, {bind: /srv/data, target: /d}]")
 		wantErr(t, buildDoc(&Config{}, doc),
-			`profiles.p.mounts[1].bind: "/srv/data" is writable to jobs and an ancestor of "/srv/data/a", the source of profiles.p.mounts[0].bind, on host "h"`)
+			`profiles.p.mounts[1].bind: is writable to jobs and an ancestor of the source of profiles.p.mounts[0].bind, on hosts.h`)
 	})
 	t.Run("twoProfiles", func(t *testing.T) {
 		t.Parallel()
 		doc := twoProfiles("h", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d, read_only: true}")
 		wantErr(t, buildDoc(&Config{}, doc),
-			`profiles.p.mounts[0].bind: "/srv" is writable to jobs and an ancestor of "/srv/data", the source of profiles.q.mounts[0].bind, on host "h"`)
+			`profiles.p.mounts[0].bind: is writable to jobs and an ancestor of the source of profiles.q.mounts[0].bind, on hosts.h`)
 	})
 	for _, tc := range []struct{ name, hostsQ, p, q string }{
 		{"otherHost", "g", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d}"},

@@ -48,15 +48,15 @@ func TestPoolStateRefusals(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, doc, want string }{
 		{"deletingWord", twoScopes(`"small"`, `"build"`, `"deleting": "soon"`, ""), "profiles.small.deleting: want true or false"},
-		{"retiringRepeated", twoScopes(`"small"`, `"build"`, `"retiring": ["acme/web", "ACME/web"]`, ""), `profiles.small.retiring[1]: repeats scope "ACME/web"`},
+		{"retiringRepeated", twoScopes(`"small"`, `"build"`, `"retiring": ["acme/web", "ACME/web"]`, ""), "profiles.small.retiring[1]: repeats an earlier scope"},
 		{"retiringEmpty", twoScopes(`"small"`, `"build"`, `"retiring": [""]`, ""), "profiles.small.retiring[0]: want a scope key"},
-		{"defaultMissing", twoScopes(`"medium"`, `"build"`, "", ""), `scopes[0].default_profile: names no profile "medium"`},
-		{"defaultDeleting", twoScopes(`"small"`, `"build"`, "", `"deleting": true`), `scopes[1].default_profile: "build" is being deleted; choose another default profile`},
-		{"defaultRetiring", twoScopes(`"small"`, `"small"`, `"retiring": ["acme/web"]`, ""), `scopes[1].default_profile: "small" is this scope's default profile but "acme/web" may not use it; choose another`},
-		{"defaultNotAllowed", twoScopes(`"small"`, `"small"`, `"scopes": ["acme/app"]`, ""), `scopes[1].default_profile: "small" is this scope's default profile but "acme/web" may not use it`},
-		{"onlyUsable", twoScopes(`"small"`, `"build"`, `"scopes": ["acme/app"]`, `"retiring": ["acme/web"]`), `scopes[1]: "build" is the only profile "acme/web" may use: turn the scope off, or let it use another profile`},
-		{"orgDefaultNotAllowed", org(`"small": {"scopes": ["acme/app"]}, "build": {}`), `scopes[1].default_profile: "small" is this scope's default profile but "acme" may not use it; choose another`},
-		{"orgOnlyUsable", org(`"small": {"retiring": ["acme"]}, "build": {"scopes": ["acme/app"]}`), `scopes[1]: "small" is the only profile "acme" may use: turn the scope off, or let it use another profile`},
+		{"defaultMissing", twoScopes(`"medium"`, `"build"`, "", ""), "scopes[0].default_profile: names no profile; define it or choose another"},
+		{"defaultDeleting", twoScopes(`"small"`, `"build"`, "", `"deleting": true`), "scopes[1].default_profile: profiles.build is being deleted; choose another default profile"},
+		{"defaultRetiring", twoScopes(`"small"`, `"small"`, `"retiring": ["acme/web"]`, ""), "scopes[1].default_profile: profiles.small is this scope's default profile but may not serve it; choose another"},
+		{"defaultNotAllowed", twoScopes(`"small"`, `"small"`, `"scopes": ["acme/app"]`, ""), "scopes[1].default_profile: profiles.small is this scope's default profile but may not serve it"},
+		{"onlyUsable", twoScopes(`"small"`, `"build"`, `"scopes": ["acme/app"]`, `"retiring": ["acme/web"]`), "scopes[1]: profiles.build is the only profile this scope may use: turn the scope off, or let it use another profile"},
+		{"orgDefaultNotAllowed", org(`"small": {"scopes": ["acme/app"]}, "build": {}`), "scopes[1].default_profile: profiles.small is this scope's default profile but may not serve it; choose another"},
+		{"orgOnlyUsable", org(`"small": {"retiring": ["acme"]}, "build": {"scopes": ["acme/app"]}`), "scopes[1]: profiles.small is the only profile this scope may use: turn the scope off, or let it use another profile"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -92,7 +92,7 @@ func TestNewProfileUnderADeletingName(t *testing.T) {
 				}
 				return
 			}
-			wantErr(t, err, `profiles.build: "build" is still being deleted; choose another name, or wait until it is gone`)
+			wantErr(t, err, "profiles.build: still being deleted; choose another name, or wait until it is gone")
 		})
 	}
 	// The parser refuses only a deleting name that returns as an ordinary
@@ -199,7 +199,7 @@ func TestDeletingProfileTakesNoNewScope(t *testing.T) {
 	t.Parallel()
 	prev := mustBuildJSON(t, &Config{}, twoScopes(`"small"`, `"small"`, "", `"deleting": true, "retiring": ["acme/web"]`))
 	err := buildJSON(prev, twoScopes(`"small"`, `"small"`, "", `"deleting": true, "retiring": ["acme/web", "acme/app"]`))
-	wantErr(t, err, `profiles.build.retiring[1]: "build" is being deleted, so no scope may start using it`)
+	wantErr(t, err, "profiles.build.retiring[1]: the profile is being deleted, so no scope may start using it")
 	if err := buildJSON(prev, twoScopes(`"small"`, `"small"`, "", `"deleting": true, "retiring": ["ACME/web"]`)); err != nil {
 		t.Errorf("the same scope in another case: %v", err)
 	}
