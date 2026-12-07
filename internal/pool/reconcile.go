@@ -560,7 +560,7 @@ func (g *generation) closeExited(ctx context.Context, a *action) {
 	g.closeRecord(ctx, a.b, a.r, a.reason, a.reason != exitIdle, &ev)
 	code := -1
 	if a.lr.ExitCode != nil {
-		code = *a.lr.ExitCode
+		code = int(*a.lr.ExitCode)
 	}
 	level := slog.LevelInfo
 	if unclean(a.reason) {
@@ -708,7 +708,11 @@ func (g *generation) exited(ctx context.Context, host, name string, reason ExitR
 // reports whether the container is gone.
 func (g *generation) endContainer(ctx context.Context, h int, lr *hostapi.Runner, reason ExitReason) (evidence, bool) {
 	name := lr.Name
-	ev := evidence{code: lr.ExitCode, usage: lr.Usage}
+	ev := evidence{usage: lr.Usage}
+	if lr.ExitCode != nil {
+		code := int(*lr.ExitCode)
+		ev.code = &code
+	}
 	keep := unclean(reason)
 	if keep {
 		var err error

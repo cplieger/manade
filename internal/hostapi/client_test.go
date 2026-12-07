@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func linkClient(t *testing.T, b *fakeBackend) *Client {
 	}
 	var p http.Protocols
 	p.SetUnencryptedHTTP2(true)
-	srv := &http.Server{Handler: NewServer(b, "inst-1", nil).Handler(), Protocols: &p, ReadHeaderTimeout: quickTimeout}
+	srv := &http.Server{Handler: NewServer(b, "inst-1", nil).Handler(), Protocols: &p, ReadHeaderTimeout: quickTimeout, ConnContext: OverLink}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return h2cConn(t, ln.Addr().String())
@@ -43,7 +44,7 @@ func linkClient(t *testing.T, b *fakeBackend) *Client {
 
 func TestClientRoundTrips(t *testing.T) {
 	b := &fakeBackend{
-		status:  Status{Version: "v1.0.0-dev.11", ProbeDeadline: time.Minute},
+		status:  Status{Version: "v1.0.0-dev.11", ProbeDeadline: MillisOf(time.Minute)},
 		runners: []Runner{{Name: "r1", State: StateFailed, Reason: "create refused", Orphans: []string{"c9"}}},
 		logs:    []byte("one\ntwo\n"),
 		diag:    []byte("tar"),
@@ -53,7 +54,7 @@ func TestClientRoundTrips(t *testing.T) {
 
 	t.Run("status", func(t *testing.T) {
 		st, err := c.Status(t.Context())
-		if err != nil || st.InstanceID != "inst-1" || st.Version != "v1.0.0-dev.11" || st.ProbeDeadline != time.Minute {
+		if err != nil || st.InstanceID != "inst-1" || st.Version != "v1.0.0-dev.11" || st.ProbeDeadline.Duration() != time.Minute {
 			t.Errorf("status = %+v, %v", st, err)
 		}
 	})
@@ -62,6 +63,9 @@ func TestClientRoundTrips(t *testing.T) {
 		a, err := c.CreateRunner(t.Context(), &req)
 		if err != nil || a.InstanceID != "inst-1" || a.Runner.Name != req.RunnerName || a.Runner.RunnerID != req.RunnerID {
 			t.Errorf("answer = %+v, %v", a, err)
+		}
+		if len(b.created) != 1 || !slices.Equal(b.created[0].Agent.Env, req.Agent.Env) {
+			t.Errorf("the host received %+v, want the agent %+v as sent", b.created, req.Agent)
 		}
 	})
 	t.Run("list", func(t *testing.T) {
@@ -123,10 +127,10 @@ func TestClientTypedErrors(t *testing.T) {
 		}
 	})
 	t.Run("not ready on one line", func(t *testing.T) {
-		c := linkClient(t, &fakeBackend{err: &NotReadyError{Profile: "small\nlevel=ERROR", Reason: "pulling\r\nforged", Detail: "x"}})
+		c := linkClient(t, &fakeBackend{err: &NotReadyError{Profile: "other", Reason: ReasonPulling, Detail: "pulling\r\nlevel=ERROR forged"}})
 		_, err := c.CreateRunner(t.Context(), &req)
 		nr, ok := errors.AsType[*NotReadyError](err)
-		if !ok || strings.ContainsAny(err.Error(), "\r\n") || strings.ContainsAny(nr.Profile+string(nr.Reason), "\r\n") || !strings.Contains(nr.Profile, "small") {
+		if !ok || strings.ContainsAny(err.Error(), "\r\n") || strings.ContainsAny(nr.Detail, "\r\n") || nr.Profile != req.Profile || nr.Reason != ReasonPulling {
 			t.Errorf("err = %q (%#v), want one line", err, err)
 		}
 	})
@@ -148,7 +152,7 @@ func TestClientTypedErrors(t *testing.T) {
 		c := linkClient(t, &fakeBackend{err: errors.New("daemon gone")})
 		_, err := c.Runners(t.Context())
 		e, ok := errors.AsType[*apiError](err)
-		if !ok || e.Status != http.StatusInternalServerError || e.Code != codeInternal || !strings.Contains(e.Message, "daemon gone") {
+		if !ok || e.Status != http.StatusInternalServerError || e.Code != string(codeInternalError) || strings.Contains(e.Message, "daemon gone") {
 			t.Errorf("err = %#v", err)
 		}
 	})
@@ -159,6 +163,14 @@ func TestClientTypedErrors(t *testing.T) {
 		}})
 		if _, err := c.Probe(t.Context(), 50*time.Millisecond); !errors.Is(err, ErrProbeTimeout) {
 			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("probe cancelled by a policy change", func(t *testing.T) {
+		c := linkClient(t, &fakeBackend{probe: func(context.Context) (ProbeReport, error) {
+			return ProbeReport{}, ErrProbeCancelled
+		}})
+		if _, err := c.Probe(t.Context(), time.Minute); !errors.Is(err, ErrProbeCancelled) || errors.Is(err, ErrProbeTimeout) {
+			t.Errorf("err = %v, want the cancellation", err)
 		}
 	})
 	// silentHost is a client of a host that accepts and never answers.

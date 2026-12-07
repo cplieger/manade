@@ -1,0 +1,417 @@
+{
+  "components": {
+    "schemas": {
+      "Envelope": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {},
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "FieldError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/FieldRange"
+          }
+        },
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "FieldRange": {
+        "additionalProperties": false,
+        "properties": {
+          "max": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "min": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "of": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "of"
+        ],
+        "type": "object"
+      },
+      "HostTokenRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "JoinToken": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at",
+          "name",
+          "token"
+        ],
+        "type": "object"
+      },
+      "Upstream": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service",
+          "message"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "The host-only verbs the control plane serves on its admin socket to `manade admin`.",
+    "title": "manade admin socket",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/hosts/tokens": {
+      "post": {
+        "description": "Answers a join token for the named host, shown only in this answer. The request is authenticated by the admin socket's peer check.",
+        "operationId": "hosts.token",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinToken"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "invalid_body": {
+                "no_effect": true,
+                "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "status": 400
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, host_not_allowed",
+            "x-error-codes": {
+              "cross_origin_refused": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: wire_mismatch, account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: join_token_refused",
+            "x-error-codes": {
+              "join_token_refused": {
+                "no_effect": true,
+                "remediation": "Fix each field the refusal names, then ask for the join token again.",
+                "status": 422
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Create a host's join token",
+        "x-access": {
+          "class": "public"
+        }
+      }
+    }
+  }
+}

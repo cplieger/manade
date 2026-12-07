@@ -12,8 +12,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
-	"log/slog"
 	"reflect"
 	"strconv"
 	"strings"
@@ -27,6 +25,9 @@ type Config struct {
 	Self *Self
 	// ceilings are the hosts' ceilings the rules check against, by name.
 	ceilings map[string]*Ceiling
+	// HostAddress is pool.host_address, the address hosts on other
+	// machines dial; a section carries it as an enrolled host's newest.
+	HostAddress string
 	// PoolName is the GitHub session owner and the runner names' prefix.
 	PoolName string
 	// RunnerVariable names the repository or organization variable that
@@ -86,46 +87,6 @@ func (fe FieldErrors) Error() string {
 	return "config: " + strings.Join(lines, "\n")
 }
 
-// Secret holds a token that prints as "[redacted]" through every fmt verb and
-// slog; only Reveal answers the value. The token sits behind a pointer
-// because fmt formats a holder's unexported field by reflection, skipping the
-// field's own methods, and prints a pointer below the top level as an
-// address, never what it points to.
-type Secret struct{ v *string }
-
-func newSecret(token string) Secret {
-	if token == "" {
-		return Secret{}
-	}
-	return Secret{v: &token}
-}
-
-// Reveal answers the token, or "" when none is set.
-func (s Secret) Reveal() string {
-	if s.v == nil {
-		return ""
-	}
-	return *s.v
-}
-
-// String prints "[redacted]" for a set token.
-func (s Secret) String() string {
-	if s.v == nil {
-		return ""
-	}
-	return "[redacted]"
-}
-
-// Format prints String for every verb, %#v included.
-//
-//deadset:ignore DS1102 -- fmt.Formatter, reached by any print of a Secret, %#v included
-func (s Secret) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(s.String())) }
-
-// LogValue prints String.
-//
-//deadset:ignore DS1101 -- slog.LogValuer, reached by any slog attribute holding a Secret
-func (s Secret) LogValue() slog.Value { return slog.StringValue(s.String()) }
-
 // Parse validates settings document data into the model, answering
 // FieldErrors on a refusal. prev and reported are build's.
 func Parse(data []byte, prev *Config, reported map[string]*Ceiling) (*Config, error) {
@@ -156,22 +117,30 @@ func build(cfg *Config, data []byte, prev *Config, reported map[string]*Ceiling)
 }
 
 // decodeError answers a document that did not decode as its one refusal: a
-// decode stops at the first value it cannot read.
+// decode stops at the first value it cannot read. The decoder's own text
+// quotes the input, so only its class is kept, and an unknown key is
+// reported at the object holding it.
 func decodeError(err error) FieldError {
 	var se *json.SemanticError
 	var sy *jsontext.SyntacticError
 	switch {
 	case errors.As(err, &sy):
-		return FieldError{Path: pointerPath(sy.JSONPointer), Message: "want one JSON object: " + sy.Err.Error()}
+		return FieldError{Path: pointerPath(sy.JSONPointer), Message: "want one JSON object: the document is not valid JSON"}
 	case !errors.As(err, &se):
-		return FieldError{Message: "want one JSON object: " + err.Error()}
+		return FieldError{Message: "want one JSON object"}
 	}
 	path := pointerPath(se.JSONPointer)
+	var pe problemError
 	switch {
 	case errors.Is(se.Err, json.ErrUnknownName):
-		return FieldError{Path: path, Message: "unknown key"}
+		if parent := pointerPath(se.JSONPointer.Parent()); parent != "" {
+			return FieldError{Path: parent, Message: "holds an unknown key"}
+		}
+		return FieldError{Message: "the document holds an unknown key"}
+	case errors.As(se.Err, &pe):
+		return FieldError{Path: path, Message: pe.Error()}
 	case se.Err != nil:
-		return FieldError{Path: path, Message: se.Err.Error()}
+		return FieldError{Path: path, Message: "want another kind of value"}
 	case se.GoType == nil:
 		return FieldError{Path: path, Message: "want another kind of value"}
 	}
@@ -198,8 +167,12 @@ func pointerPath(ptr jsontext.Pointer) string {
 	for tok := range ptr.Tokens() {
 		_, err := strconv.Atoi(tok)
 		switch {
-		case err == nil && (depth != 1 || (prev != "hosts" && prev != "profiles")):
+		case err == nil && (depth != 1 || (prev != hostsTable && prev != profilesTable)):
 			b.WriteString("[" + tok + "]")
+		case depth == 1 && prev == hostsTable:
+			b.WriteString(strings.TrimPrefix(hostPath(tok), hostsTable))
+		case depth == 1 && prev == profilesTable:
+			b.WriteString(strings.TrimPrefix(profilePath(tok), profilesTable))
 		case depth == 0:
 			b.WriteString(tok)
 		default:

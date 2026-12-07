@@ -1,0 +1,81 @@
+package hostlink
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/cplieger/manade/internal/config"
+)
+
+// tokenPrefix names the join token's format.
+const tokenPrefix = "manade-join-1." //nolint:gosec // G101: a format prefix, not a credential
+
+// Token is a join token: the host's name, the address it dials first, the
+// SHA-256 of the pool CA's public key it checks the control plane by, and
+// the random secret it spends at /enrol.
+type Token struct {
+	Name    string
+	Address string
+	CAKey   [32]byte
+	Secret  [32]byte
+}
+
+// tokenWire is the token's payload.
+type tokenWire struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	CA      []byte `json:"ca"`
+	Secret  []byte `json:"secret"`
+}
+
+// Spent answers the SHA-256 of the token's secret: the key the control
+// plane stores its pending join under, and what a host keeps of the token
+// it spent.
+func (t *Token) Spent() [32]byte { return sha256.Sum256(t.Secret[:]) }
+
+// String answers the token as the one string a host is given.
+func (t *Token) String() string {
+	//nolint:gosec // G117: the token string exists to carry its secret to the host
+	b, err := json.Marshal(tokenWire{Name: t.Name, Address: t.Address, CA: t.CAKey[:], Secret: t.Secret[:]})
+	if err != nil {
+		panic(err) // a struct of strings and bytes always marshals
+	}
+	return tokenPrefix + base64.RawURLEncoding.EncodeToString(b)
+}
+
+// errToken is every refusal of a token string; it never quotes the input.
+var errToken = errors.New("not a manade join token")
+
+// ParseToken parses a token String made, around any surrounding space.
+func ParseToken(s string) (Token, error) {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(s), tokenPrefix)
+	if !ok {
+		return Token{}, fmt.Errorf("%w: it does not start with %s", errToken, tokenPrefix)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(rest)
+	if err != nil {
+		return Token{}, fmt.Errorf("%w: its payload is not base64url", errToken)
+	}
+	var w tokenWire
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&w) != nil || dec.Decode(&struct{}{}) != io.EOF {
+		return Token{}, fmt.Errorf("%w: its payload does not decode", errToken)
+	}
+	if config.CheckHostName(w.Name) != nil {
+		return Token{}, fmt.Errorf("%w: its host name is not a DNS label", errToken)
+	}
+	if config.CheckDialAddress(w.Address) != nil {
+		return Token{}, fmt.Errorf("%w: its address is not ip:port", errToken)
+	}
+	if len(w.CA) != 32 || len(w.Secret) != 32 {
+		return Token{}, fmt.Errorf("%w: its key hash or secret is not 32 bytes", errToken)
+	}
+	return Token{Name: w.Name, Address: w.Address, CAKey: [32]byte(w.CA), Secret: [32]byte(w.Secret)}, nil
+}

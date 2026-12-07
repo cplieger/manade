@@ -168,13 +168,13 @@ func TestTheHostDropsItsBlock6AheadOfTheSection(t *testing.T) {
 		self.Ceiling.Private = append(self.Ceiling.Private, prefixes("2001:db8:1::/48")...)
 		self.Ceiling.Block6 = p.Block6
 		upAs(t, self, sectionOf(1, `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}}`, smallJSON), p)
-		for _, chain := range []string{"MANADE-FWD", "MANADE-OUT"} {
-			rules := f.kernel.chain(true, "filter", chain)
+		for _, chain := range []string{"forward", "output"} {
+			rules := f.kernel.chain(chain)
 			drop := slices.IndexFunc(rules, func(r string) bool {
-				return strings.Contains(r, "-d 2001:db8:1:5::/64") && strings.HasSuffix(r, "-j DROP")
+				return strings.Contains(r, "ip6 daddr 2001:db8:1:5::/64 drop")
 			})
 			allow := slices.IndexFunc(rules, func(r string) bool {
-				return strings.Contains(r, "-d 2001:db8:1::/48") && (strings.HasSuffix(r, "-j ACCEPT") || strings.HasSuffix(r, "-j RETURN"))
+				return strings.Contains(r, "ip6 daddr 2001:db8:1::/48 tcp dport 443 accept")
 			})
 			if drop < 0 || allow < 0 || drop > allow {
 				t.Errorf("%s: MANADE_BLOCK6 drop at %d, allow accept at %d; want the drop first:\n%s", chain, drop, allow, strings.Join(rules, "\n"))

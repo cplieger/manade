@@ -2,7 +2,6 @@ package host
 
 import (
 	"net/netip"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -20,13 +19,11 @@ func TestProbeSets(t *testing.T) {
 	if err := p.Clear(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Run("each change goes through ipset restore", func(t *testing.T) {
-		k.mu.Lock()
-		files := slices.Clone(k.ipsetFiles)
-		k.mu.Unlock()
+	t.Run("each change is one nft transaction", func(t *testing.T) {
+		files := k.payloads()
 		last := files[len(files)-3:]
-		if !strings.Contains(last[0], "add manade-probe4 172.18.0.2") || !strings.Contains(last[1], "add manade-target4 192.168.1.1") ||
-			last[2] != "flush manade-probe4\nflush manade-target4\n" {
+		if !strings.Contains(last[0], "add element inet manade manade-probe4 { 172.18.0.2 }") || !strings.Contains(last[1], "add element inet manade manade-target4 { 192.168.1.1 }") ||
+			last[2] != "flush set inet manade manade-probe4\nflush set inet manade manade-target4\n" {
 			t.Errorf("payloads = %q", last)
 		}
 	})
@@ -34,10 +31,8 @@ func TestProbeSets(t *testing.T) {
 		if _, err := p.Counts(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		k.mu.Lock()
-		defer k.mu.Unlock()
-		if !slices.ContainsFunc(k.ran, func(l string) bool { return strings.HasSuffix(l, "iptables-save -c") }) {
-			t.Errorf("ran %q, want iptables-save -c", k.ran)
+		if cmds := k.commands(); cmds[len(cmds)-1] != "nft -j list ruleset" {
+			t.Errorf("ran %q, want the counters read from nft's listing", cmds)
 		}
 	})
 }

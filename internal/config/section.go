@@ -4,10 +4,8 @@ import (
 	"cmp"
 	"encoding/json/v2"
 	"maps"
-	"net"
+	"net/netip"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -42,7 +40,8 @@ func ParseSection(self *Self, settings []byte) (*Config, error) {
 	}
 	cfg.Profiles = d.profiles(self.Name, &p)
 	if a := d.Pool.HostAddress; a != "" {
-		p.add("pool.host_address", checkDialAddress(a))
+		p.add("pool.host_address", CheckDialAddress(a))
+		cfg.HostAddress = a
 	}
 	if len(cfg.Hosts) == 1 {
 		cfg.check(&p)
@@ -57,12 +56,12 @@ func ParseSection(self *Self, settings []byte) (*Config, error) {
 func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host, bool) {
 	for _, other := range slices.Sorted(maps.Keys(d.Hosts)) {
 		if other != name {
-			p.addf(hostPath(other), "a section holds only this host's settings, and this host is %s", quote(name))
+			p.addf(hostPath(other), "a section holds only this host's settings, named by its MANADE_HOST")
 		}
 	}
 	dh, ok := d.Hosts[name]
 	if !ok {
-		p.addf("hosts", "names no host %s, the MANADE_HOST of this host", quote(name))
+		p.addf("hosts", "names no host by this host's MANADE_HOST")
 		return Host{}, false
 	}
 	path := hostPath(name)
@@ -99,13 +98,17 @@ func (d *docSection) profiles(host string, p *problems) []Profile {
 	return out
 }
 
-// checkDialAddress refuses an address a host could not dial: host:port with
-// a host and a port from 1 to 65535.
-func checkDialAddress(raw string) error {
-	host, port, err := net.SplitHostPort(raw)
-	n, perr := strconv.ParseUint(port, 10, 16)
-	if err != nil || perr != nil || n < 1 || host == "" || strings.ContainsAny(host, "/@") {
-		return invalid("want host:port, a name or an address with a port", raw)
+// CheckDialAddress refuses an address a host could not dial without a
+// lookup: an IPv4 literal or a bracketed IPv6 literal, with a port from 1 to
+// 65535, and never the unspecified address, which names no machine. The
+// error quotes nothing of raw.
+func CheckDialAddress(raw string) error {
+	ap, err := netip.ParseAddrPort(raw)
+	switch {
+	case err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" || ap.Addr().Is4In6():
+		return problemError("want ip:port: hosts dial an IP address")
+	case ap.Addr().IsUnspecified():
+		return problemError("want the control plane's own IP, not a wildcard address")
 	}
 	return nil
 }

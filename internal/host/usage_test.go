@@ -132,7 +132,7 @@ func TestAnExitedRunnerReportsItsUsage(t *testing.T) {
 		{name: "no cgroup"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rt := newRunnersTest(t, nil, nil)
+			rt := newRunnersTest(t, nil)
 			if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 				t.Fatal(err)
 			}
@@ -153,7 +153,7 @@ func TestAnExitedRunnerReportsItsUsage(t *testing.T) {
 				t.Fatal("an exited runner with a cgroup reports no usage")
 			}
 			ran := run.ExitedAt.Sub(run.StartedAt)
-			if want := (hostapi.Usage{CPU: 90 * time.Second, Ran: ran, PeakMemory: tc.peak}); *run.Usage != want {
+			if want := (hostapi.Usage{CPU: hostapi.MillisOf(90 * time.Second), Ran: hostapi.MillisOf(ran), PeakMemory: hostapi.Bytes(tc.peak)}); *run.Usage != want {
 				t.Errorf("usage = %+v, want %+v", *run.Usage, want)
 			}
 		})
@@ -163,7 +163,7 @@ func TestAnExitedRunnerReportsItsUsage(t *testing.T) {
 // The exit's line on the events stream carries the usage, so a client that
 // only follows the stream has it.
 func TestTheExitEventCarriesTheUsage(t *testing.T) {
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	ch := rt.r.subscribe(t.Context())
 	if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestTheExitEventCarriesTheUsage(t *testing.T) {
 			if run.State != hostapi.StateExited {
 				continue
 			}
-			if run.Usage == nil || run.Usage.CPU != time.Second || run.Usage.PeakMemory != 64*mib {
+			if run.Usage == nil || run.Usage.CPU.Duration() != time.Second || run.Usage.PeakMemory != 64*mib {
 				t.Errorf("the exit event's usage = %+v, want 1 s and 64 MiB", run.Usage)
 			}
 			return
@@ -193,7 +193,7 @@ func TestTheExitEventCarriesTheUsage(t *testing.T) {
 // be removed.
 func TestRunnerCgroupsAreRemoved(t *testing.T) {
 	var logs bytes.Buffer
-	rt := newRunnersTest(t, nil, nil)
+	rt := newRunnersTest(t, nil)
 	rt.r.meter.log = slog.New(slog.NewTextHandler(&logs, nil))
 	if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
 		t.Fatal(err)

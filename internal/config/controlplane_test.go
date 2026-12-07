@@ -17,6 +17,7 @@ func clearControlPlaneEnv(t *testing.T) {
 	for _, key := range []string{
 		"DATA_DIR", "LOG_LEVEL", "GITHUB_PROXY", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_PRIVATE_KEY",
 		"GITHUB_APP_PRIVATE_KEY_FILE", "GITHUB_TOKEN", "GITHUB_TOKEN_FILE", "OPS_LISTEN_ADDR", "ALLOWED_HOSTS",
+		"HOSTS_LISTEN_ADDR", "KEY_PATH",
 	} {
 		t.Setenv(key, "")
 		os.Unsetenv(key)
@@ -35,6 +36,100 @@ func TestLoadControlPlaneDefaults(t *testing.T) {
 	if cp.OpsAddr != ":7465" || len(cp.AllowedHosts) != 0 {
 		t.Errorf("OpsAddr, AllowedHosts = %q, %q; want :7465 and none", cp.OpsAddr, cp.AllowedHosts)
 	}
+	if cp.HostsAddr != ":7464" || cp.KeyPath != "/data/keys/key" {
+		t.Errorf("HostsAddr, KeyPath = %q, %q; want :7464 and /data/keys/key", cp.HostsAddr, cp.KeyPath)
+	}
+}
+
+// KEY_PATH defaults to a directory of its own in DATA_DIR and must be
+// absolute.
+func TestLoadControlPlaneKeyPath(t *testing.T) {
+	t.Run("theDefaultFollowsDataDir", func(t *testing.T) {
+		clearControlPlaneEnv(t)
+		t.Setenv("DATA_DIR", "/srv/manade")
+		cp, err := LoadControlPlane()
+		if err != nil || cp.KeyPath != "/srv/manade/keys/key" {
+			t.Errorf("KeyPath = %v, %v; want /srv/manade/keys/key", cp, err)
+		}
+	})
+	t.Run("set", func(t *testing.T) {
+		clearControlPlaneEnv(t)
+		t.Setenv("KEY_PATH", "/run/keys/manade.key")
+		cp, err := LoadControlPlane()
+		if err != nil || cp.KeyPath != "/run/keys/manade.key" {
+			t.Errorf("KeyPath = %v, %v; want /run/keys/manade.key", cp, err)
+		}
+	})
+	t.Run("relative", func(t *testing.T) {
+		clearControlPlaneEnv(t)
+		t.Setenv("KEY_PATH", "canary/manade.key")
+		_, err := LoadControlPlane()
+		if err == nil || !strings.Contains(err.Error(), "KEY_PATH") || strings.Contains(err.Error(), "canary") {
+			t.Errorf("LoadControlPlane() = %v, want an error naming KEY_PATH and not its value", err)
+		}
+	})
+}
+
+// HOSTS_LISTEN_ADDR unset is :7464; set empty, it opens no TLS listener.
+func TestLoadControlPlaneHostsAddr(t *testing.T) {
+	for _, tc := range []struct{ name, value, want string }{
+		{"empty", "", ""},
+		{"set", "192.168.1.77:7464", "192.168.1.77:7464"},
+		{"trimmed", " :17464\u200b\n", ":17464"},
+		{"aServiceName", ":http", ":http"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearControlPlaneEnv(t)
+			t.Setenv("HOSTS_LISTEN_ADDR", tc.value)
+			cp, err := LoadControlPlane()
+			if err != nil || cp.HostsAddr != tc.want {
+				t.Errorf("HostsAddr = %v, %v; want %q", cp, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadControlPlaneRefusesAMalformedHostsAddr(t *testing.T) {
+	for _, value := range []string{"7464", "canary:", "[::1:7464", "::1:7464"} {
+		t.Run(strings.Trim(value, ":[]"), func(t *testing.T) {
+			clearControlPlaneEnv(t)
+			t.Setenv("HOSTS_LISTEN_ADDR", value)
+			_, err := LoadControlPlane()
+			if err == nil || !strings.Contains(err.Error(), "HOSTS_LISTEN_ADDR") || strings.Contains(err.Error(), strings.Trim(value, ":[]")) {
+				t.Errorf("LoadControlPlane() = %v, want a refusal naming HOSTS_LISTEN_ADDR and not %q", err, value)
+			}
+		})
+	}
+}
+
+// Two listeners on one socket refuse start naming both variables, the unset
+// HOSTS_LISTEN_ADDR counted at :7464.
+func TestLoadControlPlaneRefusesTwoListenersOnOneSocket(t *testing.T) {
+	for _, tc := range []struct{ name, ops, hosts string }{
+		{"theDefaultHostsPort", ":7464", "unset"},
+		{"anUnspecifiedHost", "0.0.0.0:7000", "127.0.0.1:7000"},
+		{"oneAddress", "192.168.1.77:7000", "192.168.1.77:7000"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearControlPlaneEnv(t)
+			t.Setenv("OPS_LISTEN_ADDR", tc.ops)
+			if tc.hosts != "unset" {
+				t.Setenv("HOSTS_LISTEN_ADDR", tc.hosts)
+			}
+			_, err := LoadControlPlane()
+			if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "HOSTS_LISTEN_ADDR") {
+				t.Errorf("LoadControlPlane() = %v, want a refusal naming both listeners", err)
+			}
+		})
+	}
+	t.Run("otherAddresses", func(t *testing.T) {
+		clearControlPlaneEnv(t)
+		t.Setenv("OPS_LISTEN_ADDR", "192.168.1.77:7000")
+		t.Setenv("HOSTS_LISTEN_ADDR", "192.168.1.78:7000")
+		if _, err := LoadControlPlane(); err != nil {
+			t.Errorf("LoadControlPlane() = %v, want two addresses on one port accepted", err)
+		}
+	})
 }
 
 // OPS_LISTEN_ADDR is edge-trimmed and an empty value is the default, so
@@ -129,10 +224,10 @@ func TestLoadControlPlaneReadsItsEnvironment(t *testing.T) {
 
 func TestLoadControlPlaneRefusesARelativeDataDir(t *testing.T) {
 	clearControlPlaneEnv(t)
-	t.Setenv("DATA_DIR", "data")
+	t.Setenv("DATA_DIR", "canary")
 	_, err := LoadControlPlane()
-	if err == nil || !strings.Contains(err.Error(), "DATA_DIR") {
-		t.Errorf("LoadControlPlane() = %v, want an error naming DATA_DIR", err)
+	if err == nil || !strings.Contains(err.Error(), "DATA_DIR") || strings.Contains(err.Error(), "canary") {
+		t.Errorf("LoadControlPlane() = %v, want an error naming DATA_DIR and not its value", err)
 	}
 }
 
@@ -170,7 +265,7 @@ func TestLoadControlPlaneCredential(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cp.GitHub.Set() || cp.GitHub.Proxy != nil {
+		if cp.GitHub.Set() || !cp.GitHub.Proxy.IsZero() {
 			t.Errorf("GitHub = %+v, want no credential and no proxy", cp.GitHub)
 		}
 	})
@@ -194,7 +289,7 @@ func TestLoadControlPlaneCredential(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cp.GitHub.AppKey == nil || cp.GitHub.Token.Reveal() != "" || cp.GitHub.Proxy.Host != "proxy.lan:3128" {
+		if cp.GitHub.AppKey == nil || cp.GitHub.Token.Reveal() != "" || cp.GitHub.Proxy.Reveal() != "http://proxy.lan:3128" {
 			t.Errorf("GitHub = %+v, want the App key behind the proxy", cp.GitHub)
 		}
 	})

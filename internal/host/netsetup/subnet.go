@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/cplieger/go/filesafe"
@@ -43,7 +44,7 @@ func Conflicts(s netip.Prefix, h *config.Host) []config.FieldError {
 		if s.Contains(r) {
 			out = append(out, config.FieldError{
 				Path:    fmt.Sprintf("%s.dns[%d]", at, i),
-				Message: fmt.Sprintf("%s lies inside the job subnet %s, whose bridge would capture the host's own lookups", r, s),
+				Message: "lies inside the job subnet, whose bridge would capture the host's own lookups",
 			})
 		}
 	}
@@ -51,7 +52,7 @@ func Conflicts(s netip.Prefix, h *config.Host) []config.FieldError {
 		if s.Overlaps(a.To) {
 			out = append(out, config.FieldError{
 				Path:    fmt.Sprintf("%s.egress.allow[%d].to", at, i),
-				Message: fmt.Sprintf("%s overlaps the job subnet %s, so jobs could not reach it", a.To, s),
+				Message: "overlaps the job subnet, so jobs could not reach it",
 			})
 		}
 	}
@@ -59,36 +60,34 @@ func Conflicts(s netip.Prefix, h *config.Host) []config.FieldError {
 }
 
 // PickSubnet answers the first of Docker's default pools that overlaps no
-// on-link route and no resolver or allow entry of h. The daemon's own pick
-// reserves only its resolv.conf's nameservers and the on-link routes, and
-// an allow entry is never among them.
-func PickSubnet(h *config.Host, onLink []netip.Prefix) (netip.Prefix, error) {
+// on-link route, no resolver or allow entry of h and holds none of dials,
+// the control plane's addresses, whose route the bridge would capture. The
+// daemon's own pick reserves only its resolv.conf's nameservers and the
+// on-link routes.
+func PickSubnet(h *config.Host, onLink []netip.Prefix, dials []netip.Addr) (netip.Prefix, error) {
 	for _, p := range dockerPools {
-		if len(Conflicts(p, h)) == 0 && overlapping(p, onLink) == "" {
+		if len(Conflicts(p, h)) == 0 && !overlapping(p, onLink) && !slices.ContainsFunc(dials, p.Contains) {
 			return p, nil
 		}
 	}
-	return netip.Prefix{}, fmt.Errorf("%w: every pool of 172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16 in /20s overlaps an on-link route, a resolver or an allow entry; set hosts.%s.network.subnet",
+	return netip.Prefix{}, fmt.Errorf("%w: every pool of 172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16 in /20s overlaps an on-link route, a resolver, an allow entry or the control plane's address; set hosts.%s.network.subnet",
 		errNoSubnet, h.Name)
 }
 
 // CheckSubnet refuses a configured job subnet that overlaps an on-link route
-// of the namespace, which the bridge would shadow.
-func CheckSubnet(h *config.Host, onLink []netip.Prefix) error {
-	if r := overlapping(h.Subnet, onLink); r != "" {
-		return fmt.Errorf("%w: hosts.%s.network.subnet %s overlaps the on-link route %s of the host's network; pick another subnet",
-			errNoSubnet, h.Name, h.Subnet, r)
+// of the namespace, which the bridge would shadow, or holds one of dials.
+func CheckSubnet(h *config.Host, onLink []netip.Prefix, dials []netip.Addr) error {
+	switch {
+	case overlapping(h.Subnet, onLink):
+		return fmt.Errorf("%w: hosts.%s.network.subnet overlaps an on-link route of the host's network; pick another subnet", errNoSubnet, h.Name)
+	case slices.ContainsFunc(dials, h.Subnet.Contains):
+		return fmt.Errorf("%w: hosts.%s.network.subnet holds the control plane's address, whose route the job bridge would capture; pick another subnet", errNoSubnet, h.Name)
 	}
 	return nil
 }
 
-func overlapping(p netip.Prefix, routes []netip.Prefix) string {
-	for _, r := range routes {
-		if r.Addr().Is4() == p.Addr().Is4() && r.Overlaps(p) {
-			return r.String()
-		}
-	}
-	return ""
+func overlapping(p netip.Prefix, routes []netip.Prefix) bool {
+	return slices.ContainsFunc(routes, func(r netip.Prefix) bool { return r.Addr().Is4() == p.Addr().Is4() && r.Overlaps(p) })
 }
 
 // job6Limit caps the saved job prefix's file.
@@ -103,7 +102,7 @@ func JobPrefix6(ctx context.Context, path string, onLink []netip.Prefix, random 
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return netip.Prefix{}, fmt.Errorf("the saved job IPv6 prefix: %w", err)
 	}
-	if p, perr := netip.ParsePrefix(strings.TrimSpace(string(b))); err == nil && perr == nil && isULA64(p) && overlapping(p, onLink) == "" {
+	if p, perr := netip.ParsePrefix(strings.TrimSpace(string(b))); err == nil && perr == nil && isULA64(p) && !overlapping(p, onLink) {
 		return p, nil
 	}
 	if random == nil {
@@ -116,7 +115,7 @@ func JobPrefix6(ctx context.Context, path string, onLink []netip.Prefix, random 
 			return netip.Prefix{}, fmt.Errorf("drawing a job IPv6 prefix: %w", err)
 		}
 		p := netip.PrefixFrom(netip.AddrFrom16(a), 64)
-		if overlapping(p, onLink) != "" {
+		if overlapping(p, onLink) {
 			continue
 		}
 		if _, err := filesafe.WriteFile(ctx, path, []byte(p.String()+"\n"), filesafe.WithMode(0o600), filesafe.WithMkdirAll(true)); err != nil {

@@ -44,7 +44,7 @@ type facts struct {
 
 func factsOf(st *hostapi.Status) facts {
 	f := facts{
-		instance: clip(st.InstanceID), policy: clip(st.PolicyHash), restored: st.Rules.Restored,
+		instance: clip(st.InstanceID), policy: clip(st.PolicyHash), restored: st.Rules.Restored.Uint64(),
 		digests: map[string]string{}, images: map[string]string{},
 	}
 	for i := range st.Profiles {
@@ -87,7 +87,7 @@ func probeOf(host string, at time.Time, rep *hostapi.ProbeReport, failure string
 		c := &checks[i]
 		p.Checks = append(p.Checks, store.ProbeCheck{
 			Name: clip(c.Name), Leg: clip(c.Leg), Target: clip(c.Target), Outcome: clip(c.Outcome), Reason: clip(c.Reason),
-			DurationMS: c.Duration.Milliseconds(), Pass: c.Pass, Required: c.Required, Unproven: c.Unproven,
+			DurationMS: int64(c.Duration), Pass: c.Pass, Required: c.Required, Unproven: c.Unproven,
 		})
 	}
 	return p

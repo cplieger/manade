@@ -119,7 +119,8 @@ func TestPlanProbe(t *testing.T) {
 		},
 		{
 			// Without internet the output chain drops port 53 to a public
-			// original resolver too; a loopback one is the machine's own.
+			// original resolver too, as the forward chain does for jobs; a
+			// loopback one is the machine's own.
 			name: "internet off, public and loopback originals",
 			in: func() *ProbeInput {
 				in := probeInput(config.Egress{}, addr("1.1.1.1"))
@@ -131,6 +132,7 @@ func TestPlanProbe(t *testing.T) {
 				{job, block, "172.19.0.1:1"},
 				{job, block, "172.19.0.1:53"},
 				{job, block, "10.0.0.53:53"},
+				{job, block, "8.8.4.4:53"},
 				{job, block, "172.18.0.3:7465"},
 				github,
 				{job, block, "9.9.9.9:443"},
@@ -141,6 +143,32 @@ func TestPlanProbe(t *testing.T) {
 				{output, block, "10.0.0.53:53"},
 				{output, block, "8.8.4.4:53"},
 				{output, block, "1.1.1.1:1"},
+				outLookup,
+				{output, KindNoIPv6, "[2606:4700:4700::1111]:443"},
+			},
+		},
+		{
+			// With internet a job's direct query to a public original the
+			// host does not use is dropped (D2); the host's own stack may
+			// still reach it, so the output leg leaves it out.
+			name: "internet, a public original",
+			in: func() *ProbeInput {
+				in := probeInput(config.Egress{Internet: true}, addr("1.1.1.1"))
+				in.Original.Addrs = append(in.Original.Addrs, addr("8.8.4.4"), addr("127.0.0.53"), addr("1.1.1.1"))
+				return in
+			}(),
+			want: []want{
+				{job, block, "172.18.0.1:1"},
+				{job, block, "172.19.0.1:1"},
+				{job, block, "172.19.0.1:53"},
+				{job, block, "10.0.0.53:53"},
+				{job, block, "8.8.4.4:53"},
+				{job, block, "172.18.0.3:7465"},
+				github, jobLookup,
+				{job, KindNoIPv6, "[2606:4700:4700::1111]:443"},
+				{output, block, "172.19.0.1:1"},
+				{output, block, "172.19.0.1:53"},
+				{output, block, "10.0.0.53:53"},
 				outLookup,
 				{output, KindNoIPv6, "[2606:4700:4700::1111]:443"},
 			},
@@ -159,6 +187,7 @@ func TestPlanProbe(t *testing.T) {
 				{job, block, "172.19.0.1:53"},
 				{job, block, "10.0.0.53:53"},
 				{job, block, "10.0.0.54:53"},
+				{job, block, "8.8.4.4:53"},
 				{job, block, "172.18.0.3:7465"},
 				github, jobLookup,
 				{job, KindNoIPv6, "[2606:4700:4700::1111]:443"},

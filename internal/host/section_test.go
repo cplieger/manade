@@ -19,7 +19,6 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
-	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/images"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/host/probe"
@@ -47,7 +46,7 @@ const (
 
 // sectionOf is host lan's section at revision, its host part host, serving
 // profiles.
-func sectionOf(revision uint64, host string, profiles ...string) *hostapi.Section {
+func sectionOf(revision hostapi.Revision, host string, profiles ...string) *hostapi.Section {
 	return &hostapi.Section{Revision: revision, Settings: []byte(`{"hosts": {"lan": ` + host + `}, "profiles": {` + strings.Join(profiles, ", ") + `}}`)}
 }
 
@@ -98,7 +97,7 @@ func finishUp(t *testing.T, s *supervisor) (run context.Context) {
 	t.Helper()
 	sv := s.newServed(s.running.cfg, s.running.host)
 	s.served.Store(sv)
-	s.prober = probe.NewRunner(&probe.Config{Log: s.log, Host: s.probeHost})
+	s.prober = probe.NewRunner(&probe.Config{Log: s.log, Host: s.probeHost, Policy: s.policyHash})
 	s.images = images.New(&images.Config{Host: s.running.host, Log: s.log, Profiles: sv.Profiles})
 	s.runners = newRunners(t.Context(), &runnersConfig{Served: sv, Images: s.images, Log: s.log, Cgroups: newFakeCgroups()})
 	run, s.cancelRun = context.WithCancelCause(t.Context())
@@ -279,7 +278,7 @@ func TestAFirstBootWaitsForItsSection(t *testing.T) {
 		if _, err := b.PutSection(t.Context(), sectionOf(1, `{"bogus": 1}`)); err == nil {
 			t.Fatal("refused nothing")
 		}
-		if st := b.Status(t.Context()).Section; st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts.lan.bogus" {
+		if st := b.Status(t.Context()).Section; st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts.lan" {
 			t.Errorf("section status = %+v", st)
 		}
 	})
@@ -334,53 +333,53 @@ func TestASavedSectionThatNoLongerValidates(t *testing.T) {
 func TestEachRowApplies(t *testing.T) {
 	t.Run("profiles at once, the rules kept", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		rules, policy := f.kernel.save(false), egress.PolicyHash(s.net.section())
+		rules, policy := f.kernel.save(), s.net.policyHash(s.net.section())
 		ans := deliver(t, s, sectionOf(2, lanHost, smallJSON, largeJSON))
 		if ans.Applies != hostapi.SectionApplied || len(s.served.Load().Profiles) != 2 || len(s.images.Status()) != 2 {
 			t.Errorf("answer %+v, %d profiles served", ans, len(s.served.Load().Profiles))
 		}
-		if string(f.kernel.save(false)) != string(rules) || egress.PolicyHash(s.net.section()) != policy {
+		if string(f.kernel.save()) != string(rules) || s.net.policyHash(s.net.section()) != policy {
 			t.Error("a profile change touched the rules or the policy hash")
 		}
 	})
 	t.Run("images.refresh at once, the policy hash kept", func(t *testing.T) {
 		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		policy := egress.PolicyHash(s.net.section())
+		policy := s.net.policyHash(s.net.section())
 		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "images": {"refresh": "30m"}}`)}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.host().ImageRefresh != 30*time.Minute {
 			t.Errorf("answer %+v, refresh %s", ans, s.host().ImageRefresh)
 		}
-		if egress.PolicyHash(s.net.section()) != policy {
+		if s.net.policyHash(s.net.section()) != policy {
 			t.Error("images.refresh changed the policy hash")
 		}
 	})
 	t.Run("a socket host's dial address applied, no rule changed", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		rules, policy := f.kernel.save(false), egress.PolicyHash(s.net.section())
-		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "pool": {"host_address": "cp.example:7464"}}`)}
+		rules, policy := f.kernel.save(), s.net.policyHash(s.net.section())
+		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "pool": {"host_address": "192.0.2.1:7464"}}`)}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.running.raw.Revision != 2 {
 			t.Errorf("answer %+v, running revision %d", ans, s.running.raw.Revision)
 		}
-		if string(f.kernel.save(false)) != string(rules) || egress.PolicyHash(s.net.section()) != policy {
+		if string(f.kernel.save()) != string(rules) || s.net.policyHash(s.net.section()) != policy {
 			t.Error("the dial address touched a socket host's rules or policy hash")
 		}
 	})
 	t.Run("allow swapped at once", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		policy := egress.PolicyHash(s.net.section())
+		policy := s.net.policyHash(s.net.section())
 		if ans := deliver(t, s, sectionOf(2, allowHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
 			t.Errorf("answer %+v", ans)
 		}
-		if !slices.ContainsFunc(f.kernel.chain(false, "filter", "MANADE-FWD"), func(r string) bool { return strings.Contains(r, "10.0.0.50/32") }) {
+		if !slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
 			t.Error("the allow entry was not loaded")
 		}
-		if egress.PolicyHash(s.net.section()) == policy || len(s.host().Egress.Allow) != 1 {
+		if s.net.policyHash(s.net.section()) == policy || len(s.host().Egress.Allow) != 1 {
 			t.Error("the swap left the policy hash or the section served")
 		}
 	})
 	t.Run("a swap that fails keeps the old rules and holds starts", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-		f.kernel.failOnce[platform.LegacyDir+"/iptables-restore"] = errors.New("refused")
+		f.kernel.failOnce["nft -f -"] = errors.New("refused")
 		ans := deliver(t, s, sectionOf(2, allowHost, smallJSON))
 		if ans.Applies != hostapi.SectionFailed || ans.Detail == "" || len(s.host().Egress.Allow) != 0 {
 			t.Errorf("answer %+v, allow %v", ans, s.host().Egress.Allow)
@@ -531,7 +530,7 @@ func TestARefusedSection(t *testing.T) {
 }
 
 // TestARefusalIsLoggedClean delivers a section whose unknown key holds a
-// bidi rune, which the refusal's path carries.
+// bidi rune: the refusal names the object holding it, never the key.
 func TestARefusalIsLoggedClean(t *testing.T) {
 	s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 	var logs bytes.Buffer
@@ -544,8 +543,8 @@ func TestARefusalIsLoggedClean(t *testing.T) {
 	if err := json.Unmarshal(logs.Bytes(), &rec); err != nil || strings.Count(logs.String(), "\n") != 1 {
 		t.Fatalf("logs = %q (%v), want one JSON line", logs.String(), err)
 	}
-	if rec.Msg != "The host refused a section and runs the one it had" || rec.Error != "the host refused the section: hosts.lan.x y: unknown key" {
-		t.Errorf("logged %+v, want the refusal with its bidi rune replaced", rec)
+	if rec.Msg != "The host refused a section and runs the one it had" || rec.Error != "the host refused the section: hosts.lan: holds an unknown key" {
+		t.Errorf("logged %+v, want the refusal at the object, with no key", rec)
 	}
 }
 

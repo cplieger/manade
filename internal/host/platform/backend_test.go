@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/cplieger/manade/internal/egress"
 )
 
 // fakeKernel answers each command line it is given in ok with success and
@@ -27,12 +25,9 @@ func (f *fakeKernel) run(_ context.Context, _ []byte, name string, args ...strin
 }
 
 const (
-	nftList   = "nft list tables"
-	legacy    = LegacyDir + "/iptables -w 30 -t filter -n -L"
-	legacyRaw = LegacyDir + "/iptables -w 30 -t raw -n -L"
-	legacy6   = LegacyDir + "/ip6tables -w 30 -t nat -n -L"
-	nftRaw    = "iptables -w 30 -t raw -n -L"
-	nft6      = "ip6tables -w 30 -t nat -n -L"
+	nftList = "nft list tables"
+	nftRaw  = "iptables -w 30 -t raw -n -L"
+	nft6    = "ip6tables -w 30 -t nat -n -L"
 )
 
 func TestProbeKernel(t *testing.T) {
@@ -40,10 +35,9 @@ func TestProbeKernel(t *testing.T) {
 		ok   []string
 		want Kernel
 	}{
-		"nftables":     {ok: []string{nftList, nftRaw, nft6}, want: Kernel{Backend: egress.NFTables, IPv6NAT: true}},
-		"legacyFloor":  {ok: []string{legacy}, want: Kernel{Backend: egress.IPTables, RawOff: true}},
-		"legacyAllOn":  {ok: []string{legacy, legacyRaw, legacy6}, want: Kernel{Backend: egress.IPTables, IPv6NAT: true}},
-		"nftNoIPv6NAT": {ok: []string{nftList, nftRaw}, want: Kernel{Backend: egress.NFTables}},
+		"allOn":     {ok: []string{nftRaw, nft6}, want: Kernel{IPv6NAT: true}},
+		"noIPv6NAT": {ok: []string{nftRaw}, want: Kernel{}},
+		"noRaw":     {ok: []string{nft6}, want: Kernel{RawOff: true, IPv6NAT: true}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -51,31 +45,10 @@ func TestProbeKernel(t *testing.T) {
 			for _, l := range tc.ok {
 				f.ok[l] = true
 			}
-			k, err := ProbeKernel(t.Context(), f.run)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if *k != tc.want {
+			if k := ProbeKernel(t.Context(), f.run); *k != tc.want {
 				t.Errorf("kernel = %+v, want %+v (ran %q)", *k, tc.want, f.ran)
 			}
 		})
-	}
-}
-
-func TestProbeKernelRefusesNeither(t *testing.T) {
-	f := &fakeKernel{ok: map[string]bool{}}
-	_, err := ProbeKernel(t.Context(), f.run)
-	if !errors.Is(err, errNoBackend) || !strings.Contains(err.Error(), "nft list tables") || !strings.Contains(err.Error(), LegacyDir) {
-		t.Errorf("err = %v, want ErrNoBackend naming both attempts", err)
-	}
-}
-
-func TestKernelBinary(t *testing.T) {
-	if got := (&Kernel{Backend: egress.IPTables}).Binary("ip6tables"); got != LegacyDir+"/ip6tables" {
-		t.Errorf("iptables backend's ip6tables = %q", got)
-	}
-	if got := (&Kernel{Backend: egress.NFTables}).Binary("iptables"); got != "iptables" {
-		t.Errorf("nftables backend's iptables = %q", got)
 	}
 }
 
@@ -110,15 +83,15 @@ func TestBounded(t *testing.T) {
 		return nil, ctx.Err()
 	}
 	t.Run("a command past the bound fails naming it", func(t *testing.T) {
-		_, err := Bounded(hung)(t.Context(), nil, "ipset", "restore")
-		if err == nil || !strings.Contains(err.Error(), "ipset did not finish within 20ms") {
+		_, err := Bounded(hung)(t.Context(), nil, "nft", "-f", "-")
+		if err == nil || !strings.Contains(err.Error(), "nft did not finish within 20ms") {
 			t.Errorf("Bounded = %v", err)
 		}
 	})
 	t.Run("a caller's own end is not the bound", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if _, err := Bounded(hung)(ctx, nil, "ipset", "restore"); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "did not finish") {
+		if _, err := Bounded(hung)(ctx, nil, "nft", "-f", "-"); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "did not finish") {
 			t.Errorf("Bounded = %v, want the caller's cancellation", err)
 		}
 	})

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,29 +67,68 @@ var errLink = errors.New("fake: the link is down")
 type fakeHost struct {
 	// notUp, set, is a host waiting for its first section or booting it:
 	// its status says so and every other call answers notUp.
-	notUp        error
-	hold         chan struct{}
-	runs         map[string]*hostapi.Runner
-	probe        func(ctx context.Context) (hostapi.ProbeReport, error)
-	notReady     map[string]bool
-	reasons      map[string]hostapi.Reason
-	cfg          *config.Config
-	held         chan struct{}
-	name         string
-	section      string
-	state        hostapi.SectionState
-	deleted      []string
-	probes       int
-	streams      int
-	timeouts     int
-	posts        int
-	inst         int
-	lost         int
+	notUp    error
+	hold     chan struct{}
+	runs     map[string]*hostapi.Runner
+	probe    func(ctx context.Context) (hostapi.ProbeReport, error)
+	notReady map[string]bool
+	reasons  map[string]hostapi.Reason
+	cfg      *config.Config
+	held     chan struct{}
+	name     string
+	section  string
+	// policy is the policy hash the status reports, "policy" when empty;
+	// narrowed its PolicyNarrowedFrom.
+	policy, narrowed string
+	state            hostapi.SectionState
+	deleted          []string
+	probes           int
+	streams          int
+	timeouts         int
+	posts            int
+	inst             int
+	lost             int
+	// cut is how many of the next calls close the connection mid-call:
+	// the call's effect lands and its answer is lost.
+	cut          int
 	mu           sync.Mutex
 	down         bool
 	disconnected bool
 	refuse       bool
 	failStart    bool
+	// agents is each POST's agent, in order.
+	agents []hostapi.Agent
+	// enrolled is a host on the TLS listener. Its connection is closed
+	// until its next redial, or waiting, refused at every handshake until
+	// its machine restarts with a new token (Join again, Reset the CA).
+	enrolled, closed, waiting bool
+}
+
+// errCut is a call whose connection closed before its answer came.
+var errCut = fmt.Errorf("fake: the connection closed mid-call: %w", net.ErrClosed)
+
+// cutCall reports that the connection closes in the middle of this call,
+// closing it; f.mu is held.
+func (f *fakeHost) cutCall() bool {
+	if f.cut == 0 {
+		return false
+	}
+	f.cut--
+	f.closed = true
+	return true
+}
+
+// rejoin is the machine's restart with its new token: the supervisor
+// restarts, ending every running container, and the host connects again.
+func (f *fakeHost) rejoin() {
+	f.restart(crashExitCode)
+	f.set(func(f *fakeHost) { f.waiting = false })
+}
+
+func (f *fakeHost) isWaiting() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.waiting
 }
 
 func newFakeHost(cfg *config.Config, name, section string) *fakeHost {
@@ -103,17 +143,20 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	if f.down {
 		return hostapi.Status{}, errLink
 	}
+	if f.cutCall() {
+		return hostapi.Status{}, errCut
+	}
 	if f.notUp != nil {
 		return hostapi.Status{InstanceID: f.instance(), Section: hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionWaiting)}}, nil
 	}
 	h, _ := f.cfg.Host(f.name)
 	st := hostapi.Status{
-		InstanceID: f.instance(), PolicyHash: "policy",
+		InstanceID: f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
 		Section:       hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section},
-		Limits:        hostapi.HostLimits{CPUMode: hostapi.CPUQuota, MilliCPUs: max(h.Capacity.MilliCPUs, 64000), Memory: 1 << 50},
+		Limits:        hostapi.HostLimits{MilliCPUs: hostapi.Quantity(max(h.Capacity.MilliCPUs, 64000)), Memory: 1 << 50},
 		Memory:        hostapi.MemoryStatus{Limit: 1 << 50, Admissible: 1 << 49, Reserve: 1 << 28},
 		Data:          hostapi.DataStatus{Size: 1 << 50, Free: 1 << 49},
-		ProbeDeadline: time.Minute,
+		ProbeDeadline: hostapi.MillisOf(time.Minute),
 	}
 	for i := range f.cfg.Profiles {
 		if pr := &f.cfg.Profiles[i]; slices.Contains(pr.Hosts, f.name) {
@@ -127,6 +170,7 @@ func (f *fakeHost) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.posts++
+	f.agents = append(f.agents, req.Agent)
 	if f.down {
 		return hostapi.RunnerAnswer{}, errLink
 	}
@@ -145,12 +189,15 @@ func (f *fakeHost) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (
 	}
 	r := &hostapi.Runner{
 		Name: req.RunnerName, Profile: req.Profile, Scope: req.Scope, RunnerID: req.RunnerID, State: hostapi.StateRunning,
-		Limits: hostapi.Limits{MilliCPUs: pr.MilliCPUs, Memory: pr.Memory, Disk: pr.Disk},
+		Limits: hostapi.Limits{MilliCPUs: hostapi.Quantity(pr.MilliCPUs), Memory: hostapi.Bytes(pr.Memory), Disk: hostapi.Bytes(pr.Disk)},
 	}
 	if f.failStart {
 		r.State, r.Reason = hostapi.StateFailed, "the daemon refused the create"
 	}
 	f.runs[r.Name] = r
+	if f.cutCall() {
+		return hostapi.RunnerAnswer{}, errCut
+	}
 	if f.timeouts > 0 {
 		f.timeouts--
 		return hostapi.RunnerAnswer{}, context.DeadlineExceeded
@@ -166,6 +213,9 @@ func (f *fakeHost) Runners(context.Context) (hostapi.RunnerList, error) {
 	}
 	if f.notUp != nil {
 		return hostapi.RunnerList{}, f.notUp
+	}
+	if f.cutCall() {
+		return hostapi.RunnerList{}, errCut
 	}
 	l := hostapi.RunnerList{InstanceID: f.instance()}
 	for _, name := range slices.Sorted(maps.Keys(f.runs)) {
@@ -189,6 +239,9 @@ func (f *fakeHost) DeleteRunner(_ context.Context, name string, diag bool) ([]by
 	}
 	delete(f.runs, name)
 	f.deleted = append(f.deleted, name)
+	if f.cutCall() {
+		return nil, errCut
+	}
 	if f.lost > 0 {
 		f.lost--
 		return nil, errLink
@@ -206,11 +259,13 @@ func (*fakeHost) Logs(_ context.Context, name string, tail int) ([]byte, error) 
 func (f *fakeHost) Probe(ctx context.Context, _ time.Duration) (hostapi.ProbeReport, error) {
 	f.mu.Lock()
 	f.probes++
-	probe, down, notUp := f.probe, f.down, f.notUp
+	probe, down, notUp, cut := f.probe, f.down, f.notUp, f.cutCall()
 	f.mu.Unlock()
 	switch {
 	case down:
 		return hostapi.ProbeReport{}, errLink
+	case cut:
+		return hostapi.ProbeReport{}, errCut
 	case notUp != nil:
 		return hostapi.ProbeReport{}, notUp
 	case probe != nil:
@@ -232,7 +287,7 @@ func (f *fakeHost) Events(ctx context.Context, _ func(*hostapi.Event)) error {
 }
 
 // exitUsage is what every runner the fake host ends reports it used.
-var exitUsage = hostapi.Usage{CPU: 90 * time.Second, Ran: 5 * time.Minute, PeakMemory: 300 << 20}
+var exitUsage = hostapi.Usage{CPU: hostapi.MillisOf(90 * time.Second), Ran: hostapi.MillisOf(5 * time.Minute), PeakMemory: 300 << 20}
 
 // exit ends runner name's container with code, reporting exitUsage.
 func (f *fakeHost) exit(name string, code int) {
@@ -240,7 +295,8 @@ func (f *fakeHost) exit(name string, code int) {
 	defer f.mu.Unlock()
 	if r := f.runs[name]; r != nil && r.State == hostapi.StateRunning {
 		u := exitUsage
-		r.State, r.ExitCode, r.Usage = hostapi.StateExited, &code, &u
+		c := hostapi.ExitCode(code)
+		r.State, r.ExitCode, r.Usage = hostapi.StateExited, &c, &u
 	}
 }
 
@@ -253,7 +309,7 @@ func (f *fakeHost) restart(code int) {
 	for name, r := range f.runs {
 		switch r.State {
 		case hostapi.StateRunning:
-			c := code
+			c := hostapi.ExitCode(code)
 			r.State, r.ExitCode = hostapi.StateExited, &c
 		case hostapi.StateFailed, hostapi.StateCreating, hostapi.StateStarting:
 			delete(f.runs, name)
@@ -280,8 +336,8 @@ func (f *fakeHost) set(fn func(*fakeHost)) {
 	fn(f)
 }
 
-// fakeLinks is the host listener's registry over the fake hosts: a host
-// is connected unless it is marked disconnected.
+// fakeLinks is the host listeners' registry over the fake hosts: a host
+// is connected unless it is marked disconnected, closed or waiting.
 type fakeLinks struct{ hosts []*fakeHost }
 
 func (l *fakeLinks) Host(name string) (HostAPI, bool) {
@@ -291,7 +347,7 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		return h, !h.disconnected
+		return h, !h.disconnected && !h.closed && !h.waiting
 	}
 	return nil, false
 }
@@ -448,7 +504,7 @@ func (g *fakeGitHub) JIT(context.Context, *config.Scope, github.ScaleSet, string
 	}
 	g.next++
 	g.regs[g.next] = true
-	return github.JIT{Config: "jit", RunnerID: g.next}, nil
+	return github.JIT{Config: fmt.Sprintf("jit-config-%d", g.next), RunnerID: g.next}, nil
 }
 
 func (g *fakeGitHub) RemoveRunner(_ context.Context, _ *config.Scope, id int64) error {

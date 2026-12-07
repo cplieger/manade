@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/go/chartdata"
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/pool"
 )
@@ -57,16 +58,17 @@ type Metrics struct {
 	// event outside them is dropped, so no gone host, scope or profile
 	// comes back after its series was deleted. mu guards it and orders
 	// each event against a generation's seeds and deletes.
-	allowed     labelSets
-	exits       *measure.LabeledCounter
-	restReads   *measure.LabeledCounter
-	githubErrs  *measure.LabeledCounter
-	starts      *measure.LabeledCounter
-	reg         *measure.Registry
-	linkErrs    *measure.LabeledCounter
-	jobQueue    *measure.LabeledHistogram
-	jobDuration *measure.LabeledHistogram
-	applied     *measure.Gauge
+	allowed      labelSets
+	exits        *measure.LabeledCounter
+	restReads    *measure.LabeledCounter
+	githubErrs   *measure.LabeledCounter
+	starts       *measure.LabeledCounter
+	reg          *measure.Registry
+	linkErrs     *measure.LabeledCounter
+	enrolRefused *measure.LabeledCounter
+	jobQueue     *measure.LabeledHistogram
+	jobDuration  *measure.LabeledHistogram
+	applied      *measure.Gauge
 	// src is nil until Ready.
 	src atomic.Pointer[Sources]
 	log *slog.Logger
@@ -97,6 +99,7 @@ type Store interface {
 var (
 	_ pool.Recorder   = (*Metrics)(nil)
 	_ github.Recorder = (*Metrics)(nil)
+	_ enrol.Recorder  = (*Metrics)(nil)
 )
 
 // New registers every series. version is the build's, and log,
@@ -122,6 +125,9 @@ func New(version string, log *slog.Logger) (*Metrics, error) {
 			append(slices.Clone(hsp), "reason")),
 		linkErrs: measure.NewLabeledCounter("host_link_errors_total",
 			"Failed calls to a connected host's API and broken event streams.", measure.UnitCount, []string{labelHost}),
+		enrolRefused: measure.NewLabeledCounter("enrolments_refused_total",
+			"Enrolments the control plane refused, by reason; rate_limited is an address that failed ten times in a minute.",
+			measure.UnitCount, []string{"reason"}, measure.WithSeed(seeds(enrol.Reasons())...)),
 		jobQueue: measure.NewLabeledHistogram("job_queue_seconds", "Time from a job's queueing to its runner's assignment.",
 			measure.UnitSeconds, []string{labelProfile}, measure.WithBuckets(durationEdges())),
 		jobDuration: measure.NewLabeledHistogram("job_duration_seconds",
@@ -132,7 +138,7 @@ func New(version string, log *slog.Logger) (*Metrics, error) {
 	build := measure.NewInfo("build_info", "The control plane's build version.", []string{"version"})
 	build.Set(version)
 	for _, x := range []measure.Metric{
-		build, m.applied, m.restReads, m.githubErrs, m.starts, m.exits, m.linkErrs, m.jobQueue, m.jobDuration,
+		build, m.applied, m.restReads, m.githubErrs, m.starts, m.exits, m.linkErrs, m.enrolRefused, m.jobQueue, m.jobDuration,
 		measure.NewCollector(m.collect, m.d.all()...),
 	} {
 		if err := reg.Register(x); err != nil {
@@ -303,6 +309,9 @@ func (m *Metrics) HostLinkError(host string) {
 
 // GitHubError counts one failed GitHub call.
 func (m *Metrics) GitHubError(op github.Op) { m.githubErrs.Inc(string(op)) }
+
+// EnrolmentRefused counts one /enrol refusal.
+func (m *Metrics) EnrolmentRefused(r enrol.Reason) { m.enrolRefused.Inc(string(r)) }
 
 // QueueRead counts one queued-jobs list read.
 func (m *Metrics) QueueRead(r github.ReadResult) { m.restReads.Inc(string(r)) }

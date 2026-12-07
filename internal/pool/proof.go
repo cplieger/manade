@@ -32,7 +32,9 @@ type host struct {
 	// last probe's report, nil until one answers.
 	st     *hostapi.Status
 	report *hostapi.ProbeReport
-	cfg    *config.Host
+	// stopProbe cancels the proof in flight, nil while none runs.
+	stopProbe context.CancelCauseFunc
+	cfg       *config.Host
 	// fprint is st's proof fingerprint; tried is the fingerprint the last
 	// proof began at; probing, the one a proof in flight runs at; proved,
 	// the one the last passing proof ran at, "" when the last proof failed
@@ -115,9 +117,23 @@ func fingerprint(st *hostapi.Status) string {
 	if st.IPv6 != nil {
 		ipv6 = st.IPv6.Prefix.String()
 	}
-	return fmt.Sprintf("%s|%s|%d|%s|%t|%v|%v|%v|%t|%s",
-		st.InstanceID, st.PolicyHash, st.Rules.Restored, st.Rules.Backend, st.Rules.RawOff,
+	return fmt.Sprintf("%s|%s|%d|%t|%v|%v|%v|%t|%s",
+		st.InstanceID, st.PolicyHash, st.Rules.Restored, st.Rules.RawOff,
 		st.Outward, st.DNS.Configured, st.DNS.Original, st.DNS.OriginalUnknown, ipv6)
+}
+
+// rekey moves a passing proof to st's fingerprint when st only narrowed
+// the policy it passed under and no proof runs: a running one is of the
+// old hash and decides nothing for the new.
+func (h *host) rekey(st *hostapi.Status) {
+	if st.PolicyNarrowedFrom == "" || h.proved == "" || h.proved == h.fprint || h.probing != "" {
+		return
+	}
+	was := *st
+	was.PolicyHash = st.PolicyNarrowedFrom
+	if fingerprint(&was) == h.proved {
+		h.proved, h.tried = h.fprint, h.fprint
+	}
 }
 
 // applyStatus takes a status host i answered; g.mu is held.
@@ -132,7 +148,12 @@ func (g *generation) applyStatus(i int, st *hostapi.Status) {
 	}
 	h.st, h.instance, h.reachable, h.judged = st, st.InstanceID, true, true
 	g.judge(i)
-	if h.fprint = fingerprint(st); h.fprint != h.tried || h.reproofDue(g.now()) {
+	h.fprint = fingerprint(st)
+	h.rekey(st)
+	if h.probing != "" && h.probing != h.fprint && h.stopProbe != nil {
+		h.stopProbe(errStatusChanged)
+	}
+	if h.fprint != h.tried || h.reproofDue(g.now()) {
 		wake(h.want)
 	}
 	g.d.Hosts.Status(h.cfg.Name, g.now(), st)
@@ -152,7 +173,7 @@ func (g *generation) judge(i int) {
 	}
 	hb := &g.l.hosts[i]
 	if hb.reported {
-		hb.budget.cpu, hb.budget.mem = st.Limits.MilliCPUs, max(0, st.Memory.Admissible)
+		hb.budget.cpu, hb.budget.mem = int64(st.Limits.MilliCPUs), int64(st.Memory.Admissible)
 		h.admit = nil
 		return
 	}
@@ -218,6 +239,9 @@ func (g *generation) runProver(ctx context.Context, i int) {
 	}
 }
 
+// errStatusChanged cancels a proof whose status the host has left.
+var errStatusChanged = errors.New("the host's status changed during its proof")
+
 // proveHost runs one proof of host i's status. A proof counts only for the
 // status it began at; a status that changed meanwhile has asked for the
 // next.
@@ -228,21 +252,25 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 		g.mu.Unlock()
 		return
 	}
-	fp, deadline := h.fprint, h.st.ProbeDeadline
-	h.tried, h.probing, h.probeUntil = fp, fp, g.now().Add(deadline)
+	fp, deadline := h.fprint, h.st.ProbeDeadline.Duration()
+	pctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	h.tried, h.probing, h.probeUntil, h.stopProbe = fp, fp, g.now().Add(deadline), stop
 	g.mu.Unlock()
-	r, err := g.api(i).Probe(ctx, deadline)
-	if ctx.Err() != nil {
-		// A cut proof decided nothing, so the next status asks again.
+	r, err := g.api(i).Probe(pctx, deadline)
+	if pctx.Err() != nil || errors.Is(err, hostapi.ErrProbeCancelled) {
+		// A cut proof, or one of a status the host has left, decided
+		// nothing; the next status read asks again.
 		g.mu.Lock()
-		h.probing, h.tried = "", ""
+		h.probing, h.tried, h.stopProbe = "", "", nil
 		g.mu.Unlock()
+		wake(h.wake)
 		return
 	}
 	rep, why := &r, probeVerdict(&r, err)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	h.probing = ""
+	h.probing, h.stopProbe = "", nil
 	now := g.now()
 	was := h.serving(now)
 	switch {

@@ -22,6 +22,7 @@ type document struct {
 	Pool struct {
 		Name           string `json:"name"`
 		RunnerVariable string `json:"runner_variable"`
+		HostAddress    string `json:"host_address"`
 	} `json:"pool"`
 	History struct {
 		Runs     scalar `json:"runs"`
@@ -97,11 +98,15 @@ func (d *document) apply(cfg *Config, p *problems) {
 	cfg.HeadReserveAfter = field(p, "queue.head_reserve_after", d.Queue.HeadReserveAfter, "2m", parseDuration)
 	cfg.PoolName = cmp.Or(d.Pool.Name, "manade")
 	if !poolNameRe.MatchString(cfg.PoolName) {
-		p.add("pool.name", invalid("want 1 to 14 lowercase letters, digits or dashes, starting with a letter", cfg.PoolName))
+		p.add("pool.name", invalid("want 1 to 14 lowercase letters, digits or dashes, starting with a letter"))
 	}
 	cfg.RunnerVariable = cmp.Or(d.Pool.RunnerVariable, "MANADE_RUNNER")
 	if !variableRe.MatchString(cfg.RunnerVariable) || strings.HasPrefix(strings.ToUpper(cfg.RunnerVariable), "GITHUB_") {
-		p.add("pool.runner_variable", invalid("want letters, digits or underscores, not starting with a digit or GITHUB_", cfg.RunnerVariable))
+		p.add("pool.runner_variable", invalid("want letters, digits or underscores, not starting with a digit or GITHUB_"))
+	}
+	if a := d.Pool.HostAddress; a != "" {
+		p.add("pool.host_address", CheckDialAddress(a))
+		cfg.HostAddress = a
 	}
 	cfg.History.Runs = field(p, "history.runs", d.History.Runs, "90d", days(7, 400))
 	cfg.History.Evidence = field(p, "history.evidence", d.History.Evidence, "7d", days(1, 30))
@@ -136,7 +141,7 @@ func (d *document) scopes(p *problems) []Scope {
 			continue
 		}
 		if lk := strings.ToLower(s.Key); seen[lk] {
-			p.addf(path, "repeats scope %s", quote(s.Key))
+			p.addf(path, "repeats an earlier scope")
 		} else {
 			seen[lk] = true
 			out = append(out, s)
@@ -158,7 +163,7 @@ func (ds *docScope) parse(path string, p *problems) (Scope, bool) {
 	s.InstallationID = field(p, path+".installation_id", ds.InstallationID, "", positive(1<<53))
 	s.DefaultProfile = cmp.Or(ds.DefaultProfile, defaultProfile)
 	if !profileNameRe.MatchString(s.DefaultProfile) {
-		p.add(path+".default_profile", invalid(profileNameRule, s.DefaultProfile))
+		p.add(path+".default_profile", invalid(profileNameRule))
 	}
 	s.Stopping = oneOf(p, path+".state", ds.State, scopeServed, []string{scopeServed, scopeStopping}) == scopeStopping
 	return s, len(p.errs) == before
@@ -174,17 +179,17 @@ func (ds *docScope) target(path string, p *problems) Scope {
 	case ds.Repo != "":
 		owner, repo, _ := strings.Cut(ds.Repo, "/")
 		if !ownerRe.MatchString(owner) || !repoRe.MatchString(repo) || repo == "." || repo == ".." {
-			p.add(path+".repo", invalid("want owner/name", ds.Repo))
+			p.add(path+".repo", invalid("want owner/name"))
 		}
 		return Scope{Kind: ScopeRepo, Owner: owner, Repo: repo, Key: ds.Repo}
 	case ds.Org != "":
 		if !ownerRe.MatchString(ds.Org) {
-			p.add(path+".org", invalid("want an organization name", ds.Org))
+			p.add(path+".org", invalid("want an organization name"))
 		}
 		return Scope{Kind: ScopeOrg, Owner: ds.Org, Key: ds.Org}
 	}
 	if !ownerRe.MatchString(ds.Enterprise) {
-		p.add(path+".enterprise", invalid("want an enterprise slug", ds.Enterprise))
+		p.add(path+".enterprise", invalid("want an enterprise slug"))
 	}
 	return Scope{Kind: ScopeEnterprise, Owner: ds.Enterprise, Key: "enterprises/" + ds.Enterprise}
 }

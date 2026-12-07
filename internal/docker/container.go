@@ -17,12 +17,16 @@ import (
 // The labels this package owns. LabelManaged marks every container and
 // volume the host created, and only those are removed; LabelRunnerImage is baked into
 // each shipped runner image at build, and LabelProbeImage into the probe
-// image the host builds.
+// image the host builds. Every runner image declares the absolute directory
+// of its agent's diagnostics in LabelAgentDiagnostics and the process its
+// agent runs only during a job in LabelAgentJobProcess.
 const (
-	LabelManaged     = "manade.managed"
-	labelCreated     = "manade.created"
-	LabelRunnerImage = "manade.runner-image"
-	LabelProbeImage  = "manade.probe-image"
+	LabelManaged          = "manade.managed"
+	labelCreated          = "manade.created"
+	LabelRunnerImage      = "manade.runner-image"
+	LabelProbeImage       = "manade.probe-image"
+	LabelAgentDiagnostics = "manade.agent-diagnostics"
+	LabelAgentJobProcess  = "manade.agent-job-process"
 
 	managedValue = "true"
 )
@@ -60,7 +64,6 @@ type HostConfig struct {
 	// CgroupParent is the cgroup the container's own is made under, the
 	// daemon's default when empty.
 	CgroupParent string   `json:"CgroupParent,omitempty"`
-	CpusetCpus   string   `json:"CpusetCpus,omitempty"`
 	Mounts       []Mount  `json:"Mounts,omitempty"`
 	CapAdd       []string `json:"CapAdd,omitempty"`
 	CapDrop      []string `json:"CapDrop,omitempty"`
@@ -197,8 +200,6 @@ func withLimits(ctr *Container, want *HostConfig) Result {
 		field, have, asked = "MemorySwap", got.MemorySwap, want.MemorySwap
 	case want.NanoCPUs != 0 && got.NanoCPUs != want.NanoCPUs:
 		field, have, asked = "NanoCpus", got.NanoCPUs, want.NanoCPUs
-	case want.CpusetCpus != "" && got.CpusetCpus != want.CpusetCpus:
-		field, have, asked = "CpusetCpus", strconv.Quote(got.CpusetCpus), strconv.Quote(want.CpusetCpus)
 	case want.PidsLimit != nil && (got.PidsLimit == nil || *got.PidsLimit != *want.PidsLimit):
 		field, have, asked = "PidsLimit", pids(got.PidsLimit), *want.PidsLimit
 	case want.StorageOpt["size"] != "" && got.StorageOpt["size"] != want.StorageOpt["size"]:
@@ -385,7 +386,6 @@ type Container struct {
 	HostConfig struct {
 		StorageOpt map[string]string
 		PidsLimit  *int64
-		CpusetCpus string
 		NanoCPUs   int64 `json:"NanoCpus"`
 		Memory     int64
 		MemorySwap int64

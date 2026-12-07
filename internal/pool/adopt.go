@@ -3,8 +3,6 @@ package pool
 import (
 	"context"
 	"errors"
-	"strconv"
-	"strings"
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
@@ -29,7 +27,7 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 			g.d.Metrics.RunnerExited(g.hosts[i].cfg.Name, a.b.ss, recordlessExit(lr))
 		}
 		if sc != nil {
-			g.unregister(ctx, lr.Scope, lr.Name, lr.RunnerID)
+			g.unregister(ctx, lr.Scope, lr.Name, int64(lr.RunnerID))
 		}
 		return true
 	case hostapi.StateCreating, hostapi.StateStarting:
@@ -54,7 +52,7 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 func (g *generation) adoptRunning(ctx context.Context, i int, a *action, sc *config.Scope) bool {
 	lr := &a.lr
 	dropped := g.scopes[lr.Scope] == nil
-	gr, found, err := g.gh.REST.Runner(ctx, sc, lr.RunnerID)
+	gr, found, err := g.gh.REST.Runner(ctx, sc, int64(lr.RunnerID))
 	switch {
 	case err != nil && (dropped || errors.Is(err, errNoCredential)):
 		g.hold(i, a, busy)
@@ -70,7 +68,7 @@ func (g *generation) adoptRunning(ctx context.Context, i int, a *action, sc *con
 		g.hold(i, a, busy)
 		return true
 	}
-	switch err := g.gh.ScaleSets.RemoveRunner(ctx, sc, lr.RunnerID); {
+	switch err := g.gh.ScaleSets.RemoveRunner(ctx, sc, int64(lr.RunnerID)); {
 	case err == nil:
 		return g.remove(ctx, i, lr.Name)
 	case errors.Is(err, github.ErrRunnerBusy):
@@ -109,7 +107,7 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 	rr := a.b.adopt(lr.Name, i, r, state)
 	// The lifetime counts from adoption: a host's clock is never compared
 	// with this one's.
-	rr.id, rr.instance, rr.answered, rr.counted, rr.created = lr.RunnerID, a.inst, a.begin, state == busy, g.now()
+	rr.id, rr.instance, rr.answered, rr.counted, rr.created = int64(lr.RunnerID), a.inst, a.begin, state == busy, g.now()
 	g.l.settle(g.now())
 	g.log.Info("Adopted a runner", "host", g.hosts[i].cfg.Name, "scope", lr.Scope, "profile", lr.Profile, "runner", lr.Name, "state", string(lr.State))
 }
@@ -123,7 +121,7 @@ func (g *generation) endStray(ctx context.Context, i int, lr *hostapi.Runner) {
 	g.mu.Lock()
 	g.l.release(lr.Name, g.now())
 	g.mu.Unlock()
-	g.unregister(ctx, lr.Scope, lr.Name, lr.RunnerID)
+	g.unregister(ctx, lr.Scope, lr.Name, int64(lr.RunnerID))
 }
 
 // endListed removes an ended runner no record holds, handing an exited
@@ -142,36 +140,12 @@ func (g *generation) endListed(ctx context.Context, i int, lr *hostapi.Runner) b
 }
 
 // limits is the reservation of a runner built with lim on host i: its
-// pinned CPUs or quota, memory, and its disk where the host's budget
+// quota, memory, and its disk where the host's budget
 // counts disk; g.mu is held.
 func (g *generation) limits(i int, lim *hostapi.Limits) res {
-	r := res{cpu: lim.MilliCPUs, mem: lim.Memory, runners: 1}
-	if lim.CPUSet != "" {
-		r.cpu = 1000 * int64(cpusIn(lim.CPUSet))
-	}
+	r := res{cpu: int64(lim.MilliCPUs), mem: int64(lim.Memory), runners: 1}
 	if g.l.hosts[i].disk {
-		r.disk = lim.Disk
+		r.disk = int64(lim.Disk)
 	}
 	return r
-}
-
-// cpusIn counts the CPUs of a cpuset list such as "0-1,3"; a malformed
-// part counts none.
-func cpusIn(set string) int {
-	n := 0
-	for part := range strings.SplitSeq(set, ",") {
-		lo, hi, isRange := strings.Cut(part, "-")
-		a, err := strconv.Atoi(lo)
-		if err != nil {
-			continue
-		}
-		b := a
-		if isRange {
-			if b, err = strconv.Atoi(hi); err != nil || b < a {
-				continue
-			}
-		}
-		n += b - a + 1
-	}
-	return n
 }

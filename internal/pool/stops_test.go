@@ -214,7 +214,7 @@ func TestADroppedScopesIdleRunnerIsDeregisteredAndRemoved(t *testing.T) {
 	r.assign(r.book("acme/web", "small"), 1, 0)
 	r.pass()
 	name := r.hosts[0].running()[0]
-	id := r.hosts[0].runs[name].RunnerID
+	id := int64(r.hosts[0].runs[name].RunnerID)
 	r.commit(func(cfg *config.Config) { cfg.Scopes = cfg.Scopes[:1] })
 	r.pass()
 	if got := r.hosts[0].running(); len(got) != 0 || !r.gh.wasRemoved(id) {

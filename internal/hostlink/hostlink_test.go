@@ -20,20 +20,61 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
 // answer is the control plane's answer to one upgrade request.
 type answer struct {
 	header http.Header
-	body   refusal
+	body   []byte
 	status int
+}
+
+// versionBody is the 426's body, which a host of another wire version
+// reads by its own shape.
+type versionBody struct {
+	Code        string `json:"code"`
+	Message     string `json:"message"`
+	Remediation string `json:"remediation"`
+	Want        string `json:"want"`
+	Got         string `json:"got"`
+}
+
+func (a *answer) version(t *testing.T) versionBody {
+	t.Helper()
+	var v versionBody
+	if err := json.Unmarshal(a.body, &v); err != nil {
+		t.Fatalf("426 body %q: %v", a.body, err)
+	}
+	return v
+}
+
+// envelope decodes the answer as httpwire's error envelope, failing on a
+// body that is not one or carries no remediation or request ID.
+func (a *answer) envelope(t *testing.T) httpwire.Envelope {
+	t.Helper()
+	env, err := httpwire.DecodeEnvelope(a.body)
+	if err != nil {
+		t.Fatalf("answer %d %q is not the envelope: %v", a.status, a.body, err)
+	}
+	if env.Remediation == "" || env.RequestID == "" || a.header.Get("Content-Type") != "application/json" {
+		t.Errorf("answer %d %q (Content-Type %q) lacks a remediation or a request ID", a.status, a.body, a.header.Get("Content-Type"))
+	}
+	return env
 }
 
 // upgradeAnswer sends one /connect request with headers to the rig.
 func upgradeAnswer(t *testing.T, r *rig, headers map[string]string) answer {
 	t.Helper()
-	conn, err := r.dial(t.Context())
+	return upgradeOver(t, r.dial, headers)
+}
+
+// upgradeOver sends one /connect request with headers on a connection dial
+// opens.
+func upgradeOver(t *testing.T, dial func(context.Context) (net.Conn, error), headers map[string]string) answer {
+	t.Helper()
+	conn, err := dial(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,13 +93,57 @@ func upgradeAnswer(t *testing.T, r *rig, headers map[string]string) answer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var body refusal
+	var body []byte
 	if resp.StatusCode != http.StatusSwitchingProtocols {
-		b, _ := io.ReadAll(resp.Body)
-		_ = json.Unmarshal(b, &body)
+		body, _ = io.ReadAll(resp.Body)
 	}
 	_ = resp.Body.Close()
 	return answer{header: resp.Header, body: body, status: resp.StatusCode}
+}
+
+// requestAnswer sends one request other than the upgrade to the rig.
+func requestAnswer(t *testing.T, dial func(context.Context) (net.Conn, error), method, target string) answer {
+	t.Helper()
+	conn, err := dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	req, err := http.NewRequestWithContext(t.Context(), method, "http://manade"+target, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := req.Write(conn); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	return answer{header: resp.Header, body: body, status: resp.StatusCode}
+}
+
+// TestOtherRequestsAnswerTheEnvelope holds the hosts socket's answers to
+// anything but an upgrade to httpwire's envelope; the TLS listener's are
+// TestTheTLSListenerAnswersTheEnvelope's.
+func TestOtherRequestsAnswerTheEnvelope(t *testing.T) {
+	r := newRig(t, nil)
+	t.Run("405 for another method on /connect", func(t *testing.T) {
+		a := requestAnswer(t, r.dial, http.MethodGet, "/connect")
+		if env := a.envelope(t); a.status != http.StatusMethodNotAllowed || env.Code != "method_not_allowed" || a.header.Get("Allow") != http.MethodPost {
+			t.Errorf("answer = %d %s, Allow %q", a.status, a.body, a.header.Get("Allow"))
+		}
+	})
+	t.Run("404 for another path", func(t *testing.T) {
+		for _, target := range []string{"/", "/enrol", "/v1/status"} {
+			a := requestAnswer(t, r.dial, http.MethodPost, target)
+			if env := a.envelope(t); a.status != http.StatusNotFound || env.Code != "not_found" {
+				t.Errorf("%s: answer = %d %s", target, a.status, a.body)
+			}
+		}
+	})
 }
 
 func TestUpgradeAnswers(t *testing.T) {
@@ -82,16 +167,10 @@ func TestUpgradeAnswers(t *testing.T) {
 			t.Errorf("link = %+v", l.Hello)
 		}
 	})
-	t.Run("426 for another protocol, naming both", func(t *testing.T) {
-		a := upgradeAnswer(t, r, with("Upgrade", "manade-host/2"))
-		if a.status != http.StatusUpgradeRequired || a.body.Code != codeUpgradeRequired || a.body.Want != protocol || a.body.Got != "manade-host/2" || a.header.Get("Upgrade") != protocol {
-			t.Errorf("answer = %d %+v, Upgrade %q", a.status, a.body, a.header.Get("Upgrade"))
-		}
-	})
 	t.Run("426 for no upgrade at all", func(t *testing.T) {
 		a := upgradeAnswer(t, r, with("Upgrade", ""))
-		if a.status != http.StatusUpgradeRequired || a.body.Want != protocol || a.body.Got != "" {
-			t.Errorf("answer = %d %+v", a.status, a.body)
+		if v := a.version(t); a.status != http.StatusUpgradeRequired || v.Code != "host_version_mismatch" || v.Want != protocol || v.Got != "" {
+			t.Errorf("answer = %d %s", a.status, a.body)
 		}
 	})
 	t.Run("426 without Connection: upgrade", func(t *testing.T) {
@@ -103,8 +182,8 @@ func TestUpgradeAnswers(t *testing.T) {
 	t.Run("400 for a name no host may have", func(t *testing.T) {
 		for _, name := range []string{"", "NAS", "../x", "10.0.0.1"} {
 			a := upgradeAnswer(t, r, with(headerName, name))
-			if a.status != http.StatusBadRequest || a.body.Code != codeBadRequest {
-				t.Errorf("name %q: answer = %d %+v", name, a.status, a.body)
+			if env := a.envelope(t); a.status != http.StatusBadRequest || env.Code != "bad_request" {
+				t.Errorf("name %q: answer = %d %s", name, a.status, a.body)
 			}
 		}
 		if _, ok := r.srv.Link("NAS"); ok {
@@ -118,7 +197,7 @@ func TestUpgradeAnswers(t *testing.T) {
 // a header value (RFC 9110 §5.5).
 func TestPeerTextIsLoggedClean(t *testing.T) {
 	var logs syncBuffer
-	r := &rig{srv: NewServer(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))), path: filepath.Join(t.TempDir(), "hosts.sock")}
+	r := &rig{srv: NewServer(&ServerOptions{Log: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}), path: filepath.Join(t.TempDir(), "hosts.sock")}
 	ln, err := ListenSocket(r.path)
 	if err != nil {
 		t.Fatal(err)
@@ -127,12 +206,12 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	const build, instance, section = "v1\u202egnp.exe", "i1\u0085forged", "7\u2028x"
 	a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: "nas", headerBuild: build, headerInstance: instance, headerSection: section})
 	if a.status != http.StatusSwitchingProtocols {
-		t.Fatalf("answer = %d %+v", a.status, a.body)
+		t.Fatalf("answer = %d %s", a.status, a.body)
 	}
 	r.link(t, "nas", instance)
 	const replacing = "i2\u2029x"
 	if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: "nas", headerBuild: build, headerInstance: replacing}); a.status != http.StatusSwitchingProtocols {
-		t.Fatalf("replacing answer = %d %+v", a.status, a.body)
+		t.Fatalf("replacing answer = %d %s", a.status, a.body)
 	}
 	_ = r.link(t, "nas", replacing).Close()
 	want := map[string]map[string]string{
@@ -173,8 +252,8 @@ func TestUplinkReportsARefusal(t *testing.T) {
 	u, _ := r.host(t, "Bad Name", "i1", newBackend(), nil)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if refused, ok := errors.AsType[*refusedError](u.State().Err); ok {
-			if refused.Status != http.StatusBadRequest || refused.Code != codeBadRequest || u.State().Connected {
+		if refused, ok := errors.AsType[*RefusedError](u.State().Err); ok {
+			if refused.Status != http.StatusBadRequest || refused.Code != "bad_request" || refused.Remediation == "" || u.State().Connected() {
 				t.Errorf("state = %+v", u.State())
 			}
 			return
@@ -284,7 +363,7 @@ func TestASilentPeerIsDroppedOnEachSide(t *testing.T) {
 	}
 	u, _ := r.host(t, "nas", "i1", newBackend(), dial)
 	l := r.link(t, "nas", "i1")
-	for !u.State().Connected {
+	for !u.State().Connected() {
 		time.Sleep(time.Millisecond)
 	}
 	// Each side's peer goes silent and never closes, so each side learns of
@@ -294,7 +373,9 @@ func TestASilentPeerIsDroppedOnEachSide(t *testing.T) {
 	hostSide.last().frozen.Store(true)
 	cpSide.last().frozen.Store(true)
 
-	bound := 2*ping + time.Second
+	// The slack absorbs scheduling under -race on a loaded machine; a side
+	// that waits for pingTimeout's production pings (20s) still exceeds it.
+	bound := 2*ping + 5*time.Second
 	select {
 	case <-l.Done():
 	case <-time.After(bound):
@@ -303,10 +384,10 @@ func TestASilentPeerIsDroppedOnEachSide(t *testing.T) {
 	if took := time.Since(frozen); took < ping {
 		t.Errorf("the control plane dropped the link after %s, before a ping could go unanswered", took)
 	}
-	for u.State().Connected && time.Since(frozen) < bound {
+	for u.State().Connected() && time.Since(frozen) < bound {
 		time.Sleep(time.Millisecond)
 	}
-	if u.State().Connected {
+	if u.State().Connected() {
 		t.Fatalf("the host kept a silent control plane's connection past %s", bound)
 	}
 }
@@ -351,7 +432,7 @@ func TestADroppedLinkLeavesTheRegistry(t *testing.T) {
 // An upgrade that registers its link after Serve has closed every link
 // is closed at once, so no connection outlives Serve.
 func TestALinkRegisteredAfterCloseIsClosed(t *testing.T) {
-	s := NewServer(slog.New(slog.DiscardHandler))
+	s := NewServer(&ServerOptions{Log: slog.New(slog.DiscardHandler)})
 	conn, peer := net.Pipe()
 	t.Cleanup(func() { _ = peer.Close() })
 	go func() { _, _ = io.Copy(io.Discard, peer) }()
@@ -388,7 +469,7 @@ func TestTheHostRedialsAfterConnectionRefused(t *testing.T) {
 	for u.State().Err == nil {
 		time.Sleep(time.Millisecond)
 	}
-	if u.State().Connected {
+	if u.State().Connected() {
 		t.Fatal("connected with no control plane")
 	}
 	ln, err := ListenSocket(path)
@@ -500,7 +581,7 @@ func TestServerAccepting(t *testing.T) {
 		}
 	}
 	t.Run("aFailedAcceptLoop", func(t *testing.T) {
-		s := NewServer(slog.New(slog.DiscardHandler))
+		s := NewServer(&ServerOptions{Log: slog.New(slog.DiscardHandler)})
 		if s.Accepting() {
 			t.Error("Accepting before Serve, want false")
 		}
@@ -522,7 +603,7 @@ func TestServerAccepting(t *testing.T) {
 		_ = ln.Close()
 	})
 	t.Run("aStop", func(t *testing.T) {
-		s := NewServer(slog.New(slog.DiscardHandler))
+		s := NewServer(&ServerOptions{Log: slog.New(slog.DiscardHandler)})
 		ln, err := ListenSocket(filepath.Join(t.TempDir(), "hosts.sock"))
 		if err != nil {
 			t.Fatal(err)

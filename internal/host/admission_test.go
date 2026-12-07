@@ -38,7 +38,7 @@ func TestMemoryStatus(t *testing.T) {
 			cg.OwnMemory = 99 * mib
 			st := memoryStatus(&cg, tc.profiles)
 			want := max(0, cg.Memory-tc.reserve)
-			if st.ReserveRunners != tc.runners || st.Reserve != tc.reserve || st.Admissible != want || st.Own != 99*mib || st.Limit != cg.Memory {
+			if int(st.ReserveRunners) != tc.runners || int64(st.Reserve) != tc.reserve || int64(st.Admissible) != want || st.Own != 99*mib || int64(st.Limit) != cg.Memory {
 				t.Errorf("status = %+v, want %d runners, reserve %d MiB, admissible %d MiB", st, tc.runners, tc.reserve/mib, want/mib)
 			}
 		})

@@ -14,7 +14,7 @@ ARG BUILD_VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /manade ./cmd/manade
-RUN mkdir -p /out/data /out/run/manade
+RUN mkdir -p /out/data /out/run/manade /out/run/manade-admin
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY scripts/collect-licenses.sh scripts/
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -28,6 +28,10 @@ COPY --chmod=755 --from=builder /manade /manade
 # hosts sharing the socket's volume never change, since they write nothing.
 COPY --chown=65532:65532 --from=builder /out/data /data
 COPY --chown=65532:65532 --from=builder /out/run/manade /run/manade
+# The admin socket's private directory: ownersock binds only in a directory
+# of mode 0700 its uid owns, and only root can create one in /run. COPY makes
+# a copied directory 0755 whatever its source's mode, so --chmod sets it.
+COPY --chown=65532:65532 --chmod=0700 --from=builder /out/run/manade-admin /run/manade-admin
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 # The pool reaches the Docker socket through the socket's group, which the
 # deployment adds; it never needs root.

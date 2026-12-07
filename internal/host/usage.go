@@ -80,7 +80,7 @@ func (m *meter) ended(c *hostapi.Container) *hostapi.Usage {
 	if (c.OOMKilled || !sampled) && e.Watermark > 0 {
 		peak = e.Watermark
 	}
-	return &hostapi.Usage{CPU: e.CPU, Ran: max(0, c.FinishedAt.Sub(c.StartedAt)), PeakMemory: peak}
+	return &hostapi.Usage{CPU: hostapi.MillisOf(e.CPU), Ran: hostapi.MillisOf(c.FinishedAt.Sub(c.StartedAt)), PeakMemory: hostapi.Bytes(peak)}
 }
 
 // forget removes runner name's cgroup and its samples; a cgroup left is

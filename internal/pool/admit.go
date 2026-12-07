@@ -16,8 +16,8 @@ var errCapacity = errors.New("pool: the host cannot give its configured capacity
 
 // admit refuses host h's capacity where it is above the CPU limit, the
 // admissible memory (the cgroup limit less the host reserve) or the data
-// volume's size the host reports, or is a fractional cpus on a host that
-// pins CPUs. The error names each refused figure and what bounds it.
+// volume's size the host reports. The error names each refused figure and
+// what bounds it.
 func admit(h *config.Host, st *hostapi.Status) error {
 	c := &h.Capacity
 	at := "hosts." + h.Name + ".capacity"
@@ -25,21 +25,18 @@ func admit(h *config.Host, st *hostapi.Status) error {
 	refuse := func(format string, args ...any) {
 		why = append(why, fmt.Errorf("%w: %s", errCapacity, fmt.Sprintf(format, args...)))
 	}
-	if c.MilliCPUs > st.Limits.MilliCPUs {
-		refuse("%s.cpus %s is more than the host's CPU limit %s", at, cpus(c.MilliCPUs), cpus(st.Limits.MilliCPUs))
-	}
-	if st.Limits.CPUMode == hostapi.CPUPinning && c.MilliCPUs%1000 != 0 {
-		refuse("%s.cpus %s is not whole CPUs, which a host pinning CPUs (its kernel has no CFS quota) needs", at, cpus(c.MilliCPUs))
+	if c.MilliCPUs > int64(st.Limits.MilliCPUs) {
+		refuse("%s.cpus %s is more than the host's CPU limit %s", at, cpus(c.MilliCPUs), cpus(int64(st.Limits.MilliCPUs)))
 	}
 	switch m := &st.Memory; {
 	case m.Limit == 0:
 		refuse("%s.memory: the host's container has no memory limit, which admits no job memory; give it %s.memory plus its reserve of %d bytes",
 			at, at, m.Reserve)
-	case c.Memory > m.Admissible:
+	case c.Memory > int64(m.Admissible):
 		refuse("%s.memory %d bytes is more than the %d bytes jobs may use: the host's memory limit of %d bytes less its reserve of %d bytes",
 			at, c.Memory, m.Admissible, m.Limit, m.Reserve)
 	}
-	if c.Disk > 0 && uint64(c.Disk) > st.Data.Size {
+	if c.Disk > 0 && c.Disk > int64(st.Data.Size) {
 		refuse("%s.disk %d bytes is more than the host's data volume holds (%d bytes)", at, c.Disk, st.Data.Size)
 	}
 	return errors.Join(why...)

@@ -326,16 +326,6 @@ func TestCreateFoundKeepsItsLimits(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a held cpuset other than the one asked fails", func(t *testing.T) {
-		pinned := &CreateRequest{Image: "sha256:abc", Labels: map[string]string{"manade.runner": "r1"}, HostConfig: HostConfig{CpusetCpus: "0,1"}}
-		d := newDaemon(t, "1.51")
-		d.handle("POST /containers/create", inUse)
-		d.handle("GET /containers/r1/json", built(map[string]any{"CpusetCpus": ""}))
-		res := d.dial(t).Create(t.Context(), "r1", pinned)
-		if res.Outcome != Failed || res.ID != "c1" || !strings.Contains(res.Err.Error(), "CpusetCpus") {
-			t.Errorf("Create = %+v", res)
-		}
-	})
 	t.Run("a warned create whose removal failed, created again, fails", func(t *testing.T) {
 		d := newDaemon(t, "1.51")
 		var creates atomic.Int32
@@ -569,7 +559,7 @@ func TestInspectContainer(t *testing.T) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"Id": "c1", "Name": "/r1", "Image": "sha256:img",
 			"Config":     map[string]any{"Labels": map[string]string{"manade.runner": "r1"}},
-			"HostConfig": map[string]any{"CpusetCpus": "2,3", "NanoCpus": 0, "Memory": 1 << 30, "StorageOpt": map[string]string{"size": "1024"}},
+			"HostConfig": map[string]any{"NanoCpus": 1500000000, "Memory": 1 << 30, "StorageOpt": map[string]string{"size": "1024"}},
 			"NetworkSettings": map[string]any{"Networks": map[string]any{"manade": map[string]string{
 				"IPAddress": "172.18.0.2", "Gateway": "172.18.0.1", "GlobalIPv6Address": "fd00::2", "IPv6Gateway": "fd00::1",
 			}}},
@@ -583,7 +573,7 @@ func TestInspectContainer(t *testing.T) {
 	}
 	disk, derr := ctr.DiskBytes()
 	ep := ctr.NetworkSettings.Networks["manade"]
-	if ctr.State.Status != StateExited || ctr.State.ExitCode != 137 || !ctr.State.OOMKilled || ctr.HostConfig.CpusetCpus != "2,3" ||
+	if ctr.State.Status != StateExited || ctr.State.ExitCode != 137 || !ctr.State.OOMKilled || ctr.HostConfig.NanoCPUs != 1_500_000_000 ||
 		ctr.HostConfig.Memory != 1<<30 || disk != 1024 || derr != nil || ep.IPAddress != "172.18.0.2" || ep.IPv6Gateway != "fd00::1" ||
 		!ctr.State.FinishedAt.Equal(time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)) {
 		t.Errorf("container = %+v", ctr)

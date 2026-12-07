@@ -19,6 +19,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/egress"
@@ -78,6 +79,9 @@ type supervisor struct {
 	prober  *probe.Runner
 	oom     *platform.OOMTotal
 	net     *hostNet
+	// dialNet is net while its rules follow the link's dial targets: from
+	// its boot until it stops.
+	dialNet atomic.Pointer[hostNet]
 	// running, pending and refused are the section the host runs, one it
 	// accepted and has not applied, and the last one it refused, all under
 	// sectionMu; view is their status, read without the lock.
@@ -102,7 +106,10 @@ type supervisor struct {
 	// cancelRun ends the run with why, set before anything reads it.
 	cancelRun context.CancelCauseFunc
 	// ping asks the daemon for the health verdict: dk.Ping.
-	ping        func(ctx context.Context) error
+	ping func(ctx context.Context) error
+	// link is the host's identity and dial order, nil in a test that dials
+	// a target of its own.
+	link        *link
 	opts        *Options
 	info        docker.Info
 	instance    string
@@ -142,23 +149,43 @@ func newSupervisor(self *config.Self, opts *Options, path string, p *seams) *sup
 // failure later stops the daemon and answers why, and a restart answers
 // ErrRestart.
 func Run(ctx context.Context, self *config.Self, opts *Options) error {
-	return newSupervisor(self, opts, sectionPath, systemSeams(self, opts.Log)).runLinked(ctx, dialSocket(hostlink.SocketPath))
+	l, err := newLink(ctx, self, identityPath, opts.Log)
+	if err != nil {
+		return err
+	}
+	// The run's name is the naming rule's (§7.1), which a join's token or
+	// the identity may set, and which the section must name.
+	named := *self
+	named.Name = l.name()
+	s := newSupervisor(&named, opts, sectionPath, systemSeams(&named, opts.Log))
+	s.link = l
+	s.seams.Dials = l.dials
+	l.changed = s.dialsChanged
+	return s.runLinked(ctx, l.targets)
 }
 
-// runLinked is Run with the channel dialed by dial. The saved section is
+// runLinked is Run with the channel dialing targets. The saved section is
 // read before the first dial, so every upgrade names its revision; the
 // channel and keepSaving outlive ctx until the run has stopped, so the
 // control plane reads the host through its shutdown.
-func (s *supervisor) runLinked(ctx context.Context, dial func(context.Context) (net.Conn, error)) error {
+func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Target) error {
 	rctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	s.cancelRun = cancel
 	s.bootSaved(ctx)
-	up := hostlink.NewUplink(&hostlink.UplinkOptions{
-		Dial: dial, Hello: s.hello, Handler: hostapi.NewServer(&backend{s: s}, s.instance, s.log).Handler(), Log: s.log,
-	})
+	o := &hostlink.UplinkOptions{
+		Targets: targets, Hello: s.hello, Handler: hostapi.NewServer(&backend{s: s}, s.instance, s.log).Handler(), Log: s.log,
+	}
+	if s.link != nil {
+		o.Upgraded = s.link.upgraded
+	}
+	up := hostlink.NewUplink(o)
 	uctx, stopUplink := context.WithCancel(context.WithoutCancel(ctx))
 	var wg sync.WaitGroup
+	if s.link != nil {
+		s.link.up = up
+		wg.Go(func() { s.link.run(uctx) })
+	}
 	wg.Go(func() { up.Run(uctx) })
 	wg.Go(func() { s.keepSaving(uctx) })
 	s.log.Info("The runner host dials the control plane", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)
@@ -173,7 +200,7 @@ func (s *supervisor) runLinked(ctx context.Context, dial func(context.Context) (
 func (s *supervisor) hello() hostlink.Hello {
 	h := hostlink.Hello{Name: s.self.Name, Build: s.opts.Version, Instance: s.instance}
 	if st := s.view.Load(); st.Hash != "" {
-		h.Section = strconv.FormatUint(st.Revision, 10)
+		h.Section = strconv.FormatInt(int64(st.Revision), 10)
 	}
 	return h
 }
@@ -206,10 +233,17 @@ func (s *supervisor) run(ctx, rctx context.Context, cancel context.CancelCauseFu
 	if s.net == nil {
 		return ended(ctx, rctx)
 	}
+	s.dialNet.Store(s.net)
+	s.dialsChanged()
 	err = s.serve(rctx, cancel, cg, ms)
 	if err == nil {
 		err = ended(ctx, rctx)
 	}
+	s.dialNet.Store(nil)
+	// Held across the stop so a dial change in flight ends first and none
+	// loads rules after it.
+	s.net.dialMu.Lock()
+	defer s.net.dialMu.Unlock()
 	return errors.Join(err, s.net.stop())
 }
 
@@ -270,7 +304,7 @@ func (s *supervisor) cameUp(ctx context.Context) {
 // its section: the facts check's, or a later step's of a section not yet
 // booted on this host, which b records; nil when err is the host's own,
 // a stop's among them.
-func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unbooted bool) []hostapi.FieldError {
+func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unbooted bool) []httpwire.FieldError {
 	if sr, ok := errors.AsType[*hostapi.SectionRefusedError](err); ok {
 		return sr.Errors
 	}
@@ -279,7 +313,7 @@ func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unboo
 		return nil
 	}
 	b.written = true
-	return []hostapi.FieldError{{Path: "hosts." + s.self.Name + "." + se.at, Message: se.Error()}}
+	return []httpwire.FieldError{{Path: "hosts." + s.self.Name + "." + se.at, Code: hostapi.FieldInvalid, Message: se.Error()}}
 }
 
 // booting is what the boots of one run left in the namespace.
@@ -297,7 +331,7 @@ type booting struct {
 // waiting host would read it, as a fresh one would; a restart whose state
 // was not saved would boot the refused section again, so the host then
 // waits here with the refusal and owes the restart until a save succeeds.
-func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted, errs []hostapi.FieldError) error {
+func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted, errs []httpwire.FieldError) error {
 	ctx = context.WithoutCancel(ctx)
 	s.sectionMu.Lock()
 	defer s.sectionMu.Unlock()
@@ -392,7 +426,7 @@ func (s *supervisor) bootSaved(ctx context.Context) {
 	s.running = next
 	s.phase.Store(phaseBooting)
 	s.publish()
-	s.log.Info("The host boots on the section it saved", "hash", next.hash, "revision", slog.Uint64Value(next.raw.Revision))
+	s.log.Info("The host boots on the section it saved", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 }
 
 // awaitSection answers the section the host boots on: bootSaved's, or else
@@ -462,14 +496,14 @@ func (s *supervisor) serve(rctx context.Context, cancel context.CancelCauseFunc,
 		return fmt.Errorf("reading the host daemon's info: %w", err)
 	}
 	s.log.Info("The host's daemon answered", "version", s.info.ServerVersion, "api_version", s.dk.APIVersion(),
-		"storage_driver", s.info.Driver, "rule_backend", backendName(s.net.Kernel.Backend))
+		"storage_driver", s.info.Driver)
 	gid, err := socketGID()
 	if err != nil {
 		return err
 	}
 	s.plat = jobspec.Platform{
-		Network: jobNetwork, Mounts: platform.StartMounts(ms), CPUs: cg.CPUs, SocketGID: gid,
-		Pinning: !cg.Quota, PIDs: cg.PIDsController, Swap: cg.Swap,
+		Network: jobNetwork, Mounts: platform.StartMounts(ms), SocketGID: gid,
+		PIDs: cg.PIDsController, Swap: cg.Swap,
 		Disk: s.net.Storage.Driver == platform.Overlay2 && platform.ProjectQuota(ms, dataRoot),
 	}
 	s.outward = s.outwardAddrs()
@@ -477,7 +511,7 @@ func (s *supervisor) serve(rctx context.Context, cancel context.CancelCauseFunc,
 	sv := s.newServed(s.running.cfg, h)
 	s.served.Store(sv)
 	s.warnNoMemoryLimit(sv, cg)
-	if err := s.build(rctx, h, sv, cg, ms); err != nil {
+	if err := s.build(rctx, h, sv, ms); err != nil {
 		return err
 	}
 	s.hold(rctx, cancel)
@@ -499,27 +533,20 @@ func (s *supervisor) warnNoMemoryLimit(sv *served, cg *platform.Cgroup) {
 // loads the probe image and the daemon's runner containers. ctx is the
 // host's run, which each runner's work runs under; ms are the host's
 // mounts.
-func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, cg *platform.Cgroup, ms []platform.Mount) error {
+func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, ms []platform.Mount) error {
 	s.images = images.New(&images.Config{
 		Daemon: s.dk, Host: h, RegistryAuth: s.self.RegistryAuth, Lookup: lookupRegistry, ByName: s.net.gitHubName, Log: s.log,
 		Keep:    images.Keep{Runner: func(n string) bool { return s.runners.holds(n) }, ProbeLeftover: func(r string) bool { return s.prober.Leftover(r) }},
 		Version: s.opts.Version, StateDir: stateDir, Binary: binaryPath, Profiles: sv.Profiles,
 		Tidied: func() { s.runners.tidied() },
 	})
-	var cpus []int
-	if !cg.Quota {
-		var err error
-		if cpus, err = platform.ParseCPUList(cg.CPUSet); err != nil {
-			return fmt.Errorf("the host's cpuset %q: %w", cg.CPUSet, err)
-		}
-	}
 	runnerCgroups, err := platform.OpenRunnerCgroups(platform.System, ms, jobspec.CgroupDir)
 	if err != nil {
 		return err
 	}
 	jobs := &jobDaemon{Client: s.dk, network: jobNetworkSpec(s.net.Subnet, s.net.Job6), log: s.log}
 	s.runners = newRunners(ctx, &runnersConfig{
-		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, CPUs: cpus, DataFree: dataFree, Cgroups: runnerCgroups,
+		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, DataFree: dataFree, Cgroups: runnerCgroups,
 	})
 	if err := s.runners.load(ctx); err != nil {
 		return err
@@ -527,7 +554,7 @@ func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, cg *
 	s.prober = probe.NewRunner(&probe.Config{
 		Daemon: jobs, Attach: func(ctx context.Context, id string) (probe.Stream, error) { return s.dk.Attach(ctx, id) },
 		Sets: &probeSets{rules: s.net.rules, guard: s.net.rulesGuard, ipv6: h.Egress.IPv6}, Image: s.images,
-		Spec: func() *jobspec.Host { return s.served.Load().Spec }, Host: s.probeHost,
+		Spec: func() *jobspec.Host { return s.served.Load().Spec }, Host: s.probeHost, Policy: s.policyHash,
 		Log: s.log, Network: jobNetwork, Started: time.Now(),
 	})
 	if _, err := s.images.LoadProbe(ctx); err != nil {
@@ -574,6 +601,15 @@ func (s *supervisor) apply(cfg *config.Config, h *config.Host) {
 	s.served.Store(sv)
 	s.runners.setServed(sv)
 	s.images.Reload(h, sv.Profiles)
+	s.supersede()
+}
+
+// supersede cancels a probe run of a policy hash the host no longer runs.
+// The prober exists once the host is up, which phase publishes.
+func (s *supervisor) supersede() {
+	if s.phase.Load() == phaseUp {
+		s.prober.Supersede()
+	}
 }
 
 func (s *supervisor) newServed(cfg *config.Config, h *config.Host) *served {
@@ -581,6 +617,10 @@ func (s *supervisor) newServed(cfg *config.Config, h *config.Host) *served {
 	sv.Profiles = s.checked(cfg, h, sv.Spec)
 	return sv
 }
+
+// policyHash is the policy hash of the section the host runs, under the
+// dial targets its rules hold.
+func (s *supervisor) policyHash() string { return s.net.policyHash(s.host()) }
 
 func (s *supervisor) host() *config.Host {
 	sv := s.served.Load()
@@ -626,12 +666,40 @@ func (s *supervisor) onChecked() {
 	s.opts.Health.Set(ok)
 }
 
+// dialsChanged loads the rules for the link's dial targets once the host
+// is up; a host still booting reads them at its boot. A failed load is one
+// a restore would answer, and it ends the run.
+func (s *supervisor) dialsChanged() {
+	n := s.dialNet.Load()
+	if n == nil {
+		return
+	}
+	d, enrolled := s.link.dials()
+	if err := n.setDials(context.Background(), d, enrolled); err != nil {
+		s.cancelRun(fmt.Errorf("loading the egress rules for the control plane's addresses: %w", err))
+		return
+	}
+	s.supersede()
+}
+
+// addressRestarts reports a section whose pool.host_address an enrolled
+// host dials in a family its namespace lacks, which only a restart gives
+// it (§7.2); MANADE_CONTROL_PLANE, when set, is the only target.
+func (s *supervisor) addressRestarts(next *accepted) bool {
+	if s.link == nil || s.self.ControlPlane.Addr != "" {
+		return false
+	}
+	d, enrolled := s.link.dials()
+	a := next.cfg.HostAddress
+	return enrolled && a != "" && a != d.Newest && s.net.lacksFamily(a)
+}
+
 // probeHost is what a probe run reads of the host at its start.
 func (s *supervisor) probeHost() probe.Host {
 	h := s.host()
 	n := s.net
 	in := egress.ProbeInput{
-		Host: h, OutwardGateway: n.Gateway4, Original: n.Original,
+		Host: h, OutwardGateway: n.Gateway4, Original: n.Original, ControlPlane: n.controlPlane(),
 	}
 	ph := probe.Host{Sources: []netip.Addr{s.outward.Address}}
 	if h.Egress.IPv6 {

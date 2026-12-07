@@ -6,9 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/jobspec"
 )
@@ -100,7 +104,7 @@ func (m *Manager) gone(r *ref) {
 	now := time.Now()
 	for _, p := range r.profiles {
 		if p.id != "" {
-			p.id, p.digest, p.missing = "", "", true
+			p.id, p.digest, p.missing, p.agent = "", "", true, agent{}
 			p.fail(now, "the daemon no longer holds "+r.name)
 			m.log.Warn("A profile's image is gone from the host's daemon, so it is pulled again", "profile", p.cfg.Name, "image", r.name)
 		}
@@ -145,19 +149,12 @@ func (m *Manager) admit(ctx context.Context, r *ref, img *docker.Image, good boo
 		m.mu.Unlock()
 	}()
 	digest := digestOf(r.name, img)
-	var userErr error
-	userChecked := false
+	var user userCheck
 	for _, p := range profiles {
 		m.mu.Lock()
 		current := p.id
 		m.mu.Unlock()
-		err := shippedLabel(p.cfg.RunnerImage, img)
-		if err == nil && current != img.ID && jobspec.NeedsUserCheck(p.cfg) {
-			if !userChecked {
-				userChecked, userErr = true, m.checkUser(ctx, img)
-			}
-			err = userErr
-		}
+		ag, err := m.checkFor(ctx, p.cfg, img, current != img.ID, &user)
 		m.mu.Lock()
 		switch {
 		case err != nil:
@@ -166,7 +163,7 @@ func (m *Manager) admit(ctx context.Context, r *ref, img *docker.Image, good boo
 		case current == img.ID:
 			p.digest = digest
 		default:
-			p.id, p.digest, p.missing = img.ID, digest, false
+			p.id, p.digest, p.missing, p.agent = img.ID, digest, false, ag
 			m.log.Info("A profile's image is in service", "profile", p.cfg.Name, "image", r.name, "id", img.ID)
 		}
 		if err == nil && good {
@@ -174,6 +171,29 @@ func (m *Manager) admit(ctx context.Context, r *ref, img *docker.Image, good boo
 		}
 		m.mu.Unlock()
 	}
+}
+
+// userCheck is an image's user check, run once for every profile it serves
+// that needs one.
+type userCheck struct {
+	err  error
+	done bool
+}
+
+// checkFor checks img for profile cfg, answering the agent it declares; the
+// user check runs only for an image new to the profile.
+func (m *Manager) checkFor(ctx context.Context, cfg *config.Profile, img *docker.Image, isNew bool, user *userCheck) (agent, error) {
+	ag, err := agentOf(img)
+	if err == nil {
+		err = shippedLabel(cfg.RunnerImage, img)
+	}
+	if err == nil && isNew && jobspec.NeedsUserCheck(cfg) {
+		if !user.done {
+			user.done, user.err = true, m.checkUser(ctx, img)
+		}
+		err = user.err
+	}
+	return ag, err
 }
 
 // errNotShipped is a shipped image's reference serving an image without its
@@ -188,6 +208,26 @@ func shippedLabel(name string, img *docker.Image) error {
 		return fmt.Errorf("%w: want %s=%s, image %s has %q", errNotShipped, docker.LabelRunnerImage, name, img.ID, got)
 	}
 	return nil
+}
+
+// agent is the runner agent an image declares in its labels.
+type agent struct {
+	diagnostics string
+}
+
+// agentOf reads img's agent, refusing an image that does not declare where
+// its diagnostics are and which process runs only during a job.
+func agentOf(img *docker.Image) (agent, error) {
+	a := agent{diagnostics: img.Config.Labels[docker.LabelAgentDiagnostics]}
+	if p := img.Config.Labels[docker.LabelAgentJobProcess]; p == "" || strings.Contains(p, "/") {
+		return agent{}, fmt.Errorf("image %s's %s label %q is not a bare process name", img.ID, docker.LabelAgentJobProcess,
+			textsafe.SanitizeSingleLineBounded(p, 200))
+	}
+	if !path.IsAbs(a.diagnostics) || path.Clean(a.diagnostics) != a.diagnostics {
+		return agent{}, fmt.Errorf("image %s's %s label %q is not an absolute clean path", img.ID, docker.LabelAgentDiagnostics,
+			textsafe.SanitizeSingleLineBounded(a.diagnostics, 200))
+	}
+	return a, nil
 }
 
 // checkUser resolves img's user through its own passwd and group files,

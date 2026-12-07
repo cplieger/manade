@@ -52,7 +52,7 @@ func TestSchemaPrefixesArePrefixesGo(t *testing.T) {
 		"prefixMeta": meta.Prefix(), "prefixScaleSets": scaleSets.Prefix(), "prefixRoutes": routes.Prefix(),
 		"prefixJournal": journal.Prefix(), "prefixRuns": runs.Prefix(), "prefixBlobs": blobs.Prefix(),
 		"prefixExits": exits.Prefix(), "prefixHostEvents": hostEvents.Prefix(), "prefixProbes": probes.Prefix(),
-		"prefixHostSeen": hostSeen.Prefix(),
+		"prefixHostSeen": hostSeen.Prefix(), "prefixCA": poolCA.Prefix(), "prefixJoins": joins.Prefix(), "prefixPins": pins.Prefix(),
 	} {
 		if c, ok := consts[name]; !ok || c != p {
 			t.Errorf("%s = %#x (declared %v), and its table's Prefix() = %#x", name, c, ok, p)

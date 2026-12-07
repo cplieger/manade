@@ -151,7 +151,7 @@ func TestAnAdoptedRunnerStillStartingIsNotRemoved(t *testing.T) {
 	r.gh.set(func(g *fakeGitHub) { g.regs[id] = true })
 	r.hosts[0].set(func(f *fakeHost) {
 		f.runs["manade-small-1"] = &hostapi.Runner{
-			Name: "manade-small-1", Scope: app, Profile: "small", RunnerID: id, State: hostapi.StateCreating,
+			Name: "manade-small-1", Scope: app, Profile: "small", RunnerID: hostapi.RunnerID(id), State: hostapi.StateCreating,
 			Limits: hostapi.Limits{MilliCPUs: 2000, Memory: 4 * gib},
 		}
 	})
@@ -163,6 +163,19 @@ func TestAnAdoptedRunnerStillStartingIsNotRemoved(t *testing.T) {
 	}
 	if r.gh.wasRemoved(id) || len(r.hosts[0].deleted) != 0 {
 		t.Error("an adopted runner still being started was removed")
+	}
+}
+
+func TestAStartSendsTheAgentGitHubsRegistrationDescribes(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, oneHost())
+	r.assign(r.small(), 1, 0)
+	r.hosts[0].mu.Lock()
+	agents := slices.Clone(r.hosts[0].agents)
+	r.hosts[0].mu.Unlock()
+	want := github.JIT{Config: "jit-config-1", RunnerID: 1}.Agent()
+	if len(agents) == 0 || !slices.Equal(agents[0].Env, want.Env) {
+		t.Errorf("agents POSTed = %+v, want %+v", agents, want)
 	}
 }
 
@@ -424,7 +437,7 @@ func TestBootRemovesAnIdleRunnerOfAPreviousProcess(t *testing.T) {
 func TestBootCountsAnExitedRunnerNoRecordHoldsByItsExitCode(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
-	crash, done := 255, 0
+	crash, done := hostapi.ExitCode(255), hostapi.ExitCode(0)
 	r.gh.set(func(g *fakeGitHub) { g.regs[77], g.regs[78] = true, true })
 	r.hosts[0].set(func(f *fakeHost) {
 		for name, rn := range map[string]*hostapi.Runner{
@@ -567,6 +580,110 @@ func TestANewInstanceIsProvedBeforeItServes(t *testing.T) {
 	}
 }
 
+// A dial-target change that only removes targets re-keys a passing proof
+// (§6.4); any other policy change needs a new one.
+func TestARemovalOnlyPolicyChangeKeepsTheProof(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, narrowed string
+		serves         bool
+	}{
+		{name: "narrowedFromTheProved", narrowed: "policy", serves: true},
+		{name: "narrowedFromAnother", narrowed: "older"},
+		{name: "notNarrowed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t, oneHost())
+			h := r.hosts[0]
+			probes := h.probes
+			h.set(func(f *fakeHost) { f.policy, f.narrowed = "policy-2", tc.narrowed })
+			r.p.passHost(t.Context(), 0)
+			r.assign(r.small(), 1, 0)
+			if got := h.posts == 1; got != tc.serves {
+				t.Errorf("served = %t before a probe, want %t", got, tc.serves)
+			}
+			if h.probes != probes {
+				t.Errorf("probes = %d, want no new probe run by the status read", h.probes)
+			}
+		})
+	}
+}
+
+// A probe of a fingerprint the host's status has left decides nothing: the
+// request in flight is cancelled once the new status is read, a cancelled
+// answer records no proof, and a probe of the new fingerprint follows at
+// once (§6.4).
+func TestAProbeOfAnOldPolicyDecidesNothing(t *testing.T) {
+	t.Parallel()
+	proofs := func(r *rig) int {
+		r.hostLog.mu.Lock()
+		defer r.hostLog.mu.Unlock()
+		return len(r.hostLog.proofs)
+	}
+	t.Run("a status of a new policy cancels the request in flight", func(t *testing.T) {
+		t.Parallel()
+		r := newRig(t, oneHost())
+		h, before := r.hosts[0], proofs(r)
+		entered := make(chan struct{})
+		h.set(func(f *fakeHost) {
+			f.probe = func(ctx context.Context) (hostapi.ProbeReport, error) {
+				close(entered)
+				<-ctx.Done()
+				return hostapi.ProbeReport{}, ctx.Err()
+			}
+		})
+		done := make(chan struct{})
+		go func() { r.p.proveHost(t.Context(), 0); close(done) }()
+		<-entered
+		h.set(func(f *fakeHost) { f.policy, f.probe = "policy-2", nil })
+		r.p.passHost(t.Context(), 0)
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the probe of the old policy was not cancelled")
+		}
+		if got := proofs(r); got != before {
+			t.Errorf("%d proofs recorded, want %d: a cancelled probe decides nothing", got, before)
+		}
+		r.prove()
+		r.assign(r.small(), 1, 0)
+		if h.posts != 1 {
+			t.Errorf("POSTs %d, want the host serving once the new policy is proved", h.posts)
+		}
+	})
+	t.Run("the host's cancelled answer records no proof", func(t *testing.T) {
+		t.Parallel()
+		r := newRig(t, oneHost())
+		h, before := r.hosts[0], proofs(r)
+		cancelled := false
+		h.set(func(f *fakeHost) {
+			f.policy = "policy-2"
+			f.probe = func(context.Context) (hostapi.ProbeReport, error) {
+				if cancelled {
+					return hostapi.ProbeReport{Proven: true}, nil
+				}
+				cancelled = true
+				return hostapi.ProbeReport{}, hostapi.ErrProbeCancelled
+			}
+		})
+		r.p.passHost(t.Context(), 0)
+		r.prove()
+		if got := proofs(r); got != before {
+			t.Errorf("%d proofs recorded, want %d", got, before)
+		}
+		if strings.Contains(r.log.String(), "failed its egress proof") {
+			t.Errorf("the log names a failed proof:\n%s", r.log.String())
+		}
+		r.p.passHost(t.Context(), 0)
+		r.prove()
+		r.assign(r.small(), 1, 0)
+		if h.posts != 1 || !cancelled {
+			t.Errorf("POSTs %d, want the follow-up probe to prove the host", h.posts)
+		}
+	})
+}
+
 func TestTriggersDuringAProofFoldIntoOneFollowUp(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
@@ -673,7 +790,7 @@ func TestAJobCompletedEndsAPendingRegistrationRemoval(t *testing.T) {
 	}
 }
 
-func TestAnAdoptedPinnedRunnerReservesItsCPUs(t *testing.T) {
+func TestAnAdoptedRunnerReservesItsCPUs(t *testing.T) {
 	t.Parallel()
 	cfg := poolConfig([]hostSpec{{name: "default", cpus: 4, mem: 32}},
 		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app)
@@ -682,22 +799,13 @@ func TestAnAdoptedPinnedRunnerReservesItsCPUs(t *testing.T) {
 	r.hosts[0].set(func(f *fakeHost) {
 		f.runs["manade-small-1"] = &hostapi.Runner{
 			Name: "manade-small-1", Scope: app, Profile: "small", RunnerID: 50, State: hostapi.StateRunning,
-			Limits: hostapi.Limits{CPUSet: "0-3", Memory: 4 * gib},
+			Limits: hostapi.Limits{MilliCPUs: 4000, Memory: 4 * gib},
 		}
 	})
 	r.restart()
 	r.assign(r.small(), 2, 1)
 	if r.hosts[0].posts != 0 {
-		t.Errorf("POSTs = %d beside a runner pinned to all 4 CPUs, want 0", r.hosts[0].posts)
-	}
-}
-
-func TestCPUsIn(t *testing.T) {
-	t.Parallel()
-	for set, want := range map[string]int{"0-1,3": 3, "5": 1, "": 0, "x": 0, "3-1": 0, "0-x": 0, "2,4-7": 5} {
-		if got := cpusIn(set); got != want {
-			t.Errorf("cpusIn(%q) = %d, want %d", set, got, want)
-		}
+		t.Errorf("POSTs = %d beside a runner holding all 4 CPUs, want 0", r.hosts[0].posts)
 	}
 }
 

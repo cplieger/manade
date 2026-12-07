@@ -10,6 +10,8 @@ import (
 
 // No job is ever stuck: whatever boots, budgets, assignments, exits,
 // restarts of either role, unreachable, disconnected and full hosts,
+// enrolled hosts' connections closed at a renewal, at NotAfter or in the
+// middle of a call, Join again and Reset the CA until the machine re-joins,
 // refused starts, vanished images, failed ensures, scale sets GitHub
 // dropped and settings changes came before, once the faults end and the budget frees, no assignment
 // waits beside room for its runner, and every job runs. GitHub never
@@ -171,7 +173,7 @@ func TestBootFundsEveryAssignmentOnceTheBudgetFrees(t *testing.T) {
 var startCases = 2000
 
 // randomRig decodes hosts, profiles and scopes as randomWorld does, over
-// a rig whose log is discarded.
+// a rig whose log is discarded, each host local or enrolled.
 func randomRig(t testing.TB, in *bytesIn) *smodel {
 	var hosts []hostSpec
 	for i := range 1 + in.n(3) {
@@ -197,7 +199,11 @@ func randomRig(t testing.TB, in *bytesIn) *smodel {
 	}
 	cfg := poolConfig(hosts, profiles, scopes...)
 	cfg.HeadReserveAfter = time.Duration(in.n(4)) * time.Minute
-	return newModel(quietRig(t, cfg))
+	m := newModel(quietRig(t, cfg))
+	for _, h := range m.r.hosts {
+		h.enrolled = in.n(2) == 0
+	}
+	return m
 }
 
 func FuzzPool_noJobIsStuckThroughTheStartPath(f *testing.F) {

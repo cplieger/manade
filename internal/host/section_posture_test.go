@@ -16,7 +16,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/host/resolver"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -36,7 +35,7 @@ func (t handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req.Body = http.NoBody
 	}
 	rec := httptest.NewRecorder()
-	t.h.ServeHTTP(rec, req)
+	t.h.ServeHTTP(rec, req.WithContext(hostapi.OverLink(req.Context(), nil)))
 	return rec.Result(), nil
 }
 
@@ -88,7 +87,7 @@ func postureView(t *testing.T, s *supervisor) string {
 }
 
 // appliedRevision waits for s to run revision rev of its section.
-func appliedRevision(t *testing.T, s *supervisor, rev uint64) {
+func appliedRevision(t *testing.T, s *supervisor, rev hostapi.Revision) {
 	t.Helper()
 	waitFor(t, "the section applied", func() bool {
 		st := s.sectionStatus()
@@ -171,7 +170,7 @@ func TestAnAllowSectionKeepsThePosture(t *testing.T) {
 		if got := strings.Count(strings.Join(f.events, " "), "domains"); got != fetches || f.dnsUDP.isClosed() {
 			t.Errorf("the swap read the domain list %d more times or closed the resolver", got-fetches)
 		}
-		if !slices.ContainsFunc(f.kernel.chain(false, "filter", "MANADE-FWD"), func(r string) bool { return strings.Contains(r, "10.0.0.50/32") }) {
+		if !slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
 			t.Error("the allow entry was not loaded")
 		}
 	})
@@ -193,11 +192,11 @@ func TestALearnInFlightEndsBeforeTheNextPosture(t *testing.T) {
 		p.Run = func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
 			step := ""
 			switch {
-			case strings.Contains(string(stdin), "add manade-gh4 140.82.121.10") && armed.CompareAndSwap(true, false):
+			case strings.Contains(string(stdin), "manade-gh4 { 140.82.121.10") && armed.CompareAndSwap(true, false):
 				close(writing)
 				<-release
 				step = "learned"
-			case strings.HasSuffix(name, "-restore"):
+			case isRuleLoad(stdin, name):
 				step = "rules"
 			}
 			if step != "" {
@@ -261,7 +260,7 @@ func TestAPostureRebuildThatFails(t *testing.T) {
 			wg.Go(func() { s.changes(run, s.cancelRun) })
 			s.net.seams.FetchDomains = func(context.Context) ([]byte, error) {
 				f.kernel.mu.Lock()
-				f.kernel.fail[platform.LegacyDir+"/iptables-restore"] = errors.New("refused")
+				f.kernel.fail["nft -f -"] = errors.New("refused")
 				f.kernel.mu.Unlock()
 				return nil, errors.New("403 rate limit exceeded")
 			}
@@ -305,7 +304,7 @@ func TestStatusAndTheProbeAnswerDuringARebuild(t *testing.T) {
 			defer close(answered)
 			c := apiOf(s)
 			if st, err = c.Status(t.Context()); err == nil {
-				rep, err = c.Probe(t.Context(), st.ProbeDeadline)
+				rep, err = c.Probe(t.Context(), st.ProbeDeadline.Duration())
 			}
 		}()
 		synctest.Wait()
@@ -434,8 +433,10 @@ func TestARunningJobResolvesAcrossInternetChanges(t *testing.T) {
 	}
 	job := jobResolver(udp.LocalAddr().String())
 	learned := func() bool {
-		_, ipset := f.kernel.payloads()
-		return slices.ContainsFunc(ipset, func(p string) bool { return strings.HasPrefix(p, "add manade-gh4 140.82.121.10 ") })
+		loaded := f.kernel.payloads()
+		return slices.ContainsFunc(loaded, func(p string) bool {
+			return strings.HasPrefix(p, "add element inet manade manade-gh4 { 140.82.121.10 ")
+		})
 	}
 	// The list read resolves api.github.com through the host's resolver, as
 	// the supervisor's HTTP client does, and needs that answer learned.
@@ -540,7 +541,7 @@ func TestAnInternetSectionRebuildsThe64(t *testing.T) {
 				t.Errorf("IPv6 status = %+v, want the learned /64", st)
 			}
 			if r := fwd6(f); !passes6(r) || !dropsPrefix(r, "2a01:e0a:1259:2710::/64") {
-				t.Errorf("MANADE-FWD6 = %q, want IPv6 passing with the learned /64 dropped", r)
+				t.Errorf("forward = %q, want IPv6 passing with the learned /64 dropped", r)
 			}
 		})
 	})
@@ -574,7 +575,7 @@ func TestAnInternetSectionRebuildsThe64(t *testing.T) {
 				t.Errorf("the closed rules were restored %d times after the change, want them held as loaded", got-loads)
 			}
 			deliverAndWait(t, s, sectionOf(3, v6Host, smallJSON))
-			if st := statusOf(t, s).IPv6; st == nil || st.Prefix.IsValid() || !strings.Contains(st.Reason, "unreachable") {
+			if st := statusOf(t, s).IPv6; st == nil || st.Prefix.IsValid() || !strings.Contains(st.Reason, "could not be reached") {
 				t.Errorf("IPv6 status = %+v, want the failed ask, not the /64 learned before internet was off", st)
 			}
 			if passes6(fwd6(f)) {
@@ -599,7 +600,7 @@ func TestAnInternetSectionRebuildsThe64(t *testing.T) {
 			deliverAndWait(t, s, sectionOf(2, closedV6Host, smallJSON))
 			close(release)
 			deliverAndWait(t, s, sectionOf(3, v6Host, smallJSON))
-			if st := statusOf(t, s).IPv6; st == nil || st.Prefix.IsValid() || !strings.Contains(st.Reason, "unreachable") {
+			if st := statusOf(t, s).IPv6; st == nil || st.Prefix.IsValid() || !strings.Contains(st.Reason, "could not be reached") {
 				t.Errorf("IPv6 status = %+v, want the failed ask, not the answer that came after the change", st)
 			}
 		})

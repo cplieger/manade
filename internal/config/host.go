@@ -21,7 +21,7 @@ const hostNameRule = "want a lowercase DNS label: letters, digits and dashes, at
 // CheckHostName refuses a name no hosts key may have.
 func CheckHostName(name string) error {
 	if !hostNameRe.MatchString(name) {
-		return invalid(hostNameRule, name)
+		return problemError(hostNameRule)
 	}
 	return nil
 }
@@ -29,13 +29,20 @@ func CheckHostName(name string) error {
 // DefaultDNS are a host's resolvers when its section names none.
 var DefaultDNS = []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("8.8.8.8")}
 
-// hostPath is the error path of the host named name, quoted when the name is
-// not a valid one.
+// hostsTable and profilesTable are the document's two maps, the roots of
+// their entries' error paths.
+const (
+	hostsTable    = "hosts"
+	profilesTable = "profiles"
+)
+
+// hostPath is the error path of the host named name; a name that is not a
+// valid one is not repeated, so the path names the table alone.
 func hostPath(name string) string {
 	if !hostNameRe.MatchString(name) {
-		return "hosts." + quote(name)
+		return hostsTable
 	}
-	return "hosts." + name
+	return hostsTable + "." + name
 }
 
 const schemeHTTPS = "https"
@@ -136,7 +143,7 @@ func (dc *docCapacity) parse(path string, p *problems) Capacity {
 func parseRefresh(p *problems, path, raw string) time.Duration {
 	d := field(p, path, scalar(raw), "", parseDuration)
 	if d > 0 && d < 10*time.Minute {
-		p.addf(path, "want at least 10m, got %s", quote(raw))
+		p.addf(path, "want at least 10m")
 	}
 	return d
 }
@@ -149,7 +156,7 @@ func parseDNS(p *problems, path string, raws []string) []netip.Addr {
 	for i, raw := range raws {
 		a, err := netip.ParseAddr(raw)
 		if err != nil || a.Zone() != "" || !a.IsGlobalUnicast() {
-			p.add(path+"["+strconv.Itoa(i)+"]", invalid("want a unicast resolver address outside loopback and link-local", raw))
+			p.add(path+"["+strconv.Itoa(i)+"]", invalid("want a unicast resolver address outside loopback and link-local"))
 			continue
 		}
 		out = append(out, a.Unmap())

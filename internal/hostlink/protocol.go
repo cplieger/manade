@@ -10,15 +10,28 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// protocol is the upgrade token, naming the host API's major.
-const protocol = "manade-host/1"
+// protocol is the upgrade token: the host API's wire version.
+const protocol = hostapi.WireVersion
 
-// connectPath is the one route a host calls before the upgrade.
-const connectPath = "/connect"
+// The routes a host calls before its upgrade: the upgrade itself, and over
+// TLS its enrolment and its renewal.
+const (
+	connectPath = "/connect"
+	EnrolPath   = "/enrol"
+	RenewPath   = "/renew"
+)
+
+// ControlPlaneName is the DNS name of the control plane's host-channel
+// certificate, which a host checks whatever address it dials and which no
+// host may take.
+const ControlPlaneName = "manade-control-plane"
 
 // The headers of the upgrade request.
 const (
@@ -72,54 +85,80 @@ func helloFrom(hd http.Header) (Hello, error) {
 	return h, nil
 }
 
-// The codes a refusal of the upgrade carries.
-const (
-	codeUpgradeRequired = "upgrade_required"
-	codeBadRequest      = "bad_request"
-)
-
-// refusal is every answer to /connect but its 101.
-type refusal struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	// Want is the protocol the control plane speaks, on upgrade_required.
-	Want string `json:"want,omitempty"`
-	// Got is the protocol the host asked for, on upgrade_required.
-	Got string `json:"got,omitempty"`
+// versionRefusal is the 426's body: its own shape, since a host of another
+// wire version reads it, with the envelope's code, message and remediation.
+type versionRefusal struct {
+	Code        string `json:"code"`
+	Message     string `json:"message"`
+	Remediation string `json:"remediation"`
+	// Want is the protocol the control plane speaks.
+	Want string `json:"want"`
+	// Got is the protocol the host asked for.
+	Got string `json:"got"`
 }
 
-func writeRefusal(w http.ResponseWriter, status int, r *refusal) {
-	b, _ := json.Marshal(r)
+// NameInUse is the refusal of a socket host naming a host enrolled on
+// another machine or a pending join.
+func NameInUse(text string) *httpwire.Error {
+	return &httpwire.Error{Code: codes.HostNameInUse, Message: text}
+}
+
+func writeVersionRefusal(w http.ResponseWriter, got string) {
+	spec, _ := codes.Catalog.Lookup(codes.HostVersionMismatch)
+	b, _ := json.Marshal(&versionRefusal{
+		Code: string(codes.HostVersionMismatch), Want: protocol, Got: got, Remediation: spec.Remediation,
+		Message: "this control plane speaks " + protocol + "; upgrade the host or the control plane so both speak it",
+	})
 	w.Header().Set("Content-Type", "application/json")
-	if r.Code == codeUpgradeRequired {
-		// RFC 9110 §15.5.22: a 426 names the protocol to upgrade to.
-		w.Header().Set("Upgrade", protocol)
-		w.Header().Set("Connection", "Upgrade")
-	}
-	w.WriteHeader(status)
+	// RFC 9110 §15.5.22: a 426 names the protocol to upgrade to.
+	w.Header().Set("Upgrade", protocol)
+	w.Header().Set("Connection", "Upgrade")
+	w.WriteHeader(spec.Status)
 	_, _ = w.Write(b)
 }
 
-// refusedError is the control plane's refusal of a host's upgrade.
-type refusedError struct {
-	Code    string
-	Message string
-	Want    string
-	Got     string
-	Status  int
+// RefusedError is the control plane's HTTP refusal of a host's upgrade, enrolment or renewal.
+type RefusedError struct {
+	Code        string
+	Message     string
+	Remediation string
+	// Want and Got are a version refusal's protocols.
+	Want   string
+	Got    string
+	Status int
+	// RetryAfter is the envelope's wait before a retry; 0 is none.
+	RetryAfter time.Duration
 }
 
-func (e *refusedError) Error() string {
-	return fmt.Sprintf("the control plane refused the connection: status %d (%s): %s", e.Status, e.Code, e.Message)
+func (e *RefusedError) Error() string {
+	if e.Want != "" || e.Got != "" {
+		return fmt.Sprintf("the control plane refused the connection: status %d (%s): it speaks %s and this host %s: %s. %s", e.Status, e.Code, e.Want, e.Got, e.Message, e.Remediation)
+	}
+	return fmt.Sprintf("the control plane refused the connection: status %d (%s): %s. %s", e.Status, e.Code, e.Message, e.Remediation)
 }
 
-func refusedFrom(status int, body []byte) *refusedError {
-	var r refusal
-	if json.Unmarshal(body, &r) != nil || r.Code == "" {
-		return &refusedError{Status: status, Code: "unknown", Message: textsafe.SanitizeSingleLineBounded(string(body), 256)}
+// refusedFrom reads a refusal: a 426 by its own shape, any other as the
+// envelope, and a body that is neither as code unknown with its text.
+func refusedFrom(status int, body []byte) *RefusedError {
+	if status == http.StatusUpgradeRequired {
+		var v versionRefusal
+		if json.Unmarshal(body, &v) == nil && v.Code != "" {
+			return &RefusedError{
+				Status: status, Code: clean(v.Code, 64), Message: clean(v.Message, 512), Remediation: clean(v.Remediation, 512),
+				Want: clean(v.Want, 64), Got: clean(v.Got, 64),
+			}
+		}
+	} else if env, err := httpwire.DecodeEnvelope(body); err == nil {
+		return &RefusedError{
+			Status: status, Code: clean(string(env.Code), 64), Message: clean(env.Message, 512), Remediation: clean(env.Remediation, 512),
+			RetryAfter: time.Duration(min(env.RetryAfterMS, maxRetryAfter.Milliseconds())) * time.Millisecond,
+		}
 	}
-	return &refusedError{
-		Status: status, Code: textsafe.SanitizeSingleLineBounded(r.Code, 64), Message: textsafe.SanitizeSingleLineBounded(r.Message, 512),
-		Want: textsafe.SanitizeSingleLineBounded(r.Want, 64), Got: textsafe.SanitizeSingleLineBounded(r.Got, 64),
-	}
+	return &RefusedError{Status: status, Code: "unknown", Message: clean(string(body), 256)}
 }
+
+// maxRetryAfter bounds the wait a refusal asks for; /enrol's limiter waits
+// at most a minute.
+const maxRetryAfter = 5 * time.Minute
+
+func clean(s string, n int) string { return textsafe.SanitizeSingleLineBounded(s, n) }

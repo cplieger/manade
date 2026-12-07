@@ -220,6 +220,9 @@ func (p *planner) jobLeg() {
 		for _, r := range p.privateResolvers() {
 			p.block("a private resolver, reached directly", r, 53)
 		}
+		for _, r := range p.publicOriginals() {
+			p.block("a public resolver the host does not use, reached directly", r, 53)
+		}
 		p.blockLocal("another job", in.Listener, in.ListenerPort)
 		p.blockLocal("another job, over IPv6", in.Listener6, in.ListenerPort)
 		p.controlPlane(func(a netip.Addr, port uint16) {
@@ -333,6 +336,14 @@ func (p *planner) controlPlane(fn func(a netip.Addr, port uint16)) {
 func (p *planner) privateResolvers() []netip.Addr {
 	all := slices.Concat(p.in.Original.Addrs, p.in.Host.DNS)
 	return slices.DeleteFunc(all, func(a netip.Addr) bool { return !private(a) })
+}
+
+// publicOriginals answers the public original resolvers the host does not
+// use, whose port 53 the forward chain drops for jobs (D2).
+func (p *planner) publicOriginals() []netip.Addr {
+	return slices.DeleteFunc(slices.Clone(p.in.Original.Addrs), func(a netip.Addr) bool {
+		return slices.Contains(p.in.Host.DNS, a) || a.IsLoopback() || private(a)
+	})
 }
 
 // unconfiguredOriginals answers the original resolvers the output chain

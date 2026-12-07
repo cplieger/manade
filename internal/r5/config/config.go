@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/envx"
+	"github.com/cplieger/go/envx/v2"
 	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/yamlenv"
@@ -175,7 +175,7 @@ func readCredential(gh *GitHub) []error {
 			errs = append(errs, err)
 			return "", false
 		}
-		return v, true
+		return v.Reveal(), true
 	}
 	clientID := envx.String("GITHUB_APP_CLIENT_ID")
 	pemKey, hasKey := secret("GITHUB_APP_PRIVATE_KEY")

@@ -1,5 +1,5 @@
-// Package egress generates a runner host's egress rules for either kernel
-// backend and compares what the kernel holds with them. It does no I/O: the
+// Package egress generates a runner host's nftables egress rules and
+// compares what the kernel holds with them. It does no I/O: the
 // host loads the payloads and reads the kernel back.
 package egress
 
@@ -13,16 +13,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-// Backend is the kernel interface the rules load through.
-type Backend int
-
-// The backends; the zero Backend is neither.
-const (
-	NFTables Backend = iota + 1
-	IPTables
-)
-
-// The named sets, under the same names on both backends.
+// The named sets.
 const (
 	setProbe4  = "manade-probe4"
 	setTarget4 = "manade-target4"
@@ -44,30 +35,30 @@ const (
 // which the host's daemon runs).
 const Mark = 0x4d4e
 
-// DialTarget is one of an enrolled host's dial targets, each with its own
+// dialTarget is one of an enrolled host's dial targets, each with its own
 // pair of exception sets.
-type DialTarget int
+type dialTarget int
 
-// The dial targets; the zero DialTarget is none of them.
+// The dial targets; the zero dialTarget is none of them.
 const (
-	// TargetNewest is the newest address, or MANADE_CONTROL_PLANE.
-	TargetNewest DialTarget = iota + 1
-	// TargetLastGood is the address the last successful upgrade went over.
-	TargetLastGood
-	// TargetJoin is an unspent join token's address.
-	TargetJoin
+	// targetNewest is the newest address, or MANADE_CONTROL_PLANE.
+	targetNewest dialTarget = iota + 1
+	// targetLastGood is the address the last successful upgrade went over.
+	targetLastGood
+	// targetJoin is an unspent join token's address.
+	targetJoin
 )
 
-var dialTargets = []DialTarget{TargetNewest, TargetLastGood, TargetJoin}
+var dialTargets = []dialTarget{targetNewest, targetLastGood, targetJoin}
 
 // sets answers the target's IPv4 and IPv6 exception sets.
-func (d DialTarget) sets() (v4, v6 string) {
+func (d dialTarget) sets() (v4, v6 string) {
 	switch d {
-	case TargetNewest:
+	case targetNewest:
 		return setCP4, setCP6
-	case TargetLastGood:
+	case targetLastGood:
 		return setLast4, setLast6
-	case TargetJoin:
+	case targetJoin:
 		return setJoin4, setJoin6
 	}
 	return "", ""
@@ -87,18 +78,18 @@ type ControlPlane struct {
 	Newest, LastGood, Join Target
 }
 
-func (cp *ControlPlane) target(d DialTarget) *Target {
+func (cp *ControlPlane) target(d dialTarget) *Target {
 	switch d {
-	case TargetNewest:
+	case targetNewest:
 		return &cp.Newest
-	case TargetLastGood:
+	case targetLastGood:
 		return &cp.LastGood
 	}
 	return &cp.Join
 }
 
 // LearnedMax bounds the learned set, in the kernel and in the host's own
-// record, as ipset's default maxelem does.
+// record.
 const LearnedMax = 65536
 
 // globalUnicast6 is the only IPv6 jobs reach under internet.
@@ -164,39 +155,11 @@ type Ruleset struct {
 	nat *rule
 	// NFT is an `nft -f` payload that replaces manade's tables in one
 	// transaction.
-	NFT string
-	// IPSet, IPv4 and IPv6 load in that order: `ipset restore -exist`, then
-	// `iptables-restore --noflush` and `ip6tables-restore --noflush`. The
-	// IPv4 payload owns DOCKER-USER, which must exist before the daemon
-	// starts.
-	IPSet, IPv4, IPv6 string
-	// Jumps must each be the first rule of their chain once the payloads
-	// are loaded; the loader inserts any that is not.
-	Jumps []Jump
-	// IPv6NATReset (ip6tables-restore --noflush) empties MANADE-NAT on an
-	// iptables rule set without IPv6 jobs, only where ip6tables lists a nat
-	// table: a kernel without IPv6 NAT refuses a payload naming one.
-	IPv6NATReset string
-	// StaleJumps are jumps the loader deletes every copy of: the one to
-	// MANADE-NAT beside IPv6NATReset, under the same condition, and on an
-	// open host those into manade's filter chains.
-	StaleJumps []Jump
-	// StaleSets are the ipsets an IPTables rule set does not declare, which
-	// the loader destroys once the payloads no longer reference them, so a
-	// learned or probe set does not outlive the policy that had it.
-	StaleSets []string
-	chains    []chain
-	sets      []set
-	Backend   Backend
-	open      bool
-	ipv6      bool
-}
-
-// Jump is a rule `-j Target` that must be first in Chain of Table, under
-// ip6tables when IPv6 is true.
-type Jump struct {
-	Table, Chain, Target string
-	IPv6                 bool
+	NFT    string
+	chains []chain
+	sets   []set
+	open   bool
+	ipv6   bool
 }
 
 // family is the address family a rule matches; anyFamily matches both.
@@ -236,7 +199,7 @@ const (
 	ctNew         = "new"
 )
 
-// rule is one rule in backend-neutral form. A rule whose daddr holds several
+// rule is one rule before rendering. A rule whose daddr holds several
 // prefixes matches any of them.
 type rule struct {
 	daddrSet string
@@ -254,6 +217,8 @@ type rule struct {
 	notDaddr bool
 	// mark matches the sockets carrying Mark.
 	mark bool
+	// counted adds a counter statement ahead of the verdict.
+	counted bool
 	// nd matches ICMPv6 neighbour solicitations and advertisements.
 	nd bool
 	// after marks a counting rule that follows the chain's drops, which a
@@ -272,10 +237,9 @@ type set struct {
 	elems []Learned
 	// addrs are an exception set's elements, which have no timeout and are
 	// replaced whole.
-	addrs     []netip.Addr
-	family    family
-	timeout   bool
-	exception bool
+	addrs   []netip.Addr
+	family  family
+	timeout bool
 }
 
 const (
@@ -286,27 +250,20 @@ const (
 	hookPostrouting = "postrouting"
 )
 
-// Generate builds in's rule set for backend b.
-func Generate(in *Input, b Backend) (*Ruleset, error) {
-	if b != NFTables && b != IPTables {
-		return nil, errors.New("egress: unknown backend")
-	}
+// Generate builds in's rule set.
+func Generate(in *Input) (*Ruleset, error) {
 	if in == nil || in.Host == nil {
 		return nil, errors.New("egress: no host section")
 	}
 	e := &in.Host.Egress
-	rs := &Ruleset{Backend: b, open: e.Open, ipv6: e.IPv6}
+	rs := &Ruleset{open: e.Open, ipv6: e.IPv6}
 	if !e.Open {
 		if err := in.check(); err != nil {
 			return nil, err
 		}
 		rs.build(in)
 	}
-	if b == NFTables {
-		rs.NFT = rs.renderNFT()
-	} else {
-		rs.renderIPTables()
-	}
+	rs.NFT = rs.renderNFT()
 	return rs, nil
 }
 
@@ -350,7 +307,7 @@ func (rs *Ruleset) build(in *Input) {
 	v6 := rs.ipv6
 	// Job IPv6 to the internet waits for the machine's /64; the host's own
 	// does not, since the learner asks the echo endpoint over it.
-	jobs := destinations(in, v6, e.Internet && in.State.Self64.IsValid())
+	jobs := slices.Concat(destinations(in, v6, e.Internet && in.State.Self64.IsValid()), jobDNS(in.Host.DNS, v6))
 	own := destinations(in, v6, e.Internet)
 	var block []rule
 	if v6 && len(in.Block6) > 0 {
@@ -393,11 +350,11 @@ func (in *Input) exceptions(v6 bool) exceptionRules {
 		t := in.ControlPlane.target(d)
 		set4, set6 := d.sets()
 		v4s, v6s := splitFamilies(t.Addrs)
-		ex.sets = append(ex.sets, set{name: set4, family: ipv4, addrs: v4s, exception: true}, set{name: set6, family: ipv6, addrs: v6s, exception: true})
+		ex.sets = append(ex.sets, set{name: set4, family: ipv4, addrs: v4s}, set{name: set6, family: ipv6, addrs: v6s})
 		for _, name := range []string{set4, set6} {
 			if t.Port != 0 {
 				port := []config.PortRange{{First: t.Port, Last: t.Port}}
-				ex.accepts = append(ex.accepts, rule{mark: true, daddrSet: name, proto: config.ProtocolTCP, dports: port, action: accept})
+				ex.accepts = append(ex.accepts, rule{mark: true, counted: true, daddrSet: name, proto: config.ProtocolTCP, dports: port, action: accept})
 			}
 		}
 		ex.drops = append(ex.drops, rule{daddrSet: set4, action: drop})
@@ -483,6 +440,34 @@ func destinations(in *Input, v6, global6 bool) []rule {
 	}
 	if !e.Internet {
 		rs = append(rs, rule{family: ipv4, action: drop})
+	}
+	return rs
+}
+
+// jobDNS drops job port 53 to every address of each family but the host's
+// configured resolvers (D2): a job's lookups go through the daemon's resolver
+// to them, and a direct query elsewhere would bypass the host's choice.
+// They follow the allow accepts, so an allow entry naming port 53 stands.
+func jobDNS(dns []netip.Addr, v6 bool) []rule {
+	dns53 := []config.PortRange{{First: 53, Last: 53}}
+	var rs []rule
+	for _, f := range []family{ipv4, ipv6} {
+		if f == ipv6 && !v6 {
+			break
+		}
+		var own []netip.Prefix
+		for _, a := range dns {
+			if familyOf(a) == f {
+				own = append(own, netip.PrefixFrom(a, a.BitLen()))
+			}
+		}
+		r := rule{proto: config.ProtocolBoth, dports: dns53, action: drop}
+		if len(own) > 0 {
+			r.daddr, r.notDaddr = outermost(own), true
+		} else {
+			r.family = f
+		}
+		rs = append(rs, r)
 	}
 	return rs
 }

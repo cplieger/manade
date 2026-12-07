@@ -1,0 +1,76 @@
+# The host API
+
+The host API is how the control plane drives a runner host. Its routes, bodies, answers and error codes are the host table's generated OpenAPI document, `internal/hostapi/openapi.json`, and `internal/hostapi/hostapitest` holds the behaviour cases every host passes. This page holds what the document cannot: the channel the API runs on, its time bounds, the runner image labels and how a section applies.
+
+The API names no forge, no account and no repository. A start carries the runner agent's environment as the control plane built it, and the host sets it as given. A value marked `secret` is never logged, listed, sent in an event, a status or an error, and the host's record of the start never holds it. A repeated start of a runner the host holds answers that runner's record and starts nothing, so the control plane may retry a start whose answer it lost.
+
+## The version and the channel
+
+The API's version is `manade-host/3`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/3`. It names itself in these headers:
+
+| Header | Value |
+| --- | --- |
+| `Manade-Host` | The host's name |
+| `Manade-Build` | The host's build version |
+| `Manade-Instance` | An ID for this run of the host |
+| `Manade-Section` | The revision of the section the host last applied, absent before its first |
+
+The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/3`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
+
+A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/3` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
+
+Every other refusal before the upgrade, and every answer of `/enrol` and `/renew` but a certificate, is httpwire's error envelope: `code`, `message`, `remediation` and `request_id`, with `retry_after_ms` and a `Retry-After` header when the host should wait:
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `bad_request` | A header names no valid host, or an enrolment's body is malformed |
+| 400 | `request_signature` | An enrolment's certificate request is not signed by the key it names |
+| 403 | `name_mismatch` | Over TLS, the upgrade's name differs from the host's certificate, or an enrolment's from its join token |
+| 403 | `certificate_required` | Over TLS, the host presented no certificate on a route that needs one |
+| 403 | `token_unknown`, `token_expired`, `token_used` | The join token is unknown or cancelled, expired, or already spent |
+| 403 | `name_held` | An enrolled host holds the name an enrolment asks for |
+| 404 | `not_found` | Nothing is served at the path |
+| 405 | `method_not_allowed` | The route takes `POST`, named in `Allow` |
+| 409 | `host_name_in_use` | Over the socket, the name belongs to an enrolled host or a pending join |
+| 429 | `rate_limited` | Ten enrolments from the address were refused within a minute |
+| 503 | `unavailable` | The control plane cannot decide now; the host retries |
+
+A host and a control plane of different versions refuse at the upgrade, so neither ever fails a start on a field the other does not know.
+
+## Time bounds
+
+The host cuts each request at its bound, and the client waits 15 seconds longer so that the host's own answer arrives.
+
+| Route | Bound |
+| --- | --- |
+| `GET /v1/status`, `POST /v1/runners` | 30 seconds |
+| `GET /v1/runners`, `GET /v1/runners/{name}/logs`, `PUT /v1/section` | 3 minutes 30 seconds |
+| `DELETE /v1/runners/{name}` | 24 minutes 40 seconds: the 10-second stop grace and eight daemon calls of 3 minutes each, plus 30 seconds |
+| `POST /v1/probe` | The `probe_deadline_ms` the host's status reports |
+| `GET /v1/events` | One hour, then the client reconnects and lists again |
+
+An idle events stream writes a heartbeat every 30 seconds, and a client treats a stream silent past three heartbeats as a failed link. `restarting` is the stream's last line: the host restarts to apply its section, and its connection ends.
+
+## Runner images
+
+A runner image declares its agent in two labels, and the host checks both when it brings the image into service:
+
+| Label | Value |
+| --- | --- |
+| `manade.agent-diagnostics` | The absolute, clean path of the folder the agent writes its diagnostics to |
+| `manade.agent-job-process` | The name of the process the agent runs only while it runs a job, with no `/` |
+
+An image missing either label, or with a malformed value, stays out of service, and its profile reports the failure naming the label.
+
+## How a section applies
+
+A section, delivered with `PUT /v1/section`, holds `settings`: an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. Anything else is `invalid_body`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
+
+| `applies` | Meaning |
+| --- | --- |
+| `applied` | The host runs it. Delivering the section the host runs answers this again. |
+| `pending_drain` | It changes the host's `open` or `internet` key, which applies once every runner has ended. `waiting` names them. |
+| `pending_restart` | It changes a key only a restart applies. The host restarts once every runner has ended. `waiting` names them. |
+| `failed` | It failed to apply. The host runs its old section and retries, and `detail` says why. |
+
+A section the host refuses is `section_refused` and changes nothing.

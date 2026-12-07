@@ -25,8 +25,8 @@ func TestReadV2PrivateNamespace(t *testing.T) {
 	if !c.Quota || c.MilliCPUs != 2000 {
 		t.Errorf("Quota, MilliCPUs = %t, %d, want true, 2000 from cpu.max 200000 100000", c.Quota, c.MilliCPUs)
 	}
-	if c.CPUs != 20 || c.CPUSet != "0-19" {
-		t.Errorf("CPUs, CPUSet = %d, %q, want 20, 0-19", c.CPUs, c.CPUSet)
+	if c.CPUSet != "0-19" {
+		t.Errorf("CPUSet = %q, want 0-19", c.CPUSet)
 	}
 	if !c.PIDsController || c.PIDs != 0 {
 		t.Errorf("PIDsController, PIDs = %t, %d, want true, 0 for max", c.PIDsController, c.PIDs)
@@ -80,8 +80,8 @@ func TestReadV1MachineNamespace(t *testing.T) {
 	if c.Quota {
 		t.Error("Quota = true on a kernel without cpu.cfs_quota_us")
 	}
-	if c.MilliCPUs != 2000 || c.CPUs != 2 || c.CPUSet != "0-1" {
-		t.Errorf("MilliCPUs, CPUs, CPUSet = %d, %d, %q, want the cpuset's 2000, 2, 0-1", c.MilliCPUs, c.CPUs, c.CPUSet)
+	if c.MilliCPUs != 2000 || c.CPUSet != "0-1" {
+		t.Errorf("MilliCPUs, CPUSet = %d, %q, want the cpuset's 2000, 0-1", c.MilliCPUs, c.CPUSet)
 	}
 	if c.PIDsController {
 		t.Error("PIDsController = true with no pids controller mounted")
@@ -101,9 +101,6 @@ func TestReadV1Quota(t *testing.T) {
 	}
 	if !c.Quota || c.MilliCPUs != 1500 {
 		t.Errorf("Quota, MilliCPUs = %t, %d, want true, 1500", c.Quota, c.MilliCPUs)
-	}
-	if c.CPUs != 2 {
-		t.Errorf("CPUs = %d, want the cpuset's 2", c.CPUs)
 	}
 }
 
@@ -247,14 +244,14 @@ func TestHybridReadsAsV1(t *testing.T) {
 
 func TestParseCPUList(t *testing.T) {
 	for s, want := range map[string]int{"0-3": 4, "0-3,8,10-11": 7, "5": 1, "0,1\n": 2} {
-		got, err := ParseCPUList(s)
+		got, err := parseCPUList(s)
 		if err != nil || len(got) != want {
-			t.Errorf("ParseCPUList(%q) = %v, %v, want %d CPUs", s, got, err, want)
+			t.Errorf("parseCPUList(%q) = %v, %v, want %d CPUs", s, got, err, want)
 		}
 	}
 	for _, s := range []string{"", "3-1", "a", "-1", "0-x"} {
-		if _, err := ParseCPUList(s); err == nil {
-			t.Errorf("ParseCPUList(%q) = nil error, want a refusal", s)
+		if _, err := parseCPUList(s); err == nil {
+			t.Errorf("parseCPUList(%q) = nil error, want a refusal", s)
 		}
 	}
 }

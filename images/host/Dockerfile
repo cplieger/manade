@@ -20,15 +20,17 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     sh scripts/collect-licenses.sh --name manade ./cmd/manade
 
 # A new Docker major here is a reviewed change, run end to end on the
-# platform floor (kernel 4.4, cgroup v1) before it merges: Docker 29 warns
-# that its cgroup v1 support ends by May 2029
+# platform floor (cgroup v1) before it merges: Docker 29 warns that its
+# cgroup v1 support ends by May 2029
 # (https://github.com/moby/moby/issues/51111).
 FROM docker:29-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
 ARG PKG_REFRESH=static
-# The image ships both iptables variants and the legacy symlink farm the
-# supervisor puts first in PATH on a kernel without nf_tables.
+# The host runs on nf_tables alone: the base image's legacy iptables and its
+# symlink farm go, so nothing on the host can load a legacy rule.
 RUN echo "OS package refresh: ${PKG_REFRESH}" \
-    && apk add --no-cache ipset nftables
+    && apk add --no-cache nftables \
+    && apk del --no-cache iptables-legacy \
+    && rm -rf /usr/local/sbin/.iptables-legacy
 COPY --chmod=755 --from=builder /manade /manade
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 LABEL manade.runner-image=host

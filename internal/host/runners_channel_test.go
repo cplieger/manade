@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -71,9 +72,9 @@ func linked(t *testing.T, s *supervisor) *hostlink.Link {
 	log := slog.New(slog.DiscardHandler)
 	ctx, cancel := context.WithCancel(t.Context())
 	ln := newPipeListener()
-	srv := hostlink.NewServer(log)
+	srv := hostlink.NewServer(&hostlink.ServerOptions{Log: log})
 	u := hostlink.NewUplink(&hostlink.UplinkOptions{
-		Dial:    ln.dial,
+		Targets: hostlink.One("test", ln.dial),
 		Hello:   func() hostlink.Hello { return hostlink.Hello{Name: "lan", Build: testBuild, Instance: s.instance} },
 		Handler: hostapi.NewServer(&backend{s: s}, s.instance, log).Handler(),
 		Log:     log,
@@ -275,6 +276,46 @@ func TestASlowStartOverTheChannelIsStarted(t *testing.T) {
 	}
 }
 
+// Over the channel, a start's secret entry is in no answer the control
+// plane reads after the POST, in no events line and in no host log line.
+func TestASecretEntryIsInNoAnswerOverTheChannel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
+		logs := &syncBuffer{}
+		s.log = slog.New(slog.NewTextHandler(logs, nil))
+		d := newFakeRunnerDaemon()
+		serving(t, s, d, &fakeImages{notReady: map[string]hostapi.ProfileStatus{}})
+		l := linked(t, s)
+		ev := follow(t, l)
+		ans, err := l.API.CreateRunner(t.Context(), request("r1", "small"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		st, err := l.API.Status(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := l.API.Runners(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := listedOver(t, l, "r1"); !ok || got.State != hostapi.StateRunning {
+			t.Fatalf("listed %+v, %v; want running", got, ok)
+		}
+		answers := map[string]any{"the POST's answer": ans, "the status": st, "the list": list, "the events": ev.of("r1"), "the log": logs.String()}
+		for what, v := range answers {
+			b, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), testSecret) {
+				t.Errorf("%s holds the secret: %s", what, b)
+			}
+		}
+	})
+}
+
 // The host's own removals are never a runner's error exit. Every line
 // the control plane reads over the channel for a runner the host removed
 // names who removed it: a DELETE's stop, whose exit carries a code, and a
@@ -384,7 +425,9 @@ func newImageDaemon() *imageDaemon {
 func (d *imageDaemon) publish(ref, id string, n int) {
 	img := docker.Image{ID: id, RepoDigests: []string{jobspec.RunnerRepo + "@" + fmt.Sprintf("sha256:%064x", n)}}
 	img.Config.User = "runner"
-	img.Config.Labels = map[string]string{docker.LabelRunnerImage: "base"}
+	img.Config.Labels = map[string]string{
+		docker.LabelRunnerImage: "base", docker.LabelAgentDiagnostics: "/home/runner/_diag", docker.LabelAgentJobProcess: "Runner.Worker",
+	}
 	d.imu.Lock()
 	defer d.imu.Unlock()
 	d.registry[ref] = img

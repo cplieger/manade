@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -14,7 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/manade/internal/codes"
 )
 
 // Backend is what the server serves: the supervisor. Each method answers
@@ -61,6 +63,10 @@ var (
 	ErrUnknownRunner  = errors.New("the host holds no such runner")
 	// ErrProbeTimeout is a probe request that passed its deadline.
 	ErrProbeTimeout = errors.New("the probe request passed its deadline")
+	// ErrProbeCancelled is a probe run the host cancelled because the
+	// policy hash it ran under is no longer the running one; it decides
+	// nothing.
+	ErrProbeCancelled = errors.New("the probe run was cancelled: the host's policy hash changed")
 	// ErrWaitingForSection is a request the host cannot serve before its
 	// first section: no daemon runs yet.
 	ErrWaitingForSection = errors.New("the host is waiting for its first settings")
@@ -76,15 +82,19 @@ var (
 // SectionRefusedError is a section the host refused, each refusal at its
 // settings field path.
 type SectionRefusedError struct {
-	Errors []FieldError
+	Errors []httpwire.FieldError
 }
 
 func (e *SectionRefusedError) Error() string {
-	lines := make([]string, len(e.Errors))
-	for i, fe := range e.Errors {
+	return "the host refused the section: " + joinFields(e.Errors)
+}
+
+func joinFields(errs []httpwire.FieldError) string {
+	lines := make([]string, len(errs))
+	for i, fe := range errs {
 		lines[i] = fe.Path + ": " + fe.Message
 	}
-	return "the host refused the section: " + strings.Join(lines, "; ")
+	return strings.Join(lines, "; ")
 }
 
 // NotReadyError is a runner refused because its profile is not ready.
@@ -102,38 +112,14 @@ func (e *NotReadyError) Error() string {
 	return s
 }
 
-// The codes an error answer carries, which the client maps back.
-const (
-	codeBadRequest     = "bad_request"
-	codeUnknownProfile = "unknown_profile"
-	codeRefused        = "profile_refused"
-	codeNotReady       = "not_ready"
-	codeUnknownRunner  = "unknown_runner"
-	codeProbeTimeout   = "probe_timeout"
-	codeSectionRefused = "section_refused"
-	codeWaiting        = "waiting_for_section"
-	codeStarting       = "starting"
-	codeApplying       = "applying"
-	codeInternal       = "internal"
-)
-
-// errorBody is every error answer.
-type errorBody struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Profile string `json:"profile,omitempty"`
-	Reason  Reason `json:"reason,omitempty"`
-	Detail  string `json:"detail,omitempty"`
-	// Errors are a refused section's field errors.
-	Errors []FieldError `json:"errors,omitempty"`
-}
-
 // errorTextLimit caps an error answer's message.
 const errorTextLimit = 1024
 
-// runnerNameRe is a container name Docker accepts that fits GitHub's 64
-// bytes for a runner name.
+// runnerNameRe is a container name Docker accepts that fits 64 bytes, the
+// longest runner name the control plane registers.
 var runnerNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+
+var envNameRe = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
 // Server serves the host API for one supervisor run.
 type Server struct {
@@ -153,29 +139,62 @@ func NewServer(backend Backend, instanceID string, log *slog.Logger) *Server {
 	return &Server{backend: backend, instanceID: instanceID, log: log, heartbeat: heartbeatEvery}
 }
 
-// Handler answers every route under /v1.
+// Handler answers every row of the host table under /v1, each bounded as
+// its row's wait needs.
 func (s *Server) Handler() http.Handler {
+	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(Document), httpwire.WithGuard(linkGuard{}), httpwire.WithLogger(s.log))
+	if err != nil {
+		panic("hostapi: the host table does not bind: " + err.Error())
+	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /v1/status", s.bounded(quickTimeout, s.status))
-	mux.Handle("POST /v1/runners", s.bounded(quickTimeout, s.createRunner))
-	mux.Handle("GET /v1/runners", s.bounded(callBound, s.runners))
-	mux.Handle("DELETE /v1/runners/{name}", s.bounded(deleteBound, s.deleteRunner))
-	mux.Handle("GET /v1/runners/{name}/logs", s.bounded(callBound, s.logs))
-	mux.HandleFunc("GET /v1/events", s.events)
-	mux.HandleFunc("POST /v1/probe", s.probe)
-	mux.Handle("PUT /v1/section", s.bounded(callBound, s.putSection))
+	mux.Handle("GET /v1/status", s.bounded(quickTimeout, api))
+	mux.Handle("POST /v1/runners", s.bounded(quickTimeout, api))
+	mux.Handle("GET /v1/runners", s.bounded(callBound, api))
+	mux.Handle("DELETE /v1/runners/{name}", s.bounded(deleteBound, api))
+	mux.Handle("GET /v1/runners/{name}/logs", s.bounded(callBound, api))
+	mux.Handle("PUT /v1/section", s.bounded(callBound, api))
+	mux.Handle("POST /v1/probe", s.probeBounded(api))
+	mux.Handle("/", api)
 	return mux
+}
+
+type none = httpwire.None
+
+func (s *Server) bindings() []httpwire.Binding {
+	return []httpwire.Binding{
+		httpwire.Bind("status.get", s.status),
+		httpwire.Bind("runners.start", s.createRunner),
+		httpwire.Bind("runners.list", s.runners),
+		httpwire.BindProducer("runners.delete", s.deleteRunner),
+		httpwire.BindProducer("runners.logs", s.logs),
+		httpwire.BindStream("events.stream", http.HandlerFunc(s.events)),
+		httpwire.Bind("probe.run", s.probe),
+		httpwire.Bind("section.put", s.putSection),
+	}
 }
 
 // bounded cuts h's context at bound, its answer's write quickTimeout later,
 // and the request's read at quickTimeout.
-func (s *Server) bounded(bound time.Duration, h http.HandlerFunc) http.Handler {
+func (s *Server) bounded(bound time.Duration, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), bound)
 		defer cancel()
 		s.readDeadline(w, quickTimeout)
 		s.writeDeadline(w, bound+quickTimeout)
-		h(w, r.WithContext(ctx))
+		h.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// probeBounded bounds a probe's write at the backend's probe deadline, which
+// probe also cuts its run at. Off the link the guard refuses the request, so
+// the backend is not read.
+func (s *Server) probeBounded(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.readDeadline(w, quickTimeout)
+		if r.Context().Value(linkKey{}) != nil {
+			s.writeDeadline(w, s.backend.ProbeDeadline()+quickTimeout)
+		}
+		h.ServeHTTP(w, r)
 	})
 }
 
@@ -191,90 +210,97 @@ func (s *Server) writeDeadline(w http.ResponseWriter, d time.Duration) {
 	}
 }
 
-func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	st := s.backend.Status(r.Context())
+func (s *Server) status(ctx context.Context, _ httpwire.Call[none, none, none, none]) (Status, error) {
+	st := s.backend.Status(ctx)
 	st.InstanceID = s.instanceID
-	s.writeJSON(w, http.StatusOK, &st)
+	return st, nil
 }
 
-func (s *Server) createRunner(w http.ResponseWriter, r *http.Request) {
-	var req RunnerRequest
-	if err := decodeBody(w, r, requestLimit, &req); err != nil {
-		s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: err.Error()})
-		return
+func (s *Server) createRunner(ctx context.Context, c httpwire.Call[none, none, RunnerRequest, none]) (RunnerAnswer, error) {
+	if errs := checkRequest(&c.Body); len(errs) > 0 {
+		return RunnerAnswer{}, &httpwire.Error{Code: codeInvalidBody, Message: "the request is refused", Fields: errs}
 	}
-	if err := checkRequest(&req); err != nil {
-		s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: err.Error()})
-		return
-	}
-	run, err := s.backend.CreateRunner(r.Context(), &req)
+	run, err := s.backend.CreateRunner(ctx, &c.Body)
 	if err != nil {
-		s.writeBackendError(w, err)
-		return
+		return RunnerAnswer{}, s.refusal(ctx, err)
 	}
-	s.writeJSON(w, http.StatusOK, &RunnerAnswer{InstanceID: s.instanceID, Runner: run})
+	return RunnerAnswer{InstanceID: s.instanceID, Runner: run}, nil
 }
 
-func (s *Server) putSection(w http.ResponseWriter, r *http.Request) {
-	var sec Section
-	if err := decodeBody(w, r, SectionLimit, &sec); err != nil {
-		s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: err.Error()})
-		return
+func (s *Server) putSection(ctx context.Context, c httpwire.Call[none, none, Section, none]) (SectionAnswer, error) {
+	if c.Body.Settings.Kind() != '{' {
+		return SectionAnswer{}, &httpwire.Error{
+			Code: codeInvalidBody, Message: "the request is refused",
+			Fields: []httpwire.FieldError{{Path: "settings", Code: httpwire.FieldCodeMalformed, Message: "not an object"}},
+		}
 	}
-	if sec.Settings.Kind() != '{' {
-		s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: "settings is not an object"})
-		return
-	}
-	ans, err := s.backend.PutSection(r.Context(), &sec)
+	ans, err := s.backend.PutSection(ctx, &c.Body)
 	if err != nil {
-		s.writeBackendError(w, err)
-		return
+		return SectionAnswer{}, s.refusal(ctx, err)
 	}
-	s.writeJSON(w, http.StatusOK, &ans)
+	return ans, nil
 }
 
-// checkRequest refuses a request no profile could serve.
-func checkRequest(req *RunnerRequest) error {
-	var errs []error
+// checkRequest answers a field error for each field of req no host could
+// serve. No message repeats an environment value.
+func checkRequest(req *RunnerRequest) []httpwire.FieldError {
+	var errs []httpwire.FieldError
+	add := func(path, code, msg string) {
+		errs = append(errs, httpwire.FieldError{Path: path, Code: code, Message: msg})
+	}
 	if req.Profile == "" {
-		errs = append(errs, errors.New("profile is empty"))
+		add("profile", fieldRequired, "empty")
 	}
 	if !runnerNameRe.MatchString(req.RunnerName) {
-		errs = append(errs, fmt.Errorf("runner_name %q is not a runner name", textsafe.SanitizeSingleLineBounded(req.RunnerName, 80)))
+		add("runner_name", fieldPattern, "not a runner name")
 	}
 	if req.Scope == "" {
-		errs = append(errs, errors.New("scope is empty"))
+		add("scope", fieldRequired, "empty")
 	}
 	if req.RunnerID <= 0 {
-		errs = append(errs, errors.New("runner_id is not a runner ID"))
+		add("runner_id", fieldRange, "not a runner ID")
 	}
-	if req.JITConfig == "" || len(req.JITConfig) > jitLimit {
-		errs = append(errs, fmt.Errorf("jit_config is empty or over %d bytes", jitLimit))
+	if n := len(req.Agent.Env); n < 1 || n > agentEnvMax {
+		add("agent.env", fieldRange, fmt.Sprintf("%d entries, want 1 to %d", n, agentEnvMax))
+		return errs
 	}
-	return errors.Join(errs...)
+	seen := make(map[string]bool, len(req.Agent.Env))
+	for i, e := range req.Agent.Env {
+		at := "agent.env[" + strconv.Itoa(i) + "]"
+		switch {
+		case len(e.Name) > envNameLimit || !envNameRe.MatchString(e.Name):
+			add(at+".name", fieldPattern, fmt.Sprintf("not a variable name: an uppercase letter or underscore, then uppercase letters, digits and underscores, at most %d bytes", envNameLimit))
+		case seen[e.Name]:
+			add(at+".name", fieldDuplicate, "repeats an earlier entry's name")
+		}
+		seen[e.Name] = true
+		if len(e.Value) > envValueLimit {
+			add(at+".value", fieldRange, fmt.Sprintf("%d bytes, over %d", len(e.Value), envValueLimit))
+		}
+	}
+	return errs
 }
 
-func (s *Server) runners(w http.ResponseWriter, r *http.Request) {
-	list, err := s.backend.Runners(r.Context())
+func (s *Server) runners(ctx context.Context, _ httpwire.Call[none, none, none, none]) (RunnerList, error) {
+	list, err := s.backend.Runners(ctx)
 	if err != nil {
-		s.writeBackendError(w, err)
-		return
+		return RunnerList{}, s.refusal(ctx, err)
 	}
 	if list == nil {
 		list = []Runner{}
 	}
-	s.writeJSON(w, http.StatusOK, &RunnerList{InstanceID: s.instanceID, Runners: list})
+	return RunnerList{InstanceID: s.instanceID, Runners: list}, nil
 }
 
-func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) {
-	name, ok := s.runnerName(w, r)
+func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) error {
+	name, ok := pathRunner(w, r)
 	if !ok {
-		return
+		return nil
 	}
-	diag, err := s.backend.DeleteRunner(r.Context(), name, r.URL.Query().Get("diag") == "1")
+	diag, err := s.backend.DeleteRunner(r.Context(), name, r.URL.Query().Get("diag") == "true")
 	if err != nil {
-		s.writeBackendError(w, err)
-		return
+		codes.Catalog.WriteError(w, r, s.refusal(r.Context(), err))
+		return nil
 	}
 	if len(diag) > DiagLimit {
 		s.log.Warn("A deleted runner's _diag tar passed the limit and was dropped", "runner", name, "bytes", len(diag), "limit", DiagLimit)
@@ -282,29 +308,29 @@ func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) {
 	}
 	if diag == nil {
 		w.WriteHeader(http.StatusNoContent)
-		return
+		return nil
 	}
-	s.writeBytes(w, "application/x-tar", diag, DiagLimit)
+	s.writeBytes(w, r, "application/x-tar", diag, DiagLimit)
+	return nil
 }
 
-func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
-	name, ok := s.runnerName(w, r)
+func (s *Server) logs(w http.ResponseWriter, r *http.Request) error {
+	name, ok := pathRunner(w, r)
 	if !ok {
-		return
+		return nil
 	}
 	tail := logTailDefault
 	if raw := r.URL.Query().Get("tail"); raw != "" {
 		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > logTailMax {
-			s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: fmt.Sprintf("tail must be 1 to %d", logTailMax)})
-			return
+		if err != nil {
+			return fmt.Errorf("a tail the table admitted does not parse: %w", err)
 		}
 		tail = n
 	}
 	b, err := s.backend.Logs(r.Context(), name, tail)
 	if err != nil {
-		s.writeBackendError(w, err)
-		return
+		codes.Catalog.WriteError(w, r, s.refusal(r.Context(), err))
+		return nil
 	}
 	if cut := len(b) - logLimit; cut > 0 {
 		onALine := b[cut-1] == '\n'
@@ -313,13 +339,19 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 			_, b, _ = bytes.Cut(b, []byte("\n"))
 		}
 	}
-	s.writeBytes(w, "text/plain; charset=utf-8", b, logLimit)
+	s.writeBytes(w, r, "text/plain; charset=utf-8", b, logLimit)
+	return nil
 }
 
-func (s *Server) runnerName(w http.ResponseWriter, r *http.Request) (string, bool) {
+// pathRunner answers the path's runner name, or writes invalid_path for one
+// Docker would refuse.
+func pathRunner(w http.ResponseWriter, r *http.Request) (string, bool) {
 	name := r.PathValue("name")
 	if !runnerNameRe.MatchString(name) {
-		s.writeJSON(w, http.StatusBadRequest, &errorBody{Code: codeBadRequest, Message: "the path names no runner"})
+		codes.Catalog.WriteError(w, r, &httpwire.Error{
+			Code: codeInvalidPath, Message: "the path names no runner",
+			Fields: []httpwire.FieldError{{Path: "name", Code: httpwire.FieldCodePattern, Message: "not a runner name"}},
+		})
 		return "", false
 	}
 	return name, true
@@ -332,7 +364,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	changes, err := s.backend.Subscribe(ctx)
 	if err != nil {
-		s.writeBackendError(w, err)
+		codes.Catalog.WriteError(w, r, s.refusal(ctx, err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
@@ -389,88 +421,68 @@ func (s *Server) writeLine(w http.ResponseWriter, enc *json.Encoder, ev *Event) 
 	return true
 }
 
-func (s *Server) probe(w http.ResponseWriter, r *http.Request) {
+func (s *Server) probe(ctx context.Context, _ httpwire.Call[none, none, none, none]) (ProbeReport, error) {
 	bound := s.backend.ProbeDeadline()
-	ctx, cancel := context.WithTimeout(r.Context(), bound)
+	pctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
-	s.writeDeadline(w, bound+quickTimeout)
-	rep, err := s.backend.Probe(ctx)
+	rep, err := s.backend.Probe(pctx)
 	if err == nil {
 		rep.InstanceID = s.instanceID
-		s.writeJSON(w, http.StatusOK, &rep)
-		return
+		return rep, nil
 	}
-	if ctx.Err() != nil && r.Context().Err() == nil && !errors.Is(err, ErrWaitingForSection) && !errors.Is(err, ErrStarting) {
-		err = fmt.Errorf("%w of %s", ErrProbeTimeout, bound)
+	if pctx.Err() != nil && ctx.Err() == nil && !errors.Is(err, ErrWaitingForSection) && !errors.Is(err, ErrStarting) && !errors.Is(err, ErrProbeCancelled) {
+		return ProbeReport{}, &httpwire.Error{Code: codes.ProbeTimeout, Message: fmt.Sprintf("%v of %s", ErrProbeTimeout, bound)}
 	}
-	s.writeBackendError(w, err)
+	return ProbeReport{}, s.refusal(ctx, err)
 }
 
-// decodeBody reads one JSON object of at most limit bytes, refusing unknown
-// fields and trailing data.
-func decodeBody(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("the body is not a request: %w", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("the body holds more than one request")
-	}
-	return nil
+// The library's codes the host's handlers answer themselves.
+const (
+	codeInvalidBody httpserver.ErrorCode = "invalid_body"
+	codeInvalidPath httpserver.ErrorCode = "invalid_path"
+	codeInternal    httpserver.ErrorCode = "internal_error"
+)
+
+// sentinelCodes are the codes each backend sentinel answers.
+var sentinelCodes = []struct {
+	err  error
+	code httpserver.ErrorCode
+}{
+	{ErrWaitingForSection, codes.WaitingForSection},
+	{ErrStarting, codes.Starting},
+	{ErrApplying, codes.Applying},
+	{ErrUnknownProfile, codes.UnknownProfile},
+	{ErrProfileRefused, codes.ProfileRefused},
+	{ErrUnknownRunner, codes.UnknownRunner},
+	{ErrProbeTimeout, codes.ProbeTimeout},
+	{ErrProbeCancelled, codes.ProbeCancelled},
 }
 
-func (s *Server) writeBackendError(w http.ResponseWriter, err error) {
-	msg, _ := textsafe.SanitizeSingleLineCapped(err.Error(), errorTextLimit, "…")
-	body := errorBody{Message: msg}
-	var status int
-	nr, isNotReady := errors.AsType[*NotReadyError](err)
-	sr, isRefused := errors.AsType[*SectionRefusedError](err)
-	switch {
-	case isRefused:
-		status, body.Code, body.Errors = http.StatusUnprocessableEntity, codeSectionRefused, sr.Errors
-		body.Message = "the host refused the section"
-	case errors.Is(err, ErrWaitingForSection):
-		status, body.Code = http.StatusServiceUnavailable, codeWaiting
-	case errors.Is(err, ErrStarting):
-		status, body.Code = http.StatusServiceUnavailable, codeStarting
-	case errors.Is(err, ErrApplying):
-		status, body.Code = http.StatusServiceUnavailable, codeApplying
-	case isNotReady:
-		status, body.Code, body.Profile, body.Reason = http.StatusConflict, codeNotReady, nr.Profile, nr.Reason
-		body.Detail, _ = textsafe.SanitizeSingleLineCapped(nr.Detail, errorTextLimit, "…")
-	case errors.Is(err, ErrUnknownProfile):
-		status, body.Code = http.StatusNotFound, codeUnknownProfile
-	case errors.Is(err, ErrProfileRefused):
-		status, body.Code = http.StatusForbidden, codeRefused
-	case errors.Is(err, ErrUnknownRunner):
-		status, body.Code = http.StatusNotFound, codeUnknownRunner
-	case errors.Is(err, ErrProbeTimeout):
-		status, body.Code = http.StatusGatewayTimeout, codeProbeTimeout
-	default:
-		status, body.Code = http.StatusInternalServerError, codeInternal
-		s.log.Warn("A host API request failed", "error", textsafe.NewUntrusted(err.Error()))
+// refusal answers the envelope a backend error is: a sentinel by its own
+// text, since a wrapped one may name host paths, and any other error as
+// internal_error, logged here on one line.
+func (s *Server) refusal(ctx context.Context, err error) *httpwire.Error {
+	if sr, ok := errors.AsType[*SectionRefusedError](err); ok {
+		return &httpwire.Error{Code: codes.SectionRefused, Message: "the host refused the section", Fields: sr.Errors}
 	}
-	s.writeJSON(w, status, &body)
-}
-
-func (s *Server) writeJSON(w http.ResponseWriter, status int, v any) {
-	b, err := json.Marshal(v)
-	if err != nil {
-		s.log.Error("The host API could not encode an answer", "error", err)
-		http.Error(w, "encoding the answer failed", http.StatusInternalServerError)
-		return
+	if nr, ok := errors.AsType[*NotReadyError](err); ok {
+		msg, _ := textsafe.SanitizeSingleLineCapped(nr.Detail, errorTextLimit, "…")
+		return &httpwire.Error{Code: codes.NotReady, Reason: string(nr.Reason), Message: msg}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(b)
+	for _, sc := range sentinelCodes {
+		if errors.Is(err, sc.err) {
+			return &httpwire.Error{Code: sc.code, Message: sc.err.Error()}
+		}
+	}
+	s.log.WarnContext(ctx, "A host API request failed", "error", textsafe.NewUntrusted(err.Error()))
+	return &httpwire.Error{Code: codeInternal}
 }
 
 // writeBytes answers b, refusing one over limit rather than cutting it: a
 // cut tar would read as a whole one.
-func (s *Server) writeBytes(w http.ResponseWriter, contentType string, b []byte, limit int) {
+func (s *Server) writeBytes(w http.ResponseWriter, r *http.Request, contentType string, b []byte, limit int) {
 	if len(b) > limit {
-		s.writeBackendError(w, fmt.Errorf("the answer passes %d bytes", limit))
+		codes.Catalog.WriteError(w, r, s.refusal(r.Context(), fmt.Errorf("the answer passes %d bytes", limit)))
 		return
 	}
 	w.Header().Set("Content-Type", contentType)

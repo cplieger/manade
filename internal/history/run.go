@@ -189,7 +189,7 @@ func usage(u *hostapi.Usage) *store.Usage {
 	if u == nil {
 		return nil
 	}
-	return &store.Usage{CPUMS: u.CPU.Milliseconds(), RanMS: u.Ran.Milliseconds(), PeakMemory: u.PeakMemory}
+	return &store.Usage{CPUMS: int64(u.CPU), RanMS: int64(u.Ran), PeakMemory: int64(u.PeakMemory)}
 }
 
 // listed closes as lost every open run of host whose runner runners does

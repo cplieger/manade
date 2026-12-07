@@ -53,6 +53,8 @@ table inet manade {
 		iifname "manade*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop
 		iifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 counter
 		iifname "manade*" meta nfproto ipv4 drop
+		iifname "manade*" ip daddr != { 1.1.1.1, 8.8.8.8 } ip saddr @manade-probe4 ip daddr @manade-target4 meta l4proto { tcp, udp } th dport 53 counter
+		iifname "manade*" ip daddr != { 1.1.1.1, 8.8.8.8 } meta l4proto { tcp, udp } th dport 53 drop
 		oifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 ct state new counter
 		oifname "manade*" ct state new drop
 		ip saddr @manade-probe4 ip daddr @manade-target4 counter
@@ -61,12 +63,12 @@ table inet manade {
 		type filter hook output priority filter - 10; policy accept;
 		oifname "lo" accept
 		ct state established,related accept
-		meta mark 0x00004d4e ip daddr @manade-cp4 tcp dport 7464 accept
-		meta mark 0x00004d4e ip6 daddr @manade-cp6 tcp dport 7464 accept
-		meta mark 0x00004d4e ip daddr @manade-cplast4 tcp dport 7464 accept
-		meta mark 0x00004d4e ip6 daddr @manade-cplast6 tcp dport 7464 accept
-		meta mark 0x00004d4e ip daddr @manade-cpjoin4 tcp dport 8443 accept
-		meta mark 0x00004d4e ip6 daddr @manade-cpjoin6 tcp dport 8443 accept
+		meta mark 0x00004d4e ip daddr @manade-cp4 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip6 daddr @manade-cp6 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip daddr @manade-cplast4 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip6 daddr @manade-cplast6 tcp dport 7464 counter accept
+		meta mark 0x00004d4e ip daddr @manade-cpjoin4 tcp dport 8443 counter accept
+		meta mark 0x00004d4e ip6 daddr @manade-cpjoin6 tcp dport 8443 counter accept
 		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
 		meta nfproto ipv6 drop
 		ip daddr { 1.1.1.1, 8.8.8.8 } meta l4proto { tcp, udp } th dport 53 accept

@@ -16,6 +16,7 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
+	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/host/resolver"
 )
@@ -71,7 +72,11 @@ func (n *fakeNetworks) EnsureNetwork(_ context.Context, spec *docker.NetworkSpec
 
 func (n *fakeNetworks) Close() { n.closed = true }
 
-// upFixture is a floor-like host: legacy iptables without raw or IPv6 nat,
+// cgroupV1Mounts mounts the host's cgroup v1 memory and cpu controllers.
+const cgroupV1Mounts = "601 500 0:61 /docker/abc /sys/fs/cgroup/cpu rw - cgroup cgroup rw,cpu\n" +
+	"604 500 0:64 /docker/abc /sys/fs/cgroup/memory rw - cgroup cgroup rw,memory\n"
+
+// upFixture is a floor-like host: nftables without raw or IPv6 nat,
 // no bridge sysctls, cgroup v1, IPv6 on in its namespace, Docker's
 // resolv.conf naming the machine's resolver.
 type upFixture struct {
@@ -81,7 +86,7 @@ type upFixture struct {
 	echo      echoFunc
 	dnsUDP    *idleConn
 	dnsTCP    *idleConn
-	kernel    *fakeIPT
+	kernel    *fakeNFT
 	proc      *fakeProcess
 	nets      *fakeNetworks
 	spec      *daemonSpec
@@ -94,15 +99,24 @@ type upFixture struct {
 
 func newUpFixture(t *testing.T) *upFixture {
 	t.Helper()
+	k := newFakeNFT(false)
+	k.rawOff = true
 	return &upFixture{
-		kernel: newFakeIPT(false),
+		kernel: k,
 		root: tree(t, map[string]string{
 			"/etc/resolv.conf":     "# ExtServers: [host(192.168.1.1)]\nnameserver 127.0.0.11\n",
 			"/proc/net/route":      route4,
 			disableAll:             "0\n",
 			disableDefault:         "0\n",
-			"/proc/self/cgroup":    "4:memory:/docker/abc\n",
-			"/proc/self/mountinfo": "",
+			"/proc/self/cgroup":    "6:memory:/docker/abc\n3:cpu:/docker/abc\n",
+			"/proc/self/mountinfo": cgroupV1Mounts,
+			"/sys/fs/cgroup/memory/memory.limit_in_bytes": "9223372036854771712\n",
+			"/sys/fs/cgroup/memory/memory.use_hierarchy":  "1\n",
+			"/sys/fs/cgroup/memory/memory.stat":           "rss 0\nmapped_file 0\n",
+			"/sys/fs/cgroup/cpu/cpu.cfs_quota_us":         "-1\n",
+			"/sys/fs/cgroup/cpu/cpu.cfs_period_us":        "100000\n",
+			"/sys/devices/system/cpu/online":              "0-3\n",
+			"/proc/sys/kernel/osrelease":                  "4.4.302+\n",
 		}),
 		proc:   newProcess(),
 		nets:   &fakeNetworks{},
@@ -115,7 +129,7 @@ func (f *upFixture) platform() *seams {
 	return &seams{
 		Root: f.root,
 		Run: func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
-			if strings.HasSuffix(name, "-restore") {
+			if isRuleLoad(stdin, name) {
 				f.events = append(f.events, "rules")
 			}
 			return f.kernel.run(ctx, stdin, name, args...)
@@ -176,7 +190,7 @@ func TestUp(t *testing.T) {
 			t.Error("the bring-up's daemon client was left open")
 		}
 		env := f.spec.env([]string{"PATH=/usr/bin"})
-		for _, want := range []string{"DOCKER_IGNORE_BR_NETFILTER_ERROR=1", "DOCKER_INSECURE_NO_IPTABLES_RAW=1", "PATH=" + platform.LegacyDir + ":/usr/bin"} {
+		for _, want := range []string{"DOCKER_IGNORE_BR_NETFILTER_ERROR=1", "DOCKER_INSECURE_NO_IPTABLES_RAW=1", "PATH=/usr/bin"} {
 			if !slices.Contains(env, want) {
 				t.Errorf("daemon env %q lacks %s", env, want)
 			}
@@ -201,7 +215,7 @@ func TestUp(t *testing.T) {
 	})
 	t.Run("rules that do not load start no lookup and no daemon", func(t *testing.T) {
 		f := newUpFixture(t)
-		f.kernel.fail["ipset list -n"] = errors.New("no ip_set")
+		f.kernel.fail["nft -f -"] = errors.New("no nf_tables")
 		_, err := bringUp(t.Context(), section(), f.platform(), guardHooks{})
 		if err == nil || slices.Contains(f.events, "lookup") || slices.Contains(f.events, "daemon") {
 			t.Errorf("Up = %v, events %q", err, f.events)
@@ -212,6 +226,19 @@ func TestUp(t *testing.T) {
 		writeAt(t, f.root, "/proc/net/route", route4+"eth1\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n")
 		if n := upNet(t, f, section()); n.Subnet != pfx("172.19.0.0/16") {
 			t.Errorf("subnet = %v, want the first pool clear of 172.17.0.0/16 and 172.18.0.0/16", n.Subnet)
+		}
+	})
+	t.Run("the subnet picked leaves the control plane's address outside", func(t *testing.T) {
+		f := newUpFixture(t)
+		p := f.platform()
+		p.Dials = func() (egress.Dials, bool) { return egress.Dials{Newest: "172.18.0.9:7464"}, true }
+		n, err := bringUp(t.Context(), section(), p, guardHooks{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = n.stop() })
+		if n.Subnet != pfx("172.19.0.0/16") {
+			t.Errorf("subnet = %v, want the first pool clear of the on-link 172.17.0.0/16 and the dial target 172.18.0.9", n.Subnet)
 		}
 	})
 	t.Run("an internet: false host resolves through its own forwarder", func(t *testing.T) {
@@ -226,8 +253,8 @@ func TestUp(t *testing.T) {
 		h := section()
 		h.Subnet = pfx("172.17.8.0/24")
 		_, err := bringUp(t.Context(), h, f.platform(), guardHooks{})
-		if err == nil || !strings.Contains(err.Error(), "172.17.0.0/16") || len(f.events) != 0 {
-			t.Errorf("Up = %v, events %q, want a refusal naming the route before the rules", err, f.events)
+		if err == nil || !strings.Contains(err.Error(), "an on-link route") || len(f.events) != 0 {
+			t.Errorf("Up = %v, events %q, want a refusal naming the clash before the rules", err, f.events)
 		}
 	})
 	t.Run("IPv6 on the floor names what is missing", func(t *testing.T) {
@@ -241,7 +268,7 @@ func TestUp(t *testing.T) {
 	})
 	t.Run("IPv6 jobs", func(t *testing.T) {
 		f := newUpFixture(t)
-		f.kernel = newFakeIPT(true)
+		f.kernel = newFakeNFT(true)
 		writeAt(t, f.root, "/proc/net/if_inet6", "fd0000c8000000000000000000000002 07 40 00 80     eth0\n")
 		writeAt(t, f.root, "/proc/net/ipv6_route", "00000000000000000000000000000000 00 00000000000000000000000000000000 00 fd0000c8000000000000000000000001 00000400 00000001 00000000 00000003     eth0\n")
 		writeAt(t, f.root, "/proc/sys/net/ipv6/conf/all/forwarding", "0\n")
@@ -374,7 +401,7 @@ func TestReload(t *testing.T) {
 		if readAt(t, f.root, "/etc/resolv.conf") != resolvRendered {
 			t.Errorf("resolv.conf = %q, want the host's resolver kept", readAt(t, f.root, "/etc/resolv.conf"))
 		}
-		if !slices.ContainsFunc(f.kernel.chain(false, "filter", "MANADE-FWD"), func(r string) bool { return strings.Contains(r, "10.0.0.50/32") }) {
+		if !slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
 			t.Error("the new allow entry was not loaded")
 		}
 		if n.section() != h {
@@ -383,13 +410,13 @@ func TestReload(t *testing.T) {
 	})
 	t.Run("a swap that fails to load keeps the old rules", func(t *testing.T) {
 		f, n := up(t)
-		before := f.kernel.chain(false, "filter", "MANADE-FWD")
-		f.kernel.failOnce[platform.LegacyDir+"/iptables-restore"] = errors.New("refused")
+		before := f.kernel.chain("forward")
+		f.kernel.failOnce["nft -f -"] = errors.New("refused")
 		k, fatal := n.swap(t.Context(), section("10.0.0.50/32"))
 		if k == nil || fatal != nil {
 			t.Fatalf("Swap = %v, %v, want kept", k, fatal)
 		}
-		if !slices.Equal(f.kernel.chain(false, "filter", "MANADE-FWD"), before) || len(n.section().Egress.Allow) != 0 {
+		if !slices.Equal(f.kernel.chain("forward"), before) || len(n.section().Egress.Allow) != 0 {
 			t.Error("a failed swap changed the rules or the section")
 		}
 	})
@@ -408,8 +435,8 @@ func TestHold(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			f := newUpFixture(t)
 			n := upNet(t, f, section())
-			f.kernel.edit(func(tb map[bool]map[string]*xtable) { tb[false]["filter"].chains["MANADE-IN"] = []string{} })
-			f.kernel.fail[platform.LegacyDir+"/iptables-restore"] = errors.New("refused")
+			f.kernel.edit(func(tb map[string]*nftTableState) { tb["inet manade"].chains["input"].rules = nil })
+			f.kernel.fail["nft -f -"] = errors.New("refused")
 			if err := n.hold(t.Context()); err == nil || !strings.Contains(err.Error(), "restoring") || f.proc.stopped != 1 {
 				t.Errorf("Hold = %v, stopped %d, want the failure with the daemon stopped", err, f.proc.stopped)
 			}
@@ -426,14 +453,11 @@ func TestHold(t *testing.T) {
 	})
 }
 
-// kernelState is what a host's rules leave in the fake kernel, the
-// daemon's own jump to DOCKER-USER aside: both families' tables, the ipsets
+// kernelState is what a host's rules leave in the fake kernel: its tables
 // and the files the namespace settings write.
 func kernelState(t *testing.T, f *upFixture, v6Off bool) string {
 	t.Helper()
-	sets, _ := f.kernel.ipset(nil, []string{"list", "-n"})
-	st := strings.ReplaceAll(string(f.kernel.save(false)), "-A FORWARD -j DOCKER-USER\n", "") + string(f.kernel.save(true)) +
-		"sets: " + string(sets) + "\nresolv.conf: " + readAt(t, f.root, "/etc/resolv.conf")
+	st := string(f.kernel.save()) + "\nresolv.conf: " + readAt(t, f.root, "/etc/resolv.conf")
 	if v6Off {
 		st += "\ndisable_ipv6: " + readAt(t, f.root, disableAll) + readAt(t, f.root, disableDefault)
 	}

@@ -98,7 +98,7 @@ var dockerDefaultCapabilities = []string{
 func parseMemory(raw string) (int64, error) {
 	n, err := parseSize(raw)
 	if err == nil && n < 6<<20 {
-		return 0, invalid("want at least 6MiB, the least Docker accepts", raw)
+		return 0, invalid("want at least 6MiB, the least Docker accepts")
 	}
 	return n, err
 }
@@ -232,13 +232,13 @@ func (p *Profile) Grants() []string {
 	return g
 }
 
-// profilePath is the error path of the profile named name, quoted when the
-// name is not a valid one.
+// profilePath is the error path of the profile named name; a name that is
+// not a valid one is not repeated, so the path names the table alone.
 func profilePath(name string) string {
 	if !profileNameRe.MatchString(name) {
-		return "profiles." + quote(name)
+		return profilesTable
 	}
-	return "profiles." + name
+	return profilesTable + "." + name
 }
 
 func (d *document) profiles(p *problems) []Profile {
@@ -263,7 +263,7 @@ func (fp *docProfile) parse(name string, p *problems) Profile {
 	fp.image(&pr, at, p)
 	pr.User = fp.User
 	if fp.User != "" && !userRe.MatchString(fp.User) {
-		p.add(at("user"), invalid("want a numeric non-root uid:gid such as 1001:1001", fp.User))
+		p.add(at("user"), invalid("want a numeric non-root uid:gid such as 1001:1001"))
 	}
 	fp.resources(&pr, at, p)
 	pr.Docker = oneOf(p, at("docker"), fp.Docker, dockerNone, dockerModes)
@@ -294,7 +294,7 @@ func retiring(p *problems, path string, keys []string) []string {
 		case k == "":
 			p.addf(path+"["+strconv.Itoa(i)+"]", "want a scope key")
 		case slices.ContainsFunc(out, func(s string) bool { return strings.EqualFold(s, k) }):
-			p.addf(path+"["+strconv.Itoa(i)+"]", "repeats scope %s", quote(k))
+			p.addf(path+"["+strconv.Itoa(i)+"]", "repeats an earlier scope")
 		default:
 			out = append(out, k)
 		}
@@ -308,9 +308,9 @@ func (fp *docProfile) image(pr *Profile, at func(string) string, p *problems) {
 		p.addf(at("image"), "set image or runner_image, not both")
 	case fp.Image != "":
 		if len(fp.Image) > 512 || !imageRefRe.MatchString(fp.Image) {
-			p.add(at("image"), invalid("want an image reference", fp.Image))
+			p.add(at("image"), invalid("want an image reference"))
 		} else if _, port := Registry(fp.Image); port == 0 {
-			p.add(at("image"), invalid("want a registry port from 1 to 65535", fp.Image))
+			p.add(at("image"), invalid("want a registry port from 1 to 65535"))
 		}
 		pr.Image = fp.Image
 	default:
@@ -346,7 +346,7 @@ func (fp *docProfile) resources(pr *Profile, at func(string) string, p *problems
 	pr.ShmSize = field(p, at("shm_size"), fp.ShmSize, "", parsePositiveSize)
 	pr.MaxLifetime = field(p, at("max_lifetime"), fp.MaxLifetime, DefaultMaxLifetime.String(), parseDuration)
 	if pr.MaxLifetime > maxLifetimeCap {
-		p.addf(at("max_lifetime"), "want at most 120h (5 days), GitHub's limit on a job on a self-hosted runner, got %s", quote(string(fp.MaxLifetime)))
+		p.addf(at("max_lifetime"), "want at most 120h (5 days), GitHub's limit on a job on a self-hosted runner")
 	}
 	pr.IdleTimeout = field(p, at("idle_timeout"), fp.IdleTimeout, "10m", parseDuration)
 	pr.MaxRunners = int(field(p, at("max_runners"), fp.MaxRunners, "", positive(10000)))
@@ -355,7 +355,7 @@ func (fp *docProfile) resources(pr *Profile, at func(string) string, p *problems
 func oneOf(p *problems, path, raw, def string, vocab []string) string {
 	v := cmp.Or(raw, def)
 	if !slices.Contains(vocab, v) {
-		p.add(path, invalid("want one of "+strings.Join(vocab, ", "), raw))
+		p.add(path, invalid("want one of "+strings.Join(vocab, ", ")))
 	}
 	return v
 }
@@ -399,7 +399,7 @@ func (fp *docProfile) mounts(pr *Profile, at func(string) string, p *problems) {
 			p.addf(mp, "set exactly one of volume or bind")
 		case fm.Volume != "":
 			if !volumeRe.MatchString(fm.Volume) {
-				p.add(mp+".volume", invalid("want a volume name", fm.Volume))
+				p.add(mp+".volume", invalid("want a volume name"))
 			}
 			m.Source = fm.Volume
 		default:
@@ -430,7 +430,7 @@ func (fp *docProfile) hosts(path string, p *problems) []string {
 		case CheckHostName(name) != nil:
 			p.add(at, CheckHostName(name))
 		case slices.Contains(out, name):
-			p.addf(at, "repeats host %s", quote(name))
+			p.addf(at, "repeats an earlier host")
 		default:
 			out = append(out, name)
 		}

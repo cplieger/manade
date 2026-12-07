@@ -13,6 +13,7 @@ import (
 
 const (
 	verdictAccept = "accept"
+	stmtCounter   = "counter"
 	protoTCP      = "tcp"
 	protoUDP      = "udp"
 )
@@ -88,9 +89,9 @@ func (s *set) nft() string {
 	return b.String()
 }
 
-// maxSetTimeout is IPSET_MAX_TIMEOUT in seconds
-// (include/linux/netfilter/ipset/ip_set_timeout.h): one element above it
-// fails the whole ipset restore. nftables takes more; both backends share it.
+// maxSetTimeout caps a learned element's timeout, about 24.8 days: a DNS
+// TTL may reach 2^31-1 s (RFC 2181 section 8), and an address keeps its
+// exception no longer than this unless a lookup answers it again.
 const maxSetTimeout = 2147483
 
 // seconds rounds d up to whole seconds, from one to maxSetTimeout.
@@ -104,7 +105,16 @@ func (r *rule) nft() string {
 	for _, m := range r.matches() {
 		w = append(w, m.nft())
 	}
-	return strings.Join(append(w, r.action.nft()), " ")
+	return strings.Join(append(w, r.verdict()...), " ")
+}
+
+// verdict answers the statements after the rule's matches, in listing
+// order.
+func (r *rule) verdict() []string {
+	if r.counted {
+		return []string{stmtCounter, r.action.nft()}
+	}
+	return []string{r.action.nft()}
 }
 
 func (a action) nft() string {
@@ -116,7 +126,7 @@ func (a action) nft() string {
 	case masquerade:
 		return "masquerade"
 	}
-	return "counter"
+	return stmtCounter
 }
 
 // match is one condition of a rule: left op right, in both the payload's
@@ -257,8 +267,7 @@ func prefixMatch(left string, ps []netip.Prefix, not bool) match {
 	return match{left: left, right: mergeIntervals(ivs), not: not, text: braced(texts)}
 }
 
-// showPrefix writes a full-length prefix as its address, as both nft and
-// iptables-save list it.
+// showPrefix writes a full-length prefix as its address, as nft lists it.
 func showPrefix(p netip.Prefix) string {
 	if p.IsSingleIP() {
 		return p.Addr().String()

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -34,7 +35,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 	running := h.up(hashOf(t, first))
 	_, err := h.deliver(2, settings(`{"egress": {"open": true}}`))
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
-	if !ok || !slices.ContainsFunc(sr.Errors, func(e hostapi.FieldError) bool { return e.Path == "hosts.default.egress.open" }) {
+	if !ok || !slices.ContainsFunc(sr.Errors, func(e httpwire.FieldError) bool { return e.Path == "hosts.default.egress.open" }) {
 		t.Fatalf("an open section on a host without MANADE_ALLOW_OPEN = %v, want refused at hosts.default.egress.open", err)
 	}
 	after := h.await("the refusal in its status", time.Minute, func(st *hostapi.Status) bool { return st.Section.Refused != nil })
@@ -54,14 +55,11 @@ func TestSubnetChangeRestartsTheHost(t *testing.T) {
 	if _, err := h.deliver(1, first); err != nil {
 		t.Fatal(err)
 	}
-	st := h.up(hashOf(t, first))
+	h.up(hashOf(t, first))
 	before := h.link("")
-	// Rules no boot writes, in the backend the host loads: present after the
-	// restart only if the old namespace's rules were kept.
+	// A table no boot writes: present after the restart only if the old
+	// namespace's rules were kept.
 	marker := [2][]string{{"nft", "add", "table", "inet", "manadetest_marker"}, {"nft", "list", "table", "inet", "manadetest_marker"}}
-	if st.Rules.Backend == "iptables" {
-		marker = [2][]string{{"iptables-legacy", "-N", "MANADETEST_MARKER"}, {"iptables-legacy", "-S", "MANADETEST_MARKER"}}
-	}
 	docker(t, append([]string{"exec", h.ctr}, marker[0]...)...)
 	events := make(chan []hostapi.EventType, 1)
 	go func() {

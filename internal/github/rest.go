@@ -19,7 +19,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +26,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/httpcache"
 	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -50,17 +50,21 @@ var discardDelays = []time.Duration{time.Second, 2 * time.Second}
 var sleep = httpclient.SleepCtx
 
 // NewTransport builds the transport every GitHub request uses: the system
-// trust store, TLS 1.2 or newer, and proxy as the only proxy. The
-// environment's proxy variables are never read, so no process-wide setting
-// can send GitHub traffic where the config does not.
-func NewTransport(proxy *url.URL) (*http.Transport, error) {
+// trust store, TLS 1.2 or newer, and proxy, GITHUB_PROXY's URL, as the
+// only proxy. The environment's proxy variables are never read, so no
+// process-wide setting can send GitHub traffic where the config does not.
+func NewTransport(proxy masked.Secret) (*http.Transport, error) {
 	t, err := httpclient.CloneDefaultTransport()
 	if err != nil {
 		return nil, fmt.Errorf("github: transport: %w", err)
 	}
 	t.Proxy = nil
-	if proxy != nil {
-		t.Proxy = http.ProxyURL(proxy)
+	if !proxy.IsZero() {
+		u, err := config.ParseProxy(proxy.Reveal())
+		if err != nil {
+			return nil, fmt.Errorf("github: transport: GITHUB_PROXY: %w", err)
+		}
+		t.Proxy = http.ProxyURL(u)
 	}
 	t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	return t, nil
@@ -95,8 +99,8 @@ func NewREST(gh *config.GitHub, tr http.RoundTripper, rec Recorder, log *slog.Lo
 func connection(gh *config.GitHub, log *slog.Logger) (forgeapi.Connection, []forgeapi.Option) {
 	conn := forgeapi.Connection{WebBaseURL: "https://github.com"}
 	opts := []forgeapi.Option{forgeapi.WithLogger(log)}
-	if gh.Proxy != nil {
-		conn.Proxy = gh.Proxy.String()
+	if !gh.Proxy.IsZero() {
+		conn.Proxy = gh.Proxy.Reveal()
 		opts = append(opts, forgeapi.WithPrivateAddresses(true))
 	}
 	return conn, opts

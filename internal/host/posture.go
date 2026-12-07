@@ -58,9 +58,11 @@ func (n *hostNet) want(p *posture, h *config.Host) wanted {
 			if p.gh != nil {
 				st.GitHub = p.gh.learner.Held()
 			}
-			return egress.Generate(&egress.Input{Host: h, Job6: n.Job6, Block6: n.seams.Block6, State: st}, n.Kernel.Backend)
+			cp := n.controlPlane()
+			in := &egress.Input{Host: h, Job6: n.Job6, Block6: n.seams.Block6, State: st, ControlPlane: cp, KeepIPv6: n.keep6 && cp != nil && !h.Egress.IPv6}
+			return egress.Generate(in)
 		},
-		IPv6Off:   !h.Egress.Open && !h.Egress.IPv6,
+		IPv6Off:   !h.Egress.Open && !h.Egress.IPv6 && !n.keep6,
 		BridgeNF6: h.Egress.IPv6 && bridge6,
 	}
 	if p.gh != nil {
@@ -201,6 +203,8 @@ func (n *hostNet) rebuildTo(ctx context.Context, h *config.Host) (failed, fatal 
 
 // replace builds section h's posture in place of the running one.
 func (n *hostNet) replace(ctx context.Context, h *config.Host) error {
+	n.dialMu.Lock()
+	defer n.dialMu.Unlock()
 	cur, p := n.posture.Load(), n.newPosture(h)
 	n.posture.Store(p)
 	if cur.gh != nil {

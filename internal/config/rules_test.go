@@ -24,15 +24,15 @@ func TestHostEgressRules(t *testing.T) {
 		{"openBesideIPv6", "    egress: {open: true, ipv6: false}\n", []string{"hosts.h.egress.ipv6: refused beside egress.open: true"}},
 		{"openBesideBlock6", "    egress: {open: true, block6: [\"2001:db8:1::/48\"]}\n", []string{"hosts.h.egress.block6: refused beside egress.open: true", "hosts.h.egress.block6: needs egress.ipv6: true"}},
 		{"block6WithoutIPv6", "    egress: {block6: [\"2001:db8:1::/48\"]}\n", []string{"hosts.h.egress.block6: needs egress.ipv6: true"}},
-		{"allowIPv6WithoutIPv6", "    egress: {allow: [{to: \"fd00::5\", ports: [22]}]}\n", []string{"hosts.h.egress.allow[0].to: fd00::5 is IPv6, which needs egress.ipv6: true"}},
-		{"allowPublic", "    egress: {allow: [{to: 10.0.0.5, ports: [22]}, {to: 8.8.8.8, ports: [53]}]}\n", []string{"hosts.h.egress.allow[1].to: 8.8.8.8 is not private", "192.168.0.0/16"}},
-		{"allowStraddlesPrivate", "    egress: {allow: [{to: 172.0.0.0/8, ports: [22]}]}\n", []string{"hosts.h.egress.allow[0].to: 172.0.0.0/8 is not private"}},
-		{"allowIPv6LinkLocal", "    egress: {ipv6: true, allow: [{to: \"fe80::1\", ports: [22]}]}\n", []string{"hosts.h.egress.allow[0].to: fe80::1 lies outside fc00::/7 or 2000::/3"}},
-		{"allowIPv4Mapped", "    egress: {ipv6: true, allow: [{to: \"::ffff:10.0.0.5\", ports: [22]}]}\n", []string{"hosts.h.egress.allow[0].to: ::ffff:10.0.0.5 lies outside"}},
-		{"subnetContainsResolver", "    dns: [1.1.1.1, 10.20.0.53]\n    network: {subnet: 10.20.0.0/24}\n", []string{"hosts.h.network.subnet: 10.20.0.0/24 contains the resolver 10.20.0.53 of hosts.h.dns"}},
-		{"subnetOverlapsAllow", "    network: {subnet: 10.20.5.0/24}\n    egress: {allow: [{to: 10.20.0.0/16, ports: [22]}]}\n", []string{"hosts.h.network.subnet: 10.20.5.0/24 overlaps 10.20.0.0/16 of hosts.h.egress.allow[0]"}},
-		{"subnetInsideAllow", "    network: {subnet: 10.20.0.0/16}\n    egress: {allow: [{to: 10.20.5.7, ports: [22]}]}\n", []string{"hosts.h.network.subnet: 10.20.0.0/16 overlaps 10.20.5.7 of hosts.h.egress.allow[0]"}},
-		{"dnsIPv6WithoutIPv6", "    dns: [1.1.1.1, \"2606:4700:4700::1111\"]\n", []string{"hosts.h.dns: 2606:4700:4700::1111 is IPv6, which needs egress.ipv6: true"}},
+		{"allowIPv6WithoutIPv6", "    egress: {allow: [{to: \"fd00::5\", ports: [22]}]}\n", []string{"hosts.h.egress.allow[0].to: is IPv6, which needs egress.ipv6: true"}},
+		{"allowPublic", "    egress: {allow: [{to: 10.0.0.5, ports: [22]}, {to: 8.8.8.8, ports: [53]}]}\n", []string{"hosts.h.egress.allow[1].to: is not private", "192.168.0.0/16"}},
+		{"allowStraddlesPrivate", "    egress: {allow: [{to: 172.0.0.0/8, ports: [22]}]}\n", []string{"hosts.h.egress.allow[0].to: is not private"}},
+		{"allowIPv6LinkLocal", "    egress: {ipv6: true, allow: [{to: \"fe80::1\", ports: [22]}]}\n", []string{"hosts.h.egress.allow[0].to: lies outside fc00::/7 or 2000::/3"}},
+		{"allowIPv4Mapped", "    egress: {ipv6: true, allow: [{to: \"::ffff:10.0.0.5\", ports: [22]}]}\n", []string{"hosts.h.egress.allow[0].to: lies outside"}},
+		{"subnetContainsResolver", "    dns: [1.1.1.1, 10.20.0.53]\n    network: {subnet: 10.20.0.0/24}\n", []string{"hosts.h.network.subnet: contains a resolver of hosts.h.dns"}},
+		{"subnetOverlapsAllow", "    network: {subnet: 10.20.5.0/24}\n    egress: {allow: [{to: 10.20.0.0/16, ports: [22]}]}\n", []string{"hosts.h.network.subnet: overlaps hosts.h.egress.allow[0]"}},
+		{"subnetInsideAllow", "    network: {subnet: 10.20.0.0/16}\n    egress: {allow: [{to: 10.20.5.7, ports: [22]}]}\n", []string{"hosts.h.network.subnet: overlaps hosts.h.egress.allow[0]"}},
+		{"dnsIPv6WithoutIPv6", "    dns: [1.1.1.1, \"2606:4700:4700::1111\"]\n", []string{"hosts.h.dns[1]: is IPv6, which needs egress.ipv6: true"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -79,8 +79,8 @@ profiles:
 `
 	err := buildDoc(&Config{}, doc)
 	wantErr(t, err,
-		`profiles.integration.scopes: required: host "lan" has allow entries`,
-		`profiles.build.scopes: required: host "dev" is open`)
+		"profiles.integration.scopes: required: hosts.lan has allow entries",
+		"profiles.build.scopes: required: hosts.dev is open")
 	for _, ok := range []string{"profiles.plain", "profiles.scoped"} {
 		if err != nil && strings.Contains(err.Error(), ok+".") {
 			t.Errorf("err = %v, want nothing on %s", err, ok)
@@ -93,12 +93,12 @@ func TestProfileHostsMustExist(t *testing.T) {
 	t.Run("named", func(t *testing.T) {
 		t.Parallel()
 		doc := scopes + "hosts:\n  h: {capacity: {cpus: 1, memory: 1GiB}}\nprofiles:\n  p: {hosts: [h, nas]}\n"
-		wantErr(t, buildDoc(&Config{}, doc), `profiles.p.hosts: names no host "nas"`)
+		wantErr(t, buildDoc(&Config{}, doc), "profiles.p.hosts: names no host; define it under hosts or list another")
 	})
 	t.Run("defaultLeftOut", func(t *testing.T) {
 		t.Parallel()
 		doc := scopes + "hosts:\n  h: {capacity: {cpus: 1, memory: 1GiB}}\nprofiles:\n  p: {}\n"
-		wantErr(t, buildDoc(&Config{}, doc), `profiles.p.hosts: names no host "default"`)
+		wantErr(t, buildDoc(&Config{}, doc), "profiles.p.hosts: names no host; define it under hosts or list another")
 	})
 }
 
@@ -135,7 +135,7 @@ func TestProfileMustFitItsHosts(t *testing.T) {
 
 func TestConfinedHostRefusals(t *testing.T) {
 	t.Parallel()
-	const remedy = `is refused on host "h", whose egress is not open; give the profile an open host`
+	const remedy = "is refused on hosts.h, whose egress is not open; give the profile an open host"
 	for _, tc := range []struct{ name, body, want string }{
 		{"privileged", ", privileged: true", "profiles.p.privileged: privileged: true " + remedy},
 		{"hostSocket", ", docker: host-socket", "profiles.p.docker: docker: host-socket " + remedy},
@@ -180,18 +180,18 @@ func TestInternetOffRegistry(t *testing.T) {
 	allow := func(entry string) string { return "    egress: {internet: false, allow: [" + entry + "]}\n" }
 	const off6 = "    egress: {internet: false, ipv6: true}\n"
 	for _, tc := range []struct{ name, lines, image, want string }{
-		{"hubShortName", off, "alpine:3.22", `profiles.p.image: "alpine:3.22" is on Docker Hub, which host "h" cannot reach with egress.internet: false`},
-		{"hubOrgName", off, "acme/runner:1", `"acme/runner:1" is on Docker Hub`},
+		{"hubShortName", off, "alpine:3.22", "profiles.p.image: is on Docker Hub, which hosts.h cannot reach with egress.internet: false"},
+		{"hubOrgName", off, "acme/runner:1", "is on Docker Hub"},
 		{"hubDockerIO", off, "docker.io/library/alpine", "is on Docker Hub"},
 		{"hubIndex", off, "index.docker.io/acme/runner", "is on Docker Hub"},
 		{"hubRegistry1", off, "registry-1.docker.io/acme/runner", "is on Docker Hub"},
-		{"ipNoAllow", off, "10.0.0.5:5000/runner", `profiles.p.image: "10.0.0.5:5000/runner" is on the registry 10.0.0.5, which no allow entry of host "h" covers on TCP port 5000`},
-		{"ipOtherPort", allow("{to: 10.0.0.0/24, ports: [443]}"), "10.0.0.5:5000/runner", "on TCP port 5000"},
-		{"ipUDPOnly", allow("{to: 10.0.0.0/24, ports: [5000], protocol: udp}"), "10.0.0.5:5000/runner", "on TCP port 5000"},
-		{"ipBelowRange", allow("{to: 10.0.0.0/24, ports: [\"6000-7000\"]}"), "10.0.0.5:5000/runner", "on TCP port 5000"},
-		{"ipOtherAddress", allow("{to: 10.0.1.0/24, ports: [443]}"), "10.0.0.5/runner", "on TCP port 443"},
-		{"ipv6NoAllow", off6, "[fd00::5]:5000/runner", `profiles.p.image: "[fd00::5]:5000/runner" is on the registry fd00::5, which no allow entry of host "h" covers on TCP port 5000`},
-		{"mappedNoAllow", off, "[::ffff:a00:5]:5000/runner", `is on the registry 10.0.0.5, which no allow entry of host "h" covers on TCP port 5000`},
+		{"ipNoAllow", off, "10.0.0.5:5000/runner", "profiles.p.image: is on a registry no allow entry of hosts.h covers on its TCP port"},
+		{"ipOtherPort", allow("{to: 10.0.0.0/24, ports: [443]}"), "10.0.0.5:5000/runner", "covers on its TCP port"},
+		{"ipUDPOnly", allow("{to: 10.0.0.0/24, ports: [5000], protocol: udp}"), "10.0.0.5:5000/runner", "covers on its TCP port"},
+		{"ipBelowRange", allow("{to: 10.0.0.0/24, ports: [\"6000-7000\"]}"), "10.0.0.5:5000/runner", "covers on its TCP port"},
+		{"ipOtherAddress", allow("{to: 10.0.1.0/24, ports: [443]}"), "10.0.0.5/runner", "covers on its TCP port"},
+		{"ipv6NoAllow", off6, "[fd00::5]:5000/runner", "profiles.p.image: is on a registry no allow entry of hosts.h covers on its TCP port"},
+		{"mappedNoAllow", off, "[::ffff:a00:5]:5000/runner", "is on a registry no allow entry of hosts.h covers on its TCP port"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

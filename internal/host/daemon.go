@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/platform"
 )
 
@@ -58,20 +57,10 @@ func (s *daemonSpec) argv() []string {
 	}
 }
 
-// env answers the daemon's environment from base, the supervisor's: on the
-// iptables backend the legacy binaries first in PATH, since the image's
-// default iptables is the nf_tables variant, and the kernel's opt-outs.
+// env answers the daemon's environment from base, the supervisor's, with
+// the kernel's opt-outs.
 func (s *daemonSpec) env(base []string) []string {
 	set := map[string]string{}
-	path := ""
-	for _, kv := range base {
-		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
-			path = v
-		}
-	}
-	if s.Kernel.Backend == egress.IPTables {
-		set["PATH"] = platform.LegacyDir + ":" + path
-	}
 	if s.Kernel.RawOff {
 		set["DOCKER_INSECURE_NO_IPTABLES_RAW"] = "1"
 	}
@@ -85,7 +74,7 @@ func (s *daemonSpec) env(base []string) []string {
 			out = append(out, kv)
 		}
 	}
-	for _, k := range []string{"PATH", "DOCKER_INSECURE_NO_IPTABLES_RAW", "DOCKER_IGNORE_BR_NETFILTER_ERROR"} {
+	for _, k := range []string{"DOCKER_INSECURE_NO_IPTABLES_RAW", "DOCKER_IGNORE_BR_NETFILTER_ERROR"} {
 		if v, ok := set[k]; ok {
 			out = append(out, k+"="+v)
 		}

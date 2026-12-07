@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"strings"
 
-	"github.com/cplieger/go/envx"
+	"github.com/cplieger/go/envx/v2"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx"
 )
 
@@ -17,8 +19,13 @@ const defaultIPv6Echo = "https://cloudflare.com/cdn-cgi/trace"
 
 // Self is a host's own environment.
 type Self struct {
-	// Name is MANADE_HOST, the hosts key whose section the host serves.
+	// Name is the hosts key whose section the host serves: MANADE_HOST, or
+	// "default" while it is unset, until the host's naming rule decides.
 	Name string
+	// JoinToken is MANADE_JOIN_TOKEN or its file's content, opaque here.
+	JoinToken masked.Secret
+	// ControlPlane is MANADE_CONTROL_PLANE, zero when unset.
+	ControlPlane ControlPlaneAddr
 	// IPv6Echo is where the host learns the machine's /64: host-side, since
 	// the drop of the machine's own IPv6 LAN rests on what it answers.
 	IPv6Echo string
@@ -27,16 +34,24 @@ type Self struct {
 	// Ceiling bounds every section the host accepts.
 	Ceiling  Ceiling
 	LogLevel slog.Level
+	// NameSet reports MANADE_HOST set.
+	NameSet bool
 	// LogLevelInvalid reports a LOG_LEVEL that did not parse, so LogLevel is
 	// the default; the caller warns once its handler is installed.
 	LogLevelInvalid bool
+}
+
+// ControlPlaneAddr is where a host dials: Addr, ip:port, or Socket, a
+// unix socket's path; one of them when set.
+type ControlPlaneAddr struct {
+	Addr, Socket string
 }
 
 // RegistryAuth is a Docker client config: File, read again at each pull so
 // a rotated file takes effect, or the Value itself. Both are empty when the
 // host pulls anonymously.
 type RegistryAuth struct {
-	Value Secret
+	Value masked.Secret
 	File  string
 }
 
@@ -57,7 +72,7 @@ func LoadSelf() (*Self, error) {
 
 func readSelf() (*Self, []error) {
 	var errs []error
-	s := &Self{Name: cmp.Or(envx.String("MANADE_HOST"), defaultHost)}
+	s := &Self{Name: cmp.Or(envx.String("MANADE_HOST"), defaultHost), NameSet: envx.String("MANADE_HOST") != ""}
 	var ok bool
 	s.LogLevel, ok = slogx.ParseLevel(envx.String("LOG_LEVEL"), slog.LevelInfo)
 	s.LogLevelInvalid = !ok
@@ -71,6 +86,12 @@ func readSelf() (*Self, []error) {
 	if s.RegistryAuth, err = readRegistryAuth(); err != nil {
 		errs = append(errs, err)
 	}
+	if s.ControlPlane, err = parseControlPlane(envx.String("MANADE_CONTROL_PLANE")); err != nil {
+		errs = append(errs, fmt.Errorf("MANADE_CONTROL_PLANE: %w", err))
+	}
+	if s.JoinToken, err = readJoinToken(); err != nil {
+		errs = append(errs, err)
+	}
 	if s.Ceiling, err = readCeiling(); err != nil {
 		errs = append(errs, err)
 	}
@@ -80,6 +101,32 @@ func readSelf() (*Self, []error) {
 		}
 	}
 	return s, errs
+}
+
+// readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form; no error
+// quotes the value.
+func readJoinToken() (masked.Secret, error) {
+	v, err := envx.Secret("MANADE_JOIN_TOKEN")
+	if errors.As(err, new(*envx.MissingError)) {
+		return masked.Secret{}, nil
+	}
+	return v, err
+}
+
+// parseControlPlane reads MANADE_CONTROL_PLANE: an IP literal and port, or
+// unix:// and an absolute, clean path. The error quotes nothing of raw.
+func parseControlPlane(raw string) (ControlPlaneAddr, error) {
+	if raw == "" {
+		return ControlPlaneAddr{}, nil
+	}
+	if path, ok := strings.CutPrefix(raw, "unix://"); ok {
+		if _, err := parseHostPath(path); err == nil {
+			return ControlPlaneAddr{Socket: path}, nil
+		}
+	} else if CheckDialAddress(raw) == nil {
+		return ControlPlaneAddr{Addr: raw}, nil
+	}
+	return ControlPlaneAddr{}, problemError("want ip:port or unix://path, not a host name")
 }
 
 // readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE.
@@ -101,12 +148,14 @@ func readRegistryAuth() (RegistryAuth, error) {
 
 // RegistryAuthValue answers the credentials of a Docker client config given
 // as its content.
-func RegistryAuthValue(content string) RegistryAuth { return RegistryAuth{Value: newSecret(content)} }
+func RegistryAuthValue(content string) RegistryAuth {
+	return RegistryAuth{Value: masked.NewSecret(content)}
+}
 
 func parseEcho(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != schemeHTTPS || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
-		return "", invalid("want an https:// URL", raw)
+		return "", invalid("want an https:// URL")
 	}
 	return raw, nil
 }

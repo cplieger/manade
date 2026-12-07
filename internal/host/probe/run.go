@@ -77,6 +77,8 @@ type Config struct {
 	Attach func(ctx context.Context, id string) (Stream, error)
 	Spec   func() *jobspec.Host
 	Host   func() Host
+	// Policy answers the policy hash the host runs, which a run is of.
+	Policy func() string
 	Log    *slog.Logger
 	// Network is the job network the containers join.
 	Network string
@@ -105,9 +107,12 @@ type Runner struct {
 	runs map[string]time.Time
 	// pausing closes when a pause begins; paused holds until it ends.
 	pausing chan struct{}
-	// cur and until are the run in flight and its deadline.
+	// cur, until, policy and stop are the run in flight, its deadline,
+	// the policy hash it is of and its cancellation.
 	until  time.Time
+	stop   context.CancelCauseFunc
 	cur    string
+	policy string
 	mu     sync.Mutex
 	paused bool
 }
@@ -224,12 +229,16 @@ func (r *Runner) Run(ctx context.Context) (hostapi.ProbeReport, error) {
 	}
 	h := r.cfg.Host()
 	plan := egress.PlanProbe(placeholder(&h.Input))
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), plan.Bound(docker.CallTimeout))
+	base, stop := context.WithCancelCause(context.WithoutCancel(ctx))
+	defer stop(nil)
+	rctx, cancel := context.WithTimeout(base, plan.Bound(docker.CallTimeout))
 	defer cancel()
 	run := newRunID()
 	until, _ := rctx.Deadline()
+	// The policy is read under mu, so a change stored before Supersede
+	// takes mu is either this run's policy or cancels it.
 	r.mu.Lock()
-	r.cur, r.until = run, until
+	r.cur, r.until, r.policy, r.stop = run, until, r.cfg.Policy(), stop
 	r.mu.Unlock()
 	rep := hostapi.ProbeReport{StartedAt: time.Now()}
 	counts := blocks(plan)
@@ -238,10 +247,29 @@ func (r *Runner) Run(ctx context.Context) (hostapi.ProbeReport, error) {
 	rep.Proven = rep.Unproven == "" && allRequired(rep.Checks)
 	r.cleanUp(ctx, run, leave, counts)
 	r.ended(run)
+	if errors.Is(context.Cause(base), errSuperseded) {
+		r.cfg.Log.Info("A probe run of a policy hash the host no longer runs was cancelled", "run", run)
+		return hostapi.ProbeReport{}, hostapi.ErrProbeCancelled
+	}
 	if rep.Unproven != "" {
 		r.cfg.Log.Warn("A probe run ended unproven", "run", run, "why", rep.Unproven)
 	}
 	return rep, nil
+}
+
+// errSuperseded is the cause of a run Supersede cancelled.
+var errSuperseded = errors.New("the host's policy hash changed")
+
+// Supersede cancels the run in flight when the host's policy hash is no
+// longer the one it is of; that run answers hostapi.ErrProbeCancelled once
+// it has cleaned up. The caller calls it after every change that may move
+// the policy hash.
+func (r *Runner) Supersede() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cur != "" && r.cfg.Policy() != r.policy {
+		r.stop(errSuperseded)
+	}
 }
 
 // cleanUp empties the probe sets when counts and, unless leave, removes
@@ -266,7 +294,7 @@ func (r *Runner) ended(run string) {
 	defer r.mu.Unlock()
 	now := time.Now()
 	maps.DeleteFunc(r.runs, func(_ string, at time.Time) bool { return now.Sub(at) >= callTimeout })
-	r.cur, r.until, r.runs[run] = "", time.Time{}, now
+	r.cur, r.until, r.policy, r.stop, r.runs[run] = "", time.Time{}, "", nil, now
 }
 
 // blocks answers whether p reads the probe counters: only a block check
@@ -308,6 +336,9 @@ func (r *Runner) run(ctx context.Context, run string, h *Host, rep *hostapi.Prob
 		return unproven(rep, err)
 	}
 	defer probe.stream.Close()
+	// An exchange waits out its own bound, not ctx: closing the stream ends
+	// one in flight when the run is cancelled.
+	defer context.AfterFunc(ctx, func() { _ = probe.stream.Close() })()
 	in := h.Input
 	in.Listener, in.Listener6, in.ListenerPort = listener.ep.addr4(), listener.ep.addr6(in.Host.Egress.IPv6), listenerPort
 	in.JobGateway, in.JobGateway6 = probe.ep.gateway4(), probe.ep.gateway6(in.Host.Egress.IPv6)
@@ -318,6 +349,9 @@ func (r *Runner) run(ctx context.Context, run string, h *Host, rep *hostapi.Prob
 	x := newExchanger(probe.stream)
 	output := false
 	for i := range plan.Checks {
+		if err := context.Cause(ctx); err != nil {
+			return unproven(rep, err)
+		}
 		c := &plan.Checks[i]
 		if c.Leg == egress.LegOutput && !output {
 			output = true
@@ -381,7 +415,7 @@ func (r *Runner) check(ctx context.Context, c *egress.Check, x *exchanger, dns [
 	}
 	return hostapi.ProbeCheck{
 		Name: c.Name, Leg: leg, Target: c.Addr, Outcome: o.String(), Reason: v.Reason,
-		Duration: took, Pass: v.Pass, Required: v.Required, Unproven: v.Unproven,
+		Duration: hostapi.MillisOf(took), Pass: v.Pass, Required: v.Required, Unproven: v.Unproven,
 	}, nil
 }
 

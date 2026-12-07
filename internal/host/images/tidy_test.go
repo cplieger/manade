@@ -29,11 +29,11 @@ func TestTidy(t *testing.T) {
 		// The base tag moves twice; a running container keeps the first.
 		time.Sleep(startCheck)
 		hs.d.serve(baseRef, shipped("sha256:a2", "base", digest(2)))
-		hs.m.ForStart("small")
+		hs.forStart("small")
 		synctest.Wait()
 		time.Sleep(startCheck)
 		hs.d.serve(baseRef, shipped("sha256:a3", "base", digest(3)))
-		hs.m.ForStart("small")
+		hs.forStart("small")
 		synctest.Wait()
 		hs.d.addContainer(docker.Summary{ID: "running", Labels: map[string]string{jobspec.LabelRunner: "runner-a"}}, "sha256:a1")
 		// The browser profile leaves the config.

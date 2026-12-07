@@ -1,6 +1,6 @@
 // Package platform reads what a runner host's kernel and container give it:
 // its cgroup limits and figures, the storage driver its data root can hold,
-// the rule backend, the bridge sysctls and the container's own mounts. Every
+// the kernel's tables, the bridge sysctls and the container's own mounts. Every
 // reader takes a Root, System in production and a fixture tree in tests.
 package platform
 

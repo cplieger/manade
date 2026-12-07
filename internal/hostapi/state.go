@@ -28,29 +28,29 @@ const (
 type Container struct {
 	StartedAt  time.Time
 	FinishedAt time.Time
-	ID         string
+	// Usage is an ended container's, nil while it runs or when unread.
+	Usage *Usage
+	ID    string
 	// Name is the runner name the container is labelled with.
 	Name    string
 	Profile string
 	Scope   string
 	// State is the container's Docker state.
-	State string
-	// Usage is an ended container's, nil while it runs or when unread.
-	Usage     *Usage
+	State     string
 	Limits    Limits
-	RunnerID  int64
-	ExitCode  int
+	RunnerID  RunnerID
+	ExitCode  ExitCode
 	OOMKilled bool
 }
 
 // Record is the host's own record of a runner, held from its POST's answer
 // to its DELETE.
 type Record struct {
-	Request RunnerRequest
 	// Reason says why a failed runner failed.
 	Reason string
 	// RemovedBy names who removed the runner's container and why.
 	RemovedBy string
+	Request   RunnerRequest
 	// Limits are what the runner is built with, fixed at acceptance.
 	Limits Limits
 	State  RecordState

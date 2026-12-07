@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
-	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -98,7 +97,7 @@ type latencies struct {
 func newLatencies() *latencies {
 	l := &latencies{h: map[string]*hostapi.CallLatency{}}
 	for _, c := range latencyCalls {
-		l.h[c] = &hostapi.CallLatency{Call: c, Buckets: make([]uint64, len(hostapi.LatencyBuckets))}
+		l.h[c] = &hostapi.CallLatency{Call: c, Buckets: make([]hostapi.Count, len(hostapi.LatencyBuckets))}
 	}
 	return l
 }
@@ -128,7 +127,7 @@ func (l *latencies) snapshot() []hostapi.CallLatency {
 	out := make([]hostapi.CallLatency, 0, len(latencyCalls))
 	for _, c := range latencyCalls {
 		h := *l.h[c]
-		h.Buckets = append([]uint64(nil), h.Buckets...)
+		h.Buckets = append([]hostapi.Count(nil), h.Buckets...)
 		out = append(out, h)
 	}
 	return out
@@ -138,26 +137,26 @@ func (l *latencies) snapshot() []hostapi.CallLatency {
 // afresh; a host not up yet answers its version and section alone.
 func (s *supervisor) status(ctx context.Context) hostapi.Status {
 	if s.phase.Load() != phaseUp {
-		return hostapi.Status{Version: s.opts.Version, Section: s.sectionStatus(), Ceiling: ceilingStatus(&s.self.Ceiling)}
+		return hostapi.Status{Version: s.opts.Version, Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling)}
 	}
 	sv := s.served.Load()
 	h := s.host()
 	n := s.net
 	st := hostapi.Status{
-		Version: s.opts.Version, PolicyHash: egress.PolicyHash(h), Section: s.sectionStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
+		Version: s.opts.Version, PolicyHash: n.policyHash(h), PolicyNarrowedFrom: n.narrowedFrom(h), Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
 		Daemon:            hostapi.DaemonStatus{Version: s.info.ServerVersion, StorageDriver: s.info.Driver},
-		Rules:             hostapi.RulesStatus{Backend: backendName(n.Kernel.Backend), Restored: s.restored.Load(), RawOff: n.Kernel.RawOff},
+		Rules:             hostapi.RulesStatus{Restored: hostapi.CountOf(s.restored.Load()), RawOff: n.Kernel.RawOff},
 		DNS:               hostapi.DNSStatus{Configured: h.DNS, Original: n.Original.Addrs, OriginalUnknown: n.Original.Unknown},
 		Profiles:          s.runners.profileStatus(),
 		StartLatency:      s.lat.snapshot(),
 		Outward:           s.outward,
 		IPv6:              n.iPv6Status(),
 		GitHub:            n.gitHubStatus(),
-		ProbeDeadline:     s.prober.Deadline(),
+		ProbeDeadline:     hostapi.MillisOf(s.prober.Deadline()),
 		ProbeRunningUntil: s.prober.RunningUntil(),
 	}
 	if u, err := platform.DataUsage(dataRoot); err == nil {
-		st.Data = hostapi.DataStatus{Size: u.Size, Free: u.Free}
+		st.Data = hostapi.DataStatus{Size: hostapi.BytesOf(u.Size), Free: hostapi.BytesOf(u.Free)}
 	} else {
 		s.log.Warn("Reading the data volume's usage failed", "error", err)
 	}
@@ -167,10 +166,7 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 		return st
 	}
 	st.Limits = hostapi.HostLimits{
-		CPUMode: hostapi.CPUQuota, CPUSet: cg.CPUSet, MilliCPUs: cg.MilliCPUs, Memory: cg.Memory, PIDs: cg.PIDs, Disk: s.plat.Disk,
-	}
-	if !cg.Quota {
-		st.Limits.CPUMode = hostapi.CPUPinning
+		CPUSet: cg.CPUSet, MilliCPUs: hostapi.Quantity(cg.MilliCPUs), Memory: hostapi.Bytes(cg.Memory), PIDs: hostapi.Quantity(cg.PIDs), Disk: s.plat.Disk,
 	}
 	st.Memory = memoryStatus(cg, sv.Profiles)
 	st.OOM = s.oomStatus(ctx, cg)
@@ -188,8 +184,17 @@ func (s *supervisor) oomStatus(ctx context.Context, cg *platform.Cgroup) hostapi
 	if err != nil {
 		s.log.Warn("Saving the OOM kill total failed; the next status saves it", "error", err)
 	}
-	st.Kills = &total
+	kills := hostapi.CountOf(total)
+	st.Kills = &kills
 	return st
+}
+
+// linkStatus is the host's channel as its link reports it.
+func (s *supervisor) linkStatus() hostapi.LinkStatus {
+	if s.link == nil {
+		return hostapi.LinkStatus{}
+	}
+	return s.link.status()
 }
 
 func ceilingStatus(c *config.Ceiling) hostapi.Ceiling {
@@ -197,11 +202,4 @@ func ceilingStatus(c *config.Ceiling) hostapi.Ceiling {
 		AllowPrivate: c.Private, Block6: c.Block6, Warnings: c.Warnings,
 		AllowOpen: c.Open, AllowInternet: !c.NoInternet, AllowIPv6: c.IPv6,
 	}
-}
-
-func backendName(b egress.Backend) string {
-	if b == egress.NFTables {
-		return "nftables"
-	}
-	return "iptables"
 }

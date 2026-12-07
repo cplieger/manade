@@ -27,8 +27,10 @@ type fakeBackend struct {
 	diag       []byte
 	status     Status
 	deadline   time.Duration
-	mu         sync.Mutex
-	diagAsk    bool
+	// deadlineAsks counts ProbeDeadline's calls.
+	deadlineAsks int
+	mu           sync.Mutex
+	diagAsk      bool
 }
 
 var _ Backend = (*fakeBackend)(nil)
@@ -101,6 +103,9 @@ func (f *fakeBackend) Probe(ctx context.Context) (ProbeReport, error) {
 }
 
 func (f *fakeBackend) ProbeDeadline() time.Duration {
+	f.mu.Lock()
+	f.deadlineAsks++
+	f.mu.Unlock()
 	if f.deadline == 0 {
 		return time.Minute
 	}
@@ -127,7 +132,7 @@ func overH2C(t *testing.T, h http.Handler) *http.Client {
 	srvConn, cliConn := net.Pipe()
 	var h2c http.Protocols
 	h2c.SetUnencryptedHTTP2(true)
-	srv := &http.Server{Handler: h, Protocols: &h2c}
+	srv := &http.Server{Handler: h, Protocols: &h2c, ConnContext: OverLink}
 	ln := &oneListener{conn: srvConn, closed: make(chan struct{})}
 	done := make(chan struct{})
 	go func() {
@@ -177,5 +182,12 @@ func (l *oneListener) Close() error {
 func (*oneListener) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix"} }
 
 func validRequest() RunnerRequest {
-	return RunnerRequest{Profile: "small", RunnerName: "manade-small-0123456789ab", Scope: "acme/app", RunnerID: 42, JITConfig: "eyJqaXQiOiJ0ZXN0In0="}
+	return RunnerRequest{Profile: "small", RunnerName: "manade-small-0123456789ab", Scope: "acme/app", RunnerID: 42, Agent: validAgent()}
+}
+
+func validAgent() Agent {
+	return Agent{Env: []EnvVar{
+		{Name: "AGENT_TOKEN", Value: "one-time-start-secret", Secret: true},
+		{Name: "AGENT_MODE", Value: "ephemeral"},
+	}}
 }

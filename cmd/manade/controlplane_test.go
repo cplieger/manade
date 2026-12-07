@@ -18,6 +18,7 @@ import (
 
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -40,9 +41,12 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// useSocket points the control plane's hosts socket at a fresh path.
+// useSocket points the control plane's hosts and admin sockets at fresh
+// paths and its TLS host listener at a free loopback port.
 func useSocket(t *testing.T) string {
 	t.Helper()
+	t.Setenv("HOSTS_LISTEN_ADDR", "127.0.0.1:0")
+	useAdminSocket(t)
 	old := hostsSocket
 	hostsSocket = filepath.Join(t.TempDir(), "hosts.sock")
 	t.Cleanup(func() { hostsSocket = old })
@@ -162,10 +166,10 @@ func TestControlPlaneAnswersItsHosts(t *testing.T) {
 	out, stop := startControlPlane(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	up := hostlink.NewUplink(&hostlink.UplinkOptions{
-		Dial: func(ctx context.Context) (net.Conn, error) {
+		Targets: hostlink.One(sock, func(ctx context.Context) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", sock)
-		},
+		}),
 		Hello:   func() hostlink.Hello { return hostlink.Hello{Name: "default", Build: "test", Instance: "i1"} },
 		Handler: http.NotFoundHandler(),
 		Log:     slog.New(slog.DiscardHandler),
@@ -176,7 +180,7 @@ func TestControlPlaneAnswersItsHosts(t *testing.T) {
 		close(done)
 	}()
 	waitFor(t, "the host's connection", out, `msg="A host connected" host=default`)
-	if st := up.State(); !st.Connected {
+	if st := up.State(); !st.Connected() {
 		t.Errorf("the host's state = %+v, want connected", st)
 	}
 	cancel()
@@ -229,11 +233,97 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	t.Run("an admin socket in a directory others can open", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("DATA_DIR", dir)
+		t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
+		useSocket(t)
+		open := filepath.Join(t.TempDir(), "admin")
+		if err := os.Mkdir(open, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(open, 0o707); err != nil {
+			t.Fatal(err)
+		}
+		adminSocket = filepath.Join(open, "admin.sock")
+		var out bytes.Buffer
+		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not open its admin socket") {
+			t.Errorf("serveControlPlane = %d, want 1 naming the admin socket; log:\n%s", code, out.String())
+		}
+		st, err := openStoreAt(filepath.Join(dir, store.File))
+		if err != nil {
+			t.Fatalf("the store stayed held after the refused start: %v", err)
+		}
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// No start's log shows the environment's credential or the proxy's
+// password, a served one or a refused one.
+func TestControlPlaneLogsNoCredential(t *testing.T) {
+	const token, password = "test-pat-for-the-leak-check", "proxy-pass-for-the-leak-check"
+	setCredential := func(t *testing.T) {
+		t.Setenv("DATA_DIR", t.TempDir())
+		t.Setenv("GITHUB_TOKEN", token)
+		t.Setenv("GITHUB_PROXY", "http://ci:"+password+"@proxy.lan:3128")
+		useSocket(t)
+	}
+	leaks := func(t *testing.T, out string) {
+		t.Helper()
+		for _, text := range []string{token, password} {
+			if maskedtest.Leak(out, text) {
+				t.Errorf("the log shows %q:\n%s", text, out)
+			}
+		}
+	}
+	t.Run("served", func(t *testing.T) {
+		setCredential(t)
+		out, stop := startControlPlane(t)
+		awaitHealthy(t, out)
+		if c := stop(); c != 0 {
+			t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+		}
+		if !strings.Contains(out.String(), "github=true") {
+			t.Fatalf("the running line names no GitHub client; log:\n%s", out.String())
+		}
+		leaks(t, out.String())
+	})
+	t.Run("refused", func(t *testing.T) {
+		setCredential(t)
+		t.Setenv("GITHUB_APP_CLIENT_ID", "Iv1.test")
+		t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
+		var out bytes.Buffer
+		if code := serveControlPlane(t.Context(), &out); code != 1 {
+			t.Fatalf("serveControlPlane = %d, want 1; log:\n%s", code, out.String())
+		}
+		leaks(t, out.String())
+	})
+}
+
+// With ALLOWED_HOSTS empty the ops listener still refuses a rebinding name
+// and admits an IP literal another machine would send.
+func TestControlPlaneOpsHostCheckWithNoAllowedHosts(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("ALLOWED_HOSTS", "")
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	awaitHealthy(t, out)
+	if code, body := opsGet(t, out, http.MethodGet, "/metrics", "attacker.example"); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") {
+		t.Errorf("Host attacker.example = %d %s, want 403 host_not_allowed", code, body)
+	}
+	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "192.168.1.77:7465"); code != http.StatusOK {
+		t.Errorf("Host 192.168.1.77:7465 = %d %s, want 200", code, body)
+	}
+	if c := stop(); c != 0 {
+		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	}
 }
 
 // The ops listener answers /healthz and /metrics alone, with no sign-in,
-// to the machine itself and to an ALLOWED_HOSTS name, and refuses a page
-// that rebinds a name of its own to the address.
+// to the machine itself, an IP literal and an ALLOWED_HOSTS name, and
+// refuses a page that rebinds a name of its own to the address.
 func TestControlPlaneOpsListener(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	t.Setenv("ALLOWED_HOSTS", "scrape.lan")
@@ -254,6 +344,7 @@ func TestControlPlaneOpsListener(t *testing.T) {
 	}{
 		{"anAllowedName", http.MethodGet, "/healthz", "scrape.lan:7465", "", http.StatusOK},
 		{"localhostFromTheMachine", http.MethodGet, "/metrics", "localhost", "", http.StatusOK},
+		{"anIPLiteral", http.MethodGet, "/metrics", "[2001:db8::7]:7465", "", http.StatusOK},
 		{"head", http.MethodHead, "/healthz", "", "", http.StatusOK},
 		{"aRebindingName", http.MethodGet, "/metrics", "attacker.example", "host_not_allowed", http.StatusForbidden},
 		{"anotherPath", http.MethodGet, "/api/runs", "", "not_found", http.StatusNotFound},
@@ -304,10 +395,10 @@ func connectHost(t *testing.T, sock string, out *syncBuffer, h http.Handler) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	up := hostlink.NewUplink(&hostlink.UplinkOptions{
-		Dial: func(ctx context.Context) (net.Conn, error) {
+		Targets: hostlink.One(sock, func(ctx context.Context) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", sock)
-		},
+		}),
 		Hello:   func() hostlink.Hello { return hostlink.Hello{Name: "default", Build: "test", Instance: "i1"} },
 		Handler: h,
 		Log:     slog.New(slog.DiscardHandler),

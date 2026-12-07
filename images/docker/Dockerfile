@@ -14,5 +14,5 @@ RUN echo "OS package refresh: ${PKG_REFRESH}" \
     procps \
     && rm -rf /var/lib/apt/lists/*
 COPY --chmod=755 images/docker/manade-dockerd-run.sh /usr/local/bin/manade-dockerd-run
-LABEL manade.runner-image=docker
+LABEL manade.runner-image=docker manade.agent-diagnostics=/home/runner/_diag manade.agent-job-process=Runner.Worker
 USER runner

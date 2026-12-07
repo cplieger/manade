@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/jobspec"
@@ -60,7 +61,7 @@ func newControlPlane(t *testing.T) *controlPlane {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cp := &controlPlane{srv: hostlink.NewServer(slog.New(slog.NewTextHandler(os.Stderr, nil))), dir: dir}
+	cp := &controlPlane{srv: hostlink.NewServer(&hostlink.ServerOptions{Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}), dir: dir}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- cp.srv.Serve(ctx, ln) }()
@@ -73,12 +74,13 @@ func newControlPlane(t *testing.T) *controlPlane {
 	return cp
 }
 
-// host is one runner host container connected to cp.
+// host is one runner host container connected to srv.
 type host struct {
-	t    *testing.T
-	cp   *controlPlane
-	name string
-	ctr  string
+	t       *testing.T
+	srv     *hostlink.Server
+	name    string
+	ctr     string
+	stopped bool
 }
 
 // startHost runs host default from the baked host image with env and the
@@ -88,7 +90,7 @@ type host struct {
 func startHost(t *testing.T, cp *controlPlane, env []string, extra ...string) *host {
 	t.Helper()
 	needImage(t, baked("host"))
-	h := &host{t: t, cp: cp, name: "default", ctr: "manadetest-hostit-" + randHex(t)}
+	h := &host{t: t, srv: cp.srv, name: "default", ctr: "manadetest-hostit-" + randHex(t)}
 	args := []string{
 		"run", "-d", "--name", h.ctr, "--privileged", cgroupns(t),
 		"--memory=8g", "--add-host=ghcr.io:127.0.0.1", "-e", "LOG_LEVEL=debug",
@@ -105,8 +107,12 @@ func startHost(t *testing.T, cp *controlPlane, env []string, extra ...string) *h
 }
 
 // stop prints the host's log tail when the test failed, then removes the
-// container and its data volume.
+// container and its anonymous data volume; a second call does nothing.
 func (h *host) stop() {
+	if h.stopped {
+		return
+	}
+	h.stopped = true
 	if h.t.Failed() {
 		out, _ := exec.Command("docker", "logs", "--tail", "200", h.ctr).CombinedOutput()
 		h.t.Logf("host %s log:\n%s", h.ctr, out)
@@ -120,7 +126,7 @@ func (h *host) stop() {
 func (h *host) link(not string) *hostlink.Link {
 	h.t.Helper()
 	for deadline := time.Now().Add(3 * time.Minute); time.Now().Before(deadline); {
-		if l, ok := h.cp.srv.Link(h.name); ok && l.Instance != not {
+		if l, ok := h.srv.Link(h.name); ok && l.Instance != not {
 			return l
 		}
 		time.Sleep(time.Second)
@@ -136,7 +142,7 @@ func (h *host) api() *hostapi.Client { return h.link("").API }
 // answers that it is starting or applying, as the control plane does.
 func (h *host) deliver(rev uint64, settings string) (hostapi.SectionAnswer, error) {
 	h.t.Helper()
-	sec := &hostapi.Section{Revision: rev, Settings: jsontext.Value(settings)}
+	sec := &hostapi.Section{Revision: hostapi.Revision(rev), Settings: jsontext.Value(settings)}
 	for deadline := time.Now().Add(5 * time.Minute); ; {
 		ctx, cancel := context.WithTimeout(h.t.Context(), 2*time.Minute)
 		ans, err := h.api().PutSection(ctx, sec)
@@ -217,7 +223,7 @@ func (h *host) inner(args ...string) string {
 func (h *host) run(t *testing.T, profile string, within time.Duration) (exited hostapi.Runner, logs string) {
 	t.Helper()
 	name := "manadetest-" + profile + "-" + randHex(t)
-	req := &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", JITConfig: "unused", RunnerID: 1}
+	req := &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", RunnerID: 1, Agent: github.JIT{Config: "unused"}.Agent()}
 	if _, err := h.api().CreateRunner(t.Context(), req); err != nil {
 		t.Fatalf("POST /v1/runners for %s: %v", profile, err)
 	}
@@ -253,8 +259,12 @@ func (h *host) run(t *testing.T, profile string, within time.Duration) (exited h
 
 // settings is host default's section: its hosts entry host, serving
 // profiles, each a "name": {...} member.
-func settings(host string, profiles ...string) string {
-	return `{"hosts": {"default": ` + host + `}, "profiles": {` + strings.Join(profiles, ", ") + `}}`
+func settings(host string, profiles ...string) string { return sectionOf("default", host, profiles...) }
+
+// sectionOf is the section of the host named name, as settings is
+// default's.
+func sectionOf(name, host string, profiles ...string) string {
+	return `{"hosts": {"` + name + `": ` + host + `}, "profiles": {` + strings.Join(profiles, ", ") + `}}`
 }
 
 // hashOf is the hash a host reports for settings.

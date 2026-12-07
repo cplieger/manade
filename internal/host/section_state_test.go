@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -205,7 +206,7 @@ func TestABootRefusalWhoseSaveFails(t *testing.T) {
 				name     string
 				state    *hostState
 				prepare  func(t *testing.T, f *upFixture, p *seams)
-				fallback uint64
+				fallback hostapi.Revision
 			}{
 				{
 					"a fallback in the same run",
@@ -283,7 +284,7 @@ func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 			s := waitingOn(t, lanSelf(), rebootable(newUpFixture(t)))
 			refused := &hostapi.SectionRefusal{
 				At: time.Now(), Hash: hashOf(t, sectionOf(2, dnsHost, smallJSON)),
-				Errors: []hostapi.FieldError{{Path: "hosts.lan.dns", Message: "no answer"}},
+				Errors: []httpwire.FieldError{{Path: "hosts.lan.dns", Code: hostapi.FieldInvalid, Message: "no answer"}},
 			}
 			if err := writeState(t.Context(), s.sectionPath, &hostState{Section: sectionOf(1, lanHost, smallJSON), Refused: refused}); err != nil {
 				t.Fatal(err)
@@ -352,7 +353,7 @@ func TestARestartOwedIsTakenOnceItsStateIsSaved(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		state    *hostState
-		fallback uint64
+		fallback hostapi.Revision
 		ipv6     bool
 	}{
 		{"a first section", &hostState{Section: sectionOf(1, dnsHost, smallJSON), Unbooted: true}, 0, false},
@@ -416,7 +417,7 @@ func TestARestartOwedIsTakenOnceItsStateIsSaved(t *testing.T) {
 					t.Fatal("the boot still waits after its state was saved")
 				}
 				st := stateOf(t, s)
-				var boots uint64
+				var boots hostapi.Revision
 				if st.Section != nil {
 					boots = st.Section.Revision
 				}
@@ -453,12 +454,12 @@ func failBootedSaves(t *testing.T) (restore func()) {
 // starts with every save failing each settle, up or waiting with the
 // refusal, and once saves succeed at most one more restart comes.
 func TestAStateThatIsNotSavedLoopsNoRestart(t *testing.T) {
-	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []hostapi.FieldError{{Path: "hosts.lan.dns", Message: "no answer"}}}
+	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.FieldError{{Path: "hosts.lan.dns", Code: hostapi.FieldInvalid, Message: "no answer"}}}
 	for _, tc := range []struct {
 		name  string
 		state *hostState
 		fault lookupFault
-		up    uint64
+		up    hostapi.Revision
 		ipv6  bool
 	}{
 		{

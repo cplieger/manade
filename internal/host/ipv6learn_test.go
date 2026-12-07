@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
-	"github.com/cplieger/manade/internal/host/platform"
 )
 
 // trace is a cdn-cgi/trace body in Cloudflare's shape with addr as ip=.
@@ -66,19 +65,21 @@ func TestLearn64(t *testing.T) {
 		err   string
 	}{
 		{name: "an IPv6 answer", reply: answer("2a01:e0a:1259:2710:1c29:a0ff:fed1:7008"), want: "2a01:e0a:1259:2710::/64"},
-		{name: "an IPv4 answer", reply: answer("82.65.12.34"), err: "IPv4 address 82.65.12.34"},
-		{name: "a mapped IPv4 answer", reply: answer("::ffff:82.65.12.34"), err: "IPv4 address 82.65.12.34"},
+		{name: "an IPv4 answer", reply: answer("82.65.12.34"), err: "an IPv4 address"},
+		{name: "a mapped IPv4 answer", reply: answer("::ffff:82.65.12.34"), err: "an IPv4 address"},
 		{name: "a ULA answer", reply: answer("fd00::1"), err: "not a global IPv6 address"},
 		{name: "no ip line", reply: func() ([]byte, error) { return []byte("h=cloudflare.com\n"), nil }, err: "no ip= line"},
-		{name: "a bad ip line", reply: func() ([]byte, error) { return []byte("ip=nope\n"), nil }, err: `ip="nope"`},
-		{name: "a failure", reply: func() ([]byte, error) { return nil, errors.New("dial tcp6: network is unreachable") }, err: "network is unreachable"},
+		{name: "a bad ip line", reply: func() ([]byte, error) { return []byte("ip=nope\n"), nil }, err: "not an address"},
+		{name: "a failure", reply: func() ([]byte, error) { return nil, errors.New("Get " + url + ": dial tcp6: network is unreachable") }, err: "could not be reached"},
+		{name: "a timeout", reply: func() ([]byte, error) { return nil, context.DeadlineExceeded }, err: "did not answer in time"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := &echoes{replies: []func() ([]byte, error){tc.reply}}
 			p, err := ask64(t.Context(), e.echo, url)
 			if tc.err != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.err) || !strings.Contains(err.Error(), url) {
-					t.Errorf("Learn64 = %v, %v, want an error naming %q and the echo", p, err, tc.err)
+				if err == nil || !strings.Contains(err.Error(), tc.err) || !strings.Contains(err.Error(), "MANADE_IPV6_ECHO") ||
+					strings.Contains(err.Error(), "cloudflare") || strings.Contains(err.Error(), "nope") || strings.Contains(err.Error(), "82.65") {
+					t.Errorf("Learn64 = %v, %v, want an error naming %q and MANADE_IPV6_ECHO, with no URL or answer text", p, err, tc.err)
 				}
 				return
 			}
@@ -105,7 +106,7 @@ func TestEchoOverIPv6(t *testing.T) {
 func v6Fixture(t *testing.T, e *echoes) *upFixture {
 	t.Helper()
 	f := newUpFixture(t)
-	f.kernel = newFakeIPT(true)
+	f.kernel = newFakeNFT(true)
 	f.echo = e.echo
 	writeAt(t, f.root, "/proc/net/if_inet6", "2a010e0a125927ff0000000000000005 07 40 00 80     eth0\n")
 	writeAt(t, f.root, "/proc/net/ipv6_route", "00000000000000000000000000000000 00 00000000000000000000000000000000 00 2a010e0a125927100000000000000001 00000400 00000001 00000000 00000003     eth0\n")
@@ -119,23 +120,26 @@ func v6Section() *config.Host {
 	return h
 }
 
-// fwd6 answers the loaded ip6tables MANADE-FWD.
-func fwd6(f *upFixture) []string { return f.kernel.chain(true, "filter", "MANADE-FWD") }
+// fwd6 answers the loaded forward chain.
+func fwd6(f *upFixture) []string { return f.kernel.chain("forward") }
 
 func dropsPrefix(rules []string, p string) bool {
-	return slices.ContainsFunc(rules, func(r string) bool { return strings.Contains(r, "-d "+p) && strings.HasSuffix(r, "-j DROP") })
+	return slices.ContainsFunc(rules, func(r string) bool {
+		return strings.HasPrefix(r, `iifname "manade*" ip6 daddr `) && strings.HasSuffix(r, " drop") &&
+			(strings.Contains(r, " "+p+",") || strings.Contains(r, " "+p+" "))
+	})
 }
 
 // passes6 reports whether jobs' global IPv6 passes: only what lies outside
 // 2000::/3 drops, not all of it.
 func passes6(rules []string) bool {
-	return slices.Contains(rules, "! -d 2000::/3 -i manade+ -j DROP")
+	return slices.Contains(rules, `iifname "manade*" ip6 daddr != 2000::/3 drop`)
 }
 
 func restores(f *upFixture) int {
 	n := 0
-	for _, c := range f.kernel.commands() {
-		if strings.Contains(c, "-restore") {
+	for _, c := range f.kernel.payloads() {
+		if strings.Contains(c, "chain ") {
 			n++
 		}
 	}
@@ -163,7 +167,7 @@ func TestHoldLearns64(t *testing.T) {
 		done := make(chan error)
 		go func() { done <- n.hold(ctx) }()
 		synctest.Wait()
-		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "timeout") {
+		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_IPV6_ECHO") {
 			t.Errorf("IPv6Status after a failed ask = %+v, want the failure", st)
 		}
 		time.Sleep(echoInterval)
@@ -172,7 +176,7 @@ func TestHoldLearns64(t *testing.T) {
 			t.Errorf("IPv6Status = %+v, want the learned /64", st)
 		}
 		if r := fwd6(f); !passes6(r) || !dropsPrefix(r, "2a01:e0a:1259:2710::/64") {
-			t.Errorf("MANADE-FWD6 = %q, want IPv6 passing with the learned /64 dropped", r)
+			t.Errorf("forward = %q, want IPv6 passing with the learned /64 dropped", r)
 		}
 		loads := restores(f)
 		time.Sleep(echoInterval)
@@ -183,12 +187,15 @@ func TestHoldLearns64(t *testing.T) {
 		time.Sleep(echoInterval)
 		synctest.Wait()
 		if r := fwd6(f); !dropsPrefix(r, "2a01:e0a:aaaa:bbbb::/64") || dropsPrefix(r, "2a01:e0a:1259:2710::/64") {
-			t.Errorf("MANADE-FWD6 = %q, want the rotated /64 followed", r)
+			t.Errorf("forward = %q, want the rotated /64 followed", r)
 		}
 		time.Sleep(echoInterval)
 		synctest.Wait()
-		if st := n.iPv6Status(); st.Prefix != pfx("2a01:e0a:aaaa:bbbb::/64") {
-			t.Errorf("IPv6Status after a failed ask = %+v, want the last /64 kept", st)
+		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_IPV6_ECHO") {
+			t.Errorf("IPv6Status after a failed ask = %+v, want the failure, no /64 kept", st)
+		}
+		if passes6(fwd6(f)) {
+			t.Error("job IPv6 still passes after a failed ask, under a /64 that may have rotated")
 		}
 		cancel()
 		if err := <-done; err != nil {
@@ -204,7 +211,7 @@ func TestHoldEndsWhenA64CannotLoad(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := v6Fixture(t, &echoes{replies: []func() ([]byte, error){answer("2a01:e0a:1259:2710::7008")}})
 		n := upNet(t, f, v6Section())
-		f.kernel.fail[platform.LegacyDir+"/ip6tables-restore"] = errors.New("refused")
+		f.kernel.fail["nft -f -"] = errors.New("refused")
 		if err := n.hold(t.Context()); err == nil || !strings.Contains(err.Error(), "loading the egress rules again") || f.proc.stopped != 1 {
 			t.Errorf("Hold = %v, stopped %d, want the failure with the daemon stopped", err, f.proc.stopped)
 		}
@@ -267,7 +274,7 @@ func TestAnEndedPostureMidLoadIsNoFailure(t *testing.T) {
 		ch := make(chan struct{})
 		run := p.Run
 		p.Run = func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
-			if strings.HasSuffix(name, "-restore") && armed.CompareAndSwap(true, false) {
+			if isRuleLoad(stdin, name) && armed.CompareAndSwap(true, false) {
 				close(ch)
 				<-ctx.Done()
 				return nil, ctx.Err()

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/host/netsetup"
@@ -54,8 +55,9 @@ type accepted struct {
 type row int
 
 const (
-	// rowAtOnce is a change of the profiles, images.refresh or the dial
-	// address, none of which the rules are built from.
+	// rowAtOnce is a change of the profiles or images.refresh, which the
+	// rules are not built from, or of the dial address, whose sets the
+	// link's change loads (supervisor.dialsChanged).
 	rowAtOnce row = iota
 	// rowSwap is a change of allow or block6, which the rule swap loads.
 	rowSwap
@@ -63,8 +65,8 @@ const (
 	// runner has ended, then the posture rebuilt with a boot's functions.
 	rowPosture
 	// rowRestart is a change of dns, egress.ipv6 or network.subnet, which
-	// fix the job network and every running job's resolvers: the drain,
-	// then a restart.
+	// fix the job network and every running job's resolvers, or a dial
+	// address the namespace has no family for: the drain, then a restart.
 	rowRestart
 )
 
@@ -86,7 +88,7 @@ func rowOf(run, next *config.Host) row {
 func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 	hash, err := sec.Hash()
 	if err != nil {
-		return nil, &hostapi.SectionRefusedError{Errors: []hostapi.FieldError{{Message: "want one JSON object: " + err.Error()}}}
+		return nil, &hostapi.SectionRefusedError{Errors: []httpwire.FieldError{{Code: hostapi.FieldMalformed, Message: "want one JSON object: " + err.Error()}}}
 	}
 	cfg, err := config.ParseSection(self, sec.Settings)
 	if fe, ok := errors.AsType[config.FieldErrors](err); ok {
@@ -100,9 +102,9 @@ func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 }
 
 func refusedError(fe []config.FieldError) *hostapi.SectionRefusedError {
-	out := make([]hostapi.FieldError, len(fe))
+	out := make([]httpwire.FieldError, len(fe))
 	for i, e := range fe {
-		out[i] = hostapi.FieldError{Path: e.Path, Message: e.Message}
+		out[i] = httpwire.FieldError{Path: e.Path, Code: hostapi.FieldInvalid, Message: e.Message}
 	}
 	return &hostapi.SectionRefusedError{Errors: out}
 }
@@ -267,7 +269,7 @@ func (n *hostNet) hostRefusals(h *config.Host, r row) ([]config.FieldError, erro
 	if err != nil {
 		return nil, err
 	}
-	f, err := readNetFacts(n.seams.Root, n.Kernel, h, !off)
+	f, err := readNetFacts(n.seams, n.Kernel, h, !off)
 	if err != nil {
 		return nil, err
 	}
@@ -304,10 +306,15 @@ func (s *supervisor) deliver(ctx context.Context, sec *hostapi.Section) (hostapi
 		s.refuse(sec, sr)
 		return hostapi.SectionAnswer{}, sr
 	}
+	deliver := s.deliverUp
 	if s.phase.Load() == phaseWaiting {
-		return s.deliverFirst(ctx, next)
+		deliver = s.deliverFirst
 	}
-	return s.deliverUp(ctx, next)
+	ans, err := deliver(ctx, next)
+	if err == nil && s.link != nil {
+		s.link.sectionAddress(ctx, next.cfg.HostAddress)
+	}
+	return ans, err
 }
 
 // deliverFirst saves next, the host's first section, marked not booted,
@@ -331,7 +338,7 @@ func (s *supervisor) deliverFirst(ctx context.Context, next *accepted) (hostapi.
 	s.phase.Store(phaseBooting)
 	s.publish()
 	s.arrived <- next
-	s.log.Info("The host received its first section and boots on it", "hash", next.hash, "revision", slog.Uint64Value(next.raw.Revision))
+	s.log.Info("The host received its first section and boots on it", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 	return s.answer(), nil
 }
 
@@ -375,6 +382,9 @@ func (s *supervisor) deliverUp(ctx context.Context, next *accepted) (hostapi.Sec
 		return s.answer(), nil
 	}
 	r := rowOf(s.running.host, next.host)
+	if r < rowRestart && s.addressRestarts(next) {
+		r = rowRestart
+	}
 	refusals, err := s.net.hostRefusals(next.host, r)
 	if err != nil {
 		return hostapi.SectionAnswer{}, err
@@ -451,7 +461,7 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 		s.pending = &pendingSection{next: next, row: r}
 		reason, why := hostapi.ReasonEgressChangePending, fmt.Sprintf("the host applies a change of egress (open %t, internet %t)", next.host.Egress.Open, next.host.Egress.Internet)
 		if r == rowRestart {
-			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.ipv6 or network.subnet"
+			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.ipv6, network.subnet or a dial address its namespace has no route for"
 		}
 		s.runners.holdEgress(reason, why+" once every runner on it has exited or been removed")
 		s.log.Warn("The host takes no start until its runners have ended, then applies the new section", "hash", next.hash, "reason", reason)
@@ -464,7 +474,7 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 func (s *supervisor) applyNow(next *accepted) {
 	s.running = next
 	s.apply(next.cfg, next.host)
-	s.log.Info("The host applied its section", "hash", next.hash, "revision", slog.Uint64Value(next.raw.Revision))
+	s.log.Info("The host applied its section", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 }
 
 // wake wakes changes.
@@ -504,7 +514,7 @@ func (s *supervisor) applyPending(ctx context.Context) error {
 		return nil
 	}
 	if p.row == rowRestart {
-		s.log.Warn("The host is restarting to apply settings", "hash", p.next.hash, "revision", slog.Uint64Value(p.next.raw.Revision))
+		s.log.Warn("The host is restarting to apply settings", "hash", p.next.hash, "revision", slog.Int64Value(int64(p.next.raw.Revision)))
 		close(s.restarting)
 		return ErrRestart
 	}
@@ -635,7 +645,7 @@ func (s *supervisor) publish() {
 // section waits for.
 func (s *supervisor) sectionStatus() hostapi.SectionStatus {
 	st := *s.view.Load()
-	st.SaveFailures = s.saveFailures.Load()
+	st.SaveFailures = hostapi.CountOf(s.saveFailures.Load())
 	if st.PendingHash != "" && st.Failure == "" && s.phase.Load() == phaseUp {
 		st.Waiting = s.runners.holdWaiting()
 	}

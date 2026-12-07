@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"math"
 	"net/netip"
@@ -15,7 +14,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/pathinside"
-	"github.com/cplieger/go/textsafe"
 )
 
 // byteUnits are the IEC units a size accepts.
@@ -38,14 +36,10 @@ type problemError string
 
 func (e problemError) Error() string { return string(e) }
 
-// quote renders an operator value inside an error: sanitized and capped, so a
-// pasted control character cannot forge a log line.
-func quote(s string) string {
-	return strconv.Quote(textsafe.SanitizeSingleLineBounded(s, 80))
-}
-
-func invalid(what, raw string) error {
-	return problemError(fmt.Sprintf("%s, got %s", what, quote(raw)))
+// invalid refuses a value by its grammar alone: no operator value appears
+// in an error, a log or a status.
+func invalid(what string) error {
+	return problemError(what)
 }
 
 // parseSize parses an IEC size such as "4GiB". "0" alone is zero, for swap.
@@ -55,12 +49,12 @@ func parseSize(raw string) (int64, error) {
 	}
 	m := sizeRe.FindStringSubmatch(raw)
 	if m == nil {
-		return 0, invalid("want a whole number with a unit (B, KiB, MiB, GiB or TiB)", raw)
+		return 0, invalid("want a whole number with a unit (B, KiB, MiB, GiB or TiB)")
 	}
 	n, err := strconv.ParseInt(m[1], 10, 64)
 	unit := byteUnits[m[2]]
 	if err != nil || n > math.MaxInt64/unit {
-		return 0, invalid("size is too large", raw)
+		return 0, invalid("size is too large")
 	}
 	return n * unit, nil
 }
@@ -69,7 +63,7 @@ func parseSize(raw string) (int64, error) {
 func parseCPUs(raw string) (int64, error) {
 	m := cpusRe.FindStringSubmatch(raw)
 	if m == nil {
-		return 0, invalid("want a CPU count such as 2 or 0.5", raw)
+		return 0, invalid("want a CPU count such as 2 or 0.5")
 	}
 	whole, _ := strconv.ParseInt(m[1], 10, 64)
 	frac := m[2] + strings.Repeat("0", 3-len(m[2]))
@@ -77,13 +71,13 @@ func parseCPUs(raw string) (int64, error) {
 	if v := whole*1000 + milli; v > 0 {
 		return v, nil
 	}
-	return 0, invalid("want more than 0 CPUs", raw)
+	return 0, invalid("want more than 0 CPUs")
 }
 
 func parseDuration(raw string) (time.Duration, error) {
 	d, err := time.ParseDuration(raw)
 	if err != nil || d <= 0 {
-		return 0, invalid("want a positive duration such as 10m or 2h", raw)
+		return 0, invalid("want a positive duration such as 10m or 2h")
 	}
 	return d, nil
 }
@@ -100,7 +94,7 @@ func days(lo, hi int64) func(string) (time.Duration, error) {
 			n, _ = strconv.ParseInt(m[1], 10, 64)
 		}
 		if m == nil || n < lo || n > hi {
-			return 0, invalid(fmt.Sprintf("want whole days from %dd to %dd", lo, hi), raw)
+			return 0, invalid(fmt.Sprintf("want whole days from %dd to %dd", lo, hi))
 		}
 		return time.Duration(n) * day, nil
 	}
@@ -113,7 +107,7 @@ func parseBool(raw string) (bool, error) {
 	case "false":
 		return false, nil
 	}
-	return false, invalid("want true or false", raw)
+	return false, invalid("want true or false")
 }
 
 // positive answers a parser of whole numbers from 1 to hi.
@@ -121,7 +115,7 @@ func positive(hi int64) func(string) (int64, error) {
 	return func(raw string) (int64, error) {
 		n, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || n < 1 || n > hi {
-			return 0, invalid(fmt.Sprintf("want a whole number from 1 to %d", hi), raw)
+			return 0, invalid(fmt.Sprintf("want a whole number from 1 to %d", hi))
 		}
 		return n, nil
 	}
@@ -130,7 +124,7 @@ func positive(hi int64) func(string) (int64, error) {
 func parsePositiveSize(raw string) (int64, error) {
 	n, err := parseSize(raw)
 	if err == nil && n == 0 {
-		return 0, invalid("want more than 0", raw)
+		return 0, invalid("want more than 0")
 	}
 	return n, err
 }
@@ -157,7 +151,7 @@ func (s *scalar) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 		*s = scalar(v)
 	case 'n':
 	default:
-		return errors.New("want a string, a number, true or false")
+		return problemError("want a string, a number, true or false")
 	}
 	return nil
 }
@@ -178,7 +172,7 @@ func field[T any](p *problems, path string, raw scalar, def string, parse func(s
 // only form whose meaning cannot change between this check and Docker's.
 func parseHostPath(raw string) (string, error) {
 	if !strings.HasPrefix(raw, "/") || !pathinside.IsCanonical(raw) || pathinside.HasDotDot(raw) {
-		return "", invalid("want an absolute, clean path", raw)
+		return "", invalid("want an absolute, clean path")
 	}
 	return raw, nil
 }
@@ -203,7 +197,7 @@ func within(p netip.Prefix, blocks []netip.Prefix) bool {
 func parseSubnet(raw string) (netip.Prefix, error) {
 	p, err := netip.ParsePrefix(raw)
 	if err != nil || !p.Addr().Is4() || p != p.Masked() || p.Bits() < 8 || p.Bits() > 28 || !within(p, PrivateRanges) {
-		return netip.Prefix{}, invalid("want a private IPv4 subnet from /8 to /28, such as 172.30.0.0/24", raw)
+		return netip.Prefix{}, invalid("want a private IPv4 subnet from /8 to /28, such as 172.30.0.0/24")
 	}
 	return p, nil
 }
@@ -216,7 +210,7 @@ func parsePrefix(raw string) (netip.Prefix, error) {
 	}
 	p, err := netip.ParsePrefix(raw)
 	if err != nil || p != p.Masked() {
-		return netip.Prefix{}, invalid("want an IP address or a prefix such as 10.0.0.0/24", raw)
+		return netip.Prefix{}, invalid("want an IP address or a prefix such as 10.0.0.0/24")
 	}
 	return p, nil
 }

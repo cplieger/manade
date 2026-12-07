@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -90,6 +91,7 @@ var series = map[string]measure.Type{
 	"manade_store_free_bytes":                        measure.TypeGauge,
 	"manade_store_write_failures_total":              measure.TypeCounter,
 	"manade_housekeeping_deadline_timestamp_seconds": measure.TypeGauge,
+	"manade_enrolments_refused_total":                measure.TypeCounter,
 }
 
 // settings is two hosts, two profiles and two scopes: small runs on both
@@ -243,7 +245,7 @@ func TestBeforeReadyTheControlPlaneReadsBooting(t *testing.T) {
 // status seen; acme/app served and read, acme not served.
 func fixture() pool.Snapshot {
 	small := github.ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
-	kills := uint64(2)
+	kills := hostapi.Count(2)
 	st := &hostapi.Status{
 		Version: "v1.0.0-host",
 		Section: hostapi.SectionStatus{State: hostapi.SectionRunning, Hash: "h1"},
@@ -259,7 +261,7 @@ func fixture() pool.Snapshot {
 		Rules:  hostapi.RulesStatus{Restored: 5},
 		OOM:    hostapi.OOMStatus{Kills: &kills},
 		StartLatency: []hostapi.CallLatency{
-			{Call: "create", Buckets: []uint64{0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2}, Count: 2, Sum: 0.3},
+			{Call: "create", Buckets: []hostapi.Count{0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2}, Count: 2, Sum: 0.3},
 		},
 	}
 	nasSeen := &hostapi.Status{Version: "v1.0.0-old", Rules: hostapi.RulesStatus{Restored: 1}, OOM: hostapi.OOMStatus{Kills: &kills}}
@@ -672,5 +674,23 @@ func TestAFailingStoreReadIsWarnedOncePerStreak(t *testing.T) {
 	gather(t, m)
 	if n := strings.Count(log.String(), line); n != 2 {
 		t.Errorf("warnings after a good read and a new failure = %d, want 2", n)
+	}
+}
+
+func TestEnrolmentRefusalsAreSeededAndCounted(t *testing.T) {
+	snap := fixture()
+	m := newMetrics(t, &snap)
+	m.EnrolmentRefused(enrol.BadRequest)
+	m.EnrolmentRefused(enrol.BadRequest)
+	fams := gather(t, m)
+	for _, r := range []string{
+		"token_unknown", "token_expired", "token_used", "name_mismatch", "name_held",
+		"request_signature", "rate_limited",
+	} {
+		wantValue(t, fams, 0, "manade_enrolments_refused_total", r)
+	}
+	wantValue(t, fams, 2, "manade_enrolments_refused_total", "bad_request")
+	if n := len(family(t, fams, "manade_enrolments_refused_total").Samples); n != 8 {
+		t.Errorf("manade_enrolments_refused_total has %d series, want the eight reasons", n)
 	}
 }

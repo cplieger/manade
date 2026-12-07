@@ -14,6 +14,7 @@ import (
 
 	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
@@ -105,7 +106,7 @@ func TestRunServesItsAPIOverTheChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	srvCtx, stopSrv := context.WithCancel(t.Context())
-	srv := hostlink.NewServer(slog.New(slog.DiscardHandler))
+	srv := hostlink.NewServer(&hostlink.ServerOptions{Log: slog.New(slog.DiscardHandler)})
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(srvCtx, ln) }()
 	t.Cleanup(func() {
@@ -116,7 +117,7 @@ func TestRunServesItsAPIOverTheChannel(t *testing.T) {
 	s.opts.Version = "v-test"
 	ctx, cancel := context.WithCancel(t.Context())
 	ran := make(chan error, 1)
-	go func() { ran <- s.runLinked(ctx, dialSocket(sock)) }()
+	go func() { ran <- s.runLinked(ctx, hostlink.One(sock, dialSocket(sock))) }()
 	var l *hostlink.Link
 	for deadline := time.Now().Add(10 * time.Second); l == nil; {
 		if time.Now().After(deadline) {
@@ -150,7 +151,7 @@ func TestRunServesItsAPIOverTheChannel(t *testing.T) {
 // carried from the last start leaves the file once saves succeed.
 func TestARunSavesItsStateAgain(t *testing.T) {
 	s := waitingAs(t, &config.Self{Name: "lan"})
-	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []hostapi.FieldError{{Path: "hosts.lan.dns", Message: "no answer"}}}
+	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.FieldError{{Path: "hosts.lan.dns", Code: hostapi.FieldInvalid, Message: "no answer"}}}
 	if err := writeState(t.Context(), s.sectionPath, &hostState{Refused: refused}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func TestARunSavesItsStateAgain(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	ran := make(chan error, 1)
 	go func() {
-		ran <- s.runLinked(ctx, func(context.Context) (net.Conn, error) { return nil, errors.New("no control plane") })
+		ran <- s.runLinked(ctx, hostlink.One("cp", func(context.Context) (net.Conn, error) { return nil, errors.New("no control plane") }))
 	}()
 	waitFor(t, "a failed save", func() bool { return s.sectionStatus().SaveFailures > 0 })
 	failing.Store(false)
@@ -194,7 +195,7 @@ func TestARunTakesTheRestartItsStateOwed(t *testing.T) {
 	for _, durable := range []bool{true, false} {
 		t.Run(map[bool]string{true: "a durable save", false: "a save whose directory sync fails"}[durable], func(t *testing.T) {
 			s := waitingAs(t, &config.Self{Name: "lan"})
-			refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []hostapi.FieldError{{Path: "hosts.lan.dns", Message: "no answer"}}}
+			refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.FieldError{{Path: "hosts.lan.dns", Code: hostapi.FieldInvalid, Message: "no answer"}}}
 			s.state, s.unsaved, s.restartOwed = hostState{Refused: refused}, true, true
 			inner, retry := writeFile, saveRetry
 			writeFile = func(ctx context.Context, path string, b []byte, opts ...filesafe.WriteOption) (filesafe.Result, error) {
@@ -206,7 +207,7 @@ func TestARunTakesTheRestartItsStateOwed(t *testing.T) {
 			t.Cleanup(func() { writeFile, saveRetry = inner, retry })
 			ran := make(chan error, 1)
 			go func() {
-				ran <- s.runLinked(t.Context(), func(context.Context) (net.Conn, error) { return nil, errors.New("no control plane") })
+				ran <- s.runLinked(t.Context(), hostlink.One("cp", func(context.Context) (net.Conn, error) { return nil, errors.New("no control plane") }))
 			}()
 			select {
 			case err := <-ran:

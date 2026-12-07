@@ -47,11 +47,29 @@ type remote struct {
 func shipped(id, name, repoDigest string) remote {
 	img := docker.Image{ID: id, RepoDigests: []string{jobspec.RunnerRepo + "@" + repoDigest}}
 	img.Config.User = "runner"
-	img.Config.Labels = map[string]string{docker.LabelRunnerImage: name}
+	img.Config.Labels = agentLabels()
+	img.Config.Labels[docker.LabelRunnerImage] = name
 	return remote{img: img, files: jobspec.Files{
 		Passwd: []byte("root:x:0:0::/root:/bin/sh\nrunner:x:1001:1001::/home/runner:/bin/sh\n"),
 		Group:  []byte("root:x:0:\nrunner:x:1001:\n"),
 	}}
+}
+
+// The agent every test image declares.
+const (
+	testAgentDiag = "/home/runner/_diag"
+	testAgentJob  = "Runner.Worker"
+)
+
+// agentLabels are the labels every runner image carries.
+func agentLabels() map[string]string {
+	return map[string]string{docker.LabelAgentDiagnostics: testAgentDiag, docker.LabelAgentJobProcess: testAgentJob}
+}
+
+// forStart is ForStart's image ID.
+func (hs *harness) forStart(name string) (string, bool) {
+	st, ok := hs.m.ForStart(name)
+	return st.ImageID, ok
 }
 
 // fakeDaemon is a host daemon's image cache, a registry behind it, and the
