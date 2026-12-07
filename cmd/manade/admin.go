@@ -47,7 +47,6 @@ func runAdmin(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// parseHostToken reads `host-token <name>`.
 func parseHostToken(args []string) (*admin.HostTokenRequest, bool) {
 	if len(args) != 2 || args[0] != "host-token" || strings.HasPrefix(args[1], "-") {
 		return nil, false
