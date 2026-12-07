@@ -374,9 +374,13 @@ func parse(r *http.Request) (parsed, *verdict) {
 		return parsed{}, &v
 	}
 	var q hostlink.EnrolRequest
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody+1))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	if err != nil || len(raw) > maxBody {
+		return bad("the body is not one JSON object of token, name and csr under 16 KiB")
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&q); err != nil || dec.InputOffset() > maxBody || dec.Decode(&struct{}{}) != io.EOF {
+	if dec.Decode(&q) != nil || dec.Decode(&struct{}{}) != io.EOF {
 		return bad("the body is not one JSON object of token, name and csr under 16 KiB")
 	}
 	secret, err := base64.RawURLEncoding.DecodeString(q.Token)
@@ -450,12 +454,12 @@ func (e *Enrol) enrolLocked(ctx context.Context, a *authority, hash []byte, p *p
 	if st.lostAnswer(key[:]) {
 		e.o.Log.Info("An enrolment whose answer was lost was answered again", "host", st.join.Name)
 	} else {
-		spent, serr := e.spend(ctx, hash, &st, key[:], now)
+		refused, serr := e.spend(ctx, hash, &st, key[:])
 		if serr != nil {
 			return verdict{}, serr
 		}
-		if spent {
-			return refuse(tokenUsed, "this join token was already spent"), nil
+		if refused != nil {
+			return *refused, nil
 		}
 		e.o.CloseHost(st.join.Name)
 	}
@@ -467,23 +471,32 @@ func (e *Enrol) enrolLocked(ctx context.Context, a *authority, hash []byte, p *p
 }
 
 // spend marks the token used and pins key in one transaction that compares
-// the token's state, answering true when another enrolment spent it first.
-// The name lock serializes one process only; this comparison is what keeps
-// a token to one certificate, so the CA signs only after it commits.
-func (e *Enrol) spend(ctx context.Context, hash []byte, st *enrolState, key []byte, now time.Time) (spent bool, err error) {
-	st.join.UsedAt = now
+// the token's state, answering its refusal when another enrolment spent it
+// first or it expired while the enrolment waited for the writer. The name
+// lock serializes one process only; this comparison is what keeps a token to
+// one certificate, so the CA signs only after it commits.
+func (e *Enrol) spend(ctx context.Context, hash []byte, st *enrolState, key []byte) (refused *verdict, err error) {
 	err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
 		j, found, rerr := tx.Join(hash)
 		if rerr != nil {
 			return rerr
 		}
-		if spent = !found || !j.UsedAt.IsZero(); spent {
+		now := e.now()
+		switch {
+		case !found || !j.UsedAt.IsZero():
+			v := refuse(tokenUsed, "this join token was already spent")
+			refused = &v
+			return nil
+		case !now.Before(j.ExpiresAt):
+			v := refuse(tokenExpired, "this join token expired")
+			refused = &v
 			return nil
 		}
+		st.join.UsedAt = now
 		return errors.Join(tx.PutJoin(hash, &st.join), tx.PutPin(&store.Pin{EnrolledAt: now, Name: st.join.Name, Key: key}),
 			tx.JournalEnrolled(&st.join, st.pinned))
 	})
-	return spent, err
+	return refused, err
 }
 
 // enrolState is what a token's enrolment reads.

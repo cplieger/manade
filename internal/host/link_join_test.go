@@ -291,3 +291,15 @@ func TestARenewalAtTheFirstDial(t *testing.T) {
 		t.Errorf("status = %+v", st)
 	}
 }
+
+// A throttled join waits as long as the control plane asks, and says so.
+func TestAThrottledJoinWaitsAsAsked(t *testing.T) {
+	l := linkOf(t, selfWith(t, "", "", ""), nil)
+	done, wait := l.enrolFailed(t.Context(), &hostlink.RefusedError{Status: http.StatusTooManyRequests, Code: "rate_limited", RetryAfter: 40 * time.Second})
+	if done || wait != 40*time.Second {
+		t.Errorf("enrolFailed on a 429 = %v, %v; want a retry after 40s", done, wait)
+	}
+	if p := l.status().Problem; !strings.Contains(p, "asks this host to wait") {
+		t.Errorf("problem = %q, want the wait the control plane asked for", p)
+	}
+}

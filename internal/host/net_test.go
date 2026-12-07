@@ -16,6 +16,7 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
+	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/host/resolver"
 )
@@ -227,6 +228,19 @@ func TestUp(t *testing.T) {
 			t.Errorf("subnet = %v, want the first pool clear of 172.17.0.0/16 and 172.18.0.0/16", n.Subnet)
 		}
 	})
+	t.Run("the subnet picked leaves the control plane's address outside", func(t *testing.T) {
+		f := newUpFixture(t)
+		p := f.platform()
+		p.Dials = func() (egress.Dials, bool) { return egress.Dials{Newest: "172.18.0.9:7464"}, true }
+		n, err := bringUp(t.Context(), section(), p, guardHooks{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = n.stop() })
+		if n.Subnet != pfx("172.19.0.0/16") {
+			t.Errorf("subnet = %v, want the first pool clear of the on-link 172.17.0.0/16 and the dial target 172.18.0.9", n.Subnet)
+		}
+	})
 	t.Run("an internet: false host resolves through its own forwarder", func(t *testing.T) {
 		f := newUpFixture(t)
 		upNet(t, f, closedSection())
@@ -239,8 +253,8 @@ func TestUp(t *testing.T) {
 		h := section()
 		h.Subnet = pfx("172.17.8.0/24")
 		_, err := bringUp(t.Context(), h, f.platform(), guardHooks{})
-		if err == nil || !strings.Contains(err.Error(), "172.17.0.0/16") || len(f.events) != 0 {
-			t.Errorf("Up = %v, events %q, want a refusal naming the route before the rules", err, f.events)
+		if err == nil || !strings.Contains(err.Error(), "an on-link route") || len(f.events) != 0 {
+			t.Errorf("Up = %v, events %q, want a refusal naming the clash before the rules", err, f.events)
 		}
 	})
 	t.Run("IPv6 on the floor names what is missing", func(t *testing.T) {

@@ -188,7 +188,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 	}
 	run := platform.Bounded(p.Run)
 	n.Kernel = platform.ProbeKernel(ctx, run)
-	facts, err := readNetFacts(p.Root, n.Kernel, h, true)
+	facts, err := readNetFacts(p, n.Kernel, h, true)
 	if err != nil {
 		return nil, err
 	}
@@ -242,20 +242,42 @@ type netFacts struct {
 	// addrs6 are the namespace's global IPv6 addresses, read only for an
 	// egress.ipv6 section when read6 is set.
 	addrs6 []netip.Addr
-	read6  bool
+	// dials are the control plane's addresses the host dials, which the job
+	// subnet must not hold.
+	dials []netip.Addr
+	read6 bool
 }
 
-// readNetFacts reads the routes of the namespace at root and, when read6
-// and section h has egress.ipv6, its global IPv6 addresses. It writes
-// nothing.
-func readNetFacts(root platform.Root, k *platform.Kernel, h *config.Host, read6 bool) (*netFacts, error) {
-	routes, err := netsetup.ReadRoutes(root)
+// dialAddrs answers the IP literals an enrolled host dials its control
+// plane at.
+func dialAddrs(p *seams) []netip.Addr {
+	if p.Dials == nil {
+		return nil
+	}
+	d, enrolled := p.Dials()
+	if !enrolled {
+		return nil
+	}
+	var out []netip.Addr
+	for _, a := range []string{d.Newest, d.LastGood, d.Join} {
+		if ap, err := netip.ParseAddrPort(a); err == nil {
+			out = append(out, ap.Addr().Unmap())
+		}
+	}
+	return out
+}
+
+// readNetFacts reads the routes of p's namespace, an enrolled host's dial
+// addresses and, when read6 and section h has egress.ipv6, its global IPv6
+// addresses. It writes nothing.
+func readNetFacts(p *seams, k *platform.Kernel, h *config.Host, read6 bool) (*netFacts, error) {
+	routes, err := netsetup.ReadRoutes(p.Root)
 	if err != nil {
 		return nil, err
 	}
-	f := &netFacts{kernel: k, routes: routes, read6: read6 && h.Egress.IPv6}
+	f := &netFacts{kernel: k, routes: routes, read6: read6 && h.Egress.IPv6, dials: dialAddrs(p)}
 	if f.read6 {
-		if f.addrs6, err = netsetup.GlobalAddrs6(root); err != nil {
+		if f.addrs6, err = netsetup.GlobalAddrs6(p.Root); err != nil {
 			return nil, err
 		}
 	}
@@ -279,9 +301,9 @@ func (f *netFacts) plan(h *config.Host) (netPlan, []config.FieldError) {
 	var out []config.FieldError
 	var err error
 	if h.Subnet.IsValid() {
-		p.subnet, err = h.Subnet, netsetup.CheckSubnet(h, f.routes.OnLink)
+		p.subnet, err = h.Subnet, netsetup.CheckSubnet(h, f.routes.OnLink, f.dials)
 	} else {
-		p.subnet, err = netsetup.PickSubnet(h, f.routes.OnLink)
+		p.subnet, err = netsetup.PickSubnet(h, f.routes.OnLink, f.dials)
 	}
 	if err != nil {
 		out = append(out, config.FieldError{Path: at + "network.subnet", Message: strings.TrimPrefix(err.Error(), "netsetup: job subnet: ")})
@@ -301,7 +323,7 @@ func (f *netFacts) plan(h *config.Host) (netPlan, []config.FieldError) {
 // bootRefusals answers what of section h the host's network refuses, read
 // as a boot on p reads it.
 func bootRefusals(ctx context.Context, p *seams, h *config.Host) ([]config.FieldError, error) {
-	f, err := readNetFacts(p.Root, platform.ProbeKernel(ctx, platform.Bounded(p.Run)), h, true)
+	f, err := readNetFacts(p, platform.ProbeKernel(ctx, platform.Bounded(p.Run)), h, true)
 	if err != nil {
 		return nil, err
 	}

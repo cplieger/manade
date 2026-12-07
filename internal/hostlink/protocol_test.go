@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestARefusalIsReadByItsShape(t *testing.T) {
@@ -16,6 +17,11 @@ func TestARefusalIsReadByItsShape(t *testing.T) {
 			`{"code":"token_used","message":"this join token was already spent","remediation":"Give the host a new join token.","request_id":"r1"}`,
 			http.StatusForbidden,
 			RefusedError{Status: 403, Code: "token_used", Message: "this join token was already spent", Remediation: "Give the host a new join token."},
+		},
+		"a throttled enrolment": {
+			`{"code":"rate_limited","message":"too many failed enrolments from this address","remediation":"Wait, then try again.","request_id":"r1","retry_after_ms":40000}`,
+			http.StatusTooManyRequests,
+			RefusedError{Status: 429, Code: "rate_limited", Message: "too many failed enrolments from this address", Remediation: "Wait, then try again.", RetryAfter: 40 * time.Second},
 		},
 		"a version refusal": {
 			`{"code":"host_version_mismatch","message":"speaks another version","remediation":"Upgrade one.","want":"manade-host/3","got":"manade-host/2"}`,

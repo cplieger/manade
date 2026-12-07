@@ -152,6 +152,14 @@ func TestAnEnrolledHostsDialOrder(t *testing.T) {
 			t.Errorf("targets = %q, want MANADE_CONTROL_PLANE alone", got)
 		}
 	})
+	t.Run("aSavedNameIsNeverDialled", func(t *testing.T) {
+		named := *id
+		named.Newest = "cp.example:7464"
+		l := linkOf(t, selfWith(t, "", "", ""), &named)
+		if got := addrs(l.targets()); len(got) != 1 || got[0] != "10.0.0.2:7464" {
+			t.Errorf("targets = %q, want the literal last good address alone", got)
+		}
+	})
 	t.Run("noneWhileItDoesNotConnect", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "lan", "", ""), id)
 		if got := l.targets(); len(got) != 0 {

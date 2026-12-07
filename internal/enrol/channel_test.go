@@ -218,6 +218,17 @@ func TestRenewCertifiesThePresentedKeyForThePinnedHost(t *testing.T) {
 	}
 }
 
+// A connection open past its certificate's expiry gets no renewal: the
+// handshake's proof no longer holds.
+func TestRenewRefusesAnExpiredPresentedCertificate(t *testing.T) {
+	f := newEnrol(t)
+	_, cert := f.enrolled(t, "nas")
+	f.clock.Set(cert.NotAfter)
+	if w, aborted := f.renew(t, http.MethodPost, cert); !aborted {
+		t.Errorf("/renew at the presented certificate's expiry = %d %s, want no answer", w.Code, w.Body)
+	}
+}
+
 func TestALockedCAMakesNoToken(t *testing.T) {
 	f := newEnrol(t)
 	e, err := f.build(t, sealed.NewEphemeral())

@@ -24,8 +24,8 @@ func TestTheHostTableAnswersOnlyOnAMarkedConnection(t *testing.T) {
 			}
 		})
 	}
-	if len(b.created) != 0 || len(b.deleted) != 0 || len(b.sections) != 0 {
-		t.Errorf("a request off the link reached the backend: created %v, deleted %v, sections %d", b.created, b.deleted, len(b.sections))
+	if len(b.created) != 0 || len(b.deleted) != 0 || len(b.sections) != 0 || b.deadlineAsks != 0 {
+		t.Errorf("a request off the link reached the backend: created %v, deleted %v, sections %d, probe deadline read %d times", b.created, b.deleted, len(b.sections), b.deadlineAsks)
 	}
 	on := serve(t, &fakeBackend{})
 	if resp, body := do(t, http.MethodGet, on.URL+"/v1/status", ""); resp.StatusCode != http.StatusOK {

@@ -98,6 +98,23 @@ func TestCreateTokenWithNoHostAddressIsRequired(t *testing.T) {
 	}
 }
 
+// A token that expires while its enrolment waits for the store's writer is
+// refused: the spend reads the clock inside its own transaction.
+func TestATokenExpiringBeforeItsSpendIsRefused(t *testing.T) {
+	f := newEnrol(t)
+	tok := f.token(t, "fresh")
+	f.clock.mu.Lock()
+	f.clock.t, f.clock.step = t0.Add(tokenLife).Add(-time.Nanosecond), time.Nanosecond
+	f.clock.mu.Unlock()
+	w := f.send(t, http.MethodPost, body(t, &tok, "fresh", csr(t, hostKey(t))), "198.51.100.200:1")
+	if w.Code != http.StatusForbidden || codeOf(t, w) != string(tokenExpired) {
+		t.Errorf("an enrolment whose token expired before its spend = %d %s, want 403 %s", w.Code, w.Body, tokenExpired)
+	}
+	if _, pinned := f.pin(t, "fresh"); pinned {
+		t.Error("the expired token pinned a key")
+	}
+}
+
 func TestCreateTokenRefusalHidesTheName(t *testing.T) {
 	f := newEnrol(t)
 	_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "Canary_Name", Address: "192.0.2.1:7464"})
@@ -318,11 +335,12 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 		"truncated request": {http.MethodPost, body(t, &fresh, "fresh", good[:len(good)-12]), 400, BadRequest},
 		"oversized body": {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"` +
 			strings.Repeat("A", maxBody) + `"}`), 400, BadRequest},
-		"malformed JSON":  {http.MethodPost, []byte(`{"token":`), 400, BadRequest},
-		"unknown member":  {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"AAAA","x":1}`), 400, BadRequest},
-		"missing request": {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh"}`), 400, BadRequest},
-		"short secret":    {http.MethodPost, []byte(`{"token":"AAAA","name":"fresh","csr":"AAAA"}`), 400, BadRequest},
-		"P-384 key":       {http.MethodPost, body(t, &fresh, "fresh", csrWithKey(t, elliptic.P384())), 400, BadRequest},
+		"padded past the limit": {http.MethodPost, append(body(t, &fresh, "fresh", good), bytes.Repeat([]byte(" "), maxBody)...), 400, BadRequest},
+		"malformed JSON":        {http.MethodPost, []byte(`{"token":`), 400, BadRequest},
+		"unknown member":        {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"AAAA","x":1}`), 400, BadRequest},
+		"missing request":       {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh"}`), 400, BadRequest},
+		"short secret":          {http.MethodPost, []byte(`{"token":"AAAA","name":"fresh","csr":"AAAA"}`), 400, BadRequest},
+		"P-384 key":             {http.MethodPost, body(t, &fresh, "fresh", csrWithKey(t, elliptic.P384())), 400, BadRequest},
 	}
 	covered := map[Reason]bool{rateLimited: true} // TestTenFailuresAMinuteWaitTheAddress
 	n := 0

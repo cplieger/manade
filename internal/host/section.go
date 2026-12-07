@@ -269,7 +269,7 @@ func (n *hostNet) hostRefusals(h *config.Host, r row) ([]config.FieldError, erro
 	if err != nil {
 		return nil, err
 	}
-	f, err := readNetFacts(n.seams.Root, n.Kernel, h, !off)
+	f, err := readNetFacts(n.seams, n.Kernel, h, !off)
 	if err != nil {
 		return nil, err
 	}

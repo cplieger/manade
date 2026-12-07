@@ -31,15 +31,20 @@ import (
 
 var t0 = time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
 
+// clock is a settable clock; with step set, each read moves it on by step,
+// so a later read is a later instant.
 type clock struct {
-	mu sync.Mutex
-	t  time.Time
+	mu   sync.Mutex
+	t    time.Time
+	step time.Duration
 }
 
 func (c *clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.t
+	now := c.t
+	c.t = c.t.Add(c.step)
+	return now
 }
 
 func (c *clock) Set(t time.Time) {

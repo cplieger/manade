@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -86,6 +87,20 @@ func TestAdminHostTokenPrintsTheTokenOnce(t *testing.T) {
 	}
 	if len(a.got) != 1 || a.got[0].Name != "nas-1" {
 		t.Errorf("the enrolment was asked %+v, want nas-1 once", a.got)
+	}
+}
+
+// failingWriter is a stdout whose writes fail, as a full volume's does.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+func TestAdminHostTokenWhoseDeliveryFailsExitsOne(t *testing.T) {
+	serveAdmin(t, &tokenAsks{})
+	var stderr bytes.Buffer
+	code := runAdmin([]string{"host-token", "nas-1"}, failingWriter{}, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "could not be written") || strings.Contains(stderr.String(), "shown-once") || strings.Contains(stderr.String(), "shown only now") {
+		t.Errorf("manade admin host-token with a failing stdout = %d, stderr %q; want 1, no token and no success line", code, stderr.String())
 	}
 }
 

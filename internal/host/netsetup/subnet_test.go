@@ -19,9 +19,10 @@ func TestPickSubnet(t *testing.T) {
 		return h
 	}
 	cases := map[string]struct {
-		h      *config.Host
-		want   string
-		onLink []string
+		h        *config.Host
+		want     string
+		onLink   []string
+		reserved []string
 	}{
 		"the first pool":                      {h: section(), want: "172.17.0.0/16"},
 		"an allow entry inside 172.17.0.0/16": {h: section("172.17.4.10/32"), want: "172.18.0.0/16"},
@@ -29,6 +30,7 @@ func TestPickSubnet(t *testing.T) {
 		"an on-link /12 covers every /16":     {h: section(), onLink: []string{"172.16.0.0/12"}, want: "192.168.0.0/20"},
 		"an IPv6 route never blocks a pool":   {h: section(), onLink: []string{"fd00:c8::/64"}, want: "172.17.0.0/16"},
 		"a resolver inside 172.17.0.0/16":     {h: withResolver("172.17.0.53"), want: "172.18.0.0/16"},
+		"a dial target inside 172.17.0.0/16":  {h: section(), reserved: []string{"172.17.0.9"}, want: "172.18.0.0/16"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -36,14 +38,18 @@ func TestPickSubnet(t *testing.T) {
 			for _, r := range tc.onLink {
 				routes = append(routes, pfx(r))
 			}
-			got, err := PickSubnet(tc.h, routes)
+			var reserved []netip.Addr
+			for _, r := range tc.reserved {
+				reserved = append(reserved, addr(r))
+			}
+			got, err := PickSubnet(tc.h, routes, reserved)
 			if err != nil || got != pfx(tc.want) {
 				t.Errorf("PickSubnet = %v, %v, want %s", got, err, tc.want)
 			}
 		})
 	}
 	t.Run("every pool taken", func(t *testing.T) {
-		_, err := PickSubnet(section(), []netip.Prefix{pfx("172.16.0.0/12"), pfx("192.168.0.0/16")})
+		_, err := PickSubnet(section(), []netip.Prefix{pfx("172.16.0.0/12"), pfx("192.168.0.0/16")}, nil)
 		if !errors.Is(err, errNoSubnet) || !strings.Contains(err.Error(), "hosts.lan.network.subnet") {
 			t.Errorf("PickSubnet = %v, want a refusal naming hosts.lan.network.subnet", err)
 		}
@@ -55,11 +61,11 @@ func TestConflicts(t *testing.T) {
 	h.DNS = []netip.Addr{addr("172.18.0.53"), addr("1.1.1.1")}
 	got := Conflicts(pfx("172.18.0.0/16"), h)
 	if len(got) != 2 || got[0].Path != "hosts.lan.dns[0]" || got[1].Path != "hosts.lan.egress.allow[1].to" ||
-		!strings.Contains(got[0].Message, "172.18.0.0/16") || !strings.Contains(got[1].Message, "172.18.5.0/24") {
-		t.Errorf("Conflicts = %+v, want the resolver dns[0] and allow[1]", got)
+		strings.Contains(got[0].Message, "172.18.") || strings.Contains(got[1].Message, "172.18.") {
+		t.Errorf("Conflicts = %+v, want the resolver dns[0] and allow[1], naming no address", got)
 	}
 	t.Run("an allow entry containing the subnet", func(t *testing.T) {
-		if got := Conflicts(pfx("172.18.0.0/16"), section("172.16.0.0/12")); len(got) != 1 || !strings.Contains(got[0].Message, "172.16.0.0/12") {
+		if got := Conflicts(pfx("172.18.0.0/16"), section("172.16.0.0/12")); len(got) != 1 || got[0].Path != "hosts.lan.egress.allow[0].to" {
 			t.Errorf("Conflicts = %q, want the containing entry", got)
 		}
 	})
@@ -68,12 +74,15 @@ func TestConflicts(t *testing.T) {
 func TestCheckSubnet(t *testing.T) {
 	h := section()
 	h.Subnet = pfx("172.20.0.0/24")
-	err := CheckSubnet(h, []netip.Prefix{pfx("fd00::/64"), pfx("172.20.0.0/16")})
-	if !errors.Is(err, errNoSubnet) || !strings.Contains(err.Error(), "172.20.0.0/24") || !strings.Contains(err.Error(), "172.20.0.0/16") {
-		t.Errorf("CheckSubnet = %v, want a refusal naming both", err)
+	err := CheckSubnet(h, []netip.Prefix{pfx("fd00::/64"), pfx("172.20.0.0/16")}, nil)
+	if !errors.Is(err, errNoSubnet) || !strings.Contains(err.Error(), "an on-link route") || strings.Contains(err.Error(), "172.20.") {
+		t.Errorf("CheckSubnet = %v, want a refusal naming the clash and no address", err)
 	}
-	if err := CheckSubnet(h, []netip.Prefix{pfx("172.21.0.0/16")}); err != nil {
-		t.Errorf("CheckSubnet clear of the routes = %v", err)
+	if err := CheckSubnet(h, []netip.Prefix{pfx("172.21.0.0/16")}, []netip.Addr{addr("172.20.0.9")}); !errors.Is(err, errNoSubnet) || !strings.Contains(err.Error(), "control plane") {
+		t.Errorf("CheckSubnet holding a dial target = %v, want a refusal naming the control plane's address", err)
+	}
+	if err := CheckSubnet(h, []netip.Prefix{pfx("172.21.0.0/16")}, []netip.Addr{addr("10.0.0.9")}); err != nil {
+		t.Errorf("CheckSubnet clear of the routes and targets = %v", err)
 	}
 }
 

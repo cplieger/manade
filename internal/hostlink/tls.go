@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -135,13 +136,34 @@ func newAdmitListener(ctx context.Context, ln net.Listener, s *Server, a Admissi
 	return l
 }
 
+// loop accepts until the listener closes. Any other accept failure (out of
+// file descriptors, an aborted connection) passes, so it is retried after a
+// pause that doubles up to a second, as net/http's own accept loop does.
 func (l *admitListener) loop(ctx context.Context) {
+	var pause time.Duration
 	for {
 		raw, err := l.Listener.Accept()
-		if err != nil {
+		switch {
+		case errors.Is(err, net.ErrClosed):
 			l.stop(err)
 			return
+		case err != nil:
+			pause = min(max(2*pause, 5*time.Millisecond), time.Second)
+			l.s.log.Warn("The TLS host listener could not accept a connection; it tries again", "cause", acceptCause(err))
+			t := time.NewTimer(pause)
+			select {
+			case <-t.C:
+			case <-l.done:
+				t.Stop()
+				return
+			case <-ctx.Done():
+				t.Stop()
+				l.stop(ctx.Err())
+				return
+			}
+			continue
 		}
+		pause = 0
 		go l.admit(ctx, raw)
 	}
 }
@@ -274,4 +296,13 @@ func (c *trackedConn) Close() error {
 		c.err = c.Conn.Close()
 	})
 	return c.err
+}
+
+// acceptCause names an accept failure by its system error alone: the
+// error's own text carries the listener's address.
+func acceptCause(err error) string {
+	if errno, ok := errors.AsType[syscall.Errno](err); ok {
+		return errno.Error()
+	}
+	return "the accept failed"
 }

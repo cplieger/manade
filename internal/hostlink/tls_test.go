@@ -13,8 +13,10 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -141,7 +143,10 @@ type tlsRig struct {
 	addr  string
 }
 
-func newTLSRig(t *testing.T) *tlsRig {
+func newTLSRig(t *testing.T) *tlsRig { return newTLSRigOn(t, nil) }
+
+// newTLSRigOn is newTLSRig serving on wrap of its loopback listener.
+func newTLSRigOn(t *testing.T, wrap func(net.Listener) net.Listener) *tlsRig {
 	t.Helper()
 	clock := &wallClock{t: tlsT0}
 	r := &tlsRig{srv: NewServer(&ServerOptions{Now: clock.Now}), a: newAdmission(t), clock: clock}
@@ -151,6 +156,9 @@ func newTLSRig(t *testing.T) *tlsRig {
 		t.Fatal(err)
 	}
 	r.addr = ln.Addr().String()
+	if wrap != nil {
+		ln = wrap(ln)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- r.srv.ServeTLS(ctx, ln, r.a) }()
@@ -243,6 +251,35 @@ func (r *tlsRig) hostOver(t *testing.T, hello string, dial func(context.Context)
 	t.Helper()
 	u, _ := (&rig{srv: r.srv}).host(t, hello, "i1", newBackend(), dial)
 	return u
+}
+
+// exhausted is a listener whose first accepts fail as a process out of
+// file descriptors does.
+type exhausted struct {
+	net.Listener
+	mu   sync.Mutex
+	left int
+}
+
+func (l *exhausted) Accept() (net.Conn, error) {
+	l.mu.Lock()
+	fail := l.left > 0
+	l.left--
+	l.mu.Unlock()
+	if fail {
+		return nil, &net.OpError{Op: "accept", Net: "tcp", Err: os.NewSyscallError("accept4", syscall.EMFILE)}
+	}
+	return l.Listener.Accept()
+}
+
+func TestATemporaryAcceptFailureKeepsTheTLSListener(t *testing.T) {
+	r := newTLSRigOn(t, func(ln net.Listener) net.Listener { return &exhausted{Listener: ln, left: 3} })
+	close(r.a.ready)
+	r.hostOver(t, "nas", r.dialer(t, "nas", tlsT0.AddDate(1, 0, 0)))
+	l := r.link(t, "nas")
+	if _, err := l.API.Status(t.Context()); err != nil {
+		t.Errorf("Status over TLS after the accept failures: %v", err)
+	}
 }
 
 func TestAnUpgradeOverTLSIsRefused(t *testing.T) {

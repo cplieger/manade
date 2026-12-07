@@ -152,8 +152,8 @@ func (e *Enrol) Admit(ctx context.Context, cert *x509.Certificate, register func
 
 // ServeRenew answers POST /renew with a certificate for the key the
 // connection's handshake proved, naming its pinned host; it changes
-// nothing in the store. A connection whose pin changed since its handshake
-// gets no answer.
+// nothing in the store. A connection whose pin changed since its handshake,
+// or whose certificate is outside its validity now, gets no answer.
 func (e *Enrol) ServeRenew(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		v := wrongMethod(hostlink.RenewPath)
@@ -172,10 +172,11 @@ func (e *Enrol) ServeRenew(w http.ResponseWriter, r *http.Request) {
 	}
 	defer unlock()
 	a := e.authority()
+	now := e.now()
 	p, found, err := e.pinOf(r.Context(), name)
-	if err == nil && a != nil && found && pins(&p, cert) {
+	if err == nil && a != nil && found && pins(&p, cert) && !now.Before(cert.NotBefore) && now.Before(cert.NotAfter) {
 		var issued *x509.Certificate
-		if issued, err = a.issueHost(name, cert.PublicKey, e.now()); err == nil {
+		if issued, err = a.issueHost(name, cert.PublicKey, now); err == nil {
 			writeIssued(w, &hostlink.Issued{Certificate: issued.Raw, CA: a.cert.Raw})
 			return
 		}

@@ -27,8 +27,10 @@ type fakeBackend struct {
 	diag       []byte
 	status     Status
 	deadline   time.Duration
-	mu         sync.Mutex
-	diagAsk    bool
+	// deadlineAsks counts ProbeDeadline's calls.
+	deadlineAsks int
+	mu           sync.Mutex
+	diagAsk      bool
 }
 
 var _ Backend = (*fakeBackend)(nil)
@@ -101,6 +103,9 @@ func (f *fakeBackend) Probe(ctx context.Context) (ProbeReport, error) {
 }
 
 func (f *fakeBackend) ProbeDeadline() time.Duration {
+	f.mu.Lock()
+	f.deadlineAsks++
+	f.mu.Unlock()
 	if f.deadline == 0 {
 		return time.Minute
 	}

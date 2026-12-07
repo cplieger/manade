@@ -186,11 +186,14 @@ func (s *Server) bounded(bound time.Duration, h http.Handler) http.Handler {
 }
 
 // probeBounded bounds a probe's write at the backend's probe deadline, which
-// probe also cuts its run at.
+// probe also cuts its run at. Off the link the guard refuses the request, so
+// the backend is not read.
 func (s *Server) probeBounded(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.readDeadline(w, quickTimeout)
-		s.writeDeadline(w, s.backend.ProbeDeadline()+quickTimeout)
+		if r.Context().Value(linkKey{}) != nil {
+			s.writeDeadline(w, s.backend.ProbeDeadline()+quickTimeout)
+		}
 		h.ServeHTTP(w, r)
 	})
 }

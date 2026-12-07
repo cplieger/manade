@@ -210,6 +210,8 @@ func (l *link) wake() {
 
 // targets answers what the next redial tries, in order: the socket, or
 // MANADE_CONTROL_PLANE alone, or the newest address then the last good one.
+// A saved address that is not an IP literal is skipped, as the egress
+// rules' dial sets skip it, so the host never resolves a name.
 func (l *link) targets() []hostlink.Target {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -225,7 +227,7 @@ func (l *link) targets() []hostlink.Target {
 	}
 	var out []hostlink.Target
 	for _, a := range addrs {
-		if a == "" || (len(out) > 0 && out[0].Addr == a) {
+		if a == "" || config.CheckDialAddress(a) != nil || (len(out) > 0 && out[0].Addr == a) {
 			continue
 		}
 		out = append(out, hostlink.Target{Addr: a, Dial: func(ctx context.Context) (net.Conn, error) { return l.dialTLS(ctx, a) }})
@@ -468,7 +470,8 @@ func (l *link) keepRenewing(ctx context.Context) {
 
 // enrol runs /enrol with tok until the control plane answers a certificate
 // or refuses the token, retrying an attempt that got no answer on the
-// 1-to-30-second schedule with the same key.
+// 1-to-30-second schedule, or after a throttle's wait when longer, with the
+// same key.
 func (l *link) enrol(ctx context.Context, tok *hostlink.Token) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -481,8 +484,12 @@ func (l *link) enrol(ctx context.Context, tok *hostlink.Token) {
 		return
 	}
 	wait := joinMinWait
-	for !l.enrolOnce(ctx, tok, key, csr) {
-		t := time.NewTimer(wait)
+	for {
+		done, asked := l.enrolOnce(ctx, tok, key, csr)
+		if done {
+			return
+		}
+		t := time.NewTimer(max(wait, asked))
 		select {
 		case <-ctx.Done():
 			t.Stop()
@@ -494,8 +501,9 @@ func (l *link) enrol(ctx context.Context, tok *hostlink.Token) {
 }
 
 // enrolOnce makes one /enrol attempt, answering whether it ended the
-// enrolment: a certificate written, or a refusal no retry can change.
-func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.PrivateKey, csr []byte) bool {
+// enrolment (a certificate written, or a refusal no retry can change) and
+// otherwise the wait the control plane asked for before the next one.
+func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.PrivateKey, csr []byte) (done bool, wait time.Duration) {
 	addr := cmp.Or(l.self.ControlPlane.Addr, tok.Address)
 	conn, err := l.handshake(ctx, addr, hostlink.JoinTLS(tok.CAKey, l.now))
 	var is *hostlink.Issued
@@ -515,12 +523,12 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	}
 	if err != nil {
 		l.joinRefused(fmt.Sprintf("the control plane's enrolment answer failed this host's check (%s); give it a new join token", reasonOf(err)))
-		return true
+		return true, 0
 	}
 	der, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		l.joinRefused("the host could not encode its key")
-		return true
+		return true, 0
 	}
 	spent := tok.Spent()
 	next := &identity{Name: tok.Name, Key: der, Cert: cert.Raw, CA: ca.Raw, Token: spent[:], Newest: tok.Address, LastGood: addr}
@@ -528,7 +536,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	if err := writeIdentity(ctx, l.path, next); err != nil && !errors.Is(err, errNotDurable) {
 		l.mu.Unlock()
 		l.joinRefused("the certificate from the join could not be written to the data volume; fix the volume, then give it a new join token")
-		return true
+		return true, 0
 	}
 	l.id, l.joinProblem, l.joinWait, l.renewFail = next, "", "", nil
 	l.armFrom(next)
@@ -540,21 +548,28 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	if l.up != nil {
 		l.up.Reconnect()
 	}
-	return true
+	return true, 0
 }
 
 // enrolFailed records an attempt that ended in err, answering whether it
-// is a refusal: a 4xx but 429, or the control plane's certificate from
-// another authority than the token's.
-func (l *link) enrolFailed(ctx context.Context, err error) bool {
-	if ref, ok := errors.AsType[*hostlink.RefusedError](err); ok && ref.Status >= 400 && ref.Status < 500 && ref.Status != http.StatusTooManyRequests {
+// is a refusal (a 4xx but 429, or the control plane's certificate from
+// another authority than the token's) and otherwise the wait a 429 asked.
+func (l *link) enrolFailed(ctx context.Context, err error) (refused bool, wait time.Duration) {
+	ref, isRef := errors.AsType[*hostlink.RefusedError](err)
+	switch {
+	case isRef && ref.Status == http.StatusTooManyRequests:
+		l.mu.Lock()
+		l.joinWait = "the control plane asks this host to wait before its next join attempt; the host tries again then"
+		l.mu.Unlock()
+		l.log.Warn("The control plane throttled the host's join; it tries again after the wait it asked", "wait", ref.RetryAfter)
+		return false, ref.RetryAfter
+	case isRef && ref.Status >= 400 && ref.Status < 500:
 		l.joinRefused(fmt.Sprintf("the control plane refused this host's join token (%s: %s); give it a new join token", ref.Code, ref.Message))
-		return true
-	}
-	if hostlink.ClassifyDial(err) == hostlink.OtherAuthority {
+		return true, 0
+	case hostlink.ClassifyDial(err) == hostlink.OtherAuthority:
 		l.joinRefused("the control plane's certificate is not from this token's certificate authority; give it a new join token")
 		l.log.Warn("The certificate at the join's address is not from the token's authority")
-		return true
+		return true, 0
 	}
 	if ctx.Err() == nil {
 		l.mu.Lock()
@@ -562,7 +577,7 @@ func (l *link) enrolFailed(ctx context.Context, err error) bool {
 		l.mu.Unlock()
 		l.log.Warn("The host's join got no answer from the token's address; it tries again")
 	}
-	return false
+	return false, 0
 }
 
 // joinRefused ends this start's enrolment with text in the host's status.

@@ -42,7 +42,10 @@ func runAdmin(args []string, stdout, stderr io.Writer) int {
 		printAdminError(stderr, err)
 		return 1
 	}
-	_, _ = fmt.Fprintln(stdout, t.Token)
+	if _, err := fmt.Fprintln(stdout, t.Token); err != nil {
+		_, _ = fmt.Fprintf(stderr, "manade admin: the join token for %s was made but could not be written to stdout; it holds the name until it expires at %s\n", t.Name, t.ExpiresAt.UTC().Format(time.RFC3339))
+		return 1
+	}
 	_, _ = fmt.Fprintf(stderr, "The join token for %s is shown only now and expires at %s.\n", t.Name, t.ExpiresAt.UTC().Format(time.RFC3339))
 	return 0
 }

@@ -126,6 +126,8 @@ type RefusedError struct {
 	Want   string
 	Got    string
 	Status int
+	// RetryAfter is the envelope's wait before a retry; 0 is none.
+	RetryAfter time.Duration
 }
 
 func (e *RefusedError) Error() string {
@@ -147,9 +149,16 @@ func refusedFrom(status int, body []byte) *RefusedError {
 			}
 		}
 	} else if env, err := httpwire.DecodeEnvelope(body); err == nil {
-		return &RefusedError{Status: status, Code: clean(string(env.Code), 64), Message: clean(env.Message, 512), Remediation: clean(env.Remediation, 512)}
+		return &RefusedError{
+			Status: status, Code: clean(string(env.Code), 64), Message: clean(env.Message, 512), Remediation: clean(env.Remediation, 512),
+			RetryAfter: time.Duration(min(env.RetryAfterMS, maxRetryAfter.Milliseconds())) * time.Millisecond,
+		}
 	}
 	return &RefusedError{Status: status, Code: "unknown", Message: clean(string(body), 256)}
 }
+
+// maxRetryAfter bounds the wait a refusal asks for; /enrol's limiter waits
+// at most a minute.
+const maxRetryAfter = 5 * time.Minute
 
 func clean(s string, n int) string { return textsafe.SanitizeSingleLineBounded(s, n) }
