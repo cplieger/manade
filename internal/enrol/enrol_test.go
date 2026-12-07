@@ -65,15 +65,14 @@ func TestCreateTokenRefusals(t *testing.T) {
 		req   TokenRequest
 		field string
 	}{
-		"bad name":           {TokenRequest{Name: "Bad_Name", Address: "192.0.2.1:7464"}, "name"},
-		"control plane":      {TokenRequest{Name: hostlink.ControlPlaneName, Address: "192.0.2.1:7464"}, "name"},
-		"pending join":       {TokenRequest{Name: "pending", Address: "192.0.2.1:7464"}, "name"},
-		"held":               {TokenRequest{Name: "held", Address: "192.0.2.1:7464"}, "name"},
-		"no address":         {TokenRequest{Name: "new", Address: ""}, "pool.host_address"},
-		"address no port":    {TokenRequest{Name: "new", Address: "192.0.2.1"}, "pool.host_address"},
-		"address bad port":   {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "pool.host_address"},
-		"address a name":     {TokenRequest{Name: "new", Address: "cp.example:7464"}, "pool.host_address"},
-		"copy onto enrolled": {TokenRequest{Name: "waiting", Address: "192.0.2.1:7464", CopyFrom: "default"}, "copy_settings_from"},
+		"bad name":         {TokenRequest{Name: "Bad_Name", Address: "192.0.2.1:7464"}, "name"},
+		"control plane":    {TokenRequest{Name: hostlink.ControlPlaneName, Address: "192.0.2.1:7464"}, "name"},
+		"pending join":     {TokenRequest{Name: "pending", Address: "192.0.2.1:7464"}, "name"},
+		"held":             {TokenRequest{Name: "held", Address: "192.0.2.1:7464"}, "name"},
+		"no address":       {TokenRequest{Name: "new", Address: ""}, "pool.host_address"},
+		"address no port":  {TokenRequest{Name: "new", Address: "192.0.2.1"}, "pool.host_address"},
+		"address bad port": {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "pool.host_address"},
+		"address a name":   {TokenRequest{Name: "new", Address: "cp.example:7464"}, "pool.host_address"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.e.CreateToken(t.Context(), &tc.req)
@@ -82,6 +81,14 @@ func TestCreateTokenRefusals(t *testing.T) {
 				t.Errorf("CreateToken(%+v) = %v, want a field error on %s", tc.req, err, tc.field)
 			}
 		})
+	}
+}
+
+func TestCreateTokenRefusalHidesTheName(t *testing.T) {
+	f := newEnrol(t)
+	_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "Canary_Name", Address: "192.0.2.1:7464"})
+	if fe, ok := errors.AsType[*FieldError](err); !ok || strings.Contains(strings.ToLower(fe.Text), "canary") {
+		t.Errorf("CreateToken = %v, want a field error that does not name the host", err)
 	}
 }
 

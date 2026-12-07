@@ -59,7 +59,8 @@ func TestAdminUsage(t *testing.T) {
 		"no name":       {"host-token"},
 		"two names":     {"host-token", "nas-1", "nas-2"},
 		"unknown flag":  {"host-token", "--address", "192.0.2.1:7464", "nas-1"},
-		"flag no value": {"host-token", "nas-1", "--copy-settings-from"},
+		"copy flag":     {"host-token", "nas-1", "--copy-settings-from", "default"},
+		"copy flag, eq": {"host-token", "--copy-settings-from=default", "nas-1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -71,31 +72,20 @@ func TestAdminUsage(t *testing.T) {
 }
 
 func TestAdminHostTokenPrintsTheTokenOnce(t *testing.T) {
-	for name, tc := range map[string]struct {
-		copyFrom string
-		args     []string
-	}{
-		"name only":       {"", []string{"host-token", "nas-1"}},
-		"copy after":      {"default", []string{"host-token", "nas-1", "--copy-settings-from", "default"}},
-		"copy before, eq": {"default", []string{"host-token", "--copy-settings-from=default", "nas-1"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			a := &tokenAsks{}
-			serveAdmin(t, a)
-			var stdout, stderr bytes.Buffer
-			if code := runAdmin(tc.args, &stdout, &stderr); code != 0 {
-				t.Fatalf("manade admin %v = %d; stderr %q", tc.args, code, stderr.String())
-			}
-			if stdout.String() != "manade-join-1.shown-once\n" {
-				t.Errorf("stdout = %q, want the token alone on one line", stdout.String())
-			}
-			if !strings.Contains(stderr.String(), "2026-12-06T20:00:00Z") {
-				t.Errorf("stderr = %q, want the token's expiry", stderr.String())
-			}
-			if len(a.got) != 1 || a.got[0].Name != "nas-1" || a.got[0].CopyFrom != tc.copyFrom {
-				t.Errorf("the enrolment was asked %+v, want nas-1 copying %q", a.got, tc.copyFrom)
-			}
-		})
+	a := &tokenAsks{}
+	serveAdmin(t, a)
+	var stdout, stderr bytes.Buffer
+	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("manade admin host-token nas-1 = %d; stderr %q", code, stderr.String())
+	}
+	if stdout.String() != "manade-join-1.shown-once\n" {
+		t.Errorf("stdout = %q, want the token alone on one line", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "2026-12-06T20:00:00Z") {
+		t.Errorf("stderr = %q, want the token's expiry", stderr.String())
+	}
+	if len(a.got) != 1 || a.got[0].Name != "nas-1" {
+		t.Errorf("the enrolment was asked %+v, want nas-1 once", a.got)
 	}
 }
 

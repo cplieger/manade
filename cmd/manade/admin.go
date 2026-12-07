@@ -16,7 +16,7 @@ import (
 	"github.com/cplieger/manade/internal/admin"
 )
 
-const adminUsage = "usage: manade admin host-token <name> [--copy-settings-from <host>]"
+const adminUsage = "usage: manade admin host-token <name>"
 
 // adminSocket is the admin socket both the control plane and `manade admin`
 // use; a test seam.
@@ -47,27 +47,12 @@ func runAdmin(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// parseHostToken reads `host-token <name> [--copy-settings-from <host>]`,
-// the flag before or after the name.
+// parseHostToken reads `host-token <name>`.
 func parseHostToken(args []string) (*admin.HostTokenRequest, bool) {
-	if len(args) == 0 || args[0] != "host-token" {
+	if len(args) != 2 || args[0] != "host-token" || strings.HasPrefix(args[1], "-") {
 		return nil, false
 	}
-	const flag = "--copy-settings-from"
-	q := &admin.HostTokenRequest{}
-	for rest := args[1:]; len(rest) > 0; rest = rest[1:] {
-		switch a := rest[0]; {
-		case a == flag && len(rest) > 1:
-			q.CopySettingsFrom, rest = rest[1], rest[1:]
-		case strings.HasPrefix(a, flag+"="):
-			q.CopySettingsFrom = strings.TrimPrefix(a, flag+"=")
-		case strings.HasPrefix(a, "-") || q.Name != "":
-			return nil, false
-		default:
-			q.Name = a
-		}
-	}
-	return q, q.Name != ""
+	return &admin.HostTokenRequest{Name: args[1]}, true
 }
 
 func printAdminError(w io.Writer, err error) {

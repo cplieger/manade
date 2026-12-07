@@ -91,9 +91,6 @@
       "HostTokenRequest": {
         "additionalProperties": false,
         "properties": {
-          "copy_settings_from": {
-            "type": "string"
-          },
           "name": {
             "type": "string"
           }

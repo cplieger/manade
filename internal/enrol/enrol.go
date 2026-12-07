@@ -141,8 +141,6 @@ type TokenRequest struct {
 	Name string
 	// Address is pool.host_address, which the host dials first.
 	Address string
-	// CopyFrom names the host whose settings the new host takes.
-	CopyFrom string
 }
 
 // JoinToken is a join token as it is shown, once.
@@ -179,7 +177,7 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, er
 	tok := hostlink.Token{Name: q.Name, Address: q.Address, CAKey: a.keyHash}
 	_, _ = rand.Read(tok.Secret[:]) // never fails (Go 1.24+)
 	hash := tok.Spent()
-	j := store.Join{CreatedAt: now, ExpiresAt: now.Add(tokenLife), Name: q.Name, CopyFrom: q.CopyFrom}
+	j := store.Join{CreatedAt: now, ExpiresAt: now.Add(tokenLife), Name: q.Name}
 	err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
 		return errors.Join(tx.PutJoin(hash[:], &j), tx.JournalJoinTokenCreated(q.By, &j))
 	})
@@ -205,7 +203,7 @@ func (e *Enrol) checkListener(a *authority) error {
 }
 
 // checkTokenName refuses a name a pending join or an enrolled host holding
-// its name holds, and Copy settings from onto an enrolled host.
+// its name holds.
 func (e *Enrol) checkTokenName(ctx context.Context, q *TokenRequest, now time.Time) error {
 	var refusal error
 	err := e.o.Store.ViewEnrol(ctx, func(v *store.EnrolView) error {
@@ -215,9 +213,6 @@ func (e *Enrol) checkTokenName(ctx context.Context, q *TokenRequest, now time.Ti
 			return err
 		case found && holdsName(&p, now):
 			refusal = &FieldError{Field: fieldName, Text: "an enrolled host holds this name"}
-			return nil
-		case found && q.CopyFrom != "":
-			refusal = &FieldError{Field: "copy_settings_from", Text: "this host is enrolled and keeps its own settings"}
 			return nil
 		}
 		held, err := pendingJoin(v, q.Name, now)

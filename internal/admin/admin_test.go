@@ -75,14 +75,14 @@ func TestAHostTokenOverTheSocket(t *testing.T) {
 	expires := time.Date(2026, 12, 6, 20, 0, 0, 0, time.UTC)
 	f := &fakeTokens{tok: enrol.JoinToken{Token: shownToken, ExpiresAt: expires}}
 	path := serve(t, f, &bytes.Buffer{})
-	got, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1", CopySettingsFrom: "default"})
+	got, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := (JoinToken{Name: "nas-1", Token: shownToken, ExpiresAt: expires}); got != want {
 		t.Errorf("CreateHostToken = %+v, want %+v", got, want)
 	}
-	want := enrol.TokenRequest{By: store.Actor{Kind: store.ActorAdminSocket}, Name: "nas-1", Address: hostAddress, CopyFrom: "default"}
+	want := enrol.TokenRequest{By: store.Actor{Kind: store.ActorAdminSocket}, Name: "nas-1", Address: hostAddress}
 	if calls := f.calls(); len(calls) != 1 || calls[0] != want {
 		t.Errorf("the enrolment was asked %+v, want once %+v", calls, want)
 	}

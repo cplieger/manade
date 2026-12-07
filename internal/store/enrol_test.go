@@ -11,7 +11,7 @@ func TestEnrolRecordsSurviveAReopen(t *testing.T) {
 	s := mustOpen(t, path, "v1")
 	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
 	hash := bytes.Repeat([]byte{7}, 32)
-	j := Join{CreatedAt: at, ExpiresAt: at.Add(24 * time.Hour), Name: "nas", CopyFrom: "default"}
+	j := Join{CreatedAt: at, ExpiresAt: at.Add(24 * time.Hour), Name: "nas"}
 	err := s.UpdateEnrol(t.Context(), func(tx *EnrolTx) error {
 		if err := tx.PutCA(&CA{CreatedAt: at, SealedKey: "sealed", Cert: []byte{1, 2}}); err != nil {
 			return err
@@ -46,7 +46,7 @@ func TestEnrolRecordsSurviveAReopen(t *testing.T) {
 		n := 0
 		return tx.Joins(func(h []byte, got *Join) (bool, error) {
 			n++
-			if !bytes.Equal(h, hash) || got.Name != "nas" || got.CopyFrom != "default" || !got.UsedAt.IsZero() {
+			if !bytes.Equal(h, hash) || got.Name != "nas" || !got.UsedAt.IsZero() {
 				t.Errorf("Joins visited %x %+v", h, got)
 			}
 			return true, nil
@@ -60,7 +60,7 @@ func TestEnrolRecordsSurviveAReopen(t *testing.T) {
 		t.Fatalf("journal rows = %+v, want 2", rows)
 	}
 	if r := rows[0]; r.Action != actionJoinTokenCreated || r.Subject != "nas" || r.Actor != (Actor{Kind: "key", ID: "k1"}) ||
-		r.Facts["copy_from"] != "default" || r.Facts["expires_at"] != "2026-11-19T10:00:00Z" {
+		r.Facts["expires_at"] != "2026-11-19T10:00:00Z" {
 		t.Errorf("token row = %+v", r)
 	}
 	if r := rows[1]; r.Action != actionHostEnrolled || r.Actor != (Actor{Kind: actorHost, ID: "nas"}) ||

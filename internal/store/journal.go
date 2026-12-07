@@ -44,10 +44,10 @@ const (
 	// scale_set_id.
 	actionScaleSetRecordDropped = "scale_set_record_dropped"
 	// actionJoinTokenCreated is a join token made: subject the host's
-	// name, facts expires_at and copy_from.
+	// name, fact expires_at.
 	actionJoinTokenCreated = "join_token_created" //nolint:gosec // G101: an action code, not a credential
 	// actionHostEnrolled is an /enrol answered: subject the host's name,
-	// facts rejoin and copy_from.
+	// fact rejoin.
 	actionHostEnrolled = "host_enrolled"
 )
 

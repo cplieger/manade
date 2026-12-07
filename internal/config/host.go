@@ -21,7 +21,7 @@ const hostNameRule = "want a lowercase DNS label: letters, digits and dashes, at
 // CheckHostName refuses a name no hosts key may have.
 func CheckHostName(name string) error {
 	if !hostNameRe.MatchString(name) {
-		return invalid(hostNameRule, name)
+		return problemError(hostNameRule)
 	}
 	return nil
 }

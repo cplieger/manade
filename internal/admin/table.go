@@ -32,8 +32,6 @@ const bySocketDoc = " The request is authenticated by the admin socket's peer ch
 // HostTokenRequest asks for a host's join token.
 type HostTokenRequest struct {
 	Name string `json:"name"`
-	// CopySettingsFrom names the host whose settings the new host takes.
-	CopySettingsFrom string `json:"copy_settings_from,omitempty"`
 }
 
 // JoinToken is a join token as it is shown, once.

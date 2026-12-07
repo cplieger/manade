@@ -75,10 +75,10 @@ func LoadControlPlane() (*ControlPlane, error) {
 	cp.LogLevelInvalid = !ok
 	var errs []error
 	if !filepath.IsAbs(cp.DataDir) {
-		errs = append(errs, fmt.Errorf("config: DATA_DIR: %s is not an absolute path", quote(cp.DataDir)))
+		errs = append(errs, errors.New("config: DATA_DIR: want an absolute path"))
 	}
 	if !filepath.IsAbs(cp.KeyPath) {
-		errs = append(errs, fmt.Errorf("config: KEY_PATH: %s is not an absolute path", quote(cp.KeyPath)))
+		errs = append(errs, errors.New("config: KEY_PATH: want an absolute path"))
 	}
 	if raw := envx.String("GITHUB_PROXY"); raw != "" {
 		if _, err := ParseProxy(raw); err != nil {
@@ -121,7 +121,7 @@ func hostsAddr() (string, error) {
 		return "", nil
 	}
 	if _, port, err := net.SplitHostPort(addr); err != nil || port == "" {
-		return "", fmt.Errorf("config: HOSTS_LISTEN_ADDR: %s is no host:port address to listen on", quote(addr))
+		return "", errors.New("config: HOSTS_LISTEN_ADDR: want host:port, an address to listen on")
 	}
 	return addr, nil
 }

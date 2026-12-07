@@ -10,8 +10,9 @@ import (
 	"github.com/cplieger/go/masked/maskedtest"
 )
 
-// The environment's and a section's types hold every credential masked;
-// each text field below was reviewed as holding none.
+// The environment's and a section's types hold every credential masked.
+// Every text field listed below holds no credential; a new field that holds
+// one is masked, and a new plain text field is added here.
 func TestNoSecretInClear(t *testing.T) {
 	field := func(in reflect.Type, names ...string) []maskedtest.Field {
 		fs := make([]maskedtest.Field, 0, len(names))

@@ -49,7 +49,7 @@ func Handler(o *Options) http.Handler {
 
 func (s *server) hostToken(ctx context.Context, c httpwire.Call[none, none, HostTokenRequest, none]) (JoinToken, error) {
 	q := &enrol.TokenRequest{
-		By: store.Actor{Kind: store.ActorAdminSocket}, Name: c.Body.Name, Address: s.o.HostAddress(), CopyFrom: c.Body.CopySettingsFrom,
+		By: store.Actor{Kind: store.ActorAdminSocket}, Name: c.Body.Name, Address: s.o.HostAddress(),
 	}
 	t, err := s.o.CreateToken(ctx, q)
 	if fe, ok := errors.AsType[*enrol.FieldError](err); ok {

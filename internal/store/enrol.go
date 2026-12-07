@@ -27,8 +27,6 @@ type Join struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	UsedAt    time.Time `json:"used_at,omitzero"`
 	Name      string    `json:"name"`
-	// CopyFrom names the host whose settings the new host takes.
-	CopyFrom string `json:"copy_from,omitempty"`
 }
 
 // Pin is an enrolled host's key pin, keyed by the host's name.
@@ -90,7 +88,7 @@ func (e *EnrolTx) PutPin(p *Pin) error { return pins.Put(e.tx, []byte(p.Name), p
 func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {
 	return write(e.tx, &entry{
 		At: j.CreatedAt, Actor: by, Action: actionJoinTokenCreated, Subject: j.Name, Outcome: outcomeDone,
-		Facts: copyFrom(map[string]string{"expires_at": j.ExpiresAt.UTC().Format(time.RFC3339)}, j.CopyFrom),
+		Facts: map[string]string{"expires_at": j.ExpiresAt.UTC().Format(time.RFC3339)},
 	})
 }
 
@@ -99,13 +97,6 @@ func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {
 func (e *EnrolTx) JournalEnrolled(j *Join, rejoin bool) error {
 	return write(e.tx, &entry{
 		At: j.UsedAt, Actor: Actor{Kind: actorHost, ID: j.Name}, Action: actionHostEnrolled, Subject: j.Name, Outcome: outcomeDone,
-		Facts: copyFrom(map[string]string{"rejoin": strconv.FormatBool(rejoin)}, j.CopyFrom),
+		Facts: map[string]string{"rejoin": strconv.FormatBool(rejoin)},
 	})
-}
-
-func copyFrom(facts map[string]string, from string) map[string]string {
-	if from != "" {
-		facts["copy_from"] = from
-	}
-	return facts
 }

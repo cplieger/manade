@@ -62,9 +62,10 @@ func TestLoadControlPlaneKeyPath(t *testing.T) {
 	})
 	t.Run("relative", func(t *testing.T) {
 		clearControlPlaneEnv(t)
-		t.Setenv("KEY_PATH", "keys/manade.key")
-		if _, err := LoadControlPlane(); err == nil || !strings.Contains(err.Error(), "KEY_PATH") {
-			t.Errorf("LoadControlPlane() = %v, want an error naming KEY_PATH", err)
+		t.Setenv("KEY_PATH", "canary/manade.key")
+		_, err := LoadControlPlane()
+		if err == nil || !strings.Contains(err.Error(), "KEY_PATH") || strings.Contains(err.Error(), "canary") {
+			t.Errorf("LoadControlPlane() = %v, want an error naming KEY_PATH and not its value", err)
 		}
 	})
 }
@@ -89,13 +90,13 @@ func TestLoadControlPlaneHostsAddr(t *testing.T) {
 }
 
 func TestLoadControlPlaneRefusesAMalformedHostsAddr(t *testing.T) {
-	for _, value := range []string{"7464", "host:", "[::1:7464", "::1:7464"} {
+	for _, value := range []string{"7464", "canary:", "[::1:7464", "::1:7464"} {
 		t.Run(strings.Trim(value, ":[]"), func(t *testing.T) {
 			clearControlPlaneEnv(t)
 			t.Setenv("HOSTS_LISTEN_ADDR", value)
 			_, err := LoadControlPlane()
-			if err == nil || !strings.Contains(err.Error(), "HOSTS_LISTEN_ADDR") || !strings.Contains(err.Error(), value) {
-				t.Errorf("LoadControlPlane() = %v, want a refusal naming HOSTS_LISTEN_ADDR and %q", err, value)
+			if err == nil || !strings.Contains(err.Error(), "HOSTS_LISTEN_ADDR") || strings.Contains(err.Error(), strings.Trim(value, ":[]")) {
+				t.Errorf("LoadControlPlane() = %v, want a refusal naming HOSTS_LISTEN_ADDR and not %q", err, value)
 			}
 		})
 	}
@@ -223,10 +224,10 @@ func TestLoadControlPlaneReadsItsEnvironment(t *testing.T) {
 
 func TestLoadControlPlaneRefusesARelativeDataDir(t *testing.T) {
 	clearControlPlaneEnv(t)
-	t.Setenv("DATA_DIR", "data")
+	t.Setenv("DATA_DIR", "canary")
 	_, err := LoadControlPlane()
-	if err == nil || !strings.Contains(err.Error(), "DATA_DIR") {
-		t.Errorf("LoadControlPlane() = %v, want an error naming DATA_DIR", err)
+	if err == nil || !strings.Contains(err.Error(), "DATA_DIR") || strings.Contains(err.Error(), "canary") {
+		t.Errorf("LoadControlPlane() = %v, want an error naming DATA_DIR and not its value", err)
 	}
 }
 
