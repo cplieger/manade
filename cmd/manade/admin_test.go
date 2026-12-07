@@ -90,7 +90,7 @@ func TestAdminHostTokenPrintsTheTokenOnce(t *testing.T) {
 }
 
 func TestAdminHostTokenRefusalNamesTheField(t *testing.T) {
-	serveAdmin(t, &tokenAsks{err: &enrol.FieldError{Field: "pool.host_address", Text: "want ip:port: hosts dial an IP address"}})
+	serveAdmin(t, &tokenAsks{err: &enrol.FieldError{Field: "pool.host_address", Code: enrol.CodeInvalid, Text: "want ip:port: hosts dial an IP address"}})
 	var stdout, stderr bytes.Buffer
 	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 {
 		t.Fatalf("manade admin host-token = %d, stdout %q; want 1 and nothing on stdout", code, stdout.String())
@@ -110,8 +110,9 @@ func TestAdminWithNoControlPlane(t *testing.T) {
 	}
 }
 
-// The running control plane serves host-token on its admin socket; its
-// first-boot settings carry no pool.host_address, which a token needs.
+// The running control plane serves host-token on its admin socket. Its
+// first-boot settings carry no pool.host_address, so the token is refused
+// with the setting to set.
 func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	useSocket(t)
@@ -120,8 +121,8 @@ func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 		t.Errorf("the running line names no admin socket; log:\n%s", out.String())
 	}
 	var stdout, stderr bytes.Buffer
-	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "pool.host_address: ") {
-		t.Errorf("manade admin host-token = %d, stdout %q, stderr %q; want 1 naming pool.host_address", code, stdout.String(), stderr.String())
+	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "pool.host_address: set pool.host_address") {
+		t.Errorf("manade admin host-token = %d, stdout %q, stderr %q; want 1 asking to set pool.host_address", code, stdout.String(), stderr.String())
 	}
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())

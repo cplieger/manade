@@ -80,6 +80,8 @@ func TestParseSectionRefusals(t *testing.T) {
 		{"addressNoHost", `{"hosts": {"nas": {}}, "pool": {"host_address": ":7464"}}`, "pool.host_address"},
 		{"addressPortZero", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77:0"}}`, "pool.host_address"},
 		{"addressName", `{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`, "pool.host_address"},
+		{"addressWildcard4", `{"hosts": {"nas": {}}, "pool": {"host_address": "0.0.0.0:7464"}}`, "pool.host_address"},
+		{"addressWildcard6", `{"hosts": {"nas": {}}, "pool": {"host_address": "[::]:7464"}}`, "pool.host_address"},
 		{"addressSocket", `{"hosts": {"nas": {}}, "pool": {"host_address": "unix:///run/manade/hosts.sock"}}`, "pool.host_address"},
 		{"notAnObject", `[]`, ""},
 	} {

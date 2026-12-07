@@ -73,6 +73,7 @@ func TestCreateTokenRefusals(t *testing.T) {
 		"address no port":  {TokenRequest{Name: "new", Address: "192.0.2.1"}, "pool.host_address"},
 		"address bad port": {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "pool.host_address"},
 		"address a name":   {TokenRequest{Name: "new", Address: "cp.example:7464"}, "pool.host_address"},
+		"address wildcard": {TokenRequest{Name: "new", Address: "0.0.0.0:7464"}, "pool.host_address"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.e.CreateToken(t.Context(), &tc.req)
@@ -81,6 +82,19 @@ func TestCreateTokenRefusals(t *testing.T) {
 				t.Errorf("CreateToken(%+v) = %v, want a field error on %s", tc.req, err, tc.field)
 			}
 		})
+	}
+}
+
+func TestCreateTokenWithNoHostAddressIsRequired(t *testing.T) {
+	f := newEnrol(t)
+	_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "new"})
+	fe, ok := errors.AsType[*FieldError](err)
+	if !ok || fe.Field != "pool.host_address" || fe.Code != CodeRequired || !strings.Contains(fe.Text, "set pool.host_address") {
+		t.Errorf("CreateToken with no address = %v, want pool.host_address required, naming the setting to set", err)
+	}
+	_, err = f.e.CreateToken(t.Context(), &TokenRequest{Name: "new", Address: "cp.example:7464"})
+	if fe, ok := errors.AsType[*FieldError](err); !ok || fe.Code != CodeInvalid {
+		t.Errorf("CreateToken with a named address = %v, want pool.host_address invalid", err)
 	}
 }
 

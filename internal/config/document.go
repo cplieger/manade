@@ -22,6 +22,7 @@ type document struct {
 	Pool struct {
 		Name           string `json:"name"`
 		RunnerVariable string `json:"runner_variable"`
+		HostAddress    string `json:"host_address"`
 	} `json:"pool"`
 	History struct {
 		Runs     scalar `json:"runs"`
@@ -102,6 +103,10 @@ func (d *document) apply(cfg *Config, p *problems) {
 	cfg.RunnerVariable = cmp.Or(d.Pool.RunnerVariable, "MANADE_RUNNER")
 	if !variableRe.MatchString(cfg.RunnerVariable) || strings.HasPrefix(strings.ToUpper(cfg.RunnerVariable), "GITHUB_") {
 		p.add("pool.runner_variable", invalid("want letters, digits or underscores, not starting with a digit or GITHUB_", cfg.RunnerVariable))
+	}
+	if a := d.Pool.HostAddress; a != "" {
+		p.add("pool.host_address", CheckDialAddress(a))
+		cfg.HostAddress = a
 	}
 	cfg.History.Runs = field(p, "history.runs", d.History.Runs, "90d", days(7, 400))
 	cfg.History.Evidence = field(p, "history.evidence", d.History.Evidence, "7d", days(1, 30))

@@ -221,6 +221,16 @@ func onHosts(hosts, names string) string {
 		`"profiles": {"p": {"hosts": [`+names+`], "scopes": ["acme/app"], "cpus": 1, "memory": "512MiB"}}`)
 }
 
+func TestParseHostAddress(t *testing.T) {
+	cfg, err := Parse([]byte(object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"host_address": "192.168.1.77:7464"}`)), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.HostAddress != "192.168.1.77:7464" {
+		t.Errorf("pool.host_address = %q, want 192.168.1.77:7464", cfg.HostAddress)
+	}
+}
+
 func TestBuildRefusals(t *testing.T) {
 	hosted := func(section string) string {
 		return onHosts(`"h": {"capacity": {"cpus": 1, "memory": "1GiB"}, `+section+`}`, `"h"`)
@@ -240,6 +250,9 @@ func TestBuildRefusals(t *testing.T) {
 		{"runnerVariableDigitFirst", withMember(`"pool": {"runner_variable": "2RUNNER"}`), []string{"pool.runner_variable: want letters, digits or underscores"}},
 		{"runnerVariableDash", withMember(`"pool": {"runner_variable": "MANADE-RUNNER"}`), []string{"pool.runner_variable: want letters, digits or underscores"}},
 		{"runnerVariableGitHub", withMember(`"pool": {"runner_variable": "github_runner"}`), []string{"pool.runner_variable: want letters, digits or underscores"}},
+		{"hostAddressName", withMember(`"pool": {"host_address": "cp.example:7464"}`), []string{"pool.host_address: want ip:port"}},
+		{"hostAddressWildcard4", withMember(`"pool": {"host_address": "0.0.0.0:7464"}`), []string{"pool.host_address: want the control plane's own IP"}},
+		{"hostAddressWildcard6", withMember(`"pool": {"host_address": "[::]:7464"}`), []string{"pool.host_address: want the control plane's own IP"}},
 		{"runsBelow", withMember(`"history": {"runs": "6d"}`), []string{"history.runs: want whole days from 7d to 400d"}},
 		{"runsAbove", withMember(`"history": {"runs": "401d"}`), []string{"history.runs: want whole days from 7d to 400d"}},
 		{"runsHours", withMember(`"history": {"runs": "2160h"}`), []string{"history.runs: want whole days"}},

@@ -55,7 +55,7 @@ func (s *server) hostToken(ctx context.Context, c httpwire.Call[none, none, Host
 	if fe, ok := errors.AsType[*enrol.FieldError](err); ok {
 		return JoinToken{}, &httpwire.Error{
 			Code: codes.JoinTokenRefused, Message: "the join token is refused",
-			Fields: []httpwire.FieldError{{Path: fe.Field, Code: fieldInvalid, Message: fe.Text}},
+			Fields: []httpwire.FieldError{{Path: fe.Field, Code: fe.Code, Message: fe.Text}},
 		}
 	}
 	if err != nil {
@@ -65,7 +65,4 @@ func (s *server) hostToken(ctx context.Context, c httpwire.Call[none, none, Host
 	return JoinToken{ExpiresAt: t.ExpiresAt, Name: c.Body.Name, Token: t.Token}, nil
 }
 
-const (
-	fieldInvalid = "invalid"
-	codeInternal = "internal_error"
-)
+const codeInternal = "internal_error"

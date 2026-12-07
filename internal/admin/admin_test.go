@@ -89,7 +89,7 @@ func TestAHostTokenOverTheSocket(t *testing.T) {
 }
 
 func TestAHostTokenRefusalNamesItsField(t *testing.T) {
-	f := &fakeTokens{err: &enrol.FieldError{Field: "pool.host_address", Text: "want ip:port: hosts dial an IP address"}}
+	f := &fakeTokens{err: &enrol.FieldError{Field: "pool.host_address", Code: enrol.CodeInvalid, Text: "want ip:port: hosts dial an IP address"}}
 	path := serve(t, f, &bytes.Buffer{})
 	_, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1"})
 	re, ok := errors.AsType[*RefusedError](err)
@@ -102,6 +102,15 @@ func TestAHostTokenRefusalNamesItsField(t *testing.T) {
 	}
 	if len(env.Fields) != 1 || env.Fields[0].Path != "pool.host_address" || env.Fields[0].Code != "invalid" || env.Fields[0].Message != "want ip:port: hosts dial an IP address" {
 		t.Errorf("the refusal's fields = %+v, want pool.host_address invalid with the enrolment's text", env.Fields)
+	}
+}
+
+func TestAHostTokenRefusalKeepsItsFieldCode(t *testing.T) {
+	f := &fakeTokens{err: &enrol.FieldError{Field: "pool.host_address", Code: enrol.CodeRequired, Text: "set pool.host_address"}}
+	_, err := CreateHostToken(t.Context(), serve(t, f, &bytes.Buffer{}), &HostTokenRequest{Name: "nas-1"})
+	re, ok := errors.AsType[*RefusedError](err)
+	if !ok || len(re.Envelope.Fields) != 1 || re.Envelope.Fields[0].Code != "required" {
+		t.Errorf("CreateHostToken = %v, want one pool.host_address field with code required", err)
 	}
 }
 

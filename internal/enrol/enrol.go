@@ -124,12 +124,21 @@ func New(o *Options) (*Enrol, error) {
 
 func (e *Enrol) now() time.Time { return e.o.Now() }
 
-// fieldName is the host name's field.
-const fieldName = "name"
+// fieldName is the host name's field, fieldAddress the dial address's.
+const (
+	fieldName    = "name"
+	fieldAddress = "pool.host_address"
+)
 
-// FieldError refuses a join token's request: Field names the input, Text
-// says why.
-type FieldError struct{ Field, Text string }
+// FieldError refuses a join token's request: Field names the input, Code
+// is its field code and Text says why.
+type FieldError struct{ Field, Code, Text string }
+
+// The field codes a FieldError carries.
+const (
+	CodeRequired = "required"
+	CodeInvalid  = "invalid"
+)
 
 func (e *FieldError) Error() string { return e.Field + ": " + e.Text }
 
@@ -153,13 +162,16 @@ type JoinToken struct {
 // it exists outside the host. Any refusal of q is a *FieldError.
 func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, error) {
 	if err := config.CheckHostName(q.Name); err != nil {
-		return JoinToken{}, &FieldError{Field: fieldName, Text: err.Error()}
+		return JoinToken{}, &FieldError{Field: fieldName, Code: CodeInvalid, Text: err.Error()}
 	}
 	if q.Name == hostlink.ControlPlaneName {
-		return JoinToken{}, &FieldError{Field: fieldName, Text: hostlink.ControlPlaneName + " is the control plane's own name"}
+		return JoinToken{}, &FieldError{Field: fieldName, Code: CodeInvalid, Text: hostlink.ControlPlaneName + " is the control plane's own name"}
+	}
+	if q.Address == "" {
+		return JoinToken{}, &FieldError{Field: fieldAddress, Code: CodeRequired, Text: "set pool.host_address to the control plane's IP and host listener port, which a host on another machine dials"}
 	}
 	if err := config.CheckDialAddress(q.Address); err != nil {
-		return JoinToken{}, &FieldError{Field: "pool.host_address", Text: err.Error()}
+		return JoinToken{}, &FieldError{Field: fieldAddress, Code: CodeInvalid, Text: err.Error()}
 	}
 	unlock, err := e.o.Locks.Lock(ctx, q.Name)
 	if err != nil {
@@ -193,11 +205,11 @@ func (e *Enrol) checkListener(a *authority) error {
 	const field = "HOSTS_LISTEN_ADDR"
 	switch {
 	case e.o.TLSServing == nil:
-		return &FieldError{Field: field, Text: "it is empty, so the control plane serves no host on another machine"}
+		return &FieldError{Field: field, Code: CodeRequired, Text: "it is empty, so the control plane serves no host on another machine"}
 	case a == nil:
-		return &FieldError{Field: field, Text: "the host listener is held back because the pool CA's key does not open with the key file's key; restore the key file at KEY_PATH, or Reset the certificate authority to make a new CA"}
+		return &FieldError{Field: field, Code: CodeInvalid, Text: "the host listener is held back because the pool CA's key does not open with the key file's key; restore the key file at KEY_PATH, or Reset the certificate authority to make a new CA"}
 	case !e.o.TLSServing():
-		return &FieldError{Field: field, Text: "the host listener is not serving"}
+		return &FieldError{Field: field, Code: CodeInvalid, Text: "the host listener is not serving"}
 	}
 	return nil
 }
@@ -212,12 +224,12 @@ func (e *Enrol) checkTokenName(ctx context.Context, q *TokenRequest, now time.Ti
 		case err != nil:
 			return err
 		case found && holdsName(&p, now):
-			refusal = &FieldError{Field: fieldName, Text: "an enrolled host holds this name"}
+			refusal = &FieldError{Field: fieldName, Code: CodeInvalid, Text: "an enrolled host holds this name"}
 			return nil
 		}
 		held, err := pendingJoin(v, q.Name, now)
 		if held {
-			refusal = &FieldError{Field: fieldName, Text: "a pending join holds this name until it is used, cancelled or expires"}
+			refusal = &FieldError{Field: fieldName, Code: CodeInvalid, Text: "a pending join holds this name until it is used, cancelled or expires"}
 		}
 		return err
 	})

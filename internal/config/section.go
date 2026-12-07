@@ -100,11 +100,15 @@ func (d *docSection) profiles(host string, p *problems) []Profile {
 
 // CheckDialAddress refuses an address a host could not dial without a
 // lookup: an IPv4 literal or a bracketed IPv6 literal, with a port from 1 to
-// 65535. The error quotes nothing of raw.
+// 65535, and never the unspecified address, which names no machine. The
+// error quotes nothing of raw.
 func CheckDialAddress(raw string) error {
 	ap, err := netip.ParseAddrPort(raw)
-	if err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" || ap.Addr().Is4In6() {
+	switch {
+	case err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" || ap.Addr().Is4In6():
 		return problemError("want ip:port: hosts dial an IP address")
+	case ap.Addr().IsUnspecified():
+		return problemError("want the control plane's own IP, not a wildcard address")
 	}
 	return nil
 }
