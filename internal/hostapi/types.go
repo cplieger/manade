@@ -23,7 +23,7 @@ import (
 // different versions refuse at the upgrade, never at a start. Its major
 // moves with Document's Wire-Version, which
 // TestTheWireVersionMovesWithTheDocument records beside it.
-const WireVersion = "manade-host/3"
+const WireVersion = "manade-host/4"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.

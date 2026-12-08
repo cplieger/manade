@@ -15,7 +15,7 @@ require (
 	github.com/cplieger/go/httpclient v1.2.0
 	github.com/cplieger/go/httpserver v1.5.0
 	github.com/cplieger/go/httpserver/v2 v2.0.0-dev.16
-	github.com/cplieger/go/httpwire v1.0.0-dev.19
+	github.com/cplieger/go/httpwire v1.0.0-dev.21
 	github.com/cplieger/go/keylock v1.2.0-dev.1
 	github.com/cplieger/go/masked v1.0.0
 	github.com/cplieger/go/measure v1.3.0-dev.1
@@ -26,13 +26,12 @@ require (
 	github.com/cplieger/go/sealed v1.1.0-dev.1
 	github.com/cplieger/go/slogx v1.2.0-dev.1
 	github.com/cplieger/go/textsafe v1.1.0
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.14
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.18
 	github.com/cplieger/go/yamlenv v1.1.0
 	go.yaml.in/yaml/v4 v4.0.0
 )
 
 require (
-	github.com/cplieger/go/errcode v1.0.0-dev.1 // indirect
 	github.com/cplieger/go/jsonx v1.2.0-dev.1 // indirect
 	github.com/cplieger/go/sse/v2 v2.3.0-dev.28 // indirect
 	github.com/cplieger/go/ssrf v1.1.0 // indirect
