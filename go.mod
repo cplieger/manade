@@ -26,7 +26,7 @@ require (
 	github.com/cplieger/go/sealed v1.1.0-dev.1
 	github.com/cplieger/go/slogx v1.2.0-dev.1
 	github.com/cplieger/go/textsafe v1.1.0
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.18
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.19
 	github.com/cplieger/go/yamlenv v1.1.0
 	go.yaml.in/yaml/v4 v4.0.0
 )
