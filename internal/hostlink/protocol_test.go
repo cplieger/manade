@@ -24,9 +24,9 @@ func TestARefusalIsReadByItsShape(t *testing.T) {
 			RefusedError{Status: 429, Code: "rate_limited", Message: "too many failed enrolments from this address", Remediation: "Wait, then try again.", RetryAfter: 40 * time.Second},
 		},
 		"a version refusal": {
-			`{"code":"host_version_mismatch","message":"speaks another version","remediation":"Upgrade one.","want":"manade-host/3","got":"manade-host/2"}`,
+			`{"code":"host_version_mismatch","message":"speaks another version","remediation":"Upgrade one.","want":"manade-host/4","got":"manade-host/3"}`,
 			http.StatusUpgradeRequired,
-			RefusedError{Status: 426, Code: "host_version_mismatch", Message: "speaks another version", Remediation: "Upgrade one.", Want: "manade-host/3", Got: "manade-host/2"},
+			RefusedError{Status: 426, Code: "host_version_mismatch", Message: "speaks another version", Remediation: "Upgrade one.", Want: "manade-host/4", Got: "manade-host/3"},
 		},
 		"an envelope missing its remediation": {
 			`{"code":"token_used","message":"spent","request_id":"r1"}`,
