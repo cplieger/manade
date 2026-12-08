@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/actions/scaleset v0.5.0
 	github.com/cplieger/bolttable v1.2.0-dev.21
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.13
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.14
 	github.com/cplieger/go/chartdata v1.0.0-dev.14
 	github.com/cplieger/go/envx/v2 v2.0.0-dev.3
 	github.com/cplieger/go/filesafe v1.3.0-dev.1
@@ -20,11 +20,11 @@ require (
 	github.com/cplieger/go/masked v1.0.0
 	github.com/cplieger/go/measure v1.3.0-dev.1
 	github.com/cplieger/go/measure/v2 v2.1.0
-	github.com/cplieger/go/ownersock v1.0.0
+	github.com/cplieger/go/ownersock v1.1.0-dev.1
 	github.com/cplieger/go/pathinside v1.1.0
 	github.com/cplieger/go/scheduler v1.1.0
-	github.com/cplieger/go/sealed v1.0.0-dev.6
-	github.com/cplieger/go/slogx v1.1.0
+	github.com/cplieger/go/sealed v1.1.0-dev.1
+	github.com/cplieger/go/slogx v1.2.0-dev.1
 	github.com/cplieger/go/textsafe v1.1.0
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.14
 	github.com/cplieger/go/yamlenv v1.1.0
