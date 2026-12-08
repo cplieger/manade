@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/go/chartdata"
+	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
