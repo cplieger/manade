@@ -19,13 +19,13 @@ int main(void) { printf("%s %s\n", OpenSSL_version(OPENSSL_VERSION), zlibVersion
 C
 # shellcheck disable=SC2046 # pkg-config's flags are separate words.
 gcc -o libs libs.c $(pkg-config --cflags --libs openssl zlib) || fail "gcc against libssl and zlib"
-./libs | grep -q '^OpenSSL ' || fail "the program linked against libssl did not run"
+[[ "$(./libs)" == 'OpenSSL '* ]] || fail "the program linked against libssl did not run"
 
 # What actions/setup-go does: go.dev's newest release, run as uid 1001.
 arch=$(dpkg --print-architecture)
-read -r v sum < <(curl -fsSL 'https://go.dev/dl/?mode=json' \
+read -r v sum < <(curl -fsSL --retry 3 --retry-all-errors 'https://go.dev/dl/?mode=json' \
   | jq -r --arg a "$arch" '.[0] as $r | $r.files[] | select(.os == "linux" and .arch == $a and .kind == "archive") | "\($r.version) \(.sha256)"')
-curl -fsSL -o go.tgz "https://go.dev/dl/$v.linux-$arch.tar.gz"
+curl -fsSL --retry 3 --retry-all-errors -o go.tgz "https://go.dev/dl/$v.linux-$arch.tar.gz"
 printf '%s  go.tgz\n' "$sum" | sha256sum -c --quiet || fail "go checksum"
 tar -xzf go.tgz
 export PATH="$w/go/bin:$PATH" GOPATH="$w/gopath" GOCACHE="$w/gocache" GOTOOLCHAIN=local GOFLAGS='' CGO_ENABLED=1
