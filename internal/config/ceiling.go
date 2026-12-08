@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/go/envx/v2"
+	"github.com/cplieger/go/envx/v3"
 )
 
 // Ceiling is what a host's own environment lets a delivered section set,
