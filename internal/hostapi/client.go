@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
