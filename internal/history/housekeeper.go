@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/go/scheduler"
+	"github.com/cplieger/go/scheduler/v3"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/store"
 )
