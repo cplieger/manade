@@ -3,18 +3,21 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/health"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/r5/pool"
 )
 
@@ -57,19 +60,18 @@ func TestKeepMarkerFollowsThePoolAndDrains(t *testing.T) {
 	markerEvery = 10 * time.Millisecond
 	t.Cleanup(func() { markerEvery = every })
 	path := filepath.Join(t.TempDir(), ".healthy")
-	m := health.NewMarker(path, health.WithLogger(slog.New(slog.DiscardHandler)))
+	st := health.NewStatus(health.WithMarker(path), health.WithLogger(slog.New(slog.DiscardHandler)))
 	ctx, cancel := context.WithCancel(t.Context())
 	var healthy atomic.Bool
 	healthy.Store(true)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		keepMarker(ctx, health.NewLatch(m), signalFunc(healthy.Load))
+		keepMarker(ctx, st, health.SignalFunc(healthy.Load))
 	}()
-	probe := health.WithMaxAge(markerLease.Duration())
 	waitFor := func(fresh bool, what string) {
 		t.Helper()
-		for deadline := time.Now().Add(5 * time.Second); (health.Inspect(path, probe).State == health.MarkerFresh) != fresh; {
+		for deadline := time.Now().Add(5 * time.Second); markerFresh(path) != fresh; {
 			if time.Now().After(deadline) {
 				cancel()
 				<-done
@@ -85,8 +87,8 @@ func TestKeepMarkerFollowsThePoolAndDrains(t *testing.T) {
 	waitFor(true, "the marker never read fresh again once the pool recovered")
 	cancel()
 	<-done
-	if got := health.Inspect(path, probe).State; got != health.MarkerAbsent {
-		t.Errorf("marker after the drain = %v, want absent", got)
+	if markerPresent(t, path) {
+		t.Error("the marker is still there after the drain, want it removed")
 	}
 }
 
@@ -120,4 +122,22 @@ func TestServeHTTPServesMetricsAndHealth(t *testing.T) {
 	if err := <-served; err != nil {
 		t.Errorf("serveHTTP after cancel = %v, want nil", err)
 	}
+}
+
+// markerFresh reports whether the marker at path is there and younger than
+// markerLease, the deadline the health command's probe holds it to.
+func markerFresh(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && time.Since(fi.ModTime()) <= markerLease.Duration()
+}
+
+// markerPresent reports whether a marker is at path, failing the test on any
+// error but its absence.
+func markerPresent(t *testing.T, path string) bool {
+	t.Helper()
+	_, err := os.Stat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return err == nil
 }
