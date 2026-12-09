@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/go/measure"
+	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/manade/internal/r5/config"
 )
 
@@ -143,36 +143,36 @@ func newAt(cfg *config.Config, log *slog.Logger, now func() time.Time) (*Metrics
 	m := &Metrics{now: now, started: now(), log: cmp.Or(log, slog.Default()).With("pool", cfg.PoolName)}
 	m.reg = measure.NewRegistry("manade", measure.WithLogger(m.log))
 	scopeProfile := []string{scopeLabel, profileLabel}
-	capCPUs := measure.NewGauge("capacity_cpus", "The CPU budget.")
-	capMemory := measure.NewGauge("capacity_memory_bytes", "The memory budget.")
+	capCPUs := measure.NewGauge("capacity_cpus", "The CPU budget.", measure.UnitNone)
+	capMemory := measure.NewGauge("capacity_memory_bytes", "The memory budget.", measure.UnitBytes)
 	elevated := measure.NewLabeledGauge("profile_elevated",
-		"1 for each elevated field a profile sets.", []string{profileLabel, "grant"})
+		"1 for each elevated field a profile sets.", measure.UnitNone, []string{profileLabel, "grant"})
 	m.restReads = measure.NewLabeledCounter("rest_reads_total",
-		"Queued-jobs reads by result; unchanged is a 304, which costs no primary rate limit.", []string{resultLabel})
+		"Queued-jobs reads by result; unchanged is a 304, which costs no primary rate limit.", measure.UnitCount, []string{resultLabel})
 	m.queueRead = measure.NewLabeledGauge("queue_read_last_success_timestamp_seconds",
-		"End of the last sweep that read all of a repo scope's lists (process start until the first).", []string{scopeLabel})
+		"End of the last sweep that read all of a repo scope's lists (process start until the first).", measure.UnitSeconds, []string{scopeLabel})
 	m.starts = measure.NewLabeledCounter("runner_starts_total",
-		"Runner start attempts by result.", []string{scopeLabel, profileLabel, resultLabel})
+		"Runner start attempts by result.", measure.UnitCount, []string{scopeLabel, profileLabel, resultLabel})
 	m.exits = measure.NewLabeledCounter("runner_exits_total",
-		"How runners ended, by reason.", []string{scopeLabel, profileLabel, "reason"})
+		"How runners ended, by reason.", measure.UnitCount, []string{scopeLabel, profileLabel, "reason"})
 	m.jobQueue = measure.NewLabeledHistogram("job_queue_seconds",
-		"Time from a job's queueing to its runner's assignment.", []string{profileLabel}, measure.WithBuckets(queueBuckets))
+		"Time from a job's queueing to its runner's assignment.", measure.UnitSeconds, []string{profileLabel}, measure.WithBuckets(queueBuckets))
 	m.jobDuration = measure.NewLabeledHistogram("job_duration_seconds",
-		"Time from a job's runner assignment to its end, by result.", []string{profileLabel, resultLabel},
+		"Time from a job's runner assignment to its end, by result.", measure.UnitSeconds, []string{profileLabel, resultLabel},
 		measure.WithBuckets(durationBuckets))
 	m.poll = measure.NewLabeledGauge("poll_last_success_timestamp_seconds",
-		"Last good poll per scale set (process start until the first).", scopeProfile)
+		"Last good poll per scale set (process start until the first).", measure.UnitSeconds, scopeProfile)
 	m.reconcile = measure.NewGauge("reconcile_last_success_timestamp_seconds",
-		"Last good reconciler pass (process start until the first).")
-	m.booting = measure.NewGauge("booting", "1 from the start until boot has finished, then 0.")
+		"Last good reconciler pass (process start until the first).", measure.UnitSeconds)
+	m.booting = measure.NewGauge("booting", "1 from the start until boot has finished, then 0.", measure.UnitNone)
 	m.serving = measure.NewLabeledGauge("scope_serving",
-		"1 while the scope is served, 0 while it is stopped.", []string{scopeLabel})
+		"1 while the scope is served, 0 while it is stopped.", measure.UnitNone, []string{scopeLabel})
 	m.orphaned = measure.NewLabeledGauge("scale_sets_orphaned",
-		"Scale sets in the scope's runner group that the config does not name, as of boot.", []string{scopeLabel})
+		"Scale sets in the scope's runner group that the config does not name, as of boot.", measure.UnitCount, []string{scopeLabel})
 	m.imageCheck = measure.NewLabeledGauge("image_checked_timestamp_seconds",
-		"Last good check of a profile's image; 0 until the first.", []string{profileLabel})
-	m.githubErrs = measure.NewLabeledCounter("github_errors_total", "GitHub API failures by operation.", []string{"op"})
-	m.dockerErrs = measure.NewLabeledCounter("docker_errors_total", "Docker API failures by operation.", []string{"op"})
+		"Last good check of a profile's image; 0 until the first.", measure.UnitSeconds, []string{profileLabel})
+	m.githubErrs = measure.NewLabeledCounter("github_errors_total", "GitHub API failures by operation.", measure.UnitCount, []string{"op"})
+	m.dockerErrs = measure.NewLabeledCounter("docker_errors_total", "Docker API failures by operation.", measure.UnitCount, []string{"op"})
 
 	all := []measure.Metric{
 		capCPUs, capMemory, elevated, m.restReads, m.queueRead, m.starts, m.exits, m.jobQueue,
@@ -181,7 +181,7 @@ func newAt(cfg *config.Config, log *slog.Logger, now func() time.Time) (*Metrics
 	}
 	var capDisk *measure.Gauge
 	if cfg.Capacity.Disk > 0 {
-		capDisk = measure.NewGauge("capacity_disk_bytes", "The disk budget.")
+		capDisk = measure.NewGauge("capacity_disk_bytes", "The disk budget.", measure.UnitBytes)
 		all = append(all, capDisk)
 	}
 	for _, x := range all {

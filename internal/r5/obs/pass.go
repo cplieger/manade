@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/measure"
+	"github.com/cplieger/go/measure/v2"
 )
 
 // Source answers the pool's state. Concurrent scrapes and Pass call it, so it
@@ -53,23 +53,23 @@ type descs struct {
 // a disk budget.
 func (d *descs) collector(collect func(context.Context, *measure.Emitter), disk bool) *measure.Collector {
 	scopeProfile := []string{scopeLabel, profileLabel}
-	d.runners = measure.NewGaugeDesc("runners", "Runners now, by state.", []string{scopeLabel, profileLabel, "state"})
+	d.runners = measure.NewGaugeDesc("runners", "Runners now, by state.", measure.UnitCount, []string{scopeLabel, profileLabel, "state"})
 	d.queued = measure.NewGaugeDesc("jobs_queued",
-		"Ranked jobs waiting in the one queue, less those assigned, unfundable or unassignable.", scopeProfile)
+		"Ranked jobs waiting in the one queue, less those assigned, unfundable or unassignable.", measure.UnitCount, scopeProfile)
 	d.assigned = measure.NewGaugeDesc("jobs_assigned_unstarted",
-		"Jobs GitHub assigned to the scale set that no runner has taken yet.", scopeProfile)
+		"Jobs GitHub assigned to the scale set that no runner has taken yet.", measure.UnitCount, scopeProfile)
 	d.unassignable = measure.NewGaugeDesc("jobs_unassignable",
-		"Queued jobs left out of the queue because GitHub left a funded slot unused for two polls.", scopeProfile)
+		"Queued jobs left out of the queue because GitHub left a funded slot unused for two polls.", measure.UnitCount, scopeProfile)
 	d.unfundable = measure.NewGaugeDesc("jobs_unfundable",
-		"Queued jobs left out of the queue because the pool cannot run them now, by reason.",
+		"Queued jobs left out of the queue because the pool cannot run them now, by reason.", measure.UnitCount,
 		[]string{scopeLabel, profileLabel, "reason"})
-	d.reservedCPUs = measure.NewGaugeDesc("reserved_cpus", "CPUs live runners reserve.", nil)
-	d.reservedMemory = measure.NewGaugeDesc("reserved_memory_bytes", "Memory live runners reserve.", nil)
+	d.reservedCPUs = measure.NewGaugeDesc("reserved_cpus", "CPUs live runners reserve.", measure.UnitNone, nil)
+	d.reservedMemory = measure.NewGaugeDesc("reserved_memory_bytes", "Memory live runners reserve.", measure.UnitBytes, nil)
 	d.headWait = measure.NewGaugeDesc("queue_head_wait_seconds",
-		"How long the head of the one queue has waited; repo scopes only.", nil)
+		"How long the head of the one queue has waited; repo scopes only.", measure.UnitSeconds, nil)
 	all := []*measure.Desc{d.runners, d.queued, d.assigned, d.unassignable, d.unfundable, d.reservedCPUs, d.reservedMemory, d.headWait}
 	if disk {
-		d.reservedDisk = measure.NewGaugeDesc("reserved_disk_bytes", "Disk live runners reserve.", nil)
+		d.reservedDisk = measure.NewGaugeDesc("reserved_disk_bytes", "Disk live runners reserve.", measure.UnitBytes, nil)
 		all = append(all, d.reservedDisk)
 	}
 	return measure.NewCollector(collect, all...)
