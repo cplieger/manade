@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"

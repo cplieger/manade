@@ -14,7 +14,7 @@ import (
 	"path"
 	"strconv"
 
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 )
 
 // logReadLimit bounds the bytes read from a log tail.
