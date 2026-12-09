@@ -22,8 +22,8 @@ github.com/cplieger/go/httpserver v1.5.0 h1:z4ji5vpyd6mhR+FnFtzFBe9Mv6nOuVPWhcFv
 github.com/cplieger/go/httpserver v1.5.0/go.mod h1:MuZxKRRjQG6DAJBO88cTGhVdhSCmBu2PMeA/DWRbiTQ=
 github.com/cplieger/go/httpserver/v2 v2.0.0-dev.16 h1:cY0c40shHSwzcNFfA/WSATVvnwyLWjCJGRD2ro6qiCs=
 github.com/cplieger/go/httpserver/v2 v2.0.0-dev.16/go.mod h1:9hLy9zR2SLEC/2SNIjcJNbqDFlS54THthyUQ5gIB3rk=
-github.com/cplieger/go/httpwire v1.0.0-dev.22 h1:nSZJBc7BRpSK4HdZU01zU0kHzNKTVTk530a6FYbTwbI=
-github.com/cplieger/go/httpwire v1.0.0-dev.22/go.mod h1:b4B1EbcKDjk8N8MW9Biz3bGyKTRY+uGP/yTu0WyxcZI=
+github.com/cplieger/go/httpwire v1.0.0-dev.25 h1:eqv5J+LNqMA1XOrzIF5jq5ZIpH4zaKtGpgMRM2YD+PM=
+github.com/cplieger/go/httpwire v1.0.0-dev.25/go.mod h1:fxO7PIskhAbNSRJN7KB1eoTEQVdGmVgFMDJIkXxfGkA=
 github.com/cplieger/go/jsonx v1.2.0-dev.2 h1:RyYFtEPdq4CbAw7LHau130i7YpkA4PxwkRsJcKYhpfI=
 github.com/cplieger/go/jsonx v1.2.0-dev.2/go.mod h1:5+WTZAvX44GBtyJNydDCw28Jh7D8DzBBlVMgIeuYty4=
 github.com/cplieger/go/keylock v1.2.0-dev.2 h1:CSyqDVWBD3LHe6FlDHsGTB1o4/m5UhqVKD6B3CQKEZU=
@@ -40,8 +40,8 @@ github.com/cplieger/go/pathinside v1.2.0-dev.1 h1:nmKcl9r4GsnuCBiyA/9mXCQaYoHQ4v
 github.com/cplieger/go/pathinside v1.2.0-dev.1/go.mod h1:0AeBErC3Me8BEO7YqL+B1pwMUnhcmB2/PM1fWRz/6w0=
 github.com/cplieger/go/scheduler v1.1.0 h1:AzmRDvZ/wEEwK7Ab5Uz0Pa5Xx67oWndalpVknoWsGDQ=
 github.com/cplieger/go/scheduler v1.1.0/go.mod h1:PEVHRl8YalcfFnicvMQdoWQKM16Ddrby9GPlG1oxyQI=
-github.com/cplieger/go/sealed v1.1.0-dev.2 h1:bEtlADjO6ltRe+edSubrP7pGylUvH1t+ArhzfjO0M28=
-github.com/cplieger/go/sealed v1.1.0-dev.2/go.mod h1:TDpNTk39R6StyKy6YeR89j5FHq2f/cvo5WxRvekMCZE=
+github.com/cplieger/go/sealed v1.1.0-dev.3 h1:HWcXaqhfufEQDTbZiIaM/V+OaLiTTPs7TdphDBpi5+s=
+github.com/cplieger/go/sealed v1.1.0-dev.3/go.mod h1:2owvoaHsmNW2c7t1yQvJBPh9kRoLkaklb2IhBJcKO2Y=
 github.com/cplieger/go/slogx v1.2.0-dev.2 h1:0BPj0opJivX4RaLE7nTSFf1V44rEa2bfNOXakIzxRyw=
 github.com/cplieger/go/slogx v1.2.0-dev.2/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sse/v2 v2.3.0-dev.28 h1:W7a1NZxvFlvcH5bMKTLjAPhtMIEKTFN71Vku10l/kA0=
