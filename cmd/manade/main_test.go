@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/health"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/docker"
 	"github.com/cplieger/manade/internal/r5/obs"
@@ -321,7 +320,7 @@ func TestRunPoolServesHealthThroughTheShutdown(t *testing.T) {
 	}
 	p := &fakeServer{health: pool.Health{Started: true, Listening: true, Reconciling: true}, run: func(ctx context.Context) error {
 		for deadline := time.Now().Add(5 * time.Second); !during.fresh && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-			during.fresh = health.Inspect(path, health.WithMaxAge(markerLease.Duration())).State == health.MarkerFresh
+			during.fresh = markerFresh(path)
 		}
 		cancel()
 		<-ctx.Done()
@@ -344,8 +343,8 @@ func TestRunPoolServesHealthThroughTheShutdown(t *testing.T) {
 	if during.status != http.StatusServiceUnavailable || !slices.Equal(during.reasons, []string{"the pool is shutting down"}) {
 		t.Errorf("/healthz during the shutdown = %d %q, want 503 naming the shutdown", during.status, during.reasons)
 	}
-	if got := health.Inspect(path).State; got != health.MarkerAbsent {
-		t.Errorf("marker after runPool = %v, want absent", got)
+	if markerPresent(t, path) {
+		t.Error("the marker is still there after runPool, want it removed")
 	}
 }
 

@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cplieger/go/health"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/docker"
@@ -236,12 +236,11 @@ var _ server = (*pool.Pool)(nil)
 func runPool(ctx context.Context, p server, ln net.Listener, m *obs.Metrics, log *slog.Logger) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	marker := health.NewMarker(markerPath, health.WithLogger(log))
-	defer marker.Cleanup()
+	status := health.NewStatus(health.WithMarker(markerPath), health.WithLogger(log))
 	kept := make(chan struct{})
 	go func() {
 		defer close(kept)
-		keepMarker(ctx, health.NewLatch(marker), p)
+		keepMarker(ctx, status, p)
 	}()
 	served := make(chan error, 1)
 	// The listener outlives ctx, so /metrics and /healthz answer through the
