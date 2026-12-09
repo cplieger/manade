@@ -13,7 +13,7 @@ require (
 	github.com/cplieger/go/httpcache v1.2.0-dev.2
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.2
 	github.com/cplieger/go/httpserver v1.5.0
-	github.com/cplieger/go/httpserver/v2 v2.0.0-dev.16
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.9
 	github.com/cplieger/go/httpwire v1.0.0-dev.25
 	github.com/cplieger/go/keylock v1.2.0-dev.2
 	github.com/cplieger/go/masked v1.1.0-dev.1
@@ -31,10 +31,13 @@ require (
 )
 
 require (
+	github.com/cplieger/go/errcode v1.0.0-dev.3 // indirect
 	github.com/cplieger/go/httpclient v1.2.0 // indirect
+	github.com/cplieger/go/httpserver/v2 v2.0.0-dev.16 // indirect
 	github.com/cplieger/go/jsonx v1.2.0-dev.2 // indirect
 	github.com/cplieger/go/sse/v2 v2.3.0-dev.28 // indirect
 	github.com/cplieger/go/ssrf v1.1.0 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.3 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.1 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
