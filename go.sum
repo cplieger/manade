@@ -1,7 +1,7 @@
 github.com/actions/scaleset v0.5.0 h1:IoE2xjt9cXyTndIrpz5pMoKpzV/fW2ECIEJc5xuHRbM=
 github.com/actions/scaleset v0.5.0/go.mod h1:LCtLcbityq9lCavtAK5l6ot7FwiQOfIsGB5027dfk6c=
-github.com/cplieger/bolttable v1.3.0-dev.1 h1:C4AJij5ify3uWStDspoAAsWqR5pq8oPx/3sRYl3NzIQ=
-github.com/cplieger/bolttable v1.3.0-dev.1/go.mod h1:AgronwALG9M8ml+wk0LMkTovCdAfk/d46eWSlHE30hs=
+github.com/cplieger/bolttable v1.3.0-dev.2 h1:1WPO9grV1XDgOH931ozbkLyng3wPrG5JDYWfH2F92CI=
+github.com/cplieger/bolttable v1.3.0-dev.2/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.16 h1:1LX1qNAtZyLiWY/VgiVyCrUMmFX0sLy7ZZ6323CysB0=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.16/go.mod h1:NhsE8T2A/Fwe+sCkq/vHb3w/dXFb5SUCnAtTKr5oy4w=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.3 h1:xNqOoO1Zb7vN3gyYhCnCV2lIszPgErbMhCoscqd5LGg=
