@@ -40,8 +40,8 @@ github.com/cplieger/go/pathinside v1.2.0-dev.1 h1:nmKcl9r4GsnuCBiyA/9mXCQaYoHQ4v
 github.com/cplieger/go/pathinside v1.2.0-dev.1/go.mod h1:0AeBErC3Me8BEO7YqL+B1pwMUnhcmB2/PM1fWRz/6w0=
 github.com/cplieger/go/scheduler v1.1.0 h1:AzmRDvZ/wEEwK7Ab5Uz0Pa5Xx67oWndalpVknoWsGDQ=
 github.com/cplieger/go/scheduler v1.1.0/go.mod h1:PEVHRl8YalcfFnicvMQdoWQKM16Ddrby9GPlG1oxyQI=
-github.com/cplieger/go/sealed v1.1.0-dev.2 h1:bEtlADjO6ltRe+edSubrP7pGylUvH1t+ArhzfjO0M28=
-github.com/cplieger/go/sealed v1.1.0-dev.2/go.mod h1:TDpNTk39R6StyKy6YeR89j5FHq2f/cvo5WxRvekMCZE=
+github.com/cplieger/go/sealed v1.1.0-dev.3 h1:HWcXaqhfufEQDTbZiIaM/V+OaLiTTPs7TdphDBpi5+s=
+github.com/cplieger/go/sealed v1.1.0-dev.3/go.mod h1:2owvoaHsmNW2c7t1yQvJBPh9kRoLkaklb2IhBJcKO2Y=
 github.com/cplieger/go/slogx v1.2.0-dev.2 h1:0BPj0opJivX4RaLE7nTSFf1V44rEa2bfNOXakIzxRyw=
 github.com/cplieger/go/slogx v1.2.0-dev.2/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sse/v2 v2.3.0-dev.28 h1:W7a1NZxvFlvcH5bMKTLjAPhtMIEKTFN71Vku10l/kA0=
@@ -52,8 +52,8 @@ github.com/cplieger/go/textsafe v1.2.0-dev.1 h1:HgwI8adSjlg5SDZdmSEXoFm1CvsWC/Gs
 github.com/cplieger/go/textsafe v1.2.0-dev.1/go.mod h1:Rtaf+NDDYytxacLjtKbcyyf1BByRHr89W4Dr0FZ6dfI=
 github.com/cplieger/go/urlform v1.3.0-dev.1 h1:M2usqDIsKBYBo+zqZNBwbH7kLBh1ggYHWHCcu0IQA/M=
 github.com/cplieger/go/urlform v1.3.0-dev.1/go.mod h1:YkfZlnh8zFjWs7RuwHuM9NGEDQPX0tZPx+TSou+LU/U=
-github.com/cplieger/go/wiregen/v3 v3.0.0-dev.19 h1:11y/CWqWRN/OEr7UQK3WLfzeRe24d/aZrR/I+UsVwp4=
-github.com/cplieger/go/wiregen/v3 v3.0.0-dev.19/go.mod h1:RA6sTzLzHIQKTsvgAB+vZKZtoqlw0a46pKOc5a3B9B0=
+github.com/cplieger/go/wiregen/v3 v3.0.0-dev.22 h1:D6rlENsgk3aOYcQ+I2FpL6BTXStUPb3W/cxFEmZmeMY=
+github.com/cplieger/go/wiregen/v3 v3.0.0-dev.22/go.mod h1:7epGPrvkOTC6aG8JP/wQIPqg64LDIKwBtEZuH02WLJI=
 github.com/cplieger/go/yamlenv v1.2.0-dev.1 h1:Y+h0TRrdBkJbr0ez+9Q+nwnqYzttjDyzkknY23/g3cc=
 github.com/cplieger/go/yamlenv v1.2.0-dev.1/go.mod h1:ghKYqIZdSzVozHLkF/GUyErF2t9oK3GxV2K7PsLfOjs=
 github.com/golang-jwt/jwt/v5 v5.4.0 h1:jJN4zDEjOuLrf58D7fEGYMrWDiGczMt+IavHmCc8lvM=
