@@ -15,8 +15,7 @@ import (
 )
 
 // backend is a hostapi.Backend whose probe waits for release and whose
-// changes come from changes. When streams is set, Subscribe sends each
-// stream's context on it.
+// changes come from changes.
 type backend struct {
 	changes chan hostapi.Runner
 	release chan struct{}

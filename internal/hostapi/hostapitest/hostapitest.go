@@ -149,8 +149,6 @@ type frames struct {
 	mu    sync.Mutex
 }
 
-// read reads body until it ends. A reader error other than the case's own
-// cancel is the host breaking the stream's grammar.
 func (fr *frames) read(t *testing.T, body io.Reader) {
 	rd := sse.NewReader(body)
 	for {
