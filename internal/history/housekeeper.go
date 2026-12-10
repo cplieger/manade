@@ -46,7 +46,7 @@ func NewHousekeeper(st *store.Store, settings func() *config.Config, log *slog.L
 // Run keeps the store at once and every hour until ctx ends.
 func (k *Housekeeper) Run(ctx context.Context) {
 	k.since.Store(k.now().UnixNano())
-	scheduler.RunLoop(ctx, k.run, scheduler.LoopOptions{Interval: keepEvery, FireOnStart: true})
+	scheduler.RunLoop(ctx, k.run, scheduler.LoopOptions{Cadence: scheduler.Scheduled(keepEvery)})
 }
 
 // Due answers when a finished run is due: keepLease after Run began or the

@@ -50,7 +50,7 @@ func (p *Pool) runReconciler(ctx context.Context) {
 			}
 		}
 	})
-	scheduler.RunLoop(ctx, func(ctx context.Context) { p.pass(ctx) }, scheduler.LoopOptions{Interval: reconcileEvery})
+	scheduler.RunLoop(ctx, func(ctx context.Context) { p.pass(ctx) }, scheduler.LoopOptions{Cadence: scheduler.Scheduled(reconcileEvery), Last: time.Now()})
 }
 
 func (p *Pool) watchDies(ctx context.Context) {

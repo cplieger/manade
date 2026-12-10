@@ -96,7 +96,7 @@ func (g *generation) runReconciler(ctx context.Context, stop <-chan struct{}, i 
 
 // runStep runs the pool-wide step every reconcileEvery until ctx ends.
 func (g *generation) runStep(ctx context.Context) {
-	scheduler.RunLoop(ctx, g.step, scheduler.LoopOptions{Interval: reconcileEvery})
+	scheduler.RunLoop(ctx, g.step, scheduler.LoopOptions{Cadence: scheduler.Scheduled(reconcileEvery), Last: time.Now()})
 }
 
 // wakeAll asks every host's loop for a pass.
