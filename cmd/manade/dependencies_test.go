@@ -22,6 +22,7 @@ var allowedModules = []string{
 	"golang.org/x/net",   // httpserver/v2, which parses a page shell's HTML
 	"golang.org/x/sync",  // bolttable
 	"golang.org/x/sys",   // bolttable
+	"golang.org/x/text",  // httpclient/v2's proxy rules, through x/net's httpproxy and idna
 	"golang.org/x/tools", // wiregen/v3, which reads the wire types from source
 }
 
