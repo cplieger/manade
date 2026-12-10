@@ -41,10 +41,15 @@ var causeTexts = map[httpclient.Cause]string{
 	httpclient.CauseTooLarge: "an answer was too large",
 }
 
-// class names err: a cause httpclient knows, a system error's own text, a
+// class names err: a peer's TLS alert, a cause httpclient knows, a system error's own text, a
 // closed connection, or what httpclient.LogSafeError renders, which classes
 // a peer's quoted bytes.
 func class(err error) string {
+	// A peer's TLS alert is one of crypto/tls's fixed alert names, which
+	// tells a refused certificate from any other handshake failure.
+	if oe, ok := errors.AsType[*net.OpError](err); ok && oe.Op == "remote error" && oe.Err != nil {
+		return "remote error: " + oe.Err.Error()
+	}
 	if text, ok := causeTexts[httpclient.CauseOf(err)]; ok {
 		return text
 	}

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -46,6 +47,10 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		"a closed connection": {err: net.ErrClosed, want: "dialing: the connection closed"},
 		"an error of its own": {err: own, want: "dialing: the host holds no identity"},
 		"a malformed answer":  {err: malformed, want: "dialing: malformed HTTP response"},
+		"a peer's TLS alert": {
+			err:  fmt.Errorf("tls: %w", &net.OpError{Op: "remote error", Err: errors.New("tls: bad certificate")}),
+			want: "dialing: remote error: tls: bad certificate",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := Wrap("dialing", tc.err)
