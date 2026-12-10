@@ -23,7 +23,7 @@ import (
 // different versions refuse at the upgrade, never at a start. Its major
 // moves with Document's Wire-Version, which
 // TestTheWireVersionMovesWithTheDocument records beside it.
-const WireVersion = "manade-host/4"
+const WireVersion = "manade-host/5"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -44,7 +44,7 @@ const (
 	// eventsBound ends an events stream, after which the client reconnects
 	// and lists again.
 	eventsBound = time.Hour
-	// heartbeatEvery is how often an events stream writes a line when no runner
+	// heartbeatEvery is how often an events stream writes a frame when no runner
 	// changes, so a client can tell an idle stream from a dead link.
 	heartbeatEvery = 30 * time.Second
 )
@@ -74,8 +74,6 @@ const (
 	DiagLimit = 8 << 20
 	// answerLimit caps a JSON answer the client reads.
 	answerLimit = 16 << 20
-	// eventLimit caps one events line.
-	eventLimit = 64 << 10
 )
 
 // Section is a PUT /v1/section body and the host's persisted section: the
@@ -544,19 +542,19 @@ type RunnerList struct {
 	Runners    []Runner `json:"runners"`
 }
 
-// EventType is what an events line carries.
+// EventType is an event's type, which names its SSE frame.
 type EventType string
 
 // The event types.
 const (
 	EventRunner    EventType = "runner"
 	eventHeartbeat EventType = "heartbeat"
-	// EventRestarting is the stream's last line: the host restarts to apply
+	// EventRestarting is the stream's last event: the host restarts to apply
 	// its section, and its connection ends.
 	EventRestarting EventType = "restarting"
 )
 
-// Event is one line of GET /v1/events: a runner's new state, a heartbeat or
+// Event is one frame's data on GET /v1/events: a runner's new state, a heartbeat or
 // the restart announcement, the last two with no runner.
 type Event struct {
 	Time       time.Time `json:"time"`

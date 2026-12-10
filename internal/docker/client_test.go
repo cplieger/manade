@@ -59,8 +59,8 @@ func TestDial(t *testing.T) {
 		}
 	})
 	t.Run("refuses a malformed version", func(t *testing.T) {
-		d := newDaemon(t, "one.forty\n")
-		if _, err := dialWith(t.Context(), d.ln.dial, nil); !errors.Is(err, errAPIVersion) || strings.Contains(err.Error(), "\n") {
+		d := newDaemon(t, "canary.forty\n")
+		if _, err := dialWith(t.Context(), d.ln.dial, nil); !errors.Is(err, errAPIVersion) || strings.Contains(err.Error(), "\n") || strings.Contains(err.Error(), "canary") {
 			t.Errorf("Dial = %v, want errAPIVersion on one line", err)
 		}
 	})
@@ -142,6 +142,10 @@ func TestDaemonError(t *testing.T) {
 			writeError(w, http.StatusConflict, "removal in progress")
 		case "server":
 			writeError(w, http.StatusInternalServerError, "line one\nline two\x1b[31m")
+		case "canary":
+			writeError(w, http.StatusBadRequest, "invalid mount config: bind source path does not exist: /srv/CANARY")
+		case "space":
+			writeError(w, http.StatusInternalServerError, "write /var/lib/docker/CANARY: no space left on device")
 		case "plain":
 			w.WriteHeader(http.StatusBadGateway)
 			_, _ = w.Write([]byte("<html>"))
@@ -155,10 +159,22 @@ func TestDaemonError(t *testing.T) {
 			t.Errorf("err = %v, want an inspect daemonError 409 matching ErrConflict only", err)
 		}
 	})
-	t.Run("the message is one sanitized line", func(t *testing.T) {
+	t.Run("the error names the call and the status, never the daemon's text", func(t *testing.T) {
+		_, _, err := c.InspectContainer(t.Context(), "canary")
+		if err == nil || strings.Contains(err.Error(), "CANARY") || !strings.Contains(err.Error(), "inspect") || !strings.Contains(err.Error(), "400") {
+			t.Errorf("err = %q, want the call and its status alone", err)
+		}
+	})
+	t.Run("a refusal for space matches ErrNoSpace and names no path", func(t *testing.T) {
+		_, _, err := c.InspectContainer(t.Context(), "space")
+		if !errors.Is(err, ErrNoSpace) || strings.Contains(err.Error(), "CANARY") {
+			t.Errorf("err = %q, want ErrNoSpace naming no path", err)
+		}
+	})
+	t.Run("a server error is one line", func(t *testing.T) {
 		_, _, err := c.InspectContainer(t.Context(), "server")
-		if err == nil || strings.ContainsAny(err.Error(), "\n\x1b") || !strings.Contains(err.Error(), "line one") {
-			t.Errorf("err = %q, want the daemon's text on one line without controls", err)
+		if err == nil || strings.ContainsAny(err.Error(), "\n\x1b") || strings.Contains(err.Error(), "line one") {
+			t.Errorf("err = %q, want one line without the daemon's text", err)
 		}
 		if !errors.Is(err, httpclient.ErrServerError) {
 			t.Errorf("err = %v, want httpclient.ErrServerError", err)
@@ -217,5 +233,21 @@ func TestParseAPIVersion(t *testing.T) {
 	w, _ := parseAPIVersion("1.10")
 	if err != nil || v >= w || v.String() != "1.9" {
 		t.Errorf("parseAPIVersion(1.9) = %v, %v; want 1.9, ordered below 1.10", v, err)
+	}
+}
+
+// A call the connection fails names its call, never the request's URL,
+// whose path and query carry container names and image references.
+func TestATransportFailureNamesNoURL(t *testing.T) {
+	d := newDaemon(t, "1.51")
+	d.handle("POST /images/create", func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	})
+	err := d.dial(t).PullImage(t.Context(), "registry.canary.lan/canary/runner:1", "")
+	if err == nil || strings.Contains(err.Error(), "canary") || !strings.Contains(err.Error(), "docker pull") {
+		t.Errorf("PullImage = %v, want the call named and no URL", err)
 	}
 }

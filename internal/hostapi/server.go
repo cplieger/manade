@@ -11,10 +11,12 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sse/v3"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
 )
@@ -123,11 +125,54 @@ var envNameRe = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
 // Server serves the host API for one supervisor run.
 type Server struct {
-	backend    Backend
-	log        *slog.Logger
+	backend Backend
+	log     *slog.Logger
+	// idle, once made, closes when the last open events stream returns.
+	idle       chan struct{}
 	instanceID string
 	// heartbeat is heartbeatEvery, a test seam.
 	heartbeat time.Duration
+	streams   int
+	streamsMu sync.Mutex
+}
+
+// AwaitStreams waits until every open events stream has returned, or ctx
+// ends, and at most two write timeouts: a stream's write under way, then
+// its restarting frame.
+func (s *Server) AwaitStreams(ctx context.Context) {
+	s.streamsMu.Lock()
+	if s.streams == 0 {
+		s.streamsMu.Unlock()
+		return
+	}
+	if s.idle == nil {
+		s.idle = make(chan struct{})
+	}
+	idle := s.idle
+	s.streamsMu.Unlock()
+	t := time.NewTimer(2 * quickTimeout)
+	defer t.Stop()
+	select {
+	case <-idle:
+	case <-t.C:
+	case <-ctx.Done():
+	}
+}
+
+// openStream counts an events stream open until the func it answers runs.
+func (s *Server) openStream() func() {
+	s.streamsMu.Lock()
+	s.streams++
+	s.streamsMu.Unlock()
+	return func() {
+		s.streamsMu.Lock()
+		defer s.streamsMu.Unlock()
+		s.streams--
+		if s.streams == 0 && s.idle != nil {
+			close(s.idle)
+			s.idle = nil
+		}
+	}
 }
 
 // NewServer serves backend, stamping instanceID on every answer that names
@@ -357,23 +402,30 @@ func pathRunner(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return name, true
 }
 
-// events streams one JSON line per runner change, and a heartbeat line every
-// heartbeat, until the client leaves, the host stops or eventsBound passes.
+// events writes restarting as the stream's last frame when the host restarts.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	defer s.openStream()()
 	ctx, cancel := context.WithTimeout(r.Context(), eventsBound)
 	defer cancel()
+	r = r.WithContext(ctx)
 	changes, err := s.backend.Subscribe(ctx)
 	if err != nil {
 		codes.Catalog.WriteError(w, r, s.refusal(ctx, err))
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.WriteHeader(http.StatusOK)
-	enc := json.NewEncoder(w)
+	sw, err := sse.NewWriter(w, r, quickTimeout)
+	switch {
+	case errors.Is(err, sse.ErrStreamingUnsupported):
+		s.log.Error("The host API cannot stream events through its response writer")
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codes.StreamingUnsupported, Message: "the host cannot stream events"})
+		return
+	case err != nil:
+		return
+	}
 	tick := time.NewTicker(s.heartbeat)
 	defer tick.Stop()
 	restarting := s.backend.Restarting()
-	write := func(ev *Event) bool { return s.writeLine(w, enc, ev) }
+	write := func(ev *Event) bool { return s.writeEvent(sw, ev) }
 	if !write(&Event{Type: eventHeartbeat, Time: time.Now(), InstanceID: s.instanceID}) {
 		return
 	}
@@ -381,11 +433,6 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		var ev Event
 		select {
 		case <-ctx.Done():
-			select {
-			case <-restarting:
-				write(&Event{Type: EventRestarting, Time: time.Now(), InstanceID: s.instanceID})
-			default:
-			}
 			return
 		case run, open := <-changes:
 			if !open {
@@ -405,20 +452,13 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// writeLine writes and flushes one events line within quickTimeout.
-func (s *Server) writeLine(w http.ResponseWriter, enc *json.Encoder, ev *Event) bool {
-	s.writeDeadline(w, quickTimeout)
-	rc := http.NewResponseController(w)
-	if enc.Encode(ev) != nil || rc.Flush() != nil {
+func (s *Server) writeEvent(sw *sse.Writer, ev *Event) bool {
+	data, err := json.Marshal(ev)
+	if err != nil {
+		s.log.Error("The host API could not encode an event", "type", ev.Type, "error", err)
 		return false
 	}
-	// Go's HTTP/2 server resets a stream whose write deadline passes even
-	// while the handler waits between writes, so the bound ends once the
-	// line is written.
-	if err := rc.SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		s.log.Warn("The host API could not lift an events line's write bound", "error", err)
-	}
-	return true
+	return sw.Event(string(ev.Type), data) == nil
 }
 
 func (s *Server) probe(ctx context.Context, _ httpwire.Call[none, none, none, none]) (ProbeReport, error) {

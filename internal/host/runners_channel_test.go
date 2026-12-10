@@ -277,7 +277,7 @@ func TestASlowStartOverTheChannelIsStarted(t *testing.T) {
 }
 
 // Over the channel, a start's secret entry is in no answer the control
-// plane reads after the POST, in no events line and in no host log line.
+// plane reads after the POST, in no event and in no host log line.
 func TestASecretEntryIsInNoAnswerOverTheChannel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
@@ -610,8 +610,8 @@ func TestAVanishedImageOverTheChannelIsPulledAgain(t *testing.T) {
 		if last := lines[len(lines)-1]; last.State != hostapi.StateFailed || !strings.Contains(last.Reason, "no such image") || !strings.Contains(last.Reason, "sha256:a1") {
 			t.Errorf("last event for r1 = %+v, want failed for the missing sha256:a1", last)
 		}
-		if p := profileOver(t, l, "small"); p.Ready || p.Reason != hostapi.ReasonImageMissing || !strings.Contains(p.Failure, "sha256:a1") {
-			t.Errorf("profile small = %+v while the pull is held, want not ready, image_missing, naming sha256:a1", p)
+		if p := profileOver(t, l, "small"); p.Ready || p.Reason != hostapi.ReasonImageMissing || p.Failure != "the daemon no longer holds the image" {
+			t.Errorf("profile small = %+v while the pull is held, want not ready, image_missing, the image gone", p)
 		}
 		if _, err := l.API.CreateRunner(t.Context(), request("r2", "small")); !heldFor(err, hostapi.ReasonImageMissing) {
 			t.Errorf("POST r2 while the pull is held = %v, want not ready, image_missing", err)

@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/connerr"
 )
 
 // sweepEvery is how often the wall clock is compared with every admitted
@@ -183,7 +184,7 @@ func (l *admitListener) admit(ctx context.Context, raw net.Conn) {
 	cancel()
 	if err != nil {
 		_ = c.Close()
-		l.s.log.Debug("A host's TLS handshake failed", "remote", raw.RemoteAddr().String(), "error", err)
+		l.s.log.Debug("A host's TLS handshake failed", "remote", raw.RemoteAddr().String(), "error", connerr.Wrap("the handshake", err))
 		return
 	}
 	cs := c.ConnectionState()

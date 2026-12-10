@@ -67,6 +67,8 @@ var (
 	// ErrNetworkMissing is a start the daemon refused because the
 	// container's network is gone; the create never checks it.
 	ErrNetworkMissing = errors.New("docker: no such network")
+	// ErrNoSpace is a call the daemon refused for want of space.
+	ErrNoSpace = errors.New("docker: no space left")
 )
 
 // errAPIVersion is returned by Dial for a daemon whose API range does not
@@ -74,7 +76,8 @@ var (
 var errAPIVersion = errors.New("docker: unsupported API version")
 
 // daemonError is a non-2xx answer. Message is the daemon's own text, sanitized
-// to one line and capped.
+// to one line and capped, which Is reads and Error never shows: it can quote
+// a request's paths and references.
 type daemonError struct {
 	status  error
 	Op      string
@@ -83,7 +86,13 @@ type daemonError struct {
 }
 
 func (e *daemonError) Error() string {
-	return "docker " + e.Op + ": status " + strconv.Itoa(e.Code) + ": " + e.Message
+	class := http.StatusText(e.Code)
+	for _, c := range []error{ErrImageMissing, ErrNetworkMissing, ErrNoSpace} {
+		if e.Is(c) {
+			class = strings.TrimPrefix(c.Error(), "docker: ")
+		}
+	}
+	return "docker " + e.Op + ": status " + strconv.Itoa(e.Code) + ": " + class
 }
 
 // Is matches errNotFound for a 404, ErrConflict for a 409, ErrImageMissing
@@ -97,6 +106,8 @@ func (e *daemonError) Is(target error) bool {
 		return e.Code == http.StatusConflict
 	case ErrImageMissing:
 		return e.Code == http.StatusNotFound && strings.Contains(strings.ToLower(e.Message), "no such image")
+	case ErrNoSpace:
+		return mentionsNoSpace(e.Message)
 	case ErrNetworkMissing:
 		// libnetwork's ErrNoSuchNetwork: "network <name> not found".
 		m := strings.ToLower(e.Message)
@@ -164,7 +175,7 @@ func dialWith(ctx context.Context, dial dialer, observe Observer) (*Client, erro
 	}
 	daemonMax, err := parseAPIVersion(v.APIVersion)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the daemon reports %q", errAPIVersion, textsafe.SanitizeSingleLineBounded(v.APIVersion, 32))
+		return nil, fmt.Errorf("%w: the daemon's ApiVersion is not a version", errAPIVersion)
 	}
 	if daemonMax < minAPIVersion {
 		return nil, fmt.Errorf("%w: the daemon speaks up to %s, below the minimum %s (Docker Engine 19.03)", errAPIVersion, daemonMax, minAPIVersion)
@@ -212,7 +223,7 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 	u := url.URL{Scheme: "http", Host: "docker", Path: c.path(path), RawQuery: query.Encode()}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), rd)
 	if err != nil {
-		return nil, fmt.Errorf("docker %s: %w", op, err)
+		return nil, fmt.Errorf("docker %s: %w", op, httpclient.LogSafeError(err))
 	}
 	maps.Copy(req.Header, header)
 	if contentType != "" {
@@ -222,12 +233,21 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 	resp, err := hc.Do(req)
 	c.observe(op, time.Since(start))
 	if err != nil {
-		return nil, fmt.Errorf("docker %s: %w", op, err)
+		// LogSafeError drops the URL, whose path and query carry container
+		// names and image references.
+		return nil, fmt.Errorf("docker %s: %w", op, httpclient.LogSafeError(err))
 	}
 	if status := httpclient.CheckStatus(resp); status != nil {
 		return nil, apiError(op, resp, status)
 	}
 	return resp.Body, nil
+}
+
+// mentionsNoSpace reports the daemon's text for a refusal for want of space,
+// which Docker gives only in its text.
+func mentionsNoSpace(text string) bool {
+	s := strings.ToLower(text)
+	return strings.Contains(s, "no space left on device") || strings.Contains(s, "disk quota exceeded")
 }
 
 // apiError reads the daemon's {"message": ...} body and closes it.

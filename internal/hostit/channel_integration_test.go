@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,7 +46,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 	}
 }
 
-// A network.subnet change restarts the host: its last events line says so,
+// A network.subnet change restarts the host: its last event says so,
 // it exits 75, restart: unless-stopped boots it again in a fresh network
 // namespace, and it reconnects running the new section on the new subnet.
 func TestSubnetChangeRestartsTheHost(t *testing.T) {
@@ -62,11 +63,21 @@ func TestSubnetChangeRestartsTheHost(t *testing.T) {
 	marker := [2][]string{{"nft", "add", "table", "inet", "manadetest_marker"}, {"nft", "list", "table", "inet", "manadetest_marker"}}
 	docker(t, append([]string{"exec", h.ctr}, marker[0]...)...)
 	events := make(chan []hostapi.EventType, 1)
+	opened := make(chan struct{})
 	go func() {
 		var got []hostapi.EventType
-		_ = before.API.Events(context.Background(), func(e *hostapi.Event) { got = append(got, e.Type) })
+		var once sync.Once
+		_ = before.API.Events(context.Background(), func(e *hostapi.Event) {
+			once.Do(func() { close(opened) })
+			got = append(got, e.Type)
+		})
 		events <- got
 	}()
+	select {
+	case <-opened:
+	case <-time.After(time.Minute):
+		t.Fatal("the events stream sent no first event")
+	}
 	next := settings(`{"network": {"subnet": "10.232.0.0/24"}}`)
 	ans, err := h.deliver(2, next)
 	if err != nil || ans.Applies != hostapi.SectionPendingRestart {

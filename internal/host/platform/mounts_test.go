@@ -2,6 +2,7 @@ package platform
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -25,9 +26,9 @@ func TestParseMountinfo(t *testing.T) {
 }
 
 func TestParseMountinfoRefusesAShortLine(t *testing.T) {
-	for _, s := range []string{"36 35 98:0 / / rw ext3\n", "36 35 98:0 / / - ext3\n", "36 35 98:0 / / rw - ext3 /dev\n"} {
-		if _, err := parseMountinfo(s); err == nil {
-			t.Errorf("parseMountinfo(%q) = nil error", s)
+	for _, s := range []string{"36 35 98:0 / /canary rw ext3\n", "36 35 98:0 / /canary - ext3\n", "36 35 98:0 / /canary rw - ext3 /dev\n"} {
+		if _, err := parseMountinfo(s); err == nil || strings.Contains(err.Error(), "canary") {
+			t.Errorf("parseMountinfo(%q) = %v, want a refusal naming no mount", s, err)
 		}
 	}
 }

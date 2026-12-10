@@ -96,6 +96,9 @@ type fakeHost struct {
 	disconnected bool
 	refuse       bool
 	failStart    bool
+	// streamEnds, set, ends each events stream at once, as a host does at
+	// its stream's bound.
+	streamEnds bool
 	// agents is each POST's agent, in order.
 	agents []hostapi.Agent
 	// enrolled is a host on the TLS listener. Its connection is closed
@@ -277,10 +280,13 @@ func (f *fakeHost) Probe(ctx context.Context, _ time.Duration) (hostapi.ProbeRep
 func (f *fakeHost) Events(ctx context.Context, _ func(*hostapi.Event)) error {
 	f.mu.Lock()
 	f.streams++
-	notUp := f.notUp
+	notUp, ends := f.notUp, f.streamEnds
 	f.mu.Unlock()
 	if notUp != nil {
 		return notUp
+	}
+	if ends {
+		return nil
 	}
 	<-ctx.Done()
 	return ctx.Err()

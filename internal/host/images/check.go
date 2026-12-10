@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/jobspec"
@@ -21,9 +20,18 @@ import (
 // runs even after the check's context ended.
 const cleanupTimeout = docker.CallTimeout
 
-// errNotCached is a pull that succeeded with the reference still missing
-// from the daemon's cache.
-var errNotCached = errors.New("the pulled image is not in the daemon's cache")
+// The failures of bringing an image into service. None quotes the image's
+// reference, its registry or the daemon's text.
+var (
+	// errNotCached is a pull that succeeded with the reference still
+	// missing from the daemon's cache.
+	errNotCached   = errors.New("the pulled image is not in the daemon's cache")
+	errDigest      = errors.New("the registry did not answer the image's digest")
+	errPull        = errors.New("the image did not pull")
+	errJobProcess  = errors.New("the image's " + docker.LabelAgentJobProcess + " label is not a bare process name")
+	errDiagnostics = errors.New("the image's " + docker.LabelAgentDiagnostics + " label is not an absolute clean path")
+	errUser        = errors.New("the image's user does not resolve through its own passwd and group files")
+)
 
 // check brings r's current image into service: resolve a registry an
 // internet: false host must check, then inspect the cache, ask a tag's
@@ -42,10 +50,11 @@ func (m *Manager) check(ctx context.Context, r *ref) {
 	}
 	now := time.Now()
 	if err != nil {
+		class := failureOf(err)
 		m.log.Warn("Bringing a profile's image into service failed, so any image already checked stays in service",
-			"image", r.name, "err", err)
+			"profiles", profileNames(r), "failure", class)
 		for _, p := range r.profiles {
-			p.fail(now, err.Error())
+			p.fail(now, class)
 		}
 	}
 	if slices.ContainsFunc(r.profiles, func(p *profile) bool { return p.id == "" }) && r.refused == nil {
@@ -84,7 +93,7 @@ func (m *Manager) bring(ctx context.Context, r *ref) error {
 		}
 		if err != nil {
 			m.admit(ctx, r, &img, false)
-			return fmt.Errorf("asking the registry for %s's digest: %w", r.name, err)
+			return fmt.Errorf("%w: %w", errDigest, err)
 		}
 		if digestOf(r.name, &img) != digest {
 			if img, err = m.pull(ctx, r); err != nil {
@@ -105,8 +114,8 @@ func (m *Manager) gone(r *ref) {
 	for _, p := range r.profiles {
 		if p.id != "" {
 			p.id, p.digest, p.missing, p.agent = "", "", true, agent{}
-			p.fail(now, "the daemon no longer holds "+r.name)
-			m.log.Warn("A profile's image is gone from the host's daemon, so it is pulled again", "profile", p.cfg.Name, "image", r.name)
+			p.fail(now, failureGone)
+			m.log.Warn("A profile's image is gone from the host's daemon, so it is pulled again", "profile", p.cfg.Name)
 		}
 	}
 }
@@ -118,7 +127,7 @@ func (m *Manager) pull(ctx context.Context, r *ref) (docker.Image, error) {
 		return docker.Image{}, err
 	}
 	if err = m.daemon.PullImage(ctx, r.name, auth); err != nil {
-		return docker.Image{}, fmt.Errorf("pulling %s: %w", r.name, err)
+		return docker.Image{}, fmt.Errorf("%w: %w", errPull, err)
 	}
 	m.rec.add(ctx, r.name, m.log)
 	img, found, err := m.daemon.InspectImage(ctx, r.name)
@@ -126,7 +135,7 @@ func (m *Manager) pull(ctx context.Context, r *ref) (docker.Image, error) {
 		err = errNotCached
 	}
 	if err != nil {
-		return docker.Image{}, fmt.Errorf("pulling %s: %w", r.name, err)
+		return docker.Image{}, fmt.Errorf("%w: %w", errPull, err)
 	}
 	return img, nil
 }
@@ -158,13 +167,14 @@ func (m *Manager) admit(ctx context.Context, r *ref, img *docker.Image, good boo
 		m.mu.Lock()
 		switch {
 		case err != nil:
-			p.fail(time.Now(), err.Error())
-			m.log.Warn("A profile's image failed its check, so the image already in service stays", "profile", p.cfg.Name, "image", r.name, "id", img.ID, "err", err)
+			class := failureOf(err)
+			p.fail(time.Now(), class)
+			m.log.Warn("A profile's image failed its check, so the image already in service stays", "profile", p.cfg.Name, "id", img.ID, "failure", class)
 		case current == img.ID:
 			p.digest = digest
 		default:
 			p.id, p.digest, p.missing, p.agent = img.ID, digest, false, ag
-			m.log.Info("A profile's image is in service", "profile", p.cfg.Name, "image", r.name, "id", img.ID)
+			m.log.Info("A profile's image is in service", "profile", p.cfg.Name, "id", img.ID)
 		}
 		if err == nil && good {
 			p.checkedAt = time.Now()
@@ -204,8 +214,8 @@ func shippedLabel(name string, img *docker.Image) error {
 	if name == "" {
 		return nil
 	}
-	if got := img.Config.Labels[docker.LabelRunnerImage]; got != name {
-		return fmt.Errorf("%w: want %s=%s, image %s has %q", errNotShipped, docker.LabelRunnerImage, name, img.ID, got)
+	if img.Config.Labels[docker.LabelRunnerImage] != name {
+		return errNotShipped
 	}
 	return nil
 }
@@ -220,12 +230,10 @@ type agent struct {
 func agentOf(img *docker.Image) (agent, error) {
 	a := agent{diagnostics: img.Config.Labels[docker.LabelAgentDiagnostics]}
 	if p := img.Config.Labels[docker.LabelAgentJobProcess]; p == "" || strings.Contains(p, "/") {
-		return agent{}, fmt.Errorf("image %s's %s label %q is not a bare process name", img.ID, docker.LabelAgentJobProcess,
-			textsafe.SanitizeSingleLineBounded(p, 200))
+		return agent{}, errJobProcess
 	}
 	if !path.IsAbs(a.diagnostics) || path.Clean(a.diagnostics) != a.diagnostics {
-		return agent{}, fmt.Errorf("image %s's %s label %q is not an absolute clean path", img.ID, docker.LabelAgentDiagnostics,
-			textsafe.SanitizeSingleLineBounded(a.diagnostics, 200))
+		return agent{}, errDiagnostics
 	}
 	return a, nil
 }
@@ -241,16 +249,19 @@ func (m *Manager) checkUser(ctx context.Context, img *docker.Image) error {
 		if res.Err == nil {
 			res.Err = errors.New("the create's outcome is unknown")
 		}
-		return fmt.Errorf("creating the user check's container: %w", res.Err)
+		return fmt.Errorf("%w: creating the check's container: %w", errUser, res.Err)
 	}
 	var f jobspec.Files
 	var errs [2]error
 	f.Passwd, _, errs[0] = m.daemon.ReadFile(ctx, res.ID, jobspec.PasswdPath, jobspec.UserFileLimit)
 	f.Group, _, errs[1] = m.daemon.ReadFile(ctx, res.ID, jobspec.GroupPath, jobspec.UserFileLimit)
 	if err := errors.Join(errs[:]...); err != nil {
-		return fmt.Errorf("reading the image's user files: %w", err)
+		return fmt.Errorf("%w: reading its files: %w", errUser, err)
 	}
-	return jobspec.CheckUser(img.Config.User, f)
+	if err := jobspec.CheckUser(img.Config.User, f); err != nil {
+		return fmt.Errorf("%w: %w", errUser, err)
+	}
+	return nil
 }
 
 // removeQuietly removes an image check's container; one it leaves is the

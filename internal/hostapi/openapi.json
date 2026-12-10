@@ -1236,7 +1236,7 @@
                 }
               }
             },
-            "description": "Internal Server Error: internal_error, internal_not_run",
+            "description": "Internal Server Error: streaming_unsupported, internal_error, internal_not_run",
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
@@ -1247,6 +1247,11 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              },
+              "streaming_unsupported": {
+                "no_effect": false,
+                "remediation": "Report the request id to the server's operator; the server cannot stream events through its response writer.",
                 "status": 500
               }
             }

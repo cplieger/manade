@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sse/v3"
 )
 
 // manade's wantStatus codes and their statuses, from design §6 "The host API on
@@ -67,5 +69,12 @@ func TestEveryCodeAnswersTheEnvelope(t *testing.T) {
 			env.RequestID == "" || env.RetryAfterMS != 1500 || w.Header().Get("Retry-After") != "2" {
 			t.Errorf("%s = %d %+v, Retry-After %q", code, w.Code, env, w.Header().Get("Retry-After"))
 		}
+	}
+}
+
+func TestTheStreamRefusalIsSSEs(t *testing.T) {
+	want := sse.CodeSpecs()[errcode.Code(StreamingUnsupported)]
+	if got, ok := Catalog.Lookup(StreamingUnsupported); !ok || got != httpserver.CodeSpec(want) || got.Status != http.StatusInternalServerError {
+		t.Errorf("streaming_unsupported = %+v (in the catalog %v), want sse's %+v", got, ok, want)
 	}
 }

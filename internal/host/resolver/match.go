@@ -30,14 +30,14 @@ func (d Domains) check() error {
 		return errors.New("the domain list is empty")
 	}
 	var errs []error
-	for _, n := range d.Full {
+	for i, n := range d.Full {
 		if !isName(n) {
-			errs = append(errs, fmt.Errorf("full domain %q is not a DNS name", n))
+			errs = append(errs, fmt.Errorf("full domains[%d] is not a DNS name", i))
 		}
 	}
-	for _, n := range d.Wildcard {
+	for i, n := range d.Wildcard {
 		if !isName(strings.TrimPrefix(n, "*.")) {
-			errs = append(errs, fmt.Errorf("wildcard domain %q is not a DNS name or *. and one", n))
+			errs = append(errs, fmt.Errorf("wildcard domains[%d] is not a DNS name or *. and one", i))
 		}
 	}
 	return errors.Join(errs...)

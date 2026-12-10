@@ -36,6 +36,8 @@ type contractCase struct {
 	given   []func(*Fixture) request
 	want    answer
 	wait    time.Duration
+	// ends is a stream the host ends itself once during is made.
+	ends bool
 }
 
 func startOf(f *Fixture) *hostapi.RunnerRequest {
@@ -78,7 +80,7 @@ func oversizeSecret(r *hostapi.RunnerRequest) {
 
 const (
 	typeJSON   = "application/json"
-	typeEvents = "application/x-ndjson"
+	typeEvents = "text/event-stream"
 )
 
 var cases = []contractCase{
@@ -105,7 +107,7 @@ var cases = []contractCase{
 				return err
 			})
 		},
-		want: answer{status: http.StatusOK, typ: typeEvents, holds: holdsRunnerLine},
+		want: answer{status: http.StatusOK, typ: typeEvents, holds: holdsRunnerEvent},
 	},
 	{
 		name: "a refused start's secret is in no answer", request: post(oversizeSecret), call: callStart(oversizeSecret),
@@ -122,9 +124,9 @@ var cases = []contractCase{
 		want: answer{status: http.StatusOK, typ: typeEvents, holds: holdsCadence},
 	},
 	{
-		name: "restarting is the stream's last line", request: get("/v1/events"), during: putRestart,
+		name: "restarting is the stream's last event", request: get("/v1/events"), during: putRestart, ends: true,
 		call: func(ctx context.Context, c *hostapi.Client, f *Fixture) (any, error) {
-			return events(ctx, c, func(ctx context.Context) error {
+			return endedEvents(ctx, c, func(ctx context.Context) error {
 				_, err := c.PutSection(ctx, f.Restart)
 				return err
 			})
@@ -138,7 +140,7 @@ func putRestart(f *Fixture) request {
 }
 
 // events reads the client's events stream, runs during once it settles,
-// and answers each line read as JSON lines once the host settles again.
+// and answers each event read as JSON lines once the host settles again.
 func events(ctx context.Context, c *hostapi.Client, during func(context.Context) error) ([]byte, error) {
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -160,6 +162,32 @@ func events(ctx context.Context, c *hostapi.Client, during func(context.Context)
 		return nil, err
 	}
 	return lines, nil
+}
+
+// endedEvents reads the client's events stream, runs during once it
+// settles, and answers each event read as JSON lines once the host ends the
+// stream itself, which it must within two heartbeats.
+func endedEvents(ctx context.Context, c *hostapi.Client, during func(context.Context) error) ([]byte, error) {
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var lines []byte
+	done := make(chan error, 1)
+	go func() {
+		done <- c.Events(sctx, func(ev *hostapi.Event) {
+			b, _ := json.Marshal(ev)
+			lines = append(append(lines, b...), '\n')
+		})
+	}()
+	synctest.Wait()
+	if err := during(ctx); err != nil {
+		return nil, err
+	}
+	select {
+	case err := <-done:
+		return lines, err
+	case <-time.After(2 * heartbeatEvery):
+		return nil, errors.New("the host kept the stream open after its last event")
+	}
 }
 
 func holdsStatus(f *Fixture, body []byte) error {
@@ -204,14 +232,14 @@ func eventLines(body []byte) ([]hostapi.Event, error) {
 	for line := range bytes.Lines(body) {
 		var ev hostapi.Event
 		if err := json.Unmarshal(bytes.TrimSuffix(line, []byte("\n")), &ev); err != nil {
-			return nil, fmt.Errorf("the events line %q: %w", line, err)
+			return nil, fmt.Errorf("the event %q: %w", line, err)
 		}
 		out = append(out, ev)
 	}
 	return out, nil
 }
 
-func holdsRunnerLine(_ *Fixture, body []byte) error {
+func holdsRunnerEvent(_ *Fixture, body []byte) error {
 	evs, err := eventLines(body)
 	if err != nil {
 		return err
@@ -219,7 +247,7 @@ func holdsRunnerLine(_ *Fixture, body []byte) error {
 	if !slices.ContainsFunc(evs, func(ev hostapi.Event) bool {
 		return ev.Type == hostapi.EventRunner && ev.Runner != nil && ev.Runner.Name == runnerName
 	}) {
-		return fmt.Errorf("the stream read %s; want a runner line for %s", body, runnerName)
+		return fmt.Errorf("the stream read %s; want a runner event for %s", body, runnerName)
 	}
 	return nil
 }
@@ -248,7 +276,7 @@ func holdsRestartLast(_ *Fixture, body []byte) error {
 		return err
 	}
 	if len(evs) == 0 || evs[len(evs)-1].Type != hostapi.EventRestarting || slices.IndexFunc(evs, func(ev hostapi.Event) bool { return ev.Type == hostapi.EventRestarting }) != len(evs)-1 {
-		return fmt.Errorf("the stream read %s; want restarting once, as its last line", body)
+		return fmt.Errorf("the stream read %s; want restarting once, as its last event", body)
 	}
 	return nil
 }

@@ -14,7 +14,7 @@ func TestDigest(t *testing.T) {
 		case "ghcr.io/cplieger/manade-runner:base-v1-dev":
 			writeJSON(w, http.StatusOK, map[string]any{"Descriptor": map[string]any{"digest": good, "mediaType": "application/vnd.oci.image.index.v1+json"}})
 		case "ghcr.io/x/bad:1":
-			writeJSON(w, http.StatusOK, map[string]any{"Descriptor": map[string]any{"digest": "md5:\nabc"}})
+			writeJSON(w, http.StatusOK, map[string]any{"Descriptor": map[string]any{"digest": "md5:\ncanary"}})
 		default:
 			writeError(w, http.StatusUnauthorized, "authentication required")
 		}
@@ -40,7 +40,7 @@ func TestDigest(t *testing.T) {
 		}
 	})
 	t.Run("a malformed digest fails on one line", func(t *testing.T) {
-		if _, err := c.Digest(t.Context(), "ghcr.io/x/bad:1", ""); err == nil || strings.Contains(err.Error(), "\n") {
+		if _, err := c.Digest(t.Context(), "ghcr.io/x/bad:1", ""); err == nil || strings.Contains(err.Error(), "\n") || strings.Contains(err.Error(), "canary") {
 			t.Errorf("Digest = %v", err)
 		}
 	})
@@ -87,7 +87,7 @@ func TestLoadImage(t *testing.T) {
 		d.handle("POST /images/load", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"error":"unexpected EOF"}` + "\n"))
 		})
-		if err := d.dial(t).LoadImage(t.Context(), strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "unexpected EOF") {
+		if err := d.dial(t).LoadImage(t.Context(), strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "docker load: the daemon reported a failure") {
 			t.Errorf("LoadImage = %v", err)
 		}
 	})

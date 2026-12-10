@@ -5,8 +5,10 @@ package codes
 import (
 	"net/http"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sse/v3"
 )
 
 // The host channel's codes.
@@ -48,6 +50,9 @@ const (
 	Applying          httpserver.ErrorCode = "applying"
 )
 
+// StreamingUnsupported is sse's code for a response writer that cannot stream.
+const StreamingUnsupported httpserver.ErrorCode = "streaming_unsupported"
+
 const rejoin = "Give the host a new join token."
 
 var own = map[httpserver.ErrorCode]httpserver.CodeSpec{
@@ -80,6 +85,10 @@ var Catalog = build()
 func build() *httpwire.Catalog {
 	c := httpwire.NewCatalog()
 	if err := c.AddOwned(own); err != nil {
+		panic(err)
+	}
+	stream := sse.CodeSpecs()[errcode.Code(StreamingUnsupported)]
+	if err := c.Add(StreamingUnsupported, httpserver.CodeSpec(stream)); err != nil {
 		panic(err)
 	}
 	return c

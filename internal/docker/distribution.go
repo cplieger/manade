@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-
-	"github.com/cplieger/go/textsafe"
 )
 
 // digestRe is a sha256 digest as a registry answers it.
@@ -29,7 +27,7 @@ func (c *Client) Digest(ctx context.Context, ref, auth string) (string, error) {
 		return "", err
 	}
 	if !digestRe.MatchString(out.Descriptor.Digest) {
-		return "", errors.New("docker distribution: the daemon answered digest " + textsafe.SanitizeSingleLineBounded(out.Descriptor.Digest, 80))
+		return "", errors.New("docker distribution: the daemon answered no digest")
 	}
 	return out.Descriptor.Digest, nil
 }

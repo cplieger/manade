@@ -249,8 +249,8 @@ func TestArchive(t *testing.T) {
 	t.Run("copyArchiveCapsTheSize", func(t *testing.T) {
 		var buf bytes.Buffer
 		limit := int64(len(archives["/etc/big"]) - 1)
-		if _, err := c.CopyArchive(t.Context(), "probe", "/etc/big", &buf, limit); !errors.Is(err, errTooLarge) {
-			t.Errorf("CopyArchive over its limit = %v, want ErrTooLarge", err)
+		if _, err := c.CopyArchive(t.Context(), "probe", "/etc/big", &buf, limit); !errors.Is(err, errTooLarge) || strings.Contains(err.Error(), "/etc/big") {
+			t.Errorf("CopyArchive over its limit = %v, want ErrTooLarge naming no path", err)
 		}
 		buf.Reset()
 		if _, err := c.CopyArchive(t.Context(), "probe", "/etc/big", &buf, limit+1); err != nil {

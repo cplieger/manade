@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -82,10 +83,10 @@ func TestPullImage(t *testing.T) {
 			t.Errorf("query = %v, want tag=latest", q)
 		}
 	})
-	t.Run("aStreamErrorFailsThePull", func(t *testing.T) {
+	t.Run("aStreamErrorFailsThePullByItsClass", func(t *testing.T) {
 		err := c.PullImage(t.Context(), "denied:1", "")
-		if err == nil || !strings.Contains(err.Error(), "pull access denied for denied") {
-			t.Errorf("PullImage = %v, want the stream's error on one line", err)
+		if err == nil || strings.Contains(err.Error(), "for denied") || !strings.Contains(err.Error(), "denied access") {
+			t.Errorf("PullImage = %v, want the stream error's class, naming no image", err)
 		}
 	})
 	t.Run("aStatusErrorFailsThePull", func(t *testing.T) {
@@ -183,4 +184,24 @@ func TestRemoveImage(t *testing.T) {
 			t.Errorf("RemoveImage = %v, want the daemon's failure", err)
 		}
 	})
+}
+
+// Each class a pull's message stream reports is its own sentinel, and the
+// error names no text the stream sent.
+func TestStreamErrorClasses(t *testing.T) {
+	for msg, want := range map[string]error{
+		"write /var/lib/docker/tmp/canary: no space left on device":                    ErrNoSpace,
+		"pull access denied for canary, repository does not exist":                     ErrRegistryDenied,
+		"unauthorized: authentication required for canary":                             ErrRegistryDenied,
+		"toomanyrequests: You have reached your pull rate limit for canary":            ErrRateLimited,
+		"manifest for canary:1 not found: manifest unknown":                            ErrNoSuchImageAtRegistry,
+		"Get https://canary/v2/: net/http: request canceled (Client.Timeout exceeded)": ErrRegistryTimeout,
+		"canary went wrong": errStreamFailed,
+	} {
+		line, _ := json.Marshal(map[string]string{"error": msg})
+		err := streamError("pull")(line)
+		if !errors.Is(err, want) || strings.Contains(err.Error(), "canary") || !strings.HasPrefix(err.Error(), "docker pull: ") {
+			t.Errorf("streamError(%q) = %v, want %v naming no stream text", msg, err, want)
+		}
+	}
 }

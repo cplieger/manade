@@ -68,16 +68,19 @@ func TestDomainsCheck(t *testing.T) {
 		want string
 	}{
 		{"empty", Domains{}, "empty"},
-		{"a full entry with a space", Domains{Full: []string{"git hub.com"}}, `"git hub.com"`},
-		{"a wildcard in a full entry", Domains{Full: []string{"*.github.com"}}, `"*.github.com"`},
-		{"a bare star", Domains{Wildcard: []string{"*"}}, `"*"`},
-		{"an empty label", Domains{Full: []string{"github..com"}}, `"github..com"`},
-		{"a label ending in a dash", Domains{Full: []string{"github-.com"}}, `"github-.com"`},
+		{"a full entry with a space", Domains{Full: []string{"git hub.com"}}, "domains[0]"},
+		{"a wildcard in a full entry", Domains{Full: []string{"api.github.com", "*.github.com"}}, "domains[1]"},
+		{"a bare star", Domains{Wildcard: []string{"*"}}, "wildcard domains[0]"},
+		{"an empty label", Domains{Full: []string{"github..com"}}, "domains[0]"},
+		{"a label ending in a dash", Domains{Full: []string{"github-.com"}}, "domains[0]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.d.check()
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("check = %v, want a refusal naming %s", err, tc.want)
+			}
+			if err != nil && strings.Contains(err.Error(), "github") {
+				t.Errorf("check = %v, want no entry's text", err)
 			}
 		})
 	}
