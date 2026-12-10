@@ -12,8 +12,7 @@ import (
 	"github.com/cplieger/go/sse/v3"
 )
 
-// manade's wantStatus codes and their statuses, from design §6 "The host API on
-// httpwire".
+// wantStatus maps each error code manade's host API answers to its HTTP status.
 var wantStatus = map[httpserver.ErrorCode]int{
 	"host_version_mismatch": http.StatusUpgradeRequired,
 	"certificate_required":  http.StatusForbidden,

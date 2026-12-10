@@ -60,7 +60,7 @@ func serve(t *testing.T, f *fakeTokens, log *bytes.Buffer) string {
 }
 
 // The admin socket holds only the acts that need no principal: no verb
-// mints a key, stores or reads a credential (design §5.8, §16).
+// mints a key, stores or reads a credential.
 func TestTheAdminTableHoldsOnlyItsHostOnlyVerbs(t *testing.T) {
 	var names []string
 	for _, e := range Table().Endpoints {

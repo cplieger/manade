@@ -41,7 +41,7 @@ const (
 )
 
 // decision is what a host's start makes of its environment and identity
-// (§7.1's MANADE_HOST rule).
+// (the MANADE_HOST naming rule).
 type decision struct {
 	// join is the token the host enrols with at this start, nil for none.
 	join *hostlink.Token
@@ -235,7 +235,7 @@ func (l *link) targets() []hostlink.Target {
 	return out
 }
 
-// dials answers the dial targets that fill the exception sets (§8.2) and
+// dials answers the dial targets that fill the exception sets and
 // whether the host is enrolled, which a socket host is not:
 // MANADE_CONTROL_PLANE alone when set, otherwise the newest and last good
 // addresses while the host connects over its identity and the join

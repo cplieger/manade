@@ -32,7 +32,7 @@ func mustURL(t *testing.T, raw string) *url.URL {
 	return u
 }
 
-// Design §5.2: a Host must be an IP literal, localhost, the public URL's
+// A Host must be an IP literal, localhost, the public URL's
 // host or a listed name.
 func TestPolicyAdmitsTheHostCheckRule(t *testing.T) {
 	c := hostcheck.New([]string{"scrape.lan"}, slog.New(slog.DiscardHandler))

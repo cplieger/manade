@@ -38,7 +38,7 @@ func selfWith(t *testing.T, hostVar, token, cp string) *config.Self {
 	return s
 }
 
-// §7.1's MANADE_HOST rule, one case per rule and arm.
+// The MANADE_HOST naming rule, one case per rule and arm.
 func TestTheHostsNamingRule(t *testing.T) {
 	nasToken, nas := tokenFor(t, "nas", "192.0.2.1:7464")
 	lanToken, _ := tokenFor(t, "lan", "192.0.2.1:7464")

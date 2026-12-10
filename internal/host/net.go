@@ -149,7 +149,7 @@ type hostNet struct {
 	dialMu     sync.Mutex
 	NoBridgeNF bool
 	// keep6 is the boot's fact that the namespace keeps IPv6 for a dial
-	// target on a host whose section has it off (§8.2).
+	// target on a host whose section has it off.
 	keep6 bool
 }
 

@@ -12,7 +12,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 )
 
-// The exception sets follow the link's dial targets (§6.2, §8.2).
+// The exception sets follow the link's dial targets.
 func TestTheLinksDialTargets(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
 	id.Newest, id.LastGood = "10.0.0.1:7464", "10.0.0.2:7464"
@@ -192,7 +192,7 @@ func TestTheNamespaceKeepsIPv6ForADialTarget(t *testing.T) {
 }
 
 // A section moving an enrolled host's newest address to an IPv6 literal its
-// namespace lacks is a restart (§7.2's dial address row).
+// namespace lacks is a restart.
 func TestAnIPv6AddressTheNamespaceLacksRestarts(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
 	id.Newest, id.LastGood = "10.0.0.2:7464", "10.0.0.2:7464"

@@ -153,7 +153,7 @@ func Run(ctx context.Context, self *config.Self, opts *Options) error {
 	if err != nil {
 		return err
 	}
-	// The run's name is the naming rule's (§7.1), which a join's token or
+	// The run's name is the naming rule's, which a join's token or
 	// the identity may set, and which the section must name.
 	named := *self
 	named.Name = l.name()
@@ -694,7 +694,7 @@ func (s *supervisor) dialsChanged() {
 
 // addressRestarts reports a section whose pool.host_address an enrolled
 // host dials in a family its namespace lacks, which only a restart gives
-// it (§7.2); MANADE_CONTROL_PLANE, when set, is the only target.
+// it; MANADE_CONTROL_PLANE, when set, is the only target.
 func (s *supervisor) addressRestarts(next *accepted) bool {
 	if s.link == nil || s.self.ControlPlane.Addr != "" {
 		return false
