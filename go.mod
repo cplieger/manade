@@ -26,7 +26,7 @@ require (
 	github.com/cplieger/go/slogx v1.2.0-dev.3
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.8
 	github.com/cplieger/go/textsafe v1.2.0-dev.2
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.25
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.26
 	github.com/cplieger/go/yamlenv v1.2.0-dev.2
 	go.yaml.in/yaml/v4 v4.0.0
 )
@@ -38,7 +38,7 @@ require (
 	github.com/cplieger/go/sse/v2 v2.3.0-dev.28 // indirect
 	github.com/cplieger/go/ssrf v1.1.0 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.3 // indirect
-	github.com/cplieger/go/urlform v1.3.0-dev.1 // indirect
+	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	go.etcd.io/bbolt v1.5.1 // indirect
