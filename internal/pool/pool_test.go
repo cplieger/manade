@@ -580,8 +580,8 @@ func TestANewInstanceIsProvedBeforeItServes(t *testing.T) {
 	}
 }
 
-// A dial-target change that only removes targets re-keys a passing proof
-// (§6.4); any other policy change needs a new one.
+// A dial-target change that only removes targets re-keys a passing proof;
+// any other policy change needs a new one.
 func TestARemovalOnlyPolicyChangeKeepsTheProof(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -613,7 +613,7 @@ func TestARemovalOnlyPolicyChangeKeepsTheProof(t *testing.T) {
 // A probe of a fingerprint the host's status has left decides nothing: the
 // request in flight is cancelled once the new status is read, a cancelled
 // answer records no proof, and a probe of the new fingerprint follows at
-// once (§6.4).
+// once.
 func TestAProbeOfAnOldPolicyDecidesNothing(t *testing.T) {
 	t.Parallel()
 	proofs := func(r *rig) int {

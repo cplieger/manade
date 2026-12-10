@@ -111,7 +111,7 @@ func cancelledBy(t *testing.T, ran <-chan error, what string) {
 }
 
 // A change of the running policy hash cancels the probe run of the old
-// one, and a change outside it keeps the run (§6.4).
+// one, and a change outside it keeps the run.
 func TestAPolicyChangeCancelsTheProbeRun(t *testing.T) {
 	t.Run("aProfileChangeKeepsItAndAnAllowChangeCancelsIt", func(t *testing.T) {
 		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))

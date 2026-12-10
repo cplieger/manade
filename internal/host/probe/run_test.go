@@ -715,7 +715,7 @@ func TestAHungCleanupFreesTheSlot(t *testing.T) {
 }
 
 // A run of a policy hash the host no longer runs is cancelled: it answers
-// ErrProbeCancelled, cleans up as any run does and frees the slot (§6.4).
+// ErrProbeCancelled, cleans up as any run does and frees the slot.
 func TestAPolicyChangeCancelsTheRunInFlight(t *testing.T) {
 	pt := newProbeTest(t)
 	pt.hold = make(chan struct{})

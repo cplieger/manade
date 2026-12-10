@@ -105,7 +105,7 @@ func (n *hostNet) ipv6Off() bool {
 }
 
 // lacksFamily reports a dial address in a family the namespace lacks: an
-// IPv6 literal while IPv6 is off there, which only a boot changes (§7.2).
+// IPv6 literal while IPv6 is off there, which only a boot changes.
 func (n *hostNet) lacksFamily(addr string) bool {
 	host, err := targetHost(addr)
 	if err != nil {

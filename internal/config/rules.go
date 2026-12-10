@@ -100,7 +100,7 @@ func (c *Config) controlPlaneAddrs() []netip.Addr {
 
 // checkAllowsMissControlPlane refuses an allow entry of h holding one of
 // addrs: the job rules drop the control plane's address ahead of every
-// allow entry, so the entry could never open it (design §8).
+// allow entry, so the entry could never open it.
 func checkAllowsMissControlPlane(h *Host, addrs []netip.Addr, p *problems) {
 	if h.Egress.Open {
 		return
