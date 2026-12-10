@@ -175,7 +175,7 @@ func dialWith(ctx context.Context, dial dialer, observe Observer) (*Client, erro
 	}
 	daemonMax, err := parseAPIVersion(v.APIVersion)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the daemon reports %q", errAPIVersion, textsafe.SanitizeSingleLineBounded(v.APIVersion, 32))
+		return nil, fmt.Errorf("%w: the daemon's ApiVersion is not a version", errAPIVersion)
 	}
 	if daemonMax < minAPIVersion {
 		return nil, fmt.Errorf("%w: the daemon speaks up to %s, below the minimum %s (Docker Engine 19.03)", errAPIVersion, daemonMax, minAPIVersion)
@@ -223,7 +223,7 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 	u := url.URL{Scheme: "http", Host: "docker", Path: c.path(path), RawQuery: query.Encode()}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), rd)
 	if err != nil {
-		return nil, fmt.Errorf("docker %s: %w", op, err)
+		return nil, fmt.Errorf("docker %s: %w", op, httpclient.LogSafeError(err))
 	}
 	maps.Copy(req.Header, header)
 	if contentType != "" {

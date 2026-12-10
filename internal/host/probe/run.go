@@ -407,7 +407,7 @@ func (r *Runner) check(ctx context.Context, c *egress.Check, x *exchanger, dns [
 	took := time.Since(start)
 	v := egress.Judge(c, o, counted)
 	if c.Kind == egress.KindTry {
-		r.cfg.Log.Info("An allow entry's connection", "target", c.Addr, "outcome", o.String())
+		r.cfg.Log.Info("An allow entry's connection", "check", c.Name, "outcome", o.String())
 	}
 	leg := "job"
 	if c.Leg == egress.LegOutput {

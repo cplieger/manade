@@ -10,8 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/cplieger/go/textsafe"
 )
 
 // The labels this package owns. LabelManaged marks every container and
@@ -192,29 +190,21 @@ var errLimitDiscarded = errors.New("docker create: the container lacks a request
 func withLimits(ctr *Container, want *HostConfig) Result {
 	got := &ctr.HostConfig
 	var field string
-	var have, asked any
 	switch {
 	case want.Memory != 0 && got.Memory != want.Memory:
-		field, have, asked = "Memory", got.Memory, want.Memory
+		field = "Memory"
 	case want.MemorySwap != 0 && got.MemorySwap != want.MemorySwap:
-		field, have, asked = "MemorySwap", got.MemorySwap, want.MemorySwap
+		field = "MemorySwap"
 	case want.NanoCPUs != 0 && got.NanoCPUs != want.NanoCPUs:
-		field, have, asked = "NanoCpus", got.NanoCPUs, want.NanoCPUs
+		field = "NanoCpus"
 	case want.PidsLimit != nil && (got.PidsLimit == nil || *got.PidsLimit != *want.PidsLimit):
-		field, have, asked = "PidsLimit", pids(got.PidsLimit), *want.PidsLimit
+		field = "PidsLimit"
 	case want.StorageOpt["size"] != "" && got.StorageOpt["size"] != want.StorageOpt["size"]:
-		field, have, asked = "StorageOpt size", strconv.Quote(got.StorageOpt["size"]), strconv.Quote(want.StorageOpt["size"])
+		field = "StorageOpt size"
 	default:
 		return Result{Outcome: Done, ID: ctr.ID}
 	}
-	return Result{Outcome: Failed, ID: ctr.ID, Err: fmt.Errorf("%w: container %s: %s is %v, the create set %v", errLimitDiscarded, ctr.ID, field, have, asked)}
-}
-
-func pids(p *int64) any {
-	if p == nil {
-		return "unset"
-	}
-	return *p
+	return Result{Outcome: Failed, ID: ctr.ID, Err: fmt.Errorf("%w: container %s: %s", errLimitDiscarded, ctr.ID, field)}
 }
 
 // created removes a container the daemon warned about and fails it.
@@ -400,7 +390,7 @@ func (ctr *Container) DiskBytes() (int64, error) {
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n < 0 {
-		return 0, fmt.Errorf("container %s: StorageOpt size %q is not a byte count", ctr.ID, textsafe.SanitizeSingleLineBounded(s, 32))
+		return 0, fmt.Errorf("container %s: StorageOpt size is not a byte count", ctr.ID)
 	}
 	return n, nil
 }

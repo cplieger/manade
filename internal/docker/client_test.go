@@ -59,8 +59,8 @@ func TestDial(t *testing.T) {
 		}
 	})
 	t.Run("refuses a malformed version", func(t *testing.T) {
-		d := newDaemon(t, "one.forty\n")
-		if _, err := dialWith(t.Context(), d.ln.dial, nil); !errors.Is(err, errAPIVersion) || strings.Contains(err.Error(), "\n") {
+		d := newDaemon(t, "canary.forty\n")
+		if _, err := dialWith(t.Context(), d.ln.dial, nil); !errors.Is(err, errAPIVersion) || strings.Contains(err.Error(), "\n") || strings.Contains(err.Error(), "canary") {
 			t.Errorf("Dial = %v, want errAPIVersion on one line", err)
 		}
 	})

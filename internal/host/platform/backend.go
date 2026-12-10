@@ -11,20 +11,21 @@ import (
 )
 
 // Command runs one program to completion with stdin, which may be nil, and
-// answers its standard output; its error carries the tail of the program's
-// standard error.
+// answers its standard output; its error names the program, its arguments
+// and its exit, never its standard error, which can quote the settings in
+// its input.
 type Command func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error)
 
 // Exec is the Command that runs the real program.
 func Exec(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
-	var out, errOut bytes.Buffer
+	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = bytes.NewReader(stdin)
-	cmd.Stdout, cmd.Stderr = &out, &errOut
+	cmd.Stdout = &out
 	// A killed program's own children may hold its output pipes open.
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
-		return out.Bytes(), fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, tail(errOut.String()))
+		return out.Bytes(), fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
 	}
 	return out.Bytes(), nil
 }
@@ -49,15 +50,6 @@ func Bounded(run Command) Command {
 		}
 		return out, err
 	}
-}
-
-// tail answers the last 512 bytes of s, trimmed.
-func tail(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) > 512 {
-		s = s[len(s)-512:]
-	}
-	return s
 }
 
 // Kernel is the tables the kernel lacks.

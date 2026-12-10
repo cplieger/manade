@@ -587,3 +587,22 @@ func TestPlanBound(t *testing.T) {
 		}
 	})
 }
+
+// An allow entry's check is named by its position, never its prefix: the
+// name reaches the probe report's checks, its unproven text and the log.
+func TestAnAllowEntrysCheckIsNamedByPosition(t *testing.T) {
+	t.Parallel()
+	p := PlanProbe(probeInput(config.Egress{Internet: true, Allow: []config.Allow{
+		{To: pfx("192.168.4.4/32"), Protocol: config.ProtocolUDP, Ports: ports([2]uint16{514, 514})},
+		{To: pfx("10.0.0.50/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
+	}}))
+	var names []string
+	for _, c := range p.Checks {
+		if c.Kind == KindTry {
+			names = append(names, c.Name)
+		}
+	}
+	if want := []string{"the allow entry egress.allow[1]"}; !slices.Equal(names, want) {
+		t.Errorf("try checks = %q, want %q", names, want)
+	}
+}

@@ -189,14 +189,20 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 	wg.Go(func() { s.keepSaving(uctx) })
 	s.log.Info("The runner host dials the control plane", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)
 	err := s.run(ctx, rctx, cancel)
+	stopAfterStreams(ctx, s.restarting, api, stopUplink)
+	wg.Wait()
+	return err
+}
+
+// stopAfterStreams runs stop, first waiting, once restarting is closed,
+// for api's open events streams to send their last frame.
+func stopAfterStreams(ctx context.Context, restarting <-chan struct{}, api interface{ AwaitStreams(context.Context) }, stop func()) {
 	select {
-	case <-s.restarting:
+	case <-restarting:
 		api.AwaitStreams(ctx)
 	default:
 	}
-	stopUplink()
-	wg.Wait()
-	return err
+	stop()
 }
 
 // hello is what each upgrade says of the host: the revision named is the

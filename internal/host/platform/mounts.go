@@ -43,7 +43,7 @@ func parseMountinfo(s string) ([]Mount, error) {
 		f := strings.Fields(line)
 		sep := slices.Index(f, "-")
 		if sep < 6 || len(f) < sep+4 {
-			return nil, fmt.Errorf("mountinfo line %d: not the proc(5) format: %q", n+1, line)
+			return nil, fmt.Errorf("mountinfo line %d: not the proc(5) format", n+1)
 		}
 		out = append(out, Mount{
 			Root: unescape(f[3]), Point: unescape(f[4]), FSType: f[sep+1], Super: f[sep+3],

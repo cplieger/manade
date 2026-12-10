@@ -87,14 +87,14 @@ func (c *Client) createNetwork(ctx context.Context, spec *NetworkSpec) error {
 }
 
 func checkNetwork(got *networkWire, spec *NetworkSpec) error {
-	mismatch := func(format string, args ...any) error {
-		return fmt.Errorf("%w: network %s %s", errNetworkMismatch, spec.Name, fmt.Sprintf(format, args...))
+	mismatch := func(field string) error {
+		return fmt.Errorf("%w: network %s: its %s differs from the spec", errNetworkMismatch, spec.Name, field)
 	}
 	if got.Driver != "bridge" {
-		return mismatch("uses driver %q, not bridge", got.Driver)
+		return mismatch("driver")
 	}
 	if got.EnableIPv6 != spec.Subnet6.IsValid() {
-		return mismatch("has IPv6 %t, not %t", got.EnableIPv6, spec.Subnet6.IsValid())
+		return mismatch("IPv6")
 	}
 	want := []netip.Prefix{spec.Subnet.Masked()}
 	if spec.Subnet6.IsValid() {
@@ -104,17 +104,17 @@ func checkNetwork(got *networkWire, spec *NetworkSpec) error {
 	for _, cfg := range got.IPAM.Config {
 		sn, err := netip.ParsePrefix(cfg.Subnet)
 		if err != nil {
-			return mismatch("has subnet %q", cfg.Subnet)
+			return mismatch("subnets")
 		}
 		have = append(have, sn.Masked())
 	}
 	slices.SortFunc(have, func(a, b netip.Prefix) int { return a.Addr().Compare(b.Addr()) })
 	slices.SortFunc(want, func(a, b netip.Prefix) int { return a.Addr().Compare(b.Addr()) })
 	if !slices.Equal(have, want) {
-		return mismatch("has subnets %v, not %v", have, want)
+		return mismatch("subnets")
 	}
 	if b := got.Options[optBridgeName]; b != spec.Bridge {
-		return mismatch("has bridge interface %q, not %s", b, spec.Bridge)
+		return mismatch("bridge interface")
 	}
 	// The bridge driver reads the option with strconv.ParseBool and
 	// defaults to on.
@@ -122,12 +122,12 @@ func checkNetwork(got *networkWire, spec *NetworkSpec) error {
 	if v, ok := got.Options[optICC]; ok {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
-			return mismatch("has %s %q", optICC, v)
+			return mismatch(optICC)
 		}
 		icc = b
 	}
 	if icc {
-		return mismatch("has inter-container traffic on")
+		return mismatch(optICC + " (inter-container traffic)")
 	}
 	return nil
 }

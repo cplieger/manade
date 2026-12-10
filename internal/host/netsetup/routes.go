@@ -70,7 +70,7 @@ func parseRoute4(s string) (onLink []netip.Prefix, gw netip.Addr, err error) {
 		metric, err5 := strconv.ParseUint(f[6], 10, 32)
 		mask, err4 := word4(f[7])
 		if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
-			return nil, netip.Addr{}, fmt.Errorf("/proc/net/route line %d: %q", i+1, line)
+			return nil, netip.Addr{}, fmt.Errorf("/proc/net/route line %d: not the kernel's format", i+1)
 		}
 		ones := bits.OnesCount32(binary.BigEndian.Uint32(mask[:]))
 		switch {
@@ -120,7 +120,7 @@ func parseRoute6(s string) (onLink []netip.Prefix, gw netip.Addr, err error) {
 		metric, err5 := strconv.ParseUint(f[5], 16, 32)
 		flags, err4 := strconv.ParseUint(f[8], 16, 32)
 		if errors.Join(err1, err2, err3, err4, err5) != nil || n > 128 {
-			return nil, netip.Addr{}, fmt.Errorf("/proc/net/ipv6_route line %d: %q", i+1, line)
+			return nil, netip.Addr{}, fmt.Errorf("/proc/net/ipv6_route line %d: not the kernel's format", i+1)
 		}
 		switch {
 		case flags&rtfUp == 0, flags&rtfLocal != 0:
@@ -138,7 +138,7 @@ func parseRoute6(s string) (onLink []netip.Prefix, gw netip.Addr, err error) {
 func addr6(s string) (netip.Addr, error) {
 	b, err := hex.DecodeString(s)
 	if err != nil || len(b) != 16 {
-		return netip.Addr{}, fmt.Errorf("not an IPv6 address: %q", s)
+		return netip.Addr{}, errors.New("not an IPv6 address")
 	}
 	return netip.AddrFrom16([16]byte(b)), nil
 }
@@ -168,7 +168,7 @@ func GlobalAddrs6(r platform.Root) ([]netip.Addr, error) {
 		scope, err2 := strconv.ParseUint(f[3], 16, 8)
 		flags, err3 := strconv.ParseUint(f[4], 16, 32)
 		if err1 != nil || err2 != nil || err3 != nil {
-			return nil, fmt.Errorf("/proc/net/if_inet6 line %d: %q", i+1, line)
+			return nil, fmt.Errorf("/proc/net/if_inet6 line %d: not the kernel's format", i+1)
 		}
 		if scope == scopeGlobal && flags&ifaDADFailed == 0 {
 			out = append(out, a)

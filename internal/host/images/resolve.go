@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
@@ -16,10 +17,21 @@ var errResolve = errors.New("the image's registry did not resolve")
 // entries; detail is what the status says.
 type refusal struct{ detail string }
 
-// refusedDetail is a refusal's detail. It names none of the registry, its
-// addresses or the allow entries, which are the host's settings.
-const refusedDetail = "the image's registry resolved outside the host's allow entries on its port, which egress.internet: false confines its pulls to; " +
-	"add an allow entry covering it, or the registry's answer must move inside the entries, which the host checks again at each images.refresh"
+// refusedDetail is a refusal's detail: the addresses outside the allow
+// entries, typed values the host's lookup answered, and never the registry
+// or the entries, which are the host's settings.
+func refusedDetail(outside []netip.Addr) string {
+	return "the image's registry resolved to " + join(outside) + ", outside the host's allow entries on its port, which egress.internet: false confines its pulls to; " +
+		"add an allow entry covering them, or the registry's answer must move inside the entries, which the host checks again at each images.refresh"
+}
+
+func join(addrs []netip.Addr) string {
+	s := make([]string, len(addrs))
+	for i, a := range addrs {
+		s[i] = a.String()
+	}
+	return strings.Join(s, ", ")
+}
 
 // resolve decides whether r may be pulled now. Only a registry given by name
 // on an internet: false host is resolved: an address the config already
@@ -52,11 +64,11 @@ func (m *Manager) resolve(ctx context.Context, r *ref) (served bool, err error) 
 		m.setRefused(r, nil)
 		return true, nil
 	}
-	m.setRefused(r, &refusal{detail: refusedDetail})
+	m.setRefused(r, &refusal{detail: refusedDetail(outside)})
 	m.mu.Lock()
 	names := profileNames(r)
 	m.mu.Unlock()
-	m.log.Warn("A profile is not ready: its registry resolved outside the host's allow entries", "profiles", names, "reason", "refused")
+	m.log.Warn("A profile is not ready: its registry resolved outside the host's allow entries", "profiles", names, "reason", "refused", "outside", join(outside))
 	return false, nil
 }
 

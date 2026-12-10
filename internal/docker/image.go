@@ -69,37 +69,60 @@ func (c *Client) LoadImage(ctx context.Context, tar io.Reader) error {
 	return readMessages(body, "load", streamError("load"))
 }
 
+// The classes a pull's or a load's message stream reports, each matched in
+// the stream's text, which the error never carries: it can quote the
+// image's reference and its registry. A full disk is ErrNoSpace.
+var (
+	ErrRegistryDenied        = errors.New("docker: the registry denied access")
+	ErrRateLimited           = errors.New("docker: the registry limited the rate of pulls")
+	ErrNoSuchImageAtRegistry = errors.New("docker: the registry holds no such image")
+	ErrRegistryTimeout       = errors.New("docker: the registry did not answer in time")
+	errStreamFailed          = errors.New("docker: the daemon reported a failure")
+)
+
 // streamError fails a message stream at its first error message, by its
-// class: the message can quote the image's reference and its registry.
+// class.
 func streamError(op string) func([]byte) error {
 	return func(line []byte) error {
 		var m struct {
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(line, &m) == nil && m.Error != "" {
-			return fmt.Errorf("docker %s: %s", op, streamClass(m.Error))
+			return &classError{op: op, class: streamClass(m.Error)}
 		}
 		return nil
 	}
 }
 
-// streamClass names what a stream's error message reports.
-func streamClass(msg string) string {
+// streamClass answers the class of a stream's error message.
+func streamClass(msg string) error {
 	s := strings.ToLower(msg)
 	switch {
 	case mentionsNoSpace(s):
-		return "no space left"
+		return ErrNoSpace
 	case strings.Contains(s, "denied") || strings.Contains(s, "unauthorized") || strings.Contains(s, "authentication required"):
-		return "the registry denied access"
+		return ErrRegistryDenied
 	case strings.Contains(s, "toomanyrequests") || strings.Contains(s, "rate limit"):
-		return "the registry limited the rate of pulls"
+		return ErrRateLimited
 	case strings.Contains(s, "manifest unknown") || strings.Contains(s, "not found"):
-		return "the registry holds no such image"
+		return ErrNoSuchImageAtRegistry
 	case strings.Contains(s, "timeout") || strings.Contains(s, "deadline exceeded"):
-		return "the registry did not answer in time"
+		return ErrRegistryTimeout
 	}
-	return "the daemon reported a failure"
+	return errStreamFailed
 }
+
+// classError is a call that failed for class.
+type classError struct {
+	class error
+	op    string
+}
+
+func (e *classError) Error() string {
+	return "docker " + e.op + ": " + strings.TrimPrefix(e.class.Error(), "docker: ")
+}
+
+func (e *classError) Unwrap() error { return e.class }
 
 // nameOnly reports a reference with no tag and no digest: no colon after the
 // last slash, where a tag's colon and a digest's "@sha256:" both put one. A

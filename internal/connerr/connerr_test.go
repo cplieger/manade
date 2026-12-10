@@ -1,6 +1,7 @@
 package connerr
 
 import (
+	"bufio"
 	"crypto/x509"
 	"errors"
 	"io"
@@ -29,6 +30,10 @@ func TestWrapNamesNoAddress(t *testing.T) {
 	}
 	named := x509.HostnameError{Certificate: &x509.Certificate{DNSNames: []string{"canary.lan"}}, Host: "canary.lan"}
 	own := errors.New("the host holds no identity")
+	answer, malformed := http.ReadResponse(bufio.NewReader(strings.NewReader("canary-line-10.0.0.9\r\n\r\n")), nil)
+	if answer != nil {
+		_ = answer.Body.Close()
+	}
 	for name, tc := range map[string]struct {
 		err  error
 		want string
@@ -40,6 +45,7 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		"a cut answer":        {err: io.ErrUnexpectedEOF, want: "dialing: the connection was reset"},
 		"a closed connection": {err: net.ErrClosed, want: "dialing: the connection closed"},
 		"an error of its own": {err: own, want: "dialing: the host holds no identity"},
+		"a malformed answer":  {err: malformed, want: "dialing: malformed HTTP response"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := Wrap("dialing", tc.err)

@@ -137,7 +137,7 @@ func TestCheckUpstreams(t *testing.T) {
 	})
 }
 
-// A real lookup's failure names neither the resolver nor the name it asked.
+// A real lookup's failure names no resolver's address.
 func TestCheckNameNamesNoResolver(t *testing.T) {
 	lookup := func(context.Context, netip.Addr, string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: "api.github.com", Server: "1.1.1.1:53", IsNotFound: true}

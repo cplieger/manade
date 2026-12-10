@@ -321,8 +321,13 @@ func TestCreateFoundKeepsItsLimits(t *testing.T) {
 			d.handle("POST /containers/create", inUse)
 			d.handle("GET /containers/r1/json", built(hc))
 			res := d.dial(t).Create(t.Context(), "r1", limited)
-			if res.Outcome != Failed || res.ID != "c1" || !errors.Is(res.Err, errLimitDiscarded) || !strings.Contains(res.Err.Error(), field+" is ") {
-				t.Errorf("Create = %+v, want failed with c1 naming %s", res, field)
+			if res.Outcome != Failed || res.ID != "c1" || !errors.Is(res.Err, errLimitDiscarded) || !strings.HasSuffix(res.Err.Error(), ": "+field) {
+				t.Errorf("Create = %+v, want failed with c1 naming %s alone", res, field)
+			}
+			for _, v := range []string{"1073741824", "2147483648", "2000000000", "4096", "1024"} {
+				if strings.Contains(res.Err.Error(), v) {
+					t.Errorf("Create = %+v names the limit %s", res, v)
+				}
 			}
 		})
 	}
@@ -359,7 +364,7 @@ func TestCreateFoundKeepsItsLimits(t *testing.T) {
 			hc["Memory"] = 0
 			d.handle("GET /containers/r1/json", built(hc))
 			res := d.dial(t).Create(t.Context(), "r1", limited)
-			if res.Outcome != Failed || res.ID != "c1" || !errors.Is(res.Err, errLimitDiscarded) || !strings.Contains(res.Err.Error(), "Memory is 0") {
+			if res.Outcome != Failed || res.ID != "c1" || !errors.Is(res.Err, errLimitDiscarded) || !strings.HasSuffix(res.Err.Error(), ": Memory") || strings.Contains(res.Err.Error(), "1073741824") {
 				t.Errorf("Create = %+v", res)
 			}
 		})
@@ -593,11 +598,11 @@ func TestDiskBytes(t *testing.T) {
 			t.Errorf("DiskBytes(%q) = %d, %v; want %d", opt, got, err, want)
 		}
 	}
-	for _, bad := range []string{"10G", "-1", "x"} {
+	for _, bad := range []string{"10G", "-1", "x", "canary"} {
 		var ctr Container
 		ctr.HostConfig.StorageOpt = map[string]string{"size": bad}
-		if _, err := ctr.DiskBytes(); err == nil {
-			t.Errorf("DiskBytes(%q) succeeded", bad)
+		if _, err := ctr.DiskBytes(); err == nil || strings.Contains(err.Error(), bad) {
+			t.Errorf("DiskBytes(%q) = %v, want a failure naming no value", bad, err)
 		}
 	}
 }

@@ -38,7 +38,7 @@ func TestParseMeta(t *testing.T) {
 		{"not JSON", "<html>", "reading GitHub's meta"},
 		{"no actions_inbound", `{"domains":{"website":["github.com"]}}`, "no domains.actions_inbound"},
 		{"an empty list", `{"domains":{"actions_inbound":{"full_domains":[],"wildcard_domains":[]}}}`, "empty"},
-		{"a bad name", `{"domains":{"actions_inbound":{"full_domains":["a b"]}}}`, `"a b"`},
+		{"a bad name", `{"domains":{"actions_inbound":{"full_domains":["a b"]}}}`, "full domains[0]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := parseMeta([]byte(tc.body)); err == nil || !strings.Contains(err.Error(), tc.want) {

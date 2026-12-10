@@ -42,8 +42,8 @@ var causeTexts = map[httpclient.Cause]string{
 }
 
 // class names err: a cause httpclient knows, a system error's own text, a
-// closed connection, or for an error that names no connection, its own
-// text.
+// closed connection, or what httpclient.LogSafeError renders, which classes
+// a peer's quoted bytes.
 func class(err error) string {
 	if text, ok := causeTexts[httpclient.CauseOf(err)]; ok {
 		return text
@@ -63,5 +63,5 @@ func class(err error) string {
 	if _, ok := errors.AsType[*net.OpError](err); ok {
 		return "the connection failed"
 	}
-	return err.Error()
+	return httpclient.LogSafeError(err).Error()
 }

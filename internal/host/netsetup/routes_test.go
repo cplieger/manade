@@ -3,6 +3,7 @@ package netsetup
 import (
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -55,15 +56,15 @@ func TestReadRoutes(t *testing.T) {
 		}
 	})
 	t.Run("a malformed line", func(t *testing.T) {
-		bad := route4 + "eth2\tzz\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
-		if _, err := ReadRoutes(tree(t, map[string]string{"/proc/net/route": bad})); err == nil {
-			t.Error("ReadRoutes took a malformed destination")
+		bad := route4 + "canary0\tzz\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
+		if _, err := ReadRoutes(tree(t, map[string]string{"/proc/net/route": bad})); err == nil || strings.Contains(err.Error(), "canary") {
+			t.Errorf("ReadRoutes = %v, want a refusal naming no line", err)
 		}
 	})
 	t.Run("an IPv6 prefix length past 128", func(t *testing.T) {
-		bad := "fd0000c8000000000000000000000000 81 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001     eth0\n"
-		if _, err := ReadRoutes(tree(t, map[string]string{"/proc/net/route": route4, "/proc/net/ipv6_route": bad})); err == nil {
-			t.Error("ReadRoutes took a /129")
+		bad := "fd0000c8000000000000000000000000 81 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001     canary0\n"
+		if _, err := ReadRoutes(tree(t, map[string]string{"/proc/net/route": route4, "/proc/net/ipv6_route": bad})); err == nil || strings.Contains(err.Error(), "canary") {
+			t.Errorf("ReadRoutes = %v, want a refusal of the /129 naming no line", err)
 		}
 	})
 }

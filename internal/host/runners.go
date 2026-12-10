@@ -1290,7 +1290,7 @@ func (r *runnerSet) copyDiag(ctx context.Context, ctr *docker.Container) []byte 
 	var buf bytes.Buffer
 	found, err := r.daemon.CopyArchive(ctx, ctr.ID, dir, &buf, hostapi.DiagLimit)
 	if err != nil {
-		r.log.Warn("Copying a deleted runner's diagnostics directory failed", "runner", name, "dir", dir, "error", err)
+		r.log.Warn("Copying a deleted runner's diagnostics directory failed", "runner", name, "error", err)
 		return nil
 	}
 	if !found {

@@ -101,18 +101,20 @@ func TestEnsureNetworkChecksAnExistingOne(t *testing.T) {
 		want string
 		ipv6 bool
 	}{
-		"another driver":    {edit: func(n map[string]any) { n["Driver"] = "macvlan" }, want: "driver"},
+		"another driver":    {edit: func(n map[string]any) { n["Driver"] = "canary-driver" }, want: "driver"},
 		"IPv6 not expected": {edit: func(n map[string]any) { n["EnableIPv6"] = true }, want: "IPv6"},
 		"IPv6 missing":      {ipv6: true, edit: func(n map[string]any) { n["EnableIPv6"] = false }, want: "IPv6"},
 		"another subnet": {edit: func(n map[string]any) {
 			n["IPAM"] = map[string]any{"Config": []map[string]string{{"Subnet": "10.9.0.0/24"}}}
 		}, want: "subnets"},
-		"an extra subnet":    {edit: func(n map[string]any) { n["IPAM"] = networkAnswer(true)["IPAM"] }, want: "subnets"},
-		"another bridge":     {edit: func(n map[string]any) { n["Options"] = map[string]string{optICC: "false", optBridgeName: "br-x"} }, want: "bridge interface"},
-		"ICC left on":        {edit: func(n map[string]any) { n["Options"] = map[string]string{optBridgeName: "manade0"} }, want: "inter-container"},
-		"ICC true":           {edit: func(n map[string]any) { n["Options"] = map[string]string{optICC: "true", optBridgeName: "manade0"} }, want: "inter-container"},
-		"ICC unparseable":    {edit: func(n map[string]any) { n["Options"] = map[string]string{optICC: "nope", optBridgeName: "manade0"} }, want: optICC},
-		"a malformed subnet": {edit: func(n map[string]any) { n["IPAM"] = map[string]any{"Config": []map[string]string{{"Subnet": "x"}}} }, want: "subnet"},
+		"an extra subnet": {edit: func(n map[string]any) { n["IPAM"] = networkAnswer(true)["IPAM"] }, want: "subnets"},
+		"another bridge":  {edit: func(n map[string]any) { n["Options"] = map[string]string{optICC: "false", optBridgeName: "br-canary"} }, want: "bridge interface"},
+		"ICC left on":     {edit: func(n map[string]any) { n["Options"] = map[string]string{optBridgeName: "manade0"} }, want: "inter-container"},
+		"ICC true":        {edit: func(n map[string]any) { n["Options"] = map[string]string{optICC: "true", optBridgeName: "manade0"} }, want: "inter-container"},
+		"ICC unparseable": {edit: func(n map[string]any) { n["Options"] = map[string]string{optICC: "canary", optBridgeName: "manade0"} }, want: optICC},
+		"a malformed subnet": {edit: func(n map[string]any) {
+			n["IPAM"] = map[string]any{"Config": []map[string]string{{"Subnet": "canary"}}}
+		}, want: "subnet"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -123,6 +125,9 @@ func TestEnsureNetworkChecksAnExistingOne(t *testing.T) {
 			err := c.EnsureNetwork(t.Context(), jobSpec(tc.ipv6))
 			if !errors.Is(err, errNetworkMismatch) || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("EnsureNetwork = %v, want a mismatch naming %q", err, tc.want)
+			}
+			if err != nil && namesAValue(err.Error()) {
+				t.Errorf("EnsureNetwork = %v, want the field alone, no subnet or daemon value", err)
 			}
 			if len(d.seen(http.MethodPost, "/networks/create")) != 0 || len(d.seen(http.MethodDelete, "/networks/manade")) != 0 {
 				t.Error("a mismatched network without the managed label was removed or created over")
@@ -169,8 +174,22 @@ func TestEnsureNetworkReplacesAManagedOneOfAnotherShape(t *testing.T) {
 		if !errors.Is(err, errNetworkMismatch) || !strings.Contains(err.Error(), "status 403") {
 			t.Errorf("EnsureNetwork = %v, want the mismatch and the daemon's refusal", err)
 		}
+		if err != nil && namesAValue(err.Error()) {
+			t.Errorf("EnsureNetwork = %v, want neither subnet", err)
+		}
 		if len(d.seen(http.MethodPost, "/networks/create")) != 0 {
 			t.Error("created a network while the old one stayed")
 		}
 	})
+}
+
+// namesAValue reports text that names a subnet of jobSpec or of a daemon's
+// answer, or a canary a daemon answered.
+func namesAValue(text string) bool {
+	for _, v := range []string{"172.17.", "172.18.", "10.9.", "fd12:", "canary"} {
+		if strings.Contains(text, v) {
+			return true
+		}
+	}
+	return false
 }

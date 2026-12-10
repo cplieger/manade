@@ -53,10 +53,10 @@ func TestProbeKernel(t *testing.T) {
 }
 
 func TestExec(t *testing.T) {
-	t.Run("a failure names its standard error", func(t *testing.T) {
-		_, err := Exec(t.Context(), nil, "sh", "-c", "echo boom >&2; exit 3")
-		if err == nil || !strings.Contains(err.Error(), "boom") {
-			t.Errorf("err = %v, want the program's standard error", err)
+	t.Run("a failure names its program and exit, never its standard error", func(t *testing.T) {
+		_, err := Exec(t.Context(), []byte("canary"), "sh", "-c", "cat >&2; exit 3")
+		if err == nil || strings.Contains(err.Error(), "canary") || !strings.Contains(err.Error(), "exit status 3") {
+			t.Errorf("err = %v, want the program and its exit, no standard error", err)
 		}
 	})
 	t.Run("stdin in, standard output out", func(t *testing.T) {

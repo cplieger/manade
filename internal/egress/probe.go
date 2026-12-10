@@ -271,7 +271,7 @@ func (p *planner) ipv6() {
 // tries adds one connection to each TCP allow entry's first host address
 // and port; a UDP dial proves nothing, so a UDP-only entry gets none.
 func (p *planner) tries() {
-	for _, a := range p.e.Allow {
+	for i, a := range p.e.Allow {
 		if a.Protocol == config.ProtocolUDP || len(a.Ports) == 0 {
 			continue
 		}
@@ -279,7 +279,7 @@ func (p *planner) tries() {
 		if !a.To.IsSingleIP() && a.To.Bits() < addr.BitLen()-1 {
 			addr = addr.Next()
 		}
-		p.add(&Check{Name: "an allow entry, " + a.To.String(), Kind: KindTry, Addr: hostPort(addr, a.Ports[0].First)})
+		p.add(&Check{Name: "the allow entry egress.allow[" + strconv.Itoa(i) + "]", Kind: KindTry, Addr: hostPort(addr, a.Ports[0].First)})
 	}
 }
 

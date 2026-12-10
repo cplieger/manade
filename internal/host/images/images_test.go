@@ -341,8 +341,8 @@ func TestRefusedRegistryServedAgainAtRefresh(t *testing.T) {
 		if s.Ready || s.Reason != hostapi.ReasonRefused || len(hs.d.pullsOf(ref)) != 0 {
 			t.Fatalf("status = %+v with %d pulls; want refused and nothing pulled", s, len(hs.d.pullsOf(ref)))
 		}
-		if s.Detail != refusedDetail {
-			t.Errorf("detail %q, want %q", s.Detail, refusedDetail)
+		if !strings.Contains(s.Detail, "resolved to 192.168.5.5,") || strings.Contains(s.Detail, "10.1.") || strings.Contains(s.Detail, "registry.lan") {
+			t.Errorf("detail %q, want the outside address alone, no inside one, allow entry or registry", s.Detail)
 		}
 		answer.Store(&[]netip.Addr{netip.MustParseAddr("10.1.2.3")})
 		time.Sleep(time.Hour - time.Second)

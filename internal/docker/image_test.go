@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -183,4 +184,24 @@ func TestRemoveImage(t *testing.T) {
 			t.Errorf("RemoveImage = %v, want the daemon's failure", err)
 		}
 	})
+}
+
+// Each class a pull's message stream reports is its own sentinel, and the
+// error names no text the stream sent.
+func TestStreamErrorClasses(t *testing.T) {
+	for msg, want := range map[string]error{
+		"write /var/lib/docker/tmp/canary: no space left on device":                    ErrNoSpace,
+		"pull access denied for canary, repository does not exist":                     ErrRegistryDenied,
+		"unauthorized: authentication required for canary":                             ErrRegistryDenied,
+		"toomanyrequests: You have reached your pull rate limit for canary":            ErrRateLimited,
+		"manifest for canary:1 not found: manifest unknown":                            ErrNoSuchImageAtRegistry,
+		"Get https://canary/v2/: net/http: request canceled (Client.Timeout exceeded)": ErrRegistryTimeout,
+		"canary went wrong": errStreamFailed,
+	} {
+		line, _ := json.Marshal(map[string]string{"error": msg})
+		err := streamError("pull")(line)
+		if !errors.Is(err, want) || strings.Contains(err.Error(), "canary") || !strings.HasPrefix(err.Error(), "docker pull: ") {
+			t.Errorf("streamError(%q) = %v, want %v naming no stream text", msg, err, want)
+		}
+	}
 }

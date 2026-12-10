@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
+	"github.com/cplieger/manade/internal/hostapi"
 )
 
 // canary is in every reference, registry, address, path, label and daemon
@@ -120,8 +122,11 @@ func TestNoImageFailureNamesWhatItWasGiven(t *testing.T) {
 				if s.Failure == "" && s.Detail == "" {
 					t.Fatalf("status = %+v, want a failure", s)
 				}
+				if s.Reason == hostapi.ReasonRefused && !strings.Contains(s.Detail, "192.168.99.99") {
+					t.Errorf("detail %q, want the address outside the allow entries", s.Detail)
+				}
 				for field, text := range map[string]string{"failure": s.Failure, "detail": s.Detail, "log": logs.String()} {
-					for _, leak := range []string{canary, "192.168.99.99", "10.99.0.0/16"} {
+					for _, leak := range []string{canary, "10.99.0.0/16"} {
 						if strings.Contains(text, leak) {
 							t.Errorf("the %s names %q: %s", field, leak, text)
 						}
@@ -160,4 +165,16 @@ func TestAMissingImageNamesNoReference(t *testing.T) {
 		close(hs.d.holdPull)
 		synctest.Wait()
 	})
+}
+
+// Each pull failure the daemon reports reads as its own class.
+func TestFailureOfNamesEachPullClass(t *testing.T) {
+	seen := map[string]bool{}
+	for _, cause := range []error{docker.ErrNoSpace, docker.ErrRegistryDenied, docker.ErrRateLimited, docker.ErrNoSuchImageAtRegistry, docker.ErrRegistryTimeout} {
+		got := failureOf(fmt.Errorf("%w: %w", errPull, fmt.Errorf("docker pull: %w", cause)))
+		if got == errPull.Error() || seen[got] {
+			t.Errorf("failureOf(%v) = %q, want a class of its own", cause, got)
+		}
+		seen[got] = true
+	}
 }

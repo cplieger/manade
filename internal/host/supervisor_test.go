@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/filesafe"
@@ -263,5 +264,47 @@ func TestHelloNamesTheRunningSection(t *testing.T) {
 	s.bootSaved(t.Context())
 	if h := s.hello(); h.Section != "7" || h.Name != "lan" || h.Instance != s.instance {
 		t.Errorf("hello after booting on the saved section = %+v, want revision 7 of host lan", h)
+	}
+}
+
+// streamWaiter is an AwaitStreams that returns once released.
+type streamWaiter struct {
+	release chan struct{}
+	called  bool
+}
+
+func (w *streamWaiter) AwaitStreams(context.Context) {
+	w.called = true
+	<-w.release
+}
+
+// A host that announced its restart stops its uplink only once its open
+// events streams have returned; any other run's end stops it at once.
+func TestTheUplinkStopsAfterTheRestartsStreams(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		restarting := make(chan struct{})
+		close(restarting)
+		w := &streamWaiter{release: make(chan struct{})}
+		stopped := make(chan struct{})
+		go stopAfterStreams(t.Context(), restarting, w, func() { close(stopped) })
+		synctest.Wait()
+		select {
+		case <-stopped:
+			t.Fatal("the uplink stopped while a stream was open")
+		default:
+		}
+		close(w.release)
+		synctest.Wait()
+		select {
+		case <-stopped:
+		default:
+			t.Error("the uplink did not stop once the streams returned")
+		}
+	})
+	w := &streamWaiter{release: make(chan struct{})}
+	stopped := false
+	stopAfterStreams(t.Context(), make(chan struct{}), w, func() { stopped = true })
+	if w.called || !stopped {
+		t.Errorf("with no restart, AwaitStreams called %v and stopped %v; want the stop alone", w.called, stopped)
 	}
 }

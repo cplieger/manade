@@ -131,7 +131,7 @@ func (c *Client) CopyArchive(ctx context.Context, id, p string, w io.Writer, lim
 		return true, fmt.Errorf("docker archive: %w", err)
 	}
 	if n > limit {
-		return true, fmt.Errorf("%w: the archive of %s passes %d bytes", errTooLarge, p, limit)
+		return true, fmt.Errorf("%w: the archive passes %d bytes", errTooLarge, limit)
 	}
 	return true, nil
 }
