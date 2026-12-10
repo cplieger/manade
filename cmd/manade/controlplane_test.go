@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -420,22 +421,28 @@ func connectHost(t *testing.T, sock string, out *syncBuffer, h http.Handler) {
 func TestControlPlaneKeepsItsHostsThroughThePoolsShutdown(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	sock := useSocket(t)
-	draining := make(chan struct{})
-	old := drainHook
-	drainHook = func() { close(draining) }
-	t.Cleanup(func() { drainHook = old })
-	called, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
+	var stopping atomic.Bool
+	read, called, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var readOnce, once sync.Once
 	out, stop := startControlPlane(t)
 	connectHost(t, sock, out, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-draining:
+		if stopping.Load() {
 			once.Do(func() { close(called) })
 			<-release
-		default:
+		} else {
+			readOnce.Do(func() { close(read) })
 		}
 		http.Error(w, "test: no host API", http.StatusServiceUnavailable)
 	}))
+	// The link's "connected" line comes before the pool takes the host up, so
+	// a stop before the pool's first read of it would find no host to drain.
+	select {
+	case <-read:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the pool never read the connected host; log:\n%s", out.String())
+	}
+	// Every read from here on is the stopping pool's, the last pass included.
+	stopping.Store(true)
 	code := make(chan int, 1)
 	go func() { code <- stop() }()
 	select {
