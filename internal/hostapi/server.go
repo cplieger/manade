@@ -358,11 +358,7 @@ func pathRunner(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return name, true
 }
 
-// events streams one SSE frame per runner change, and a heartbeat frame
-// every heartbeat, until the client leaves, the host stops or eventsBound
-// passes. http.Server.Shutdown cancels no request context, so the uplink's
-// context, which every request's derives from, is what ends the loop when
-// the host stops; a restart writes restarting as the last frame first.
+// events writes restarting as the stream's last frame when the host restarts.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), eventsBound)
 	defer cancel()
@@ -392,11 +388,6 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		var ev Event
 		select {
 		case <-ctx.Done():
-			select {
-			case <-restarting:
-				write(&Event{Type: EventRestarting, Time: time.Now(), InstanceID: s.instanceID})
-			default:
-			}
 			return
 		case run, open := <-changes:
 			if !open {
@@ -416,7 +407,6 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// writeEvent writes ev as one frame named by its type.
 func (s *Server) writeEvent(sw *sse.Writer, ev *Event) bool {
 	data, err := json.Marshal(ev)
 	if err != nil {

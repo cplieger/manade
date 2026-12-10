@@ -15,10 +15,12 @@ import (
 )
 
 // backend is a hostapi.Backend whose probe waits for release and whose
-// changes come from changes.
+// changes come from changes. When streams is set, Subscribe sends each
+// stream's context on it.
 type backend struct {
 	changes chan hostapi.Runner
 	release chan struct{}
+	streams chan context.Context
 	probing atomic.Int32
 }
 
@@ -49,6 +51,9 @@ func (*backend) PutSection(context.Context, *hostapi.Section) (hostapi.SectionAn
 func (*backend) Restarting() <-chan struct{} { return nil }
 
 func (b *backend) Subscribe(ctx context.Context) (<-chan hostapi.Runner, error) {
+	if b.streams != nil {
+		b.streams <- ctx
+	}
 	out := make(chan hostapi.Runner)
 	go func() {
 		defer close(out)

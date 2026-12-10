@@ -431,8 +431,6 @@ func TestLogs(t *testing.T) {
 	})
 }
 
-// eventFrames reads an events answer as SSE frames, each frame's event name
-// its data's type.
 func eventFrames(t *testing.T, resp *http.Response) func() (Event, bool) {
 	t.Helper()
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
@@ -540,7 +538,7 @@ func TestEventsBeforeTheHostIsUp(t *testing.T) {
 
 // An events stream served over HTTP/2, as the host channel serves it, stays
 // open however long its frames are apart.
-func TestEventsStayOpenBetweenLinesOverHTTP2(t *testing.T) {
+func TestEventsStayOpenBetweenFramesOverHTTP2(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := &fakeBackend{changes: make(chan Runner)}
 		s := NewServer(b, "inst-1", nil)

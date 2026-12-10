@@ -220,13 +220,11 @@ func TestClientTypedErrors(t *testing.T) {
 	})
 }
 
-// rawHost answers a client of a host whose events stream h writes.
 func rawHost(t *testing.T, h http.HandlerFunc) *Client {
 	t.Helper()
 	return NewClient(overH2C(t, h).Transport)
 }
 
-// writeRaw writes and flushes each chunk of an events answer as is.
 func writeRaw(w http.ResponseWriter, chunks ...string) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	for _, c := range chunks {

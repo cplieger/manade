@@ -1,6 +1,6 @@
 // Package hostapitest holds the host API's behaviour cases, the ones its
 // generated document cannot state: a start retried by its name, a secret
-// never echoed, the heartbeat cadence and restarting as the last line. Run
+// never echoed, the heartbeat cadence and restarting as the last event. Run
 // drives them against a host behind hostapi's server, over the wire and
 // through hostapi's client.
 package hostapitest
@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -121,25 +122,11 @@ func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	}
 	defer resp.Body.Close()
 	got := reply{status: resp.StatusCode, typ: resp.Header.Get("Content-Type")}
-	var lines bytes.Buffer
-	var mu sync.Mutex
+	var fr frames
 	done := make(chan struct{})
 	go func(body io.Reader) {
 		defer close(done)
-		rd := sse.NewReader(body)
-		for {
-			f, err := rd.Next()
-			if err != nil {
-				return
-			}
-			if !frameNamesItsType(f) {
-				t.Errorf("the frame named %q with id %q does not carry its name as its type and no id: %s", f.Event, f.ID, f.Data)
-			}
-			mu.Lock()
-			lines.Write(f.Data)
-			lines.WriteByte('\n')
-			mu.Unlock()
-		}
+		fr.read(t, body)
 	}(resp.Body)
 	synctest.Wait()
 	if c.during != nil {
@@ -150,12 +137,44 @@ func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	}
 	time.Sleep(c.wait)
 	synctest.Wait()
-	mu.Lock()
-	got.body = bytes.Clone(lines.Bytes())
-	mu.Unlock()
+	got.body = fr.bytes()
 	cancel()
 	<-done
 	return got
+}
+
+// frames holds each frame's data a stream sent, one JSON line each.
+type frames struct {
+	lines bytes.Buffer
+	mu    sync.Mutex
+}
+
+// read reads body until it ends. A reader error other than the case's own
+// cancel is the host breaking the stream's grammar.
+func (fr *frames) read(t *testing.T, body io.Reader) {
+	rd := sse.NewReader(body)
+	for {
+		f, err := rd.Next()
+		if errors.Is(err, sse.ErrInvalidUTF8) || errors.Is(err, sse.ErrFrameTooLarge) || errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("the events stream broke its grammar: %v", err)
+		}
+		if err != nil {
+			return
+		}
+		if !frameNamesItsType(f) {
+			t.Errorf("the frame named %q with id %q does not carry its name as its type and no id: %s", f.Event, f.ID, f.Data)
+		}
+		fr.mu.Lock()
+		fr.lines.Write(f.Data)
+		fr.lines.WriteByte('\n')
+		fr.mu.Unlock()
+	}
+}
+
+func (fr *frames) bytes() []byte {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+	return bytes.Clone(fr.lines.Bytes())
 }
 
 // frameNamesItsType reports whether f's event name is its data's type and

@@ -50,8 +50,7 @@ const (
 	Applying          httpserver.ErrorCode = "applying"
 )
 
-// StreamingUnsupported is sse's refusal of a writer that cannot stream,
-// which the host's events stream answers itself.
+// StreamingUnsupported is sse's code for a response writer that cannot stream.
 const StreamingUnsupported httpserver.ErrorCode = "streaming_unsupported"
 
 const rejoin = "Give the host a new join token."

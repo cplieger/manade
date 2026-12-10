@@ -317,6 +317,24 @@ func TestCallsOverOneLink(t *testing.T) {
 	})
 }
 
+func TestStoppingTheUplinkEndsAHeldStream(t *testing.T) {
+	r := newRig(t, nil)
+	b := newBackend()
+	b.streams = make(chan context.Context, 1)
+	_, stop := r.host(t, "nas", "i1", b, nil)
+	l := r.link(t, "nas", "i1")
+	events := make(chan *hostapi.Event, 4)
+	go func() { _ = l.API.Events(t.Context(), func(ev *hostapi.Event) { events <- ev }) }()
+	stream := <-b.streams
+	<-events
+	go stop()
+	select {
+	case <-stream.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the held events stream outlived the uplink")
+	}
+}
+
 func TestDeadlinesClearedOnTheUpgradedConnection(t *testing.T) {
 	r := &rig{srv: NewServer(nil), path: filepath.Join(t.TempDir(), "hosts.sock")}
 	r.srv.handshake = 100 * time.Millisecond
