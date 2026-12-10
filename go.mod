@@ -26,7 +26,7 @@ require (
 	github.com/cplieger/go/slogx v1.2.0-dev.3
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.7
 	github.com/cplieger/go/textsafe v1.2.0-dev.1
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.24
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.25
 	github.com/cplieger/go/yamlenv v1.2.0-dev.2
 	go.yaml.in/yaml/v4 v4.0.0
 )
