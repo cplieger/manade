@@ -90,6 +90,39 @@ func TestTheEventsOfAHostThatIsNotUp(t *testing.T) {
 	}
 }
 
+// A stream the host ends itself, as it does at the stream's bound, is no
+// link failure: the loop opens the next one.
+func TestAnEventsStreamTheHostEndsIsNoLinkFailure(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, oneHost())
+	r.hosts[0].set(func(f *fakeHost) { f.streamEnds = true })
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		r.p.watchEvents(ctx, 0)
+		close(done)
+	}()
+	for deadline := time.Now().Add(2 * eventsRetry); ; time.Sleep(time.Millisecond) {
+		r.hosts[0].mu.Lock()
+		n := r.hosts[0].streams
+		r.hosts[0].mu.Unlock()
+		if n > 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the loop opened no second stream")
+		}
+	}
+	cancel()
+	<-done
+	if n := r.m.linkErrorsOf("default"); n != 0 {
+		t.Errorf("link errors = %d, want 0", n)
+	}
+	if log := r.log.String(); strings.Contains(log, "events stream failed") {
+		t.Errorf("log:\n%s\nwant no warning", log)
+	}
+}
+
 // A host that went down to boot between its pass and a start created
 // nothing, so the start frees its slot at once as a refusal does.
 func TestAPOSTToAHostThatIsNotUpFreesItsSlotAtOnce(t *testing.T) {

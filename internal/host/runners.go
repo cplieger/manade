@@ -1176,7 +1176,7 @@ func (r *runnerSet) inspect(ctx context.Context, id string) (state string, found
 func (r *runnerSet) failed(ctx context.Context, rr *record, res docker.Result, call string) {
 	err := res.Err
 	var hold *spaceHold
-	if isNoSpace(err) {
+	if errors.Is(err, docker.ErrNoSpace) {
 		err = fmt.Errorf("%w (%s): %w", errSpace, dataRoot, err)
 		hold = r.holdForSpace()
 	}
@@ -1209,16 +1209,6 @@ func (r *runnerSet) removeFailed(ctx context.Context, rr *record, id string) {
 	r.mu.Lock()
 	r.drop(name)
 	r.mu.Unlock()
-}
-
-// isNoSpace reports a daemon refusal for want of space, which Docker
-// answers only in its error text.
-func isNoSpace(err error) bool {
-	if err == nil {
-		return false
-	}
-	s := strings.ToLower(err.Error())
-	return strings.Contains(s, "no space left on device") || strings.Contains(s, "disk quota exceeded")
 }
 
 // remove stops and removes runner name's container, first copying its

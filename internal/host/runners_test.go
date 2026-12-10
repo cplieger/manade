@@ -869,7 +869,7 @@ func TestFailedStarts(t *testing.T) {
 // noSpaceOnce refuses the start numbered n for want of space.
 func noSpaceOnce(n int) func(id string, i int) (docker.Result, bool) {
 	return func(id string, i int) (docker.Result, bool) {
-		return docker.Result{Outcome: docker.Failed, ID: id, Err: errors.New("write /var/lib/docker/x: no space left on device")}, i == n
+		return docker.Result{Outcome: docker.Failed, ID: id, Err: fmt.Errorf("docker start: %w", docker.ErrNoSpace)}, i == n
 	}
 }
 

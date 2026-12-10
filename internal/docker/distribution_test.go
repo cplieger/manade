@@ -87,7 +87,7 @@ func TestLoadImage(t *testing.T) {
 		d.handle("POST /images/load", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"error":"unexpected EOF"}` + "\n"))
 		})
-		if err := d.dial(t).LoadImage(t.Context(), strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "unexpected EOF") {
+		if err := d.dial(t).LoadImage(t.Context(), strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "docker load: the daemon reported a failure") {
 			t.Errorf("LoadImage = %v", err)
 		}
 	})

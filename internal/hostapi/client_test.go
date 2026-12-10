@@ -239,24 +239,81 @@ func TestClientEventsRefusesAMalformedFrame(t *testing.T) {
 		want  error
 		frame string
 	}{
-		"not UTF-8":                   {want: sse.ErrInvalidUTF8, frame: "event: runner\ndata: {\"type\":\"runner\",\"x\":\"\xff\"}\n\n"},
-		"above the frame bound":       {want: sse.ErrFrameTooLarge, frame: "event: runner\ndata: " + strings.Repeat("x", sse.MaxFrameBytes) + "\n\n"},
-		"cut inside a frame":          {want: io.ErrUnexpectedEOF, frame: "event: runner\ndata: {"},
-		"data that is not an event":   {frame: "event: runner\ndata: {\n\n"},
-		"a name that is not its type": {frame: "event: heartbeat\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\"}\n\n"},
+		"not UTF-8":                                    {want: sse.ErrInvalidUTF8, frame: "event: runner\ndata: {\"type\":\"runner\",\"x\":\"\xff\"}\n\n"},
+		"above the frame bound":                        {want: sse.ErrFrameTooLarge, frame: "event: runner\ndata: " + strings.Repeat("x", sse.MaxFrameBytes) + "\n\n"},
+		"cut inside a frame":                           {want: io.ErrUnexpectedEOF, frame: "event: runner\ndata: {"},
+		"data that is not an event":                    {frame: "event: runner\ndata: {\n\n"},
+		"a name that is not its type":                  {frame: "event: heartbeat\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\"}\n\n"},
+		"an unnamed null":                              {frame: "data: null\n\n"},
+		"a type named as itself that is no event type": {frame: "event: " + canary + "\ndata: {\"type\":\"" + canary + "\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"},
+		"a name that is not its type, both canaries":   {frame: "event: " + canary + "\ndata: {\"type\":\"" + canary + "x\",\"instance_id\":\"inst-1\"}\n\n"},
+		"a time that is no time":                       {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\",\"time\":\"" + canary + "\"}\n\n"},
+		"a runner event with no runner":                {frame: "event: runner\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"},
+		"a runner event whose runner has no name":      {frame: "event: runner\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\",\"runner\":{\"state\":\"running\"}}\n\n"},
+		"a heartbeat carrying a runner":                {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\",\"runner\":{\"name\":\"r1\"}}\n\n"},
+		"an event with no time":                        {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\"}\n\n"},
+		"an event with no instance":                    {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := rawHost(t, func(w http.ResponseWriter, _ *http.Request) { writeRaw(w, heartbeat, tc.frame) })
-			var got []EventType
-			err := c.Events(t.Context(), func(ev *Event) { got = append(got, ev.Type) })
-			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
-				t.Errorf("Events = %v, want a failure (%v)", err, tc.want)
-			}
-			if !slices.Equal(got, []EventType{eventHeartbeat}) {
-				t.Errorf("events read %v, want the heartbeat alone", got)
+			synctest.Test(t, func(t *testing.T) {
+				c := rawHost(t, func(w http.ResponseWriter, r *http.Request) {
+					writeRaw(w, heartbeat, tc.frame)
+					if !errors.Is(tc.want, io.ErrUnexpectedEOF) {
+						<-r.Context().Done()
+					}
+				})
+				var got []EventType
+				start := time.Now()
+				err := c.Events(t.Context(), func(ev *Event) { got = append(got, ev.Type) })
+				if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
+					t.Errorf("Events = %v, want a failure (%v)", err, tc.want)
+				}
+				if err != nil && strings.Contains(err.Error(), canary) {
+					t.Error("the failure carries what the frame sent")
+				}
+				if !slices.Equal(got, []EventType{eventHeartbeat}) {
+					t.Errorf("events read %v, want the heartbeat alone", got)
+				}
+				if took := time.Since(start); took != 0 {
+					t.Errorf("Events failed %s after the frame from a peer still open, want at once", took)
+				}
+			})
+		})
+	}
+}
+
+// canary stands for a value a broken host could put in a frame.
+const canary = "CANARY-https://user:pass@example.invalid/x"
+
+// A stream answer that is not a 200 of text/event-stream is no stream.
+func TestClientEventsRefusesAnAnswerThatIsNoStream(t *testing.T) {
+	for name, answer := range map[string]func(w http.ResponseWriter){
+		"no content": func(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) },
+		"an empty 200 of JSON": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+		},
+		"a 200 with no type": func(w http.ResponseWriter) {
+			w.Header()["Content-Type"] = nil
+			w.WriteHeader(http.StatusOK)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := rawHost(t, func(w http.ResponseWriter, _ *http.Request) { answer(w) })
+			if err := c.Events(t.Context(), func(*Event) {}); err == nil {
+				t.Error("Events = nil, want a failure")
 			}
 		})
 	}
+	t.Run("a stream type with parameters", func(t *testing.T) {
+		c := rawHost(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+		})
+		if err := c.Events(t.Context(), func(*Event) {}); err != nil {
+			t.Errorf("Events = %v, want the stream's end", err)
+		}
+	})
 }
 
 // The silence watchdog resets on each frame and not on comment lines,
@@ -264,7 +321,7 @@ func TestClientEventsRefusesAMalformedFrame(t *testing.T) {
 func TestClientEventsWatchdogResetsPerFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const frames = 4
-		heartbeat := "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\"}\n\n"
+		heartbeat := "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"
 		c := rawHost(t, func(w http.ResponseWriter, r *http.Request) {
 			pause := func(d time.Duration) bool {
 				select {

@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/textsafe"
 )
 
 // Image is an image's inspect answer, in the Engine API's shape.
@@ -70,18 +69,36 @@ func (c *Client) LoadImage(ctx context.Context, tar io.Reader) error {
 	return readMessages(body, "load", streamError("load"))
 }
 
-// streamError fails a message stream at its first error message.
+// streamError fails a message stream at its first error message, by its
+// class: the message can quote the image's reference and its registry.
 func streamError(op string) func([]byte) error {
 	return func(line []byte) error {
 		var m struct {
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(line, &m) == nil && m.Error != "" {
-			msg, _ := textsafe.SanitizeSingleLineCapped(m.Error, errorTextLimit, "…")
-			return fmt.Errorf("docker %s: %s", op, msg)
+			return fmt.Errorf("docker %s: %s", op, streamClass(m.Error))
 		}
 		return nil
 	}
+}
+
+// streamClass names what a stream's error message reports.
+func streamClass(msg string) string {
+	s := strings.ToLower(msg)
+	switch {
+	case mentionsNoSpace(s):
+		return "no space left"
+	case strings.Contains(s, "denied") || strings.Contains(s, "unauthorized") || strings.Contains(s, "authentication required"):
+		return "the registry denied access"
+	case strings.Contains(s, "toomanyrequests") || strings.Contains(s, "rate limit"):
+		return "the registry limited the rate of pulls"
+	case strings.Contains(s, "manifest unknown") || strings.Contains(s, "not found"):
+		return "the registry holds no such image"
+	case strings.Contains(s, "timeout") || strings.Contains(s, "deadline exceeded"):
+		return "the registry did not answer in time"
+	}
+	return "the daemon reported a failure"
 }
 
 // nameOnly reports a reference with no tag and no digest: no colon after the

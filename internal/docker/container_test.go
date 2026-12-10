@@ -481,7 +481,7 @@ func TestStart(t *testing.T) {
 			})
 			d.handle("GET /containers/c1/json", inspectAs(StateCreated))
 			res := d.dial(t).Start(t.Context(), "c1")
-			if res.Outcome != Failed || !strings.Contains(res.Err.Error(), "OCI runtime") {
+			if res.Outcome != Failed || !strings.Contains(res.Err.Error(), "docker start: status 500") {
 				t.Errorf("Start = %+v", res)
 			}
 		})

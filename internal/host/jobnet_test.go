@@ -164,7 +164,7 @@ func TestJobDaemonRecreatesAMissingNetwork(t *testing.T) {
 		res := newJobDaemon(t, e).Start(t.Context(), "r1")
 		starts, creates := e.counts()
 		if res.Outcome != docker.Failed || !errors.Is(res.Err, docker.ErrNetworkMissing) || !strings.Contains(res.Err.Error(), "creating the job network again") ||
-			!strings.Contains(res.Err.Error(), "the daemon failed") || starts != 1 || creates != 1 {
+			!strings.Contains(res.Err.Error(), "status 500") || starts != 1 || creates != 1 {
 			t.Errorf("Start = %+v after %d starts and %d creates", res, starts, creates)
 		}
 	})

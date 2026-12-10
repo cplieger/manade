@@ -144,7 +144,7 @@ func (r *rig) host(t *testing.T, name, instance string, b *backend, dial func(co
 	if r.ping != 0 {
 		u.ping = r.ping
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), uplinkRun{}, name))
 	done := make(chan struct{})
 	go func() {
 		u.Run(ctx)
@@ -160,6 +160,10 @@ func (r *rig) host(t *testing.T, name, instance string, b *backend, dial func(co
 	t.Cleanup(stop)
 	return u, stop
 }
+
+// uplinkRun marks the context a rig's uplink runs under, which only the
+// uplink's BaseContext hands its requests.
+type uplinkRun struct{}
 
 // link waits for the rig to hold a link for name from instance.
 func (r *rig) link(t *testing.T, name, instance string) *Link {

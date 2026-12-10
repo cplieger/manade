@@ -82,10 +82,10 @@ func TestPullImage(t *testing.T) {
 			t.Errorf("query = %v, want tag=latest", q)
 		}
 	})
-	t.Run("aStreamErrorFailsThePull", func(t *testing.T) {
+	t.Run("aStreamErrorFailsThePullByItsClass", func(t *testing.T) {
 		err := c.PullImage(t.Context(), "denied:1", "")
-		if err == nil || !strings.Contains(err.Error(), "pull access denied for denied") {
-			t.Errorf("PullImage = %v, want the stream's error on one line", err)
+		if err == nil || strings.Contains(err.Error(), "for denied") || !strings.Contains(err.Error(), "denied access") {
+			t.Errorf("PullImage = %v, want the stream error's class, naming no image", err)
 		}
 	})
 	t.Run("aStatusErrorFailsThePull", func(t *testing.T) {

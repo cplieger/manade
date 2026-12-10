@@ -324,14 +324,32 @@ func TestStoppingTheUplinkEndsAHeldStream(t *testing.T) {
 	_, stop := r.host(t, "nas", "i1", b, nil)
 	l := r.link(t, "nas", "i1")
 	events := make(chan *hostapi.Event, 4)
-	go func() { _ = l.API.Events(t.Context(), func(ev *hostapi.Event) { events <- ev }) }()
-	stream := <-b.streams
-	<-events
+	ended := make(chan error, 1)
+	go func() { ended <- l.API.Events(t.Context(), func(ev *hostapi.Event) { events <- ev }) }()
+	var stream context.Context
+	select {
+	case stream = <-b.streams:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the host never subscribed the stream")
+	}
+	if stream.Value(uplinkRun{}) != "nas" {
+		t.Error("the stream's context is not the uplink's run")
+	}
+	select {
+	case <-events:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream sent no first event")
+	}
 	go stop()
 	select {
 	case <-stream.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("the held events stream outlived the uplink")
+	}
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream stayed open to the control plane after the uplink stopped")
 	}
 }
 
@@ -638,4 +656,47 @@ func TestServerAccepting(t *testing.T) {
 			t.Error("Accepting after the stop, want false")
 		}
 	})
+}
+
+// The uplink's own log names neither the target it dials nor a failed
+// dial's address: both are the host's settings.
+func TestTheUplinkLogsNoTarget(t *testing.T) {
+	r := newRig(t, nil)
+	var logs syncBuffer
+	const target = "canary-target"
+	failed := false
+	u := NewUplink(&UplinkOptions{
+		Targets: One(target, func(ctx context.Context) (net.Conn, error) {
+			if !failed {
+				failed = true
+				return nil, errors.New("connect: refused")
+			}
+			return r.dial(ctx)
+		}),
+		Hello:   func() Hello { return Hello{Name: "canaryhost", Build: "v1.0.0-dev.1", Instance: "i1"} },
+		Handler: hostapi.NewServer(newBackend(), "i1", nil).Handler(),
+		Log:     slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	})
+	u.wait = backoff{min: 10 * time.Millisecond, max: 40 * time.Millisecond, reset: time.Minute}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		u.Run(ctx)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	r.link(t, "canaryhost", "i1")
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(logs.String(), "The host is connected to the control plane") {
+		if time.Now().After(deadline) {
+			t.Fatalf("no connected line in:\n%s", logs.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if strings.Contains(logs.String(), "canary") {
+		t.Errorf("the uplink's log names its target or the host:\n%s", logs.String())
+	}
 }

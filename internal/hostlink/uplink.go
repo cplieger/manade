@@ -222,7 +222,7 @@ func (u *Uplink) connect(ctx context.Context) (time.Duration, error) {
 			_ = conn.Close()
 		}
 		u.update(func(st *UplinkState) { st.Err, st.Over = nil, t.Addr; delete(st.Failures, t.Addr) })
-		u.opts.Log.Info("The host is connected to the control plane", "host", hello.Name, "section", hello.Section, "over", t.Addr)
+		u.opts.Log.Info("The host is connected to the control plane", "section", hello.Section)
 		u.serve(ctx, &bufferedConn{Conn: conn, r: br})
 		u.cur.Store(nil)
 		return time.Since(since), errClosed
@@ -235,7 +235,7 @@ func (u *Uplink) connect(ctx context.Context) (time.Duration, error) {
 func (u *Uplink) open(ctx context.Context, t Target) (net.Conn, *bufio.Reader, Hello, error) {
 	conn, err := t.Dial(ctx)
 	if err != nil {
-		return nil, nil, Hello{}, fmt.Errorf("dialing the control plane at %s: %w", t.Addr, err)
+		return nil, nil, Hello{}, fmt.Errorf("dialing the control plane: %w", err)
 	}
 	hello := u.opts.Hello()
 	br, err := u.upgrade(ctx, conn, &hello)

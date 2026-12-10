@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/httpserver/v2"
@@ -179,4 +180,81 @@ func TestEventsAnnounceARestart(t *testing.T) {
 	if n == 0 || last.Type != EventRestarting || last.InstanceID != "inst-1" || last.Time.IsZero() {
 		t.Errorf("last frame = %+v after %d frames, want the restart", last, n)
 	}
+}
+
+// AwaitStreams holds a restart until each open events stream has sent its
+// last frame and returned, and no longer than two write timeouts.
+func TestAwaitStreamsHoldsARestartForTheLastFrame(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := &fakeBackend{changes: make(chan Runner), restarting: make(chan struct{})}
+		s := NewServer(b, "inst-1", nil)
+		start := time.Now()
+		s.AwaitStreams(t.Context())
+		if took := time.Since(start); took != 0 {
+			t.Errorf("with no stream open, AwaitStreams took %s", took)
+		}
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://host/v1/events", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := overH2C(t, s.Handler()).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		frames := eventFrames(t, resp)
+		if _, ok := frames(); !ok {
+			t.Fatal("no first frame")
+		}
+		awaited := make(chan struct{})
+		go func() {
+			s.AwaitStreams(t.Context())
+			close(awaited)
+		}()
+		synctest.Wait()
+		select {
+		case <-awaited:
+			t.Fatal("AwaitStreams returned while a stream was open")
+		default:
+		}
+		close(b.restarting)
+		var last Event
+		for {
+			ev, ok := frames()
+			if !ok {
+				break
+			}
+			last = ev
+		}
+		if last.Type != EventRestarting {
+			t.Errorf("last frame = %+v, want the restart", last)
+		}
+		synctest.Wait()
+		select {
+		case <-awaited:
+		default:
+			t.Error("AwaitStreams still waits after the stream returned")
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		b := &fakeBackend{changes: make(chan Runner), restarting: make(chan struct{})}
+		s := NewServer(b, "inst-1", nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://host/v1/events", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := overH2C(t, s.Handler()).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if _, ok := eventFrames(t, resp)(); !ok {
+			t.Fatal("no first frame")
+		}
+		start := time.Now()
+		s.AwaitStreams(t.Context())
+		if took, want := time.Since(start), 2*quickTimeout; took != want {
+			t.Errorf("a stream that never ends held AwaitStreams %s, want %s", took, want)
+		}
+	})
 }

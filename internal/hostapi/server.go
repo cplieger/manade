@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/httpserver/v2"
@@ -124,11 +125,54 @@ var envNameRe = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
 // Server serves the host API for one supervisor run.
 type Server struct {
-	backend    Backend
-	log        *slog.Logger
+	backend Backend
+	log     *slog.Logger
+	// idle, once made, closes when the last open events stream returns.
+	idle       chan struct{}
 	instanceID string
 	// heartbeat is heartbeatEvery, a test seam.
 	heartbeat time.Duration
+	streams   int
+	streamsMu sync.Mutex
+}
+
+// AwaitStreams waits until every open events stream has returned, or ctx
+// ends, and at most two write timeouts: a stream's write under way, then
+// its restarting frame.
+func (s *Server) AwaitStreams(ctx context.Context) {
+	s.streamsMu.Lock()
+	if s.streams == 0 {
+		s.streamsMu.Unlock()
+		return
+	}
+	if s.idle == nil {
+		s.idle = make(chan struct{})
+	}
+	idle := s.idle
+	s.streamsMu.Unlock()
+	t := time.NewTimer(2 * quickTimeout)
+	defer t.Stop()
+	select {
+	case <-idle:
+	case <-t.C:
+	case <-ctx.Done():
+	}
+}
+
+// openStream counts an events stream open until the func it answers runs.
+func (s *Server) openStream() func() {
+	s.streamsMu.Lock()
+	s.streams++
+	s.streamsMu.Unlock()
+	return func() {
+		s.streamsMu.Lock()
+		defer s.streamsMu.Unlock()
+		s.streams--
+		if s.streams == 0 && s.idle != nil {
+			close(s.idle)
+			s.idle = nil
+		}
+	}
 }
 
 // NewServer serves backend, stamping instanceID on every answer that names
@@ -360,6 +404,7 @@ func pathRunner(w http.ResponseWriter, r *http.Request) (string, bool) {
 
 // events writes restarting as the stream's last frame when the host restarts.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	defer s.openStream()()
 	ctx, cancel := context.WithTimeout(r.Context(), eventsBound)
 	defer cancel()
 	r = r.WithContext(ctx)
@@ -371,7 +416,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	sw, err := sse.NewWriter(w, r, quickTimeout)
 	switch {
 	case errors.Is(err, sse.ErrStreamingUnsupported):
-		s.log.Error("The host API cannot stream events through its response writer", "error", err)
+		s.log.Error("The host API cannot stream events through its response writer")
 		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codes.StreamingUnsupported, Message: "the host cannot stream events"})
 		return
 	case err != nil:

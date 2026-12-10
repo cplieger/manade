@@ -166,7 +166,7 @@ func TestEnsureNetworkReplacesAManagedOneOfAnotherShape(t *testing.T) {
 			writeError(w, http.StatusForbidden, "error while removing network: network manade has active endpoints")
 		})
 		err := c.EnsureNetwork(t.Context(), jobSpec(false))
-		if !errors.Is(err, errNetworkMismatch) || !strings.Contains(err.Error(), "active endpoints") {
+		if !errors.Is(err, errNetworkMismatch) || !strings.Contains(err.Error(), "status 403") {
 			t.Errorf("EnsureNetwork = %v, want the mismatch and the daemon's refusal", err)
 		}
 		if len(d.seen(http.MethodPost, "/networks/create")) != 0 {

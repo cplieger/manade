@@ -120,7 +120,7 @@ func (g *generation) watchEvents(ctx context.Context, i int) {
 		if ctx.Err() != nil {
 			return
 		}
-		if !errors.Is(err, errDisconnected) && !notUp(err) {
+		if err != nil && !errors.Is(err, errDisconnected) && !notUp(err) {
 			g.d.Metrics.HostLinkError(g.hosts[i].cfg.Name)
 			if !failing {
 				g.log.Warn("A host's events stream failed, so its exits wait for the next pass", "host", g.hosts[i].cfg.Name, "error", err)

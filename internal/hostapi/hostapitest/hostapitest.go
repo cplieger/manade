@@ -87,10 +87,12 @@ func given(t *testing.T, hc *http.Client, f *Fixture, reqs []func(*Fixture) requ
 	}
 }
 
-// reply is an answer as the wire carried it.
+// reply is an answer as the wire carried it: raw is every byte of its
+// body, body the part a case reads.
 type reply struct {
 	typ    string
 	body   []byte
+	raw    []byte
 	status int
 }
 
@@ -105,12 +107,13 @@ func do(ctx context.Context, t *testing.T, hc *http.Client, r request) reply {
 	if err != nil {
 		t.Fatalf("%s %s: reading the answer: %v", r.method, r.target, err)
 	}
-	return reply{status: resp.StatusCode, typ: resp.Header.Get("Content-Type"), body: body}
+	return reply{status: resp.StatusCode, typ: resp.Header.Get("Content-Type"), body: body, raw: body}
 }
 
 // stream opens the case's request as an event stream, makes its during
 // request and waits its wait once the stream settles, and answers each
-// frame's data as a JSON line until the host settles again.
+// frame's data as a JSON line until the host settles again, or until the
+// host ends the stream for a case that ends.
 func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -137,20 +140,38 @@ func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	}
 	time.Sleep(c.wait)
 	synctest.Wait()
-	got.body = fr.bytes()
+	if c.ends {
+		select {
+		case <-done:
+		case <-time.After(2 * heartbeatEvery):
+			t.Error("the host kept the stream open after its last event")
+		}
+	}
+	got.body, got.raw = fr.bytes()
 	cancel()
 	<-done
+	if hasIDField(got.raw) {
+		t.Error("the events stream sent an id field; the host's stream has no replay")
+	}
 	return got
 }
 
-// frames holds each frame's data a stream sent, one JSON line each.
+// frames holds each frame's data a stream sent, one compact JSON line each,
+// and every byte the stream sent.
 type frames struct {
 	lines bytes.Buffer
+	raw   bytes.Buffer
 	mu    sync.Mutex
 }
 
+func (fr *frames) Write(p []byte) (int, error) {
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+	return fr.raw.Write(p)
+}
+
 func (fr *frames) read(t *testing.T, body io.Reader) {
-	rd := sse.NewReader(body)
+	rd := sse.NewReader(io.TeeReader(body, fr))
 	for {
 		f, err := rd.Next()
 		if errors.Is(err, sse.ErrInvalidUTF8) || errors.Is(err, sse.ErrFrameTooLarge) || errors.Is(err, io.ErrUnexpectedEOF) {
@@ -159,27 +180,40 @@ func (fr *frames) read(t *testing.T, body io.Reader) {
 		if err != nil {
 			return
 		}
-		if !frameNamesItsType(f) {
-			t.Errorf("the frame named %q with id %q does not carry its name as its type and no id: %s", f.Event, f.ID, f.Data)
+		var line bytes.Buffer
+		if !frameNamesItsType(f) || json.Compact(&line, f.Data) != nil {
+			t.Error("a frame does not carry its name as its type")
+			continue
 		}
 		fr.mu.Lock()
-		fr.lines.Write(f.Data)
+		fr.lines.Write(line.Bytes())
 		fr.lines.WriteByte('\n')
 		fr.mu.Unlock()
 	}
 }
 
-func (fr *frames) bytes() []byte {
+func (fr *frames) bytes() (lines, raw []byte) {
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
-	return bytes.Clone(fr.lines.Bytes())
+	return bytes.Clone(fr.lines.Bytes()), bytes.Clone(fr.raw.Bytes())
 }
 
-// frameNamesItsType reports whether f's event name is its data's type and
-// it carries no id: the host's stream has no replay.
+// frameNamesItsType reports whether f's event name is its data's type.
 func frameNamesItsType(f sse.Frame) bool {
 	var ev hostapi.Event
-	return json.Unmarshal(f.Data, &ev) == nil && f.Event == string(ev.Type) && f.ID == ""
+	return json.Unmarshal(f.Data, &ev) == nil && f.Event == string(ev.Type)
+}
+
+// hasIDField reports whether any line of raw is an id field, empty or not.
+func hasIDField(raw []byte) bool {
+	raw = bytes.ReplaceAll(bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n")), []byte("\r"), []byte("\n"))
+	for line := range bytes.Lines(raw) {
+		line = bytes.TrimSuffix(line, []byte("\n"))
+		if bytes.Equal(line, []byte("id")) || bytes.HasPrefix(line, []byte("id:")) {
+			return true
+		}
+	}
+	return false
 }
 
 // request is one request of the contract, its body sent as JSON.
@@ -291,8 +325,8 @@ func (a *answer) onWire(t *testing.T, f *Fixture, got *reply) {
 	if got.status != a.status {
 		t.Fatalf("status %d, want %d: %s", got.status, a.status, got.body)
 	}
-	if bytes.Contains(got.body, []byte(secretValue)) {
-		t.Errorf("the answer holds the start's secret value: %s", got.body)
+	if bytes.Contains(got.raw, []byte(secretValue)) {
+		t.Error("the answer holds the start's secret value")
 	}
 	if a.code == "" {
 		if got.typ != a.typ {

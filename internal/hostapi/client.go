@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -113,7 +114,7 @@ func (c *Client) Probe(ctx context.Context, deadline time.Duration) (ProbeReport
 	}
 	pctx, cancel := context.WithTimeout(ctx, deadline+clientSlack)
 	defer cancel()
-	body, _, err := c.send(pctx, c.stream, "probe", http.MethodPost, "/v1/probe", nil)
+	resp, err := c.send(pctx, c.stream, "probe", http.MethodPost, "/v1/probe", nil)
 	if err != nil {
 		if pctx.Err() != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 			return ProbeReport{}, fmt.Errorf("%w of %s", ErrProbeTimeout, deadline)
@@ -121,7 +122,7 @@ func (c *Client) Probe(ctx context.Context, deadline time.Duration) (ProbeReport
 		return ProbeReport{}, err
 	}
 	var rep ProbeReport
-	err = decodeAnswer(body, "probe", &rep)
+	err = decodeAnswer(resp.body, "probe", &rep)
 	return rep, err
 }
 
@@ -143,12 +144,17 @@ func (c *Client) Events(ctx context.Context, fn func(*Event)) error {
 	errSilent := fmt.Errorf("host API events: no event for %s", 3*heartbeatEvery)
 	watchdog := time.AfterFunc(3*heartbeatEvery, func() { cancel(errSilent) })
 	defer watchdog.Stop()
-	body, _, err := c.send(ctx, c.stream, "events", http.MethodGet, "/v1/events", nil)
+	resp, err := c.send(ctx, c.stream, "events", http.MethodGet, "/v1/events", nil)
 	if err != nil {
 		return errors.Join(err, context.Cause(ctx))
 	}
-	defer httpclient.DrainClose(body)
-	rd := sse.NewReader(body)
+	// Closed, never drained: a peer that broke the grammar may hold the
+	// stream open.
+	defer resp.body.Close()
+	if mt, _, _ := mime.ParseMediaType(resp.typ); resp.status != http.StatusOK || mt != "text/event-stream" {
+		return errNoStream
+	}
+	rd := sse.NewReader(resp.body)
 	for {
 		f, err := rd.Next()
 		if cause := context.Cause(ctx); cause != nil {
@@ -160,16 +166,40 @@ func (c *Client) Events(ctx context.Context, fn func(*Event)) error {
 		if err != nil {
 			return fmt.Errorf("host API events: %w", err)
 		}
-		watchdog.Reset(3 * heartbeatEvery)
 		var ev Event
-		if err := json.Unmarshal(f.Data, &ev); err != nil {
-			return fmt.Errorf("host API events: %w", err)
+		if err := decodeEvent(f, &ev); err != nil {
+			return err
 		}
-		if f.Event != string(ev.Type) {
-			return fmt.Errorf("host API events: a %q frame carries a %q event", f.Event, ev.Type)
-		}
+		watchdog.Reset(3 * heartbeatEvery)
 		fn(&ev)
 	}
+}
+
+// The events stream's failures name no value a frame carried.
+var (
+	errNoStream = errors.New("host API events: the answer is not an event stream")
+	errBadEvent = errors.New("host API events: a frame is not an event of its name")
+)
+
+// decodeEvent reads f's data into ev: a known type that names f, a time, the
+// instance, and a named runner on a runner event alone.
+func decodeEvent(f sse.Frame, ev *Event) error {
+	if json.Unmarshal(f.Data, ev) != nil || f.Event != string(ev.Type) || ev.Time.IsZero() || ev.InstanceID == "" {
+		return errBadEvent
+	}
+	switch ev.Type {
+	case EventRunner:
+		if ev.Runner == nil || ev.Runner.Name == "" {
+			return errBadEvent
+		}
+	case eventHeartbeat, EventRestarting:
+		if ev.Runner != nil {
+			return errBadEvent
+		}
+	default:
+		return errBadEvent
+	}
+	return nil
 }
 
 // callJSON sends in (nil for no body) and decodes the answer into out,
@@ -177,31 +207,38 @@ func (c *Client) Events(ctx context.Context, fn func(*Event)) error {
 func (c *Client) callJSON(ctx context.Context, op string, bound time.Duration, method, path string, in, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, bound+clientSlack)
 	defer cancel()
-	body, _, err := c.send(ctx, c.api, op, method, path, in)
+	resp, err := c.send(ctx, c.api, op, method, path, in)
 	if err != nil {
 		return err
 	}
-	return decodeAnswer(body, op, out)
+	return decodeAnswer(resp.body, op, out)
 }
 
 // callBytes answers a body of at most limit bytes and its status.
 func (c *Client) callBytes(ctx context.Context, op string, bound time.Duration, method, path string, limit int64) (data []byte, status int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, bound+clientSlack)
 	defer cancel()
-	body, status, err := c.send(ctx, c.api, op, method, path, nil)
+	resp, err := c.send(ctx, c.api, op, method, path, nil)
 	if err != nil {
 		return nil, 0, err
 	}
-	defer httpclient.DrainClose(body)
-	if data, err = httpclient.ReadLimitedBody(body, limit); err != nil {
+	defer httpclient.DrainClose(resp.body)
+	if data, err = httpclient.ReadLimitedBody(resp.body, limit); err != nil {
 		return nil, 0, fmt.Errorf("host API %s: %w", op, err)
 	}
-	return data, status, nil
+	return data, resp.status, nil
 }
 
-// send answers a 2xx answer's body, which the caller closes, and status, or
-// the error answer's error.
-func (c *Client) send(ctx context.Context, hc *http.Client, op, method, path string, in any) (io.ReadCloser, int, error) {
+// answered is a 2xx answer: its body, which the caller closes, its
+// Content-Type and its status.
+type answered struct {
+	body   io.ReadCloser
+	typ    string
+	status int
+}
+
+// send answers a 2xx answer or the error answer's error.
+func (c *Client) send(ctx context.Context, hc *http.Client, op, method, path string, in any) (answered, error) {
 	var body io.Reader = http.NoBody
 	if in != nil {
 		// v2 adds no newline and escapes neither HTML nor U+2028 and
@@ -209,26 +246,26 @@ func (c *Client) send(ctx context.Context, hc *http.Client, op, method, path str
 		// body cap.
 		b, err := jsonv2.Marshal(in)
 		if err != nil {
-			return nil, 0, fmt.Errorf("host API %s: %w", op, err)
+			return answered{}, fmt.Errorf("host API %s: %w", op, err)
 		}
 		body = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
-		return nil, 0, fmt.Errorf("host API %s: %w", op, err)
+		return answered{}, fmt.Errorf("host API %s: %w", op, err)
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := hc.Do(req) //nolint:bodyclose // a 2xx body goes to the caller, who closes it; any other is drained below
 	if err != nil {
-		return nil, 0, fmt.Errorf("host API %s: %w", op, err)
+		return answered{}, fmt.Errorf("host API %s: %w", op, err)
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return resp.Body, resp.StatusCode, nil
+		return answered{body: resp.Body, typ: resp.Header.Get("Content-Type"), status: resp.StatusCode}, nil
 	}
 	defer httpclient.DrainClose(resp.Body)
-	return nil, 0, answerError(op, resp)
+	return answered{}, answerError(op, resp)
 }
 
 func decodeAnswer(body io.ReadCloser, op string, out any) error {

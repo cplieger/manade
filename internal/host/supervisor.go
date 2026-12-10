@@ -173,9 +173,8 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 	defer cancel(nil)
 	s.cancelRun = cancel
 	s.bootSaved(ctx)
-	o := &hostlink.UplinkOptions{
-		Targets: targets, Hello: s.hello, Handler: hostapi.NewServer(&backend{s: s}, s.instance, s.log).Handler(), Log: s.log,
-	}
+	api := hostapi.NewServer(&backend{s: s}, s.instance, s.log)
+	o := &hostlink.UplinkOptions{Targets: targets, Hello: s.hello, Handler: api.Handler(), Log: s.log}
 	if s.link != nil {
 		o.Upgraded = s.link.upgraded
 	}
@@ -190,6 +189,11 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 	wg.Go(func() { s.keepSaving(uctx) })
 	s.log.Info("The runner host dials the control plane", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)
 	err := s.run(ctx, rctx, cancel)
+	select {
+	case <-s.restarting:
+		api.AwaitStreams(ctx)
+	default:
+	}
 	stopUplink()
 	wg.Wait()
 	return err
