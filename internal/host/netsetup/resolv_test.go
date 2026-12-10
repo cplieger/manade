@@ -3,6 +3,7 @@ package netsetup
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"os"
 	"slices"
@@ -67,10 +68,13 @@ func TestCheckName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lookup := func(context.Context, netip.Addr, string) ([]netip.Addr, error) { return nil, tc.err }
 			err := CheckName(t.Context(), section(), lookup)
-			for _, want := range []string{"hosts.lan.dns", "1.1.1.1, 8.8.8.8", tc.want} {
+			for _, want := range []string{"hosts.lan.dns", tc.want} {
 				if err == nil || !strings.Contains(err.Error(), want) {
 					t.Errorf("CheckName = %v, want it to name %q", err, want)
 				}
+			}
+			if err != nil && (strings.Contains(err.Error(), "1.1.1.1") || strings.Contains(err.Error(), "8.8.8.8")) {
+				t.Errorf("CheckName = %v, want no resolver's address", err)
 			}
 		})
 	}
@@ -122,10 +126,27 @@ func TestCheckUpstreams(t *testing.T) {
 	})
 	t.Run("none answering names each", func(t *testing.T) {
 		err := CheckUpstreams(t.Context(), section(), answering())
-		for _, want := range []string{"api.github.com", "1.1.1.1: i/o timeout", "8.8.8.8: no address"} {
+		for _, want := range []string{"api.github.com", "hosts.lan.dns[0]: i/o timeout", "hosts.lan.dns[1]: no address"} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("CheckUpstreams = %v, want it to name %q", err, want)
 			}
 		}
+		if err != nil && (strings.Contains(err.Error(), "1.1.1.1") || strings.Contains(err.Error(), "8.8.8.8")) {
+			t.Errorf("CheckUpstreams = %v, want no resolver's address", err)
+		}
 	})
+}
+
+// A real lookup's failure names neither the resolver nor the name it asked.
+func TestCheckNameNamesNoResolver(t *testing.T) {
+	lookup := func(context.Context, netip.Addr, string) ([]netip.Addr, error) {
+		return nil, &net.DNSError{Err: "no such host", Name: "api.github.com", Server: "1.1.1.1:53", IsNotFound: true}
+	}
+	err := CheckName(t.Context(), section(), lookup)
+	if err == nil || strings.Contains(err.Error(), "1.1.1.1") || !strings.Contains(err.Error(), "did not resolve") {
+		t.Errorf("CheckName = %v, want the lookup's class and no resolver", err)
+	}
+	if err := CheckUpstreams(t.Context(), section(), lookup); err == nil || strings.Contains(err.Error(), "1.1.1.1") {
+		t.Errorf("CheckUpstreams = %v, want no resolver", err)
+	}
 }

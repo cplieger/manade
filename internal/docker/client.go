@@ -233,7 +233,9 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 	resp, err := hc.Do(req)
 	c.observe(op, time.Since(start))
 	if err != nil {
-		return nil, fmt.Errorf("docker %s: %w", op, err)
+		// LogSafeError drops the URL, whose path and query carry container
+		// names and image references.
+		return nil, fmt.Errorf("docker %s: %w", op, httpclient.LogSafeError(err))
 	}
 	if status := httpclient.CheckStatus(resp); status != nil {
 		return nil, apiError(op, resp, status)

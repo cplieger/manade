@@ -116,11 +116,11 @@ func TestCreate(t *testing.T) {
 	t.Run("warnings remove the container and fail the create", func(t *testing.T) {
 		d := newDaemon(t, "1.51")
 		d.handle("POST /containers/create", func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(w, http.StatusCreated, map[string]any{"Id": "c1", "Warnings": []string{"", "Your kernel does not support memory limit capabilities or the cgroup\nis not mounted. Limitation discarded."}})
+			writeJSON(w, http.StatusCreated, map[string]any{"Id": "c1", "Warnings": []string{"", "the bind source /srv/canary is not shared\nLimitation discarded."}})
 		})
 		d.handle("DELETE /containers/{id}", noContent)
 		res := d.dial(t).Create(t.Context(), "r1", req)
-		if res.Outcome != Failed || !errors.Is(res.Err, errCreateWarnings) || strings.Contains(res.Err.Error(), "\n") || !strings.Contains(res.Err.Error(), "Limitation discarded") {
+		if res.Outcome != Failed || !errors.Is(res.Err, errCreateWarnings) || strings.Contains(res.Err.Error(), "canary") || strings.Contains(res.Err.Error(), "Limitation") {
 			t.Errorf("Create = %+v", res)
 		}
 		if del := d.seen(http.MethodDelete, "/containers/c1"); len(del) != 1 || del[0].query["force"][0] != "1" {

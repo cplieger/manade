@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/go/sse/v3"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/connerr"
 )
 
 // apiError is an error answer the client has no sentinel for.
@@ -259,7 +260,7 @@ func (c *Client) send(ctx context.Context, hc *http.Client, op, method, path str
 	}
 	resp, err := hc.Do(req) //nolint:bodyclose // a 2xx body goes to the caller, who closes it; any other is drained below
 	if err != nil {
-		return answered{}, fmt.Errorf("host API %s: %w", op, err)
+		return answered{}, connerr.Wrap("host API "+op, err)
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return answered{body: resp.Body, typ: resp.Header.Get("Content-Type"), status: resp.StatusCode}, nil

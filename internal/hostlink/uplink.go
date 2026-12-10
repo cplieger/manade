@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -235,7 +236,7 @@ func (u *Uplink) connect(ctx context.Context) (time.Duration, error) {
 func (u *Uplink) open(ctx context.Context, t Target) (net.Conn, *bufio.Reader, Hello, error) {
 	conn, err := t.Dial(ctx)
 	if err != nil {
-		return nil, nil, Hello{}, fmt.Errorf("dialing the control plane: %w", err)
+		return nil, nil, Hello{}, connerr.Wrap("dialing the control plane", err)
 	}
 	hello := u.opts.Hello()
 	br, err := u.upgrade(ctx, conn, &hello)
@@ -261,12 +262,12 @@ func (u *Uplink) upgrade(ctx context.Context, conn net.Conn, hello *Hello) (*buf
 	req.Header.Set("Upgrade", protocol)
 	hello.header(req.Header)
 	if werr := req.Write(conn); werr != nil {
-		return nil, fmt.Errorf("the upgrade request: %w", werr)
+		return nil, connerr.Wrap("the upgrade request", werr)
 	}
 	br := bufio.NewReader(conn)
 	resp, err := http.ReadResponse(br, req)
 	if err != nil {
-		return nil, fmt.Errorf("the upgrade's answer: %w", err)
+		return nil, connerr.Wrap("the upgrade's answer", err)
 	}
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, refusalLimit))
@@ -274,7 +275,7 @@ func (u *Uplink) upgrade(ctx context.Context, conn net.Conn, hello *Hello) (*buf
 		return nil, refusedFrom(resp.StatusCode, body)
 	}
 	if !strings.EqualFold(resp.Header.Get("Upgrade"), protocol) {
-		return nil, fmt.Errorf("the control plane switched to %q, not %s", resp.Header.Get("Upgrade"), protocol)
+		return nil, fmt.Errorf("the control plane switched to another protocol than %s", protocol)
 	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {
 		return nil, err

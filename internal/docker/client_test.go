@@ -235,3 +235,19 @@ func TestParseAPIVersion(t *testing.T) {
 		t.Errorf("parseAPIVersion(1.9) = %v, %v; want 1.9, ordered below 1.10", v, err)
 	}
 }
+
+// A call the connection fails names its call, never the request's URL,
+// whose path and query carry container names and image references.
+func TestATransportFailureNamesNoURL(t *testing.T) {
+	d := newDaemon(t, "1.51")
+	d.handle("POST /images/create", func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	})
+	err := d.dial(t).PullImage(t.Context(), "registry.canary.lan/canary/runner:1", "")
+	if err == nil || strings.Contains(err.Error(), "canary") || !strings.Contains(err.Error(), "docker pull") {
+		t.Errorf("PullImage = %v, want the call named and no URL", err)
+	}
+}

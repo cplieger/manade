@@ -50,7 +50,7 @@ func TestStartServesACachedImageWithTheRegistryDown(t *testing.T) {
 		if !s.Ready || s.ImageID != "sha256:a1" {
 			t.Errorf("status = %+v, want the cached image in service", s)
 		}
-		if !s.CheckedAt.IsZero() || !strings.Contains(s.Failure, "registry unreachable") || s.Failures != 1 {
+		if !s.CheckedAt.IsZero() || s.Failure != errDigest.Error() || s.Failures != 1 {
 			t.Errorf("status = %+v, want no good check and the failed ask counted", s)
 		}
 	})
@@ -76,7 +76,7 @@ func TestFailedPullBacksOff(t *testing.T) {
 			t.Errorf("gaps between pulls = %v, want %v then 5m", gaps, want)
 		}
 		s := hs.status(t, "small")
-		if s.Ready || s.Reason != hostapi.ReasonPulling || !strings.Contains(s.Failure, "denied") || s.FailedAt.IsZero() {
+		if s.Ready || s.Reason != hostapi.ReasonPulling || s.Failure != errPull.Error() || s.FailedAt.IsZero() {
 			t.Errorf("status = %+v, want not ready, pulling, naming the failure and its time", s)
 		}
 		if _, ok := hs.forStart("small"); ok {
@@ -110,7 +110,7 @@ func TestMissingImagePulledAgain(t *testing.T) {
 		synctest.Wait()
 		for _, name := range []string{"small", "medium"} {
 			s := hs.status(t, name)
-			if s.Ready || s.Reason != hostapi.ReasonImageMissing || !strings.Contains(s.Failure, "sha256:a1") || s.FailedAt.IsZero() {
+			if s.Ready || s.Reason != hostapi.ReasonImageMissing || s.Failure != failureGone || s.FailedAt.IsZero() {
 				t.Errorf("status %s = %+v, want not ready, image_missing, naming the image and the time", name, s)
 			}
 			if _, ok := hs.forStart(name); ok {
@@ -341,10 +341,8 @@ func TestRefusedRegistryServedAgainAtRefresh(t *testing.T) {
 		if s.Ready || s.Reason != hostapi.ReasonRefused || len(hs.d.pullsOf(ref)) != 0 {
 			t.Fatalf("status = %+v with %d pulls; want refused and nothing pulled", s, len(hs.d.pullsOf(ref)))
 		}
-		for _, want := range []string{"192.168.5.5, 10.1.2.3", "192.168.5.5 lie outside", "10.1.0.0/16 tcp 5000", "add an allow entry", "answer must move inside"} {
-			if !strings.Contains(s.Detail, want) {
-				t.Errorf("detail %q lacks %q", s.Detail, want)
-			}
+		if s.Detail != refusedDetail {
+			t.Errorf("detail %q, want %q", s.Detail, refusedDetail)
 		}
 		answer.Store(&[]netip.Addr{netip.MustParseAddr("10.1.2.3")})
 		time.Sleep(time.Hour - time.Second)
@@ -399,7 +397,7 @@ func TestFailedLookupBacksOff(t *testing.T) {
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		s := hs.status(t, "lab")
-		if s.Reason != hostapi.ReasonPulling || !strings.Contains(s.Failure, "resolving the registry registry.lan") {
+		if s.Reason != hostapi.ReasonPulling || s.Failure != errResolve.Error() {
 			t.Errorf("status = %+v, want the failed lookup reported as a failed pull", s)
 		}
 		mu.Lock()

@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -273,15 +274,15 @@ func (s *Server) open(ctx context.Context, conn net.Conn, buffered int, hello *H
 		return nil, errors.New("the host sent data before the upgrade's answer")
 	}
 	if err := conn.SetDeadline(time.Now().Add(s.handshake)); err != nil {
-		return nil, err
+		return nil, connerr.Wrap("the upgrade's answer", err)
 	}
 	if _, err := conn.Write([]byte("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: " + protocol + "\r\n\r\n")); err != nil {
-		return nil, err
+		return nil, connerr.Wrap("the upgrade's answer", err)
 	}
 	// A hijacked connection keeps its deadlines, which would end the link in
 	// the middle of a call.
 	if err := conn.SetDeadline(time.Time{}); err != nil {
-		return nil, err
+		return nil, connerr.Wrap("the upgrade's answer", err)
 	}
 	wc := &watchedConn{Conn: conn, done: make(chan struct{})}
 	var h2c http.Protocols

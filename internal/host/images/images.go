@@ -8,6 +8,7 @@ package images
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/netip"
@@ -244,17 +245,59 @@ func (m *Manager) Missing(name, id string) {
 	for _, q := range r.profiles {
 		if q.id == id {
 			q.id, q.digest, q.missing = "", "", true
-			q.fail(now, "the daemon no longer holds image "+id+", which a create needed")
+			q.fail(now, failureGone)
 		}
 	}
 	r.due, r.wait, r.retry = true, 0, time.Time{}
 	m.kick()
-	m.log.Warn("A profile's image is gone from the host's daemon, so it is pulled again", "profile", name, "image", r.name, "id", id)
+	m.log.Warn("A profile's image is gone from the host's daemon, so it is pulled again", "profile", name, "id", id)
 }
 
-func (p *profile) fail(now time.Time, why string) {
-	p.failure, p.failedAt = why, now
+// fail records class, one of failureOf's classes or failureGone.
+func (p *profile) fail(now time.Time, class string) {
+	p.failure, p.failedAt = class, now
 	p.failures++
+}
+
+// failureGone is an image the daemon no longer holds.
+const failureGone = "the daemon no longer holds the image"
+
+// failureClasses name the failures a profile's status and the log carry, by
+// the error each matches, the first match winning: what the error wraps can
+// quote the image's reference, its registry or the daemon's text.
+var failureClasses = []struct {
+	err   error
+	class string
+}{
+	{docker.ErrNoSpace, "the daemon has no space left for the image"},
+	{errAuth, "the registry credentials cannot be used"},
+	{errResolve, errResolve.Error()},
+	{errDigest, errDigest.Error()},
+	{errNotCached, errNotCached.Error()},
+	{errPull, errPull.Error()},
+	{errNotShipped, errNotShipped.Error()},
+	{errJobProcess, errJobProcess.Error()},
+	{errDiagnostics, errDiagnostics.Error()},
+	{errUser, errUser.Error()},
+}
+
+// failureOf names err's class.
+func failureOf(err error) string {
+	for _, c := range failureClasses {
+		if errors.Is(err, c.err) {
+			return c.class
+		}
+	}
+	return "the image failed its check"
+}
+
+// profileNames names the profiles r serves; m.mu is held.
+func profileNames(r *ref) []string {
+	names := make([]string, len(r.profiles))
+	for i, p := range r.profiles {
+		names[i] = p.cfg.Name
+	}
+	return names
 }
 
 // find answers the profile named name; m.mu is held.
@@ -281,9 +324,9 @@ func (m *Manager) Status() []hostapi.ProfileStatus {
 			s.Reason, s.Detail = hostapi.ReasonRefused, p.ref.refused.detail
 		case s.Ready:
 		case p.missing:
-			s.Reason, s.Detail = hostapi.ReasonImageMissing, "pulling "+p.ref.name+" again: "+p.failure
+			s.Reason, s.Detail = hostapi.ReasonImageMissing, "the profile's image is pulled again: "+p.failure
 		default:
-			s.Reason, s.Detail = hostapi.ReasonPulling, "no image of "+p.ref.name+" has passed its pull and check yet"
+			s.Reason, s.Detail = hostapi.ReasonPulling, "no image of the profile has passed its pull and check yet"
 		}
 		out[i] = s
 	}

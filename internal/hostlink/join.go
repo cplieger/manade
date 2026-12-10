@@ -5,11 +5,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/cplieger/manade/internal/connerr"
 )
 
 // EnrolRequest is /enrol's body.
@@ -67,16 +68,16 @@ func call(ctx context.Context, conn net.Conn, path string, body []byte) (*Issued
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if werr := req.Write(conn); werr != nil {
-		return nil, fmt.Errorf("%s: %w", path, werr)
+		return nil, connerr.Wrap(path, werr)
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(conn), req)
 	if err != nil {
-		return nil, fmt.Errorf("%s's answer: %w", path, err)
+		return nil, connerr.Wrap(path+"'s answer", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, issuedLimit))
 	if err != nil {
-		return nil, fmt.Errorf("%s's answer: %w", path, err)
+		return nil, connerr.Wrap(path+"'s answer", err)
 	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {
 		return nil, err

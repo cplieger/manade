@@ -117,8 +117,8 @@ type Result struct {
 }
 
 // errCreateWarnings is a create the daemon answered with warnings, such as a
-// limit the kernel discarded. The container is already removed, and the
-// error's text carries the warnings sanitized.
+// limit the kernel discarded. The container is already removed. The error's
+// text never carries the warnings, which can quote the request's paths.
 var errCreateWarnings = errors.New("docker create: the daemon warned")
 
 // Create creates a container named name, labelled managed over any labels in
@@ -223,8 +223,7 @@ func (c *Client) created(ctx context.Context, id string, warnings []string) Resu
 	if len(warnings) == 0 {
 		return Result{Outcome: Done, ID: id}
 	}
-	text, _ := textsafe.SanitizeSingleLineCapped(strings.Join(warnings, "; "), 4*errorTextLimit, "…")
-	werr := fmt.Errorf("%w: %s", errCreateWarnings, text)
+	werr := fmt.Errorf("%w %d times", errCreateWarnings, len(warnings))
 	if err := c.remove(ctx, id); err != nil {
 		return Result{Outcome: Failed, ID: id, Err: errors.Join(werr, err)}
 	}

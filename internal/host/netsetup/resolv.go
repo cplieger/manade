@@ -9,10 +9,10 @@ import (
 	"net/netip"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/platform"
 )
@@ -82,8 +82,8 @@ func LookupVia(ctx context.Context, server netip.Addr, name string) ([]netip.Add
 }
 
 // CheckName resolves egress.GitHubAPI through the host's forwarder, which
-// must be serving; it fails naming h's dns field, the resolvers it lists
-// and the lookup's error.
+// must be serving; it fails naming h's dns field and the lookup's class,
+// never a resolver's address.
 func CheckName(ctx context.Context, h *config.Host, lookup Lookup) error {
 	addrs, err := lookup(ctx, ForwarderAddr, egress.GitHubAPI)
 	if err == nil && len(addrs) > 0 {
@@ -92,28 +92,25 @@ func CheckName(ctx context.Context, h *config.Host, lookup Lookup) error {
 	if err == nil {
 		err = errors.New("no address")
 	}
-	dns := make([]string, len(h.DNS))
-	for i, a := range h.DNS {
-		dns[i] = a.String()
-	}
-	return fmt.Errorf("netsetup: %s did not resolve through the host's resolver, which forwards to hosts.%s.dns (%s): %w; list resolvers the host can reach on port 53",
-		egress.GitHubAPI, h.Name, strings.Join(dns, ", "), err)
+	return fmt.Errorf("netsetup: %s did not resolve through the host's resolver, which forwards to hosts.%s.dns: %w; list resolvers the host can reach on port 53",
+		egress.GitHubAPI, h.Name, connerr.Wrap("the lookup", err))
 }
 
 // CheckUpstreams resolves egress.GitHubAPI through each resolver h's dns
 // lists, asked directly and at once; it fails when none answers, naming
-// each lookup's error.
+// each lookup's position in the list and its class.
 func CheckUpstreams(ctx context.Context, h *config.Host, lookup Lookup) error {
 	errs := make([]error, len(h.DNS))
 	var wg sync.WaitGroup
 	for i, a := range h.DNS {
+		at := fmt.Sprintf("hosts.%s.dns[%d]", h.Name, i)
 		wg.Go(func() {
 			addrs, err := lookup(ctx, a, egress.GitHubAPI)
 			if err == nil && len(addrs) == 0 {
 				err = errors.New("no address")
 			}
 			if err != nil {
-				errs[i] = fmt.Errorf("%s: %w", a, err)
+				errs[i] = connerr.Wrap(at, err)
 			}
 		})
 	}

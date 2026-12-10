@@ -669,7 +669,8 @@ func TestTheUplinkLogsNoTarget(t *testing.T) {
 		Targets: One(target, func(ctx context.Context) (net.Conn, error) {
 			if !failed {
 				failed = true
-				return nil, errors.New("connect: refused")
+				var d net.Dialer
+				return d.DialContext(ctx, "unix", filepath.Join(t.TempDir(), "canary.sock"))
 			}
 			return r.dial(ctx)
 		}),

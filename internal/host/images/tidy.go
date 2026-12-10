@@ -105,7 +105,7 @@ func (m *Manager) tidyImages(ctx context.Context, s *tidyState) {
 		removed := map[string]bool{}
 		for _, ref := range m.removable(img, s, repos) {
 			err := m.daemon.RemoveImage(ctx, ref)
-			m.remove("image", ref, err)
+			m.remove("image", img.ID, err)
 			removed[ref] = err == nil
 		}
 		for _, t := range img.RepoTags {

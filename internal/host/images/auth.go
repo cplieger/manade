@@ -39,9 +39,9 @@ func (m *Manager) auth(ctx context.Context, ref string) (string, error) {
 	}
 	b, err := filesafe.ReadBounded(ctx, path, authLimit)
 	if err != nil {
-		return "", fmt.Errorf("%w: reading %s: %w", errAuth, path, err)
+		return "", fmt.Errorf("%w: MANADE_REGISTRY_AUTH_FILE could not be read", errAuth)
 	}
-	return encodeAuth(b, ref, path)
+	return encodeAuth(b, ref, "MANADE_REGISTRY_AUTH_FILE")
 }
 
 // clientConfig is the part of a Docker client config (~/.docker/config.json)
@@ -56,13 +56,14 @@ type clientConfig struct {
 	} `json:"auths"`
 }
 
-// encodeAuth answers the credentials of file for ref's registry as the
-// Engine API takes them: base64url JSON of an AuthConfig
+// encodeAuth answers the credentials of file, which setting names, for
+// ref's registry as the Engine API takes them: base64url JSON of an
+// AuthConfig
 // (https://docs.docker.com/reference/api/engine/version/v1.51/#section/Authentication).
-func encodeAuth(file []byte, ref, path string) (string, error) {
+func encodeAuth(file []byte, ref, setting string) (string, error) {
 	var cfg clientConfig
 	if json.Unmarshal(file, &cfg) != nil {
-		return "", fmt.Errorf("%w: %s is not a Docker client config", errAuth, path)
+		return "", fmt.Errorf("%w: %s is not a Docker client config", errAuth, setting)
 	}
 	keys := hubKeys
 	if name, _ := config.Registry(ref); name != "" {
@@ -82,7 +83,7 @@ func encodeAuth(file []byte, ref, path string) (string, error) {
 		raw, err := base64.StdEncoding.DecodeString(a.Auth)
 		user, pass, ok := strings.Cut(string(raw), ":")
 		if err != nil || !ok {
-			return "", fmt.Errorf("%w: %s: the auth of %s is not base64 of user:password", errAuth, path, key)
+			return "", fmt.Errorf("%w: %s: an entry's auth is not base64 of user:password", errAuth, setting)
 		}
 		out["username"], out["password"] = user, pass
 	default:
