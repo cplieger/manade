@@ -1,7 +1,6 @@
 package hostapi
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sse/v3"
 	"github.com/cplieger/manade/internal/codes"
 )
 
@@ -431,6 +431,34 @@ func TestLogs(t *testing.T) {
 	})
 }
 
+// eventFrames reads an events answer as SSE frames, each frame's event name
+// its data's type.
+func eventFrames(t *testing.T, resp *http.Response) func() (Event, bool) {
+	t.Helper()
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
+		t.Fatalf("events answer Content-Type %q, want text/event-stream", ct)
+	}
+	rd := sse.NewReader(resp.Body)
+	return func() (Event, bool) {
+		t.Helper()
+		f, err := rd.Next()
+		if errors.Is(err, io.EOF) {
+			return Event{}, false
+		}
+		if err != nil {
+			t.Fatalf("stream: %v", err)
+		}
+		var ev Event
+		if err := json.Unmarshal(f.Data, &ev); err != nil {
+			t.Fatalf("frame %q: %v", f.Data, err)
+		}
+		if f.Event != string(ev.Type) || f.ID != "" {
+			t.Errorf("frame named %q with id %q carries a %s event, want its type as the name and no id", f.Event, f.ID, ev.Type)
+		}
+		return ev, true
+	}
+}
+
 func TestEvents(t *testing.T) {
 	b := &fakeBackend{changes: make(chan Runner)}
 	s := NewServer(b, "inst-1", nil)
@@ -445,20 +473,17 @@ func TestEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	sc := bufio.NewScanner(resp.Body)
+	frames := eventFrames(t, resp)
 	next := func() Event {
 		t.Helper()
-		if !sc.Scan() {
-			t.Fatalf("stream ended: %v", sc.Err())
-		}
-		var ev Event
-		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
-			t.Fatal(err)
+		ev, ok := frames()
+		if !ok {
+			t.Fatal("stream ended")
 		}
 		return ev
 	}
 	if ev := next(); ev.Type != eventHeartbeat || ev.InstanceID != "inst-1" {
-		t.Errorf("first line = %+v, want a heartbeat", ev)
+		t.Errorf("first frame = %+v, want a heartbeat", ev)
 	}
 	b.changes <- Runner{Name: "r1", State: StateExited}
 	for {
@@ -472,11 +497,25 @@ func TestEvents(t *testing.T) {
 		break
 	}
 	close(b.changes)
-	for sc.Scan() {
-		var ev Event
-		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil || ev.Type != eventHeartbeat {
-			t.Errorf("after the backend closed: %s", sc.Bytes())
+	for {
+		ev, ok := frames()
+		if !ok {
+			break
 		}
+		if ev.Type != eventHeartbeat {
+			t.Errorf("after the backend closed: %+v", ev)
+		}
+	}
+}
+
+// A writer that cannot bound its writes is refused before anything is
+// committed, so the answer is the envelope and not an empty 200.
+func TestEventsRefuseAWriterThatCannotStream(t *testing.T) {
+	s := NewServer(&fakeBackend{changes: make(chan Runner)}, "inst-1", nil)
+	w := httptest.NewRecorder()
+	s.events(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/events", http.NoBody))
+	if w.Code != http.StatusInternalServerError || errorOf(t, w.Body.Bytes()).Code != codes.StreamingUnsupported {
+		t.Errorf("answer %d %s, want 500 %s", w.Code, w.Body.Bytes(), codes.StreamingUnsupported)
 	}
 }
 
@@ -491,7 +530,7 @@ func TestEventsBeforeTheHostIsUp(t *testing.T) {
 			if resp.StatusCode != http.StatusServiceUnavailable || errorOf(t, body).Code != code {
 				t.Errorf("answer %d %s, want 503 %s", resp.StatusCode, body, code)
 			}
-			got := linkClient(t, b).Events(t.Context(), func(*Event) { t.Error("a line from a host that is not up") })
+			got := linkClient(t, b).Events(t.Context(), func(*Event) { t.Error("a frame from a host that is not up") })
 			if !errors.Is(got, err) {
 				t.Errorf("Events = %v, want %v", got, err)
 			}
@@ -500,7 +539,7 @@ func TestEventsBeforeTheHostIsUp(t *testing.T) {
 }
 
 // An events stream served over HTTP/2, as the host channel serves it, stays
-// open however long its lines are apart.
+// open however long its frames are apart.
 func TestEventsStayOpenBetweenLinesOverHTTP2(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := &fakeBackend{changes: make(chan Runner)}
@@ -515,9 +554,9 @@ func TestEventsStayOpenBetweenLinesOverHTTP2(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer resp.Body.Close()
-		sc := bufio.NewScanner(resp.Body)
-		if !sc.Scan() {
-			t.Fatalf("no first line: %v", sc.Err())
+		frames := eventFrames(t, resp)
+		if _, ok := frames(); !ok {
+			t.Fatal("no first frame")
 		}
 		time.Sleep(3 * quickTimeout)
 		select {
@@ -525,12 +564,12 @@ func TestEventsStayOpenBetweenLinesOverHTTP2(t *testing.T) {
 		case <-time.After(time.Minute):
 			t.Fatal("the stream's handler took no change after a silence")
 		}
-		if !sc.Scan() {
-			t.Fatalf("the stream ended after %s of silence: %v", 3*quickTimeout, sc.Err())
+		ev, ok := frames()
+		if !ok {
+			t.Fatalf("the stream ended after %s of silence", 3*quickTimeout)
 		}
-		var ev Event
-		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil || ev.Runner == nil || ev.Runner.Name != "r1" {
-			t.Errorf("line after the silence = %s, %v; want r1's change", sc.Bytes(), err)
+		if ev.Runner == nil || ev.Runner.Name != "r1" {
+			t.Errorf("frame after the silence = %+v; want r1's change", ev)
 		}
 	})
 }

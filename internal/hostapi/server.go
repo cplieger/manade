@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sse/v3"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
 )
@@ -357,23 +358,33 @@ func pathRunner(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return name, true
 }
 
-// events streams one JSON line per runner change, and a heartbeat line every
-// heartbeat, until the client leaves, the host stops or eventsBound passes.
+// events streams one SSE frame per runner change, and a heartbeat frame
+// every heartbeat, until the client leaves, the host stops or eventsBound
+// passes. http.Server.Shutdown cancels no request context, so the uplink's
+// context, which every request's derives from, is what ends the loop when
+// the host stops; a restart writes restarting as the last frame first.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), eventsBound)
 	defer cancel()
+	r = r.WithContext(ctx)
 	changes, err := s.backend.Subscribe(ctx)
 	if err != nil {
 		codes.Catalog.WriteError(w, r, s.refusal(ctx, err))
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.WriteHeader(http.StatusOK)
-	enc := json.NewEncoder(w)
+	sw, err := sse.NewWriter(w, r, quickTimeout)
+	switch {
+	case errors.Is(err, sse.ErrStreamingUnsupported):
+		s.log.Error("The host API cannot stream events through its response writer", "error", err)
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codes.StreamingUnsupported, Message: "the host cannot stream events"})
+		return
+	case err != nil:
+		return
+	}
 	tick := time.NewTicker(s.heartbeat)
 	defer tick.Stop()
 	restarting := s.backend.Restarting()
-	write := func(ev *Event) bool { return s.writeLine(w, enc, ev) }
+	write := func(ev *Event) bool { return s.writeEvent(sw, ev) }
 	if !write(&Event{Type: eventHeartbeat, Time: time.Now(), InstanceID: s.instanceID}) {
 		return
 	}
@@ -405,20 +416,14 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// writeLine writes and flushes one events line within quickTimeout.
-func (s *Server) writeLine(w http.ResponseWriter, enc *json.Encoder, ev *Event) bool {
-	s.writeDeadline(w, quickTimeout)
-	rc := http.NewResponseController(w)
-	if enc.Encode(ev) != nil || rc.Flush() != nil {
+// writeEvent writes ev as one frame named by its type.
+func (s *Server) writeEvent(sw *sse.Writer, ev *Event) bool {
+	data, err := json.Marshal(ev)
+	if err != nil {
+		s.log.Error("The host API could not encode an event", "type", ev.Type, "error", err)
 		return false
 	}
-	// Go's HTTP/2 server resets a stream whose write deadline passes even
-	// while the handler waits between writes, so the bound ends once the
-	// line is written.
-	if err := rc.SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		s.log.Warn("The host API could not lift an events line's write bound", "error", err)
-	}
-	return true
+	return sw.Event(string(ev.Type), data) == nil
 }
 
 func (s *Server) probe(ctx context.Context, _ httpwire.Call[none, none, none, none]) (ProbeReport, error) {

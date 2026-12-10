@@ -6,7 +6,7 @@ The API names no forge, no account and no repository. A start carries the runner
 
 ## The version and the channel
 
-The API's version is `manade-host/4`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/4`. It names itself in these headers:
+The API's version is `manade-host/5`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/5`. It names itself in these headers:
 
 | Header | Value |
 | --- | --- |
@@ -15,9 +15,9 @@ The API's version is `manade-host/4`; its major moves with every wire change to 
 | `Manade-Instance` | An ID for this run of the host |
 | `Manade-Section` | The revision of the section the host last applied, absent before its first |
 
-The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/4`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
+The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/5`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
 
-A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/4` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
+A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/5` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
 
 Every other refusal before the upgrade, and every answer of `/enrol` and `/renew` but a certificate, is httpwire's error envelope: `code`, `message`, `remediation` and `request_id`, with `retry_after_ms` and a `Retry-After` header when the host should wait:
 
@@ -49,7 +49,7 @@ The host cuts each request at its bound, and the client waits 15 seconds longer 
 | `POST /v1/probe` | The `probe_deadline_ms` the host's status reports |
 | `GET /v1/events` | One hour, then the client reconnects and lists again |
 
-An idle events stream writes a heartbeat every 30 seconds, and a client treats a stream silent past three heartbeats as a failed link. `restarting` is the stream's last line: the host restarts to apply its section, and its connection ends.
+An idle events stream writes a heartbeat every 30 seconds, and a client treats a stream with no event past three heartbeats as a failed link. The stream is a `text/event-stream`: each event is one frame named by its type, with no id and no replay. `restarting` is the stream's last event: the host restarts to apply its section, and its connection ends.
 
 ## Runner images
 

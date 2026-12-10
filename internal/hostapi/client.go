@@ -1,7 +1,6 @@
 package hostapi
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sse/v3"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
 )
@@ -133,13 +133,14 @@ func (c *Client) PutSection(ctx context.Context, section *Section) (SectionAnswe
 	return ans, err
 }
 
-// Events calls fn with each line of the host's events stream until ctx
+// Events calls fn with each event of the host's events stream until ctx
 // ends, the host ends the stream (nil) or the link fails. A stream that
-// stays silent past three heartbeats is a failed link.
+// sends no frame for three heartbeats is a failed link, whatever comment
+// lines it sends.
 func (c *Client) Events(ctx context.Context, fn func(*Event)) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	errSilent := fmt.Errorf("host API events: no line for %s", 3*heartbeatEvery)
+	errSilent := fmt.Errorf("host API events: no event for %s", 3*heartbeatEvery)
 	watchdog := time.AfterFunc(3*heartbeatEvery, func() { cancel(errSilent) })
 	defer watchdog.Stop()
 	body, _, err := c.send(ctx, c.stream, "events", http.MethodGet, "/v1/events", nil)
@@ -147,23 +148,28 @@ func (c *Client) Events(ctx context.Context, fn func(*Event)) error {
 		return errors.Join(err, context.Cause(ctx))
 	}
 	defer httpclient.DrainClose(body)
-	sc := bufio.NewScanner(body)
-	sc.Buffer(make([]byte, 0, 4096), eventLimit)
-	for sc.Scan() {
+	rd := sse.NewReader(body)
+	for {
+		f, err := rd.Next()
+		if cause := context.Cause(ctx); cause != nil {
+			return cause
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("host API events: %w", err)
+		}
 		watchdog.Reset(3 * heartbeatEvery)
 		var ev Event
-		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
+		if err := json.Unmarshal(f.Data, &ev); err != nil {
 			return fmt.Errorf("host API events: %w", err)
+		}
+		if f.Event != string(ev.Type) {
+			return fmt.Errorf("host API events: a %q frame carries a %q event", f.Event, ev.Type)
 		}
 		fn(&ev)
 	}
-	if cause := context.Cause(ctx); cause != nil {
-		return cause
-	}
-	if err := sc.Err(); err != nil {
-		return fmt.Errorf("host API events: %w", err)
-	}
-	return nil
 }
 
 // callJSON sends in (nil for no body) and decodes the answer into out,

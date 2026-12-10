@@ -105,7 +105,7 @@ func Table() *httpwire.Table {
 				Name: "events.stream", Method: http.MethodGet, Path: "/events", Access: channel,
 				Summary:     "Stream runner changes",
 				Description: "Streams each runner change and a heartbeat while none changes; restarting is the last event before the host restarts." + byListener,
-				Kind:        httpwire.Stream, Codes: withUp(),
+				Kind:        httpwire.Stream, Codes: withUp(codes.StreamingUnsupported),
 				Events: []httpwire.Event{
 					{Name: string(eventHeartbeat), Data: reflect.TypeFor[Event]()},
 					{Name: string(EventRunner), Data: reflect.TypeFor[Event]()},

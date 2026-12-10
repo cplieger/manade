@@ -45,7 +45,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 	}
 }
 
-// A network.subnet change restarts the host: its last events line says so,
+// A network.subnet change restarts the host: its last event says so,
 // it exits 75, restart: unless-stopped boots it again in a fresh network
 // namespace, and it reconnects running the new section on the new subnet.
 func TestSubnetChangeRestartsTheHost(t *testing.T) {

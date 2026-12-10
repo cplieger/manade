@@ -277,7 +277,7 @@ func TestASlowStartOverTheChannelIsStarted(t *testing.T) {
 }
 
 // Over the channel, a start's secret entry is in no answer the control
-// plane reads after the POST, in no events line and in no host log line.
+// plane reads after the POST, in no event and in no host log line.
 func TestASecretEntryIsInNoAnswerOverTheChannel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))

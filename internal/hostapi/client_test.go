@@ -3,12 +3,16 @@ package hostapi
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/cplieger/go/sse/v3"
 )
 
 // h2cConn answers a client over one prior-knowledge HTTP/2 connection to
@@ -212,6 +216,87 @@ func TestClientTypedErrors(t *testing.T) {
 		c := linkClient(t, &fakeBackend{})
 		if _, err := c.Probe(t.Context(), 0); err == nil {
 			t.Error("a probe with no deadline was sent")
+		}
+	})
+}
+
+// rawHost answers a client of a host whose events stream h writes.
+func rawHost(t *testing.T, h http.HandlerFunc) *Client {
+	t.Helper()
+	return NewClient(overH2C(t, h).Transport)
+}
+
+// writeRaw writes and flushes each chunk of an events answer as is.
+func writeRaw(w http.ResponseWriter, chunks ...string) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	for _, c := range chunks {
+		_, _ = io.WriteString(w, c)
+		_ = http.NewResponseController(w).Flush()
+	}
+}
+
+func TestClientEventsRefusesAMalformedFrame(t *testing.T) {
+	heartbeat := "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"
+	for name, tc := range map[string]struct {
+		want  error
+		frame string
+	}{
+		"not UTF-8":                   {want: sse.ErrInvalidUTF8, frame: "event: runner\ndata: {\"type\":\"runner\",\"x\":\"\xff\"}\n\n"},
+		"above the frame bound":       {want: sse.ErrFrameTooLarge, frame: "event: runner\ndata: " + strings.Repeat("x", sse.MaxFrameBytes) + "\n\n"},
+		"cut inside a frame":          {want: io.ErrUnexpectedEOF, frame: "event: runner\ndata: {"},
+		"data that is not an event":   {frame: "event: runner\ndata: {\n\n"},
+		"a name that is not its type": {frame: "event: heartbeat\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\"}\n\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := rawHost(t, func(w http.ResponseWriter, _ *http.Request) { writeRaw(w, heartbeat, tc.frame) })
+			var got []EventType
+			err := c.Events(t.Context(), func(ev *Event) { got = append(got, ev.Type) })
+			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
+				t.Errorf("Events = %v, want a failure (%v)", err, tc.want)
+			}
+			if !slices.Equal(got, []EventType{eventHeartbeat}) {
+				t.Errorf("events read %v, want the heartbeat alone", got)
+			}
+		})
+	}
+}
+
+// The silence watchdog resets on each frame and not on comment lines,
+// which can arrive with no frame for ever.
+func TestClientEventsWatchdogResetsPerFrame(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const frames = 4
+		heartbeat := "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\"}\n\n"
+		c := rawHost(t, func(w http.ResponseWriter, r *http.Request) {
+			pause := func(d time.Duration) bool {
+				select {
+				case <-r.Context().Done():
+					return false
+				case <-time.After(d):
+					return true
+				}
+			}
+			for range frames {
+				writeRaw(w, heartbeat)
+				if !pause(2 * heartbeatEvery) {
+					return
+				}
+			}
+			for {
+				writeRaw(w, ": idle\n")
+				if !pause(heartbeatEvery / 3) {
+					return
+				}
+			}
+		})
+		start := time.Now()
+		n := 0
+		err := c.Events(t.Context(), func(*Event) { n++ })
+		if err == nil || !strings.Contains(err.Error(), "no event for") || n != frames {
+			t.Errorf("Events = %v after %d frames, want the silence after %d", err, n, frames)
+		}
+		if took, want := time.Since(start), time.Duration(frames-1)*2*heartbeatEvery+3*heartbeatEvery; took != want {
+			t.Errorf("the silence was found after %s, want %s: three heartbeats past the last frame", took, want)
 		}
 	})
 }

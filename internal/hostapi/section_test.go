@@ -1,8 +1,6 @@
 package hostapi
 
 import (
-	"bufio"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -150,7 +148,7 @@ func TestPutSection(t *testing.T) {
 	})
 }
 
-// The restart announcement is the events stream's last line.
+// The restart announcement is the events stream's last frame.
 func TestEventsAnnounceARestart(t *testing.T) {
 	b := &fakeBackend{changes: make(chan Runner), restarting: make(chan struct{})}
 	srv := serve(t, b)
@@ -163,20 +161,22 @@ func TestEventsAnnounceARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	sc := bufio.NewScanner(resp.Body)
-	if !sc.Scan() {
-		t.Fatal("no first line")
+	frames := eventFrames(t, resp)
+	if _, ok := frames(); !ok {
+		t.Fatal("no first frame")
 	}
 	close(b.restarting)
 	var last Event
 	n := 0
-	for sc.Scan() {
-		if err := json.Unmarshal(sc.Bytes(), &last); err != nil {
-			t.Fatal(err)
+	for {
+		ev, ok := frames()
+		if !ok {
+			break
 		}
+		last = ev
 		n++
 	}
 	if n == 0 || last.Type != EventRestarting || last.InstanceID != "inst-1" || last.Time.IsZero() {
-		t.Errorf("last line = %+v after %d lines, want the restart", last, n)
+		t.Errorf("last frame = %+v after %d frames, want the restart", last, n)
 	}
 }

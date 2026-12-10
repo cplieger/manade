@@ -6,7 +6,6 @@
 package hostapitest
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -21,6 +20,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sse/v3"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -107,9 +107,9 @@ func do(ctx context.Context, t *testing.T, hc *http.Client, r request) reply {
 	return reply{status: resp.StatusCode, typ: resp.Header.Get("Content-Type"), body: body}
 }
 
-// stream opens the case's request as a stream, makes its during request
-// and waits its wait once the stream settles, and answers the lines read
-// until the host settles again.
+// stream opens the case's request as an event stream, makes its during
+// request and waits its wait once the stream settles, and answers each
+// frame's data as a JSON line until the host settles again.
 func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -126,10 +126,17 @@ func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	done := make(chan struct{})
 	go func(body io.Reader) {
 		defer close(done)
-		sc := bufio.NewScanner(body)
-		for sc.Scan() {
+		rd := sse.NewReader(body)
+		for {
+			f, err := rd.Next()
+			if err != nil {
+				return
+			}
+			if !frameNamesItsType(f) {
+				t.Errorf("the frame named %q with id %q does not carry its name as its type and no id: %s", f.Event, f.ID, f.Data)
+			}
 			mu.Lock()
-			lines.Write(sc.Bytes())
+			lines.Write(f.Data)
 			lines.WriteByte('\n')
 			mu.Unlock()
 		}
@@ -149,6 +156,13 @@ func stream(t *testing.T, hc *http.Client, f *Fixture, c *contractCase) reply {
 	cancel()
 	<-done
 	return got
+}
+
+// frameNamesItsType reports whether f's event name is its data's type and
+// it carries no id: the host's stream has no replay.
+func frameNamesItsType(f sse.Frame) bool {
+	var ev hostapi.Event
+	return json.Unmarshal(f.Data, &ev) == nil && f.Event == string(ev.Type) && f.ID == ""
 }
 
 // request is one request of the contract, its body sent as JSON.
