@@ -127,7 +127,7 @@ func TestPutSection(t *testing.T) {
 		code   errcode.Code
 		status int
 	}{
-		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codeInvalidBody, http.StatusBadRequest},
+		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codes.SectionRefused, http.StatusUnprocessableEntity},
 		"noSettings":          {`{"revision": 1}`, codeInvalidBody, http.StatusBadRequest},
 		"unknownField":        {`{"settings": {}, "revision": 1, "hash": "x"}`, codeInvalidBody, http.StatusBadRequest},
 		"overTheLimit":        {`{"settings": {"x": "` + strings.Repeat("x", SectionLimit) + `"}}`, "body_too_large", http.StatusRequestEntityTooLarge},

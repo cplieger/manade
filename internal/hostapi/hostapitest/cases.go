@@ -111,7 +111,7 @@ var cases = []contractCase{
 	},
 	{
 		name: "a refused start's secret is in no answer", request: post(oversizeSecret), call: callStart(oversizeSecret),
-		want: answer{status: http.StatusBadRequest, code: "invalid_body", fields: []string{"agent.env[0].value"}},
+		want: answer{status: http.StatusUnprocessableEntity, code: "runner_refused", fields: []string{"agent.env[0].value"}},
 	},
 	{
 		name: "an idle stream writes a heartbeat at its cadence", request: get("/v1/events"), wait: 2*heartbeatEvery + time.Second,

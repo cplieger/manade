@@ -43,6 +43,7 @@ const (
 	UnknownRunner     errcode.Code = "unknown_runner"
 	ProbeTimeout      errcode.Code = "probe_timeout"
 	ProbeCancelled    errcode.Code = "probe_cancelled"
+	RunnerRefused     errcode.Code = "runner_refused"
 	SectionRefused    errcode.Code = "section_refused"
 	WaitingForSection errcode.Code = "waiting_for_section"
 	Starting          errcode.Code = "starting"
@@ -71,6 +72,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	UnknownRunner:       {Status: http.StatusNotFound, Remediation: "List the host's runners and name one it holds.", NoEffect: true},
 	ProbeTimeout:        {Status: http.StatusGatewayTimeout, Remediation: "Run the probe again.", NoEffect: true},
 	ProbeCancelled:      {Status: http.StatusConflict, Remediation: "Run the probe again under the host's current policy.", NoEffect: true},
+	RunnerRefused:       {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then start the runner again.", NoEffect: true},
 	SectionRefused:      {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then deliver the section again.", NoEffect: true},
 	WaitingForSection:   {Status: http.StatusServiceUnavailable, Remediation: "Deliver the host its section first.", NoEffect: true},
 	Starting:            {Status: http.StatusServiceUnavailable, Remediation: "Retry once the host has brought its section up.", NoEffect: true},

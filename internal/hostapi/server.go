@@ -263,7 +263,7 @@ func (s *Server) status(ctx context.Context, _ httpwire.Call[none, none, none, n
 
 func (s *Server) createRunner(ctx context.Context, c httpwire.Call[none, none, RunnerRequest, none]) (RunnerAnswer, error) {
 	if errs := checkRequest(&c.Body); len(errs) > 0 {
-		return RunnerAnswer{}, &httpwire.Error{Code: codeInvalidBody, Message: "the request is refused", Fields: errs}
+		return RunnerAnswer{}, &httpwire.Error{Code: codes.RunnerRefused, Message: "the runner is refused", Fields: errs}
 	}
 	run, err := s.backend.CreateRunner(ctx, &c.Body)
 	if err != nil {
@@ -275,7 +275,7 @@ func (s *Server) createRunner(ctx context.Context, c httpwire.Call[none, none, R
 func (s *Server) putSection(ctx context.Context, c httpwire.Call[none, none, Section, none]) (SectionAnswer, error) {
 	if c.Body.Settings.Kind() != '{' {
 		return SectionAnswer{}, &httpwire.Error{
-			Code: codeInvalidBody, Message: "the request is refused",
+			Code: codes.SectionRefused, Message: "the host refused the section",
 			Fields: []httpwire.FieldError{{Path: "settings", Code: httpwire.FieldCodeMalformed, Message: "not an object"}},
 		}
 	}
@@ -287,7 +287,8 @@ func (s *Server) putSection(ctx context.Context, c httpwire.Call[none, none, Sec
 }
 
 // checkRequest answers a field error for each field of req no host could
-// serve. No message repeats an environment value.
+// serve, which createRunner answers as runner_refused. No message repeats an
+// environment value.
 func checkRequest(req *RunnerRequest) []httpwire.FieldError {
 	var errs []httpwire.FieldError
 	add := func(path, code, msg string) {
@@ -338,10 +339,7 @@ func (s *Server) runners(ctx context.Context, _ httpwire.Call[none, none, none, 
 }
 
 func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) error {
-	name, ok := pathRunner(w, r)
-	if !ok {
-		return nil
-	}
+	name := r.PathValue("name")
 	diag, err := s.backend.DeleteRunner(r.Context(), name, r.URL.Query().Get("diag") == "true")
 	if err != nil {
 		codes.Catalog.WriteError(w, r, s.refusal(r.Context(), err))
@@ -360,10 +358,7 @@ func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) error {
-	name, ok := pathRunner(w, r)
-	if !ok {
-		return nil
-	}
+	name := r.PathValue("name")
 	tail := logTailDefault
 	if raw := r.URL.Query().Get("tail"); raw != "" {
 		n, err := strconv.Atoi(raw)
@@ -386,20 +381,6 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.writeBytes(w, r, "text/plain; charset=utf-8", b, logLimit)
 	return nil
-}
-
-// pathRunner answers the path's runner name, or writes invalid_path for one
-// Docker would refuse.
-func pathRunner(w http.ResponseWriter, r *http.Request) (string, bool) {
-	name := r.PathValue("name")
-	if !runnerNameRe.MatchString(name) {
-		codes.Catalog.WriteError(w, r, &httpwire.Error{
-			Code: codeInvalidPath, Message: "the path names no runner",
-			Fields: []httpwire.FieldError{{Path: "name", Code: httpwire.FieldCodePattern, Message: "not a runner name"}},
-		})
-		return "", false
-	}
-	return name, true
 }
 
 // events writes restarting as the stream's last frame when the host restarts.
@@ -476,12 +457,9 @@ func (s *Server) probe(ctx context.Context, _ httpwire.Call[none, none, none, no
 	return ProbeReport{}, s.refusal(ctx, err)
 }
 
-// The library's codes the host's handlers answer themselves.
-const (
-	codeInvalidBody errcode.Code = "invalid_body"
-	codeInvalidPath errcode.Code = "invalid_path"
-	codeInternal    errcode.Code = "internal_error"
-)
+// codeInternal is the library's code for a backend failure the host does
+// not name.
+const codeInternal errcode.Code = "internal_error"
 
 // sentinelCodes are the codes each backend sentinel answers.
 var sentinelCodes = []struct {

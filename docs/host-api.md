@@ -64,7 +64,7 @@ An image missing either label, or with a malformed value, stays out of service, 
 
 ## How a section applies
 
-A section, delivered with `PUT /v1/section`, holds `settings`: an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. Anything else is `invalid_body`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
+A section, delivered with `PUT /v1/section`, holds `settings`: an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. A body with no `settings` or with a member the API does not define is `invalid_body`, and a `settings` that is no object is `section_refused`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
 
 | `applies` | Meaning |
 | --- | --- |

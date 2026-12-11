@@ -12,7 +12,7 @@ import (
 
 var wantRows = map[string][]errcode.Code{
 	"status.get":     nil,
-	"runners.start":  {"waiting_for_section", "starting", "unknown_profile", "profile_refused", "not_ready", "invalid_body"},
+	"runners.start":  {"waiting_for_section", "starting", "unknown_profile", "profile_refused", "not_ready", "runner_refused", "invalid_body"},
 	"runners.list":   {"waiting_for_section", "starting"},
 	"runners.delete": {"waiting_for_section", "starting", "invalid_path"},
 	"runners.logs":   {"waiting_for_section", "starting", "unknown_runner", "invalid_path", "bad_query"},

@@ -2,6 +2,7 @@ package hostapi
 
 import (
 	_ "embed"
+	"errors"
 	"net/http"
 	"reflect"
 
@@ -33,6 +34,18 @@ type runnerName string
 // Bytes bounds a runner name from one byte to the longest one the control
 // plane registers.
 func (runnerName) Bytes() (lo, hi int) { return 1, 64 }
+
+// UnmarshalText refuses a name runnerNameRe does not match, so the binder
+// answers invalid_path before a handler reads the name.
+func (n *runnerName) UnmarshalText(b []byte) error {
+	if !runnerNameRe.Match(b) {
+		return errNotARunnerName
+	}
+	*n = runnerName(b)
+	return nil
+}
+
+var errNotARunnerName = errors.New("not a runner name")
 
 // deleteQuery is a runners.delete query.
 type deleteQuery struct {
@@ -79,7 +92,7 @@ func Table() *httpwire.Table {
 				Name: "runners.start", Method: http.MethodPost, Path: "/runners", Access: channel, MaxBody: requestLimit,
 				Summary: "Start a runner", Description: "Records the runner and answers at once; a runner the host already holds answers its record." + byListener,
 				Request: reflect.TypeFor[RunnerRequest](), Response: reflect.TypeFor[RunnerAnswer](),
-				Codes:   withUp(codes.UnknownProfile, codes.ProfileRefused, codes.NotReady),
+				Codes:   withUp(codes.UnknownProfile, codes.ProfileRefused, codes.NotReady, codes.RunnerRefused),
 				Reasons: map[errcode.Code]httpwire.ReasonSet{codes.NotReady: {Listed: notReadyReasons}},
 			},
 			{

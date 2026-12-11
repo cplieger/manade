@@ -76,6 +76,7 @@ func requestJSON(t *testing.T, req RunnerRequest) string {
 
 const (
 	codeInternalError errcode.Code = "internal_error"
+	codeInvalidBody   errcode.Code = "invalid_body"
 )
 
 func errorOf(t *testing.T, b []byte) httpwire.Envelope {
@@ -187,8 +188,8 @@ func TestCreateRunnerRefusesABadBody(t *testing.T) {
 }
 
 // TestCreateRunnerRefusesEachBadField pins the start request's bounds: each
-// broken field is a 400 whose field error names it, and the backend is never
-// reached.
+// broken field is a 422 runner_refused whose field error names it, and the
+// backend is never reached.
 func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 	with := func(edit func(*RunnerRequest)) RunnerRequest {
 		r := validRequest()
@@ -228,8 +229,8 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 			srv := serve(t, b)
 			resp, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", requestJSON(t, tc.req))
 			e := errorOf(t, answer)
-			if resp.StatusCode != http.StatusBadRequest || e.Code != codeInvalidBody {
-				t.Errorf("answer %d %s, want 400 %s", resp.StatusCode, answer, codeInvalidBody)
+			if resp.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.RunnerRefused {
+				t.Errorf("answer %d %s, want 422 %s", resp.StatusCode, answer, codes.RunnerRefused)
 			}
 			if len(e.Fields) != 1 || e.Fields[0].Path != tc.path || e.Fields[0].Message == "" {
 				t.Fatalf("field errors = %+v, want one at %s", e.Fields, tc.path)
@@ -386,6 +387,15 @@ func TestABackendFailureIsLoggedClean(t *testing.T) {
 }
 
 func TestLogs(t *testing.T) {
+	t.Run("a path that names no runner", func(t *testing.T) {
+		srv := serve(t, &fakeBackend{logs: []byte("a\n")})
+		for _, name := range []string{"-r1", strings.Repeat("r", 65)} {
+			resp, body := do(t, http.MethodGet, srv.URL+"/v1/runners/"+name+"/logs", "")
+			if resp.StatusCode != http.StatusNotFound || errorOf(t, body).Code != "invalid_path" {
+				t.Errorf("%.8s answered %d %s, want 404 invalid_path", name, resp.StatusCode, body)
+			}
+		}
+	})
 	t.Run("tail bounds", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{logs: []byte("a\n")})
 		for _, q := range []string{"0", "1001", "x", "-1"} {

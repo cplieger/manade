@@ -29,6 +29,7 @@ var wantStatus = map[errcode.Code]int{
 	"unknown_runner":        http.StatusNotFound,
 	"probe_timeout":         http.StatusGatewayTimeout,
 	"probe_cancelled":       http.StatusConflict,
+	"runner_refused":        http.StatusUnprocessableEntity,
 	"section_refused":       http.StatusUnprocessableEntity,
 	"waiting_for_section":   http.StatusServiceUnavailable,
 	"starting":              http.StatusServiceUnavailable,
