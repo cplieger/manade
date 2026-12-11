@@ -14,6 +14,7 @@ func TestNewSeedsEverySeries(t *testing.T) {
 	got := gather(t, m)
 	ts := float64(start.Unix())
 	want := map[string]float64{
+		"manade_build_info{" + testVersion + "}":                     1,
 		"manade_capacity_cpus{}":                                     16,
 		"manade_capacity_memory_bytes{}":                             64 << 30,
 		"manade_reconcile_last_success_timestamp_seconds{}":          ts,

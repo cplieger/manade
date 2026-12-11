@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/chartdata/v2"
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"

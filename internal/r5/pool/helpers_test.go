@@ -547,7 +547,7 @@ func newFixtureFrom(tb testing.TB, cfg *config.Config, sets ...github.ScaleSet) 
 func newUnbooted(tb testing.TB, cfg *config.Config) *fixture {
 	tb.Helper()
 	log, rec := capture.New()
-	m, err := obs.New(cfg, log)
+	m, err := obs.New(cfg, "v1.0.0-test", log)
 	if err != nil {
 		tb.Fatalf("obs.New: %v", err)
 	}

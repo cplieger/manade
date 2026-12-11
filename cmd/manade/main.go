@@ -107,7 +107,7 @@ func start(ctx context.Context, log *slog.Logger, level *slog.LevelVar) error {
 		}
 		defer ln.Close()
 	}
-	m, err := obs.New(cfg, log)
+	m, err := obs.New(cfg, version, log)
 	if err != nil {
 		return err
 	}

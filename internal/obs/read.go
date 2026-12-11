@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -137,12 +137,12 @@ func (d *descs) all() []*measure.Desc {
 
 // collect emits the read series from one snapshot, the store and the
 // housekeeper.
-func (m *Metrics) collect(_ context.Context, e *measure.Emitter) {
+func (m *Metrics) collect(_ context.Context, e *measure.Emitter) error {
 	d := &m.d
 	src := m.src.Load()
 	if src == nil {
 		e.Emit(d.booting, 1)
-		return
+		return nil
 	}
 	m.emitStore(e, src)
 	s := src.Pool()
@@ -157,6 +157,7 @@ func (m *Metrics) collect(_ context.Context, e *measure.Emitter) {
 	for i := range s.Hosts {
 		m.emitHost(e, &s.Hosts[i])
 	}
+	return nil
 }
 
 func (m *Metrics) emitScopes(e *measure.Emitter, s *pool.Snapshot) {

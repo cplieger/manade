@@ -274,7 +274,7 @@ func testMetrics(t *testing.T) *obs.Metrics {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := obs.New(cfg, slog.New(slog.DiscardHandler))
+	m, err := obs.New(cfg, version, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

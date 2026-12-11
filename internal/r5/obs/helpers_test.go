@@ -33,6 +33,9 @@ var start = time.Unix(1_000_000, 0)
 // default, so a newAt that writes a constant pool fails the field's tests.
 const testPool = "ci-pool"
 
+// testVersion is every test Metrics' build version.
+const testVersion = "v1.0.0-test"
+
 // load validates capacity plus layout through config.Load, so the scale
 // sets a test sees come from config's own Allowed.
 func load(t *testing.T, capacity string) *config.Config {
@@ -67,7 +70,7 @@ func newTest(t *testing.T, capacity string) (*Metrics, *capture.Recorder, *clock
 	t.Helper()
 	log, rec := capture.New()
 	c := &clock{start}
-	m, err := newAt(load(t, capacity), log, c.now)
+	m, err := newAt(load(t, capacity), testVersion, log, c.now)
 	if err != nil {
 		t.Fatalf("newAt: %v", err)
 	}

@@ -7,7 +7,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -16,8 +15,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/apptest/alertrules"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/slogx"
-	"go.yaml.in/yaml/v4"
 )
 
 // shippedAlerts holds every alert name the rule files have carried: "" for
@@ -41,95 +41,36 @@ var shippedAlerts = map[string]string{
 // rule is one alert rule: its expression and its for, "" when unset.
 type rule struct{ expr, hold string }
 
+// alertsDir is the shipped rule files' directory.
+var alertsDir = filepath.Join("..", "..", "..", "alerts")
+
 // readRules returns alerts/<name>'s rules by alert name.
 func readRules(t *testing.T, name string) map[string]rule {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "alerts", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var f struct {
-		Groups []struct {
-			Rules []struct {
-				Alert string `yaml:"alert"`
-				Expr  string `yaml:"expr"`
-				For   string `yaml:"for"`
-			} `yaml:"rules"`
-		} `yaml:"groups"`
-	}
-	if err := yaml.Unmarshal(raw, &f); err != nil {
-		t.Fatalf("%s: %v", name, err)
-	}
 	out := map[string]rule{}
-	for _, g := range f.Groups {
-		for _, r := range g.Rules {
-			if _, dup := out[r.Alert]; dup {
-				t.Errorf("%s: alert %s twice", name, r.Alert)
-			}
-			out[r.Alert] = rule{r.Expr, r.For}
+	for _, r := range alertrules.Load(t, filepath.Join(alertsDir, name)) {
+		if _, dup := out[r.Alert]; dup {
+			t.Errorf("%s: alert %s twice", name, r.Alert)
 		}
-	}
-	if len(out) == 0 {
-		t.Fatalf("%s holds no rules", name)
+		out[r.Alert] = rule{r.Expr, r.For}
 	}
 	return out
 }
 
 func TestAlertParityPromQLReadsServedSeries(t *testing.T) {
-	served := servedSeries(t)
-	for alert, r := range readRules(t, "promql.yaml") {
-		t.Run(alert, func(t *testing.T) {
-			names := metricNames(r.expr)
-			if len(names) == 0 {
-				t.Fatalf("no metric name in %q", r.expr)
-			}
-			for _, name := range names {
-				// up is the scraper's own series, never on the page.
-				if name != "up" && !served[name] {
-					t.Errorf("reads %s, which /metrics does not serve", name)
-				}
-			}
-		})
-	}
-}
-
-func TestAlertParityFilesHoldTheSameAlerts(t *testing.T) {
-	promql := readRules(t, "promql.yaml")
-	logql := readRules(t, "logql.yaml")
-	for _, f := range []struct {
-		name  string
-		rules map[string]rule
-	}{{"promql.yaml", promql}, {"logql.yaml", logql}} {
-		for alert := range f.rules {
-			if now, ok := shippedAlerts[alert]; !ok || now != "" {
-				t.Errorf("%s holds %s, which shippedAlerts does not record as current", f.name, alert)
-			}
-		}
-	}
-	for alert, now := range shippedAlerts {
-		_, inProm := promql[alert]
-		_, inLog := logql[alert]
-		switch {
-		case now == "" && (!inProm || !inLog):
-			t.Errorf("%s left a rule file (promql %v, logql %v); record its successor or its removal", alert, inProm, inLog)
-		case now != "" && !strings.HasPrefix(now, "removed: ") && (promql[now].expr == "" || logql[now].expr == ""):
-			t.Errorf("%s's successor %s is not in both files", alert, now)
-		}
-	}
+	alertrules.CheckPromQL(t, alertsDir, alertrules.PromQL{
+		Build:    func(testing.TB, alertrules.ConditionRead) *measure.Registry { return pageMetrics(t).reg },
+		Released: shippedAlerts,
+	})
 }
 
 // stateTemplate is the label_format template the rules derive booting with:
 // 0 on the line whose msg it captures, 1 on any other.
 const stateTemplate = "`\\{\\{ if eq \\.msg \"([^\"]+)\" \\}\\}0\\{\\{ else \\}\\}1\\{\\{ end \\}\\}`"
 
-// The LogQL shapes the rules use: line filters, alternatives joined by or,
-// logfmt before the field unwrap reads, and booting derived from msg.
 var (
-	lineFilterRe = regexp.MustCompile("(?:\\|=|\\bor) `([^`]*)`")
-	logfmtRe     = regexp.MustCompile(`\| logfmt \| unwrap (\w+)`)
-	stateRe      = regexp.MustCompile("\\| logfmt\\s*\\| label_format booting=" + stateTemplate + "\\s*\\| unwrap booting\\b")
 	logfmtPairRe = regexp.MustCompile(`(\w+)=("(?:[^"\\]|\\.)*"|\S*)`)
-	integerRe    = regexp.MustCompile(`^-?[0-9]+$`)
+	unwrapRe     = regexp.MustCompile(`\bunwrap (\w+)`)
 )
 
 // logLine is one line as slogx's text handler writes it, with its fields
@@ -149,7 +90,7 @@ func recordLines(t *testing.T) []logLine {
 	synctest.Test(t, func(t *testing.T) {
 		var buf bytes.Buffer
 		h, _ := slogx.NewHandler(slogx.Options{Output: &buf})
-		m, err := newAt(load(t, defaultCapacity), slog.New(h), time.Now)
+		m, err := newAt(load(t, defaultCapacity), testVersion, slog.New(h), time.Now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -184,58 +125,26 @@ func recordLines(t *testing.T) []logLine {
 }
 
 // TestAlertParityLogQLReadsTheRecords binds alerts/logql.yaml to the lines
-// Boot, Booted and Pass write: each line carries the pool's POOL_NAME as
-// pool, which every rule groups by, every line filter matches exactly one of
-// them, every field a rule unwraps is an integer on a line its filters
-// match, the booting template names one of those lines, and every field on
-// the pass record is read by a rule.
+// Boot, Booted and Pass write: alertrules checks each rule against them and
+// its names against alerts/promql.yaml, each line carries the pool's
+// POOL_NAME as pool, which every rule groups by, and every field on the pass
+// record is read by a rule.
 func TestAlertParityLogQLReadsTheRecords(t *testing.T) {
 	lines := recordLines(t)
-	read := map[string]bool{"pool": true}
+	texts := make([]string, 0, len(lines))
 	for _, l := range lines {
+		texts = append(texts, l.text)
 		if l.fields["pool"] != testPool {
 			t.Errorf("%q carries pool %q, want the POOL_NAME %s", l.text, l.fields["pool"], testPool)
 		}
 	}
-	for alert, r := range readRules(t, "logql.yaml") {
-		expr := r.expr
-		t.Run(alert, func(t *testing.T) {
-			filters := lineFilterRe.FindAllStringSubmatch(expr, -1)
-			if len(filters) == 0 {
-				t.Errorf("no line filter in %q", expr)
-			}
-			var matched []logLine
-			for _, f := range filters {
-				n := 0
-				for _, l := range lines {
-					if strings.Contains(l.text, f[1]) {
-						matched = append(matched, l)
-						n++
-					}
-				}
-				if n != 1 {
-					t.Errorf("line filter %q matches %d lines, want 1 of %v", f[1], n, lines)
-				}
-			}
-			unwraps := logfmtRe.FindAllStringSubmatch(expr, -1)
-			states := stateRe.FindAllStringSubmatch(expr, -1)
-			if n := strings.Count(expr, "unwrap"); n != len(unwraps)+len(states) {
-				t.Errorf("%d unwraps, %d in the `| logfmt | unwrap f` shape and %d in the booting template's: %q",
-					n, len(unwraps), len(states), expr)
-			}
-			for _, st := range states {
-				on := slices.ContainsFunc(matched, func(l logLine) bool { return strings.Contains(l.text, `msg="`+st[1]+`"`) })
-				if !on {
-					t.Errorf("the booting template's message %q is on no line the rule's filters match", st[1])
-				}
-			}
-			for _, u := range unwraps {
-				read[u[1]] = true
-				if !slices.ContainsFunc(matched, func(l logLine) bool { return integerRe.MatchString(l.fields[u[1]]) }) {
-					t.Errorf("no line the rule's filters match carries %s as an integer", u[1])
-				}
-			}
-		})
+	alertrules.CheckLogQL(t, alertsDir, alertrules.LogQL{Lines: texts, Released: shippedAlerts, Alternative: true})
+
+	read := map[string]bool{"pool": true}
+	for _, r := range readRules(t, "logql.yaml") {
+		for _, u := range unwrapRe.FindAllStringSubmatch(r.expr, -1) {
+			read[u[1]] = true
+		}
 	}
 	// boot_seconds is for the reader of the boot lines; the pass record
 	// exists for the rules, so each of its fields must be read.
@@ -251,12 +160,12 @@ func TestAlertParityLogQLReadsTheRecords(t *testing.T) {
 	}
 }
 
-// servedSeries builds Metrics as cmd/manade does, with a disk budget, a
+// pageMetrics builds Metrics as cmd/manade does, with a disk budget, a
 // Source and one observation per histogram, since a family with no sample
-// prints no series, and returns the names /metrics serves.
-func servedSeries(t *testing.T) map[string]bool {
+// prints no series.
+func pageMetrics(t *testing.T) *Metrics {
 	t.Helper()
-	m, err := New(load(t, "capacity: {cpus: 16, memory: 64GiB, disk: 100GiB}"), slog.New(slog.DiscardHandler))
+	m, err := New(load(t, "capacity: {cpus: 16, memory: 64GiB, disk: 100GiB}"), testVersion, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,9 +174,14 @@ func servedSeries(t *testing.T) map[string]bool {
 	})
 	m.JobAssigned("small", time.Second)
 	m.JobFinished("small", JobSucceeded, time.Minute)
+	return m
+}
 
+// servedSeries returns the names pageMetrics' /metrics serves.
+func servedSeries(t *testing.T) map[string]bool {
+	t.Helper()
 	rec := httptest.NewRecorder()
-	m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
+	pageMetrics(t).Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /metrics: %d", rec.Code)
 	}
