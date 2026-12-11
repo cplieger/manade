@@ -48,8 +48,8 @@ github.com/cplieger/go/slogx v1.2.0-dev.4 h1:yDYOeA91au2ewFhrUTMUBjSRHCGCMwqAeIT
 github.com/cplieger/go/slogx v1.2.0-dev.4/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sse/v2 v2.3.0-dev.28 h1:W7a1NZxvFlvcH5bMKTLjAPhtMIEKTFN71Vku10l/kA0=
 github.com/cplieger/go/sse/v2 v2.3.0-dev.28/go.mod h1:H57FNlz956K3cpn6NqvmQ+I0l9jYm19Izgkg6sieOW0=
-github.com/cplieger/go/sse/v3 v3.0.0-dev.8 h1:0rUP/XGk+swT5Eo0LDsZUQH6+LjZa87TuWjtZuesmec=
-github.com/cplieger/go/sse/v3 v3.0.0-dev.8/go.mod h1:/VzYACiae26ZVW5xc19IO5ZQbQ9AjrVJwN+4S1oV6XM=
+github.com/cplieger/go/sse/v3 v3.0.0-dev.9 h1:W7WbFv6Ab3RMiq3mkZNiCElCRtPSK3eYRZ+Jre8lf3A=
+github.com/cplieger/go/sse/v3 v3.0.0-dev.9/go.mod h1:mUub6DdemDwor7U1/JcPi8j90bcNCVl9mzjmJV4Ei4E=
 github.com/cplieger/go/ssrf v1.1.0 h1:gyP7pYm1415RkHmIdod1YCvuX+I1xD1dXiRa8tvz8Bg=
 github.com/cplieger/go/ssrf v1.1.0/go.mod h1:95hUJ04+tP4FHFyd9Vp+egJpNDuf8d+jtgvcxzf7Mkw=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.7 h1:XP37xoa1woxNPUnZHdiZBfrGLJBhhnBxXH4+BNC7v08=
