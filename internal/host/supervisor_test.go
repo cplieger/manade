@@ -212,8 +212,8 @@ func TestARunTakesTheRestartItsStateOwed(t *testing.T) {
 			}()
 			select {
 			case err := <-ran:
-				if !errors.Is(err, ErrRestart) {
-					t.Errorf("runLinked = %v, want ErrRestart", err)
+				if !errors.Is(err, ErrRestart) || !closed(s.restarting) {
+					t.Errorf("runLinked = %v, announced %v; want ErrRestart announced", err, closed(s.restarting))
 				}
 			case <-time.After(10 * time.Second):
 				t.Fatal("the run still waits after its state was saved")

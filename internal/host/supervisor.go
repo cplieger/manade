@@ -194,6 +194,15 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 	return err
 }
 
+// restart is the one exit of every restart the host decides on: it
+// announces the restart to each open events stream and answers ErrRestart,
+// which ends the run. It is called once per run, since a second call
+// panics on the closed channel. sectionMu is held.
+func (s *supervisor) restart() error {
+	close(s.restarting)
+	return ErrRestart
+}
+
 // stopAfterStreams runs stop, first waiting, once restarting is closed,
 // for api's open events streams to send their last frame.
 func stopAfterStreams(ctx context.Context, restarting <-chan struct{}, api interface{ AwaitStreams(context.Context) }, stop func()) {
@@ -365,7 +374,7 @@ func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted
 	switch {
 	case restart && saved:
 		s.log.Warn("The failed boot left the host's namespace unlike a fresh one, so the host restarts", "hash", next.hash)
-		return ErrRestart
+		return s.restart()
 	case restart:
 		s.restartOwed = true
 		s.log.Error("The failed boot left the host's namespace unlike a fresh one, but the host waits to restart until its state is saved, since a restart would boot the refused section again", "hash", next.hash)

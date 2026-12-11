@@ -235,6 +235,9 @@ func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 	r := restarted(s, g.platform())
 	r.bootSaved(t.Context())
 	bootUp(t, r)
+	if closed(r.restarting) {
+		t.Error("a boot on the section before announced a restart")
+	}
 	t.Run("it boots on the section it ran before, saved again", func(t *testing.T) {
 		if r.running == nil || r.running.hash != hashOf(t, before) || g.proc.stopped != 0 || g.spec == nil {
 			t.Errorf("running %+v, daemon started %v", r.running, g.spec != nil)
@@ -397,8 +400,8 @@ func TestABootThatLostIPv6Restarts(t *testing.T) {
 	s := waitingOn(t, lanSelf(), p)
 	saveUnbooted(t, s, failing, before)
 	s.bootSaved(t.Context())
-	if n, err := s.boot(t.Context()); n != nil || !errors.Is(err, ErrRestart) {
-		t.Fatalf("boot = %v, %v; want ErrRestart", n, err)
+	if n, err := s.boot(t.Context()); n != nil || !errors.Is(err, ErrRestart) || !closed(s.restarting) {
+		t.Fatalf("boot = %v, %v, announced %v; want ErrRestart announced", n, err, closed(s.restarting))
 	}
 	t.Run("the section before is saved to boot on", func(t *testing.T) {
 		if saved, ok, err := readSection(t.Context(), s.sectionPath); !ok || err != nil || saved.Revision != 1 {
@@ -522,8 +525,8 @@ func TestAFirstSectionsBootStepFailureWaits(t *testing.T) {
 	put(t, s, sectionOf(1, dnsHost, smallJSON))
 	select {
 	case b := <-done:
-		if !errors.Is(b.err, ErrRestart) {
-			t.Fatalf("boot = %v, want ErrRestart", b.err)
+		if !errors.Is(b.err, ErrRestart) || !closed(s.restarting) {
+			t.Fatalf("boot = %v, announced %v; want ErrRestart announced", b.err, closed(s.restarting))
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the boot did not end")
