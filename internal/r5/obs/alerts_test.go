@@ -5,8 +5,6 @@ import (
 	"context"
 	"log/slog"
 	"maps"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -41,7 +39,6 @@ var shippedAlerts = map[string]string{
 // rule is one alert rule: its expression and its for, "" when unset.
 type rule struct{ expr, hold string }
 
-// alertsDir is the shipped rule files' directory.
 var alertsDir = filepath.Join("..", "..", "..", "alerts")
 
 // readRules returns alerts/<name>'s rules by alert name.
@@ -59,14 +56,10 @@ func readRules(t *testing.T, name string) map[string]rule {
 
 func TestAlertParityPromQLReadsServedSeries(t *testing.T) {
 	alertrules.CheckPromQL(t, alertsDir, alertrules.PromQL{
-		Build:    func(testing.TB, alertrules.ConditionRead) *measure.Registry { return pageMetrics(t).reg },
+		Build:    func(tb testing.TB, _ alertrules.ConditionRead) *measure.Registry { return pageMetrics(tb).reg },
 		Released: shippedAlerts,
 	})
 }
-
-// stateTemplate is the label_format template the rules derive booting with:
-// 0 on the line whose msg it captures, 1 on any other.
-const stateTemplate = "`\\{\\{ if eq \\.msg \"([^\"]+)\" \\}\\}0\\{\\{ else \\}\\}1\\{\\{ end \\}\\}`"
 
 var (
 	logfmtPairRe = regexp.MustCompile(`(\w+)=("(?:[^"\\]|\\.)*"|\S*)`)
@@ -163,11 +156,11 @@ func TestAlertParityLogQLReadsTheRecords(t *testing.T) {
 // pageMetrics builds Metrics as cmd/manade does, with a disk budget, a
 // Source and one observation per histogram, since a family with no sample
 // prints no series.
-func pageMetrics(t *testing.T) *Metrics {
-	t.Helper()
-	m, err := New(load(t, "capacity: {cpus: 16, memory: 64GiB, disk: 100GiB}"), testVersion, slog.New(slog.DiscardHandler))
+func pageMetrics(tb testing.TB) *Metrics {
+	tb.Helper()
+	m, err := New(load(tb, "capacity: {cpus: 16, memory: 64GiB, disk: 100GiB}"), testVersion, slog.New(slog.DiscardHandler))
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	m.SetSource(func() Snapshot {
 		return Snapshot{HeadSince: time.Now(), Counts: []Counts{{ScaleSet: appSmall}}}
@@ -175,51 +168,4 @@ func pageMetrics(t *testing.T) *Metrics {
 	m.JobAssigned("small", time.Second)
 	m.JobFinished("small", JobSucceeded, time.Minute)
 	return m
-}
-
-// servedSeries returns the names pageMetrics' /metrics serves.
-func servedSeries(t *testing.T) map[string]bool {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	pageMetrics(t).Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /metrics: %d", rec.Code)
-	}
-	out := map[string]bool{}
-	for line := range strings.SplitSeq(rec.Body.String(), "\n") {
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		out[line[:strings.IndexAny(line, "{ ")]] = true
-	}
-	return out
-}
-
-var (
-	promString   = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
-	promMatchers = regexp.MustCompile(`\{[^}]*\}|\[[^\]]*\]`)
-	promLabels   = regexp.MustCompile(`\b(?:by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)`)
-	promToken    = regexp.MustCompile(`[A-Za-z_:][A-Za-z0-9_:]*(\s*\()?|[0-9][0-9A-Za-z_.]*`)
-	promKeywords = map[string]bool{
-		"and": true, "or": true, "unless": true, "offset": true, "bool": true,
-		"by": true, "without": true, "on": true, "ignoring": true, "group_left": true, "group_right": true,
-		"inf": true, "nan": true,
-	}
-)
-
-// metricNames returns the metric names expr reads, sorted: every name that
-// is not a function call, a keyword, a label or a number.
-func metricNames(expr string) []string {
-	expr = promString.ReplaceAllString(expr, `""`)
-	expr = promMatchers.ReplaceAllString(expr, " ")
-	expr = promLabels.ReplaceAllString(expr, " ")
-	names := map[string]bool{}
-	for _, m := range promToken.FindAllStringSubmatch(expr, -1) {
-		tok := m[0]
-		if m[1] != "" || tok[0] >= '0' && tok[0] <= '9' || promKeywords[strings.ToLower(tok)] {
-			continue
-		}
-		names[tok] = true
-	}
-	return slices.Sorted(maps.Keys(names))
 }

@@ -33,29 +33,28 @@ var start = time.Unix(1_000_000, 0)
 // default, so a newAt that writes a constant pool fails the field's tests.
 const testPool = "ci-pool"
 
-// testVersion is every test Metrics' build version.
 const testVersion = "v1.0.0-test"
 
 // load validates capacity plus layout through config.Load, so the scale
 // sets a test sees come from config's own Allowed.
-func load(t *testing.T, capacity string) *config.Config {
-	t.Helper()
-	file := filepath.Join(t.TempDir(), "config.yaml")
+func load(tb testing.TB, capacity string) *config.Config {
+	tb.Helper()
+	file := filepath.Join(tb.TempDir(), "config.yaml")
 	if err := os.WriteFile(file, []byte(capacity+"\n"+layout), 0o600); err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	for k, v := range map[string]string{
 		"CONFIG_FILE": file, "GITHUB_TOKEN": "test-token", "POOL_NAME": testPool, "DOCKER_SOCKET": "/var/run/docker.sock",
 		"GITHUB_APP_CLIENT_ID": "", "GITHUB_APP_PRIVATE_KEY": "", "GITHUB_APP_PRIVATE_KEY_FILE": "", "GITHUB_TOKEN_FILE": "",
 	} {
-		t.Setenv(k, v)
+		tb.Setenv(k, v)
 		if v == "" {
-			_ = os.Unsetenv(k) // blank means unset; t.Setenv restores it
+			_ = os.Unsetenv(k) // blank means unset; tb.Setenv restores it
 		}
 	}
-	cfg, err := config.Load(t.Context())
+	cfg, err := config.Load(tb.Context())
 	if err != nil {
-		t.Fatalf("config.Load: %v", err)
+		tb.Fatalf("config.Load: %v", err)
 	}
 	return cfg
 }
