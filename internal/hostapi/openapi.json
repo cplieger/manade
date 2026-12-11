@@ -20,7 +20,7 @@
         "type": "object"
       },
       "CallLatency": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "buckets": {
             "items": {
@@ -54,7 +54,7 @@
         "type": "object"
       },
       "Ceiling": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "allow_internet": {
             "type": "boolean"
@@ -100,7 +100,7 @@
         "type": "object"
       },
       "DNSStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "configured": {
             "items": {
@@ -132,7 +132,7 @@
         "type": "object"
       },
       "DaemonStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "storage_driver": {
             "type": "string"
@@ -148,7 +148,7 @@
         "type": "object"
       },
       "DataStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "free": {
             "maximum": 9007199254740991,
@@ -187,50 +187,8 @@
         ],
         "type": "object"
       },
-      "Envelope": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "detail": {},
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/FieldError"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
       "Event": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "instance_id": {
             "type": "string"
@@ -254,7 +212,7 @@
         "type": "object"
       },
       "FieldError": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "code": {
             "type": "string"
@@ -277,7 +235,7 @@
         "type": "object"
       },
       "FieldRange": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "max": {
             "maximum": 9007199254740991,
@@ -299,7 +257,7 @@
         "type": "object"
       },
       "GitHubStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "addresses": {
             "maximum": 9007199254740991,
@@ -328,7 +286,7 @@
         "type": "object"
       },
       "HostLimits": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "cpuset": {
             "type": "string"
@@ -362,7 +320,7 @@
         "type": "object"
       },
       "IPv6Status": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "prefix": {
             "type": "string"
@@ -374,7 +332,7 @@
         "type": "object"
       },
       "Limits": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "disk": {
             "maximum": 9007199254740991,
@@ -398,7 +356,7 @@
         "type": "object"
       },
       "LinkFailure": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "at": {
             "format": "date-time",
@@ -415,7 +373,7 @@
         "type": "object"
       },
       "LinkStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "certificate_not_after": {
             "format": "date-time",
@@ -446,7 +404,7 @@
         "type": "object"
       },
       "MemoryStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "admissible": {
             "maximum": 9007199254740991,
@@ -484,7 +442,7 @@
         "type": "object"
       },
       "OOMStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "absent": {
             "type": "string"
@@ -504,7 +462,7 @@
         "type": "object"
       },
       "Outward": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "address": {
             "type": "string"
@@ -526,7 +484,7 @@
         "type": "object"
       },
       "ProbeCheck": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "duration_ms": {
             "maximum": 9007199254740991,
@@ -571,7 +529,7 @@
         "type": "object"
       },
       "ProbeReport": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "checks": {
             "items": {
@@ -610,7 +568,7 @@
         "type": "object"
       },
       "ProfileStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "checked_at": {
             "format": "date-time",
@@ -668,7 +626,7 @@
         "type": "string"
       },
       "RulesStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "raw_off": {
             "type": "boolean"
@@ -686,7 +644,7 @@
         "type": "object"
       },
       "Runner": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "exit_code": {
             "maximum": 2147483647,
@@ -752,7 +710,7 @@
         "type": "object"
       },
       "RunnerAnswer": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "instance_id": {
             "type": "string"
@@ -768,7 +726,7 @@
         "type": "object"
       },
       "RunnerList": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "instance_id": {
             "type": "string"
@@ -836,7 +794,7 @@
         "type": "object"
       },
       "SectionAnswer": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "applies": {
             "type": "string"
@@ -861,7 +819,7 @@
         "type": "object"
       },
       "SectionRefusal": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "at": {
             "format": "date-time",
@@ -888,7 +846,7 @@
         "type": "object"
       },
       "SectionStatus": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "failed_at": {
             "format": "date-time",
@@ -941,7 +899,7 @@
         "type": "object"
       },
       "Status": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "ceiling": {
             "$ref": "#/components/schemas/Ceiling"
@@ -1043,7 +1001,7 @@
         "type": "object"
       },
       "Upstream": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "message": {
             "type": "string"
@@ -1052,8 +1010,8 @@
             "type": "string"
           },
           "status": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
+            "maximum": 599,
+            "minimum": 100,
             "type": "integer"
           }
         },
@@ -1064,7 +1022,7 @@
         "type": "object"
       },
       "Usage": {
-        "additionalProperties": false,
+        "additionalProperties": true,
         "properties": {
           "cpu_ms": {
             "maximum": 9007199254740991,
@@ -1127,7 +1085,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1145,7 +1147,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1162,7 +1208,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1179,7 +1269,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1192,47 +1326,57 @@
               }
             }
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Conflict: account_mismatch",
-            "x-error-codes": {
-              "account_mismatch": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Too Many Requests: held_limit",
-            "x-error-codes": {
-              "held_limit": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for an open request or stream to end, then retry.",
-                "status": 429
-              }
-            }
-          },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "streaming_unsupported",
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1240,7 +1384,7 @@
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
                 "status": 500
               },
               "internal_not_run": {
@@ -1260,33 +1404,60 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "waiting_for_section",
+                        "starting"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: waiting_for_section, starting",
             "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "maintenance": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
               "starting": {
                 "no_effect": true,
                 "remediation": "Retry once the host has brought its section up.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               },
               "waiting_for_section": {
@@ -1347,7 +1518,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1365,7 +1580,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "cross_origin_refused",
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1388,7 +1648,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1405,7 +1709,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1422,18 +1770,57 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "probe_cancelled",
+                        "wire_mismatch"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Conflict: probe_cancelled, wire_mismatch, account_mismatch",
+            "description": "Conflict: probe_cancelled, wire_mismatch",
             "x-error-codes": {
-              "account_mismatch": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              },
               "probe_cancelled": {
                 "no_effect": true,
                 "remediation": "Run the probe again under the host's current policy.",
@@ -1451,7 +1838,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1459,7 +1891,7 @@
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
                 "status": 500
               },
               "internal_not_run": {
@@ -1474,33 +1906,60 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "waiting_for_section",
+                        "starting"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: waiting_for_section, starting",
             "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "maintenance": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
               "starting": {
                 "no_effect": true,
                 "remediation": "Retry once the host has brought its section up.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               },
               "waiting_for_section": {
@@ -1514,7 +1973,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "probe_timeout"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1554,7 +2057,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1572,7 +2119,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1589,7 +2180,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1606,7 +2241,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1619,29 +2298,56 @@
               }
             }
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Conflict: account_mismatch",
-            "x-error-codes": {
-              "account_mismatch": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              }
-            }
-          },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1649,7 +2355,7 @@
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
                 "status": 500
               },
               "internal_not_run": {
@@ -1664,33 +2370,60 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "waiting_for_section",
+                        "starting"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: waiting_for_section, starting",
             "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "maintenance": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
               "starting": {
                 "no_effect": true,
                 "remediation": "Retry once the host has brought its section up.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               },
               "waiting_for_section": {
@@ -1759,7 +2492,53 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_body",
+                        "invalid_body",
+                        "idempotency_key_unsupported"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1788,7 +2567,53 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "profile_refused",
+                        "cross_origin_refused",
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1816,7 +2641,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unknown_profile",
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1838,7 +2708,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1855,18 +2769,57 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_ready",
+                        "wire_mismatch"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Conflict: not_ready, wire_mismatch, account_mismatch",
+            "description": "Conflict: not_ready, wire_mismatch",
             "x-error-codes": {
-              "account_mismatch": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              },
               "not_ready": {
                 "no_effect": true,
                 "remediation": "Retry once the host reports the profile ready; the reason says what it waits for.",
@@ -1884,7 +2837,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1902,7 +2899,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1916,11 +2957,117 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "runner_refused"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: runner_refused",
+            "x-error-codes": {
+              "runner_refused": {
+                "no_effect": true,
+                "remediation": "Fix each field the refusal names, then start the runner again.",
+                "status": 422
+              }
+            }
+          },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -1928,7 +3075,7 @@
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
                 "status": 500
               },
               "internal_not_run": {
@@ -1943,33 +3090,60 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "waiting_for_section",
+                        "starting"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: waiting_for_section, starting",
             "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "maintenance": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
               "starting": {
                 "no_effect": true,
                 "remediation": "Retry once the host has brought its section up.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               },
               "waiting_for_section": {
@@ -2012,7 +3186,8 @@
             "schema": {
               "maxLength": 64,
               "type": "string",
-              "x-max-bytes": 64
+              "x-max-bytes": 64,
+              "x-min-bytes": 1
             }
           },
           {
@@ -2060,7 +3235,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_query",
+                        "idempotency_key_unsupported"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2083,7 +3303,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "cross_origin_refused",
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2106,7 +3371,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "invalid_path",
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2128,7 +3438,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2145,18 +3499,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "wire_mismatch"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: wire_mismatch",
             "x-error-codes": {
-              "account_mismatch": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              },
               "wire_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
@@ -2165,11 +3557,118 @@
               }
             }
           },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "http11_required"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Upgrade Required: http11_required",
+            "x-error-codes": {
+              "http11_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Retry over HTTP/1.1 or HTTP/2.",
+                "status": 426
+              }
+            }
+          },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2177,7 +3676,7 @@
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
                 "status": 500
               },
               "internal_not_run": {
@@ -2192,33 +3691,60 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "waiting_for_section",
+                        "starting"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: waiting_for_section, starting",
             "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "maintenance": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
               "starting": {
                 "no_effect": true,
                 "remediation": "Retry once the host has brought its section up.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               },
               "waiting_for_section": {
@@ -2248,7 +3774,8 @@
             "schema": {
               "maxLength": 64,
               "type": "string",
-              "x-max-bytes": 64
+              "x-max-bytes": 64,
+              "x-min-bytes": 1
             }
           },
           {
@@ -2273,7 +3800,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_query",
+                        "idempotency_key_unsupported"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2296,7 +3868,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2313,7 +3929,53 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unknown_runner",
+                        "invalid_path",
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2340,7 +4002,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2353,21 +4059,65 @@
               }
             }
           },
-          "409": {
+          "426": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "http11_required"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Upgrade Required: http11_required",
             "x-error-codes": {
-              "account_mismatch": {
+              "http11_required": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
+                "remediation": "Retry over HTTP/1.1 or HTTP/2.",
+                "status": 426
               }
             }
           },
@@ -2375,7 +4125,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2383,7 +4178,7 @@
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
                 "status": 500
               },
               "internal_not_run": {
@@ -2398,33 +4193,60 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "waiting_for_section",
+                        "starting"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Service Unavailable: waiting_for_section, starting, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: waiting_for_section, starting",
             "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "maintenance": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
               "starting": {
                 "no_effect": true,
                 "remediation": "Retry once the host has brought its section up.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               },
               "waiting_for_section": {
@@ -2495,7 +4317,53 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_body",
+                        "invalid_body",
+                        "idempotency_key_unsupported"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2524,7 +4392,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "cross_origin_refused",
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2547,7 +4460,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2564,7 +4521,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2581,18 +4582,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "wire_mismatch"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: wire_mismatch",
             "x-error-codes": {
-              "account_mismatch": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              },
               "wire_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
@@ -2605,7 +4644,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2623,7 +4706,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2641,7 +4768,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "section_refused"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2658,7 +4829,52 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2666,7 +4882,7 @@
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
                 "status": 500
               },
               "internal_not_run": {
@@ -2681,38 +4897,66 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "waiting_for_section",
+                        "starting",
+                        "applying"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Service Unavailable: waiting_for_section, starting, applying, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: waiting_for_section, starting, applying",
             "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
               "applying": {
                 "no_effect": true,
                 "remediation": "Deliver the section again once the host has applied the one before.",
                 "status": 503
               },
-              "maintenance": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
               "starting": {
                 "no_effect": true,
                 "remediation": "Retry once the host has brought its section up.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               },
               "waiting_for_section": {
@@ -2749,7 +4993,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2767,7 +5055,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2784,7 +5116,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2801,7 +5177,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2814,29 +5234,56 @@
               }
             }
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Conflict: account_mismatch",
-            "x-error-codes": {
-              "account_mismatch": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              }
-            }
-          },
           "500": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -2844,7 +5291,7 @@
             "x-error-codes": {
               "internal_error": {
                 "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
                 "status": 500
               },
               "internal_not_run": {
@@ -2852,36 +5299,6 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
-            "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "maintenance": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
-                "status": 503
               }
             }
           }
