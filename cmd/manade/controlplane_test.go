@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/cplieger/bolttable"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
@@ -322,9 +322,9 @@ func TestControlPlaneOpsHostCheckWithNoAllowedHosts(t *testing.T) {
 	}
 }
 
-// The ops listener answers /healthz and /metrics alone, with no sign-in,
-// to the machine itself, an IP literal and an ALLOWED_HOSTS name, and
-// refuses a page that rebinds a name of its own to the address.
+// The ops listener answers /healthz, /readyz and /metrics alone, with no
+// sign-in, to the machine itself, an IP literal and an ALLOWED_HOSTS name,
+// and refuses a page that rebinds a name of its own to the address.
 func TestControlPlaneOpsListener(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	t.Setenv("ALLOWED_HOSTS", "scrape.lan")
@@ -344,6 +344,7 @@ func TestControlPlaneOpsListener(t *testing.T) {
 		want                           int
 	}{
 		{"anAllowedName", http.MethodGet, "/healthz", "scrape.lan:7465", "", http.StatusOK},
+		{"readyz", http.MethodGet, "/readyz", "", "", http.StatusOK},
 		{"localhostFromTheMachine", http.MethodGet, "/metrics", "localhost", "", http.StatusOK},
 		{"anIPLiteral", http.MethodGet, "/metrics", "[2001:db8::7]:7465", "", http.StatusOK},
 		{"head", http.MethodHead, "/healthz", "", "", http.StatusOK},
@@ -364,7 +365,8 @@ func TestControlPlaneOpsListener(t *testing.T) {
 	}
 }
 
-// /healthz answers 503 with the drain's reason while the pool shuts down.
+// /healthz and /readyz answer 503 with the drain's reason while the pool
+// shuts down.
 func TestControlPlaneHealthzThroughTheDrain(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	useSocket(t)
@@ -380,11 +382,13 @@ func TestControlPlaneHealthzThroughTheDrain(t *testing.T) {
 	code := make(chan int, 1)
 	go func() { code <- stop() }()
 	<-draining
-	got, body := opsGet(t, out, http.MethodGet, "/healthz", "")
-	close(release)
-	if got != http.StatusServiceUnavailable || !strings.Contains(body, "the control plane is shutting down") {
-		t.Errorf("/healthz through the drain = %d %s, want 503 naming the shutdown", got, body)
+	for _, path := range []string{"/healthz", "/readyz"} {
+		got, body := opsGet(t, out, http.MethodGet, path, "")
+		if got != http.StatusServiceUnavailable || !strings.Contains(body, "the control plane is shutting down") {
+			t.Errorf("%s through the drain = %d %s, want 503 naming the shutdown", path, got, body)
+		}
 	}
+	close(release)
 	if c := <-code; c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 	}

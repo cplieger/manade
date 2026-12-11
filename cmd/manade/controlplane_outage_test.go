@@ -44,9 +44,9 @@ var outageOpsRe = regexp.MustCompile(`msg="The control plane's store cannot open
 
 // A store file that cannot open holds the control plane in its outage:
 // /healthz answers 503 with the class's reason alone, and with the
-// shutdown's beside it through a stop, the log names the file, its class
-// and its error, the file is left as it was, and a stop exits 0 with the
-// lock released.
+// shutdown's beside it through a stop, /readyz answers 503, the log names
+// the file, its class and its error, the file is left as it was, and a stop
+// exits 0 with the lock released.
 func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 	for _, tc := range []struct {
 		name, class, reason string
@@ -105,6 +105,9 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			status, body := get(t, "http://"+m[1]+"/healthz")
 			if status != http.StatusServiceUnavailable || !strings.Contains(body, tc.reason) || strings.Contains(body, "is starting") {
 				t.Errorf("/healthz = %d %s, want 503 with %q alone", status, body, tc.reason)
+			}
+			if status, body := get(t, "http://"+m[1]+"/readyz"); status != http.StatusServiceUnavailable || !strings.Contains(body, "the store cannot open") {
+				t.Errorf("/readyz = %d %s, want 503 naming the store", status, body)
 			}
 			if _, body := get(t, "http://"+m[1]+"/metrics"); !strings.Contains(body, "manade_booting 1\n") {
 				t.Errorf("/metrics does not read booting:\n%s", body)

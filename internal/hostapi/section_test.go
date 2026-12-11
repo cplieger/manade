@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/codes"
 )
@@ -124,10 +124,10 @@ func TestPutSection(t *testing.T) {
 	})
 	for name, tc := range map[string]struct {
 		body   string
-		code   httpserver.ErrorCode
+		code   errcode.Code
 		status int
 	}{
-		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codeInvalidBody, http.StatusBadRequest},
+		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codes.SectionRefused, http.StatusUnprocessableEntity},
 		"noSettings":          {`{"revision": 1}`, codeInvalidBody, http.StatusBadRequest},
 		"unknownField":        {`{"settings": {}, "revision": 1, "hash": "x"}`, codeInvalidBody, http.StatusBadRequest},
 		"overTheLimit":        {`{"settings": {"x": "` + strings.Repeat("x", SectionLimit) + `"}}`, "body_too_large", http.StatusRequestEntityTooLarge},

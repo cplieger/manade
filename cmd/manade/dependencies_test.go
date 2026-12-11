@@ -19,7 +19,7 @@ var allowedModules = []string{
 	"go.yaml.in/yaml/v4",
 	"go.etcd.io/bbolt",   // bolttable
 	"golang.org/x/mod",   // wiregen/v3
-	"golang.org/x/net",   // httpserver/v2, which parses a page shell's HTML
+	"golang.org/x/net",   // httpserver/v3, which parses a page shell's HTML
 	"golang.org/x/sync",  // bolttable
 	"golang.org/x/sys",   // bolttable
 	"golang.org/x/text",  // httpclient/v2's proxy rules, through x/net's httpproxy and idna

@@ -6,7 +6,7 @@ The API names no forge, no account and no repository. A start carries the runner
 
 ## The version and the channel
 
-The API's version is `manade-host/5`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/5`. It names itself in these headers:
+The API's version is `manade-host/6`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/6`. It names itself in these headers:
 
 | Header | Value |
 | --- | --- |
@@ -15,9 +15,9 @@ The API's version is `manade-host/5`; its major moves with every wire change to 
 | `Manade-Instance` | An ID for this run of the host |
 | `Manade-Section` | The revision of the section the host last applied, absent before its first |
 
-The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/5`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
+The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/6`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
 
-A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/5` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
+A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/6` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
 
 Every other refusal before the upgrade, and every answer of `/enrol` and `/renew` but a certificate, is httpwire's error envelope: `code`, `message`, `remediation` and `request_id`, with `retry_after_ms` and a `Retry-After` header when the host should wait:
 
@@ -64,7 +64,7 @@ An image missing either label, or with a malformed value, stays out of service, 
 
 ## How a section applies
 
-A section, delivered with `PUT /v1/section`, holds `settings`: an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. Anything else is `invalid_body`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
+A section, delivered with `PUT /v1/section`, holds `settings`: an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. A body with no `settings` or with a member the API does not define is `invalid_body`, and a `settings` that is no object is `section_refused`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
 
 | `applies` | Meaning |
 | --- | --- |

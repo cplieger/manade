@@ -7,13 +7,12 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
 )
 
 // wantStatus maps each error code manade's host API answers to its HTTP status.
-var wantStatus = map[httpserver.ErrorCode]int{
+var wantStatus = map[errcode.Code]int{
 	"host_version_mismatch": http.StatusUpgradeRequired,
 	"certificate_required":  http.StatusForbidden,
 	"name_mismatch":         http.StatusForbidden,
@@ -30,6 +29,7 @@ var wantStatus = map[httpserver.ErrorCode]int{
 	"unknown_runner":        http.StatusNotFound,
 	"probe_timeout":         http.StatusGatewayTimeout,
 	"probe_cancelled":       http.StatusConflict,
+	"runner_refused":        http.StatusUnprocessableEntity,
 	"section_refused":       http.StatusUnprocessableEntity,
 	"waiting_for_section":   http.StatusServiceUnavailable,
 	"starting":              http.StatusServiceUnavailable,
@@ -44,7 +44,7 @@ func TestEveryCodeHasItsStatusAndARemediation(t *testing.T) {
 			t.Errorf("%s = %+v (in the catalog %v), want status %d with a remediation and no effect", code, s, ok, status)
 		}
 	}
-	for code, status := range map[httpserver.ErrorCode]int{
+	for code, status := range map[errcode.Code]int{
 		"bad_request": 400, "method_not_allowed": 405, "rate_limited": 429, "not_found": 404,
 		"internal_error": 500, "upgrade_required": 400,
 	} {
@@ -71,9 +71,14 @@ func TestEveryCodeAnswersTheEnvelope(t *testing.T) {
 	}
 }
 
-func TestTheStreamRefusalIsSSEs(t *testing.T) {
-	want := sse.CodeSpecs()[errcode.Code(StreamingUnsupported)]
-	if got, ok := Catalog.Lookup(StreamingUnsupported); !ok || got != httpserver.CodeSpec(want) || got.Status != http.StatusInternalServerError {
-		t.Errorf("streaming_unsupported = %+v (in the catalog %v), want sse's %+v", got, ok, want)
+func TestEverySSECodeIsSSEs(t *testing.T) {
+	specs := sse.CodeSpecs()
+	if _, ok := specs[StreamingUnsupported]; !ok {
+		t.Errorf("%s is not one of sse's codes", StreamingUnsupported)
+	}
+	for code, want := range specs {
+		if got, ok := Catalog.Lookup(code); !ok || got != want {
+			t.Errorf("%s = %+v (in the catalog %v), want sse's %+v", code, got, ok, want)
+		}
 	}
 }
