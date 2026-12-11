@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/manade/internal/r5/obs"
 	"github.com/cplieger/manade/internal/r5/pool"
 )

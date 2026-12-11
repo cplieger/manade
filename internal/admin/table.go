@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/codes"
 )
@@ -53,7 +53,7 @@ func Table() *httpwire.Table {
 				Summary:     "Create a host's join token",
 				Description: "Answers a join token for the named host, shown only in this answer." + bySocketDoc,
 				Request:     reflect.TypeFor[HostTokenRequest](), Response: reflect.TypeFor[JoinToken](),
-				Codes: []httpserver.ErrorCode{codes.JoinTokenRefused},
+				Codes: []errcode.Code{codes.JoinTokenRefused},
 			},
 		},
 	}

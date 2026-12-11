@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
 )
@@ -15,47 +14,47 @@ import (
 const (
 	// HostVersionMismatch is the upgrade refusal of a peer speaking another
 	// wire version; httpwire owns upgrade_required as a 400.
-	HostVersionMismatch httpserver.ErrorCode = "host_version_mismatch"
-	CertificateRequired httpserver.ErrorCode = "certificate_required"
-	NameMismatch        httpserver.ErrorCode = "name_mismatch"
-	HostNameInUse       httpserver.ErrorCode = "host_name_in_use"
-	Unavailable         httpserver.ErrorCode = "unavailable"
+	HostVersionMismatch errcode.Code = "host_version_mismatch"
+	CertificateRequired errcode.Code = "certificate_required"
+	NameMismatch        errcode.Code = "name_mismatch"
+	HostNameInUse       errcode.Code = "host_name_in_use"
+	Unavailable         errcode.Code = "unavailable"
 )
 
 // The enrolment's codes.
 const (
-	TokenUnknown     httpserver.ErrorCode = "token_unknown"
-	TokenExpired     httpserver.ErrorCode = "token_expired"
-	TokenUsed        httpserver.ErrorCode = "token_used"
-	NameHeld         httpserver.ErrorCode = "name_held"
-	RequestSignature httpserver.ErrorCode = "request_signature"
+	TokenUnknown     errcode.Code = "token_unknown"
+	TokenExpired     errcode.Code = "token_expired"
+	TokenUsed        errcode.Code = "token_used"
+	NameHeld         errcode.Code = "name_held"
+	RequestSignature errcode.Code = "request_signature"
 )
 
 // The admin socket's codes.
 const (
-	JoinTokenRefused httpserver.ErrorCode = "join_token_refused" //nolint:gosec // G101: an error code, not a credential
+	JoinTokenRefused errcode.Code = "join_token_refused" //nolint:gosec // G101: an error code, not a credential
 )
 
 // The host API's codes.
 const (
-	UnknownProfile    httpserver.ErrorCode = "unknown_profile"
-	ProfileRefused    httpserver.ErrorCode = "profile_refused"
-	NotReady          httpserver.ErrorCode = "not_ready"
-	UnknownRunner     httpserver.ErrorCode = "unknown_runner"
-	ProbeTimeout      httpserver.ErrorCode = "probe_timeout"
-	ProbeCancelled    httpserver.ErrorCode = "probe_cancelled"
-	SectionRefused    httpserver.ErrorCode = "section_refused"
-	WaitingForSection httpserver.ErrorCode = "waiting_for_section"
-	Starting          httpserver.ErrorCode = "starting"
-	Applying          httpserver.ErrorCode = "applying"
+	UnknownProfile    errcode.Code = "unknown_profile"
+	ProfileRefused    errcode.Code = "profile_refused"
+	NotReady          errcode.Code = "not_ready"
+	UnknownRunner     errcode.Code = "unknown_runner"
+	ProbeTimeout      errcode.Code = "probe_timeout"
+	ProbeCancelled    errcode.Code = "probe_cancelled"
+	SectionRefused    errcode.Code = "section_refused"
+	WaitingForSection errcode.Code = "waiting_for_section"
+	Starting          errcode.Code = "starting"
+	Applying          errcode.Code = "applying"
 )
 
 // StreamingUnsupported is sse's code for a response writer that cannot stream.
-const StreamingUnsupported httpserver.ErrorCode = "streaming_unsupported"
+const StreamingUnsupported errcode.Code = "streaming_unsupported"
 
 const rejoin = "Give the host a new join token."
 
-var own = map[httpserver.ErrorCode]httpserver.CodeSpec{
+var own = map[errcode.Code]httpwire.Spec{
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Run the host and the control plane from the same manade release.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},
 	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join token was made for.", NoEffect: true},
@@ -83,12 +82,8 @@ var own = map[httpserver.ErrorCode]httpserver.CodeSpec{
 var Catalog = build()
 
 func build() *httpwire.Catalog {
-	c := httpwire.NewCatalog()
-	if err := c.AddOwned(own); err != nil {
-		panic(err)
-	}
-	stream := sse.CodeSpecs()[errcode.Code(StreamingUnsupported)]
-	if err := c.Add(StreamingUnsupported, httpserver.CodeSpec(stream)); err != nil {
+	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(sse.CodeSpecs()), own)
+	if err != nil {
 		panic(err)
 	}
 	return c

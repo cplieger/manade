@@ -23,7 +23,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/manade/internal/codes"
@@ -252,13 +253,13 @@ func pending(j *store.Join, now time.Time) bool { return j.UsedAt.IsZero() && no
 type verdict struct {
 	answer     *hostlink.Issued
 	reason     Reason
-	code       httpserver.ErrorCode
+	code       errcode.Code
 	text       string
 	retryAfter time.Duration
 }
 
 func refuse(reason Reason, text string) verdict {
-	return verdict{reason: reason, code: httpserver.ErrorCode(reason), text: text}
+	return verdict{reason: reason, code: errcode.Code(reason), text: text}
 }
 
 // wrongMethod is the refusal of a request to path by another method than

@@ -5,9 +5,8 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/manade/internal/codes"
 )
 
 // codeNotRun is httpwire's code for a request that ran nothing.
@@ -29,28 +28,13 @@ type linkGuard struct{}
 
 var _ httpwire.Guard = linkGuard{}
 
-var anonymous = httpwire.Shape{Principal: httpwire.ShapeAnonymous}
-
-func (linkGuard) Wrap(_ *httpwire.Endpoint, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Context().Value(linkKey{}) == nil {
-			codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codeNotRun, Message: "the host API answers only on its link to the control plane"})
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+func (linkGuard) Admit(r *http.Request, _ string, _ httpwire.Access, _ bool) httpwire.Admission {
+	if r.Context().Value(linkKey{}) == nil {
+		return httpwire.Refuse(httpwire.Anonymous(), &httpwire.Error{Code: codeNotRun, Message: "the host API answers only on its link to the control plane"}, "")
+	}
+	return httpwire.Admitted(r.Context(), httpwire.Anonymous(), "")
 }
 
-func (linkGuard) Codes(httpwire.Access) []httpserver.ErrorCode {
-	return []httpserver.ErrorCode{codeNotRun}
-}
-func (linkGuard) Shape(*http.Request) httpwire.Shape                    { return anonymous }
-func (linkGuard) AccountHint(*http.Request) (hint string, session bool) { return "", false }
-func (linkGuard) Scheme(*http.Request) string                           { return "" }
-func (linkGuard) Shapes() []httpwire.Shape                              { return []httpwire.Shape{anonymous} }
-func (linkGuard) Admits(httpwire.Shape, httpwire.Access) bool           { return true }
-
-// Person is never asked: no host row needs a person.
-func (linkGuard) Person(context.Context) error {
-	return &httpwire.Error{Code: codeNotRun, Message: "the host API has no person"}
+func (linkGuard) Codes(httpwire.Access) []errcode.Code {
+	return []errcode.Code{codeNotRun}
 }

@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-var wantRows = map[string][]httpserver.ErrorCode{
+var wantRows = map[string][]errcode.Code{
 	"status.get":     nil,
 	"runners.start":  {"waiting_for_section", "starting", "unknown_profile", "profile_refused", "not_ready", "invalid_body"},
 	"runners.list":   {"waiting_for_section", "starting"},

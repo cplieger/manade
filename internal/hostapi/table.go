@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"reflect"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/codes"
 )
@@ -30,9 +30,9 @@ type runnerParams struct {
 // runnerName is a runner's container name.
 type runnerName string
 
-// MaxBytes bounds a runner name to the longest one the control plane
-// registers.
-func (runnerName) MaxBytes() int { return 64 }
+// Bytes bounds a runner name from one byte to the longest one the control
+// plane registers.
+func (runnerName) Bytes() (lo, hi int) { return 1, 64 }
 
 // deleteQuery is a runners.delete query.
 type deleteQuery struct {
@@ -51,15 +51,15 @@ type logTail int64
 // Range bounds a tail.
 func (logTail) Range() (lo, hi int64) { return 1, logTailMax }
 
-var upCodes = []httpserver.ErrorCode{codes.WaitingForSection, codes.Starting}
+var upCodes = []errcode.Code{codes.WaitingForSection, codes.Starting}
 
 var notReadyReasons = []string{
 	string(ReasonPulling), string(ReasonImageMissing), string(ReasonRefused), string(ReasonDataFull),
 	string(ReasonEgressChangePending), string(ReasonEgressChangeFailed), string(ReasonRestartPending),
 }
 
-func withUp(cs ...httpserver.ErrorCode) []httpserver.ErrorCode {
-	return append(append([]httpserver.ErrorCode{}, upCodes...), cs...)
+func withUp(cs ...errcode.Code) []errcode.Code {
+	return append(append([]errcode.Code{}, upCodes...), cs...)
 }
 
 // Table answers the host API's table.
@@ -80,7 +80,7 @@ func Table() *httpwire.Table {
 				Summary: "Start a runner", Description: "Records the runner and answers at once; a runner the host already holds answers its record." + byListener,
 				Request: reflect.TypeFor[RunnerRequest](), Response: reflect.TypeFor[RunnerAnswer](),
 				Codes:   withUp(codes.UnknownProfile, codes.ProfileRefused, codes.NotReady),
-				Reasons: map[httpserver.ErrorCode]httpwire.ReasonSet{codes.NotReady: {Listed: notReadyReasons}},
+				Reasons: map[errcode.Code]httpwire.ReasonSet{codes.NotReady: {Listed: notReadyReasons}},
 			},
 			{
 				Name: "runners.list", Method: http.MethodGet, Path: "/runners", Access: channel,

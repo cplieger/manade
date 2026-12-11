@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
 	"github.com/cplieger/go/textsafe"
@@ -478,15 +478,15 @@ func (s *Server) probe(ctx context.Context, _ httpwire.Call[none, none, none, no
 
 // The library's codes the host's handlers answer themselves.
 const (
-	codeInvalidBody httpserver.ErrorCode = "invalid_body"
-	codeInvalidPath httpserver.ErrorCode = "invalid_path"
-	codeInternal    httpserver.ErrorCode = "internal_error"
+	codeInvalidBody errcode.Code = "invalid_body"
+	codeInvalidPath errcode.Code = "invalid_path"
+	codeInternal    errcode.Code = "internal_error"
 )
 
 // sentinelCodes are the codes each backend sentinel answers.
 var sentinelCodes = []struct {
 	err  error
-	code httpserver.ErrorCode
+	code errcode.Code
 }{
 	{ErrWaitingForSection, codes.WaitingForSection},
 	{ErrStarting, codes.Starting},

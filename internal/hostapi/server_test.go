@@ -16,7 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
 	"github.com/cplieger/manade/internal/codes"
@@ -75,7 +75,7 @@ func requestJSON(t *testing.T, req RunnerRequest) string {
 }
 
 const (
-	codeInternalError httpserver.ErrorCode = "internal_error"
+	codeInternalError errcode.Code = "internal_error"
 )
 
 func errorOf(t *testing.T, b []byte) httpwire.Envelope {
@@ -134,7 +134,7 @@ func TestCreateRunner(t *testing.T) {
 	refusals := []struct {
 		err    error
 		name   string
-		code   httpserver.ErrorCode
+		code   errcode.Code
 		status int
 	}{
 		{name: "unknown profile", err: ErrUnknownProfile, status: http.StatusNotFound, code: codes.UnknownProfile},
@@ -163,7 +163,7 @@ func TestCreateRunner(t *testing.T) {
 func TestCreateRunnerRefusesABadBody(t *testing.T) {
 	cases := map[string]struct {
 		body   string
-		code   httpserver.ErrorCode
+		code   errcode.Code
 		status int
 	}{
 		"oversize body": {`{"profile":"` + strings.Repeat("a", requestLimit) + `"}`, "body_too_large", http.StatusRequestEntityTooLarge},
@@ -521,7 +521,7 @@ func TestEventsRefuseAWriterThatCannotStream(t *testing.T) {
 // every route but status and the section does, which the client reads as
 // the same refusal.
 func TestEventsBeforeTheHostIsUp(t *testing.T) {
-	for code, err := range map[httpserver.ErrorCode]error{codes.WaitingForSection: ErrWaitingForSection, codes.Starting: ErrStarting} {
+	for code, err := range map[errcode.Code]error{codes.WaitingForSection: ErrWaitingForSection, codes.Starting: ErrStarting} {
 		t.Run(string(code), func(t *testing.T) {
 			b := &fakeBackend{subscribeErr: err}
 			resp, body := do(t, http.MethodGet, serve(t, b).URL+"/v1/events", "")
