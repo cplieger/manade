@@ -194,7 +194,7 @@ func (r *REST) resolve(ctx context.Context, s *config.Scope, src *creds.AppSourc
 type patSource struct{ token masked.Secret }
 
 func (p patSource) Token(context.Context) (string, error) { return p.token.Reveal(), nil }
-func (patSource) Kind() forgeapi.CredKind                 { return forgeapi.CredKindStaticPAT }
+func (patSource) Kind() forgeapi.CredKind                 { return forgeapi.CredKindStatic }
 func (patSource) State() forgeapi.CredState               { return forgeapi.CredValid }
 
 var _ forgeapi.CredentialSource = patSource{}

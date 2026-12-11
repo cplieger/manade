@@ -136,7 +136,7 @@ func (r *REST) CheckInstallations(ctx context.Context) error {
 type patSource struct{ token config.Secret }
 
 func (p patSource) Token(context.Context) (string, error) { return p.token.Reveal(), nil }
-func (patSource) Kind() forgeapi.CredKind                 { return forgeapi.CredKindStaticPAT }
+func (patSource) Kind() forgeapi.CredKind                 { return forgeapi.CredKindStatic }
 func (patSource) State() forgeapi.CredState               { return forgeapi.CredValid }
 
 var _ forgeapi.CredentialSource = patSource{}

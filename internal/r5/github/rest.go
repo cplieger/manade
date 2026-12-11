@@ -84,19 +84,14 @@ func NewREST(cfg *config.Config, tr http.RoundTripper, m *obs.Metrics, log *slog
 	return newREST(cfg, tr, &conn, apiBase, m, log, opts...)
 }
 
-// connection is forgeapi's github.com connection under cfg. forgeapi refuses
-// a private or single-label proxy host unless the connection opts in, and
-// setting GITHUB_PROXY is that opt-in. It also lifts forgeapi's address
-// check on the dial, which then only ever reaches the proxy, and on each
-// redirect hop, whose host the proxy then reaches whatever its range.
+// connection is forgeapi's github.com connection under cfg, through
+// GITHUB_PROXY when it is set.
 func connection(cfg *config.Config, log *slog.Logger) (forgeapi.Connection, []forgeapi.Option) {
-	conn := forgeapi.Connection{WebBaseURL: "https://github.com"}
-	opts := []forgeapi.Option{forgeapi.WithLogger(log)}
+	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub}
 	if cfg.GitHub.Proxy != nil {
 		conn.Proxy = cfg.GitHub.Proxy.String()
-		opts = append(opts, forgeapi.WithPrivateAddresses(true))
 	}
-	return conn, opts
+	return conn, []forgeapi.Option{forgeapi.WithLogger(log)}
 }
 
 func newREST(cfg *config.Config, tr http.RoundTripper, conn *forgeapi.Connection, api string, m *obs.Metrics, log *slog.Logger, opts ...forgeapi.Option) (*REST, error) {
