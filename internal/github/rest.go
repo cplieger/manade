@@ -140,10 +140,14 @@ func (r *REST) get(ctx context.Context, c *http.Client, src forgeapi.CredentialS
 	return r.request(ctx, c, src, http.MethodGet, u, nil)
 }
 
-// request is get for any method, with body sent as JSON when not nil.
+// request is get for any method, with body sent as JSON when not nil. A
+// token refused for a reinstall is counted as an installation error too.
 func (r *REST) request(ctx context.Context, c *http.Client, src forgeapi.CredentialSource, method, u string, body []byte) (answer, error) {
 	token, err := src.Token(ctx)
 	if err != nil {
+		if r.auth.reinstalled(src, err) {
+			r.failure(ctx, opInstallation)
+		}
 		return answer{}, fmt.Errorf("github: token: %w", err)
 	}
 	for i := 0; ; i++ {

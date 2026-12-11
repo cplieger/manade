@@ -42,7 +42,8 @@ type sourceKey struct {
 	variables    bool
 }
 
-// auth is one credential's token sources, made on a scope's first use.
+// auth is one credential's token sources, made on a scope's first use and
+// again after a reinstall ended one.
 // Under a PAT every scope shares the token. Under an App, each repo scope
 // has its own, whose grant names only its repository: GitHub refuses a
 // whole mint with a 422, which forgeapi holds as terminal, when one named
@@ -128,11 +129,35 @@ func grant(s *config.Scope, variables bool) creds.AppGrant {
 	return creds.AppGrant{Permissions: orgGrant}
 }
 
+// reinstalled reports whether err is src's forgeapi.CodeCredentialChanged:
+// after a mint for its installation answered 404, GitHub named another
+// installation for the scope's account, and src stays ended. It drops the
+// scope's sources, both grants', so the scope's next call builds sources
+// that look its installation up. A source already rebuilt is kept, since
+// only entries holding src are matched.
+func (a *auth) reinstalled(src forgeapi.CredentialSource, err error) bool {
+	fe, ok := errors.AsType[*forgeapi.Error](err)
+	if !ok || fe.Code != forgeapi.CodeCredentialChanged {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, held := range a.byScope {
+		if held == src {
+			delete(a.byScope, sourceKey{k.key, k.installation, false})
+			delete(a.byScope, sourceKey{k.key, k.installation, true})
+			break
+		}
+	}
+	return true
+}
+
 // installation answers the App installation that serves s: its configured
 // installation_id once GitHub answered it for s's account, or the account's
-// installation as GitHub answers now, so a reinstall's new ID shows once
-// the old one's tokens are refused. It answers 0 under a PAT. A failed
-// lookup is counted as an installation error.
+// installation as s's source holds it. A reinstall's new ID shows on the
+// source built after the old one answered forgeapi.CodeCredentialChanged.
+// It answers 0 under a PAT. A failed lookup is counted as an installation
+// error.
 func (r *REST) installation(ctx context.Context, s *config.Scope) (int64, error) {
 	if !r.auth.app() {
 		return 0, nil
@@ -185,6 +210,7 @@ func (r *REST) resolve(ctx context.Context, s *config.Scope, src *creds.AppSourc
 	id, err := src.Resolve(ctx)
 	if err != nil {
 		r.failure(ctx, opInstallation)
+		r.auth.reinstalled(src, err)
 		return 0, fmt.Errorf("github: installation for %s: %w", s.Key, err)
 	}
 	return id, nil

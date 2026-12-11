@@ -234,12 +234,36 @@ func (c *clock) unix(d time.Duration) string { return strconv.FormatInt(c.now().
 // certificate as its connection's only CA.
 func newTestREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *recorder, *capture.Recorder) {
 	t.Helper()
+	return restOver(f, gh, f.srv.Client().Transport.(*http.Transport).Clone())
+}
+
+// newBubbleREST is newTestREST with every request, forgeapi's included,
+// answered by the fake's handler in the calling goroutine, so a synctest
+// bubble's clock runs through forgeapi's holds. Make f outside the bubble.
+func newBubbleREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *recorder, *capture.Recorder) {
+	t.Helper()
+	wire := inProcess{f.srv.Config.Handler}
+	return restOver(f, gh, wire, forgeapi.WithWireTransport(wire))
+}
+
+func restOver(f *fakeGitHub, gh *config.GitHub, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *recorder, *capture.Recorder) {
 	log, rec := capture.New()
 	m := &recorder{values: map[string]float64{}}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw})
 	conn := forgeapi.Connection{WebBaseURL: f.srv.URL, APIBaseURL: f.srv.URL + ghesAPI, CABytes: ca, Family: forgeapi.FamilyGitHub}
-	tr := f.srv.Client().Transport.(*http.Transport).Clone()
-	return newREST(gh, tr, &conn, f.srv.URL, m, log, forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)), m, rec
+	opts = append([]forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)}, opts...)
+	return newREST(gh, tr, &conn, f.srv.URL, m, log, opts...), m, rec
+}
+
+// inProcess answers each request with h, sending nothing on a network.
+type inProcess struct{ h http.Handler }
+
+func (p inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	p.h.ServeHTTP(w, req.Clone(req.Context()))
+	resp := w.Result()
+	resp.Request = req
+	return resp, nil
 }
 
 // recorder holds what the client recorded under each series' exposition

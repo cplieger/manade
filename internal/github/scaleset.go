@@ -65,7 +65,8 @@ type ScaleSets struct {
 	hc   *http.Client
 	now  func() time.Time
 	// resolve is REST.installation, a test seam: a reinstall shows there
-	// only after forgeapi's five-minute re-probe.
+	// once a mint for the old installation answered 404, forgeapi's
+	// five-minute hold passed and the scope's source was rebuilt.
 	resolve func(context.Context, *config.Scope) (int64, error)
 	byKey   map[string]*scopeClient
 	gh      *config.GitHub

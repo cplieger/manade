@@ -333,7 +333,11 @@ func (s *Sweep) pages(ctx context.Context, sc *config.Scope, path string, most i
 // error holds every read on that rate limit (holdFor); any other refusal
 // fails this scope's read alone.
 func (s *Sweep) read(ctx context.Context, sc *config.Scope, u string) (answer, error) {
-	src, q := s.rest.auth.source(sc), s.quotas[s.rest.auth.limit[sc.Key]]
+	src, err := s.rest.auth.source(sc)
+	if err != nil {
+		return answer{}, err
+	}
+	q := s.quotas[s.rest.auth.limit[sc.Key]]
 	hits := s.rest.cache.State().Hits
 	a, err := s.rest.get(ctx, s.rest.cached, src, u)
 	if err == nil {

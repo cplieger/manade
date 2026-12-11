@@ -137,9 +137,13 @@ func (a *answer) err() error {
 // get sends one GET with the scope's token. A 401 is told to the source;
 // when the source keeps the token, the same token is sent again after each
 // of discardDelays, so a fresh token's replication delay costs no mint.
+// A token refused for a reinstall is counted as an installation error too.
 func (r *REST) get(ctx context.Context, c *http.Client, src forgeapi.CredentialSource, u string) (answer, error) {
 	token, err := src.Token(ctx)
 	if err != nil {
+		if r.auth.reinstalled(src, err) {
+			r.failure(ctx, obs.GitHubInstallation)
+		}
 		return answer{}, fmt.Errorf("github: token: %w", err)
 	}
 	for i := 0; ; i++ {
@@ -181,7 +185,11 @@ func (*REST) send(ctx context.Context, c *http.Client, token, u string) (answer,
 
 // getJSON reads u on the plain client into v; found is false on a 404.
 func (r *REST) getJSON(ctx context.Context, s *config.Scope, u string, v any) (h http.Header, found bool, err error) {
-	a, err := r.get(ctx, r.plain, r.auth.source(s), u)
+	src, err := r.auth.source(s)
+	if err != nil {
+		return nil, false, err
+	}
+	a, err := r.get(ctx, r.plain, src, u)
 	if err != nil {
 		return nil, false, err
 	}
