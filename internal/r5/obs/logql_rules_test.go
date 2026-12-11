@@ -61,6 +61,10 @@ type rangeShape struct {
 
 var logqlTokenRe = regexp.MustCompile("^\\s*(\\{[^}]*\\}|`[^`]*`|\\[[0-9]+[smh]\\]|\\|=|==|<=|[|(),>=]|[A-Za-z_]+|[0-9]+)")
 
+// stateTemplate is the label_format template the rules derive booting with:
+// 0 on the line whose msg it captures, 1 on any other.
+const stateTemplate = "`\\{\\{ if eq \\.msg \"([^\"]+)\" \\}\\}0\\{\\{ else \\}\\}1\\{\\{ end \\}\\}`"
+
 var (
 	matcherRe        = regexp.MustCompile(`^\s*([a-z_]+)="([^"\\]*)"\s*$`)
 	stateTemplateRe  = regexp.MustCompile("^" + stateTemplate + "$")

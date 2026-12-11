@@ -3,10 +3,13 @@ package obs
 import (
 	"io"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/measure/v3"
 )
 
 func TestNewSeedsEverySeries(t *testing.T) {
@@ -51,6 +54,20 @@ func TestNewSeedsEverySeries(t *testing.T) {
 		if g, ok := got[k]; !ok || g != v {
 			t.Errorf("%s = %v (present %v), want %v", k, g, ok, v)
 		}
+	}
+	fams, err := m.reg.Gather(t.Context())
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+	var build []measure.Sample
+	for _, f := range fams {
+		if f.Name == "manade_build_info" {
+			build = f.Samples
+		}
+	}
+	buildLabels := []measure.Label{{Name: "version", Value: testVersion}}
+	if len(build) != 1 || !slices.Equal(build[0].Labels, buildLabels) || build[0].Value != 1 {
+		t.Errorf("manade_build_info = %+v, want one sample %v of 1", build, buildLabels)
 	}
 
 	absent := map[string]int{

@@ -13,9 +13,13 @@ import (
 // firstPartyPrefixes modules, the module links only these. A first-party
 // library's entries are the modules it brings, each commented with it.
 var allowedModules = []string{
+	"github.com/VictoriaMetrics/metrics",   // apptest
+	"github.com/VictoriaMetrics/metricsql", // apptest
 	"github.com/actions/scaleset",
 	"github.com/golang-jwt/jwt/v5", // actions/scaleset
 	"github.com/google/uuid",       // actions/scaleset
+	"github.com/valyala/fastrand",  // apptest
+	"github.com/valyala/histogram", // apptest
 	"go.yaml.in/yaml/v4",
 	"go.etcd.io/bbolt",   // bolttable
 	"golang.org/x/mod",   // wiregen/v3

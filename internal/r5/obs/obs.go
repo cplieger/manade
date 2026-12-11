@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/r5/config"
 )
 
@@ -132,17 +132,21 @@ type Metrics struct {
 }
 
 // New registers every series for cfg's scopes and profiles and seeds them.
-// The freshness timestamps start at the call's time, so a loop that never
-// succeeds reads as stale from boot, and boot runs from it until Booted.
-// log is the registry's and the records' logger, slog.Default() when nil.
-// Each line it writes carries the pool's POOL_NAME as pool, a contract with
-// alerts/logql.yaml bound by TestAlertParityLogQLReadsTheRecords.
-func New(cfg *config.Config, log *slog.Logger) (*Metrics, error) { return newAt(cfg, log, time.Now) }
+// version is the build's. The freshness timestamps start at the call's
+// time, so a loop that never succeeds reads as stale from boot, and boot
+// runs from it until Booted. log is the registry's and the records' logger,
+// slog.Default() when nil. Each line it writes carries the pool's POOL_NAME
+// as pool, a contract with alerts/logql.yaml bound by
+// TestAlertParityLogQLReadsTheRecords.
+func New(cfg *config.Config, version string, log *slog.Logger) (*Metrics, error) {
+	return newAt(cfg, version, log, time.Now)
+}
 
-func newAt(cfg *config.Config, log *slog.Logger, now func() time.Time) (*Metrics, error) {
+func newAt(cfg *config.Config, version string, log *slog.Logger, now func() time.Time) (*Metrics, error) {
 	m := &Metrics{now: now, started: now(), log: cmp.Or(log, slog.Default()).With("pool", cfg.PoolName)}
 	m.reg = measure.NewRegistry("manade", measure.WithLogger(m.log))
 	scopeProfile := []string{scopeLabel, profileLabel}
+	build := measure.NewInfo("build_info", "The pool's build version.", []string{"version"})
 	capCPUs := measure.NewGauge("capacity_cpus", "The CPU budget.", measure.UnitNone)
 	capMemory := measure.NewGauge("capacity_memory_bytes", "The memory budget.", measure.UnitBytes)
 	elevated := measure.NewLabeledGauge("profile_elevated",
@@ -175,7 +179,7 @@ func newAt(cfg *config.Config, log *slog.Logger, now func() time.Time) (*Metrics
 	m.dockerErrs = measure.NewLabeledCounter("docker_errors_total", "Docker API failures by operation.", measure.UnitCount, []string{"op"})
 
 	all := []measure.Metric{
-		capCPUs, capMemory, elevated, m.restReads, m.queueRead, m.starts, m.exits, m.jobQueue,
+		build, capCPUs, capMemory, elevated, m.restReads, m.queueRead, m.starts, m.exits, m.jobQueue,
 		m.jobDuration, m.poll, m.reconcile, m.booting, m.serving, m.orphaned, m.imageCheck, m.githubErrs, m.dockerErrs,
 		m.d.collector(m.collect, cfg.Capacity.Disk > 0),
 	}
@@ -190,6 +194,7 @@ func newAt(cfg *config.Config, log *slog.Logger, now func() time.Time) (*Metrics
 		}
 	}
 
+	build.Set(version)
 	capCPUs.Set(float64(cfg.Capacity.MilliCPUs) / 1000)
 	capMemory.Set(float64(cfg.Capacity.Memory))
 	if capDisk != nil {

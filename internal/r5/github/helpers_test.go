@@ -209,7 +209,7 @@ func (c *clock) unix(d time.Duration) string { return strconv.FormatInt(c.now().
 func newTestREST(t *testing.T, f *fakeGitHub, cfg *config.Config) (*REST, *obs.Metrics, *capture.Recorder) {
 	t.Helper()
 	log, rec := capture.New()
-	m, err := obs.New(cfg, log)
+	m, err := obs.New(cfg, "v1.0.0-test", log)
 	if err != nil {
 		t.Fatalf("obs.New: %v", err)
 	}

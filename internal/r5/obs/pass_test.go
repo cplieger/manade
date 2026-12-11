@@ -116,7 +116,7 @@ func TestBootRecordsTheBootUntilItEnds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log, rec := capture.New()
 		start := time.Now()
-		m, err := newAt(load(t, defaultCapacity), log, time.Now)
+		m, err := newAt(load(t, defaultCapacity), testVersion, log, time.Now)
 		if err != nil {
 			t.Fatal(err)
 		}

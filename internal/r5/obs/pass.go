@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 )
 
 // Source answers the pool's state. Concurrent scrapes and Pass call it, so it
@@ -51,7 +51,7 @@ type descs struct {
 
 // collector declares the scrape-time families; reserved disk only beside
 // a disk budget.
-func (d *descs) collector(collect func(context.Context, *measure.Emitter), disk bool) *measure.Collector {
+func (d *descs) collector(collect func(context.Context, *measure.Emitter) error, disk bool) *measure.Collector {
 	scopeProfile := []string{scopeLabel, profileLabel}
 	d.runners = measure.NewGaugeDesc("runners", "Runners now, by state.", measure.UnitCount, []string{scopeLabel, profileLabel, "state"})
 	d.queued = measure.NewGaugeDesc("jobs_queued",
@@ -75,10 +75,10 @@ func (d *descs) collector(collect func(context.Context, *measure.Emitter), disk 
 	return measure.NewCollector(collect, all...)
 }
 
-func (m *Metrics) collect(_ context.Context, e *measure.Emitter) {
+func (m *Metrics) collect(_ context.Context, e *measure.Emitter) error {
 	src := m.src.Load()
 	if src == nil {
-		return
+		return nil
 	}
 	snap := (*src)()
 	d := &m.d
@@ -105,6 +105,7 @@ func (m *Metrics) collect(_ context.Context, e *measure.Emitter) {
 		e.Emit(d.unfundable, float64(c.NotServing), s, p, "not_serving")
 		e.Emit(d.unfundable, float64(c.ImageMissing), s, p, "image_missing")
 	}
+	return nil
 }
 
 // passEvery passes make one record: about 2.5 minutes of the reconciler's

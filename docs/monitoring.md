@@ -21,6 +21,7 @@ The `scope` and `profile` labels carry the names from your config: `owner/name`,
 
 | Series | Type | Labels | Meaning |
 | --- | --- | --- | --- |
+| `manade_build_info` | gauge | `version` | `1`, labelled with manade's version |
 | `manade_capacity_cpus` | gauge | | The CPU budget |
 | `manade_capacity_memory_bytes` | gauge | | The memory budget |
 | `manade_capacity_disk_bytes` | gauge | | The disk budget, only when `capacity.disk` is set |
