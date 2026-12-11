@@ -49,7 +49,7 @@ The host cuts each request at its bound, and the client waits 15 seconds longer 
 | `POST /v1/probe` | The `probe_deadline_ms` the host's status reports |
 | `GET /v1/events` | One hour, then the client reconnects and lists again |
 
-An idle events stream writes a heartbeat every 30 seconds, and a client treats a stream with no event past three heartbeats as a failed link. The stream is a `text/event-stream`: each event is one frame named by its type, with no id and no replay. `restarting` is the stream's last event: the host restarts to apply its section, and its connection ends.
+An idle events stream writes a heartbeat every 30 seconds, and a client treats a stream with no event past three heartbeats as a failed link. The stream is a `text/event-stream`: each event is one frame named by its type, with no id and no replay. `restarting` is the stream's last event: the host restarts, to apply its section or after a boot it refused, and its connection ends.
 
 ## Runner images
 

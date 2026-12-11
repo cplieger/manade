@@ -53,8 +53,7 @@ type Backend interface {
 	// section the host runs, answering how. A section it refuses fails with
 	// a *SectionRefusedError and changes nothing.
 	PutSection(ctx context.Context, section *Section) (SectionAnswer, error)
-	// Restarting is closed once the host announces a restart to apply its
-	// section.
+	// Restarting is closed once the host announces a restart.
 	Restarting() <-chan struct{}
 }
 

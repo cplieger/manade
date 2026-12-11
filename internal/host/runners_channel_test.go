@@ -635,3 +635,27 @@ func TestAVanishedImageOverTheChannelIsPulledAgain(t *testing.T) {
 		}
 	})
 }
+
+// A settings apply that restarts the host sends restarting as the last
+// frame of the events stream the control plane holds over the channel,
+// which the host then ends.
+func TestARestartIsTheEventsStreamsLastFrameOverTheChannel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _, run := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
+		changing(t, s, run)
+		l := linked(t, s)
+		var types []hostapi.EventType
+		ended := make(chan error, 1)
+		go func() {
+			ended <- l.API.Events(t.Context(), func(ev *hostapi.Event) { types = append(types, ev.Type) })
+		}()
+		synctest.Wait()
+		if ans, err := l.API.PutSection(t.Context(), sectionOf(2, dnsHost, smallJSON)); err != nil || ans.Applies != hostapi.SectionPendingRestart {
+			t.Fatalf("PUT = %+v, %v; want a restart", ans, err)
+		}
+		<-run.Done()
+		if err := <-ended; err != nil || len(types) == 0 || types[len(types)-1] != hostapi.EventRestarting {
+			t.Errorf("the stream ended with %v after %v; want restarting last", err, types)
+		}
+	})
+}

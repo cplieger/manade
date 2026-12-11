@@ -218,7 +218,7 @@ func (s *supervisor) keepSaving(ctx context.Context) {
 			}
 			if err == nil && s.restartOwed {
 				s.log.Warn("The host saved the state its failed boot left, so it restarts into a fresh namespace")
-				s.cancelRun(ErrRestart)
+				s.cancelRun(s.restart())
 			}
 		}
 		s.sectionMu.Unlock()
@@ -515,8 +515,7 @@ func (s *supervisor) applyPending(ctx context.Context) error {
 	}
 	if p.row == rowRestart {
 		s.log.Warn("The host is restarting to apply settings", "hash", p.next.hash, "revision", slog.Int64Value(int64(p.next.raw.Revision)))
-		close(s.restarting)
-		return ErrRestart
+		return s.restart()
 	}
 	// The rebuild may wait out a running probe and GitHub's domain list, so
 	// it runs unlocked; deliver refuses every section meanwhile, which

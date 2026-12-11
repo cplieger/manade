@@ -402,16 +402,16 @@ func TestARestartOwedIsTakenOnceItsStateIsSaved(t *testing.T) {
 					if st := stateOf(t, s); st.Section == nil || st.Section.Revision != 3 || st.Unbooted {
 						t.Errorf("saved %+v, want revision 3 booted", st)
 					}
-					if err := context.Cause(ctx); err != nil {
-						t.Errorf("the run ended with %v once the booted section was saved", err)
+					if err := context.Cause(ctx); err != nil || closed(s.restarting) {
+						t.Errorf("the run ended with %v, announced %v, once the booted section was saved", err, closed(s.restarting))
 					}
 					return
 				}
 				retried(t, s)
 				select {
 				case b := <-done:
-					if b.n != nil || b.err != nil || !errors.Is(context.Cause(ctx), ErrRestart) {
-						t.Fatalf("boot = %v, %v with the run's cause %v; want the run ended by ErrRestart", b.n, b.err, context.Cause(ctx))
+					if b.n != nil || b.err != nil || !errors.Is(context.Cause(ctx), ErrRestart) || !closed(s.restarting) {
+						t.Fatalf("boot = %v, %v with the run's cause %v, announced %v; want the run ended by ErrRestart announced", b.n, b.err, context.Cause(ctx), closed(s.restarting))
 					}
 				case <-time.After(5 * time.Second):
 					t.Fatal("the boot still waits after its state was saved")
