@@ -10,7 +10,7 @@ import (
 )
 
 // allowedModules is the dependency rule: beyond the standard library and the
-// github.com/cplieger/ modules, the module links only these. A first-party
+// firstPartyPrefixes modules, the module links only these. A first-party
 // library's entries are the modules it brings, each commented with it.
 var allowedModules = []string{
 	"github.com/actions/scaleset",
@@ -24,6 +24,34 @@ var allowedModules = []string{
 	"golang.org/x/sys",   // bolttable
 	"golang.org/x/text",  // httpclient/v2's proxy rules, through x/net's httpproxy and idna
 	"golang.org/x/tools", // wiregen/v3, which reads the wire types from source
+}
+
+// firstPartyPrefixes are the module owners the fleet publishes from; the
+// trailing slash keeps a lookalike host such as go.escarcelle.dev.evil out.
+var firstPartyPrefixes = []string{"github.com/cplieger/", "go.escarcelle.dev/"}
+
+func allowedModule(mod string) bool {
+	for _, prefix := range firstPartyPrefixes {
+		if strings.HasPrefix(mod, prefix) {
+			return true
+		}
+	}
+	return slices.Contains(allowedModules, mod)
+}
+
+func TestAllowedModule(t *testing.T) {
+	for mod, want := range map[string]bool{
+		"github.com/cplieger/go/jsonx": true,
+		"go.escarcelle.dev/x":          true,
+		"go.escarcelle.dev.evil/x":     false,
+		"github.com/cplieger-evil/x":   false,
+		"go.etcd.io/bbolt":             true,
+		"go.etcd.io/bbolt-evil":        false,
+	} {
+		if got := allowedModule(mod); got != want {
+			t.Errorf("allowedModule(%q) = %v, want %v", mod, got, want)
+		}
+	}
 }
 
 func TestNoThirdPartyModuleBeyondTheAllowedSet(t *testing.T) {
@@ -47,13 +75,13 @@ func TestNoThirdPartyModuleBeyondTheAllowedSet(t *testing.T) {
 	}
 	var extra []string
 	for _, mod := range mods {
-		if !strings.HasPrefix(mod, "github.com/cplieger/") && !slices.Contains(allowedModules, mod) && !slices.Contains(extra, mod) {
+		if !allowedModule(mod) && !slices.Contains(extra, mod) {
 			extra = append(extra, mod)
 		}
 	}
 	if len(extra) > 0 {
 		slices.Sort(extra)
-		t.Errorf("go list -deps -test -tags integration ./... names modules outside the dependency rule: %s (allowed beyond github.com/cplieger/: %s)",
-			strings.Join(extra, ", "), strings.Join(allowedModules, ", "))
+		t.Errorf("go list -deps -test -tags integration ./... names modules outside the dependency rule: %s (allowed beyond %s: %s)",
+			strings.Join(extra, ", "), strings.Join(firstPartyPrefixes, ", "), strings.Join(allowedModules, ", "))
 	}
 }
