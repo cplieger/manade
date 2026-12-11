@@ -26,11 +26,19 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM docker:29-dind@sha256:637dfe00c0d4978768f4037864ecf8cb35f7a7ca6125f588fda21846f324141f
 ARG PKG_REFRESH=static
 # The host runs on nf_tables alone: the base image's legacy iptables and its
-# symlink farm go, so nothing on the host can load a legacy rule.
+# symlink farm go, so nothing on the host can load a legacy rule. The CLI
+# plugins go too: jobs build and compose with their runner image's own CLI
+# against this daemon, and nothing on the host calls them.
 RUN echo "OS package refresh: ${PKG_REFRESH}" \
     && apk add --no-cache nftables \
     && apk del --no-cache iptables-legacy \
-    && rm -rf /usr/local/sbin/.iptables-legacy
+    && rm -rf /usr/local/sbin/.iptables-legacy \
+    && rm -f /usr/local/libexec/docker/cli-plugins/docker-buildx \
+        /usr/local/libexec/docker/cli-plugins/docker-compose \
+        /usr/local/lib/docker/cli-plugins/docker-buildx \
+        /usr/local/lib/docker/cli-plugins/docker-compose \
+    && ! docker buildx version >/dev/null 2>&1 \
+    && ! docker compose version >/dev/null 2>&1
 COPY --chmod=755 --from=builder /manade /manade
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 LABEL manade.runner-image=host
