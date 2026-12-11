@@ -40,8 +40,8 @@ func runControlPlane(args []string, stderr io.Writer) int {
 	return serveControlPlane(ctx, stderr)
 }
 
-// Test seams: drainHook runs once /healthz reads draining, before the
-// shutdown goes on.
+// Test seams: drainHook runs once /healthz and /readyz read draining, before
+// the shutdown goes on.
 var (
 	hostsSocket = hostlink.SocketPath
 	listenHosts = hostlink.ListenSocket
@@ -57,8 +57,8 @@ var (
 const firstBoot = `{"hosts": {"default": {}}, "profiles": {"default": {}}}`
 
 // serveControlPlane runs the control plane until ctx ends. The ops
-// listener binds first and stops last, so /healthz answers starting while
-// the store opens and draining until the pool has shut down.
+// listener binds first and stops last, so /healthz and /readyz answer
+// starting while the store opens and draining until the pool has shut down.
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	level := slogx.Setup(slogx.Options{Output: stderr})
 	log := slog.Default()
@@ -80,7 +80,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	opsCtx, stopOps := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopOps()
 	ops, err := httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
-		Metrics: m.Handler(), Healthz: hc.handler(), Logger: log,
+		Metrics: m.Handler(), Healthz: hc.handler(), Readyz: hc.readyz(), Logger: log,
 		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: hostcheck.New(cfg.AllowedHosts, log).Policy,
 	})
 	if err != nil {

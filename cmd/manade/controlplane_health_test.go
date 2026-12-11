@@ -26,11 +26,30 @@ const (
 	reasonHousekeeper = "the housekeeper has not finished a run for 2 hours"
 )
 
+// The readiness checks' fixed reasons.
+const (
+	readyStarting = "the control plane is starting: its store has not opened"
+	readyOutage   = "the store cannot open"
+	readyHosts    = "the hosts listener is not accepting connections"
+)
+
 // healthz answers h's /healthz status and reasons.
 func healthz(t *testing.T, h *cpHealth) (int, []string) {
 	t.Helper()
+	return answer(t, h.handler(), "/healthz")
+}
+
+// readyz answers h's /readyz status and reasons.
+func readyz(t *testing.T, h *cpHealth) (int, []string) {
+	t.Helper()
+	return answer(t, h.readyz(), "/readyz")
+}
+
+// answer reads one check handler's status and reasons.
+func answer(t *testing.T, handler http.Handler, path string) (int, []string) {
+	t.Helper()
 	w := httptest.NewRecorder()
-	h.handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", http.NoBody))
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, http.NoBody))
 	var body struct{ Reasons []string }
 	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
 		t.Fatal(err)
@@ -141,4 +160,64 @@ func TestControlPlaneHealthDrains(t *testing.T) {
 	if code, reasons := healthz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{reasonDraining}) {
 		t.Errorf("/healthz after beginDrain = %d %q, want 503 draining", code, reasons)
 	}
+}
+
+// /readyz waits on the store's open and the hosts listener alone: a pool
+// that has not booted or has stalled, and every loop behind it, leave it
+// ready, since those track GitHub and the runner hosts.
+func TestControlPlaneReadiness(t *testing.T) {
+	failing := health.SignalFunc(func() bool { return false })
+	var h cpHealth
+	if code, reasons := readyz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{readyStarting}) {
+		t.Errorf("/readyz before the store opened = %d %q, want 503 starting", code, reasons)
+	}
+	for _, tc := range []struct {
+		set  func(p *cpParts)
+		name string
+	}{
+		{name: "healthy", set: func(*cpParts) {}},
+		{name: "unbooted", set: func(p *cpParts) { p.pool = func() pool.Health { return pool.Health{} } }},
+		{name: "stalledPool", set: func(p *cpParts) {
+			p.pool = func() pool.Health { return pool.Health{Booted: true} }
+		}},
+		{name: "failingLoops", set: func(p *cpParts) { p.store, p.recorder, p.housekeeper = failing, failing, failing }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := healthyParts()
+			tc.set(p)
+			var h cpHealth
+			h.ready(p)
+			if code, reasons := readyz(t, &h); code != http.StatusOK || len(reasons) != 0 {
+				t.Errorf("/readyz = %d %q, want 200", code, reasons)
+			}
+		})
+	}
+	t.Run("hostsNotAccepting", func(t *testing.T) {
+		p := healthyParts()
+		p.hosts = failing
+		var h cpHealth
+		h.ready(p)
+		if code, reasons := readyz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{readyHosts}) {
+			t.Errorf("/readyz = %d %q, want 503 with only %q", code, reasons, readyHosts)
+		}
+	})
+	t.Run("outage", func(t *testing.T) {
+		var h cpHealth
+		h.outage(httpserver.OutageDamaged)
+		if code, reasons := readyz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{readyOutage}) {
+			t.Errorf("/readyz = %d %q, want 503 with only %q", code, reasons, readyOutage)
+		}
+		h.beginDrain()
+		if _, reasons := readyz(t, &h); !slices.Equal(reasons, []string{reasonDraining, readyOutage}) {
+			t.Errorf("reasons through the drain = %q, want draining and %q", reasons, readyOutage)
+		}
+	})
+	t.Run("drain", func(t *testing.T) {
+		var h cpHealth
+		h.ready(healthyParts())
+		h.beginDrain()
+		if code, reasons := readyz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{reasonDraining}) {
+			t.Errorf("/readyz after beginDrain = %d %q, want 503 draining", code, reasons)
+		}
+	})
 }

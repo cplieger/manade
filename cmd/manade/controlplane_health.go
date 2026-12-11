@@ -17,11 +17,11 @@ type cpParts struct {
 	pool                                func() pool.Health
 }
 
-// cpHealth is the control plane's /healthz: one check per loop,
-// each with its fixed reason. It reads starting until the store opens and
-// the first generation boots, and draining from beginDrain on; until the
-// parts are set, every other check passes, so the starting reason stands
-// alone.
+// cpHealth answers the control plane's /healthz, one check per loop, and
+// its /readyz, each check with its fixed reason. /healthz reads starting
+// until the store opens and the first generation boots, and draining from
+// beginDrain on; until the parts are set, every other check passes, so the
+// starting reason stands alone.
 type cpHealth struct {
 	parts atomic.Pointer[cpParts]
 	// failed is why the store cannot open, nil while it has not failed.
@@ -51,12 +51,30 @@ var outageReasons = []outageReason{
 	{httpserver.OutageUnreadable, "the store cannot open: its file cannot be read"},
 }
 
-// beginDrain makes /healthz answer 503 for good; call it when the
-// shutdown begins.
+// beginDrain makes /healthz and /readyz answer 503 for good; call it when
+// the shutdown begins, before the host listeners stop.
 func (h *cpHealth) beginDrain() { h.draining.Store(true) }
 
 // handler answers /healthz.
 func (h *cpHealth) handler() http.Handler { return health.CheckHandler(h.checks()...) }
+
+// readyz answers /readyz: ready once the store has opened and the hosts
+// listener accepts, not ready in the store's outage or from beginDrain on.
+// It reads no pool loop, GitHub client or host link, so neither GitHub nor
+// a runner host being unreachable takes the control plane out of service.
+func (h *cpHealth) readyz() http.Handler {
+	return health.CheckHandler(
+		health.Check{Signal: health.SignalFunc(func() bool {
+			return h.failed.Load() != nil || h.parts.Load() != nil
+		}), Reason: "the control plane is starting: its store has not opened"},
+		health.Check{Signal: health.SignalFunc(func() bool { return !h.draining.Load() }), Reason: "the control plane is shutting down"},
+		health.Check{Signal: health.SignalFunc(func() bool { return h.failed.Load() == nil }), Reason: "the store cannot open"},
+		health.Check{Signal: health.SignalFunc(func() bool {
+			p := h.parts.Load()
+			return p == nil || p.hosts.Healthy()
+		}), Reason: "the hosts listener is not accepting connections"},
+	)
+}
 
 func (h *cpHealth) checks() []health.Check {
 	// set passes until the parts are set; booted, until the pool has

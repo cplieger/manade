@@ -103,7 +103,7 @@ func TestOpsListenerFollowsAPublicURLSavedAtRunTime(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	ctx, cancel := context.WithCancel(t.Context())
 	ops, err := httpserver.ListenOps(ctx, httpserver.OpsConfig{
-		Metrics: ok, Healthz: ok, Logger: slog.New(slog.DiscardHandler),
+		Metrics: ok, Healthz: ok, Readyz: ok, Logger: slog.New(slog.DiscardHandler),
 		Addr: "127.0.0.1:0", HostPolicy: c.Policy,
 	})
 	if err != nil {
