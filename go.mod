@@ -14,7 +14,7 @@ require (
 	github.com/cplieger/go/httpcache v1.2.0-dev.4
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.4
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.18
-	github.com/cplieger/go/httpwire v1.0.0-dev.34
+	github.com/cplieger/go/httpwire v1.0.0-dev.37
 	github.com/cplieger/go/keylock v1.2.0-dev.2
 	github.com/cplieger/go/masked v1.1.0-dev.2
 	github.com/cplieger/go/measure/v2 v2.2.0-dev.4
