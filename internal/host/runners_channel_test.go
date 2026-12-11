@@ -636,9 +636,6 @@ func TestAVanishedImageOverTheChannelIsPulledAgain(t *testing.T) {
 	})
 }
 
-// A settings apply that restarts the host sends restarting as the last
-// frame of the events stream the control plane holds over the channel,
-// which the host then ends.
 func TestARestartIsTheEventsStreamsLastFrameOverTheChannel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _, run := upSupervisor(t, sectionOf(1, lanHost, smallJSON))

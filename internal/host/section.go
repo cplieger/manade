@@ -218,6 +218,7 @@ func (s *supervisor) keepSaving(ctx context.Context) {
 			}
 			if err == nil && s.restartOwed {
 				s.log.Warn("The host saved the state its failed boot left, so it restarts into a fresh namespace")
+				s.restartOwed = false
 				s.cancelRun(s.restart())
 			}
 		}

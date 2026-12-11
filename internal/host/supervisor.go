@@ -196,13 +196,10 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 
 // restart is the one exit of every restart the host decides on: it
 // announces the restart to each open events stream and answers ErrRestart,
-// which ends the run. sectionMu is held.
+// which ends the run. It is called once per run, since a second call
+// panics on the closed channel. sectionMu is held.
 func (s *supervisor) restart() error {
-	select {
-	case <-s.restarting:
-	default:
-		close(s.restarting)
-	}
+	close(s.restarting)
 	return ErrRestart
 }
 

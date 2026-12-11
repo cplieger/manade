@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -317,13 +318,7 @@ func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 // one is durable.
 func TestASaveThatIsNotDurableIsTriedAgain(t *testing.T) {
 	s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-	inner := writeFile
-	writeFile = func(ctx context.Context, path string, b []byte, opts ...filesafe.WriteOption) (filesafe.Result, error) {
-		res, err := inner(ctx, path, b, opts...)
-		res.Durable = false
-		return res, err
-	}
-	t.Cleanup(func() { writeFile = inner })
+	restore := notDurableSaves(t)
 	if ans := put(t, s, sectionOf(2, lanHost, smallJSON, largeJSON)); ans.Applies != hostapi.SectionApplied {
 		t.Fatalf("PUT = %+v", ans)
 	}
@@ -337,11 +332,67 @@ func TestASaveThatIsNotDurableIsTriedAgain(t *testing.T) {
 	if n := s.sectionStatus().SaveFailures; n != 2 {
 		t.Errorf("%d failed saves, want the delivery's and the retry's", n)
 	}
-	writeFile = inner
+	restore()
 	retried(t, s)
 	retried(t, s)
 	if n := s.sectionStatus().SaveFailures; n != 2 {
 		t.Errorf("%d failed saves after a durable save, want 2", n)
+	}
+}
+
+// notDurableSaves makes each save put its state at its path with its
+// directory sync failed, until the test ends or it calls the restore
+// answered.
+func notDurableSaves(t *testing.T) (restore func()) {
+	t.Helper()
+	inner := writeFile
+	writeFile = func(ctx context.Context, path string, b []byte, opts ...filesafe.WriteOption) (filesafe.Result, error) {
+		res, err := inner(ctx, path, b, opts...)
+		res.Durable = false
+		return res, err
+	}
+	restore = func() { writeFile = inner }
+	t.Cleanup(restore)
+	return restore
+}
+
+// A save that is not durable is tried again, so the restart it owed must
+// not be taken again on each retry.
+func TestARestartOwedIsTakenOnceOverSavesThatAreNotDurable(t *testing.T) {
+	p := rebootable(newUpFixture(t))
+	failingFirst(p, false)
+	s := waitingOn(t, lanSelf(), p)
+	if err := writeState(t.Context(), s.sectionPath, &hostState{Section: sectionOf(1, dnsHost, smallJSON), Unbooted: true}); err != nil {
+		t.Fatal(err)
+	}
+	restore := failSaves(t, filesafe.PhaseRename)
+	s.bootSaved(t.Context())
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	var cancels atomic.Int32
+	s.cancelRun = func(cause error) {
+		cancels.Add(1)
+		cancel(cause)
+	}
+	done := make(chan booted, 1)
+	go func() {
+		n, err := s.boot(ctx)
+		done <- booted{n, err}
+	}()
+	waitFor(t, "the boot's refusal", func() bool {
+		st := s.sectionStatus()
+		return st.State == hostapi.SectionWaiting && st.Refused != nil
+	})
+	restore()
+	notDurableSaves(t)
+	for range 3 {
+		retried(t, s)
+	}
+	if b := <-done; b.n != nil || b.err != nil || !errors.Is(context.Cause(ctx), ErrRestart) || !closed(s.restarting) {
+		t.Fatalf("boot = %v, %v with the run's cause %v, announced %v; want the run ended by ErrRestart announced", b.n, b.err, context.Cause(ctx), closed(s.restarting))
+	}
+	if n := cancels.Load(); n != 1 {
+		t.Errorf("the restart was taken %d times over 3 retries, want once", n)
 	}
 }
 
