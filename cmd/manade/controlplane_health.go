@@ -14,7 +14,11 @@ import (
 // opened. Each signal holds its own lease.
 type cpParts struct {
 	store, hosts, recorder, housekeeper health.Signal
-	pool                                func() pool.Health
+	// serving is /readyz's host listener signal and fails while the TLS
+	// accept loop is held; hosts, /healthz's, passes it, since a restart
+	// does not open the pool CA.
+	serving health.Signal
+	pool    func() pool.Health
 }
 
 // cpHealth answers the control plane's /healthz, one check per loop, and
@@ -59,7 +63,8 @@ func (h *cpHealth) beginDrain() { h.draining.Store(true) }
 func (h *cpHealth) handler() http.Handler { return health.CheckHandler(h.checks()...) }
 
 // readyz answers /readyz: ready once the store has opened and the hosts
-// listener accepts, not ready in the store's outage or from beginDrain on.
+// listener accepts, with the TLS host listener's accept loop too where it
+// is on, not ready in the store's outage or from beginDrain on.
 // It reads no pool loop, GitHub client or host link, so neither GitHub nor
 // a runner host being unreachable takes the control plane out of service.
 func (h *cpHealth) readyz() http.Handler {
@@ -71,8 +76,8 @@ func (h *cpHealth) readyz() http.Handler {
 		health.Check{Signal: health.SignalFunc(func() bool { return h.failed.Load() == nil }), Reason: "the store cannot open"},
 		health.Check{Signal: health.SignalFunc(func() bool {
 			p := h.parts.Load()
-			return p == nil || p.hosts.Healthy()
-		}), Reason: "the hosts listener is not accepting connections"},
+			return p == nil || p.serving.Healthy()
+		}), Reason: "the hosts listener or the TLS host listener is not accepting connections"},
 	)
 }
 

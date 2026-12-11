@@ -9,7 +9,8 @@
       "go://github.com/cplieger/manade/internal/hostapi#RunnerID.Range",
       "go://github.com/cplieger/manade/internal/hostapi#ExitCode.Range",
       "go://github.com/cplieger/manade/internal/hostapi#logTail.Range",
-      "go://github.com/cplieger/manade/internal/hostapi#runnerName.MaxBytes"
+      "go://github.com/cplieger/manade/internal/hostapi#runnerName.Bytes",
+      "go://github.com/cplieger/manade/internal/hostapi#runnerName.UnmarshalText"
     ]
   }
 }

@@ -30,7 +30,7 @@ const (
 const (
 	readyStarting = "the control plane is starting: its store has not opened"
 	readyOutage   = "the store cannot open"
-	readyHosts    = "the hosts listener is not accepting connections"
+	readyHosts    = "the hosts listener or the TLS host listener is not accepting connections"
 )
 
 // healthz answers h's /healthz status and reasons.
@@ -61,7 +61,7 @@ func answer(t *testing.T, handler http.Handler, path string) (int, []string) {
 func healthyParts() *cpParts {
 	ok := health.SignalFunc(func() bool { return true })
 	return &cpParts{
-		store: ok, hosts: ok, recorder: ok, housekeeper: ok,
+		store: ok, hosts: ok, serving: ok, recorder: ok, housekeeper: ok,
 		pool: func() pool.Health { return pool.Health{Booted: true, Passing: true, Reconciling: true, Applied: true} },
 	}
 }
@@ -162,9 +162,10 @@ func TestControlPlaneHealthDrains(t *testing.T) {
 	}
 }
 
-// /readyz waits on the store's open and the hosts listener alone: a pool
-// that has not booted or has stalled, and every loop behind it, leave it
-// ready, since those track GitHub and the runner hosts.
+// /readyz waits on the store's open and the host listeners alone: the
+// pool's boot and loops track GitHub and the runner hosts, and the store's,
+// the history's and the housekeeper's loops are /healthz's, so none of them
+// leaves it unready.
 func TestControlPlaneReadiness(t *testing.T) {
 	failing := health.SignalFunc(func() bool { return false })
 	var h cpHealth
@@ -192,9 +193,11 @@ func TestControlPlaneReadiness(t *testing.T) {
 			}
 		})
 	}
-	t.Run("hostsNotAccepting", func(t *testing.T) {
+	// A TLS host listener held on a pool CA that did not open still passes
+	// /healthz's hosts signal, and must fail readiness.
+	t.Run("hostsNotServing", func(t *testing.T) {
 		p := healthyParts()
-		p.hosts = failing
+		p.serving = failing
 		var h cpHealth
 		h.ready(p)
 		if code, reasons := readyz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{readyHosts}) {

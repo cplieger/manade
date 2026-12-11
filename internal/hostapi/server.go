@@ -287,8 +287,7 @@ func (s *Server) putSection(ctx context.Context, c httpwire.Call[none, none, Sec
 }
 
 // checkRequest answers a field error for each field of req no host could
-// serve, which createRunner answers as runner_refused. No message repeats an
-// environment value.
+// serve. No message repeats an environment value.
 func checkRequest(req *RunnerRequest) []httpwire.FieldError {
 	var errs []httpwire.FieldError
 	add := func(path, code, msg string) {

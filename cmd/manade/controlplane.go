@@ -212,7 +212,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})
-	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), pool: reg.Health, recorder: rec, housekeeper: keeper})
+	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), pool: reg.Health, recorder: rec, housekeeper: keeper})
 
 	var wg sync.WaitGroup
 	var hostsErr, tlsErr, adminErr error

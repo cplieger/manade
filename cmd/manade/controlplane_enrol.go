@@ -70,18 +70,24 @@ type cpHosts struct {
 	// tlsFailed reports a TLS host listener whose accept loop stopped on a
 	// failure.
 	tlsFailed atomic.Bool
+	tls       bool
 }
 
 // accepting is the host listeners' health: the socket's accept loop runs,
 // and the TLS one has not stopped on a failure, held or not.
 func (h *cpHosts) accepting() bool { return h.srv.Accepting() && !h.tlsFailed.Load() }
 
+// serving is the host listeners' readiness: the socket's accept loop runs
+// and, with a TLS host listener, its accept loop runs too, so a held one
+// reads not ready.
+func (h *cpHosts) serving() bool { return h.srv.Accepting() && (!h.tls || h.srv.AcceptingTLS()) }
+
 // startHosts builds the host channel's server and the enrolment over st,
 // sealing under keys, and loads the pool CA. A CA that does not open is
 // logged and holds the TLS host listener's accept loop; it never fails the
 // start.
 func startHosts(ctx context.Context, r *cpRun, st *store.Store, keys *sealed.KeyFile) (*cpHosts, error) {
-	h := &cpHosts{}
+	h := &cpHosts{tls: r.tls != nil}
 	h.srv = hostlink.NewServer(&hostlink.ServerOptions{
 		Log:         r.log,
 		AdmitSocket: func(ctx context.Context, name string) *httpwire.Error { return h.enrol.AdmitSocket(ctx, name) },
