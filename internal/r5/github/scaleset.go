@@ -148,8 +148,8 @@ func (s *ScaleSets) build(scope *config.Scope, id int64) (*scaleset.Client, erro
 		c, err = scaleset.NewClientWithJWTProvider(scaleset.ClientWithJWTProviderConfig{
 			GitHubConfigURL: u, InstallationID: id, SystemInfo: s.info,
 		}, scaleset.JWTProviderFunc(func(ctx context.Context) (string, error) {
-			j, err := s.key.JWT(ctx)
-			return j.Reveal(), err
+			j, jerr := s.key.JWT(ctx)
+			return j.Reveal(), jerr
 		}), opts...)
 	}
 	if err != nil {

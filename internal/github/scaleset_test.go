@@ -326,17 +326,27 @@ func TestFailedClasses(t *testing.T) {
 		name string
 		want string
 	}{
-		{name: "rateLimit", err: &scaleset.RateLimitError{Kind: scaleset.RateLimitPrimary, StatusCode: http.StatusForbidden},
-			want: "github: op: primary rate limit, status 403"},
-		{name: "status", err: fmt.Errorf(`request GET https://x failed(status="409 Conflict"): %s`, hostile),
-			want: "github: op: status 409"},
-		{name: "noAnswer", err: fmt.Errorf("failed to send request: %w", &url.Error{Op: "Get", URL: "https://x/" + hostile, Err: errors.New(hostile)}),
-			want: "github: op: no answer"},
-		{name: "undecoded", err: fmt.Errorf("failed to decode %s: %w", hostile, jsonErr),
-			want: "github: op: an answer that did not decode"},
+		{
+			name: "rateLimit", err: &scaleset.RateLimitError{Kind: scaleset.RateLimitPrimary, StatusCode: http.StatusForbidden},
+			want: "github: op: primary rate limit, status 403",
+		},
+		{
+			name: "status", err: fmt.Errorf(`request GET https://x failed(status="409 Conflict"): %s`, hostile),
+			want: "github: op: status 409",
+		},
+		{
+			name: "noAnswer", err: fmt.Errorf("failed to send request: %w", &url.Error{Op: "Get", URL: "https://x/" + hostile, Err: errors.New(hostile)}),
+			want: "github: op: no answer",
+		},
+		{
+			name: "undecoded", err: fmt.Errorf("failed to decode %s: %w", hostile, jsonErr),
+			want: "github: op: an answer that did not decode",
+		},
 		{name: "other", err: errors.New(hostile), want: "github: op: no status"},
-		{name: "forgeapi", err: fmt.Errorf("failed to get JWT for GitHub App auth: %s: %w", hostile, appKey), is: appKey,
-			want: "github: op: " + appKey.Error()},
+		{
+			name: "forgeapi", err: fmt.Errorf("failed to get JWT for GitHub App auth: %s: %w", hostile, appKey), is: appKey,
+			want: "github: op: " + appKey.Error(),
+		},
 		{name: "context", err: context.Canceled, is: context.Canceled, want: "github: op: context canceled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
