@@ -137,8 +137,15 @@ func TestVariableForbidden(t *testing.T) {
 		r, _, _ := newTestREST(t, f, gh)
 		f.app(42, "/repos/acme/app/installation")
 		f.route(mint42, reply(http.StatusUnprocessableEntity, `{"message":"The permissions requested are not granted to this installation."}`))
-		if _, _, err := r.Variable(t.Context(), scope(t, cfg, "acme/app"), "MANADE_RUNNER"); !errors.Is(err, ErrVariablesForbidden) {
-			t.Errorf("Variable = %v, want ErrVariablesForbidden", err)
+		// The second call falls inside forgeapi's hold of the refused mint,
+		// which answers without minting again.
+		for call := 1; call <= 2; call++ {
+			if _, _, err := r.Variable(t.Context(), scope(t, cfg, "acme/app"), "MANADE_RUNNER"); !errors.Is(err, ErrVariablesForbidden) {
+				t.Errorf("Variable call %d = %v, want ErrVariablesForbidden", call, err)
+			}
+		}
+		if n := len(f.seen(mint42)); n != 1 {
+			t.Errorf("mints = %d, want 1", n)
 		}
 	})
 }
