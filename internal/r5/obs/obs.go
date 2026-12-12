@@ -72,10 +72,12 @@ const (
 	DockerNetwork DockerOp = "network"
 )
 
-// Each list seeds its counter at 0, so the first failure shows in increase().
+// Each list is its label's declared values. measure seeds a counter whose
+// labels all declare values at 0, so the first failure shows in increase().
 var (
 	readResults = []ReadResult{ReadChanged, ReadUnchanged, ReadError}
 	exitReasons = []ExitReason{ExitCompleted, ExitFailed, ExitOOM, ExitLifetime, ExitIdle, ExitLost}
+	jobResults  = []JobResult{JobSucceeded, JobFailed, JobCanceled, JobOther}
 	githubOps   = []GitHubOp{
 		GitHubSession, GitHubPoll, GitHubJIT, GitHubScaleSet, GitHubVisibility, GitHubInstallation, GitHubQueue,
 	}
@@ -98,6 +100,13 @@ const (
 	scopeLabel   = "scope"
 	profileLabel = "profile"
 	resultLabel  = "result"
+	opLabel      = "op"
+)
+
+// The runner start results.
+const (
+	startOK    = "ok"
+	startError = "error"
 )
 
 // ScaleSet names one scale set: a profile in a scope, both as the config
@@ -152,18 +161,21 @@ func newAt(cfg *config.Config, version string, log *slog.Logger, now func() time
 	elevated := measure.NewLabeledGauge("profile_elevated",
 		"1 for each elevated field a profile sets.", measure.UnitNone, []string{profileLabel, "grant"})
 	m.restReads = measure.NewLabeledCounter("rest_reads_total",
-		"Queued-jobs reads by result; unchanged is a 304, which costs no primary rate limit.", measure.UnitCount, []string{resultLabel})
+		"Queued-jobs reads by result; unchanged is a 304, which costs no primary rate limit.", measure.UnitCount, []string{resultLabel},
+		measure.WithValues(resultLabel, values(readResults)...))
 	m.queueRead = measure.NewLabeledGauge("queue_read_last_success_timestamp_seconds",
 		"End of the last sweep that read all of a repo scope's lists (process start until the first).", measure.UnitSeconds, []string{scopeLabel})
 	m.starts = measure.NewLabeledCounter("runner_starts_total",
-		"Runner start attempts by result.", measure.UnitCount, []string{scopeLabel, profileLabel, resultLabel})
+		"Runner start attempts by result.", measure.UnitCount, []string{scopeLabel, profileLabel, resultLabel},
+		measure.WithValues(resultLabel, startOK, startError))
 	m.exits = measure.NewLabeledCounter("runner_exits_total",
-		"How runners ended, by reason.", measure.UnitCount, []string{scopeLabel, profileLabel, "reason"})
+		"How runners ended, by reason.", measure.UnitCount, []string{scopeLabel, profileLabel, "reason"},
+		measure.WithValues("reason", values(exitReasons)...))
 	m.jobQueue = measure.NewLabeledHistogram("job_queue_seconds",
 		"Time from a job's queueing to its runner's assignment.", measure.UnitSeconds, []string{profileLabel}, measure.WithBuckets(queueBuckets))
 	m.jobDuration = measure.NewLabeledHistogram("job_duration_seconds",
 		"Time from a job's runner assignment to its end, by result.", measure.UnitSeconds, []string{profileLabel, resultLabel},
-		measure.WithBuckets(durationBuckets))
+		measure.WithValues(resultLabel, values(jobResults)...), measure.WithBuckets(durationBuckets))
 	m.poll = measure.NewLabeledGauge("poll_last_success_timestamp_seconds",
 		"Last good poll per scale set (process start until the first).", measure.UnitSeconds, scopeProfile)
 	m.reconcile = measure.NewGauge("reconcile_last_success_timestamp_seconds",
@@ -175,8 +187,10 @@ func newAt(cfg *config.Config, version string, log *slog.Logger, now func() time
 		"Scale sets in the scope's runner group that the config does not name, as of boot.", measure.UnitCount, []string{scopeLabel})
 	m.imageCheck = measure.NewLabeledGauge("image_checked_timestamp_seconds",
 		"Last good check of a profile's image; 0 until the first.", measure.UnitSeconds, []string{profileLabel})
-	m.githubErrs = measure.NewLabeledCounter("github_errors_total", "GitHub API failures by operation.", measure.UnitCount, []string{"op"})
-	m.dockerErrs = measure.NewLabeledCounter("docker_errors_total", "Docker API failures by operation.", measure.UnitCount, []string{"op"})
+	m.githubErrs = measure.NewLabeledCounter("github_errors_total", "GitHub API failures by operation.", measure.UnitCount,
+		[]string{opLabel}, measure.WithValues(opLabel, values(githubOps)...))
+	m.dockerErrs = measure.NewLabeledCounter("docker_errors_total", "Docker API failures by operation.", measure.UnitCount,
+		[]string{opLabel}, measure.WithValues(opLabel, values(dockerOps)...))
 
 	all := []measure.Metric{
 		build, capCPUs, capMemory, elevated, m.restReads, m.queueRead, m.starts, m.exits, m.jobQueue,
@@ -205,15 +219,6 @@ func newAt(cfg *config.Config, version string, log *slog.Logger, now func() time
 			elevated.Set(1, cfg.Profiles[i].Name, g)
 		}
 	}
-	for _, r := range readResults {
-		m.restReads.Add(0, string(r))
-	}
-	for _, op := range githubOps {
-		m.githubErrs.Add(0, string(op))
-	}
-	for _, op := range dockerOps {
-		m.dockerErrs.Add(0, string(op))
-	}
 	m.seed(cfg, unixSeconds(m.started))
 	return m, nil
 }
@@ -238,8 +243,8 @@ func (m *Metrics) seed(cfg *config.Config, start float64) {
 				continue
 			}
 			m.poll.Set(start, s.Key, p.Name)
-			m.starts.Add(0, s.Key, p.Name, "ok")
-			m.starts.Add(0, s.Key, p.Name, "error")
+			m.starts.Add(0, s.Key, p.Name, startOK)
+			m.starts.Add(0, s.Key, p.Name, startError)
 			for _, r := range exitReasons {
 				m.exits.Add(0, s.Key, p.Name, string(r))
 			}
@@ -278,9 +283,9 @@ func (m *Metrics) Orphaned(scope string, n int) { m.orphaned.Set(float64(n), sco
 
 // RunnerStarted counts one start attempt for ss.
 func (m *Metrics) RunnerStarted(ss ScaleSet, ok bool) {
-	result := "error"
+	result := startError
 	if ok {
-		result = "ok"
+		result = startOK
 	}
 	m.starts.Inc(ss.Scope, ss.Profile, result)
 }
@@ -310,5 +315,13 @@ func (m *Metrics) GitHubError(op GitHubOp) { m.githubErrs.Inc(string(op)) }
 
 // DockerError counts one failed Docker call.
 func (m *Metrics) DockerError(op DockerOp) { m.dockerErrs.Inc(string(op)) }
+
+func values[T ~string](vals []T) []string {
+	out := make([]string, len(vals))
+	for i, v := range vals {
+		out[i] = string(v)
+	}
+	return out
+}
 
 func unixSeconds(t time.Time) float64 { return float64(t.UnixMilli()) / 1000 }

@@ -21,6 +21,13 @@ const (
 	pendingRestart = "restart"
 )
 
+// The runners states.
+const (
+	stateStarting = "starting"
+	stateIdle     = "idle"
+	stateBusy     = "busy"
+)
+
 // descs is the read series' declarations.
 type descs struct {
 	booting, headWait                                                  *measure.Desc
@@ -56,10 +63,12 @@ func newDescs() descs {
 			"When the repository scope's next whole read of its queued jobs is due, 0 before the first.", measure.UnitSeconds, labelScope),
 		orphaned: gauge("scale_sets_orphaned",
 			"Scale sets the pool recorded that the current settings would not ensure.", measure.UnitCount, labelScope),
-		queued:    gauge("jobs_queued", "Queued jobs the last whole read listed.", measure.UnitCount, labelScope, labelProfile),
-		waiting:   gauge("jobs_waiting", "Jobs waiting for a runner, by why they wait.", measure.UnitCount, labelProfile, "reason"),
+		queued: gauge("jobs_queued", "Queued jobs the last whole read listed.", measure.UnitCount, labelScope, labelProfile),
+		waiting: measure.NewGaugeDesc("jobs_waiting", "Jobs waiting for a runner, by why they wait.", measure.UnitCount,
+			[]string{labelProfile, "reason"}, measure.WithValues("reason", values(pool.JobReasons)...)),
 		unstarted: gauge("jobs_assigned_unstarted", "Jobs GitHub assigned that no runner has started.", measure.UnitCount, labelScope, labelProfile),
-		runners:   gauge("runners", "Runners on the host by state.", measure.UnitCount, labelHost, "state"),
+		runners: measure.NewGaugeDesc("runners", "Runners on the host by state.", measure.UnitCount, []string{labelHost, "state"},
+			measure.WithValues("state", stateStarting, stateIdle, stateBusy)),
 		capCPUs:   gauge("capacity_cpus", "The CPUs the pool funds on the host.", measure.UnitCount, host...),
 		capMemory: gauge("capacity_memory_bytes", "The memory the pool funds on the host.", measure.UnitBytes, host...),
 		capDisk:   gauge("capacity_disk_bytes", "The disk the pool funds on the host, where its capacity sets one.", measure.UnitBytes, host...),
@@ -92,10 +101,11 @@ func newDescs() descs {
 		ipv6Learned: gauge("host_ipv6_prefix_learned", "1 while the IPv6 host knows its machine's /64.", measure.UnitNone, host...),
 		domainsAt: gauge("host_github_domains_timestamp_seconds",
 			"When the internet: false host's GitHub domain list was read.", measure.UnitSeconds, host...),
-		addresses: gauge("host_github_addresses",
-			"GitHub addresses the internet: false host holds, by family.", measure.UnitCount, labelHost, "family"),
-		sectionPending: gauge("host_section_pending",
-			"1 while the host holds a delivered section until its runners end, by what then applies it.", measure.UnitNone, labelHost, "kind"),
+		addresses: measure.NewGaugeDesc("host_github_addresses", "GitHub addresses the internet: false host holds, by family.",
+			measure.UnitCount, []string{labelHost, "family"}, measure.WithValues("family", familyIPv4)),
+		sectionPending: measure.NewGaugeDesc("host_section_pending",
+			"1 while the host holds a delivered section until its runners end, by what then applies it.", measure.UnitNone,
+			[]string{labelHost, "kind"}, measure.WithValues("kind", pendingDrain, pendingRestart)),
 		sectionRefused: gauge("host_section_refused", "1 while the host refuses the section last delivered.", measure.UnitNone, host...),
 		sectionCurrent: gauge("host_section_current",
 			"1 while the host runs the section the control plane last delivered.", measure.UnitNone, host...),
@@ -103,8 +113,9 @@ func newDescs() descs {
 			"1 while the host has accepted no section and refused none.", measure.UnitNone, host...),
 		rulesRestored: counter("host_rules_restored_total", "Egress rule sets the host loaded again after finding them changed.", host...),
 		oomKills:      counter("host_oom_kills_total", "OOM kills in the host's cgroup, its jobs' included.", host...),
-		refused: counter("host_github_addresses_refused_total",
-			"GitHub addresses the internet: false host refused to add to a full set, by family.", labelHost, "family"),
+		refused: measure.NewCounterDesc("host_github_addresses_refused_total",
+			"GitHub addresses the internet: false host refused to add to a full set, by family.", measure.UnitCount,
+			[]string{labelHost, "family"}, measure.WithValues("family", familyIPv4)),
 		startLatency: measure.NewHistogramDesc("host_runner_start_seconds", "The host's daemon call latency in a runner start.",
 			measure.UnitSeconds, []string{labelHost, "call"}, hostapi.LatencyBuckets),
 		reconciled: gauge("reconcile_last_success_timestamp_seconds",
@@ -212,9 +223,9 @@ func (m *Metrics) emitHost(e *measure.Emitter, v *pool.HostView) {
 	for _, r := range v.Runners {
 		starting, idle, busy = starting+r.Starting, idle+r.Idle, busy+r.Busy
 	}
-	e.Emit(d.runners, float64(starting), h, "starting")
-	e.Emit(d.runners, float64(idle), h, "idle")
-	e.Emit(d.runners, float64(busy), h, "busy")
+	e.Emit(d.runners, float64(starting), h, stateStarting)
+	e.Emit(d.runners, float64(idle), h, stateIdle)
+	e.Emit(d.runners, float64(busy), h, stateBusy)
 	e.Emit(d.resCPUs, float64(v.Reserved.MilliCPUs)/1000, h)
 	e.Emit(d.resMemory, float64(v.Reserved.Memory), h)
 	if c := v.Capacity; c != nil {

@@ -3,7 +3,8 @@
 // current settings allow, and the read series built from the pool's
 // snapshot at each scrape, which come and go with the settings and the
 // hosts. Every label value is a settings name, one of this module's closed
-// sets, or a host's probe check or daemon call name.
+// sets, which measure.WithValues declares, or a host's probe check or
+// daemon call name.
 package obs
 
 import (
@@ -115,24 +116,24 @@ func New(version string, log *slog.Logger) (*Metrics, error) {
 			"When the control plane last built a pool generation from the settings, 0 before the first.", measure.UnitSeconds),
 		restReads: measure.NewLabeledCounter("rest_reads_total",
 			"Queued-jobs list reads by result; unchanged is a 304, which costs no primary rate limit.", measure.UnitCount,
-			[]string{"result"}, measure.WithSeed(seeds(github.ReadResults)...)),
+			[]string{"result"}, measure.WithValues("result", values(github.ReadResults)...)),
 		githubErrs: measure.NewLabeledCounter("github_errors_total", "Failed GitHub calls by operation.", measure.UnitCount,
-			[]string{"op"}, measure.WithSeed(seeds(github.Ops)...)),
+			[]string{"op"}, measure.WithValues("op", values(github.Ops)...)),
 		starts: measure.NewLabeledCounter("runner_starts_total",
 			"Runner start attempts by result; a create the host refused or failed is an error.", measure.UnitCount,
-			append(slices.Clone(hsp), "result")),
+			append(slices.Clone(hsp), "result"), measure.WithValues("result", startOK, startError)),
 		exits: measure.NewLabeledCounter("runner_exits_total", "How runners' records closed, by reason.", measure.UnitCount,
-			append(slices.Clone(hsp), "reason")),
+			append(slices.Clone(hsp), "reason"), measure.WithValues("reason", values(pool.ExitReasons)...)),
 		linkErrs: measure.NewLabeledCounter("host_link_errors_total",
 			"Failed calls to a connected host's API and broken event streams.", measure.UnitCount, []string{labelHost}),
 		enrolRefused: measure.NewLabeledCounter("enrolments_refused_total",
 			"Enrolments the control plane refused, by reason; rate_limited is an address that failed ten times in a minute.",
-			measure.UnitCount, []string{"reason"}, measure.WithSeed(seeds(enrol.Reasons())...)),
+			measure.UnitCount, []string{"reason"}, measure.WithValues("reason", values(enrol.Reasons())...)),
 		jobQueue: measure.NewLabeledHistogram("job_queue_seconds", "Time from a job's queueing to its runner's assignment.",
 			measure.UnitSeconds, []string{labelProfile}, measure.WithBuckets(durationEdges())),
 		jobDuration: measure.NewLabeledHistogram("job_duration_seconds",
 			"Time from a job's runner assignment to its end, by result.", measure.UnitSeconds, []string{labelProfile, "result"},
-			measure.WithBuckets(durationEdges())),
+			measure.WithValues("result", values(pool.JobResults)...), measure.WithBuckets(durationEdges())),
 		d: newDescs(),
 	}
 	build := measure.NewInfo("build_info", "The control plane's build version.", []string{"version"})
@@ -152,10 +153,10 @@ func New(version string, log *slog.Logger) (*Metrics, error) {
 // then on.
 func (m *Metrics) Ready(src *Sources) { m.src.Store(src) }
 
-func seeds[T ~string](vals []T) [][]string {
-	out := make([][]string, len(vals))
+func values[T ~string](vals []T) []string {
+	out := make([]string, len(vals))
 	for i, v := range vals {
-		out[i] = []string{string(v)}
+		out[i] = string(v)
 	}
 	return out
 }
