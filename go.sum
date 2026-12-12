@@ -6,8 +6,8 @@ github.com/actions/scaleset v0.5.0 h1:IoE2xjt9cXyTndIrpz5pMoKpzV/fW2ECIEJc5xuHRb
 github.com/actions/scaleset v0.5.0/go.mod h1:LCtLcbityq9lCavtAK5l6ot7FwiQOfIsGB5027dfk6c=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.36 h1:B6UjG/tH9n1xrvvhJEmznpfepCizj9uHrSebtHtVUzw=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.36/go.mod h1:KfWT4RmmusQzSb4bOipRL9xKZI7cmWXW9giA0337Ncw=
+github.com/cplieger/forgeapi/v3 v3.0.0-dev.41 h1:TXeoyXNPrwCvF3TInmsIIqsOfrWyBp2Nz8uqjU6ZppY=
+github.com/cplieger/forgeapi/v3 v3.0.0-dev.41/go.mod h1:xiG5iMpC1ao+b62hdAyaAa+EnAwxr6sRbIZTPGlO3MM=
 github.com/cplieger/go/apptest v1.0.0-dev.8 h1:V/g8egzQzLl3Kr6HIJ6okcZaRq6EhLdAa5zervueeUo=
 github.com/cplieger/go/apptest v1.0.0-dev.8/go.mod h1:MZv4mY24K22rwynuL8incIP82kJrE3arYC+cAEtqwu8=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.9 h1:pg0vCv2E/SLrEwhWqGSmpTYhg8KtW68gbDgcIdWiDTI=
