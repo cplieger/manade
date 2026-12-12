@@ -2,14 +2,20 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/actions/scaleset"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/obs"
 )
@@ -254,4 +260,89 @@ func TestRecheckRebuildsAfterReinstall(t *testing.T) {
 			t.Errorf("solo/tool lookups = %d, want none: its installation_id is configured", n)
 		}
 	})
+}
+
+// hostile is answer text that must never reach an error: control bytes
+// and a forged log line.
+const hostile = "\x1b[2K\x00\ntime=2026-01-01T00:00:00Z level=ERROR msg=\"forged line\" hostile"
+
+// clean fails t when text carries any part of hostile.
+func clean(t *testing.T, text string) {
+	t.Helper()
+	if strings.Contains(text, "forged") || strings.Contains(text, "hostile") || strings.ContainsAny(text, "\x00\x1b\n") {
+		t.Errorf("error %q carries the answer's text", text)
+	}
+}
+
+// failed names each scaleset error by its class and never quotes its
+// text; a forgeapi error and a context error stay matchable.
+func TestFailedClasses(t *testing.T) {
+	var decode any
+	jsonErr := json.Unmarshal([]byte(hostile), &decode)
+	appKey := &forgeapi.Error{Code: forgeapi.CodeAppKeyInvalid}
+	for _, tc := range []struct {
+		err  error
+		is   error
+		name string
+		want string
+	}{
+		{name: "rateLimit", err: &scaleset.RateLimitError{Kind: scaleset.RateLimitPrimary, StatusCode: http.StatusForbidden},
+			want: "github: op: primary rate limit, status 403"},
+		{name: "status", err: fmt.Errorf(`request GET https://x failed(status="409 Conflict"): %s`, hostile),
+			want: "github: op: status 409"},
+		{name: "noAnswer", err: fmt.Errorf("failed to send request: %w", &url.Error{Op: "Get", URL: "https://x/" + hostile, Err: errors.New(hostile)}),
+			want: "github: op: no answer"},
+		{name: "undecoded", err: fmt.Errorf("failed to decode %s: %w", hostile, jsonErr),
+			want: "github: op: an answer that did not decode"},
+		{name: "other", err: errors.New(hostile), want: "github: op: no status"},
+		{name: "forgeapi", err: fmt.Errorf("failed to get JWT for GitHub App auth: %s: %w", hostile, appKey), is: appKey,
+			want: "github: op: " + appKey.Error()},
+		{name: "context", err: context.Canceled, is: context.Canceled, want: "github: op: context canceled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := failed("op", tc.err)
+			if err.Error() != tc.want {
+				t.Errorf("failed = %q, want %q", err, tc.want)
+			}
+			if tc.name != "context" {
+				clean(t, err.Error())
+			}
+			if tc.is != nil && !errors.Is(err, tc.is) {
+				t.Errorf("failed = %v, want it to match %v", err, tc.is)
+			}
+		})
+	}
+}
+
+// A refused scaleset request's error names the call and the answer's
+// status, and carries none of the body GitHub sent, in any of the shapes
+// scaleset reads it from.
+func TestFailedCarriesNoAnswerText(t *testing.T) {
+	f := newFake(t)
+	cfg := load(t, false, setLayout)
+	newBroker(t, f, "acme/app")
+	s, _, _, _ := newTestScaleSets(t, f, cfg, &clock{t: time.Now()})
+	ss := ScaleSet{obs.ScaleSet{Scope: "acme/app", Profile: "small"}, 9}
+	ctx := scaleset.WithRequestRetry(t.Context(), noRetry)
+	for _, tc := range []struct {
+		name, want string
+		h          http.HandlerFunc
+	}{
+		{name: "exception", want: "status 403", h: reply(http.StatusForbidden,
+			`{"typeName":"GitHub.Actions.Runtime.WebApi.VssServiceException","message":`+strconv.Quote(hostile)+`}`, "Content-Type", "application/json")},
+		{name: "plainText", want: "status 500", h: reply(http.StatusInternalServerError, hostile, "Content-Type", "text/plain")},
+		{name: "notJSON", want: "status 422", h: reply(http.StatusUnprocessableEntity, hostile, "Content-Type", "application/json")},
+		{name: "conflict", want: "status 409", h: reply(http.StatusConflict,
+			`{"typeName":"x","message":`+strconv.Quote(hostile)+`}`, "Content-Type", "application/json")},
+		{name: "rateLimit", want: "secondary rate limit, status 429", h: reply(http.StatusTooManyRequests, hostile, "Retry-After", "1")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.route("/svc/_apis/runtime/runnerscalesets/9/generatejitconfig", tc.h)
+			_, err := s.JIT(ctx, ss, "manade-small-1")
+			if want := "github: JIT config in acme/app: " + tc.want; err == nil || err.Error() != want {
+				t.Fatalf("JIT = %v, want %q", err, want)
+			}
+			clean(t, err.Error())
+		})
+	}
 }

@@ -2,14 +2,19 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/actions/scaleset"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/r5/config"
@@ -275,13 +280,56 @@ func (s *ScaleSets) RemoveRunner(ctx context.Context, scope string, id int64) er
 	}
 }
 
-// failed is a scaleset error at the package edge: its text, which can quote
-// GitHub's answer, made one bounded line, with no scaleset type left to
-// match. A context error stays matchable.
+// failed is a scaleset error at the package edge: what, then a class read
+// from the error, never its text, which scaleset v0.5.0 builds from
+// GitHub's answer body
+// (https://github.com/actions/scaleset/blob/v0.5.0/errors.go#L223-L244).
+// No scaleset type is left to match. A context error stays matchable, and
+// so does a forgeapi error, whose text is the library's own.
 func failed(what string, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("github: %s: %w", what, err)
 	}
-	text, _ := textsafe.SanitizeSingleLineCapped(err.Error(), 512, "…")
-	return fmt.Errorf("github: %s: %s", what, text)
+	if fe, ok := errors.AsType[*forgeapi.Error](err); ok {
+		return fmt.Errorf("github: %s: %w", what, fe)
+	}
+	return fmt.Errorf("github: %s: %s", what, classOf(err))
+}
+
+// classOf names a scaleset error by what it types or numbers: a rate
+// limit, an answered status, no answer, or an answer that did not decode.
+func classOf(err error) string {
+	if rl, ok := errors.AsType[*scaleset.RateLimitError](err); ok {
+		return rl.Kind.String() + " rate limit, status " + strconv.Itoa(rl.StatusCode)
+	}
+	if status := statusOf(err); status != 0 {
+		return "status " + strconv.Itoa(status)
+	}
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		return "no answer"
+	}
+	if _, ok := errors.AsType[*json.SyntaxError](err); ok {
+		return "an answer that did not decode"
+	}
+	if _, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+		return "an answer that did not decode"
+	}
+	return "no status"
+}
+
+// statusOf reads the HTTP status scaleset v0.5.0 writes first in an
+// answered request's error text, `(status="403 Forbidden"`, since it types
+// only some statuses
+// (https://github.com/actions/scaleset/blob/v0.5.0/errors.go#L190); 0 where
+// the text carries none.
+func statusOf(err error) int {
+	_, rest, found := strings.Cut(err.Error(), `(status="`)
+	if !found || len(rest) < 3 {
+		return 0
+	}
+	status, perr := strconv.Atoi(rest[:3])
+	if perr != nil || status < 100 || status > 599 {
+		return 0
+	}
+	return status
 }

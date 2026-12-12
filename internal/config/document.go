@@ -94,10 +94,14 @@ var (
 	variableRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
+// IsPoolName reports whether name is spelled as a pool name, which is also
+// the owner a pool opens its GitHub sessions under.
+func IsPoolName(name string) bool { return poolNameRe.MatchString(name) }
+
 func (d *document) apply(cfg *Config, p *problems) {
 	cfg.HeadReserveAfter = field(p, "queue.head_reserve_after", d.Queue.HeadReserveAfter, "2m", parseDuration)
 	cfg.PoolName = cmp.Or(d.Pool.Name, "manade")
-	if !poolNameRe.MatchString(cfg.PoolName) {
+	if !IsPoolName(cfg.PoolName) {
 		p.add("pool.name", invalid("want 1 to 14 lowercase letters, digits or dashes, starting with a letter"))
 	}
 	cfg.RunnerVariable = cmp.Or(d.Pool.RunnerVariable, "MANADE_RUNNER")
