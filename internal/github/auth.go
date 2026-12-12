@@ -132,9 +132,9 @@ func grant(s *config.Scope, variables bool) creds.AppGrant {
 // reinstalled reports whether err is src's forgeapi.CodeCredentialChanged:
 // after a mint for its installation answered 404, GitHub named another
 // installation for the scope's account, and src stays ended. It drops the
-// scope's sources, both grants', so the scope's next call builds sources
-// that look its installation up. A source already rebuilt is kept, since
-// only entries holding src are matched.
+// entry holding src and the scope's other grant with it, so the scope's
+// next call builds sources that look its installation up. An entry no
+// longer holding src is not matched.
 func (a *auth) reinstalled(src forgeapi.CredentialSource, err error) bool {
 	fe, ok := errors.AsType[*forgeapi.Error](err)
 	if !ok || fe.Code != forgeapi.CodeCredentialChanged {

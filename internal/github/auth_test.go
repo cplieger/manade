@@ -26,7 +26,10 @@ profiles:
   wide: {}
 `
 
-const mint42 = "/app/installations/42/access_tokens"
+const (
+	mint42 = "/app/installations/42/access_tokens"
+	mint43 = "/app/installations/43/access_tokens"
+)
 
 // tokenRequest is a token request's grant as forgeapi sends it.
 type tokenRequest struct {
@@ -209,14 +212,17 @@ func TestReinstallRebuildsTheSource(t *testing.T) {
 		if fe, ok := errors.AsType[*forgeapi.Error](err); !ok || fe.Code != forgeapi.CodeCredentialChanged {
 			t.Fatalf("Private after the reinstall = %v, want CodeCredentialChanged", err)
 		}
-		if n := len(r.auth.byScope); n != 0 {
-			t.Errorf("%d source(s) kept after the reinstall, want the scope's two dropped", n)
+		if _, _, err := r.Variable(t.Context(), s, "MANADE_RUNNER"); err != nil {
+			t.Fatalf("Variable on the rebuilt variable grant: %v", err)
+		}
+		if got := mints(t, f, mint43); len(got) != 1 || !maps.Equal(got[0].Permissions, repoVariableGrant) {
+			t.Errorf("mints for 43 = %+v, want the variable grant's one", got)
 		}
 		if ok, err := r.Private(t.Context(), s); !ok || err != nil {
 			t.Fatalf("Private on the rebuilt source = %v, %v; want true", ok, err)
 		}
-		if n := len(f.seen("/app/installations/43/access_tokens")); n != 1 {
-			t.Errorf("mints for 43 = %d, want 1", n)
+		if n := len(f.seen(mint43)); n != 2 {
+			t.Errorf("mints for 43 = %d, want the variable grant's and the scope's", n)
 		}
 		if id, err := r.installation(t.Context(), s); id != 43 || err != nil {
 			t.Errorf("installation = %d, %v; want 43", id, err)

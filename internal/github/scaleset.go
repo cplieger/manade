@@ -343,14 +343,17 @@ func (s *ScaleSets) RemoveRunner(ctx context.Context, scope *config.Scope, id in
 // from the error, never its text, which scaleset v0.5.0 builds from
 // GitHub's answer body
 // (https://github.com/actions/scaleset/blob/v0.5.0/errors.go#L223-L244).
-// No scaleset type is left to match. A context error stays matchable, and
-// so does a forgeapi error, whose text is the library's own.
+// No scaleset type is left to match. A forgeapi error stays matchable,
+// its text being the library's own, and so does a context error, wrapped
+// as the bare sentinel.
 func failed(what string, err error) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("github: %s: %w", what, err)
-	}
 	if fe, ok := errors.AsType[*forgeapi.Error](err); ok {
 		return fmt.Errorf("github: %s: %w", what, fe)
+	}
+	for _, c := range []error{context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, c) {
+			return fmt.Errorf("github: %s: %w", what, c)
+		}
 	}
 	return fmt.Errorf("github: %s: %s", what, classOf(err))
 }

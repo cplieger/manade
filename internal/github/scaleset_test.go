@@ -320,6 +320,7 @@ func TestFailedClasses(t *testing.T) {
 	var decode any
 	jsonErr := json.Unmarshal([]byte(hostile), &decode)
 	appKey := &forgeapi.Error{Code: forgeapi.CodeAppKeyInvalid}
+	outcome := &forgeapi.Error{Code: forgeapi.CodeOutcomeUnknown, Refusal: context.Canceled}
 	for _, tc := range []struct {
 		err  error
 		is   error
@@ -348,15 +349,21 @@ func TestFailedClasses(t *testing.T) {
 			want: "github: op: " + appKey.Error(),
 		},
 		{name: "context", err: context.Canceled, is: context.Canceled, want: "github: op: context canceled"},
+		{
+			name: "deadline", err: fmt.Errorf("failed to send request: %s: %w", hostile, &url.Error{Op: "Post", URL: "https://x/" + hostile, Err: context.DeadlineExceeded}),
+			is: context.DeadlineExceeded, want: "github: op: context deadline exceeded",
+		},
+		{
+			name: "forgeapiContext", err: fmt.Errorf("%s: %w", hostile, outcome), is: context.Canceled,
+			want: "github: op: " + outcome.Error(),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := failed("op", tc.err)
 			if err.Error() != tc.want {
 				t.Errorf("failed = %q, want %q", err, tc.want)
 			}
-			if tc.name != "context" {
-				clean(t, err.Error())
-			}
+			clean(t, err.Error())
 			if tc.is != nil && !errors.Is(err, tc.is) {
 				t.Errorf("failed = %v, want it to match %v", err, tc.is)
 			}
