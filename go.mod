@@ -38,7 +38,7 @@ require (
 	github.com/cplieger/go/jsonx v1.2.0-dev.4 // indirect
 	github.com/cplieger/go/sse/v2 v2.3.0-dev.28 // indirect
 	github.com/cplieger/go/ssrf v1.1.0 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.8 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.9 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
