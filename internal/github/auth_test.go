@@ -195,7 +195,7 @@ func TestReinstallRebuildsTheSource(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, true, appLayout)
 	synctest.Test(t, func(t *testing.T) {
-		r, m, _ := newBubbleREST(t, f, gh)
+		r, m := newBubbleREST(t, f, gh)
 		s := scope(t, cfg, "acme/app")
 		f.route("/repos/acme/app/installation", jsonOK(`{"id":42}`))
 		f.route(mint42, reply(http.StatusNotFound, `{"message":"Not Found"}`))

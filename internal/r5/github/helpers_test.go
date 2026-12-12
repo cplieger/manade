@@ -229,10 +229,11 @@ func newTestREST(t *testing.T, f *fakeGitHub, cfg *config.Config) (*REST, *obs.M
 // newBubbleREST is newTestREST with every request, forgeapi's included,
 // answered by the fake's handler in the calling goroutine, so a synctest
 // bubble's clock runs through forgeapi's holds. Make f outside the bubble.
-func newBubbleREST(t *testing.T, f *fakeGitHub, cfg *config.Config) (*REST, *obs.Metrics, *capture.Recorder) {
+func newBubbleREST(t *testing.T, f *fakeGitHub, cfg *config.Config) (*REST, *obs.Metrics) {
 	t.Helper()
 	wire := inProcess{f.srv.Config.Handler}
-	return restOver(t, f, cfg, wire, forgeapi.WithWireTransport(wire))
+	r, m, _ := restOver(t, f, cfg, wire, forgeapi.WithWireTransport(wire))
+	return r, m
 }
 
 func restOver(t *testing.T, f *fakeGitHub, cfg *config.Config, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *obs.Metrics, *capture.Recorder) {
