@@ -203,8 +203,8 @@ func TestReinstallRebuildsTheSource(t *testing.T) {
 		if _, err := r.Private(t.Context(), s); err == nil {
 			t.Fatal("Setup: Private over a mint answering 404 = nil error")
 		}
-		if _, err := r.auth.sourceFor(s, true); err != nil {
-			t.Fatalf("Setup: the variable grant's source: %v", err)
+		if _, _, err := r.Variable(t.Context(), s, "MANADE_RUNNER"); err == nil {
+			t.Fatal("Setup: Variable over a mint answering 404 = nil error")
 		}
 		time.Sleep(5*time.Minute + time.Second) // forgeapi's hold on the 404
 		f.app(43, "/repos/acme/app/installation")
