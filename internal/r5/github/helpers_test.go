@@ -90,6 +90,10 @@ type fakeGitHub struct {
 	mu       sync.Mutex
 }
 
+// ghesAPI is the API root forgeapi holds an App credential to on a web
+// base other than github.com's; a route answers under it too.
+const ghesAPI = "/api/v3"
+
 func newFake(t *testing.T) *fakeGitHub {
 	t.Helper()
 	f := &fakeGitHub{routes: map[string]http.HandlerFunc{}}
@@ -98,10 +102,7 @@ func newFake(t *testing.T) *fakeGitHub {
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		f.mu.Lock()
 		f.calls = append(f.calls, call{header: r.Header.Clone(), path: r.URL.Path, query: r.URL.RawQuery, body: string(body)})
-		h, ok := f.routes[r.URL.Path+"?"+r.URL.RawQuery]
-		if !ok {
-			h, ok = f.routes[r.URL.Path]
-		}
+		h, ok := f.handler(r.URL.Path, r.URL.RawQuery)
 		if !ok && f.fallback != nil {
 			h, ok = f.fallback, true
 		}
@@ -116,19 +117,33 @@ func newFake(t *testing.T) *fakeGitHub {
 	return f
 }
 
+// handler is the route for path and query, by "path?query" first, then
+// path, each tried as sent and then without the ghesAPI prefix. Holds f.mu.
+func (f *fakeGitHub) handler(path, query string) (http.HandlerFunc, bool) {
+	for _, p := range []string{path, strings.TrimPrefix(path, ghesAPI)} {
+		if h, ok := f.routes[p+"?"+query]; ok {
+			return h, true
+		}
+		if h, ok := f.routes[p]; ok {
+			return h, true
+		}
+	}
+	return nil, false
+}
+
 func (f *fakeGitHub) route(key string, h http.HandlerFunc) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.routes[key] = h
 }
 
-// seen answers the calls whose path is path.
+// seen answers the calls whose path is path, under ghesAPI or not.
 func (f *fakeGitHub) seen(path string) []call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []call
 	for _, c := range f.calls {
-		if c.path == path {
+		if c.path == path || strings.TrimPrefix(c.path, ghesAPI) == path {
 			out = append(out, c)
 		}
 	}
@@ -208,19 +223,45 @@ func (c *clock) unix(d time.Duration) string { return strconv.FormatInt(c.now().
 // certificate as its connection's only CA.
 func newTestREST(t *testing.T, f *fakeGitHub, cfg *config.Config) (*REST, *obs.Metrics, *capture.Recorder) {
 	t.Helper()
+	return restOver(t, f, cfg, f.srv.Client().Transport.(*http.Transport).Clone())
+}
+
+// newBubbleREST is newTestREST with every request, forgeapi's included,
+// answered by the fake's handler in the calling goroutine, so a synctest
+// bubble's clock runs through forgeapi's holds. Make f outside the bubble.
+func newBubbleREST(t *testing.T, f *fakeGitHub, cfg *config.Config) (*REST, *obs.Metrics) {
+	t.Helper()
+	wire := inProcess{f.srv.Config.Handler}
+	r, m, _ := restOver(t, f, cfg, wire, forgeapi.WithWireTransport(wire))
+	return r, m
+}
+
+func restOver(t *testing.T, f *fakeGitHub, cfg *config.Config, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *obs.Metrics, *capture.Recorder) {
+	t.Helper()
 	log, rec := capture.New()
 	m, err := obs.New(cfg, "v1.0.0-test", log)
 	if err != nil {
 		t.Fatalf("obs.New: %v", err)
 	}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw})
-	conn := forgeapi.Connection{WebBaseURL: f.srv.URL, APIBaseURL: f.srv.URL, CABytes: ca}
-	tr := f.srv.Client().Transport.(*http.Transport).Clone()
-	r, err := newREST(cfg, tr, &conn, f.srv.URL, m, log, forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log))
+	conn := forgeapi.Connection{WebBaseURL: f.srv.URL, APIBaseURL: f.srv.URL + ghesAPI, CABytes: ca, Family: forgeapi.FamilyGitHub}
+	opts = append([]forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)}, opts...)
+	r, err := newREST(cfg, tr, &conn, f.srv.URL, m, log, opts...)
 	if err != nil {
 		t.Fatalf("newREST: %v", err)
 	}
 	return r, m, rec
+}
+
+// inProcess answers each request with h, sending nothing on a network.
+type inProcess struct{ h http.Handler }
+
+func (p inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	p.h.ServeHTTP(w, req.Clone(req.Context()))
+	resp := w.Result()
+	resp.Request = req
+	return resp, nil
 }
 
 // sample reads one series from m's page, -1 when it is absent.

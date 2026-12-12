@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -224,15 +223,14 @@ func (l *listen) create(ctx context.Context) (*scaleset.MessageSessionClient, er
 
 // unanswered reports whether a failed session request may have made a
 // session. An answered 4xx made none; scaleset v0.5.0 types only some, so
-// the rest are read from the status its error text carries first
-// (https://github.com/actions/scaleset/blob/v0.5.0/errors.go#L190).
+// the rest are read through statusOf.
 func unanswered(err error) bool {
 	var rl *scaleset.RateLimitError
 	if errors.As(err, &rl) || errors.Is(err, scaleset.UnauthorizedError) || errors.Is(err, scaleset.BadRequestError) {
 		return false
 	}
-	_, status, found := strings.Cut(err.Error(), `(status="`)
-	return !found || !strings.HasPrefix(status, "4")
+	status := statusOf(err)
+	return status < 400 || status > 499
 }
 
 // refused decides what a failed create means. A conflict is another process
@@ -262,14 +260,19 @@ func (l *listen) refused(err error, o *opening) {
 }
 
 // holderOf reads the owner a session conflict's message names ("… already
-// has an active session for owner <owner>.") as one bounded line, empty
-// when it names none.
+// has an active session for owner <owner>."), kept only when it is spelled
+// as a pool name, so no other text from GitHub's answer reaches the
+// scope's row; empty otherwise.
 func holderOf(err error) string {
-	_, owner, found := strings.Cut(err.Error(), "active session for owner ")
+	_, rest, found := strings.Cut(err.Error(), "active session for owner ")
 	if !found {
 		return ""
 	}
-	return textsafe.SanitizeSingleLineBounded(strings.TrimSuffix(strings.TrimSpace(owner), "."), 64)
+	owner, _, _ := strings.Cut(rest, " ")
+	if owner = strings.TrimSuffix(owner, "."); !config.IsPoolName(owner) {
+		return ""
+	}
+	return owner
 }
 
 var errLate = errors.New("the poll ran past 60 seconds, so its answer is dropped and the session replaced")

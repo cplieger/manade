@@ -2,12 +2,17 @@ package github
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cplieger/forgeapi/v3"
 )
 
 const appLayout = `scopes:
@@ -163,4 +168,41 @@ func TestRefusedMintFundsNothing(t *testing.T) {
 			t.Errorf("sweep read %s whole without a token", q.Scope)
 		}
 	}
+}
+
+// A reinstall ends a selector source: after a mint for 42 answered 404 and
+// forgeapi's hold passed, GitHub names 43, so the call answers
+// CodeCredentialChanged once and the scope's next call builds a source on
+// 43.
+func TestReinstallRebuildsTheSource(t *testing.T) {
+	f := newFake(t)
+	cfg := load(t, true, appLayout)
+	synctest.Test(t, func(t *testing.T) {
+		r, m := newBubbleREST(t, f, cfg)
+		s := scope(t, cfg, "acme/app")
+		f.route("/repos/acme/app/installation", jsonOK(`{"id":42}`))
+		f.route(mint42, reply(http.StatusNotFound, `{"message":"Not Found"}`))
+		f.route("/repos/acme/app", jsonOK(`{"private":true}`))
+		if _, err := r.Private(t.Context(), s); err == nil {
+			t.Fatal("Setup: Private over a mint answering 404 = nil error")
+		}
+		time.Sleep(5*time.Minute + time.Second) // forgeapi's hold on the 404
+		f.app(43, "/repos/acme/app/installation")
+		_, err := r.Private(t.Context(), s)
+		if fe, ok := errors.AsType[*forgeapi.Error](err); !ok || fe.Code != forgeapi.CodeCredentialChanged {
+			t.Fatalf("Private after the reinstall = %v, want CodeCredentialChanged", err)
+		}
+		if ok, err := r.Private(t.Context(), s); !ok || err != nil {
+			t.Fatalf("Private on the rebuilt source = %v, %v; want true", ok, err)
+		}
+		if n := len(f.seen("/app/installations/43/access_tokens")); n != 1 {
+			t.Errorf("mints for 43 = %d, want 1", n)
+		}
+		if id, err := r.installation(t.Context(), s); id != 43 || err != nil {
+			t.Errorf("installation = %d, %v; want 43", id, err)
+		}
+		if got := sample(t, m, `manade_github_errors_total{op="installation"}`); got != 1 {
+			t.Errorf("installation errors = %v, want 1", got)
+		}
+	})
 }

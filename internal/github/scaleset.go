@@ -2,16 +2,20 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/actions/scaleset"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
@@ -65,7 +69,8 @@ type ScaleSets struct {
 	hc   *http.Client
 	now  func() time.Time
 	// resolve is REST.installation, a test seam: a reinstall shows there
-	// only after forgeapi's five-minute re-probe.
+	// once a mint for the old installation answered 404, forgeapi's
+	// five-minute hold passed and the scope's source was rebuilt.
 	resolve func(context.Context, *config.Scope) (int64, error)
 	byKey   map[string]*scopeClient
 	gh      *config.GitHub
@@ -178,7 +183,10 @@ func (s *ScaleSets) build(key string, id int64) (*scaleset.Client, error) {
 	} else {
 		c, err = scaleset.NewClientWithJWTProvider(scaleset.ClientWithJWTProviderConfig{
 			GitHubConfigURL: u, InstallationID: id, SystemInfo: s.info,
-		}, scaleset.JWTProviderFunc(s.key.JWT), opts...)
+		}, scaleset.JWTProviderFunc(func(ctx context.Context) (string, error) {
+			j, jerr := s.key.JWT(ctx)
+			return j.Reveal(), jerr
+		}), opts...)
 	}
 	if err != nil {
 		return nil, failed("scale set client for "+key, err)
@@ -331,13 +339,59 @@ func (s *ScaleSets) RemoveRunner(ctx context.Context, scope *config.Scope, id in
 	}
 }
 
-// failed is a scaleset error at the package edge: its text, which can quote
-// GitHub's answer, made one bounded line, with no scaleset type left to
-// match. A context error stays matchable.
+// failed is a scaleset error at the package edge: what, then a class read
+// from the error, never its text, which scaleset v0.5.0 builds from
+// GitHub's answer body
+// (https://github.com/actions/scaleset/blob/v0.5.0/errors.go#L223-L244).
+// No scaleset type is left to match. A forgeapi error stays matchable,
+// its text being the library's own, and so does a context error, wrapped
+// as the bare sentinel.
 func failed(what string, err error) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("github: %s: %w", what, err)
+	if fe, ok := errors.AsType[*forgeapi.Error](err); ok {
+		return fmt.Errorf("github: %s: %w", what, fe)
 	}
-	text, _ := textsafe.SanitizeSingleLineCapped(err.Error(), 512, "…")
-	return fmt.Errorf("github: %s: %s", what, text)
+	for _, c := range []error{context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, c) {
+			return fmt.Errorf("github: %s: %w", what, c)
+		}
+	}
+	return fmt.Errorf("github: %s: %s", what, classOf(err))
+}
+
+// classOf names a scaleset error by what it types or numbers: a rate
+// limit, an answered status, no answer, or an answer that did not decode.
+func classOf(err error) string {
+	if rl, ok := errors.AsType[*scaleset.RateLimitError](err); ok {
+		return rl.Kind.String() + " rate limit, status " + strconv.Itoa(rl.StatusCode)
+	}
+	if status := statusOf(err); status != 0 {
+		return "status " + strconv.Itoa(status)
+	}
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		return "no answer"
+	}
+	if _, ok := errors.AsType[*json.SyntaxError](err); ok {
+		return "an answer that did not decode"
+	}
+	if _, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+		return "an answer that did not decode"
+	}
+	return "no status"
+}
+
+// statusOf reads the HTTP status scaleset v0.5.0 writes first in an
+// answered request's error text, `(status="403 Forbidden"`, since it types
+// only some statuses
+// (https://github.com/actions/scaleset/blob/v0.5.0/errors.go#L190); 0 where
+// the text carries none.
+func statusOf(err error) int {
+	_, rest, found := strings.Cut(err.Error(), `(status="`)
+	if !found || len(rest) < 3 {
+		return 0
+	}
+	status, perr := strconv.Atoi(rest[:3])
+	if perr != nil || status < 100 || status > 599 {
+		return 0
+	}
+	return status
 }

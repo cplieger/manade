@@ -203,16 +203,15 @@ func (l *listen) create(ctx context.Context) (*scaleset.MessageSessionClient, er
 
 // unanswered reports whether a failed session request may have made a
 // session. An answered 4xx made none; scaleset v0.5.0 types only some, so
-// the rest are read from the status its error text carries first
-// (https://github.com/actions/scaleset/blob/v0.5.0/errors.go#L190).
+// the rest are read through statusOf.
 func unanswered(err error) bool {
 	var rl *scaleset.RateLimitError
 	if errors.As(err, &rl) || errors.Is(err, scaleset.UnauthorizedError) ||
 		errors.Is(err, scaleset.BadRequestError) || errors.Is(err, scaleset.NotFoundError) {
 		return false
 	}
-	_, status, found := strings.Cut(err.Error(), `(status="`)
-	return !found || !strings.HasPrefix(status, "4")
+	status := statusOf(err)
+	return status < 400 || status > 499
 }
 
 // refused decides what a failed create means. A conflict is another process

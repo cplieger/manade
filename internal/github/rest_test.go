@@ -111,16 +111,20 @@ func TestNewRESTAppBehindPrivateProxy(t *testing.T) {
 	}
 }
 
-// Without GITHUB_PROXY the connection keeps forgeapi's default refusal of a
-// private address.
-func TestConnectionWithoutProxyRefusesPrivateAddress(t *testing.T) {
+// The connection keeps forgeapi's refusal of a private forge, behind
+// GITHUB_PROXY or not.
+func TestConnectionRefusesPrivateForge(t *testing.T) {
 	_, gh := load(t, true, appLayout)
-	conn, opts := connection(gh, slog.New(slog.DiscardHandler))
-	conn.Proxy = "http://10.1.2.3:3128"
-	_, err := creds.NewAppSource(conn, gh.AppKey, creds.AppSourceConfig{Installation: creds.InstallationOfOrg("acme"), Grant: creds.AppGrant{Permissions: orgGrant}}, opts...)
-	var fe *forgeapi.Error
-	if !errors.As(err, &fe) || fe.Code != forgeapi.CodePrivateAddressRefused {
-		t.Errorf("NewAppSource = %v, want %s", err, forgeapi.CodePrivateAddressRefused)
+	for _, proxy := range []string{"", "http://10.1.2.3:3128"} {
+		withProxy := *gh
+		withProxy.Proxy = masked.NewSecret(proxy)
+		conn, opts := connection(&withProxy, slog.New(slog.DiscardHandler))
+		conn.WebBaseURL = "https://10.9.8.7"
+		_, err := creds.NewAppSource(conn, gh.AppKey, creds.AppSourceConfig{Installation: creds.InstallationOfOrg("acme"), Grant: creds.AppGrant{Permissions: orgGrant}}, opts...)
+		var fe *forgeapi.Error
+		if !errors.As(err, &fe) || fe.Code != forgeapi.CodePrivateAddressRefused {
+			t.Errorf("NewAppSource behind %q = %v, want %s", proxy, err, forgeapi.CodePrivateAddressRefused)
+		}
 	}
 }
 

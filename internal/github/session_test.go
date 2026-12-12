@@ -587,8 +587,8 @@ func TestListenCloseOutlastsNoJIT(t *testing.T) {
 }
 
 // GitHub names the holder of a scale set's session in its 409, and the
-// scope's row shows that owner: one bounded line, or none when the
-// message names no owner.
+// scope's row shows that owner when it is spelled as a pool name, or none
+// when the message names no such owner.
 func TestListenHeldNamesTheHolder(t *testing.T) {
 	for _, tc := range []struct {
 		name, message, owner string
@@ -605,16 +605,20 @@ func TestListenHeldNamesTheHolder(t *testing.T) {
 			}
 		})
 	}
-	t.Run("oneBoundedLine", func(t *testing.T) {
-		lf := newListen(t)
-		lf.b.do(func(b *broker) {
-			b.holder = "already has an active session for owner evil\npool" + strings.Repeat("x", 200) + "."
+	for name, owner := range map[string]string{
+		"forgedLine": "evil\ntime=2026-01-01T00:00:00Z level=ERROR msg=pwned",
+		"tooLong":    "pool" + strings.Repeat("x", 200),
+		"notAPool":   "Evil_Pool\x1b[2K",
+	} {
+		t.Run(name, func(t *testing.T) {
+			lf := newListen(t)
+			lf.b.do(func(b *broker) { b.holder = "already has an active session for owner " + owner + "." })
+			lf.run(t, 2, replaceAfterGap(lf, 0, 1))
+			if o := lf.h.owners[0]; o != "" {
+				t.Errorf("owner = %q, want none for an owner not spelled as a pool name", o)
+			}
 		})
-		lf.run(t, 2, replaceAfterGap(lf, 0, 1))
-		if o := lf.h.owners[0]; strings.ContainsAny(o, "\n\r") || len(o) > 67 || !strings.HasPrefix(o, "evil") {
-			t.Errorf("owner = %q, want the holder's name as one line of at most 64 bytes and its cut mark", o)
-		}
-	})
+	}
 }
 
 // A session create GitHub answers not found means it dropped the scale
