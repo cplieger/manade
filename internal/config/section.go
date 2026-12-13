@@ -80,7 +80,7 @@ func (d *docSection) profiles(host string, p *problems) []Profile {
 	out := make([]Profile, 0, len(d.Profiles))
 	for _, name := range slices.Sorted(maps.Keys(d.Profiles)) {
 		dp := d.Profiles[name]
-		at := ProfilePath(name) + "."
+		at := profilePath(name) + "."
 		if dp.Hosts != nil {
 			p.addf(at+"hosts", "refused: the profile's hosts are the pool's; a section lists only the profiles this host serves")
 		}

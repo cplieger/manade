@@ -174,7 +174,7 @@ func pointerPath(ptr jsontext.Pointer) string {
 		case depth == 1 && prev == hostsTable:
 			b.WriteString(strings.TrimPrefix(HostPath(tok), hostsTable))
 		case depth == 1 && prev == profilesTable:
-			b.WriteString(strings.TrimPrefix(ProfilePath(tok), profilesTable))
+			b.WriteString(strings.TrimPrefix(profilePath(tok), profilesTable))
 		case depth == 0:
 			b.WriteString(tok)
 		default:

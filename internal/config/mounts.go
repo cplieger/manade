@@ -107,7 +107,7 @@ type BindSource struct {
 }
 
 func (b *BindSource) at() string {
-	return ProfilePath(b.Profile) + ".mounts[" + strconv.Itoa(b.Index) + "].bind"
+	return profilePath(b.Profile) + ".mounts[" + strconv.Itoa(b.Index) + "].bind"
 }
 
 // BindSources answers the bind mounts of every profile host serves, in the

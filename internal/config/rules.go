@@ -51,14 +51,14 @@ func (c *Config) checkDefault(s *Scope, p *problems) {
 	case pr.Usable(s.Key):
 		return
 	case pr.Deleting:
-		p.addf(at, "%s is being deleted; choose another default profile", ProfilePath(pr.Name))
+		p.addf(at, "%s is being deleted; choose another default profile", profilePath(pr.Name))
 		return
 	}
 	if slices.ContainsFunc(c.Profiles, func(o Profile) bool { return o.Usable(s.Key) }) {
-		p.addf(at, "%s is this scope's default profile but may not serve it; choose another", ProfilePath(pr.Name))
+		p.addf(at, "%s is this scope's default profile but may not serve it; choose another", profilePath(pr.Name))
 		return
 	}
-	p.addf(s.path, "%s is the only profile this scope may use: turn the scope off, or let it use another profile", ProfilePath(pr.Name))
+	p.addf(s.path, "%s is the only profile this scope may use: turn the scope off, or let it use another profile", profilePath(pr.Name))
 }
 
 // checkDeleting refuses a profile prev holds as being deleted that c holds
@@ -71,11 +71,11 @@ func (c *Config) checkDeleting(prev *Config, p *problems) {
 		switch {
 		case !ok || !old.Deleting:
 		case !pr.Deleting:
-			p.addf(ProfilePath(old.Name), "still being deleted; choose another name, or wait until it is gone")
+			p.addf(profilePath(old.Name), "still being deleted; choose another name, or wait until it is gone")
 		default:
 			for j, key := range pr.Retiring {
 				if !old.leaving(key) {
-					p.addf(ProfilePath(old.Name)+".retiring["+strconv.Itoa(j)+"]", "the profile is being deleted, so no scope may start using it")
+					p.addf(profilePath(old.Name)+".retiring["+strconv.Itoa(j)+"]", "the profile is being deleted, so no scope may start using it")
 				}
 			}
 		}
@@ -189,7 +189,7 @@ func checkAllow(h *Host, to netip.Prefix, c *Ceiling, at string, p *problems) {
 }
 
 func (c *Config) checkProfile(pr *Profile, p *problems) {
-	at := func(key string) string { return ProfilePath(pr.Name) + "." + key }
+	at := func(key string) string { return profilePath(pr.Name) + "." + key }
 	for _, name := range pr.Hosts {
 		h, ok := c.Host(name)
 		if !ok {
