@@ -44,6 +44,20 @@ type Counts struct {
 // families and the record's pool fields are empty.
 func (m *Metrics) SetSource(src Source) { m.src.Store(&src) }
 
+// The runners states.
+const (
+	stateStarting = "starting"
+	stateIdle     = "idle"
+	stateBusy     = "busy"
+)
+
+// The jobs_unfundable reasons.
+const (
+	unfundNotAllowed   = "not_allowed"
+	unfundNotServing   = "not_serving"
+	unfundImageMissing = "image_missing"
+)
+
 type descs struct {
 	runners, queued, assigned, unassignable, unfundable  *measure.Desc
 	reservedCPUs, reservedMemory, reservedDisk, headWait *measure.Desc
@@ -53,7 +67,8 @@ type descs struct {
 // a disk budget.
 func (d *descs) collector(collect func(context.Context, *measure.Emitter) error, disk bool) *measure.Collector {
 	scopeProfile := []string{scopeLabel, profileLabel}
-	d.runners = measure.NewGaugeDesc("runners", "Runners now, by state.", measure.UnitCount, []string{scopeLabel, profileLabel, "state"})
+	d.runners = measure.NewGaugeDesc("runners", "Runners now, by state.", measure.UnitCount, []string{scopeLabel, profileLabel, "state"},
+		measure.WithValues("state", stateStarting, stateIdle, stateBusy))
 	d.queued = measure.NewGaugeDesc("jobs_queued",
 		"Ranked jobs waiting in the one queue, less those assigned, unfundable or unassignable.", measure.UnitCount, scopeProfile)
 	d.assigned = measure.NewGaugeDesc("jobs_assigned_unstarted",
@@ -62,7 +77,7 @@ func (d *descs) collector(collect func(context.Context, *measure.Emitter) error,
 		"Queued jobs left out of the queue because GitHub left a funded slot unused for two polls.", measure.UnitCount, scopeProfile)
 	d.unfundable = measure.NewGaugeDesc("jobs_unfundable",
 		"Queued jobs left out of the queue because the pool cannot run them now, by reason.", measure.UnitCount,
-		[]string{scopeLabel, profileLabel, "reason"})
+		[]string{scopeLabel, profileLabel, "reason"}, measure.WithValues("reason", unfundNotAllowed, unfundNotServing, unfundImageMissing))
 	d.reservedCPUs = measure.NewGaugeDesc("reserved_cpus", "CPUs live runners reserve.", measure.UnitNone, nil)
 	d.reservedMemory = measure.NewGaugeDesc("reserved_memory_bytes", "Memory live runners reserve.", measure.UnitBytes, nil)
 	d.headWait = measure.NewGaugeDesc("queue_head_wait_seconds",
@@ -95,15 +110,15 @@ func (m *Metrics) collect(_ context.Context, e *measure.Emitter) error {
 	for i := range snap.Counts {
 		c := &snap.Counts[i]
 		s, p := c.Scope, c.Profile
-		e.Emit(d.runners, float64(c.Starting), s, p, "starting")
-		e.Emit(d.runners, float64(c.Idle), s, p, "idle")
-		e.Emit(d.runners, float64(c.Busy), s, p, "busy")
+		e.Emit(d.runners, float64(c.Starting), s, p, stateStarting)
+		e.Emit(d.runners, float64(c.Idle), s, p, stateIdle)
+		e.Emit(d.runners, float64(c.Busy), s, p, stateBusy)
 		e.Emit(d.queued, float64(c.Queued), s, p)
 		e.Emit(d.assigned, float64(c.AssignedUnstarted), s, p)
 		e.Emit(d.unassignable, float64(c.Unassignable), s, p)
-		e.Emit(d.unfundable, float64(c.NotAllowed), s, p, "not_allowed")
-		e.Emit(d.unfundable, float64(c.NotServing), s, p, "not_serving")
-		e.Emit(d.unfundable, float64(c.ImageMissing), s, p, "image_missing")
+		e.Emit(d.unfundable, float64(c.NotAllowed), s, p, unfundNotAllowed)
+		e.Emit(d.unfundable, float64(c.NotServing), s, p, unfundNotServing)
+		e.Emit(d.unfundable, float64(c.ImageMissing), s, p, unfundImageMissing)
 	}
 	return nil
 }
