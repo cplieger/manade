@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/obs"
 )
@@ -73,7 +73,7 @@ func newAuth(cfg *config.Config, conn *forgeapi.Connection, opts []forgeapi.Opti
 	for i := range cfg.Scopes {
 		s := &cfg.Scopes[i]
 		if a.lookup != nil {
-			a.limit[s.Key] = strings.ToLower(s.Owner)
+			a.limit[s.Key] = urlform.FoldHostASCII(s.Owner)
 		}
 		if _, err := a.source(s); err != nil {
 			return nil, err

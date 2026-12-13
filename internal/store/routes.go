@@ -2,10 +2,10 @@ package store
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/urlform"
 )
 
 // Route is a scope's routing variable as the pool last wrote it: its
@@ -34,6 +34,6 @@ func (s *Store) Routes(ctx context.Context) ([]Route, error) {
 // without case as GitHub compares owner and repository names.
 func (s *Store) RecordRoute(ctx context.Context, rt *Route) error {
 	return s.update(ctx, func(tx *bolttable.Tx) error {
-		return routes.Put(tx, []byte(strings.ToLower(rt.Scope)), rt)
+		return routes.Put(tx, []byte(urlform.FoldHostASCII(rt.Scope)), rt)
 	})
 }

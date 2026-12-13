@@ -91,6 +91,7 @@ func TestResults(t *testing.T) {
 		{raw: "Failed", res: "failed"},
 		{raw: "canceled", res: "cancelled"},
 		{raw: "skipped", res: "other", text: "skipped"},
+		{raw: "fa\u0130led", res: "other", text: "fa\u0130led"},
 	} {
 		t.Run(tc.raw, func(t *testing.T) {
 			if res, text := result(tc.raw); res != tc.res || text != tc.text {

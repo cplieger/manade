@@ -8,8 +8,13 @@ import (
 
 // wireName encodes name as RFC 1035 §3.1 labels.
 func wireName(name string) []byte {
+	return wireLabels(strings.Split(strings.TrimSuffix(name, "."), ".")...)
+}
+
+// wireLabels encodes labels, whatever bytes they hold, as one name.
+func wireLabels(labels ...string) []byte {
 	var b []byte
-	for l := range strings.SplitSeq(strings.TrimSuffix(name, "."), ".") {
+	for _, l := range labels {
 		b = append(b, byte(len(l)))
 		b = append(b, l...)
 	}
@@ -18,9 +23,14 @@ func wireName(name string) []byte {
 
 // query is a recursive query for name of type qtype, class IN.
 func query(id uint16, name string, qtype uint16) []byte {
+	return queryWire(id, wireName(name), qtype)
+}
+
+// queryWire is query for a name already in wire form.
+func queryWire(id uint16, wire []byte, qtype uint16) []byte {
 	b := binary.BigEndian.AppendUint16(nil, id)
 	b = append(b, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0)
-	b = append(b, wireName(name)...)
+	b = append(b, wire...)
 	b = binary.BigEndian.AppendUint16(b, qtype)
 	return binary.BigEndian.AppendUint16(b, 1)
 }

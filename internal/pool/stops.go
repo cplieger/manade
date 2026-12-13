@@ -1,8 +1,7 @@
 package pool
 
 import (
-	"strings"
-
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 )
@@ -92,7 +91,7 @@ func (g *generation) count(st *Stop, key, profile string) {
 // scopeOf finds the scope with key, compared without case as GitHub does.
 func (g *generation) scopeOf(key string) *scope {
 	for k, sc := range g.scopes {
-		if strings.EqualFold(k, key) {
+		if urlform.EqualASCIIFold(k, key) {
 			return sc
 		}
 	}
@@ -108,7 +107,7 @@ func (g *generation) settingsOf(key string) config.Scope {
 		return *sc.cfg
 	}
 	for k, sc := range g.gone {
-		if strings.EqualFold(k, key) {
+		if urlform.EqualASCIIFold(k, key) {
 			return *sc
 		}
 	}

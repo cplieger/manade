@@ -26,6 +26,7 @@ import (
 	"github.com/cplieger/go/httpcache"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/obs"
 )
@@ -302,7 +303,7 @@ func (r *REST) privateGroup(ctx context.Context, s *config.Scope) (bool, error) 
 		}
 		for _, g := range list.Groups {
 			switch {
-			case !strings.EqualFold(g.Name, s.RunnerGroup):
+			case !urlform.EqualASCIIFold(g.Name, s.RunnerGroup):
 			case g.Public == nil:
 				return false, errGroupPublic
 			default:

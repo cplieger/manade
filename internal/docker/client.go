@@ -28,6 +28,7 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/urlform"
 )
 
 // CallTimeout bounds each daemon call. Inside a host under load a create
@@ -105,12 +106,12 @@ func (e *daemonError) Is(target error) bool {
 	case ErrConflict:
 		return e.Code == http.StatusConflict
 	case ErrImageMissing:
-		return e.Code == http.StatusNotFound && strings.Contains(strings.ToLower(e.Message), "no such image")
+		return e.Code == http.StatusNotFound && strings.Contains(urlform.FoldHostASCII(e.Message), "no such image")
 	case ErrNoSpace:
 		return mentionsNoSpace(e.Message)
 	case ErrNetworkMissing:
 		// libnetwork's ErrNoSuchNetwork: "network <name> not found".
-		m := strings.ToLower(e.Message)
+		m := urlform.FoldHostASCII(e.Message)
 		return e.Code == http.StatusNotFound && strings.Contains(m, "network ") && strings.Contains(m, " not found")
 	}
 	return false
@@ -246,7 +247,7 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 // mentionsNoSpace reports the daemon's text for a refusal for want of space,
 // which Docker gives only in its text.
 func mentionsNoSpace(text string) bool {
-	s := strings.ToLower(text)
+	s := urlform.FoldHostASCII(text)
 	return strings.Contains(s, "no space left on device") || strings.Contains(s, "disk quota exceeded")
 }
 

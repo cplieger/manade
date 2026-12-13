@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cplieger/go/urlform"
 )
 
 // The file's shape. Scalars decode as strings so every field is parsed here
@@ -149,7 +151,7 @@ func (f *fileConfig) scopes(cfg *Config, p *problems) []Scope {
 		if !ok {
 			continue
 		}
-		if lk := strings.ToLower(s.Key); seen[lk] {
+		if lk := urlform.FoldHostASCII(s.Key); seen[lk] {
 			p.addf(path, "repeats scope %s", quote(s.Key))
 		} else {
 			seen[lk] = true

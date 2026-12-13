@@ -27,6 +27,7 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/urlform"
 )
 
 // The API versions this client speaks. minAPIVersion is the oldest that has
@@ -93,7 +94,7 @@ func (e *APIError) Error() string {
 // not in the cache, as when something outside the pool removed it.
 func ImageMissing(err error) bool {
 	e, ok := errors.AsType[*APIError](err)
-	return ok && e.Code == http.StatusNotFound && strings.Contains(strings.ToLower(e.Message), "no such image")
+	return ok && e.Code == http.StatusNotFound && strings.Contains(urlform.FoldHostASCII(e.Message), "no such image")
 }
 
 // Unanswered reports a create or start call that ended with no answer from

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/egress"
 )
 
@@ -66,10 +67,14 @@ func newMatcher(d Domains) *Matcher {
 	return m
 }
 
-// Match reports whether name, in any case and with or without its trailing
-// dot, is on the list.
+// Match reports whether name, a DNS name by isName's rule in any ASCII case
+// and with or without its trailing dot, is on the list; any other name is
+// not.
 func (m *Matcher) Match(name string) bool {
 	name = canonical(name)
+	if !isName(name) {
+		return false
+	}
 	if _, ok := m.full[name]; ok {
 		return true
 	}
@@ -82,7 +87,7 @@ func (m *Matcher) Match(name string) bool {
 }
 
 func canonical(name string) string {
-	return strings.ToLower(strings.TrimSuffix(name, "."))
+	return urlform.FoldHostASCII(strings.TrimSuffix(name, "."))
 }
 
 // isName reports whether n is a DNS name of letters, digits, dashes and

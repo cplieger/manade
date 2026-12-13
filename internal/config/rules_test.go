@@ -235,6 +235,7 @@ func TestRegistry(t *testing.T) {
 		{"library/alpine", "", 443},
 		{"docker.io/library/alpine", "", 443},
 		{"Docker.IO/acme/x", "", 443},
+		{"docker.\u0130o/acme/x", "docker.\u0130o", 443},
 		{"ghcr.io/acme/runner", "ghcr.io", 443},
 		{"localhost/runner", "localhost", 443},
 		{"localhost:5000/runner", "localhost", 5000},

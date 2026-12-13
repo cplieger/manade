@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/cplieger/go/urlform"
 )
 
 // ipv6AllowRanges are the IPv6 destinations an allow entry may name: unique
@@ -284,11 +286,13 @@ func checkRegistry(pr *Profile, h *Host, at func(string) string, p *problems) {
 // Registry answers an image reference's registry name and port, with ""
 // for Docker Hub, an IPv6 host without its brackets and port 0 for one out
 // of range. The first component is a registry only when it holds a dot, a
-// colon or an upper-case letter, or is localhost, as in splitDockerDomain of
-// https://github.com/distribution/reference/blob/main/normalize.go.
+// colon or an ASCII upper-case letter (A-Z), or is localhost: the test of
+// splitDockerDomain in
+// https://github.com/distribution/reference/blob/main/normalize.go, with
+// its not-lower-case check read in ASCII.
 func Registry(ref string) (name string, port uint16) {
 	first, _, ok := strings.Cut(ref, "/")
-	if !ok || (!strings.ContainsAny(first, ".:") && first != "localhost" && strings.ToLower(first) == first) {
+	if !ok || (!strings.ContainsAny(first, ".:") && first != "localhost" && urlform.FoldHostASCII(first) == first) {
 		return "", registryPort
 	}
 	name, rawPort, hasPort := strings.Cut(first, ":")
@@ -304,7 +308,7 @@ func Registry(ref string) (name string, port uint16) {
 		}
 		port = uint16(n)
 	}
-	if slices.Contains(dockerHubNames, strings.ToLower(name)) {
+	if slices.Contains(dockerHubNames, urlform.FoldHostASCII(name)) {
 		return "", registryPort
 	}
 	return name, port

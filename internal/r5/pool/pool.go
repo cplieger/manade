@@ -7,10 +7,10 @@ import (
 	"log/slog"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/docker"
 	"github.com/cplieger/manade/internal/r5/github"
@@ -587,7 +587,7 @@ func (p *Pool) unserved() []obs.Counts {
 
 // jobResult maps a JobCompleted's result to obs's vocabulary.
 func jobResult(r string) obs.JobResult {
-	switch strings.ToLower(r) {
+	switch urlform.FoldHostASCII(r) {
 	case "succeeded":
 		return obs.JobSucceeded
 	case "failed":

@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -370,11 +371,12 @@ func (c *watchedConn) Close() error {
 	return c.err
 }
 
-// hasToken reports whether a comma-separated header holds token, in any case.
+// hasToken reports whether a comma-separated header holds token, in any
+// ASCII case, each element trimmed of RFC 9110 §5.6.3 optional whitespace.
 func hasToken(values []string, token string) bool {
 	for _, v := range values {
 		for f := range strings.SplitSeq(v, ",") {
-			if strings.EqualFold(strings.TrimSpace(f), token) {
+			if urlform.EqualASCIIFold(strings.Trim(f, " \t"), token) {
 				return true
 			}
 		}

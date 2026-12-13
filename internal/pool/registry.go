@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -506,7 +506,7 @@ func (r *Registry) orphaned(cfg *config.Config) []github.ScaleSet {
 	var out []github.ScaleSet
 	for _, ss := range known {
 		pr, ok := cfg.Profile(ss.Profile)
-		if !slices.ContainsFunc(cfg.Scopes, func(s config.Scope) bool { return strings.EqualFold(s.Key, ss.Scope) }) || !ok || !pr.Serves(ss.Scope) {
+		if !slices.ContainsFunc(cfg.Scopes, func(s config.Scope) bool { return urlform.EqualASCIIFold(s.Key, ss.Scope) }) || !ok || !pr.Serves(ss.Scope) {
 			out = append(out, ss)
 		}
 	}
@@ -517,4 +517,4 @@ func (r *Registry) orphaned(cfg *config.Config) []github.ScaleSet {
 }
 
 // keyOf names a scale set's record: its scope, without case, and profile.
-func keyOf(ss github.ScaleSet) setKey { return setKey{strings.ToLower(ss.Scope), ss.Profile} }
+func keyOf(ss github.ScaleSet) setKey { return setKey{urlform.FoldHostASCII(ss.Scope), ss.Profile} }
