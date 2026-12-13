@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/manade/internal/host/images"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/host/probe"
+	"github.com/cplieger/manade/internal/host/resolver"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -581,11 +582,11 @@ func TestAFailedRebuildIsRetried(t *testing.T) {
 		s, f, run := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 		fail := &atomic.Bool{}
 		fail.Store(true)
-		s.net.seams.FetchDomains = func(context.Context) ([]byte, error) {
+		s.net.seams.FetchDomains = func(context.Context) (resolver.Domains, error) {
 			if fail.Load() {
-				return nil, errors.New("403 rate limit exceeded")
+				return resolver.Domains{}, errors.New("403 rate limit exceeded")
 			}
-			return []byte(metaBody), nil
+			return metaDomains, nil
 		}
 		changing(t, s, run)
 		deliver(t, s, sectionOf(2, closedHost, smallJSON))

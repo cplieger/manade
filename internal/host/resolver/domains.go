@@ -7,23 +7,20 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/github/actions"
 	"github.com/cplieger/go/filesafe"
-	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/manade/internal/egress"
 )
-
-// metaURL is where GitHub publishes its domain list.
-const metaURL = "https://" + egress.GitHubAPI + "/meta"
 
 // domainsRefresh is how often a host reads the list again.
 const domainsRefresh = 6 * time.Hour
 
-// metaLimit caps the meta body and the saved list; meta is a few hundred KiB.
-const metaLimit = 8 << 20
+// savedLimit caps the saved list's size.
+const savedLimit = 8 << 20
 
 // Where a List came from.
 const (
@@ -44,36 +41,36 @@ type savedList struct {
 	Domains
 }
 
-// parseMeta reads `domains.actions_inbound` out of a `GET /meta` body.
-func parseMeta(body []byte) (Domains, error) {
-	var meta struct {
-		Domains struct {
-			ActionsInbound *Domains `json:"actions_inbound"`
-		} `json:"domains"`
-	}
-	if err := json.Unmarshal(body, &meta); err != nil {
-		return Domains{}, fmt.Errorf("reading GitHub's meta: %w", err)
-	}
-	d := meta.Domains.ActionsInbound
-	if d == nil {
-		return Domains{}, errors.New("GitHub's meta has no domains.actions_inbound")
-	}
-	if err := d.check(); err != nil {
-		return Domains{}, fmt.Errorf("GitHub's meta domains.actions_inbound: %w", err)
-	}
-	return *d, nil
-}
+// Fetch answers GitHub's list of the names self-hosted runners reach.
+type Fetch func(ctx context.Context) (Domains, error)
 
-// Fetch answers a `GET /meta` body.
-type Fetch func(ctx context.Context) ([]byte, error)
-
-// FetchMeta answers the Fetch that reads metaURL through client.
-func FetchMeta(client *http.Client) Fetch {
-	return func(ctx context.Context) ([]byte, error) {
-		return httpclient.GetBytes(ctx, client, metaURL, httpclient.WithMaxBodyBytes(metaLimit),
-			httpclient.WithHeaders(func(r *http.Request) {
-				r.Header.Set("Accept", "application/vnd.github+json")
-			}))
+// FetchGitHub answers the Fetch that reads github.com's Actions inbound
+// domains through one anonymous client with opts. The client opens on the
+// first read, and a failed open is that read's error, so the next read
+// opens again.
+func FetchGitHub(opts ...forgeapi.Option) Fetch {
+	var (
+		mu     sync.Mutex
+		client *forgeapi.Client
+	)
+	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub, Anonymous: true}
+	return func(ctx context.Context) (Domains, error) {
+		mu.Lock()
+		if client == nil {
+			c, err := forgeapi.Open(ctx, conn, opts...)
+			if err != nil {
+				mu.Unlock()
+				return Domains{}, err
+			}
+			client = c
+		}
+		c := client
+		mu.Unlock()
+		d, err := actions.InboundDomains(ctx, c)
+		if err != nil {
+			return Domains{}, err
+		}
+		return Domains{Full: d.Full, Wildcard: d.Wildcard}, nil
 	}
 }
 
@@ -137,13 +134,12 @@ func (e *saveError) Unwrap() error { return e.err }
 // refresh reads the list once. A good read replaces the list, then is saved;
 // a failed one keeps the last good list.
 func (s *Source) refresh(ctx context.Context) error {
-	body, err := s.fetch(ctx)
+	d, err := s.fetch(ctx)
 	if err != nil {
-		return fmt.Errorf("reading %s: %w", metaURL, err)
+		return fmt.Errorf("reading GitHub's meta: %w", err)
 	}
-	d, err := parseMeta(body)
-	if err != nil {
-		return err
+	if err = d.check(); err != nil {
+		return fmt.Errorf("GitHub's meta domains.actions_inbound: %w", err)
 	}
 	l := List{At: time.Now(), Source: SourceRead, Domains: d}
 	s.cur.Store(&current{m: newMatcher(d), list: l})
@@ -158,7 +154,7 @@ func (s *Source) refresh(ctx context.Context) error {
 }
 
 func (s *Source) load(ctx context.Context) (List, bool, error) {
-	b, err := filesafe.ReadBounded(ctx, s.path, metaLimit)
+	b, err := filesafe.ReadBounded(ctx, s.path, savedLimit)
 	if errors.Is(err, fs.ErrNotExist) {
 		return List{}, false, nil
 	}
