@@ -47,6 +47,9 @@ func Table() *httpwire.Table {
 	return &httpwire.Table{
 		Catalog: codes.Catalog,
 		MaxBody: 4 << 10,
+		Areas: []httpwire.Area{
+			{Name: "hosts", Description: "The runner hosts the control plane enrols, and the join tokens they enrol with."},
+		},
 		Endpoints: []httpwire.Endpoint{
 			{
 				Name: "hosts.token", Method: http.MethodPost, Path: "/hosts/tokens", Access: bySocket,
