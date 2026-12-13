@@ -10,8 +10,8 @@ github.com/cplieger/forgeapi/v3 v3.0.0-dev.56 h1:jF+2sqvwGIetqvw1bUAXoNny1TBwpXO
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.56/go.mod h1:gafHY2tNnWy3bO+VKt5SK/mgOFYStiV7cTaVXa012V8=
 github.com/cplieger/go/apptest v1.0.0-dev.11 h1:VMCZ3roATJqhcHiS7hJ3ta42rHK5vmgJzO1RUfIzjxM=
 github.com/cplieger/go/apptest v1.0.0-dev.11/go.mod h1:uxuW2E4crzMz08sydYcOOChiCpSm9CNrtz78bVfz2rQ=
-github.com/cplieger/go/chartdata/v2 v2.0.0-dev.9 h1:pg0vCv2E/SLrEwhWqGSmpTYhg8KtW68gbDgcIdWiDTI=
-github.com/cplieger/go/chartdata/v2 v2.0.0-dev.9/go.mod h1:6cGFoYkhIIRR5KYeBdbf3zM0fVA3Rjawvpic2tvCk5Y=
+github.com/cplieger/go/chartdata/v2 v2.0.0-dev.10 h1:11R8LDQse3MwKLXBQz1BFBIDMxbmx0JxRzICoE6Wzzw=
+github.com/cplieger/go/chartdata/v2 v2.0.0-dev.10/go.mod h1:9DJAWvdR2VwJSFVgPkbWvnmCr4uL44Zzv9SY9XPegLk=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.13 h1:3sbP9b7HCA1Ftgo2B6z2weA2s3+LzOBoRhdi3GslF6U=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.13/go.mod h1:WFj+/itc4ZzupZ6KYPmHHPAh5MakMhyOBrADpiR4pRI=
 github.com/cplieger/go/errcode v1.0.0-dev.6 h1:YK5stXyInNNgEnwFKswcOSZVjgh+aPznsSq0kqmwqYs=
@@ -34,8 +34,8 @@ github.com/cplieger/go/keylock v1.2.0-dev.2 h1:CSyqDVWBD3LHe6FlDHsGTB1o4/m5UhqVK
 github.com/cplieger/go/keylock v1.2.0-dev.2/go.mod h1:m5AzX5QNeWBAct4zFDXTNwNp6GM8MySDH0eBT1Uayok=
 github.com/cplieger/go/masked v1.1.0-dev.3 h1:nEwyyv7ZxVqFXgimG9qCwxwHGM3mRWK41TWwDehDd9U=
 github.com/cplieger/go/masked v1.1.0-dev.3/go.mod h1:N0eIef0pWyTxOuLGCA1z0aWB1XDMk7SFRePPF39R/eQ=
-github.com/cplieger/go/measure/v3 v3.0.0-dev.3 h1:tu7kP2MvVPXHmonCIieJQL+qWXnc8pyet/zT3SQurGc=
-github.com/cplieger/go/measure/v3 v3.0.0-dev.3/go.mod h1:eaRTrJbcxUd/CtwKxNTVoJ4c3O30mNc/wJmQsSNGUmA=
+github.com/cplieger/go/measure/v3 v3.0.0-dev.5 h1:prlAr69pR34fRAbHKcAGIki1Cf2Botge/XKLVzKS6wk=
+github.com/cplieger/go/measure/v3 v3.0.0-dev.5/go.mod h1:eaRTrJbcxUd/CtwKxNTVoJ4c3O30mNc/wJmQsSNGUmA=
 github.com/cplieger/go/ownersock v1.1.0-dev.5 h1:0Wk7+Ejm8mL5kbQ/Fh5iD39A1VlG0G5w1XRXFimA6lA=
 github.com/cplieger/go/ownersock v1.1.0-dev.5/go.mod h1:53sw70mG/djPKLEyW3Dw50lsIgk2i3EgB8d150jJbZM=
 github.com/cplieger/go/pathinside v1.2.0-dev.4 h1:2PNIZMkGcaJ7hr/98SaxsNTb5ZoRU6CBNvjzj0onuzE=
