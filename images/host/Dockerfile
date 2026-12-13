@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # platform floor (cgroup v1) before it merges: Docker 29 warns that its
 # cgroup v1 support ends by May 2029
 # (https://github.com/moby/moby/issues/51111).
-FROM docker:29-dind@sha256:4dda1d83098d4c558ba4699e172b396c85b8c1f93e2f7bd8ad58ab266d902b34
+FROM docker:29-dind@sha256:ff6bd2b68a433ad63bb88db1db2087d0e6d1a5a913b3ca42dfe3cb3bd6475881
 ARG PKG_REFRESH=static
 # The host runs on nf_tables alone: the base image's legacy iptables and its
 # symlink farm go, so nothing on the host can load a legacy rule. The CLI
