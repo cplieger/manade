@@ -16,6 +16,31 @@ func nameOf(last int) []byte {
 	return wireLabels(l63, l63, l63, strings.Repeat("b", last))
 }
 
+// hopsOf answers a query whose name is three 63-octet labels of a, b and c
+// and one of last d octets, each label but the last followed by a pointer to
+// the next: 255 octets in all when last is 61, across three hops and no loop.
+func hopsOf(last int) []byte {
+	msg := append([]byte(nil), query(9, "github.com", typeA)[:12]...)
+	for i := range 4 {
+		if len(msg) > 12 {
+			ptr := len(msg) + 2
+			if i == 1 {
+				ptr += 4
+			}
+			msg = append(msg, 0xc0|byte(ptr>>8), byte(ptr))
+		}
+		if i == 1 {
+			msg = append(msg, 0, 1, 0, 1)
+		}
+		l := 63
+		if i == 3 {
+			l = last
+		}
+		msg = append(append(msg, byte(l)), bytes.Repeat([]byte{'a' + byte(i)}, l)...)
+	}
+	return append(msg, 0)
+}
+
 func TestAddresses(t *testing.T) {
 	q := query(7, "codeload.github.com", typeA)
 	resp := response(q, 0,
@@ -105,23 +130,6 @@ func TestMalformed(t *testing.T) {
 	twoQuestions[5] = 2
 	longLoop := append(append([]byte(nil), q[:12]...), 63)
 	longLoop = append(append(longLoop, bytes.Repeat([]byte{0xff}, 63)...), 0xc0, 12, 0, 1, 0, 1)
-	// Four 63-octet labels, each but the last ending in a pointer to the
-	// next: 257 octets, no loop and three hops.
-	hops := append([]byte(nil), q[:12]...)
-	for i := range 4 {
-		if len(hops) > 12 {
-			ptr := len(hops) + 2
-			if i == 1 {
-				ptr += 4
-			}
-			hops = append(hops, 0xc0|byte(ptr>>8), byte(ptr))
-		}
-		if i == 1 {
-			hops = append(hops, 0, 1, 0, 1)
-		}
-		hops = append(append(hops, 63), bytes.Repeat([]byte{'a' + byte(i)}, 63)...)
-	}
-	hops = append(hops, 0)
 	for _, tc := range []struct {
 		name string
 		msg  []byte
@@ -130,7 +138,7 @@ func TestMalformed(t *testing.T) {
 		{"a pointer loop", loop},
 		{"a pointer loop over a long label", longLoop},
 		{"a 256-octet name", queryWire(9, nameOf(62), typeA)},
-		{"a 257-octet name across pointers", hops},
+		{"a 257-octet name across pointers", hopsOf(63)},
 		{"a label type the format reserves", badLabel},
 		{"two questions", twoQuestions},
 		{"a question cut short", q[:len(q)-1]},
@@ -144,6 +152,17 @@ func TestMalformed(t *testing.T) {
 	t.Run("a 255-octet name", func(t *testing.T) {
 		if _, err := parseQuestion(queryWire(9, nameOf(61), typeA)); err != nil {
 			t.Errorf("parseQuestion = %v", err)
+		}
+	})
+	t.Run("a 255-octet name across pointers", func(t *testing.T) {
+		want := strings.Join([]string{strings.Repeat("a", 63), strings.Repeat("b", 63), strings.Repeat("c", 63), strings.Repeat("d", 61)}, ".")
+		if rq, err := parseQuestion(hopsOf(61)); err != nil || rq.name != want {
+			t.Errorf("parseQuestion = %q, %v", rq.name, err)
+		}
+	})
+	t.Run("a pointer loop over a long label stops at the name bound", func(t *testing.T) {
+		if n := testing.AllocsPerRun(20, func() { _, _ = parseQuestion(longLoop) }); n > 80 {
+			t.Errorf("parseQuestion made %v allocations", n)
 		}
 	})
 	t.Run("an answer cut short", func(t *testing.T) {

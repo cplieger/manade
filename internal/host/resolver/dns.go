@@ -18,7 +18,7 @@ const (
 	classIN    = 1
 	flagQR     = 0x8000
 	maxPointer = 64
-	maxName    = 255
+	maxName    = 255 // RFC 1035 §2.3.4, in wire octets
 )
 
 // rcode is a response code (RFC 1035 §4.1.1).
@@ -105,8 +105,8 @@ func addresses(resp []byte, q question) ([]Record, error) {
 // presentation form without its trailing dot, and the offset past it in msg.
 // A-Z fold to a-z, as DNS case-insensitivity is ASCII-only (RFC 4343 §2.1),
 // and escapeLabel writes each label, so the name is visible ASCII and a '.'
-// inside a label stays one label. A name longer than RFC 1035 §2.3.4's 255
-// octets, counted across compression pointers, is malformed.
+// inside a label stays one label. A name longer than maxName octets, counted
+// across compression pointers, is malformed.
 func readName(msg []byte, off int) (name string, next int, err error) {
 	var labels []string
 	next, room := -1, maxName
