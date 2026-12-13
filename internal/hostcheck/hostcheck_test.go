@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -24,20 +23,9 @@ func remote(host string) *http.Request {
 	return r
 }
 
-func mustURL(t *testing.T, raw string) *url.URL {
-	t.Helper()
-	u, err := url.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return u
-}
-
-// A Host must be an IP literal, localhost, the public URL's
-// host or a listed name.
+// A Host must be an IP literal, localhost or a listed name.
 func TestPolicyAdmitsTheHostCheckRule(t *testing.T) {
 	c := hostcheck.New([]string{"scrape.lan"}, slog.New(slog.DiscardHandler))
-	c.Set(mustURL(t, "https://manade.example.com"), []string{"saved.example.net"})
 	for _, tc := range []struct {
 		name, host string
 		want       bool
@@ -46,11 +34,8 @@ func TestPolicyAdmitsTheHostCheckRule(t *testing.T) {
 		{"anIPv6Literal", "[2001:db8::7]:7465", true},
 		{"localhost", "localhost:7465", true},
 		{"anAllowedHostsName", "scrape.lan", true},
-		{"thePublicURLsHost", "manade.example.com", true},
-		{"thePublicURLsHostWithAPort", "manade.example.com:8443", true},
-		{"aSavedName", "SAVED.example.net", true},
 		{"aRebindingName", "attacker.example", false},
-		{"aSubdomainOfThePublicHost", "x.manade.example.com", false},
+		{"aSubdomainOfAListedName", "x.scrape.lan", false},
 		{"noHost", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,7 +46,7 @@ func TestPolicyAdmitsTheHostCheckRule(t *testing.T) {
 	}
 }
 
-// With nothing saved and no ALLOWED_HOSTS the check still refuses a name.
+// With no ALLOWED_HOSTS the check still refuses a name.
 func TestPolicyRefusesANameWithNothingListed(t *testing.T) {
 	c := hostcheck.New(nil, slog.New(slog.DiscardHandler))
 	if c.Policy().Allows(remote("attacker.example")) {
@@ -103,34 +88,9 @@ func TestNewLogsNothingForUsableEntries(t *testing.T) {
 	}
 }
 
-// A later Set replaces the saved names and public URL; the environment's
-// stay.
-func TestSetReplacesTheSavedHosts(t *testing.T) {
-	c := hostcheck.New([]string{"scrape.lan"}, slog.New(slog.DiscardHandler))
-	c.Set(mustURL(t, "https://old.example.com"), []string{"old-name.example"})
-	c.Set(mustURL(t, "https://new.example.com"), nil)
-	for _, tc := range []struct {
-		host string
-		want bool
-	}{
-		{"new.example.com", true},
-		{"old.example.com", false},
-		{"old-name.example", false},
-		{"scrape.lan", true},
-	} {
-		if got := c.Policy().Allows(remote(tc.host)); got != tc.want {
-			t.Errorf("Allows(Host %q) = %v, want %v", tc.host, got, tc.want)
-		}
-	}
-	c.Set(nil, nil)
-	if c.Policy().Allows(remote("new.example.com")) {
-		t.Error("Allows(new.example.com) after the public URL was cleared = true, want false")
-	}
-}
-
-// The ops listener reads Policy on each request, so a public URL saved
-// while it serves is admitted with no restart.
-func TestOpsListenerFollowsAPublicURLSavedAtRunTime(t *testing.T) {
+// The ops listener refuses an unlisted host with a remediation naming
+// ALLOWED_HOSTS.
+func TestOpsListenerRefusalNamesAllowedHosts(t *testing.T) {
 	c := hostcheck.New(nil, slog.New(slog.DiscardHandler))
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	ctx, cancel := context.WithCancel(t.Context())
@@ -149,35 +109,22 @@ func TestOpsListenerFollowsAPublicURLSavedAtRunTime(t *testing.T) {
 			t.Errorf("RunWithOps = %v", err)
 		}
 	})
-	get := func() (int, string) {
-		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+ops.Addr().String()+"/healthz", http.NoBody)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Host = "manade.example.com"
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return resp.StatusCode, string(body)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+ops.Addr().String()+"/healthz", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code, body := get(); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") ||
-		!strings.Contains(body, "Add this request's host name to ALLOWED_HOSTS, or use a host name it lists.") {
-		t.Errorf("before the save: %d %s, want 403 host_not_allowed naming ALLOWED_HOSTS", code, body)
+	req.Host = "manade.example.com"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	c.Set(mustURL(t, "https://manade.example.com"), nil)
-	if code, body := get(); code != http.StatusOK {
-		t.Errorf("after the save: %d %s, want 200", code, body)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
 	}
-	c.Set(nil, nil)
-	if code, body := get(); code != http.StatusForbidden ||
-		!strings.Contains(body, "Add this request's host name to ALLOWED_HOSTS or the security settings, or use a host name they list.") {
-		t.Errorf("after the public URL was cleared: %d %s, want 403 naming ALLOWED_HOSTS and the security settings", code, body)
+	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(body), "host_not_allowed") ||
+		!strings.Contains(string(body), "Add this request's host name to ALLOWED_HOSTS, or use a host name it lists.") {
+		t.Errorf("%d %s, want 403 host_not_allowed naming ALLOWED_HOSTS", resp.StatusCode, body)
 	}
 }
