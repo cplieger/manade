@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -218,22 +220,26 @@ func TestFetchGitHub(t *testing.T) {
 		}
 	})
 	t.Run("reads from the one host the bootstrap list admits", func(t *testing.T) {
-		var hosts []string
-		wire := roundTrip(func(r *http.Request) (*http.Response, error) {
-			hosts = append(hosts, r.URL.Hostname())
-			return nil, errors.New("no network")
-		})
-		fetch := FetchGitHub(forgeapi.WithRetries(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithWireTransport(wire))
-		if _, err := fetch(t.Context()); err == nil {
-			t.Fatal("FetchGitHub over a failing wire answered no error")
+		w := &metaWire{remaining: 59}
+		fetch := FetchGitHub(forgeapi.WithRetries(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithWireTransport(w))
+		if _, err := fetch(t.Context()); err != nil {
+			t.Fatalf("FetchGitHub = %v, want the list", err)
 		}
-		if len(hosts) == 0 {
-			t.Fatal("FetchGitHub sent no request")
+		if !slices.Contains(w.sent, egress.GitHubAPI+" /meta") {
+			t.Errorf("FetchGitHub sent %v, want GET /meta among them", w.sent)
 		}
-		for _, h := range hosts {
-			if h != egress.GitHubAPI {
-				t.Errorf("FetchGitHub reached %s, want only %s", h, egress.GitHubAPI)
+		for _, r := range w.sent {
+			if h, _, _ := strings.Cut(r, " "); h != egress.GitHubAPI {
+				t.Errorf("FetchGitHub reached %s, want only %s", r, egress.GitHubAPI)
 			}
+		}
+	})
+	t.Run("reads with half the anonymous hour spent", func(t *testing.T) {
+		w := &metaWire{remaining: 30}
+		fetch := FetchGitHub(forgeapi.WithRetries(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithWireTransport(w))
+		d, err := fetch(t.Context())
+		if err != nil || !slices.Equal(d.Full, inbound.Full) || !slices.Equal(d.Wildcard, inbound.Wildcard) {
+			t.Errorf("FetchGitHub = %+v, %v, want %+v", d, err, inbound)
 		}
 	})
 	t.Run("a refused open is every read's error", func(t *testing.T) {
@@ -247,6 +253,29 @@ func TestFetchGitHub(t *testing.T) {
 	})
 }
 
-type roundTrip func(*http.Request) (*http.Response, error)
+// metaWire answers GET /versions, reporting remaining of GitHub's anonymous
+// hour, and GET /meta with inbound, recording each request's host and path.
+type metaWire struct {
+	sent      []string
+	remaining int
+}
 
-func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func (w *metaWire) RoundTrip(r *http.Request) (*http.Response, error) {
+	w.sent = append(w.sent, r.URL.Hostname()+" "+r.URL.Path)
+	body := `["2022-11-28"]`
+	if strings.HasSuffix(r.URL.Path, "/meta") {
+		b, err := json.Marshal(map[string]any{"domains": map[string]any{"actions_inbound": map[string]any{"full_domains": inbound.Full, "wildcard_domains": inbound.Wildcard}}})
+		if err != nil {
+			return nil, err
+		}
+		body = string(b)
+	}
+	h := http.Header{}
+	h.Set("Content-Type", "application/json")
+	h.Set("X-GitHub-Request-Id", "1")
+	h.Set("X-RateLimit-Resource", "core")
+	h.Set("X-RateLimit-Limit", "60")
+	h.Set("X-RateLimit-Remaining", strconv.Itoa(w.remaining))
+	h.Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10))
+	return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+}
