@@ -31,7 +31,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 	}
 	first := settings(`{}`)
 	if ans, err := h.deliver(1, first); err != nil || ans.Hash != hashOf(t, first) {
-		t.Fatalf("PUT /v1/section = %+v, %v", ans, err)
+		t.Fatalf("PUT /section = %+v, %v", ans, err)
 	}
 	running := h.up(hashOf(t, first))
 	_, err := h.deliver(2, settings(`{"egress": {"open": true}}`))
@@ -133,7 +133,7 @@ func TestJobNetworkRecreated(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Minute)
 		defer cancel()
 		if _, err := h.api().Probe(ctx, 30*time.Minute); err != nil {
-			t.Fatalf("POST /v1/probe with the job network removed: %v", err)
+			t.Fatalf("POST /probe with the job network removed: %v", err)
 		}
 		h.inner("network", "inspect", "manade")
 	})

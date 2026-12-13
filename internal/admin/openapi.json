@@ -118,7 +118,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/v1/hosts/tokens": {
+    "/hosts/tokens": {
       "post": {
         "description": "Answers a join token for the named host, shown only in this answer. The request is authenticated by the admin socket's peer check.",
         "operationId": "hosts.token",

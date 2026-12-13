@@ -1055,7 +1055,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/v1/events": {
+    "/events": {
       "get": {
         "description": "Streams each runner change and a heartbeat while none changes; restarting is the last event before the host restarts. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "events.stream",
@@ -1475,7 +1475,7 @@
         }
       }
     },
-    "/v1/probe": {
+    "/probe": {
       "post": {
         "description": "Runs the egress probe after any run in progress ends. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "probe.run",
@@ -2044,7 +2044,7 @@
         }
       }
     },
-    "/v1/runners": {
+    "/runners": {
       "get": {
         "description": "Answers every runner the host holds. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "runners.list",
@@ -3138,7 +3138,7 @@
         }
       }
     },
-    "/v1/runners/{name}": {
+    "/runners/{name}": {
       "delete": {
         "description": "Stops and removes the runner's container and its record; with diag, answers its _diag tar first, or 204 when it has none. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "runners.delete",
@@ -3719,7 +3719,7 @@
         }
       }
     },
-    "/v1/runners/{name}/logs": {
+    "/runners/{name}/logs": {
       "get": {
         "description": "Answers the runner's last tail lines. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "runners.logs",
@@ -4221,7 +4221,7 @@
         }
       }
     },
-    "/v1/section": {
+    "/section": {
       "put": {
         "description": "Checks the section, writes it and applies it, answering how. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "section.put",
@@ -4937,7 +4937,7 @@
         }
       }
     },
-    "/v1/status": {
+    "/status": {
       "get": {
         "description": "Answers the host's link, section, limits, profiles and checks. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "status.get",

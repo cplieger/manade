@@ -16,7 +16,7 @@ func TestTheHostTableAnswersOnlyOnAMarkedConnection(t *testing.T) {
 	t.Cleanup(off.Close)
 	for _, ep := range Table().Endpoints {
 		t.Run(ep.Name, func(t *testing.T) {
-			url := off.URL + "/v1" + strings.ReplaceAll(ep.Path, "{name}", "r1")
+			url := off.URL + strings.ReplaceAll(ep.Path, "{name}", "r1")
 			resp, body := do(t, ep.Method, url, bodies[ep.Name])
 			env, err := httpwire.DecodeEnvelope(body)
 			if resp.StatusCode != http.StatusInternalServerError || err != nil || env.Code != "internal_not_run" {
@@ -28,7 +28,7 @@ func TestTheHostTableAnswersOnlyOnAMarkedConnection(t *testing.T) {
 		t.Errorf("a request off the link reached the backend: created %v, deleted %v, sections %d, probe deadline read %d times", b.created, b.deleted, len(b.sections), b.deadlineAsks)
 	}
 	on := serve(t, &fakeBackend{})
-	if resp, body := do(t, http.MethodGet, on.URL+"/v1/status", ""); resp.StatusCode != http.StatusOK {
+	if resp, body := do(t, http.MethodGet, on.URL+"/status", ""); resp.StatusCode != http.StatusOK {
 		t.Errorf("status.get on a marked connection: %d %s", resp.StatusCode, body)
 	}
 }

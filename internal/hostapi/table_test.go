@@ -26,8 +26,8 @@ func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Prefix != "/v1" {
-		t.Errorf("prefix %q, want /v1", d.Prefix)
+	if d.Prefix != "" {
+		t.Errorf("prefix %q, want none", d.Prefix)
 	}
 	var names []string
 	for i := range d.Endpoints {
@@ -65,7 +65,7 @@ func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
 // and fails here until WireVersion's major is raised and the new
 // Wire-Version recorded as wire.
 func TestTheWireVersionMovesWithTheDocument(t *testing.T) {
-	const major, wire = "manade-host/6", "20d2104f8ae4bfa5"
+	const major, wire = "manade-host/7", "e987eecb919d5c0a"
 	if got := httpwire.WireVersion(hostapi.Document); hostapi.WireVersion != major || got != wire {
 		t.Errorf("WireVersion %s with the document at Wire-Version %s; recorded %s at %s: raise the major and record the new Wire-Version", hostapi.WireVersion, got, major, wire)
 	}

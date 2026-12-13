@@ -36,12 +36,12 @@ func waitingOn(t *testing.T, self *config.Self, p *seams) *supervisor {
 	return newSupervisor(self, &Options{Log: slog.New(slog.DiscardHandler)}, filepath.Join(t.TempDir(), "section.json"), p)
 }
 
-// refusedAt answers the field paths of err, a 422 from PUT /v1/section.
+// refusedAt answers the field paths of err, a 422 from PUT /section.
 func refusedAt(t *testing.T, err error) []string {
 	t.Helper()
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
 	if !ok {
-		t.Fatalf("PUT /v1/section = %v, want a refusal", err)
+		t.Fatalf("PUT /section = %v, want a refusal", err)
 	}
 	out := make([]string, len(sr.Errors))
 	for i, e := range sr.Errors {

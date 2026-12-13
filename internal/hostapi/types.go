@@ -23,7 +23,7 @@ import (
 // different versions refuse at the upgrade, never at a start. Its major
 // moves with Document's Wire-Version, which
 // TestTheWireVersionMovesWithTheDocument records beside it.
-const WireVersion = "manade-host/6"
+const WireVersion = "manade-host/7"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -76,7 +76,7 @@ const (
 	answerLimit = 16 << 20
 )
 
-// Section is a PUT /v1/section body and the host's persisted section: the
+// Section is a PUT /section body and the host's persisted section: the
 // settings revision the control plane built it from, and the section in the
 // settings document's vocabulary, which the host parses with the one parser.
 type Section struct {
@@ -115,7 +115,7 @@ const (
 	SectionFailed SectionApplies = "failed"
 )
 
-// SectionAnswer is a PUT /v1/section answer.
+// SectionAnswer is a PUT /section answer.
 type SectionAnswer struct {
 	Hash    string         `json:"hash"`
 	Applies SectionApplies `json:"applies"`
@@ -196,7 +196,7 @@ type Ceiling struct {
 	AllowIPv6     bool `json:"allow_ipv6"`
 }
 
-// Status is the host's account of itself (GET /v1/status). The control
+// Status is the host's account of itself (GET /status). The control
 // plane gives a host work only while it runs the section last delivered
 // and its proof holds, and exports each figure. A host waiting for its
 // first section answers its version, Section and Ceiling alone.
@@ -230,7 +230,7 @@ type Status struct {
 	Memory       MemoryStatus  `json:"memory"`
 	Data         DataStatus    `json:"data"`
 	Rules        RulesStatus   `json:"rules"`
-	// ProbeDeadline bounds a POST /v1/probe: two runs of the host's
+	// ProbeDeadline bounds a POST /probe: two runs of the host's
 	// current probe plan, the one a request may wait out and its own.
 	ProbeDeadline Millis `json:"probe_deadline_ms"`
 }
@@ -434,7 +434,7 @@ type CallLatency struct {
 	Sum float64 `json:"sum"`
 }
 
-// RunnerRequest is a POST /v1/runners body.
+// RunnerRequest is a POST /runners body.
 type RunnerRequest struct {
 	Profile    string   `json:"profile"`
 	RunnerName string   `json:"runner_name"`
@@ -515,13 +515,13 @@ type Usage struct {
 	PeakMemory Bytes `json:"peak_memory,omitempty"`
 }
 
-// RunnerAnswer is a POST /v1/runners answer.
+// RunnerAnswer is a POST /runners answer.
 type RunnerAnswer struct {
 	InstanceID string `json:"instance_id"`
 	Runner     Runner `json:"runner"`
 }
 
-// RunnerList is a GET /v1/runners answer: every runner the supervisor with
+// RunnerList is a GET /runners answer: every runner the supervisor with
 // InstanceID holds, from its POST's answer on.
 type RunnerList struct {
 	InstanceID string   `json:"instance_id"`
@@ -540,7 +540,7 @@ const (
 	EventRestarting EventType = "restarting"
 )
 
-// Event is one frame's data on GET /v1/events: a runner's new state, a heartbeat or
+// Event is one frame's data on GET /events: a runner's new state, a heartbeat or
 // the restart announcement, the last two with no runner.
 type Event struct {
 	Time       time.Time `json:"time"`
@@ -549,7 +549,7 @@ type Event struct {
 	InstanceID string    `json:"instance_id"`
 }
 
-// ProbeReport is a POST /v1/probe answer.
+// ProbeReport is a POST /probe answer.
 type ProbeReport struct {
 	StartedAt  time.Time `json:"started_at"`
 	EndedAt    time.Time `json:"ended_at"`

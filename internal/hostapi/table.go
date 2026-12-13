@@ -75,12 +75,12 @@ func withUp(cs ...errcode.Code) []errcode.Code {
 	return append(append([]errcode.Code{}, upCodes...), cs...)
 }
 
-// Table answers the host API's table.
+// Table answers the host API's table. It has no prefix because the host's
+// Link serves this table alone; its version travels in the upgrade token.
 func Table() *httpwire.Table {
 	runner := reflect.TypeFor[runnerParams]()
 	return &httpwire.Table{
 		Catalog: codes.Catalog,
-		Prefix:  "/v1",
 		MaxBody: SectionLimit,
 		Endpoints: []httpwire.Endpoint{
 			{

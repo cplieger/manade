@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,9 +50,21 @@ const shownToken = "manade-join-1.test-key" // gitleaks:allow
 
 // serve answers the admin table on a peer-checked socket and the socket's
 // path; log takes the server's log lines.
+// shortDir answers a fresh directory whose path does not grow with the test's
+// name, so a socket in it stays under the 108-byte unix socket path limit.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "adm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
 func serve(t *testing.T, f *fakeTokens, log *bytes.Buffer) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "admin", "admin.sock")
+	path := filepath.Join(shortDir(t), "admin", "admin.sock")
 	ln, err := ownersock.Listen(ownersock.Config{Path: path})
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +170,7 @@ func TestAFailedHostTokenAnswersNoCause(t *testing.T) {
 // marked, so mounted on any other listener it runs nothing.
 func TestTheAdminTableAnswersOnlyOnThePeerCheckedSocket(t *testing.T) {
 	f := &fakeTokens{}
-	path := filepath.Join(t.TempDir(), "plain.sock")
+	path := filepath.Join(shortDir(t), "plain.sock")
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)

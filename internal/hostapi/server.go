@@ -184,21 +184,21 @@ func NewServer(backend Backend, instanceID string, log *slog.Logger) *Server {
 	return &Server{backend: backend, instanceID: instanceID, log: log, heartbeat: heartbeatEvery}
 }
 
-// Handler answers every row of the host table under /v1, each bounded as
-// its row's wait needs.
+// Handler answers every row of the host table, each bounded as its row's
+// wait needs.
 func (s *Server) Handler() http.Handler {
 	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(Document), httpwire.WithGuard(linkGuard{}), httpwire.WithLogger(s.log))
 	if err != nil {
 		panic("hostapi: the host table does not bind: " + err.Error())
 	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /v1/status", s.bounded(quickTimeout, api))
-	mux.Handle("POST /v1/runners", s.bounded(quickTimeout, api))
-	mux.Handle("GET /v1/runners", s.bounded(callBound, api))
-	mux.Handle("DELETE /v1/runners/{name}", s.bounded(deleteBound, api))
-	mux.Handle("GET /v1/runners/{name}/logs", s.bounded(callBound, api))
-	mux.Handle("PUT /v1/section", s.bounded(callBound, api))
-	mux.Handle("POST /v1/probe", s.probeBounded(api))
+	mux.Handle("GET /status", s.bounded(quickTimeout, api))
+	mux.Handle("POST /runners", s.bounded(quickTimeout, api))
+	mux.Handle("GET /runners", s.bounded(callBound, api))
+	mux.Handle("DELETE /runners/{name}", s.bounded(deleteBound, api))
+	mux.Handle("GET /runners/{name}/logs", s.bounded(callBound, api))
+	mux.Handle("PUT /section", s.bounded(callBound, api))
+	mux.Handle("POST /probe", s.probeBounded(api))
 	mux.Handle("/", api)
 	return mux
 }

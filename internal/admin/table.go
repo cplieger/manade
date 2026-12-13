@@ -41,11 +41,11 @@ type JoinToken struct {
 	Token     string    `json:"token"`
 }
 
-// Table answers the admin socket's table.
+// Table answers the admin socket's table. It has no prefix because the
+// socket serves this table alone.
 func Table() *httpwire.Table {
 	return &httpwire.Table{
 		Catalog: codes.Catalog,
-		Prefix:  "/v1",
 		MaxBody: 4 << 10,
 		Endpoints: []httpwire.Endpoint{
 			{

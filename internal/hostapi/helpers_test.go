@@ -16,7 +16,7 @@ type fakeBackend struct {
 	err, subscribeErr error
 	changes           chan Runner
 	probe             func(ctx context.Context) (ProbeReport, error)
-	// section answers each PUT /v1/section; sections records each one.
+	// section answers each PUT /section; sections records each one.
 	section    func(*Section) (SectionAnswer, error)
 	sections   []Section
 	restarting chan struct{}
