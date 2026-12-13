@@ -33,6 +33,11 @@ func TestMatcher(t *testing.T) {
 		{"evilgithub.com", false},
 		{"github.com.evil.example", false},
 		{"registry-1.docker.io", false},
+		{"g\u0130thub.com", false},
+		{"codeload.g\u0130thub.com", false},
+		{"p\u212Ag-containers.githubusercontent.com", false},
+		{`github\046com`, false},
+		{"github.com..", false},
 		{"", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

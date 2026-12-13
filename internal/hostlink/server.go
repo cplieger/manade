@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -374,7 +375,7 @@ func (c *watchedConn) Close() error {
 func hasToken(values []string, token string) bool {
 	for _, v := range values {
 		for f := range strings.SplitSeq(v, ",") {
-			if strings.EqualFold(strings.TrimSpace(f), token) {
+			if urlform.EqualASCIIFold(strings.TrimSpace(f), token) {
 				return true
 			}
 		}

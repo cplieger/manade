@@ -3,10 +3,10 @@ package history
 import (
 	"cmp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -24,7 +24,7 @@ const (
 // result answers GitHub's JobCompleted result as a run's result and, for
 // one outside the set, GitHub's text.
 func result(raw string) (res, text string) {
-	switch strings.ToLower(raw) {
+	switch urlform.FoldHostASCII(raw) {
 	case "succeeded":
 		return resultSucceeded, ""
 	case "failed":
@@ -38,7 +38,7 @@ func result(raw string) (res, text string) {
 // reassignment reports GitHub's reassignment cancel, which ends no run:
 // canceled with no runner and no finish time.
 func reassignment(e *github.Event) bool {
-	return e.Kind == github.Completed && e.Runner == "" && e.Finished.IsZero() && strings.EqualFold(e.Result, "canceled")
+	return e.Kind == github.Completed && e.Runner == "" && e.Finished.IsZero() && urlform.EqualASCIIFold(e.Result, "canceled")
 }
 
 // job writes job message m to its run row. An assignment's reason replaces

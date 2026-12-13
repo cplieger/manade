@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/cplieger/go/urlform"
 )
 
 // ipv6AllowRanges are the IPv6 destinations an allow entry may name: unique
@@ -288,7 +290,7 @@ func checkRegistry(pr *Profile, h *Host, at func(string) string, p *problems) {
 // https://github.com/distribution/reference/blob/main/normalize.go.
 func Registry(ref string) (name string, port uint16) {
 	first, _, ok := strings.Cut(ref, "/")
-	if !ok || (!strings.ContainsAny(first, ".:") && first != "localhost" && strings.ToLower(first) == first) {
+	if !ok || (!strings.ContainsAny(first, ".:") && first != "localhost" && urlform.FoldHostASCII(first) == first) {
 		return "", registryPort
 	}
 	name, rawPort, hasPort := strings.Cut(first, ":")
@@ -304,7 +306,7 @@ func Registry(ref string) (name string, port uint16) {
 		}
 		port = uint16(n)
 	}
-	if slices.Contains(dockerHubNames, strings.ToLower(name)) {
+	if slices.Contains(dockerHubNames, urlform.FoldHostASCII(name)) {
 		return "", registryPort
 	}
 	return name, port

@@ -41,6 +41,50 @@ func TestParseQuestionCase(t *testing.T) {
 	}
 }
 
+func TestReadNameEscapes(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		labels []string
+		want   string
+	}{
+		{"ASCII letters folded", []string{"GitHub", "COM"}, "github.com"},
+		{"a dot inside a label", []string{"github.com"}, `github\046com`},
+		{"U+0130 kept apart from i", []string{"g\u0130thub", "com"}, `g\196\176thub.com`},
+		{"U+212A kept apart from k", []string{"\u212A"}, `\226\132\170`},
+		{"a backslash", []string{`a\b`}, `a\092b`},
+		{"a space", []string{"a b"}, `a\032b`},
+		{"control and high bytes", []string{"\x00\x7f\xff"}, `\000\127\255`},
+		{"the root", nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wire := wireLabels(tc.labels...)
+			got, next, err := readName(wire, 0)
+			if err != nil || got != tc.want || next != len(wire) {
+				t.Errorf("readName = %q, %d, %v, want %q, %d", got, next, err, tc.want, len(wire))
+			}
+		})
+	}
+}
+
+func TestSameQuestionComparesFoldedNamesExactly(t *testing.T) {
+	q := mustQuestion(t, query(3, "objects.githubusercontent.com", typeA))
+	for _, tc := range []struct {
+		name string
+		resp []byte
+		want bool
+	}{
+		{"the name in another ASCII case", response(query(3, "OBJECTS.GitHubUserContent.com", typeA), 0), true},
+		{"U+017F for s", response(query(3, "object\u017f.githubusercontent.com", typeA), 0), false},
+		{"U+212A for k", response(query(3, "objects.githubuserconten\u212A.com", typeA), 0), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := answers(tc.resp, q); got != tc.want {
+				t.Errorf("answers = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestMalformed(t *testing.T) {
 	q := query(9, "github.com", typeA)
 	loop := append(append([]byte(nil), q[:12]...), 0xc0, 12, 0, 1, 0, 1)

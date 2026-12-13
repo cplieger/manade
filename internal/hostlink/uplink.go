@@ -10,11 +10,11 @@ import (
 	"maps"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -274,7 +274,7 @@ func (u *Uplink) upgrade(ctx context.Context, conn net.Conn, hello *Hello) (*buf
 		_ = resp.Body.Close()
 		return nil, refusedFrom(resp.StatusCode, body)
 	}
-	if !strings.EqualFold(resp.Header.Get("Upgrade"), protocol) {
+	if !urlform.EqualASCIIFold(resp.Header.Get("Upgrade"), protocol) {
 		return nil, fmt.Errorf("the control plane switched to another protocol than %s", protocol)
 	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {

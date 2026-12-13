@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/urlform"
 )
 
 // Image is an image's inspect answer, in the Engine API's shape.
@@ -96,7 +97,7 @@ func streamError(op string) func([]byte) error {
 
 // streamClass answers the class of a stream's error message.
 func streamClass(msg string) error {
-	s := strings.ToLower(msg)
+	s := urlform.FoldHostASCII(msg)
 	switch {
 	case mentionsNoSpace(s):
 		return ErrNoSpace

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cplieger/go/urlform"
 )
 
 type docProfile struct {
@@ -192,7 +194,7 @@ type Mount struct {
 // Allowed reports whether the scope with key may use the profile. Keys match
 // without case, as GitHub's owner and repository names do.
 func (p *Profile) Allowed(key string) bool {
-	return p.Scopes == nil || slices.ContainsFunc(p.Scopes, func(s string) bool { return strings.EqualFold(s, key) })
+	return p.Scopes == nil || slices.ContainsFunc(p.Scopes, func(s string) bool { return urlform.EqualASCIIFold(s, key) })
 }
 
 // Usable reports whether new jobs of the scope with key may be routed to the
@@ -203,7 +205,7 @@ func (p *Profile) Usable(key string) bool {
 
 // leaving reports a retiring entry for the scope with key.
 func (p *Profile) leaving(key string) bool {
-	return slices.ContainsFunc(p.Retiring, func(s string) bool { return strings.EqualFold(s, key) })
+	return slices.ContainsFunc(p.Retiring, func(s string) bool { return urlform.EqualASCIIFold(s, key) })
 }
 
 // Serves reports whether the scope with key keeps a scale set of the
@@ -294,7 +296,7 @@ func retiring(p *problems, path string, keys []string) []string {
 		switch {
 		case k == "":
 			p.addf(path+"["+strconv.Itoa(i)+"]", "want a scope key")
-		case slices.ContainsFunc(out, func(s string) bool { return strings.EqualFold(s, k) }):
+		case slices.ContainsFunc(out, func(s string) bool { return urlform.EqualASCIIFold(s, k) }):
 			p.addf(path+"["+strconv.Itoa(i)+"]", "repeats an earlier scope")
 		default:
 			out = append(out, k)

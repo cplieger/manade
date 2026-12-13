@@ -1,10 +1,10 @@
 package pool
 
 import (
-	"strings"
 	"time"
 
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/github"
 )
 
@@ -199,7 +199,7 @@ func (g *generation) queued(ended time.Time, qs []github.Queue) {
 
 // jobResult maps a JobCompleted's result to the pool's vocabulary.
 func jobResult(r string) JobResult {
-	switch strings.ToLower(r) {
+	switch urlform.FoldHostASCII(r) {
 	case "succeeded":
 		return JobSucceeded
 	case "failed":

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cplieger/go/urlform"
 )
 
 type fileProfile struct {
@@ -177,7 +179,7 @@ type Mount struct {
 // Allowed reports whether the scope with key may use the profile. Keys match
 // without case, as GitHub's owner and repository names do.
 func (p *Profile) Allowed(key string) bool {
-	return p.Scopes == nil || slices.ContainsFunc(p.Scopes, func(s string) bool { return strings.EqualFold(s, key) })
+	return p.Scopes == nil || slices.ContainsFunc(p.Scopes, func(s string) bool { return urlform.EqualASCIIFold(s, key) })
 }
 
 // Pinned reports an image referenced by digest, which is never re-checked.

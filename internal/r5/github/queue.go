@@ -11,10 +11,10 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/obs"
 )
@@ -110,7 +110,7 @@ func NewSweep(cfg *config.Config, r *REST) *Sweep {
 	}
 	// GitHub matches runs-on labels without case.
 	for i := range cfg.Profiles {
-		s.profiles[strings.ToLower(cfg.Profiles[i].Name)] = cfg.Profiles[i].Name
+		s.profiles[urlform.FoldHostASCII(cfg.Profiles[i].Name)] = cfg.Profiles[i].Name
 	}
 	return s
 }
@@ -285,7 +285,7 @@ func (s *Sweep) queued(id int64, body []byte, m *memo) error {
 		if len(j.Labels) != 1 || j.Status != "queued" {
 			continue
 		}
-		if p, ok := s.profiles[strings.ToLower(j.Labels[0])]; ok {
+		if p, ok := s.profiles[urlform.FoldHostASCII(j.Labels[0])]; ok {
 			if j.Created.IsZero() {
 				return errNoCreated
 			}
@@ -386,8 +386,9 @@ func (s *Sweep) holdFor(sc *config.Scope, q *quota, h http.Header) {
 	}
 }
 
-// secondaryLimit matches the message of GitHub's secondary rate limit.
-var secondaryLimit = regexp.MustCompile(`(?i)\bsecondary rate\b`)
+// secondaryLimit matches the message of GitHub's secondary rate limit in a
+// body lowered by FoldHostASCII; (?i) would fold U+017F to 's'.
+var secondaryLimit = regexp.MustCompile(`\bsecondary rate\b`)
 
 // rateLimited reports whether a is GitHub's rate-limit error: a 429, or a
 // 403 with Retry-After, no request left, or the secondary limit's message
@@ -397,7 +398,7 @@ func rateLimited(a *answer) bool {
 	case http.StatusTooManyRequests:
 		return true
 	case http.StatusForbidden:
-		return a.header.Get("Retry-After") != "" || a.header.Get("X-RateLimit-Remaining") == "0" || secondaryLimit.Match(a.body)
+		return a.header.Get("Retry-After") != "" || a.header.Get("X-RateLimit-Remaining") == "0" || secondaryLimit.MatchString(urlform.FoldHostASCII(string(a.body)))
 	}
 	return false
 }

@@ -214,23 +214,24 @@ func (f *Forwarder) answer(ctx context.Context, network string, query []byte) []
 		return noRecords(query, q, rcodeFail)
 	}
 	if listed && rcodeOf(resp) == rcodeOK {
-		f.learn(ctx, qctx, l.Learner, resp)
+		f.learn(ctx, qctx, l.Learner, q.name, resp)
 	}
 	return resp
 }
 
-// learn has l add resp's addresses, waiting for the write covering them
-// until budget, the query's, ends: a write past it still lands after the
-// rule load it waits for, and the job's connection retransmits. A drain
-// it starts runs under ctx, the forwarder's run, so Serve waits for it.
-func (f *Forwarder) learn(ctx, budget context.Context, l *Learner, resp []byte) {
+// learn has l add resp's addresses, the answer for name, a name Match
+// listed, waiting for the write covering them until budget, the query's,
+// ends: a write past it still lands after the rule load it waits for, and
+// the job's connection retransmits. A drain it starts runs under ctx, the
+// forwarder's run, so Serve waits for it.
+func (f *Forwarder) learn(ctx, budget context.Context, l *Learner, name string, resp []byte) {
 	rq, err := parseQuestion(resp)
 	var recs []Record
 	if err == nil {
 		recs, err = addresses(resp, rq)
 	}
 	if err != nil {
-		f.log.Warn("An upstream answer for a GitHub name did not parse; nothing learned", "name", rq.name, "err", err)
+		f.log.Warn("An upstream answer for a GitHub name did not parse; nothing learned", "name", name, "err", err)
 		return
 	}
 	written, drain := l.Learn(recs)

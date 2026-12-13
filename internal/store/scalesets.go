@@ -3,10 +3,10 @@ package store
 import (
 	"context"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/urlform"
 )
 
 // ScaleSet is the record of one scale set the pool ensured: its
@@ -22,7 +22,7 @@ type ScaleSet struct {
 // scaleSetKey names a record by its scope, without case as GitHub compares
 // owner and repository names, and its profile.
 func scaleSetKey(scope, profile string) []byte {
-	return []byte(strings.ToLower(scope) + "\x00" + profile)
+	return []byte(urlform.FoldHostASCII(scope) + "\x00" + profile)
 }
 
 // ScaleSets answers every recorded scale set, ordered by scope and profile.

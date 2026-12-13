@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cplieger/go/urlform"
 )
 
 // document is the settings document's shape, JSON with the field names the
@@ -105,7 +107,7 @@ func (d *document) apply(cfg *Config, p *problems) {
 		p.add("pool.name", invalid("want 1 to 14 lowercase letters, digits or dashes, starting with a letter"))
 	}
 	cfg.RunnerVariable = cmp.Or(d.Pool.RunnerVariable, "MANADE_RUNNER")
-	if !variableRe.MatchString(cfg.RunnerVariable) || strings.HasPrefix(strings.ToUpper(cfg.RunnerVariable), "GITHUB_") {
+	if !variableRe.MatchString(cfg.RunnerVariable) || strings.HasPrefix(urlform.FoldHostASCII(cfg.RunnerVariable), "github_") {
 		p.add("pool.runner_variable", invalid("want letters, digits or underscores, not starting with a digit or GITHUB_"))
 	}
 	if a := d.Pool.HostAddress; a != "" {
@@ -144,7 +146,7 @@ func (d *document) scopes(p *problems) []Scope {
 		if !ok {
 			continue
 		}
-		if lk := strings.ToLower(s.Key); seen[lk] {
+		if lk := urlform.FoldHostASCII(s.Key); seen[lk] {
 			p.addf(path, "repeats an earlier scope")
 		} else {
 			seen[lk] = true

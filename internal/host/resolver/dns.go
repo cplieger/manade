@@ -3,9 +3,12 @@ package resolver
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"time"
+
+	"github.com/cplieger/go/urlform"
 )
 
 // The DNS wire format's parts the forwarder reads (RFC 1035 §4.1).
@@ -66,9 +69,10 @@ func isResponse(msg []byte) bool { return binary.BigEndian.Uint16(msg[2:])&flagQ
 // rcodeOf answers the response code of msg, at least a header long.
 func rcodeOf(msg []byte) rcode { return rcode(binary.BigEndian.Uint16(msg[2:]) & 0xf) }
 
-// sameQuestion reports whether a and b ask the same, the name in any case.
+// sameQuestion reports whether a and b ask the same; readName already
+// folded both names.
 func sameQuestion(a, b question) bool {
-	return a.id == b.id && a.qtype == b.qtype && a.cls == b.cls && strings.EqualFold(a.name, b.name)
+	return a.id == b.id && a.qtype == b.qtype && a.cls == b.cls && a.name == b.name
 }
 
 // addresses answers each A and AAAA record of resp's answer section, whose
@@ -97,8 +101,12 @@ func addresses(resp []byte, q question) ([]Record, error) {
 	return out, nil
 }
 
-// readName reads the name at off and answers it, lower-cased and without
-// its trailing dot, and the offset past it in msg.
+// readName reads the name at off and answers it in RFC 1035 §5.1
+// presentation form without its trailing dot, and the offset past it in msg.
+// The name is always visible ASCII: A-Z fold to a-z, and every other byte
+// that is '.', '\\' or not visible ASCII is written \DDD, so no fold
+// launders a non-ASCII label into an ASCII one (DNS case-insensitivity is
+// ASCII-only, RFC 4343 §2.1) and a '.' inside a label stays one label.
 func readName(msg []byte, off int) (name string, next int, err error) {
 	var labels []string
 	next = -1
@@ -112,7 +120,7 @@ func readName(msg []byte, off int) (name string, next int, err error) {
 			next = past
 		}
 		if ptr < 0 {
-			return strings.ToLower(strings.Join(labels, ".")), next, nil
+			return urlform.FoldHostASCII(strings.Join(labels, ".")), next, nil
 		}
 		off = ptr
 	}
@@ -120,8 +128,8 @@ func readName(msg []byte, off int) (name string, next int, err error) {
 }
 
 // readLabels reads labels from off up to the name's end or a compression
-// pointer, answering them, the offset past what it read and the pointer's
-// target, or -1 at the name's end.
+// pointer, answering them escaped, the offset past what it read and the
+// pointer's target, or -1 at the name's end.
 func readLabels(msg []byte, off int) (labels []string, next, ptr int, err error) {
 	for {
 		if off >= len(msg) {
@@ -136,9 +144,23 @@ func readLabels(msg []byte, off int) (labels []string, next, ptr int, err error)
 		case l&0xc0 != 0 || off+1+l > len(msg):
 			return nil, 0, 0, errMalformed
 		}
-		labels = append(labels, string(msg[off+1:off+1+l]))
+		labels = append(labels, escapeLabel(msg[off+1:off+1+l]))
 		off += 1 + l
 	}
+}
+
+// escapeLabel answers label with each byte that is '.', '\\' or not visible
+// ASCII written \DDD (RFC 1035 §5.1).
+func escapeLabel(label []byte) string {
+	var b strings.Builder
+	for _, c := range label {
+		if c > ' ' && c < 0x7f && c != '.' && c != '\\' {
+			b.WriteByte(c)
+			continue
+		}
+		fmt.Fprintf(&b, `\%03d`, c)
+	}
+	return b.String()
 }
 
 // noRecords answers a response to query q with rcode and no records: the

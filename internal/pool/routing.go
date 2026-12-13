@@ -3,9 +3,9 @@ package pool
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 )
@@ -68,7 +68,7 @@ func (g *generation) routing(ctx context.Context, all bool, now time.Time) {
 		return
 	}
 	for _, j := range g.routesDue(all, now) {
-		rec, recorded := recs[strings.ToLower(j.sc.cfg.Key)]
+		rec, recorded := recs[urlform.FoldHostASCII(j.sc.cfg.Key)]
 		var prev *Route
 		if recorded {
 			prev = &rec
@@ -156,7 +156,7 @@ func (g *generation) write(ctx context.Context, scope *config.Scope, name, value
 // dropRenamed deletes the variable prev names when want renamed it and it
 // still holds the pool's last value; a value set by hand stays.
 func (g *generation) dropRenamed(ctx context.Context, scope *config.Scope, want Route, prev *Route) error {
-	if prev == nil || strings.EqualFold(prev.Variable, want.Variable) || prev.Value == "" {
+	if prev == nil || urlform.EqualASCIIFold(prev.Variable, want.Variable) || prev.Value == "" {
 		return nil
 	}
 	old, found, err := g.gh.REST.Variable(ctx, scope, prev.Variable)
@@ -170,7 +170,7 @@ func (g *generation) dropRenamed(ctx context.Context, scope *config.Scope, want 
 // labels, that new jobs of the scope with key may use.
 func (g *generation) usableBy(key, name string) bool {
 	for i := range g.cfg.Profiles {
-		if pr := &g.cfg.Profiles[i]; strings.EqualFold(pr.Name, name) {
+		if pr := &g.cfg.Profiles[i]; urlform.EqualASCIIFold(pr.Name, name) {
 			return pr.Usable(key)
 		}
 	}
@@ -223,7 +223,7 @@ func (r *Registry) routes(ctx context.Context) (map[string]Route, error) {
 	}
 	r.routeRecs = map[string]Route{}
 	for _, rt := range got {
-		r.routeRecs[strings.ToLower(rt.Scope)] = rt
+		r.routeRecs[urlform.FoldHostASCII(rt.Scope)] = rt
 	}
 	return r.routeRecs, nil
 }
@@ -235,7 +235,7 @@ func (r *Registry) recordRoute(ctx context.Context, rt Route) error {
 	if err := r.d.Routes.RecordRoute(ctx, rt, r.now()); err != nil {
 		return err
 	}
-	r.routeRecs[strings.ToLower(rt.Scope)] = rt
+	r.routeRecs[urlform.FoldHostASCII(rt.Scope)] = rt
 	return nil
 }
 

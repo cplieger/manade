@@ -392,6 +392,43 @@ func TestForwardLearnsNothing(t *testing.T) {
 	}
 }
 
+// A name whose bytes only a Unicode fold or a label join would read as a
+// listed name is relayed as any unlisted name is: nothing learned, and its
+// AAAA query asked upstream.
+func TestForwardLearnsNothingForALookalikeName(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wire []byte
+	}{
+		{"U+0130 for i", wireName("g\u0130thub.com")},
+		{"U+212A for k", wireName("p\u212Ag-containers.githubusercontent.com")},
+		{"one label holding a dot", wireLabels("github.com")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := &kernelSets{}
+			v4, v6 := aRR("140.82.121.10", 60), aRR("2606:50c0:8000::154", 60)
+			up := upstream(t, func(q []byte) [][]byte {
+				if mustQuestion(t, q).qtype == typeAAAA {
+					return [][]byte{response(q, 0, v6)}
+				}
+				return [][]byte{response(q, 0, v4)}
+			})
+			at := serve(t, newForwarder([]netip.AddrPort{up}, k))
+			q := queryWire(5, tc.wire, typeA)
+			if resp := ask(t, "udp", at, q); !slices.Equal(resp, response(q, 0, v4)) {
+				t.Errorf("A answer = %x, want the upstream's answer relayed", resp)
+			}
+			q6 := queryWire(6, tc.wire, typeAAAA)
+			if resp := ask(t, "udp", at, q6); !slices.Equal(resp, response(q6, 0, v6)) {
+				t.Errorf("AAAA answer = %x, want the upstream's answer relayed", resp)
+			}
+			if w := k.all(); len(w) != 0 {
+				t.Errorf("writes = %v, want none", w)
+			}
+		})
+	}
+}
+
 // An internet: false host learns IPv4 only, so a listed name's AAAA query
 // is answered at once with no records (RFC 2308 §2.2's NODATA), asking no
 // upstream and learning nothing; an unlisted name's is relayed, since an
