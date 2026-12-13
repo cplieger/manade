@@ -86,8 +86,6 @@ func (m *Matcher) Match(name string) bool {
 	return false
 }
 
-// canonical folds only A-Z: a Unicode fold reads U+0130 as 'i' and U+212A
-// as 'k', so a homograph would match an ASCII entry.
 func canonical(name string) string {
 	return urlform.FoldHostASCII(strings.TrimSuffix(name, "."))
 }

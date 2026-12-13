@@ -51,3 +51,19 @@ func TestARefusalNamesItsRemediation(t *testing.T) {
 		}
 	}
 }
+
+func TestHasTokenReadsTheConnectionHeaderInASCII(t *testing.T) {
+	for _, tc := range []struct {
+		values []string
+		want   bool
+	}{
+		{[]string{"keep-alive, Upgrade"}, true},
+		{[]string{"close", "\tUPGRADE "}, true},
+		{[]string{"\u00a0upgrade"}, false},
+		{[]string{"keep-alive"}, false},
+	} {
+		if got := hasToken(tc.values, "upgrade"); got != tc.want {
+			t.Errorf("hasToken(%q) = %v, want %v", tc.values, got, tc.want)
+		}
+	}
+}

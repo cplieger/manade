@@ -1,11 +1,20 @@
 package resolver
 
 import (
+	"bytes"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
+
+// nameOf answers a wire name of three 63-octet labels and one last label
+// of last octets: 255 octets in all when last is 61.
+func nameOf(last int) []byte {
+	l63 := strings.Repeat("a", 63)
+	return wireLabels(l63, l63, l63, strings.Repeat("b", last))
+}
 
 func TestAddresses(t *testing.T) {
 	q := query(7, "codeload.github.com", typeA)
@@ -94,12 +103,34 @@ func TestMalformed(t *testing.T) {
 	badLabel = append(append(badLabel, make([]byte, 0x40)...), 0, 0, 1, 0, 1)
 	twoQuestions := append([]byte(nil), q...)
 	twoQuestions[5] = 2
+	longLoop := append(append([]byte(nil), q[:12]...), 63)
+	longLoop = append(append(longLoop, bytes.Repeat([]byte{0xff}, 63)...), 0xc0, 12, 0, 1, 0, 1)
+	// Four 63-octet labels, each but the last ending in a pointer to the
+	// next: 257 octets, no loop and three hops.
+	hops := append([]byte(nil), q[:12]...)
+	for i := range 4 {
+		if len(hops) > 12 {
+			ptr := len(hops) + 2
+			if i == 1 {
+				ptr += 4
+			}
+			hops = append(hops, 0xc0|byte(ptr>>8), byte(ptr))
+		}
+		if i == 1 {
+			hops = append(hops, 0, 1, 0, 1)
+		}
+		hops = append(append(hops, 63), bytes.Repeat([]byte{'a' + byte(i)}, 63)...)
+	}
+	hops = append(hops, 0)
 	for _, tc := range []struct {
 		name string
 		msg  []byte
 	}{
 		{"shorter than a header", q[:11]},
 		{"a pointer loop", loop},
+		{"a pointer loop over a long label", longLoop},
+		{"a 256-octet name", queryWire(9, nameOf(62), typeA)},
+		{"a 257-octet name across pointers", hops},
 		{"a label type the format reserves", badLabel},
 		{"two questions", twoQuestions},
 		{"a question cut short", q[:len(q)-1]},
@@ -110,6 +141,11 @@ func TestMalformed(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a 255-octet name", func(t *testing.T) {
+		if _, err := parseQuestion(queryWire(9, nameOf(61), typeA)); err != nil {
+			t.Errorf("parseQuestion = %v", err)
+		}
+	})
 	t.Run("an answer cut short", func(t *testing.T) {
 		rq, err := parseQuestion(truncated)
 		if err != nil {

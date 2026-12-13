@@ -3,7 +3,6 @@ package resolver
 import (
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"net/netip"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ const (
 	classIN    = 1
 	flagQR     = 0x8000
 	maxPointer = 64
+	maxName    = 255
 )
 
 // rcode is a response code (RFC 1035 §4.1.1).
@@ -103,19 +103,19 @@ func addresses(resp []byte, q question) ([]Record, error) {
 
 // readName reads the name at off and answers it in RFC 1035 §5.1
 // presentation form without its trailing dot, and the offset past it in msg.
-// The name is always visible ASCII: A-Z fold to a-z, and every other byte
-// that is '.', '\\' or not visible ASCII is written \DDD, so no fold
-// launders a non-ASCII label into an ASCII one (DNS case-insensitivity is
-// ASCII-only, RFC 4343 §2.1) and a '.' inside a label stays one label.
+// A-Z fold to a-z, as DNS case-insensitivity is ASCII-only (RFC 4343 §2.1),
+// and escapeLabel writes each label, so the name is visible ASCII and a '.'
+// inside a label stays one label. A name longer than RFC 1035 §2.3.4's 255
+// octets, counted across compression pointers, is malformed.
 func readName(msg []byte, off int) (name string, next int, err error) {
 	var labels []string
-	next = -1
+	next, room := -1, maxName
 	for range maxPointer + 1 {
-		ls, past, ptr, err := readLabels(msg, off)
+		ls, past, ptr, left, err := readLabels(msg, off, room)
 		if err != nil {
 			return "", 0, err
 		}
-		labels = append(labels, ls...)
+		labels, room = append(labels, ls...), left
 		if next < 0 {
 			next = past
 		}
@@ -128,29 +128,32 @@ func readName(msg []byte, off int) (name string, next int, err error) {
 }
 
 // readLabels reads labels from off up to the name's end or a compression
-// pointer, answering them escaped, the offset past what it read and the
-// pointer's target, or -1 at the name's end.
-func readLabels(msg []byte, off int) (labels []string, next, ptr int, err error) {
+// pointer, answering them escaped, the offset past what it read, the
+// pointer's target, or -1 at the name's end, and what is left of room, the
+// octets the name may still take. A label that would leave no room for the
+// root's zero octet is malformed before it is escaped.
+func readLabels(msg []byte, off, room int) (labels []string, next, ptr, left int, err error) {
 	for {
 		if off >= len(msg) {
-			return nil, 0, 0, errMalformed
+			return nil, 0, 0, 0, errMalformed
 		}
 		l := int(msg[off])
 		switch {
 		case l == 0:
-			return labels, off + 1, -1, nil
+			return labels, off + 1, -1, room - 1, nil
 		case l&0xc0 == 0xc0 && off+1 < len(msg):
-			return labels, off + 2, int(binary.BigEndian.Uint16(msg[off:]) & 0x3fff), nil
-		case l&0xc0 != 0 || off+1+l > len(msg):
-			return nil, 0, 0, errMalformed
+			return labels, off + 2, int(binary.BigEndian.Uint16(msg[off:]) & 0x3fff), room, nil
+		case l&0xc0 != 0 || off+1+l > len(msg) || room-(1+l) < 1:
+			return nil, 0, 0, 0, errMalformed
 		}
 		labels = append(labels, escapeLabel(msg[off+1:off+1+l]))
 		off += 1 + l
+		room -= 1 + l
 	}
 }
 
-// escapeLabel answers label with each byte that is '.', '\\' or not visible
-// ASCII written \DDD (RFC 1035 §5.1).
+// escapeLabel answers label with each byte that is a dot, a backslash or not
+// visible ASCII written \DDD (RFC 1035 §5.1).
 func escapeLabel(label []byte) string {
 	var b strings.Builder
 	for _, c := range label {
@@ -158,7 +161,10 @@ func escapeLabel(label []byte) string {
 			b.WriteByte(c)
 			continue
 		}
-		fmt.Fprintf(&b, `\%03d`, c)
+		b.WriteByte('\\')
+		b.WriteByte('0' + c/100)
+		b.WriteByte('0' + c/10%10)
+		b.WriteByte('0' + c%10)
 	}
 	return b.String()
 }

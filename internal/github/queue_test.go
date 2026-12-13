@@ -319,7 +319,7 @@ func TestRateLimitedReadsTheSecondaryLimitInASCII(t *testing.T) {
 		want bool
 	}{
 		{"You have exceeded a Secondary Rate limit.", true},
-		{"You have exceeded a \u017fecondary rate limit.", false},
+		{"You have exceeded a\u017fecondary rate limit.", false},
 	} {
 		if got := rateLimited(&answer{status: http.StatusForbidden, body: []byte(tc.body)}); got != tc.want {
 			t.Errorf("rateLimited(403 %q) = %v, want %v", tc.body, got, tc.want)
