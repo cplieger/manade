@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/masked"
 )
 
 func TestFileDefaults(t *testing.T) {
@@ -343,32 +344,25 @@ func TestLoadConfigFile(t *testing.T) {
 	})
 }
 
-func TestSecretRedacts(t *testing.T) {
+// The credential's token never prints, logs or encodes through the GitHub
+// record that holds it.
+func TestGitHubRedactsToken(t *testing.T) {
 	t.Parallel()
-	s := newSecret("test-token")
-	type held struct{ s Secret }
-	type nested struct{ h held }
+	g := GitHub{Token: masked.NewSecret("test-token")}
+	type held struct{ g GitHub }
 	var logged strings.Builder
-	for _, v := range []any{s, &s, held{s}, &held{s}, nested{held{s}}, &nested{held{s}}} {
+	for _, v := range []any{g, &g, held{g}, &held{g}} {
 		slog.New(slog.NewTextHandler(&logged, nil)).Info("v", "v", v)
 		slog.New(slog.NewJSONHandler(&logged, nil)).Info("v", "v", v)
 	}
-	outs := []string{logged.String(), s.LogValue().String()}
+	outs := []string{logged.String()}
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q"} {
-		outs = append(outs, fmt.Sprintf(verb, s), fmt.Sprintf(verb, held{s}), fmt.Sprintf(verb, &held{s}),
-			fmt.Sprintf(verb, nested{held{s}}), fmt.Sprintf(verb, &nested{held{s}}))
+		outs = append(outs, fmt.Sprintf(verb, g), fmt.Sprintf(verb, &held{g}))
 	}
 	for _, out := range outs {
 		if strings.Contains(out, "test-token") {
 			t.Errorf("printed %q", out)
 		}
-	}
-	if s.Reveal() != "test-token" || s.String() != "[redacted]" || (Secret{}).String() != "" || newSecret("") != (Secret{}) {
-		t.Error("Reveal or String wrong")
-	}
-	g := GitHub{Token: s}
-	if out := fmt.Sprintf("%+v", g); strings.Contains(out, "test-token") {
-		t.Errorf("GitHub printed %q", out)
 	}
 }
 

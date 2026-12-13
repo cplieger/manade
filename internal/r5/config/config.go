@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/envx/v3"
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/yamlenv"
 )
@@ -60,50 +61,8 @@ type GitHub struct {
 	// Proxy is nil without GITHUB_PROXY. Its userinfo may hold a password:
 	// log it only through Redacted.
 	Proxy *url.URL
-	Token Secret
+	Token masked.Secret
 }
-
-// Secret holds a token that prints as "[redacted]" through every fmt verb and
-// slog; only Reveal answers the value. The token sits behind a pointer
-// because fmt formats a holder's unexported field by reflection, skipping the
-// field's own methods, and prints a pointer below the top level as an
-// address, never what it points to.
-type Secret struct{ v *string }
-
-func newSecret(token string) Secret {
-	if token == "" {
-		return Secret{}
-	}
-	return Secret{v: &token}
-}
-
-// Reveal answers the token, or "" when none is set.
-func (s Secret) Reveal() string {
-	if s.v == nil {
-		return ""
-	}
-	return *s.v
-}
-
-// String prints "[redacted]" for a set token.
-//
-//deadset:ignore DS1102 -- fmt.Stringer, reached by any print of a Secret, which must never show the token
-func (s Secret) String() string {
-	if s.v == nil {
-		return ""
-	}
-	return "[redacted]"
-}
-
-// Format prints String for every verb, %#v included.
-//
-//deadset:ignore DS1102 -- fmt.Formatter, reached by any print of a Secret, %#v included
-func (s Secret) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(s.String())) }
-
-// LogValue prints String.
-//
-//deadset:ignore DS1102 -- slog.LogValuer, reached when a Secret is logged
-func (s Secret) LogValue() slog.Value { return slog.StringValue(s.String()) }
 
 // Load reads the environment and the config file and validates both,
 // joining every failure of the two into one error.
@@ -166,16 +125,16 @@ func readEnv() (*Config, string, error) {
 // or a client ID: envx's errors name only the key.
 func readCredential(gh *GitHub) []error {
 	var errs []error
-	secret := func(key envx.Key) (string, bool) {
+	secret := func(key envx.Key) (masked.Secret, bool) {
 		v, err := envx.Secret(key)
 		if errors.As(err, new(*envx.MissingError)) {
-			return "", false
+			return masked.Secret{}, false
 		}
 		if err != nil {
 			errs = append(errs, err)
-			return "", false
+			return masked.Secret{}, false
 		}
-		return v.Reveal(), true
+		return v, true
 	}
 	clientID := envx.String("GITHUB_APP_CLIENT_ID")
 	pemKey, hasKey := secret("GITHUB_APP_PRIVATE_KEY")
@@ -188,11 +147,11 @@ func readCredential(gh *GitHub) []error {
 	case hasApp && hasToken:
 		return []error{errors.New("set either GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY, or GITHUB_TOKEN, not both")}
 	case hasToken:
-		gh.Token = newSecret(token)
+		gh.Token = token
 	case clientID == "" || !hasKey:
 		return []error{errors.New("set GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY, or GITHUB_TOKEN")}
 	default:
-		key, err := creds.ParseAppKeyPEM(clientID, []byte(pemKey))
+		key, err := creds.ParseAppKeyPEM(clientID, []byte(pemKey.Reveal()))
 		if err != nil {
 			return []error{fmt.Errorf("GITHUB_APP_PRIVATE_KEY: %w", err)}
 		}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/masked"
 )
 
 const header = `capacity: {cpus: 16, memory: 64GiB}
@@ -35,7 +36,7 @@ var testPEM = sync.OnceValue(func() []byte {
 
 // tokenEnv is the environment's part of a Config under a PAT.
 func tokenEnv() *Config {
-	return &Config{GitHub: GitHub{Token: newSecret("test-token")}, PoolName: "manade", DockerSocket: "/var/run/docker.sock"}
+	return &Config{GitHub: GitHub{Token: masked.NewSecret("test-token")}, PoolName: "manade", DockerSocket: "/var/run/docker.sock"}
 }
 
 func appEnv(t *testing.T) *Config {

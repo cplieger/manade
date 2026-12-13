@@ -46,7 +46,10 @@ type auth struct {
 func newAuth(cfg *config.Config, conn *forgeapi.Connection, opts []forgeapi.Option) (*auth, error) {
 	a := &auth{byScope: map[string]forgeapi.CredentialSource{}, limit: map[string]string{}, scopes: cfg.Scopes}
 	if cfg.GitHub.AppKey == nil {
-		pat := patSource{cfg.GitHub.Token}
+		pat, err := forgeapi.NewStaticSource(*conn, cfg.GitHub.Token, opts...)
+		if err != nil {
+			return nil, fmt.Errorf("github: token source: %w", err)
+		}
 		a.build = func(*config.Scope) (forgeapi.CredentialSource, error) { return pat, nil }
 	} else {
 		app := func(s *config.Scope, in creds.Installation) (*creds.AppSource, error) {
@@ -186,12 +189,3 @@ func (r *REST) CheckInstallations(ctx context.Context) error {
 	}
 	return nil
 }
-
-// patSource answers a personal access token, which never rotates.
-type patSource struct{ token config.Secret }
-
-func (p patSource) Token(context.Context) (string, error) { return p.token.Reveal(), nil }
-func (patSource) Kind() forgeapi.CredKind                 { return forgeapi.CredKindStatic }
-func (patSource) State() forgeapi.CredState               { return forgeapi.CredValid }
-
-var _ forgeapi.CredentialSource = patSource{}
