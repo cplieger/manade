@@ -82,6 +82,13 @@ func Table() *httpwire.Table {
 	return &httpwire.Table{
 		Catalog: codes.Catalog,
 		MaxBody: SectionLimit,
+		Areas: []httpwire.Area{
+			{Name: "status", Description: "The host's link, section, limits, profiles and checks."},
+			{Name: "runners", Description: "The runners the host holds: their containers, records, logs and diagnostics."},
+			{Name: "events", Description: "The stream of runner changes the host sends while its link is open."},
+			{Name: "probe", Description: "The egress probe, which checks what the host's jobs can reach."},
+			{Name: "section", Description: "The host's section of the control plane's settings, which the host checks, writes and applies."},
+		},
 		Endpoints: []httpwire.Endpoint{
 			{
 				Name: "status.get", Method: http.MethodGet, Path: "/status", Access: channel,
