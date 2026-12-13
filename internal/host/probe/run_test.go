@@ -250,8 +250,9 @@ func (pt *probeTest) answer(_ context.Context, kind egress.Kind, _ string, _ tim
 		return egress.OutcomeResolved
 	case egress.KindNoIPv6:
 		return egress.OutcomeNoRoute
+	default:
+		return egress.OutcomeConnected
 	}
-	return egress.OutcomeConnected
 }
 
 // attachFn serves the probe container's side over a pipe with the real

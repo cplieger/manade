@@ -256,8 +256,9 @@ func accountPath(s *config.Scope) string {
 		return "/orgs/" + s.Owner
 	case config.ScopeEnterprise:
 		return "/enterprises/" + s.Owner
+	default:
+		return "/repos/" + s.Key
 	}
-	return "/repos/" + s.Key
 }
 
 var (

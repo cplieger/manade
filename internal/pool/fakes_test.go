@@ -319,6 +319,7 @@ func (f *fakeHost) restart(code int) {
 			r.State, r.ExitCode = hostapi.StateExited, &c
 		case hostapi.StateFailed, hostapi.StateCreating, hostapi.StateStarting:
 			delete(f.runs, name)
+		case hostapi.StateExited:
 		}
 	}
 }

@@ -68,6 +68,7 @@ func (g *generation) polled(ss github.ScaleSet, poll *github.Poll) {
 		e := &poll.Events[i]
 		g.d.Runs.Job(ss, g.runnerHost(b, e.Runner), e, s.scope.waited(ss.Profile, e))
 		switch e.Kind {
+		case github.Assigned:
 		case github.Started:
 			if !e.Queued.IsZero() && !e.RunnerAssigned.IsZero() {
 				g.d.Metrics.JobAssigned(ss.Profile, e.RunnerAssigned.Sub(e.Queued))

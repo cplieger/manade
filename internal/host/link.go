@@ -650,8 +650,9 @@ func dialText(err error, cert *x509.Certificate, now time.Time) string {
 				stamp(now), stamp(ce.Cert.NotBefore), stamp(ce.Cert.NotAfter))
 		}
 		return "this machine's clock or the control plane's is outside the control plane's certificate validity; correct whichever is wrong"
+	default:
+		return ""
 	}
-	return ""
 }
 
 // tlsParts answers id's certificate with its key, and its CA.

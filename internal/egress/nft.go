@@ -125,8 +125,9 @@ func (a action) nft() string {
 		return "drop"
 	case masquerade:
 		return "masquerade"
+	default:
+		return stmtCounter
 	}
-	return stmtCounter
 }
 
 // match is one condition of a rule: left op right, in both the payload's
@@ -227,8 +228,9 @@ func (r *rule) probeSets() (src, dst string, ok bool) {
 		return setProbe4, setTarget4, true
 	case ipv6:
 		return setProbe6, setTarget6, true
+	default:
+		return "", "", false
 	}
-	return "", "", false
 }
 
 func (r *rule) portMatches() []match {
@@ -252,9 +254,10 @@ func (r *rule) portMatches() []match {
 	case config.ProtocolBoth:
 		ports.left = "th dport"
 		return []match{{left: "meta l4proto", right: []string{protoTCP, protoUDP}, text: "{ tcp, udp }"}, ports}
+	default:
+		ports.left = "tcp dport"
+		return []match{ports}
 	}
-	ports.left = "tcp dport"
-	return []match{ports}
 }
 
 func prefixMatch(left string, ps []netip.Prefix, not bool) match {

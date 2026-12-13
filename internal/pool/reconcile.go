@@ -409,12 +409,13 @@ func (g *generation) planListed(i int, lr *hostapi.Runner, inst string, begin ui
 		return &action{kind: actFail, b: b, r: r, lr: *lr}
 	case hostapi.StateRunning:
 		return g.judgeRunning(b, r, spare[r])
+	default:
+		// The host's DELETE waits out a create in flight.
+		if g.sets[b].scope.public {
+			return &action{kind: actRetire, b: b, r: r}
+		}
+		return nil
 	}
-	// The host's DELETE waits out a create in flight.
-	if g.sets[b].scope.public {
-		return &action{kind: actRetire, b: b, r: r}
-	}
-	return nil
 }
 
 // planUnheld decides what a pass does to a listed runner no record holds:

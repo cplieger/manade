@@ -153,8 +153,9 @@ func decodeError(err error) FieldError {
 		return FieldError{Path: path, Message: "want an object"}
 	case reflect.Slice:
 		return FieldError{Path: path, Message: "want a list"}
+	default:
+		return FieldError{Path: path, Message: "want a string"}
 	}
-	return FieldError{Path: path, Message: "want a string"}
 }
 
 // pointerPath answers a JSON pointer as a field path. A number is a list
