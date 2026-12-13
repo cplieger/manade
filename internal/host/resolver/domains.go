@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -45,27 +44,15 @@ type savedList struct {
 type Fetch func(ctx context.Context) (Domains, error)
 
 // FetchGitHub answers the Fetch that reads github.com's Actions inbound
-// domains through one anonymous client with opts. The client opens on the
-// first read, and a failed open is that read's error, so the next read
-// opens again.
+// domains through one anonymous client with opts. A refused open is every
+// read's error.
 func FetchGitHub(opts ...forgeapi.Option) Fetch {
-	var (
-		mu     sync.Mutex
-		client *forgeapi.Client
-	)
 	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub, Anonymous: true}
+	c, openErr := forgeapi.Open(context.Background(), conn, opts...)
 	return func(ctx context.Context) (Domains, error) {
-		mu.Lock()
-		if client == nil {
-			c, err := forgeapi.Open(ctx, conn, opts...)
-			if err != nil {
-				mu.Unlock()
-				return Domains{}, err
-			}
-			client = c
+		if openErr != nil {
+			return Domains{}, openErr
 		}
-		c := client
-		mu.Unlock()
 		d, err := actions.InboundDomains(ctx, c)
 		if err != nil {
 			return Domains{}, err

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/manade/internal/egress"
 )
 
 // inbound is GitHub's actions_inbound list, trimmed.
@@ -215,7 +217,26 @@ func TestFetchGitHub(t *testing.T) {
 			t.Errorf("FetchGitHub = %v, want KindUnsupported", err)
 		}
 	})
-	t.Run("a failed open is that read's error", func(t *testing.T) {
+	t.Run("reads from the one host the bootstrap list admits", func(t *testing.T) {
+		var hosts []string
+		wire := roundTrip(func(r *http.Request) (*http.Response, error) {
+			hosts = append(hosts, r.URL.Hostname())
+			return nil, errors.New("no network")
+		})
+		fetch := FetchGitHub(forgeapi.WithRetries(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithWireTransport(wire))
+		if _, err := fetch(t.Context()); err == nil {
+			t.Fatal("FetchGitHub over a failing wire answered no error")
+		}
+		if len(hosts) == 0 {
+			t.Fatal("FetchGitHub sent no request")
+		}
+		for _, h := range hosts {
+			if h != egress.GitHubAPI {
+				t.Errorf("FetchGitHub reached %s, want only %s", h, egress.GitHubAPI)
+			}
+		}
+	})
+	t.Run("a refused open is every read's error", func(t *testing.T) {
 		fetch := FetchGitHub(forgeapi.WithReadConcurrency(0))
 		for range 2 {
 			_, err := fetch(t.Context())
@@ -225,3 +246,7 @@ func TestFetchGitHub(t *testing.T) {
 		}
 	})
 }
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
