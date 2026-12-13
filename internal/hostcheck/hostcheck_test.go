@@ -1,6 +1,7 @@
 package hostcheck_test
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -71,6 +72,37 @@ func TestPolicyRefusesANameWithNothingListed(t *testing.T) {
 	}
 }
 
+// An ALLOWED_HOSTS entry no Host can match is dropped and named by its
+// zero-based position, blanks counted, in one Warn line that never carries
+// an entry's text; the other entries stay admitted.
+func TestNewDropsAnUnusableEntry(t *testing.T) {
+	var out bytes.Buffer
+	c := hostcheck.New([]string{"", "https://u:CANARY@bad.lan", "scrape.lan"}, slog.New(slog.NewTextHandler(&out, nil)))
+	if !c.Policy().Allows(remote("scrape.lan")) || !c.Policy().Allows(remote("localhost")) {
+		t.Error("the entries beside the dropped one are refused")
+	}
+	if c.Policy().Allows(remote("bad.lan")) {
+		t.Error("Allows(bad.lan) = true, want false")
+	}
+	log := out.String()
+	if strings.Count(log, "\n") != 1 || !strings.Contains(log, "level=WARN") ||
+		!strings.Contains(log, "setting=ALLOWED_HOSTS") || !strings.Contains(log, "positions=[1]") {
+		t.Errorf("log = %q, want one Warn naming ALLOWED_HOSTS and position 1", log)
+	}
+	if strings.Contains(log, "CANARY") || strings.Contains(log, "bad.lan") {
+		t.Errorf("log = %q, which carries the entry's text", log)
+	}
+}
+
+// A usable ALLOWED_HOSTS logs nothing at start.
+func TestNewLogsNothingForUsableEntries(t *testing.T) {
+	var out bytes.Buffer
+	hostcheck.New([]string{"scrape.lan", " ", "192.168.1.77"}, slog.New(slog.NewTextHandler(&out, nil)))
+	if out.Len() != 0 {
+		t.Errorf("log = %q, want nothing", out.String())
+	}
+}
+
 // A later Set replaces the saved names and public URL; the environment's
 // stay.
 func TestSetReplacesTheSavedHosts(t *testing.T) {
@@ -135,11 +167,17 @@ func TestOpsListenerFollowsAPublicURLSavedAtRunTime(t *testing.T) {
 		}
 		return resp.StatusCode, string(body)
 	}
-	if code, body := get(); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") {
-		t.Errorf("before the save: %d %s, want 403 host_not_allowed", code, body)
+	if code, body := get(); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") ||
+		!strings.Contains(body, "Add this request's host name to ALLOWED_HOSTS, or use a host name it lists.") {
+		t.Errorf("before the save: %d %s, want 403 host_not_allowed naming ALLOWED_HOSTS", code, body)
 	}
 	c.Set(mustURL(t, "https://manade.example.com"), nil)
 	if code, body := get(); code != http.StatusOK {
 		t.Errorf("after the save: %d %s, want 200", code, body)
+	}
+	c.Set(nil, nil)
+	if code, body := get(); code != http.StatusForbidden ||
+		!strings.Contains(body, "Add this request's host name to ALLOWED_HOSTS or the security settings, or use a host name they list.") {
+		t.Errorf("after the public URL was cleared: %d %s, want 403 naming ALLOWED_HOSTS and the security settings", code, body)
 	}
 }

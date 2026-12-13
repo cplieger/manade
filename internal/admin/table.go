@@ -20,7 +20,7 @@ const SocketPath = "/run/manade-admin/admin.sock"
 // document is the admin table's OpenAPI document, which cmd/wiregen writes
 // from Table.
 //
-//go:embed openapi.json
+//go:embed openapi.gen.json
 var document []byte
 
 // bySocket admits every row: the socket's peer check admits the caller

@@ -14,7 +14,7 @@ import (
 // Document is the host table's OpenAPI document, which cmd/wiregen writes
 // from Table.
 //
-//go:embed openapi.json
+//go:embed openapi.gen.json
 var Document []byte
 
 // channel admits every row: the link the host opened is admitted by its
@@ -110,7 +110,7 @@ func Table() *httpwire.Table {
 			{
 				Name: "runners.delete", Method: http.MethodDelete, Path: "/runners/{name}", Access: channel,
 				Summary:     "Remove a runner",
-				Description: "Stops and removes the runner's container and its record; with diag, answers its _diag tar first, or 204 when it has none." + byListener,
+				Description: "Stops and removes the runner's container and its record; with `diag`, answers its `_diag` tar first, or 204 when it has none." + byListener,
 				Kind:        httpwire.Raw, ContentTypes: []string{"application/x-tar"},
 				Successes: []httpwire.Success{{Status: http.StatusNoContent}},
 				Params:    runner, Query: reflect.TypeFor[deleteQuery](), Codes: withUp(),

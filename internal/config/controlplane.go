@@ -9,8 +9,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/envx/v3"
@@ -38,8 +36,8 @@ type ControlPlane struct {
 	HostsAddr string
 	// KeyPath is the key file's absolute path, DATA_DIR/keys/key unset.
 	KeyPath string
-	// AllowedHosts are the Host names the host check admits besides its
-	// fixed rule (internal/hostcheck); each is one CanonicalHost accepts.
+	// AllowedHosts are ALLOWED_HOSTS's entries, blanks kept so a position
+	// counts the operator's commas; internal/hostcheck parses them.
 	AllowedHosts []string
 	LogLevel     slog.Level
 	// LogLevelInvalid reports a LOG_LEVEL that did not parse, so LogLevel is
@@ -89,10 +87,10 @@ func LoadControlPlane() (*ControlPlane, error) {
 	if err := readCredential(&cp.GitHub); err != nil {
 		errs = append(errs, err)
 	}
-	var err error
-	if cp.AllowedHosts, err = allowedHosts(envx.String("ALLOWED_HOSTS")); err != nil {
-		errs = append(errs, err)
+	if raw := envx.String("ALLOWED_HOSTS"); raw != "" {
+		cp.AllowedHosts = httpserver.SplitHostSetting(raw)
 	}
+	var err error
 	if cp.HostsAddr, err = hostsAddr(); err != nil {
 		errs = append(errs, err)
 	} else if err = httpserver.CheckListenAddrs(
@@ -164,43 +162,6 @@ func readCredential(gh *GitHub) error {
 		gh.AppKey = key
 	}
 	return nil
-}
-
-// allowedHosts reads ALLOWED_HOSTS, a comma-separated list. An entry no Host
-// can match refuses start rather than being dropped: a scraper whose name is
-// dropped reads as a target down.
-func allowedHosts(raw string) ([]string, error) {
-	// Every field keeps its place, blanks included, so a refused entry's
-	// position counts the way the operator counts it in the setting;
-	// ParseHostList skips a blank field but keeps its index.
-	entries := strings.Split(raw, ",")
-	var hosts []string
-	for i, e := range entries {
-		entries[i] = strings.TrimSpace(e)
-		if entries[i] != "" {
-			hosts = append(hosts, entries[i])
-		}
-	}
-	_, invalid := httpserver.ParseHostList(entries)
-	if len(invalid) == 0 {
-		return hosts, nil
-	}
-	// Positions, never values: a credential miswired into the setting must
-	// not reach the log.
-	return nil, fmt.Errorf("config: ALLOWED_HOSTS: no Host can match %s: give bare host names or IP addresses, with no scheme, path or prefix", entryPositions(invalid))
-}
-
-// entryPositions names zero-based list indexes for an operator, counted
-// from one: "entry 2" or "entries 2 and 4" or "entries 1, 3 and 5".
-func entryPositions(idx []int) string {
-	n := make([]string, len(idx))
-	for i, v := range idx {
-		n[i] = strconv.Itoa(v + 1)
-	}
-	if len(n) == 1 {
-		return "entry " + n[0]
-	}
-	return "entries " + strings.Join(n[:len(n)-1], ", ") + " and " + n[len(n)-1]
 }
 
 // ParseProxy answers GITHUB_PROXY's value as a URL: http or https, a host,

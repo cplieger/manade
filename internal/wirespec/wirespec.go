@@ -10,10 +10,16 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// The tables' documents, relative to the module root.
+// The tables' documents and reference pages, relative to the module root.
+// The .gen. names put them under CI's regenerate-and-diff.
 const (
-	HostDocument  = "internal/hostapi/openapi.json"
-	AdminDocument = "internal/admin/openapi.json"
+	HostDocument      = "internal/hostapi/openapi.gen.json"
+	HostReferenceHTML = "internal/hostapi/api-reference.gen.html"
+	HostReferenceMD   = "internal/hostapi/api-reference.gen.md"
+
+	AdminDocument      = "internal/admin/openapi.gen.json"
+	AdminReferenceHTML = "internal/admin/api-reference.gen.html"
+	AdminReferenceMD   = "internal/admin/api-reference.gen.md"
 )
 
 // Host answers the registry of the host API's derived table.

@@ -1,0 +1,231 @@
+# manade admin socket 1
+
+Wire version\: `9e39e5193c5d2e61`
+
+- [Overview](#overview)
+- [Shared concepts](#shared-concepts)
+  - [The error envelope](#the-error-envelope)
+  - [The wire version](#the-wire-version)
+  - [Request ids](#request-ids)
+  - [Request bodies](#request-bodies)
+  - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
+  - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
+- [Area `hosts`](#area-hosts)
+  - [`POST /hosts/tokens` hosts.token](#post-hoststokens-hoststoken)
+- [Shapes](#shapes)
+  - [Shape `EnvelopeField`](#shape-envelopefield)
+  - [Shape `EnvelopeRange`](#shape-enveloperange)
+  - [Shape `HostTokenRequest`](#shape-hosttokenrequest)
+  - [Shape `JoinToken`](#shape-jointoken)
+  - [Shape `RangeUnit`](#shape-rangeunit)
+  - [Shape `Upstream`](#shape-upstream)
+
+## Overview
+
+The host-only verbs the control plane serves on its admin socket to `manade admin`.
+
+## Shared concepts
+
+### The error envelope
+
+Every refusal is one JSON object of at most 65,536 bytes (`MaxEnvelopeBytes` in Go, `MAX_ENVELOPE_BYTES` in TypeScript), decoded from its bytes by the same rules in Go (`DecodeEnvelope`) and TypeScript (`decodeEnvelope`)\: UTF-8 text with no byte order mark, nested at most 10,000 deep, naming no member twice in any object ([RFC 7493](https://www.rfc-editor.org/rfc/rfc7493) section 2.3), and each integer member written as that integer, so `1.00000000000000001` is no `retry_after_ms`. A reader reads an error body to that budget at most and treats a longer one as a failed read; the binder cuts a refusal's `fields` to fit it. The budget is apart from any download limit.
+
+Its members are\:
+
+- `code`\: required, one or more lowercase ASCII letters, digits and `_`.
+- `message`\: required, at most 4 KiB.
+- `remediation`\: required, at most 4 KiB.
+- `request_id`\: required, this request's id, except that a replayed answer keeps the first request's.
+- `reason`\: optional, the same grammar as `code`, at most 64 bytes.
+- `fields`\: optional, at most 100 entries of `path`, `code`, `message` and, only on code `range`, `range`\: `of` (`value`, `characters`, `bytes` or `items`) with optional `min` and `max`, integers within ±(2^53 - 1) and `min` at most `max`. The writer writes a `path` in errcode's grammar (dotted members, each an ASCII letter then letters, digits and `_` in the case the row declares, each with optional `[...]` elements of 1 to 128 bytes), a `code` that is one of errcode's eight field codes or a code of the row's union, and the `message` itself\: one fixed sentence per field code, or the row code's remediation.
+- `retry_after_ms`\: optional, an integer from 0 to 2^53 - 1; `idempotency_in_flight` always carries it.
+- `upstream`\: optional, `service` in the same grammar, `status` from 100 to 599, `message` at most 512 bytes.
+- `detail`\: optional, the code's typed detail\: a JSON object with at most 100 members per object and 100 items per array, nested at most 8 deep (the detail itself is 1), at most 4 KiB as RFC 8785 encodes it, and every string, member names included, one line of at most 512 bytes.
+
+A member present as `null` breaks its rule, and an unknown member is ignored. `internal_error` carries the message `internal error` and nothing else. A fault before a row's handler was called (a store lookup that panicked, a wiring bug, a reader's panic) answers `internal_not_run` (500, `no_effect`) instead, so `internal_error` always means the request may have run. A code answered before the binder read a `Keyed` row's idempotency slot carries `pre_lookup` beside `no_effect` in the document's `x-error-codes`\: it reports nothing about the key, so a resend under the same key may run. Until the binder reads the slot, a code without `pre_lookup` answers `internal_not_run`, and a row's own code is never `pre_lookup`. `upstream.message` is another service's text\: no code or remediation depends on it.
+
+`outcome_unknown` (502) answers a write whose effect is not known\: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, to that run's waiters and to every later request on the key until the run's `Expires`, so the write never runs twice, unless the store then holds the record that run wrote, which replays; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.
+
+### The wire version
+
+Every answer carries `Wire-Version`, whatever a handler set. A write may send it too\: a write that names another one answers `wire_mismatch` (409), and so does a `Keyed` write naming none; any other request naming none passes. The binder answers `wire_mismatch` before any handler, so a client reads it as a refusal with `no_effect` and `pre_lookup` whatever the document says; any other answer to a write under another version is unknown to it.
+
+The wire version is the first 16 lowercase hex characters of the SHA-256 of the committed document's bytes. Any edit to them moves it, a description's or the layout's included, so a docs-only release makes an open client reload once.
+
+### Request ids
+
+`X-Request-Id` goes both ways. An answer's id is the context's id, else a valid inbound one, else a fresh one. Every answer carries this request's id, whatever a handler set, and a refusal's `request_id` is the same id, except that a replayed answer keeps the first request's.
+
+### Request bodies
+
+A row takes no request body, a JSON body or a bytes body of the media types its operation's `requestBody` lists. A bytes body is required\: an empty one answers `bad_body` (400) before the handler runs. One sent as another media type, or with two `Content-Type` field lines, answers `unsupported_media_type` (415); one declaring a length over the row's cap answers `body_too_large` (413) before the handler runs, and one that passes the cap while the handler reads it `upload_over_cap` (413, which may have run).
+
+A JSON body is sent with `Content-Type: application/json` (a charset, if given, is `utf-8`); anything else answers `unsupported_media_type` (415). It must be one JSON value of UTF-8 text naming no member twice ([RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) sections 4 and 8\: an unpaired surrogate escape is refused too), else `bad_body`; a Unicode noncharacter, literal or escaped, is admitted as sent. It is then decoded into the row's type, which admits no member the type does not declare, and a refusal there answers `invalid_body` (400). A path value outside its type answers `invalid_path` (404).
+
+### Caching, waits and HTTP versions
+
+Every answer carries `Cache-Control: no-store`, refusals, replays and bodiless answers included, whatever a handler set.
+
+A refusal that carries a wait carries `Retry-After` in whole seconds, rounded up; the envelope's `retry_after_ms` gives the exact wait. A code whose catalog entry has a delay always carries that one\: 5 seconds for `store_unavailable`, `accounts_unavailable` and `sealing_key_unavailable`, 60 for `idempotency_store_full`.
+
+A row may also take request headers of its own, each an `in: header` parameter of its operation. A header name matches in any case. Each takes one value, and a required one missing, one sent twice, or a value outside its schema answers `bad_header` (400) with no `fields`, since a header name is never a field path. No row takes `Wire-Version`, `Account-Expect`, `X-Request-Id`, `Idempotency-Key`, `If-Match`, `If-None-Match`, a credential, body framing or connection header, or the client version header as its own.
+
+A `Raw` row answers over HTTP/1.1 or HTTP/2 only\: an HTTP/1.0 request to one answers `http11_required` (426, `no_effect` and `pre_lookup`) with `Upgrade: HTTP/1.1` and `Connection: Upgrade, close`, since HTTP/1.0 reads a closed connection as the answer's end and a cut download would read as whole. Every other row serves HTTP/1.0.
+
+### How the TypeScript client reads an answer
+
+`clientRequest` answers by the first of these rules that applies, and a failure is returned, never thrown.
+
+#### Rule 1
+
+`invalid`, with nothing sent\: an `undefined` spec; a spec whose method and path, as URL parsing resolves it with its dot segments, do not match its `route` (a HEAD matches its GET row's route, each `{name}` one non-empty segment, the path on the page's origin without userinfo); an `answers` status outside 2xx, `ifNoneMatch` on a method other than GET, a header `Headers` refuses, one named twice in any case, or one the transport sets; `replay` on a GET or HEAD, beside `setsAccount` or `ifNoneMatch`, or with a bytes body or answer; a spec with `replay` and no `opts.key` or one that is not 22 to 255 base64url characters, or without `replay` and with an `opts.key`; a `wire` that is not 16 lowercase hex digits; and an `opts.expect` that is no sf-string.
+
+#### Rule 2
+
+`network`, `timeout`, `cancelled`\: `network` and `timeout` mean no answer arrived; `cancelled` is the caller's signal firing, or an answer discarded because the signed-in account changed during the call (any answer to a read, or a write's 2xx or 3xx). `sent` is false only when the signal or the timeout had already fired before `fetch` was called; on a write, `sent: true` leaves the outcome unknown.
+
+#### Rule 3
+
+A redirect, either the browser's opaque one (the status-0 answer with no headers that is all `redirect: "manual"` lets a script see) or the 301, 302, 303, 307 or 308 itself in a runtime that does not filter it, such as Node\: `unexpected`, status 0.
+
+#### Rule 4
+
+Authority, before any success, 304 or envelope. Rules 5 to 7 read only an answer carrying a well-formed `Wire-Version`, which on a write must equal the spec's `wire` it sent. An answer with none, a malformed one, two combined (`a, b`), or on a write one other than the spec's `wire`, is `unexpected` with its status, a 304 or an envelope included. The one exception is a write's JSON 409 under another well-formed version whose envelope's code is `wire_mismatch`\: the binder answers it before any handler under every version, so it is `http` and the write ran nothing. A well-formed other version on a GET or HEAD is accepted and tells the page a new API version is out.
+
+#### Rule 5
+
+304 to a spec carrying `ifNoneMatch` (sent as `If-None-Match`)\: `{ok: true, status: 304, notModified: true, headers}`, before any success check or body read. A 304 to any other spec is `decode`.
+
+#### Rule 6
+
+A 2xx in `spec.answers`\: its body is decoded with `decode(body, response.status)`, read as `answers` declares for that status\: a `Blob` for `bytes`, the parsed JSON for `json`, `undefined` for `none`, which must be empty. A `types` entry carries no parameters, and the transport compares a media type by type and subtype alone. JSON is read as UTF-8 with a fatal decoder and refused when it names a member twice or holds a number token that rounds onto an integer it does not spell (`9007199254740993`). A wrong media type or a `decode` that throws is `decode`.
+
+#### Rule 7
+
+A 4xx or 5xx envelope\: `http` when `spec.codes` lists its code and `refused` otherwise, keeping its status, code and envelope. An `http` result also carries the envelope's `upstream` and `detail` when the envelope has them, and never invents one it lacks.
+
+#### Rule 8
+
+Any other 4xx or 5xx\: `unexpected`, with its status.
+
+#### Rule 9
+
+Anything else, such as an undeclared 2xx or a 300\: `decode`.
+
+#### Body reads that fail
+
+A body read that fails after the headers, under rule 6 or 7, is `truncated`, or `cancelled` or `timeout` when the caller's signal or the timeout aborted it.
+
+## Area `hosts`
+
+The runner hosts the control plane enrols, and the join tokens they enrol with.
+
+### `POST /hosts/tokens` hosts.token
+
+Create a host's join token
+
+Answers a join token for the named host, shown only in this answer. The request is authenticated by the admin socket's peer check.
+
+Access\: public\: no credential
+
+Request body\: JSON [`HostTokenRequest`](#shape-hosttokenrequest)
+
+Parameters of hosts.token
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | exactly `16` characters; pattern `"^[\\x20-\\x7E]*$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.token
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`JoinToken`](#shape-jointoken) |
+
+Errors of hosts.token
+
+| Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
+| --- | --- | --- | --- | --- | --- | --- |
+| 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
+| 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
+| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
+| 409 | `host_address_unusable` | yes | no | | [the error envelope](#the-error-envelope) | Set pool.host\_address as the message says, then ask for the join token again. |
+| 409 | `host_listener_down` | yes | no | | [the error envelope](#the-error-envelope) | Bring the host listener up as the message says, then ask for the join token again. |
+| 409 | `host_name_in_use` | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or remove the host or the join that holds the name. |
+| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
+| 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
+| 422 | `join_token_refused` | yes | no | | [the error envelope](#the-error-envelope) | Fix each field the refusal names, then ask for the join token again. |
+| 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
+| 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+
+## Shapes
+
+### Shape `EnvelopeField`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of EnvelopeField
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | |
+| `message` | string | yes | |
+| `path` | string | yes | |
+| `range` | [`EnvelopeRange`](#shape-enveloperange) | no | |
+
+### Shape `EnvelopeRange`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of EnvelopeRange
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `max` | integer | no | `-9007199254740991` to `9007199254740991` |
+| `min` | integer | no | `-9007199254740991` to `9007199254740991` |
+| `of` | [`RangeUnit`](#shape-rangeunit) | yes | |
+
+### Shape `HostTokenRequest`
+
+A member not listed here is refused.
+
+Members of HostTokenRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `name` | string | yes | |
+
+### Shape `JoinToken`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JoinToken
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `expires_at` | string | yes | format `"date-time"` |
+| `name` | string | yes | |
+| `token` | string | yes | |
+
+### Shape `RangeUnit`
+
+Type\: one of `"value"`, `"characters"`, `"bytes"`, `"items"`
+
+### Shape `Upstream`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Upstream
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `message` | string | yes | |
+| `service` | string | yes | |
+| `status` | integer | no | `100` to `599` |
+
+Generated by wiregen from the OpenAPI document; wire version `9e39e5193c5d2e61`.
