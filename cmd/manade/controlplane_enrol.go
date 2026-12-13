@@ -46,7 +46,7 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 		if err := kf.Create(ctx); err != nil {
 			log.Error("The key file at KEY_PATH could not be created, so nothing can be sealed until the control plane restarts", "cause", keyFileCause(err))
 		} else {
-			log.Info("The control plane created its key file at KEY_PATH; back it up apart from the store")
+			log.Info("The control plane created its key file at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
 		}
 	}
 	return kf
