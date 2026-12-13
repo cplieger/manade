@@ -68,12 +68,12 @@ func TestParseSectionRefusals(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, doc, path string }{
 		{"noOwnHost", `{"hosts": {}}`, "hosts"},
-		{"anotherHost", `{"hosts": {"nas": {}, "lan": {}}}`, "hosts.lan"},
-		{"capacity", `{"hosts": {"nas": {"capacity": {"cpus": 2, "memory": "4GiB"}}}}`, "hosts.nas.capacity"},
-		{"accepting", `{"hosts": {"nas": {"accepting": false}}}`, "hosts.nas.accepting"},
-		{"profileHosts", `{"hosts": {"nas": {}}, "profiles": {"p": {"hosts": ["nas"]}}}`, "profiles.p.hosts"},
-		{"profileDeleting", `{"hosts": {"nas": {}}, "profiles": {"p": {"deleting": true}}}`, "profiles.p.deleting"},
-		{"profileRetiring", `{"hosts": {"nas": {}}, "profiles": {"p": {"retiring": ["acme/app"]}}}`, "profiles.p.retiring"},
+		{"anotherHost", `{"hosts": {"nas": {}, "lan": {}}}`, "hosts[lan]"},
+		{"capacity", `{"hosts": {"nas": {"capacity": {"cpus": 2, "memory": "4GiB"}}}}`, "hosts[nas].capacity"},
+		{"accepting", `{"hosts": {"nas": {"accepting": false}}}`, "hosts[nas].accepting"},
+		{"profileHosts", `{"hosts": {"nas": {}}, "profiles": {"p": {"hosts": ["nas"]}}}`, "profiles[p].hosts"},
+		{"profileDeleting", `{"hosts": {"nas": {}}, "profiles": {"p": {"deleting": true}}}`, "profiles[p].deleting"},
+		{"profileRetiring", `{"hosts": {"nas": {}}, "profiles": {"p": {"retiring": ["acme/app"]}}}`, "profiles[p].retiring"},
 		{"scopes", `{"hosts": {"nas": {}}, "scopes": []}`, ""},
 		{"queue", `{"hosts": {"nas": {}}, "queue": {}}`, ""},
 		{"addressNoPort", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77"}}`, "pool.host_address"},
@@ -152,7 +152,7 @@ func TestAnAllowOverTheControlPlaneIsRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			_, err := ParseSection(nasSelf(), []byte(allow(to)))
-			wantErr(t, err, "hosts.nas.egress.allow[1].to: holds the control plane's address")
+			wantErr(t, err, "hosts[nas].egress.allow[1].to: holds the control plane's address")
 		})
 	}
 	t.Run("anotherAddress", func(t *testing.T) {
@@ -166,13 +166,13 @@ func TestAnAllowOverTheControlPlaneIsRefused(t *testing.T) {
 		self := nasSelf()
 		self.ControlPlane.Addr = "10.0.0.60:7464"
 		_, err := ParseSection(self, []byte(`{"hosts": {"nas": {"egress": {"allow": [{"to": "10.0.0.60", "ports": [445]}]}}}}`))
-		wantErr(t, err, "hosts.nas.egress.allow[0].to: holds the control plane's address")
+		wantErr(t, err, "hosts[nas].egress.allow[0].to: holds the control plane's address")
 	})
 	t.Run("theSettings", func(t *testing.T) {
 		t.Parallel()
 		d := `{"scopes": [{"repo": "acme/app", "default_profile": "p"}], "hosts": {"default": {"egress": {"allow": [{"to": "192.168.1.0/24", "ports": [445]}]}}},
 			"profiles": {"p": {"scopes": ["acme/app"]}}, "pool": {"host_address": "192.168.1.77:7464"}}`
 		_, err := Parse([]byte(d), nil, nil)
-		wantErr(t, err, "hosts.default.egress.allow[0].to: holds the control plane's address")
+		wantErr(t, err, "hosts[default].egress.allow[0].to: holds the control plane's address")
 	})
 }

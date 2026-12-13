@@ -333,7 +333,7 @@ func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unboo
 		return nil
 	}
 	b.written = true
-	return []httpwire.EnvelopeField{{Path: "hosts." + s.self.Name + "." + se.at, Code: codes.SectionRefused, Message: se.Error()}}
+	return []httpwire.EnvelopeField{{Path: config.HostPath(s.self.Name) + "." + se.at, Code: codes.SectionRefused, Message: se.Error()}}
 }
 
 // booting is what the boots of one run left in the namespace.

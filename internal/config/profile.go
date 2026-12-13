@@ -232,13 +232,14 @@ func (p *Profile) Grants() []string {
 	return g
 }
 
-// profilePath is the error path of the profile named name; a name that is
-// not a valid one is not repeated, so the path names the table alone.
-func profilePath(name string) string {
+// ProfilePath is the field path of the profile named name, the name an
+// element as in "profiles[p.v1]"; a name that is not a valid one is not
+// repeated, so the path names the table alone.
+func ProfilePath(name string) string {
 	if !profileNameRe.MatchString(name) {
 		return profilesTable
 	}
-	return profilesTable + "." + name
+	return profilesTable + "[" + name + "]"
 }
 
 func (d *document) profiles(p *problems) []Profile {
@@ -254,7 +255,7 @@ func (d *document) profiles(p *problems) []Profile {
 }
 
 func (fp *docProfile) parse(name string, p *problems) Profile {
-	path := profilePath(name)
+	path := ProfilePath(name)
 	if !profileNameRe.MatchString(name) {
 		p.addf(path, profileNameRule)
 	}

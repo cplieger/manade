@@ -57,7 +57,7 @@ func checkMounts(self *Self, pr *Profile, h *Host, protected []string, at func(s
 		for _, prot := range protected {
 			if pathinside.Root(prot).Contains(m.Source) || pathinside.Root(m.Source).Contains(prot) {
 				p.addf(at("mounts["+strconv.Itoa(i)+"].bind"), "reaches %s, which %s protects; mount another path, or give the profile an open host",
-					protectedName(self, prot), hostPath(h.Name))
+					protectedName(self, prot), HostPath(h.Name))
 				break
 			}
 		}
@@ -95,7 +95,7 @@ func checkAncestor(a *BindSource, all []BindSource, host string, reported map[[2
 		}
 		reported[key] = true
 		p.addf(a.at(), "is writable to jobs and an ancestor of the source of %s, on %s; mount it read-only, or mount the two apart",
-			b.at(), hostPath(host))
+			b.at(), HostPath(host))
 	}
 }
 
@@ -107,7 +107,7 @@ type BindSource struct {
 }
 
 func (b *BindSource) at() string {
-	return profilePath(b.Profile) + ".mounts[" + strconv.Itoa(b.Index) + "].bind"
+	return ProfilePath(b.Profile) + ".mounts[" + strconv.Itoa(b.Index) + "].bind"
 }
 
 // BindSources answers the bind mounts of every profile host serves, in the

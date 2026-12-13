@@ -130,9 +130,9 @@ func failSaves(t *testing.T, phase filesafe.WritePhase) (restore func()) {
 // it boots on.
 func TestAFirstSectionTheNetworkRefuses(t *testing.T) {
 	for _, tc := range []struct{ name, host, path string }{
-		{"a subnet an on-link route shadows", shadowedHost, "hosts.lan.network.subnet"},
-		{"ipv6 with no IPv6 in the namespace", ipv6Host, "hosts.lan.egress.ipv6"},
-		{"resolvers that do not answer", dnsHost, "hosts.lan.dns"},
+		{"a subnet an on-link route shadows", shadowedHost, "hosts[lan].network.subnet"},
+		{"ipv6 with no IPv6 in the namespace", ipv6Host, "hosts[lan].egress.ipv6"},
+		{"resolvers that do not answer", dnsHost, "hosts[lan].dns"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newUpFixture(t)
@@ -254,14 +254,14 @@ func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 		if st.State != hostapi.SectionRefused || st.Hash != hashOf(t, before) || st.Refused == nil || st.Refused.Hash != hashOf(t, refused) {
 			t.Fatalf("section status = %+v", st)
 		}
-		if st.Refused.Errors[0].Path != "hosts.lan.egress.ipv6" {
+		if st.Refused.Errors[0].Path != "hosts[lan].egress.ipv6" {
 			t.Errorf("refused at %+v", st.Refused.Errors)
 		}
 	})
 	finishUp(t, r)
 	t.Run("the same settings delivered again are refused", func(t *testing.T) {
 		_, err := apiOf(r).PutSection(t.Context(), sectionOf(3, ipv6Host, smallJSON))
-		if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts.lan.egress.ipv6"}) {
+		if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].egress.ipv6"}) {
 			t.Errorf("refused at %q", got)
 		}
 		if st := r.sectionStatus(); st.PendingHash != "" || st.Hash != hashOf(t, before) {
@@ -290,32 +290,32 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 		name, host, path string
 		prepare          func(t *testing.T, f *upFixture, p *seams)
 	}{
-		{"IPv6 forwarding", ipv6Host, "hosts.lan.egress.ipv6", func(t *testing.T, f *upFixture, _ *seams) {
+		{"IPv6 forwarding", ipv6Host, "hosts[lan].egress.ipv6", func(t *testing.T, f *upFixture, _ *seams) {
 			withIPv6(t, f)
 			if err := os.Remove(f.root.Path(forwarding6)); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"the job IPv6 prefix", ipv6Host, "hosts.lan.egress.ipv6", func(t *testing.T, f *upFixture, p *seams) {
+		{"the job IPv6 prefix", ipv6Host, "hosts[lan].egress.ipv6", func(t *testing.T, f *upFixture, p *seams) {
 			withIPv6(t, f)
 			p.Random = iotest.ErrReader(errors.New("no entropy"))
 		}},
-		{"bridge-nf-call-ip6tables", ipv6Host, "hosts.lan.egress.ipv6", func(t *testing.T, f *upFixture, _ *seams) {
+		{"bridge-nf-call-ip6tables", ipv6Host, "hosts[lan].egress.ipv6", func(t *testing.T, f *upFixture, _ *seams) {
 			withIPv6(t, f)
 			if err := os.MkdirAll(f.root.Path(platform.BridgeNFCall6), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"the rule load", allowHost, "hosts.lan.egress", func(_ *testing.T, f *upFixture, _ *seams) {
+		{"the rule load", allowHost, "hosts[lan].egress", func(_ *testing.T, f *upFixture, _ *seams) {
 			f.kernel.failOnce["nft -f -"] = errors.New("refused")
 		}},
-		{"GitHub's domain list", closedHost, "hosts.lan.egress.internet", func(_ *testing.T, f *upFixture, _ *seams) {
+		{"GitHub's domain list", closedHost, "hosts[lan].egress.internet", func(_ *testing.T, f *upFixture, _ *seams) {
 			f.fetchErr = errors.New("403 rate limit exceeded")
 		}},
-		{"GitHub's API name through the resolvers", dnsHost, "hosts.lan.dns", func(_ *testing.T, _ *upFixture, p *seams) {
+		{"GitHub's API name through the resolvers", dnsHost, "hosts[lan].dns", func(_ *testing.T, _ *upFixture, p *seams) {
 			failingFirst(p, false)
 		}},
-		{"the job network", `{"network": {"subnet": "172.20.0.0/16"}}`, "hosts.lan.network.subnet", func(_ *testing.T, f *upFixture, p *seams) {
+		{"the job network", `{"network": {"subnet": "172.20.0.0/16"}}`, "hosts[lan].network.subnet", func(_ *testing.T, f *upFixture, p *seams) {
 			var dials atomic.Int32
 			p.Dial = func(context.Context) (jobNetworks, error) {
 				if dials.Add(1) == 1 {
@@ -377,7 +377,7 @@ func TestABootStepFailureOfABootedSectionEndsTheRun(t *testing.T) {
 	}
 	s.bootSaved(t.Context())
 	n, err := s.boot(t.Context())
-	if n != nil || err == nil || errors.Is(err, ErrRestart) || !strings.Contains(err.Error(), "hosts.lan.dns") {
+	if n != nil || err == nil || errors.Is(err, ErrRestart) || !strings.Contains(err.Error(), "hosts[lan].dns") {
 		t.Errorf("boot = %v, %v; want the run ended on the lookup", n, err)
 	}
 	if saved, ok, err := readSection(t.Context(), s.sectionPath); !ok || err != nil || saved.Revision != 1 {
@@ -422,7 +422,7 @@ func TestABootThatLostIPv6Restarts(t *testing.T) {
 			t.Errorf("booted revision %d with IPv6 address %v", r.running.raw.Revision, r.net.Addr6)
 		}
 		_, err := apiOf(r).PutSection(t.Context(), sectionOf(3, dnsHost, smallJSON))
-		if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts.lan.dns"}) {
+		if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].dns"}) {
 			t.Errorf("refused at %q", got)
 		}
 		if stateOf(t, r).Refused != nil {
@@ -536,11 +536,11 @@ func TestAFirstSectionsBootStepFailureWaits(t *testing.T) {
 	}
 	r := restarted(s, rebootable(newUpFixture(t)))
 	r.bootSaved(t.Context())
-	if st := r.sectionStatus(); st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts.lan.dns" {
+	if st := r.sectionStatus(); st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts[lan].dns" {
 		t.Fatalf("after the restart, section status = %+v; want waiting with the refusal", st)
 	}
 	_, err := apiOf(r).PutSection(t.Context(), sectionOf(2, dnsHost, smallJSON))
-	if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts.lan.dns"}) {
+	if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].dns"}) {
 		t.Errorf("the same settings refused at %q", got)
 	}
 	if ans := put(t, r, sectionOf(3, lanHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
@@ -675,7 +675,7 @@ func TestABootRefusingItsFallbackToo(t *testing.T) {
 	bootAsync(t, s)
 	waitFor(t, "both refusals with neither section saved", func() bool {
 		st := s.sectionStatus()
-		return st.State == hostapi.SectionWaiting && st.Refused != nil && st.Refused.Errors[0].Path == "hosts.lan.network.subnet" &&
+		return st.State == hostapi.SectionWaiting && st.Refused != nil && st.Refused.Errors[0].Path == "hosts[lan].network.subnet" &&
 			stateOf(t, s).Section == nil && stateOf(t, s).Fallback == nil
 	})
 }
@@ -696,7 +696,7 @@ func TestABootRefusalWithNoFallbackWaits(t *testing.T) {
 		return st.State == hostapi.SectionWaiting && st.Refused != nil && stateOf(t, s).Section == nil
 	})
 	t.Run("waiting, with the refusal", func(t *testing.T) {
-		if st := s.sectionStatus(); st.Refused.Errors[0].Path != "hosts.lan.network.subnet" || st.Hash != "" {
+		if st := s.sectionStatus(); st.Refused.Errors[0].Path != "hosts[lan].network.subnet" || st.Hash != "" {
 			t.Errorf("section status = %+v", st)
 		}
 		if len(f.events) != 0 {

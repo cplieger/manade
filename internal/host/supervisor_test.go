@@ -153,7 +153,7 @@ func TestRunServesItsAPIOverTheChannel(t *testing.T) {
 // carried from the last start leaves the file once saves succeed.
 func TestARunSavesItsStateAgain(t *testing.T) {
 	s := waitingAs(t, &config.Self{Name: "lan"})
-	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.EnvelopeField{{Path: "hosts.lan.dns", Code: codes.SectionRefused, Message: "no answer"}}}
+	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.EnvelopeField{{Path: "hosts[lan].dns", Code: codes.SectionRefused, Message: "no answer"}}}
 	if err := writeState(t.Context(), s.sectionPath, &hostState{Refused: refused}); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestARunTakesTheRestartItsStateOwed(t *testing.T) {
 	for _, durable := range []bool{true, false} {
 		t.Run(map[bool]string{true: "a durable save", false: "a save whose directory sync fails"}[durable], func(t *testing.T) {
 			s := waitingAs(t, &config.Self{Name: "lan"})
-			refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.EnvelopeField{{Path: "hosts.lan.dns", Code: codes.SectionRefused, Message: "no answer"}}}
+			refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.EnvelopeField{{Path: "hosts[lan].dns", Code: codes.SectionRefused, Message: "no answer"}}}
 			s.state, s.unsaved, s.restartOwed = hostState{Refused: refused}, true, true
 			inner, retry := writeFile, saveRetry
 			writeFile = func(ctx context.Context, path string, b []byte, opts ...filesafe.WriteOption) (filesafe.Result, error) {

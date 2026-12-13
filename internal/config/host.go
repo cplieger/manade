@@ -36,13 +36,14 @@ const (
 	profilesTable = "profiles"
 )
 
-// hostPath is the error path of the host named name; a name that is not a
-// valid one is not repeated, so the path names the table alone.
-func hostPath(name string) string {
+// HostPath is the field path of the host named name, the name an element
+// as in "hosts[nas]"; a name that is not a valid one is not repeated, so the
+// path names the table alone.
+func HostPath(name string) string {
 	if !hostNameRe.MatchString(name) {
 		return hostsTable
 	}
-	return hostsTable + "." + name
+	return hostsTable + "[" + name + "]"
 }
 
 const schemeHTTPS = "https"

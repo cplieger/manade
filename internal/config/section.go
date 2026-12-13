@@ -22,11 +22,11 @@ type docSection struct {
 
 // ParseSection validates settings, the section the control plane delivered
 // to host self, with the parser every write path runs, against self's
-// ceiling. A section names
-// hosts.<self.Name> alone, the profiles that host serves with no host
-// list, images.refresh and pool.host_address; capacity, a drain, a
-// profile's host order and the pool's state are the pool's, never a host's. It answers the
-// model holding that one host, each profile listing it, or FieldErrors.
+// ceiling. A section names hosts[<self.Name>] alone, the profiles that host
+// serves with no host list, images.refresh and pool.host_address; capacity,
+// a drain, a profile's host order and the pool's state are the pool's, never
+// a host's. It answers the model holding that one host, each profile listing
+// it, or FieldErrors.
 func ParseSection(self *Self, settings []byte) (*Config, error) {
 	var d docSection
 	if err := json.Unmarshal(settings, &d, json.RejectUnknownMembers(true)); err != nil {
@@ -56,7 +56,7 @@ func ParseSection(self *Self, settings []byte) (*Config, error) {
 func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host, bool) {
 	for _, other := range slices.Sorted(maps.Keys(d.Hosts)) {
 		if other != name {
-			p.addf(hostPath(other), "a section holds only this host's settings, named by its MANADE_HOST")
+			p.addf(HostPath(other), "a section holds only this host's settings, named by its MANADE_HOST")
 		}
 	}
 	dh, ok := d.Hosts[name]
@@ -64,7 +64,7 @@ func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host
 		p.addf("hosts", "names no host by this host's MANADE_HOST")
 		return Host{}, false
 	}
-	path := hostPath(name)
+	path := HostPath(name)
 	if dh.Capacity != nil {
 		p.addf(path+".capacity", "refused: capacity is the pool's setting, never part of a host's section")
 	}
@@ -80,7 +80,7 @@ func (d *docSection) profiles(host string, p *problems) []Profile {
 	out := make([]Profile, 0, len(d.Profiles))
 	for _, name := range slices.Sorted(maps.Keys(d.Profiles)) {
 		dp := d.Profiles[name]
-		at := profilePath(name) + "."
+		at := ProfilePath(name) + "."
 		if dp.Hosts != nil {
 			p.addf(at+"hosts", "refused: the profile's hosts are the pool's; a section lists only the profiles this host serves")
 		}

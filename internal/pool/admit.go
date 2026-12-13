@@ -20,7 +20,7 @@ var errCapacity = errors.New("pool: the host cannot give its configured capacity
 // what bounds it.
 func admit(h *config.Host, st *hostapi.Status) error {
 	c := &h.Capacity
-	at := "hosts." + h.Name + ".capacity"
+	at := config.HostPath(h.Name) + ".capacity"
 	var why []error
 	refuse := func(format string, args ...any) {
 		why = append(why, fmt.Errorf("%w: %s", errCapacity, fmt.Sprintf(format, args...)))

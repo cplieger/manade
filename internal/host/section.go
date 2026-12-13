@@ -363,7 +363,7 @@ func (s *supervisor) firstRefusals(ctx context.Context, h *config.Host) ([]confi
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return []config.FieldError{{Path: "hosts." + h.Name + ".dns", Message: err.Error()}}, nil
+		return []config.FieldError{{Path: config.HostPath(h.Name) + ".dns", Message: err.Error()}}, nil
 	}
 	return nil, nil
 }

@@ -51,14 +51,14 @@ func (c *Config) checkDefault(s *Scope, p *problems) {
 	case pr.Usable(s.Key):
 		return
 	case pr.Deleting:
-		p.addf(at, "%s is being deleted; choose another default profile", profilePath(pr.Name))
+		p.addf(at, "%s is being deleted; choose another default profile", ProfilePath(pr.Name))
 		return
 	}
 	if slices.ContainsFunc(c.Profiles, func(o Profile) bool { return o.Usable(s.Key) }) {
-		p.addf(at, "%s is this scope's default profile but may not serve it; choose another", profilePath(pr.Name))
+		p.addf(at, "%s is this scope's default profile but may not serve it; choose another", ProfilePath(pr.Name))
 		return
 	}
-	p.addf(s.path, "%s is the only profile this scope may use: turn the scope off, or let it use another profile", profilePath(pr.Name))
+	p.addf(s.path, "%s is the only profile this scope may use: turn the scope off, or let it use another profile", ProfilePath(pr.Name))
 }
 
 // checkDeleting refuses a profile prev holds as being deleted that c holds
@@ -71,11 +71,11 @@ func (c *Config) checkDeleting(prev *Config, p *problems) {
 		switch {
 		case !ok || !old.Deleting:
 		case !pr.Deleting:
-			p.addf(profilePath(old.Name), "still being deleted; choose another name, or wait until it is gone")
+			p.addf(ProfilePath(old.Name), "still being deleted; choose another name, or wait until it is gone")
 		default:
 			for j, key := range pr.Retiring {
 				if !old.leaving(key) {
-					p.addf(profilePath(old.Name)+".retiring["+strconv.Itoa(j)+"]", "the profile is being deleted, so no scope may start using it")
+					p.addf(ProfilePath(old.Name)+".retiring["+strconv.Itoa(j)+"]", "the profile is being deleted, so no scope may start using it")
 				}
 			}
 		}
@@ -107,7 +107,7 @@ func checkAllowsMissControlPlane(h *Host, addrs []netip.Addr, p *problems) {
 	}
 	for i, a := range h.Egress.Allow {
 		if slices.ContainsFunc(addrs, a.To.Contains) {
-			p.addf(hostPath(h.Name)+".egress.allow["+strconv.Itoa(i)+"].to", "holds the control plane's address, which jobs never reach; narrow the entry to leave it out")
+			p.addf(HostPath(h.Name)+".egress.allow["+strconv.Itoa(i)+"].to", "holds the control plane's address, which jobs never reach; narrow the entry to leave it out")
 		}
 	}
 }
@@ -115,7 +115,7 @@ func checkAllowsMissControlPlane(h *Host, addrs []netip.Addr, p *problems) {
 // checkHost checks host h, and against its ceiling c unless c is nil: a
 // host that has never reported one is checked by the model alone.
 func checkHost(h *Host, c *Ceiling, p *problems) {
-	at := func(key string) string { return hostPath(h.Name) + "." + key }
+	at := func(key string) string { return HostPath(h.Name) + "." + key }
 	checkEgress(h, c, at, p)
 	if c != nil {
 		checkCeiling(h, c, at, p)
@@ -189,7 +189,7 @@ func checkAllow(h *Host, to netip.Prefix, c *Ceiling, at string, p *problems) {
 }
 
 func (c *Config) checkProfile(pr *Profile, p *problems) {
-	at := func(key string) string { return profilePath(pr.Name) + "." + key }
+	at := func(key string) string { return ProfilePath(pr.Name) + "." + key }
 	for _, name := range pr.Hosts {
 		h, ok := c.Host(name)
 		if !ok {
@@ -197,7 +197,7 @@ func (c *Config) checkProfile(pr *Profile, p *problems) {
 			continue
 		}
 		if why := h.elevated(); why != "" && pr.Scopes == nil {
-			p.addf(at("scopes"), "required: %s %s, so every profile it serves lists its scopes", hostPath(name), why)
+			p.addf(at("scopes"), "required: %s %s, so every profile it serves lists its scopes", HostPath(name), why)
 		}
 		checkFits(pr, h, at, p)
 		if h.Egress.Open {
@@ -217,7 +217,7 @@ func (c *Config) checkProfile(pr *Profile, p *problems) {
 func checkFits(pr *Profile, h *Host, at func(string) string, p *problems) {
 	c := h.Capacity
 	refuse := func(key string) {
-		p.addf(at(key), "never fits hosts.%s.capacity.%s; raise it or list another host", h.Name, key)
+		p.addf(at(key), "never fits %s.capacity.%s; raise it or list another host", HostPath(h.Name), key)
 	}
 	if c.MilliCPUs > 0 && pr.MilliCPUs > c.MilliCPUs {
 		refuse("cpus")
@@ -245,7 +245,7 @@ func (h *Host) elevated() string {
 // the host's network stack or leave its container.
 func checkConfined(pr *Profile, h *Host, at func(string) string, p *problems) {
 	refuse := func(key, what string) {
-		p.addf(at(key), "%s is refused on %s, whose egress is not open; give the profile an open host", what, hostPath(h.Name))
+		p.addf(at(key), "%s is refused on %s, whose egress is not open; give the profile an open host", what, HostPath(h.Name))
 	}
 	if pr.Privileged {
 		refuse("privileged", "privileged: true")
@@ -274,10 +274,10 @@ func checkRegistry(pr *Profile, h *Host, at func(string) string, p *problems) {
 	switch {
 	case name == "":
 		p.addf(at("image"), "is on Docker Hub, which %s cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover",
-			hostPath(h.Name))
+			HostPath(h.Name))
 	case err == nil && !h.Egress.AllowsTCP(addr, port):
 		p.addf(at("image"), "is on a registry no allow entry of %s covers on its TCP port, and the host has egress.internet: false",
-			hostPath(h.Name))
+			HostPath(h.Name))
 	}
 }
 

@@ -253,8 +253,8 @@ func TestABootRefusalWhoseSaveFails(t *testing.T) {
 					case n != nil || st.State != hostapi.SectionWaiting:
 						t.Errorf("up %v, section status %+v; want the host waiting", n != nil, st)
 					}
-					if st.Refused == nil || st.Refused.Hash != hashOf(t, tc.state.Section) || st.Refused.Errors[0].Path != "hosts.lan.dns" {
-						t.Errorf("refused %+v, want the section at hosts.lan.dns", st.Refused)
+					if st.Refused == nil || st.Refused.Hash != hashOf(t, tc.state.Section) || st.Refused.Errors[0].Path != "hosts[lan].dns" {
+						t.Errorf("refused %+v, want the section at hosts[lan].dns", st.Refused)
 					}
 					if st.SaveFailures != 1 {
 						t.Errorf("%d failed saves, want 1", st.SaveFailures)
@@ -266,7 +266,7 @@ func TestABootRefusalWhoseSaveFails(t *testing.T) {
 					if tc.fallback != 0 {
 						return
 					}
-					if _, err := apiOf(s).PutSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts.lan.dns"}) {
+					if _, err := apiOf(s).PutSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts[lan].dns"}) {
 						t.Errorf("the refused settings delivered again = %v", err)
 					}
 					if ans := put(t, s, sectionOf(4, lanHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
@@ -286,7 +286,7 @@ func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 			s := waitingOn(t, lanSelf(), rebootable(newUpFixture(t)))
 			refused := &hostapi.SectionRefusal{
 				At: time.Now(), Hash: hashOf(t, sectionOf(2, dnsHost, smallJSON)),
-				Errors: []httpwire.EnvelopeField{{Path: "hosts.lan.dns", Code: codes.SectionRefused, Message: "no answer"}},
+				Errors: []httpwire.EnvelopeField{{Path: "hosts[lan].dns", Code: codes.SectionRefused, Message: "no answer"}},
 			}
 			if err := writeState(t.Context(), s.sectionPath, &hostState{Section: sectionOf(1, lanHost, smallJSON), Refused: refused}); err != nil {
 				t.Fatal(err)
@@ -302,7 +302,7 @@ func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 			if b := fileOf(t, s.sectionPath); !bytes.Equal(b, before) {
 				t.Errorf("saved %s, want %s", b, before)
 			}
-			if _, err := apiOf(s).PutSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts.lan.dns"}) {
+			if _, err := apiOf(s).PutSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts[lan].dns"}) {
 				t.Errorf("the refused settings delivered again = %v", err)
 			}
 			restore()
@@ -506,7 +506,7 @@ func failBootedSaves(t *testing.T) (restore func()) {
 // starts with every save failing each settle, up or waiting with the
 // refusal, and once saves succeed at most one more restart comes.
 func TestAStateThatIsNotSavedLoopsNoRestart(t *testing.T) {
-	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.EnvelopeField{{Path: "hosts.lan.dns", Code: codes.SectionRefused, Message: "no answer"}}}
+	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.EnvelopeField{{Path: "hosts[lan].dns", Code: codes.SectionRefused, Message: "no answer"}}}
 	for _, tc := range []struct {
 		name  string
 		state *hostState

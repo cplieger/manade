@@ -37,11 +37,11 @@ func TestAdmit(t *testing.T) {
 	}{
 		{
 			"cpusAboveTheLimit", func(c *config.Capacity, _ *hostapi.Status) { c.MilliCPUs = 8500 },
-			[]string{"hosts.nas.capacity.cpus 8.5 is more than the host's CPU limit 8"},
+			[]string{"hosts[nas].capacity.cpus 8.5 is more than the host's CPU limit 8"},
 		},
 		{
 			"memoryEqualToTheCgroupLimit", func(c *config.Capacity, _ *hostapi.Status) { c.Memory = 8 << 30 },
-			[]string{"hosts.nas.capacity.memory 8589934592 bytes is more than the 8187281408 bytes jobs may use", "memory limit of 8589934592 bytes less its reserve of 402653184 bytes"},
+			[]string{"hosts[nas].capacity.memory 8589934592 bytes is more than the 8187281408 bytes jobs may use", "memory limit of 8589934592 bytes less its reserve of 402653184 bytes"},
 		},
 		{
 			"noMemoryLimit", func(_ *config.Capacity, st *hostapi.Status) { st.Memory = hostapi.MemoryStatus{Reserve: 384 << 20} },
@@ -49,7 +49,7 @@ func TestAdmit(t *testing.T) {
 		},
 		{
 			"diskAboveTheVolume", func(c *config.Capacity, _ *hostapi.Status) { c.Disk = 101 << 30 },
-			[]string{"hosts.nas.capacity.disk 108447924224 bytes is more than the host's data volume holds (107374182400 bytes)"},
+			[]string{"hosts[nas].capacity.disk 108447924224 bytes is more than the host's data volume holds (107374182400 bytes)"},
 		},
 		{
 			"everyRefusalAtOnce", func(c *config.Capacity, _ *hostapi.Status) { c.MilliCPUs, c.Memory = 9000, 9<<30 },

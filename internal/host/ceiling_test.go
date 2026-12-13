@@ -59,40 +59,40 @@ func TestTheHostRefusesASectionBeyondItsCeiling(t *testing.T) {
 		name, host, path string
 		self             config.Self
 	}{
-		{"open", `{"egress": {"open": true}}`, "hosts.lan.egress.open", config.Self{}},
-		{"internetOnAPinnedHost", `{}`, "hosts.lan.egress.internet", config.Self{Ceiling: config.Ceiling{NoInternet: true}}},
-		{"ipv6", `{"egress": {"ipv6": true}}`, "hosts.lan.egress.ipv6", config.Self{}},
+		{"open", `{"egress": {"open": true}}`, "hosts[lan].egress.open", config.Self{}},
+		{"internetOnAPinnedHost", `{}`, "hosts[lan].egress.internet", config.Self{Ceiling: config.Ceiling{NoInternet: true}}},
+		{"ipv6", `{"egress": {"ipv6": true}}`, "hosts[lan].egress.ipv6", config.Self{}},
 		{
-			"privateIPv4Allow", `{"egress": {"allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, "hosts.lan.egress.allow[0].to",
+			"privateIPv4Allow", `{"egress": {"allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, "hosts[lan].egress.allow[0].to",
 			config.Self{Ceiling: config.Ceiling{Private: prefixes("10.0.0.0/8")}},
 		},
 		{
-			"ipv6Allow", `{"egress": {"ipv6": true, "allow": [{"to": "fd00:2::5", "ports": [5432]}]}}`, "hosts.lan.egress.allow[0].to",
+			"ipv6Allow", `{"egress": {"ipv6": true, "allow": [{"to": "fd00:2::5", "ports": [5432]}]}}`, "hosts[lan].egress.allow[0].to",
 			config.Self{Ceiling: config.Ceiling{IPv6: true, Private: prefixes("fd00:1::/48")}},
 		},
 		{
-			"allowInsideBlock6", `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1:5::/80", "ports": [443]}]}}`, "hosts.lan.egress.allow[0].to",
+			"allowInsideBlock6", `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1:5::/80", "ports": [443]}]}}`, "hosts[lan].egress.allow[0].to",
 			config.Self{Ceiling: config.Ceiling{IPv6: true, Private: prefixes("2001:db8:1::/48"), Block6: prefixes("2001:db8:1:5::/64")}},
 		},
 		{
-			"publicAllowOnAPinnedHost", `{"egress": {"internet": false, "allow": [{"to": "8.8.4.4", "ports": [443]}]}}`, "hosts.lan.egress.allow[0].to",
+			"publicAllowOnAPinnedHost", `{"egress": {"internet": false, "allow": [{"to": "8.8.4.4", "ports": [443]}]}}`, "hosts[lan].egress.allow[0].to",
 			config.Self{Ceiling: config.Ceiling{NoInternet: true}},
 		},
 		{
-			"publicResolverOnAPinnedHost", `{"egress": {"internet": false}, "dns": ["9.9.9.9"]}`, "hosts.lan.dns[0]",
+			"publicResolverOnAPinnedHost", `{"egress": {"internet": false}, "dns": ["9.9.9.9"]}`, "hosts[lan].dns[0]",
 			config.Self{Ceiling: config.Ceiling{NoInternet: true}},
 		},
 		{
-			"coveredGlobalIPv6ResolverOnAPinnedHost", `{"egress": {"internet": false, "ipv6": true}, "dns": ["2606:4700:4700::1111"]}`, "hosts.lan.dns[0]",
+			"coveredGlobalIPv6ResolverOnAPinnedHost", `{"egress": {"internet": false, "ipv6": true}, "dns": ["2606:4700:4700::1111"]}`, "hosts[lan].dns[0]",
 			config.Self{Ceiling: config.Ceiling{NoInternet: true, IPv6: true, Private: prefixes("2606:4700::/32")}},
 		},
-		{"privateResolver", `{"dns": ["192.168.1.53"]}`, "hosts.lan.dns[0]", config.Self{}},
+		{"privateResolver", `{"dns": ["192.168.1.53"]}`, "hosts[lan].dns[0]", config.Self{}},
 		{
-			"resolverInsideBlock6", `{"egress": {"ipv6": true}, "dns": ["2001:db8:1:5::53"]}`, "hosts.lan.dns[0]",
+			"resolverInsideBlock6", `{"egress": {"ipv6": true}, "dns": ["2001:db8:1:5::53"]}`, "hosts[lan].dns[0]",
 			config.Self{Ceiling: config.Ceiling{IPv6: true, Private: prefixes("2001:db8:1::/48"), Block6: prefixes("2001:db8:1:5::/64")}},
 		},
 		{
-			"theRegistryAuthFile", `{}`, "profiles.small.mounts[0].bind",
+			"theRegistryAuthFile", `{}`, "profiles[small].mounts[0].bind",
 			config.Self{RegistryAuth: config.RegistryAuth{File: "/run/secrets/registry"}},
 		},
 	} {
@@ -124,7 +124,7 @@ func TestAnUpHostKeepsItsSectionWhenItsCeilingRefusesOne(t *testing.T) {
 	before := statusOf(t, s)
 	loads := len(f.kernel.commands())
 	_, err := apiOf(s).PutSection(t.Context(), sectionOf(2, `{"egress": {"allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, smallJSON))
-	if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts.lan.egress.allow[0].to"}) {
+	if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].egress.allow[0].to"}) {
 		t.Errorf("refused at %q", got)
 	}
 	st := statusOf(t, s)
