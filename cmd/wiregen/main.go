@@ -1,4 +1,5 @@
-// Command wiregen writes manade's OpenAPI documents from its tables. Run it
+// Command wiregen writes manade's OpenAPI documents and their reference
+// pages from its tables. Run it
 // from the module root.
 package main
 
@@ -19,11 +20,11 @@ func main() {
 }
 
 var documents = []struct {
-	registry func() (*wiregen.Registry, error)
-	path     string
+	registry             func() (*wiregen.Registry, error)
+	path, html, markdown string
 }{
-	{wirespec.Host, wirespec.HostDocument},
-	{wirespec.Admin, wirespec.AdminDocument},
+	{wirespec.Host, wirespec.HostDocument, wirespec.HostReferenceHTML, wirespec.HostReferenceMD},
+	{wirespec.Admin, wirespec.AdminDocument, wirespec.AdminReferenceHTML, wirespec.AdminReferenceMD},
 }
 
 func run() error {
@@ -32,7 +33,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		if err := r.Generate(context.Background(), wiregen.WithOpenAPIFiles(d.path)); err != nil {
+		if err := r.Generate(context.Background(), wiregen.WithOpenAPIFiles(d.path), wiregen.WithReferenceFiles(d.html, d.markdown)); err != nil {
 			return err
 		}
 	}

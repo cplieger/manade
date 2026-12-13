@@ -1,12 +1,12 @@
 # The host API
 
-The host API is how the control plane drives a runner host. Its routes, bodies, answers and error codes are the host table's generated OpenAPI document, `internal/hostapi/openapi.json`, and `internal/hostapi/hostapitest` holds the behaviour cases every host passes. This page holds what the document cannot: the channel the API runs on, its time bounds, the runner image labels and how a section applies.
+The host API is how the control plane drives a runner host. Its routes, bodies, answers and error codes are the host table's generated OpenAPI document, `internal/hostapi/openapi.gen.json`, which [the host API reference](../internal/hostapi/api-reference.gen.md) renders, and `internal/hostapi/hostapitest` holds the behaviour cases every host passes. This page holds what the document cannot: the channel the API runs on, its time bounds, the runner image labels and how a section applies.
 
 The API names no forge, no account and no repository. A start carries the runner agent's environment as the control plane built it, and the host sets it as given. A value marked `secret` is never logged, listed, sent in an event, a status or an error, and the host's record of the start never holds it. A repeated start of a runner the host holds answers that runner's record and starts nothing, so the control plane may retry a start whose answer it lost.
 
 ## The version and the channel
 
-The API's version is `manade-host/7`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/7`. It names itself in these headers:
+The API's version is `manade-host/8`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/8`. It names itself in these headers:
 
 | Header | Value |
 | --- | --- |
@@ -15,9 +15,9 @@ The API's version is `manade-host/7`; its major moves with every wire change to 
 | `Manade-Instance` | An ID for this run of the host |
 | `Manade-Section` | The revision of the section the host last applied, absent before its first |
 
-The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/7`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
+The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/8`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
 
-A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/7` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
+A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/8` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
 
 Every other refusal before the upgrade, and every answer of `/enrol` and `/renew` but a certificate, is httpwire's error envelope: `code`, `message`, `remediation` and `request_id`, with `retry_after_ms` and a `Retry-After` header when the host should wait:
 

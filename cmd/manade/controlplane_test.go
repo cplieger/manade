@@ -322,6 +322,29 @@ func TestControlPlaneOpsHostCheckWithNoAllowedHosts(t *testing.T) {
 	}
 }
 
+// An ALLOWED_HOSTS entry no Host can match is dropped and the control plane
+// starts: the ops listener answers the other entries and refuses the
+// dropped one's host.
+func TestControlPlaneDropsAnUnusableAllowedHost(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("ALLOWED_HOSTS", "http://dropped.lan,scrape.lan")
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	awaitHealthy(t, out)
+	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "scrape.lan"); code != http.StatusOK {
+		t.Errorf("Host scrape.lan = %d %s, want 200", code, body)
+	}
+	if code, body := opsGet(t, out, http.MethodGet, "/healthz", "dropped.lan"); code != http.StatusForbidden || !strings.Contains(body, "host_not_allowed") {
+		t.Errorf("Host dropped.lan = %d %s, want 403 host_not_allowed", code, body)
+	}
+	if !strings.Contains(out.String(), "positions=[0]") {
+		t.Errorf("the log names no dropped position 0:\n%s", out.String())
+	}
+	if c := stop(); c != 0 {
+		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	}
+}
+
 // The ops listener answers /healthz, /readyz and /metrics alone, with no
 // sign-in, to the machine itself, an IP literal and an ALLOWED_HOSTS name,
 // and refuses a page that rebinds a name of its own to the address.
@@ -542,7 +565,6 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 func TestControlPlaneRefusesItsOpsSettings(t *testing.T) {
 	for _, tc := range []struct{ name, key, value, want string }{
 		{"anOpsAddressThatCannotBind", "OPS_LISTEN_ADDR", "127.0.0.1:99999", "OPS_LISTEN_ADDR"},
-		{"anUnusableAllowedHost", "ALLOWED_HOSTS", "http://scrape.lan", "ALLOWED_HOSTS"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
