@@ -122,10 +122,7 @@ func start(ctx context.Context, log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
-	tr, err := github.NewTransport(cfg.GitHub.Proxy)
-	if err != nil {
-		return err
-	}
+	tr := github.NewTransport(cfg.GitHub.Proxy)
 	rest, err := github.NewREST(cfg, tr, m, log)
 	if err != nil {
 		return err

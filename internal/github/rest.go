@@ -55,10 +55,7 @@ var sleep = httpclient.SleepCtx
 // only proxy. The environment's proxy variables are never read, so no
 // process-wide setting can send GitHub traffic where the config does not.
 func NewTransport(proxy masked.Secret) (*http.Transport, error) {
-	t, err := httpclient.CloneDefaultTransport()
-	if err != nil {
-		return nil, fmt.Errorf("github: transport: %w", err)
-	}
+	t := httpclient.Transport()
 	t.Proxy = nil
 	if !proxy.IsZero() {
 		u, err := config.ParseProxy(proxy.Reveal())

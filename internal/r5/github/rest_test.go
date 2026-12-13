@@ -42,10 +42,7 @@ func TestNewTransportFailsClosed(t *testing.T) {
 		{name: "githubProxy", proxy: proxy, want: proxy.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tr, err := NewTransport(tc.proxy)
-			if err != nil {
-				t.Fatal(err)
-			}
+			tr := NewTransport(tc.proxy)
 			var got string
 			if tr.Proxy != nil {
 				u, err := tr.Proxy(&http.Request{URL: &url.URL{Scheme: "https", Host: "api.github.com"}})
@@ -64,10 +61,7 @@ func TestNewTransportFailsClosed(t *testing.T) {
 	}
 	t.Run("refusesUntrustedCertificate", func(t *testing.T) {
 		f := newFake(t)
-		tr, err := NewTransport(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		tr := NewTransport(nil)
 		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, f.srv.URL, http.NoBody)
 		if resp, err := (&http.Client{Transport: tr}).Do(req); err == nil {
 			_ = resp.Body.Close()
@@ -91,10 +85,7 @@ func TestNewRESTAppBehindPrivateProxy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tr, err := NewTransport(proxy)
-			if err != nil {
-				t.Fatal(err)
-			}
+			tr := NewTransport(proxy)
 			withProxy := *cfg
 			withProxy.GitHub.Proxy = proxy
 			if _, err := NewREST(&withProxy, tr, nil, log); err != nil {

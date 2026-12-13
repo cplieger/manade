@@ -54,17 +54,14 @@ var sleep = httpclient.SleepCtx
 // trust store, TLS 1.2 or newer, and proxy as the only proxy. The
 // environment's proxy variables are never read, so no process-wide setting
 // can send GitHub traffic where the config does not.
-func NewTransport(proxy *url.URL) (*http.Transport, error) {
-	t, err := httpclient.CloneDefaultTransport()
-	if err != nil {
-		return nil, fmt.Errorf("github: transport: %w", err)
-	}
+func NewTransport(proxy *url.URL) *http.Transport {
+	t := httpclient.Transport()
 	t.Proxy = nil
 	if proxy != nil {
 		t.Proxy = http.ProxyURL(proxy)
 	}
 	t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-	return t, nil
+	return t
 }
 
 // REST holds each scope's token source and sends the REST reads. It is safe
