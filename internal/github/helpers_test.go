@@ -234,7 +234,7 @@ func (c *clock) unix(d time.Duration) string { return strconv.FormatInt(c.now().
 // certificate as its connection's only CA.
 func newTestREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *recorder, *capture.Recorder) {
 	t.Helper()
-	return restOver(f, gh, f.srv.Client().Transport.(*http.Transport).Clone())
+	return restOver(t, f, gh, f.srv.Client().Transport.(*http.Transport).Clone())
 }
 
 // newBubbleREST is newTestREST with every request, forgeapi's included,
@@ -243,17 +243,22 @@ func newTestREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *record
 func newBubbleREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *recorder) {
 	t.Helper()
 	wire := inProcess{f.srv.Config.Handler}
-	r, m, _ := restOver(f, gh, wire, forgeapi.WithWireTransport(wire))
+	r, m, _ := restOver(t, f, gh, wire, forgeapi.WithWireTransport(wire))
 	return r, m
 }
 
-func restOver(f *fakeGitHub, gh *config.GitHub, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *recorder, *capture.Recorder) {
+func restOver(t *testing.T, f *fakeGitHub, gh *config.GitHub, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *recorder, *capture.Recorder) {
+	t.Helper()
 	log, rec := capture.New()
 	m := &recorder{values: map[string]float64{}}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw})
 	conn := forgeapi.Connection{WebBaseURL: f.srv.URL, APIBaseURL: f.srv.URL + ghesAPI, CABytes: ca, Family: forgeapi.FamilyGitHub}
 	opts = append([]forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)}, opts...)
-	return newREST(gh, tr, &conn, f.srv.URL, m, log, opts...), m, rec
+	r, err := newREST(gh, tr, &conn, f.srv.URL, m, log, opts...)
+	if err != nil {
+		t.Fatalf("newREST: %v", err)
+	}
+	return r, m, rec
 }
 
 // inProcess answers each request with h, sending nothing on a network.

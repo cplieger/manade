@@ -23,7 +23,10 @@ func githubSide(gh *config.GitHub, m *obs.Metrics, log *slog.Logger) (*pool.GitH
 	if err != nil {
 		return nil, err
 	}
-	rest := github.NewREST(gh, tr, m, log)
+	rest, err := github.NewREST(gh, tr, m, log)
+	if err != nil {
+		return nil, err
+	}
 	return &pool.GitHub{ScaleSets: github.NewScaleSets(gh, tr, rest, version), REST: rest, Sweep: github.NewSweep(rest)}, nil
 }
 

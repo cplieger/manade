@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/httpcache"
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/obs"
 )
@@ -85,11 +86,20 @@ func NewREST(cfg *config.Config, tr http.RoundTripper, m *obs.Metrics, log *slog
 }
 
 // connection is forgeapi's github.com connection under cfg, through
-// GITHUB_PROXY when it is set.
+// GITHUB_PROXY when it is set. forgeapi refuses a proxy URL carrying a
+// login, so the login moves to ProxyUsername and ProxyPassword.
 func connection(cfg *config.Config, log *slog.Logger) (forgeapi.Connection, []forgeapi.Option) {
 	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub}
 	if cfg.GitHub.Proxy != nil {
-		conn.Proxy = cfg.GitHub.Proxy.String()
+		u := *cfg.GitHub.Proxy
+		if u.User != nil {
+			conn.ProxyUsername = u.User.Username()
+			if p, ok := u.User.Password(); ok {
+				conn.ProxyPassword = masked.NewSecret(p)
+			}
+			u.User = nil
+		}
+		conn.Proxy = u.String()
 	}
 	return conn, []forgeapi.Option{forgeapi.WithLogger(log)}
 }

@@ -9,7 +9,6 @@ import (
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -42,15 +41,17 @@ type sourceKey struct {
 	variables    bool
 }
 
-// auth is one credential's token sources, made on a scope's first use and
-// again after a reinstall ended one.
-// Under a PAT every scope shares the token. Under an App, each repo scope
+// auth is one credential's token sources. Under a PAT every scope shares
+// one static source, built with auth. Under an App, each repo scope
 // has its own, whose grant names only its repository: GitHub refuses a
 // whole mint with a 422, which forgeapi holds as terminal, when one named
 // repository is gone from the installation. An organization scope's grant
-// names no repository.
+// names no repository. An App source is made on a scope's first use and
+// again after a reinstall ended one.
 type auth struct {
-	gh      *config.GitHub
+	gh *config.GitHub
+	// static is the PAT's source, nil under an App.
+	static  *forgeapi.StaticSource
 	byScope map[sourceKey]forgeapi.CredentialSource
 	// proven holds each configured installation_id GitHub answered for its
 	// scope's account.
@@ -60,8 +61,18 @@ type auth struct {
 	mu     sync.Mutex
 }
 
-func newAuth(gh *config.GitHub, conn *forgeapi.Connection, opts []forgeapi.Option) *auth {
-	return &auth{gh: gh, conn: *conn, opts: opts, byScope: map[sourceKey]forgeapi.CredentialSource{}, proven: map[sourceKey]bool{}}
+// newAuth refuses a PAT forgeapi's static source refuses, an empty one
+// included, with nothing sent.
+func newAuth(gh *config.GitHub, conn *forgeapi.Connection, opts []forgeapi.Option) (*auth, error) {
+	a := &auth{gh: gh, conn: *conn, opts: opts, byScope: map[sourceKey]forgeapi.CredentialSource{}, proven: map[sourceKey]bool{}}
+	if !a.app() {
+		src, err := forgeapi.NewStaticSource(*conn, gh.Token, opts...)
+		if err != nil {
+			return nil, fmt.Errorf("github: token source: %w", err)
+		}
+		a.static = src
+	}
+	return a, nil
 }
 
 // app reports whether the credential is a GitHub App.
@@ -76,7 +87,7 @@ func (a *auth) source(s *config.Scope) (forgeapi.CredentialSource, error) {
 // routing variable's when variables is set.
 func (a *auth) sourceFor(s *config.Scope, variables bool) (forgeapi.CredentialSource, error) {
 	if !a.app() {
-		return patSource{a.gh.Token}, nil
+		return a.static, nil
 	}
 	if s.Kind == config.ScopeEnterprise {
 		return nil, ErrEnterpriseNeedsToken
@@ -215,12 +226,3 @@ func (r *REST) resolve(ctx context.Context, s *config.Scope, src *creds.AppSourc
 	}
 	return id, nil
 }
-
-// patSource answers a personal access token, which never rotates.
-type patSource struct{ token masked.Secret }
-
-func (p patSource) Token(context.Context) (string, error) { return p.token.Reveal(), nil }
-func (patSource) Kind() forgeapi.CredKind                 { return forgeapi.CredKindStatic }
-func (patSource) State() forgeapi.CredState               { return forgeapi.CredValid }
-
-var _ forgeapi.CredentialSource = patSource{}
