@@ -3,6 +3,7 @@ package hostapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -69,24 +70,45 @@ func TestPutSection(t *testing.T) {
 		}
 	})
 	t.Run("aRefusalNamesEachField", func(t *testing.T) {
-		b := &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.FieldError{
-			{Path: "hosts.nas.egress.allow[0].to", Message: "outside MANADE_ALLOW_PRIVATE"},
-			{Path: "profiles.p.memory", Message: "not a\nsize"},
+		b := &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.EnvelopeField{
+			{Path: "hosts[nas].egress.allow[0].to", Code: codes.SectionRefused, Message: "outside MANADE_ALLOW_PRIVATE"},
+			{Path: "profiles[p.v1].memory", Code: codes.SectionRefused, Message: "not a size"},
 		}}}
 		_, err := linkClient(t, b).PutSection(t.Context(), &Section{Settings: []byte(`{}`)})
 		sr, ok := errors.AsType[*SectionRefusedError](err)
-		if !ok || len(sr.Errors) != 2 || sr.Errors[0].Path != "hosts.nas.egress.allow[0].to" || sr.Errors[1].Path != "profiles.p.memory" {
+		if !ok || len(sr.Errors) != 2 || sr.Errors[0].Path != "hosts[nas].egress.allow[0].to" || sr.Errors[1].Path != "profiles[p.v1].memory" {
 			t.Fatalf("err = %#v", err)
 		}
-		if strings.ContainsAny(sr.Errors[1].Message, "\r\n") {
-			t.Errorf("message %q spans lines", sr.Errors[1].Message)
+		for _, fe := range sr.Errors {
+			if fe.Code != codes.SectionRefused || fe.Message == "" || strings.Contains(fe.Message, "MANADE_ALLOW_PRIVATE") {
+				t.Errorf("field %+v, want section_refused with the wire's own sentence", fe)
+			}
 		}
 	})
 	t.Run("aRefusalIs422", func(t *testing.T) {
-		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.FieldError{{Path: "hosts", Message: "x"}}}})
+		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.EnvelopeField{{Path: "hosts", Code: codes.SectionRefused, Message: "x"}}}})
 		r, body := do(t, http.MethodPut, srv.URL+"/v1/section", `{"settings": {}, "revision": 1}`)
 		if e := errorOf(t, body); r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused || len(e.Fields) != 1 {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
+		}
+	})
+	t.Run("aRefusalTravelsAsFieldFacts", func(t *testing.T) {
+		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.EnvelopeField{
+			{Path: "hosts[nas].dns", Code: "invalid", Message: "no answer"},
+			{Path: "settings", Code: errcode.FieldMalformed, Message: "want one JSON object"},
+			{Path: "hosts.nas-1.dns", Code: codes.SectionRefused, Message: "no answer"},
+		}}})
+		r, body := do(t, http.MethodPut, srv.URL+"/v1/section", `{"settings": {}, "revision": 1}`)
+		e := errorOf(t, body)
+		if r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused {
+			t.Fatalf("status %d, body %s", r.StatusCode, body)
+		}
+		got := make([]string, len(e.Fields))
+		for i, fe := range e.Fields {
+			got[i] = fe.Path + " " + string(fe.Code)
+		}
+		if want := []string{"hosts[nas].dns section_refused", "settings malformed"}; !slices.Equal(got, want) {
+			t.Errorf("fields %q, want %q", got, want)
 		}
 	})
 	t.Run("waitingForTheFirstSection", func(t *testing.T) {
@@ -127,7 +149,7 @@ func TestPutSection(t *testing.T) {
 		code   errcode.Code
 		status int
 	}{
-		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codes.SectionRefused, http.StatusUnprocessableEntity},
+		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codeInvalidBody, http.StatusBadRequest},
 		"noSettings":          {`{"revision": 1}`, codeInvalidBody, http.StatusBadRequest},
 		"unknownField":        {`{"settings": {}, "revision": 1, "hash": "x"}`, codeInvalidBody, http.StatusBadRequest},
 		"overTheLimit":        {`{"settings": {"x": "` + strings.Repeat("x", SectionLimit) + `"}}`, "body_too_large", http.StatusRequestEntityTooLarge},
@@ -140,6 +162,12 @@ func TestPutSection(t *testing.T) {
 			}
 		})
 	}
+	t.Run("settingsNotAnObjectNamesTheField", func(t *testing.T) {
+		_, out := do(t, http.MethodPut, serve(t, &fakeBackend{}).URL+"/v1/section", `{"settings": "x", "revision": 1}`)
+		if f := errorOf(t, out).Fields; len(f) != 1 || f[0].Path != "settings" || f[0].Code != errcode.FieldMalformed {
+			t.Errorf("fields %+v, want settings malformed", f)
+		}
+	})
 	t.Run("aSectionLargerThanARequest", func(t *testing.T) {
 		b := &fakeBackend{}
 		big := `{"settings": {"x": "` + strings.Repeat("x", 2*requestLimit) + `"}, "revision": 1}`

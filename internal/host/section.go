@@ -14,9 +14,11 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/host/netsetup"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -88,7 +90,7 @@ func rowOf(run, next *config.Host) row {
 func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 	hash, err := sec.Hash()
 	if err != nil {
-		return nil, &hostapi.SectionRefusedError{Errors: []httpwire.FieldError{{Code: hostapi.FieldMalformed, Message: "want one JSON object: " + err.Error()}}}
+		return nil, &hostapi.SectionRefusedError{Errors: []httpwire.EnvelopeField{{Path: "settings", Code: errcode.FieldMalformed, Message: "want one JSON object: " + err.Error()}}}
 	}
 	cfg, err := config.ParseSection(self, sec.Settings)
 	if fe, ok := errors.AsType[config.FieldErrors](err); ok {
@@ -102,9 +104,9 @@ func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 }
 
 func refusedError(fe []config.FieldError) *hostapi.SectionRefusedError {
-	out := make([]httpwire.FieldError, len(fe))
+	out := make([]httpwire.EnvelopeField, len(fe))
 	for i, e := range fe {
-		out[i] = httpwire.FieldError{Path: e.Path, Code: hostapi.FieldInvalid, Message: e.Message}
+		out[i] = httpwire.EnvelopeField{Path: e.Path, Code: codes.SectionRefused, Message: e.Message}
 	}
 	return &hostapi.SectionRefusedError{Errors: out}
 }

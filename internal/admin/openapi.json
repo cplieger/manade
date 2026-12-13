@@ -1,7 +1,7 @@
 {
   "components": {
     "schemas": {
-      "FieldError": {
+      "EnvelopeField": {
         "additionalProperties": true,
         "properties": {
           "code": {
@@ -14,7 +14,7 @@
             "type": "string"
           },
           "range": {
-            "$ref": "#/components/schemas/FieldRange"
+            "$ref": "#/components/schemas/EnvelopeRange"
           }
         },
         "required": [
@@ -24,7 +24,7 @@
         ],
         "type": "object"
       },
-      "FieldRange": {
+      "EnvelopeRange": {
         "additionalProperties": true,
         "properties": {
           "max": {
@@ -165,7 +165,20 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -186,7 +199,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -237,7 +250,7 @@
               },
               "invalid_body": {
                 "no_effect": true,
-                "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "remediation": "Fix the fields the error names, then send the request again.",
                 "status": 400
               }
             }
@@ -250,7 +263,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "cross_origin_refused",
                         "host_not_allowed"
                       ],
                       "type": "string"
@@ -260,7 +272,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -295,14 +307,8 @@
                 }
               }
             },
-            "description": "Forbidden: cross_origin_refused, host_not_allowed",
+            "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
-              "cross_origin_refused": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Send the request from a page served by this server's own origin.",
-                "status": 403
-              },
               "host_not_allowed": {
                 "no_effect": false,
                 "remediation": "Use one of the server's configured host names.",
@@ -327,7 +333,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -388,7 +394,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -440,6 +446,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "host_name_in_use",
+                        "host_listener_down",
                         "wire_mismatch"
                       ],
                       "type": "string"
@@ -449,7 +457,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -484,8 +492,18 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch",
+            "description": "Conflict: host_name_in_use, host_listener_down, wire_mismatch",
             "x-error-codes": {
+              "host_listener_down": {
+                "no_effect": true,
+                "remediation": "Set HOSTS_LISTEN_ADDR and bring the host listener up as the message says, then ask for the join token again.",
+                "status": 409
+              },
+              "host_name_in_use": {
+                "no_effect": true,
+                "remediation": "Give this host another name, or remove the host or the join that holds the name.",
+                "status": 409
+              },
               "wire_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
@@ -511,7 +529,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -573,7 +591,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -635,7 +653,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -697,7 +715,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },

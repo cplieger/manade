@@ -74,10 +74,7 @@ func requestJSON(t *testing.T, req RunnerRequest) string {
 	return string(b)
 }
 
-const (
-	codeInternalError errcode.Code = "internal_error"
-	codeInvalidBody   errcode.Code = "invalid_body"
-)
+const codeInternalError errcode.Code = "internal_error"
 
 func errorOf(t *testing.T, b []byte) httpwire.Envelope {
 	t.Helper()
@@ -188,8 +185,8 @@ func TestCreateRunnerRefusesABadBody(t *testing.T) {
 }
 
 // TestCreateRunnerRefusesEachBadField pins the start request's bounds: each
-// broken field is a 422 runner_refused whose field error names it, and the
-// backend is never reached.
+// broken field is a 400 invalid_body whose one field names it with its code
+// and broken bound, and the backend is never reached.
 func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 	with := func(edit func(*RunnerRequest)) RunnerRequest {
 		r := validRequest()
@@ -203,25 +200,28 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 		}
 		return out
 	}
+	envRange := &httpwire.EnvelopeRange{Min: new(int64(1)), Max: new(int64(16)), Of: errcode.RangeItems}
 	cases := []struct {
-		name string
-		req  RunnerRequest
-		path string
+		name  string
+		req   RunnerRequest
+		path  string
+		code  errcode.Code
+		bound *httpwire.EnvelopeRange
 	}{
-		{"empty profile", with(func(r *RunnerRequest) { r.Profile = "" }), "profile"},
-		{"bad runner name", with(func(r *RunnerRequest) { r.RunnerName = "../Canary7x" }), "runner_name"},
-		{"long runner name", with(func(r *RunnerRequest) { r.RunnerName = strings.Repeat("r", 65) }), "runner_name"},
-		{"empty scope", with(func(r *RunnerRequest) { r.Scope = "" }), "scope"},
-		{"no runner ID", with(func(r *RunnerRequest) { r.RunnerID = 0 }), "runner_id"},
-		{"no env entry", with(func(r *RunnerRequest) { r.Agent.Env = nil }), "agent.env"},
-		{"17 env entries", with(func(r *RunnerRequest) { r.Agent.Env = env(17) }), "agent.env"},
-		{"empty name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "" }), "agent.env[1].name"},
-		{"lowercase name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "canary7x" }), "agent.env[1].name"},
-		{"name starting with a digit", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "1MODE" }), "agent.env[1].name"},
-		{"name with an equals sign", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "MODE=X" }), "agent.env[1].name"},
-		{"name of 129 bytes", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "A" + strings.Repeat("B", 128) }), "agent.env[1].name"},
-		{"duplicate name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "AGENT_TOKEN" }), "agent.env[1].name"},
-		{"value over 48 KiB", with(func(r *RunnerRequest) { r.Agent.Env[0].Value = strings.Repeat("v", 48<<10+1) }), "agent.env[0].value"},
+		{"empty profile", with(func(r *RunnerRequest) { r.Profile = "" }), "profile", errcode.FieldRequired, nil},
+		{"bad runner name", with(func(r *RunnerRequest) { r.RunnerName = "../Canary7x" }), "runner_name", errcode.FieldPattern, nil},
+		{"long runner name", with(func(r *RunnerRequest) { r.RunnerName = strings.Repeat("r", 65) }), "runner_name", errcode.FieldPattern, nil},
+		{"empty scope", with(func(r *RunnerRequest) { r.Scope = "" }), "scope", errcode.FieldRequired, nil},
+		{"no runner ID", with(func(r *RunnerRequest) { r.RunnerID = 0 }), "runner_id", errcode.FieldRange, &httpwire.EnvelopeRange{Min: new(int64(1)), Of: errcode.RangeValue}},
+		{"no env entry", with(func(r *RunnerRequest) { r.Agent.Env = nil }), "agent.env", errcode.FieldRange, envRange},
+		{"17 env entries", with(func(r *RunnerRequest) { r.Agent.Env = env(17) }), "agent.env", errcode.FieldRange, envRange},
+		{"empty name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "" }), "agent.env[1].name", errcode.FieldPattern, nil},
+		{"lowercase name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "canary7x" }), "agent.env[1].name", errcode.FieldPattern, nil},
+		{"name starting with a digit", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "1MODE" }), "agent.env[1].name", errcode.FieldPattern, nil},
+		{"name with an equals sign", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "MODE=X" }), "agent.env[1].name", errcode.FieldPattern, nil},
+		{"name of 129 bytes", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "A" + strings.Repeat("B", 128) }), "agent.env[1].name", errcode.FieldPattern, nil},
+		{"duplicate name", with(func(r *RunnerRequest) { r.Agent.Env[1].Name = "AGENT_TOKEN" }), "agent.env[1].name", errcode.FieldDuplicate, nil},
+		{"value over 48 KiB", with(func(r *RunnerRequest) { r.Agent.Env[0].Value = strings.Repeat("v", 48<<10+1) }), "agent.env[0].value", errcode.FieldRange, &httpwire.EnvelopeRange{Max: new(int64(48 << 10)), Of: errcode.RangeBytes}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,11 +229,14 @@ func TestCreateRunnerRefusesEachBadField(t *testing.T) {
 			srv := serve(t, b)
 			resp, answer := do(t, http.MethodPost, srv.URL+"/v1/runners", requestJSON(t, tc.req))
 			e := errorOf(t, answer)
-			if resp.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.RunnerRefused {
-				t.Errorf("answer %d %s, want 422 %s", resp.StatusCode, answer, codes.RunnerRefused)
+			if resp.StatusCode != http.StatusBadRequest || e.Code != codeInvalidBody {
+				t.Errorf("answer %d %s, want 400 %s", resp.StatusCode, answer, codeInvalidBody)
 			}
-			if len(e.Fields) != 1 || e.Fields[0].Path != tc.path || e.Fields[0].Message == "" {
-				t.Fatalf("field errors = %+v, want one at %s", e.Fields, tc.path)
+			if len(e.Fields) != 1 || e.Fields[0].Path != tc.path || e.Fields[0].Code != tc.code || e.Fields[0].Message == "" {
+				t.Fatalf("field errors = %+v, want one at %s with code %s", e.Fields, tc.path, tc.code)
+			}
+			if !reflect.DeepEqual(e.Fields[0].Range, tc.bound) {
+				t.Errorf("range = %+v, want %+v", e.Fields[0].Range, tc.bound)
 			}
 			if strings.Contains(strings.ToLower(e.Fields[0].Message), "canary7x") || strings.Contains(e.Fields[0].Message, "AGENT_TOKEN") {
 				t.Errorf("field error = %+v, want no value of the request in it", e.Fields[0])

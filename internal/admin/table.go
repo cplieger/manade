@@ -53,7 +53,7 @@ func Table() *httpwire.Table {
 				Summary:     "Create a host's join token",
 				Description: "Answers a join token for the named host, shown only in this answer." + bySocketDoc,
 				Request:     reflect.TypeFor[HostTokenRequest](), Response: reflect.TypeFor[JoinToken](),
-				Codes: []errcode.Code{codes.JoinTokenRefused},
+				Codes: []errcode.Code{codes.JoinTokenRefused, codes.HostNameInUse, codes.HostListenerDown},
 			},
 		},
 	}

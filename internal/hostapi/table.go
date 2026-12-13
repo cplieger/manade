@@ -92,7 +92,7 @@ func Table() *httpwire.Table {
 				Name: "runners.start", Method: http.MethodPost, Path: "/runners", Access: channel, MaxBody: requestLimit,
 				Summary: "Start a runner", Description: "Records the runner and answers at once; a runner the host already holds answers its record." + byListener,
 				Request: reflect.TypeFor[RunnerRequest](), Response: reflect.TypeFor[RunnerAnswer](),
-				Codes:   withUp(codes.UnknownProfile, codes.ProfileRefused, codes.NotReady, codes.RunnerRefused),
+				Codes:   withUp(codes.UnknownProfile, codes.ProfileRefused, codes.NotReady, codeInvalidBody),
 				Reasons: map[errcode.Code]httpwire.ReasonSet{codes.NotReady: {Listed: notReadyReasons}},
 			},
 			{
@@ -134,7 +134,7 @@ func Table() *httpwire.Table {
 				Name: "section.put", Method: http.MethodPut, Path: "/section", Access: channel,
 				Summary: "Deliver the host's section", Description: "Checks the section, writes it and applies it, answering how." + byListener,
 				Request: reflect.TypeFor[Section](), Response: reflect.TypeFor[SectionAnswer](),
-				Codes: withUp(codes.Applying, codes.SectionRefused),
+				Codes: withUp(codes.Applying, codes.SectionRefused, codeInvalidBody),
 			},
 		},
 	}

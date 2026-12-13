@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/enrol"
@@ -105,12 +106,12 @@ func TestAdminHostTokenWhoseDeliveryFailsExitsOne(t *testing.T) {
 }
 
 func TestAdminHostTokenRefusalNamesTheField(t *testing.T) {
-	serveAdmin(t, &tokenAsks{err: &enrol.FieldError{Field: "pool.host_address", Code: enrol.CodeInvalid, Text: "want ip:port: hosts dial an IP address"}})
+	serveAdmin(t, &tokenAsks{err: errcode.FieldErrors{{Path: "pool.host_address", Code: errcode.FieldMalformed}}})
 	var stdout, stderr bytes.Buffer
 	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 {
 		t.Fatalf("manade admin host-token = %d, stdout %q; want 1 and nothing on stdout", code, stdout.String())
 	}
-	for _, want := range []string{"join_token_refused", "pool.host_address: want ip:port: hosts dial an IP address", "Fix each field"} {
+	for _, want := range []string{"join_token_refused", "pool.host_address: The value is not in a form this field takes.", "Fix each field"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("stderr = %q, want it to name %q", stderr.String(), want)
 		}
@@ -136,7 +137,7 @@ func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 		t.Errorf("the running line names no admin socket; log:\n%s", out.String())
 	}
 	var stdout, stderr bytes.Buffer
-	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "pool.host_address: set pool.host_address") {
+	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "pool.host_address: The field is required.") {
 		t.Errorf("manade admin host-token = %d, stdout %q, stderr %q; want 1 asking to set pool.host_address", code, stdout.String(), stderr.String())
 	}
 	if c := stop(); c != 0 {

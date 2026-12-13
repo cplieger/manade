@@ -36,7 +36,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 	running := h.up(hashOf(t, first))
 	_, err := h.deliver(2, settings(`{"egress": {"open": true}}`))
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
-	if !ok || !slices.ContainsFunc(sr.Errors, func(e httpwire.FieldError) bool { return e.Path == "hosts.default.egress.open" }) {
+	if !ok || !slices.ContainsFunc(sr.Errors, func(e httpwire.EnvelopeField) bool { return e.Path == "hosts.default.egress.open" }) {
 		t.Fatalf("an open section on a host without MANADE_ALLOW_OPEN = %v, want refused at hosts.default.egress.open", err)
 	}
 	after := h.await("the refusal in its status", time.Minute, func(st *hostapi.Status) bool { return st.Section.Refused != nil })

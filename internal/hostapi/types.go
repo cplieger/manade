@@ -125,20 +125,6 @@ type SectionAnswer struct {
 	Waiting []string `json:"waiting,omitempty"`
 }
 
-// The field codes of a refusal's fields: httpwire's names where a rule of
-// its schema check would refuse the value, else the host's own.
-const (
-	// FieldMalformed is a value that does not parse.
-	FieldMalformed = "malformed"
-	// FieldInvalid is a settings value the one parser or the host's facts
-	// refuse.
-	FieldInvalid   = "invalid"
-	fieldRequired  = "required"
-	fieldRange     = "range"
-	fieldPattern   = "pattern"
-	fieldDuplicate = "duplicate"
-)
-
 // SectionState is where the host's section stands.
 type SectionState string
 
@@ -188,9 +174,9 @@ type SectionStatus struct {
 
 // SectionRefusal is a section the host refused.
 type SectionRefusal struct {
-	At     time.Time             `json:"at"`
-	Hash   string                `json:"hash"`
-	Errors []httpwire.FieldError `json:"errors"`
+	At     time.Time                `json:"at"`
+	Hash   string                   `json:"hash"`
+	Errors []httpwire.EnvelopeField `json:"errors"`
 }
 
 // Ceiling is what the host's own environment lets a section set, each

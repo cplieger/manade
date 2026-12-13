@@ -14,8 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/ownersock"
+	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/enrol"
+	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -89,7 +93,7 @@ func TestAHostTokenOverTheSocket(t *testing.T) {
 }
 
 func TestAHostTokenRefusalNamesItsField(t *testing.T) {
-	f := &fakeTokens{err: &enrol.FieldError{Field: "pool.host_address", Code: enrol.CodeInvalid, Text: "want ip:port: hosts dial an IP address"}}
+	f := &fakeTokens{err: errcode.FieldErrors{{Path: "pool.host_address", Code: errcode.FieldMalformed}}}
 	path := serve(t, f, &bytes.Buffer{})
 	_, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1"})
 	re, ok := errors.AsType[*RefusedError](err)
@@ -100,17 +104,35 @@ func TestAHostTokenRefusalNamesItsField(t *testing.T) {
 	if re.Status != http.StatusUnprocessableEntity || env.Code != "join_token_refused" || env.Remediation == "" || env.RequestID == "" {
 		t.Errorf("the refusal = %d %+v, want 422 join_token_refused with a remediation and a request ID", re.Status, env)
 	}
-	if len(env.Fields) != 1 || env.Fields[0].Path != "pool.host_address" || env.Fields[0].Code != "invalid" || env.Fields[0].Message != "want ip:port: hosts dial an IP address" {
-		t.Errorf("the refusal's fields = %+v, want pool.host_address invalid with the enrolment's text", env.Fields)
+	if len(env.Fields) != 1 || env.Fields[0].Path != "pool.host_address" || env.Fields[0].Code != "malformed" || env.Fields[0].Message != "The value is not in a form this field takes." {
+		t.Errorf("the refusal's fields = %+v, want pool.host_address malformed with httpwire's sentence", env.Fields)
 	}
 }
 
 func TestAHostTokenRefusalKeepsItsFieldCode(t *testing.T) {
-	f := &fakeTokens{err: &enrol.FieldError{Field: "pool.host_address", Code: enrol.CodeRequired, Text: "set pool.host_address"}}
+	f := &fakeTokens{err: errcode.FieldErrors{{Path: "pool.host_address", Code: errcode.FieldRequired}}}
 	_, err := CreateHostToken(t.Context(), serve(t, f, &bytes.Buffer{}), &HostTokenRequest{Name: "nas-1"})
 	re, ok := errors.AsType[*RefusedError](err)
-	if !ok || len(re.Envelope.Fields) != 1 || re.Envelope.Fields[0].Code != "required" {
+	if !ok || len(re.Envelope.Fields) != 1 || re.Envelope.Fields[0].Code != "required" || re.Envelope.Fields[0].Message != "The field is required." {
 		t.Errorf("CreateHostToken = %v, want one pool.host_address field with code required", err)
+	}
+}
+
+func TestAHostTokenRefusalOfTheEnrolmentKeepsItsCode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  *httpwire.Error
+		code string
+	}{
+		"held name":       {hostlink.NameInUse("an enrolled host holds this name"), "host_name_in_use"},
+		"listener not up": {&httpwire.Error{Code: codes.HostListenerDown, Message: "the host listener is not serving"}, "host_listener_down"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := CreateHostToken(t.Context(), serve(t, &fakeTokens{err: tc.err}, &bytes.Buffer{}), &HostTokenRequest{Name: "nas-1"})
+			re, ok := errors.AsType[*RefusedError](err)
+			if !ok || re.Status != http.StatusConflict || re.Envelope.Code != errcode.Code(tc.code) || re.Envelope.Message != tc.err.Message || len(re.Envelope.Fields) != 0 {
+				t.Errorf("CreateHostToken = %v, want 409 %s with the enrolment's message", err, tc.code)
+			}
+		})
 	}
 }
 

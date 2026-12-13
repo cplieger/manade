@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
@@ -27,7 +28,7 @@ type apiError struct {
 	Op      string
 	Code    string
 	Message string
-	Fields  []httpwire.FieldError
+	Fields  []httpwire.EnvelopeField
 	Status  int
 }
 
@@ -316,10 +317,10 @@ func oneLine(s string) string {
 	return out
 }
 
-func oneLineFields(fs []httpwire.FieldError) []httpwire.FieldError {
-	out := make([]httpwire.FieldError, len(fs))
+func oneLineFields(fs []httpwire.EnvelopeField) []httpwire.EnvelopeField {
+	out := make([]httpwire.EnvelopeField, len(fs))
 	for i, fe := range fs {
-		out[i] = httpwire.FieldError{Path: oneLine(fe.Path), Code: oneLine(fe.Code), Message: oneLine(fe.Message)}
+		out[i] = httpwire.EnvelopeField{Path: oneLine(fe.Path), Code: errcode.Code(oneLine(string(fe.Code))), Message: oneLine(fe.Message), Range: fe.Range}
 	}
 	return out
 }

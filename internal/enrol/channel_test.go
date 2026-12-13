@@ -11,10 +11,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sealed"
+	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/hostlink"
 )
 
@@ -244,8 +247,8 @@ func TestALockedCAMakesNoToken(t *testing.T) {
 	default:
 	}
 	_, err = e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "192.0.2.1:7464"})
-	if fe, ok := errors.AsType[*FieldError](err); !ok || fe.Field != "HOSTS_LISTEN_ADDR" {
-		t.Errorf("CreateToken while the CA key is held = %v, want a field error naming HOSTS_LISTEN_ADDR", err)
+	if he, ok := errors.AsType[*httpwire.Error](err); !ok || he.Code != codes.HostListenerDown || !strings.Contains(he.Message, "KEY_PATH") {
+		t.Errorf("CreateToken while the CA key is held = %v, want host_listener_down naming KEY_PATH", err)
 	}
 }
 
@@ -269,8 +272,8 @@ func TestATokenNeedsTheTLSListener(t *testing.T) {
 			f := newEnrol(t)
 			f.e.o.TLSServing = serving
 			_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "nas", Address: "192.0.2.1:7464"})
-			if fe, ok := errors.AsType[*FieldError](err); !ok || fe.Field != "HOSTS_LISTEN_ADDR" {
-				t.Errorf("CreateToken = %v, want a field error naming HOSTS_LISTEN_ADDR", err)
+			if he, ok := errors.AsType[*httpwire.Error](err); !ok || he.Code != codes.HostListenerDown || he.Message == "" {
+				t.Errorf("CreateToken = %v, want host_listener_down", err)
 			}
 		})
 	}

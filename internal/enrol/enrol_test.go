@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -62,40 +64,38 @@ func TestCreateTokenRefusals(t *testing.T) {
 	f.putPin(t, &store.Pin{Name: "held", Key: []byte{1}, LastPresented: t0.Add(time.Hour)})
 	f.putPin(t, &store.Pin{Name: "waiting", Key: []byte{1}, LastPresented: t0.Add(-time.Hour)})
 	for name, tc := range map[string]struct {
-		req   TokenRequest
-		field string
+		req  TokenRequest
+		want string
 	}{
-		"bad name":         {TokenRequest{Name: "Bad_Name", Address: "192.0.2.1:7464"}, "name"},
-		"control plane":    {TokenRequest{Name: hostlink.ControlPlaneName, Address: "192.0.2.1:7464"}, "name"},
-		"pending join":     {TokenRequest{Name: "pending", Address: "192.0.2.1:7464"}, "name"},
-		"held":             {TokenRequest{Name: "held", Address: "192.0.2.1:7464"}, "name"},
-		"no address":       {TokenRequest{Name: "new", Address: ""}, "pool.host_address"},
-		"address no port":  {TokenRequest{Name: "new", Address: "192.0.2.1"}, "pool.host_address"},
-		"address bad port": {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "pool.host_address"},
-		"address a name":   {TokenRequest{Name: "new", Address: "cp.example:7464"}, "pool.host_address"},
-		"address wildcard": {TokenRequest{Name: "new", Address: "0.0.0.0:7464"}, "pool.host_address"},
+		"bad name":         {TokenRequest{Name: "Bad_Name", Address: "192.0.2.1:7464"}, "name pattern"},
+		"control plane":    {TokenRequest{Name: hostlink.ControlPlaneName, Address: "192.0.2.1:7464"}, "host_name_in_use"},
+		"pending join":     {TokenRequest{Name: "pending", Address: "192.0.2.1:7464"}, "host_name_in_use"},
+		"held":             {TokenRequest{Name: "held", Address: "192.0.2.1:7464"}, "host_name_in_use"},
+		"no address":       {TokenRequest{Name: "new", Address: ""}, "pool.host_address required"},
+		"address no port":  {TokenRequest{Name: "new", Address: "192.0.2.1"}, "pool.host_address malformed"},
+		"address bad port": {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "pool.host_address malformed"},
+		"address a name":   {TokenRequest{Name: "new", Address: "cp.example:7464"}, "pool.host_address malformed"},
+		"address wildcard": {TokenRequest{Name: "new", Address: "0.0.0.0:7464"}, "pool.host_address malformed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.e.CreateToken(t.Context(), &tc.req)
-			var fe *FieldError
-			if !errors.As(err, &fe) || fe.Field != tc.field || fe.Text == "" {
-				t.Errorf("CreateToken(%+v) = %v, want a field error on %s", tc.req, err, tc.field)
+			if got := refusalOf(err); got != tc.want {
+				t.Errorf("CreateToken(%+v) = %v (%q), want %q", tc.req, err, got, tc.want)
 			}
 		})
 	}
 }
 
-func TestCreateTokenWithNoHostAddressIsRequired(t *testing.T) {
-	f := newEnrol(t)
-	_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "new"})
-	fe, ok := errors.AsType[*FieldError](err)
-	if !ok || fe.Field != "pool.host_address" || fe.Code != CodeRequired || !strings.Contains(fe.Text, "set pool.host_address") {
-		t.Errorf("CreateToken with no address = %v, want pool.host_address required, naming the setting to set", err)
+// refusalOf answers a CreateToken refusal as "<path> <field code>" for its
+// one field, or as the code of a *httpwire.Error with a message.
+func refusalOf(err error) string {
+	if fe, ok := errors.AsType[errcode.FieldErrors](err); ok && len(fe) == 1 {
+		return fe[0].Path + " " + string(fe[0].Code)
 	}
-	_, err = f.e.CreateToken(t.Context(), &TokenRequest{Name: "new", Address: "cp.example:7464"})
-	if fe, ok := errors.AsType[*FieldError](err); !ok || fe.Code != CodeInvalid {
-		t.Errorf("CreateToken with a named address = %v, want pool.host_address invalid", err)
+	if he, ok := errors.AsType[*httpwire.Error](err); ok && he.Message != "" {
+		return string(he.Code)
 	}
+	return ""
 }
 
 // A token that expires while its enrolment waits for the store's writer is
@@ -118,8 +118,8 @@ func TestATokenExpiringBeforeItsSpendIsRefused(t *testing.T) {
 func TestCreateTokenRefusalHidesTheName(t *testing.T) {
 	f := newEnrol(t)
 	_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "Canary_Name", Address: "192.0.2.1:7464"})
-	if fe, ok := errors.AsType[*FieldError](err); !ok || strings.Contains(strings.ToLower(fe.Text), "canary") {
-		t.Errorf("CreateToken = %v, want a field error that does not name the host", err)
+	if got := refusalOf(err); got != "name pattern" || strings.Contains(strings.ToLower(err.Error()), "canary") {
+		t.Errorf("CreateToken = %v (%q), want a name pattern refusal that does not name the host", err, got)
 	}
 }
 
