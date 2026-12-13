@@ -66,8 +66,9 @@ func (c *Config) Profile(name string) (*Profile, bool) {
 	return nil, false
 }
 
-// FieldError is one refusal at a field path such as
-// "hosts.nas.egress.allow[0].to"; the empty path is the document itself.
+// FieldError is one refusal at a field path in errcode.Field's grammar, such
+// as "hosts[nas].egress.allow[0].to", or at the empty path, the document
+// itself.
 type FieldError struct {
 	Path    string
 	Message string
@@ -171,7 +172,7 @@ func pointerPath(ptr jsontext.Pointer) string {
 		case err == nil && (depth != 1 || (prev != hostsTable && prev != profilesTable)):
 			b.WriteString("[" + tok + "]")
 		case depth == 1 && prev == hostsTable:
-			b.WriteString(strings.TrimPrefix(hostPath(tok), hostsTable))
+			b.WriteString(strings.TrimPrefix(HostPath(tok), hostsTable))
 		case depth == 1 && prev == profilesTable:
 			b.WriteString(strings.TrimPrefix(profilePath(tok), profilesTable))
 		case depth == 0:

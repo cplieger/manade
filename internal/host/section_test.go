@@ -278,7 +278,7 @@ func TestAFirstBootWaitsForItsSection(t *testing.T) {
 		if _, err := b.PutSection(t.Context(), sectionOf(1, `{"bogus": 1}`)); err == nil {
 			t.Fatal("refused nothing")
 		}
-		if st := b.Status(t.Context()).Section; st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts.lan" {
+		if st := b.Status(t.Context()).Section; st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts[lan]" {
 			t.Errorf("section status = %+v", st)
 		}
 	})
@@ -324,7 +324,7 @@ func TestASavedSectionThatNoLongerValidates(t *testing.T) {
 	if got := s.awaitSection(ctx); got != nil {
 		t.Fatalf("booted on %+v", got)
 	}
-	if st := s.sectionStatus(); st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts.lan.address" {
+	if st := s.sectionStatus(); st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts[lan].address" {
 		t.Errorf("section status = %+v", st)
 	}
 }
@@ -514,10 +514,10 @@ func TestARefusedSection(t *testing.T) {
 	s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 	_, err := s.deliver(t.Context(), sectionOf(2, `{"egress": {"allow": [{"to": "172.18.3.4", "ports": [5432]}]}}`, smallJSON))
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
-	if !ok || len(sr.Errors) != 1 || sr.Errors[0].Path != "hosts.lan.egress.allow[0].to" {
+	if !ok || len(sr.Errors) != 1 || sr.Errors[0].Path != "hosts[lan].egress.allow[0].to" {
 		t.Fatalf("err = %v", err)
 	}
-	if st := s.sectionStatus(); st.State != hostapi.SectionRefused || st.Revision != 1 || st.Refused == nil || st.Refused.Errors[0].Path != "hosts.lan.egress.allow[0].to" {
+	if st := s.sectionStatus(); st.State != hostapi.SectionRefused || st.Revision != 1 || st.Refused == nil || st.Refused.Errors[0].Path != "hosts[lan].egress.allow[0].to" {
 		t.Errorf("section status = %+v", st)
 	}
 	if len(s.host().Egress.Allow) != 0 {
@@ -526,6 +526,20 @@ func TestARefusedSection(t *testing.T) {
 	deliver(t, s, sectionOf(3, lanHost, smallJSON, largeJSON))
 	if st := s.sectionStatus(); st.State != hostapi.SectionRunning || st.Refused != nil {
 		t.Errorf("after an accepted one: %+v", st)
+	}
+}
+
+// A refusal of the settings document as a whole is a problem at settings,
+// a path the wire's field facts take.
+func TestADocumentRefusalIsAtSettings(t *testing.T) {
+	s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
+	_, err := s.deliver(t.Context(), &hostapi.Section{Revision: 2, Settings: []byte(`{"bogus": 1}`)})
+	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
+	if !ok || len(sr.Errors) != 1 || sr.Errors[0].Path != "settings" || sr.Errors[0].Message == "" {
+		t.Fatalf("err = %v, want one problem at settings", err)
+	}
+	if st := s.sectionStatus(); st.Refused == nil || st.Refused.Errors[0] != sr.Errors[0] {
+		t.Errorf("section status = %+v, want the refusal at settings", st)
 	}
 }
 
@@ -543,7 +557,7 @@ func TestARefusalIsLoggedClean(t *testing.T) {
 	if err := json.Unmarshal(logs.Bytes(), &rec); err != nil || strings.Count(logs.String(), "\n") != 1 {
 		t.Fatalf("logs = %q (%v), want one JSON line", logs.String(), err)
 	}
-	if rec.Msg != "The host refused a section and runs the one it had" || rec.Error != "the host refused the section: hosts.lan: holds an unknown key" {
+	if rec.Msg != "The host refused a section and runs the one it had" || rec.Error != "the host refused the section: hosts[lan]: holds an unknown key" {
 		t.Errorf("logged %+v, want the refusal at the object, with no key", rec)
 	}
 }

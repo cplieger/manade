@@ -41,11 +41,11 @@ type JoinToken struct {
 	Token     string    `json:"token"`
 }
 
-// Table answers the admin socket's table.
+// Table answers the admin socket's table. It has no prefix because the
+// socket serves this table alone.
 func Table() *httpwire.Table {
 	return &httpwire.Table{
 		Catalog: codes.Catalog,
-		Prefix:  "/v1",
 		MaxBody: 4 << 10,
 		Endpoints: []httpwire.Endpoint{
 			{
@@ -53,7 +53,7 @@ func Table() *httpwire.Table {
 				Summary:     "Create a host's join token",
 				Description: "Answers a join token for the named host, shown only in this answer." + bySocketDoc,
 				Request:     reflect.TypeFor[HostTokenRequest](), Response: reflect.TypeFor[JoinToken](),
-				Codes: []errcode.Code{codes.JoinTokenRefused},
+				Codes: []errcode.Code{codes.JoinTokenRefused, codes.HostAddressUnusable, codes.HostNameInUse, codes.HostListenerDown},
 			},
 		},
 	}

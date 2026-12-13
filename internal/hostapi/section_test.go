@@ -3,13 +3,13 @@ package hostapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/codes"
 )
 
@@ -69,30 +69,51 @@ func TestPutSection(t *testing.T) {
 		}
 	})
 	t.Run("aRefusalNamesEachField", func(t *testing.T) {
-		b := &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.FieldError{
-			{Path: "hosts.nas.egress.allow[0].to", Message: "outside MANADE_ALLOW_PRIVATE"},
-			{Path: "profiles.p.memory", Message: "not a\nsize"},
+		b := &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{
+			{Path: "hosts[nas].egress.allow[0].to", Message: "outside MANADE_ALLOW_PRIVATE"},
+			{Path: "profiles[p.v1].memory", Message: "not a size"},
 		}}}
 		_, err := linkClient(t, b).PutSection(t.Context(), &Section{Settings: []byte(`{}`)})
 		sr, ok := errors.AsType[*SectionRefusedError](err)
-		if !ok || len(sr.Errors) != 2 || sr.Errors[0].Path != "hosts.nas.egress.allow[0].to" || sr.Errors[1].Path != "profiles.p.memory" {
+		if !ok || len(sr.Errors) != 2 || sr.Errors[0].Path != "hosts[nas].egress.allow[0].to" || sr.Errors[1].Path != "profiles[p.v1].memory" {
 			t.Fatalf("err = %#v", err)
 		}
-		if strings.ContainsAny(sr.Errors[1].Message, "\r\n") {
-			t.Errorf("message %q spans lines", sr.Errors[1].Message)
+		for _, fe := range sr.Errors {
+			if fe.Message == "" || strings.Contains(fe.Message, "MANADE_ALLOW_PRIVATE") {
+				t.Errorf("field %+v, want the wire's own sentence", fe)
+			}
 		}
 	})
 	t.Run("aRefusalIs422", func(t *testing.T) {
-		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.FieldError{{Path: "hosts", Message: "x"}}}})
-		r, body := do(t, http.MethodPut, srv.URL+"/v1/section", `{"settings": {}, "revision": 1}`)
+		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{{Path: "hosts", Message: "x"}}}})
+		r, body := do(t, http.MethodPut, srv.URL+"/section", `{"settings": {}, "revision": 1}`)
 		if e := errorOf(t, body); r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused || len(e.Fields) != 1 {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
+		}
+	})
+	t.Run("aRefusalTravelsAsFieldFacts", func(t *testing.T) {
+		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{
+			{Path: "hosts[nas].dns", Message: "no answer"},
+			{Path: "settings", Message: "the document holds an unknown key"},
+			{Path: "hosts.nas-1.dns", Message: "no answer"},
+		}}})
+		r, body := do(t, http.MethodPut, srv.URL+"/section", `{"settings": {}, "revision": 1}`)
+		e := errorOf(t, body)
+		if r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused {
+			t.Fatalf("status %d, body %s", r.StatusCode, body)
+		}
+		got := make([]string, len(e.Fields))
+		for i, fe := range e.Fields {
+			got[i] = fe.Path + " " + string(fe.Code)
+		}
+		if want := []string{"hosts[nas].dns section_refused", "settings section_refused"}; !slices.Equal(got, want) {
+			t.Errorf("fields %q, want %q", got, want)
 		}
 	})
 	t.Run("waitingForTheFirstSection", func(t *testing.T) {
 		b := &fakeBackend{err: ErrWaitingForSection}
 		srv := serve(t, b)
-		r, body := do(t, http.MethodGet, srv.URL+"/v1/runners", "")
+		r, body := do(t, http.MethodGet, srv.URL+"/runners", "")
 		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.WaitingForSection {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
@@ -104,7 +125,7 @@ func TestPutSection(t *testing.T) {
 		// A deadline already passed: the refusal is still the host's, not a
 		// probe timeout.
 		b := &fakeBackend{err: ErrStarting, deadline: time.Nanosecond}
-		r, body := do(t, http.MethodPost, serve(t, b).URL+"/v1/probe", "")
+		r, body := do(t, http.MethodPost, serve(t, b).URL+"/probe", "")
 		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.Starting {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
@@ -114,7 +135,7 @@ func TestPutSection(t *testing.T) {
 	})
 	t.Run("applyingTheSectionBefore", func(t *testing.T) {
 		b := &fakeBackend{err: ErrApplying}
-		r, body := do(t, http.MethodPut, serve(t, b).URL+"/v1/section", `{"settings": {}, "revision": 2}`)
+		r, body := do(t, http.MethodPut, serve(t, b).URL+"/section", `{"settings": {}, "revision": 2}`)
 		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.Applying {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
@@ -127,23 +148,29 @@ func TestPutSection(t *testing.T) {
 		code   errcode.Code
 		status int
 	}{
-		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codes.SectionRefused, http.StatusUnprocessableEntity},
+		"settingsNotAnObject": {`{"settings": [], "revision": 1}`, codeInvalidBody, http.StatusBadRequest},
 		"noSettings":          {`{"revision": 1}`, codeInvalidBody, http.StatusBadRequest},
 		"unknownField":        {`{"settings": {}, "revision": 1, "hash": "x"}`, codeInvalidBody, http.StatusBadRequest},
 		"overTheLimit":        {`{"settings": {"x": "` + strings.Repeat("x", SectionLimit) + `"}}`, "body_too_large", http.StatusRequestEntityTooLarge},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := &fakeBackend{}
-			r, out := do(t, http.MethodPut, serve(t, b).URL+"/v1/section", tc.body)
+			r, out := do(t, http.MethodPut, serve(t, b).URL+"/section", tc.body)
 			if r.StatusCode != tc.status || errorOf(t, out).Code != tc.code || len(b.sections) != 0 {
 				t.Errorf("status %d, body %.200s, the backend got %d", r.StatusCode, out, len(b.sections))
 			}
 		})
 	}
+	t.Run("settingsNotAnObjectNamesTheField", func(t *testing.T) {
+		_, out := do(t, http.MethodPut, serve(t, &fakeBackend{}).URL+"/section", `{"settings": "x", "revision": 1}`)
+		if f := errorOf(t, out).Fields; len(f) != 1 || f[0].Path != "settings" || f[0].Code != errcode.FieldMalformed {
+			t.Errorf("fields %+v, want settings malformed", f)
+		}
+	})
 	t.Run("aSectionLargerThanARequest", func(t *testing.T) {
 		b := &fakeBackend{}
 		big := `{"settings": {"x": "` + strings.Repeat("x", 2*requestLimit) + `"}, "revision": 1}`
-		if r, out := do(t, http.MethodPut, serve(t, b).URL+"/v1/section", big); r.StatusCode != http.StatusOK {
+		if r, out := do(t, http.MethodPut, serve(t, b).URL+"/section", big); r.StatusCode != http.StatusOK {
 			t.Errorf("status %d, body %.200s", r.StatusCode, out)
 		}
 	})
@@ -153,7 +180,7 @@ func TestPutSection(t *testing.T) {
 func TestEventsAnnounceARestart(t *testing.T) {
 	b := &fakeBackend{changes: make(chan Runner), restarting: make(chan struct{})}
 	srv := serve(t, b)
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/v1/events", http.NoBody)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/events", http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +220,7 @@ func TestAwaitStreamsHoldsARestartForTheLastFrame(t *testing.T) {
 		if took := time.Since(start); took != 0 {
 			t.Errorf("with no stream open, AwaitStreams took %s", took)
 		}
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://host/v1/events", http.NoBody)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://host/events", http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +266,7 @@ func TestAwaitStreamsHoldsARestartForTheLastFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := &fakeBackend{changes: make(chan Runner), restarting: make(chan struct{})}
 		s := NewServer(b, "inst-1", nil)
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://host/v1/events", http.NoBody)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://host/events", http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}

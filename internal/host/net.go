@@ -95,7 +95,7 @@ func (p *seams) readOriginal() (egress.Resolvers, error) {
 }
 
 // stepError is a boot step after the facts check that failed on what the
-// section's field at, under hosts.<name>, decides: the section's failure,
+// section's field at, under hosts[<name>], decides: the section's failure,
 // where any other boot failure is the host's own.
 type stepError struct {
 	err error
@@ -296,7 +296,7 @@ type netPlan struct {
 // an unset one, and egress.ipv6 with no IPv6 address, default route or nat
 // table; with the addresses unread, the nat table alone.
 func (f *netFacts) plan(h *config.Host) (netPlan, []config.FieldError) {
-	at := "hosts." + h.Name + "."
+	at := config.HostPath(h.Name) + "."
 	var p netPlan
 	var out []config.FieldError
 	var err error

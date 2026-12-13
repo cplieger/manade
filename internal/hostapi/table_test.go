@@ -12,7 +12,7 @@ import (
 
 var wantRows = map[string][]errcode.Code{
 	"status.get":     nil,
-	"runners.start":  {"waiting_for_section", "starting", "unknown_profile", "profile_refused", "not_ready", "runner_refused", "invalid_body"},
+	"runners.start":  {"waiting_for_section", "starting", "unknown_profile", "profile_refused", "not_ready", "invalid_body"},
 	"runners.list":   {"waiting_for_section", "starting"},
 	"runners.delete": {"waiting_for_section", "starting", "invalid_path"},
 	"runners.logs":   {"waiting_for_section", "starting", "unknown_runner", "invalid_path", "bad_query"},
@@ -26,8 +26,8 @@ func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Prefix != "/v1" {
-		t.Errorf("prefix %q, want /v1", d.Prefix)
+	if d.Prefix != "" {
+		t.Errorf("prefix %q, want none", d.Prefix)
 	}
 	var names []string
 	for i := range d.Endpoints {
@@ -65,7 +65,7 @@ func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
 // and fails here until WireVersion's major is raised and the new
 // Wire-Version recorded as wire.
 func TestTheWireVersionMovesWithTheDocument(t *testing.T) {
-	const major, wire = "manade-host/6", "fdf071eba9680394"
+	const major, wire = "manade-host/7", "c5b2562eeee9e5ff"
 	if got := httpwire.WireVersion(hostapi.Document); hostapi.WireVersion != major || got != wire {
 		t.Errorf("WireVersion %s with the document at Wire-Version %s; recorded %s at %s: raise the major and record the new Wire-Version", hostapi.WireVersion, got, major, wire)
 	}

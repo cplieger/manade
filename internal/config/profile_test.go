@@ -96,52 +96,52 @@ func TestProfileImageFields(t *testing.T) {
 	t.Run("both", func(t *testing.T) {
 		t.Parallel()
 		err := buildDoc(&Config{}, withProfile("image: alpine, runner_image: base"))
-		wantErr(t, err, "profiles.p.image: set image or runner_image, not both")
+		wantErr(t, err, "profiles[p].image: set image or runner_image, not both")
 	})
 }
 
 func TestProfileInvalidForms(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, body, want string }{
-		{"cpusZero", "cpus: 0", "profiles.p.cpus: want more than 0 CPUs"},
-		{"cpusWord", "cpus: two", "profiles.p.cpus: want a CPU count"},
-		{"cpusFourDecimals", "cpus: 0.0005", "profiles.p.cpus"},
-		{"memoryBare", "memory: 4096", "profiles.p.memory: want a whole number with a unit"},
-		{"memoryDockerUnit", "memory: 4g", "profiles.p.memory"},
-		{"memoryTiny", "memory: 1MiB", "profiles.p.memory: want at least 6MiB"},
-		{"memoryOverflow", "memory: 999999999999999TiB", "profiles.p.memory: size is too large"},
-		{"swapNegative", "swap: -1GiB", "profiles.p.swap"},
-		{"pidsZero", "pids: 0", "profiles.p.pids: want a whole number from 1 to 4194304"},
-		{"pidsHuge", "pids: 4194305", "profiles.p.pids"},
-		{"diskZero", "disk: 0", "profiles.p.disk: want more than 0"},
-		{"shmWord", "shm_size: big", "profiles.p.shm_size"},
-		{"lifetimeBare", "max_lifetime: 30", "profiles.p.max_lifetime: want a positive duration"},
-		{"idleNegative", "idle_timeout: -1m", "profiles.p.idle_timeout"},
-		{"maxRunnersZero", "max_runners: 0", "profiles.p.max_runners"},
-		{"userName", "user: runner", "profiles.p.user: want a numeric non-root uid:gid"},
-		{"userUIDOnly", "user: \"1001\"", "profiles.p.user"},
-		{"userRootUID", "user: \"0:1001\"", "profiles.p.user"},
-		{"userRootGID", "user: \"1001:0\"", "profiles.p.user"},
-		{"runnerImageUnknown", "runner_image: ubuntu", "profiles.p.runner_image: want one of base, build, browser, docker"},
-		{"imageUppercase", "image: Alpine", "profiles.p.image: want an image reference"},
-		{"imageShortDigest", "image: alpine@sha256:abc", "profiles.p.image"},
-		{"imageIPv6Unbracketed", `image: "fd00::5:5000/runner"`, "profiles.p.image: want an image reference"},
-		{"imageIPv6Unclosed", `image: "[fd00::5:5000/runner"`, "profiles.p.image: want an image reference"},
-		{"imageIPv6PortOutOfRange", `image: "[fd00::5]:70000/runner"`, "profiles.p.image: want a registry port from 1 to 65535"},
-		{"commandEmpty", "command: []", "profiles.p.command: want the runner's path"},
-		{"commandRelative", "command: [run.sh]", "profiles.p.command[0]: want an absolute, clean path"},
-		{"commandDotDot", "command: [/home/runner/../run.sh]", "profiles.p.command[0]"},
-		{"dockerUnknown", "docker: socket", "profiles.p.docker: want one of none, host-socket"},
-		{"runtimeUnknown", "runtime: kata", "profiles.p.runtime: want one of runc"},
-		{"privilegedYes", "privileged: yes", "profiles.p.privileged: want true or false"},
-		{"allowRootTitle", `allow_root: "True"`, "profiles.p.allow_root: want true or false"},
-		{"capUnknown", "capabilities: [NET_ADMIN, CAP_SYS_ADMIN], scopes: [acme/app]", "profiles.p.capabilities[1]: want a Linux capability name"},
-		{"capAll", "capabilities: [ALL], scopes: [acme/app]", "profiles.p.capabilities[0]"},
-		{"capWord", "capabilities: all, scopes: [acme/app]", "profiles.p.capabilities: want docker-default or a list"},
-		{"capNumber", "capabilities: [7], scopes: [acme/app]", "profiles.p.capabilities[0]"},
-		{"tmpfsNoSize", "tmpfs: [{path: /scratch}]", "profiles.p.tmpfs[0].size"},
-		{"tmpfsRelative", "tmpfs: [{path: scratch, size: 1GiB}]", "profiles.p.tmpfs[0].path"},
-		{"unknownKey", "allow_public: true", "profiles.p: holds an unknown key"},
+		{"cpusZero", "cpus: 0", "profiles[p].cpus: want more than 0 CPUs"},
+		{"cpusWord", "cpus: two", "profiles[p].cpus: want a CPU count"},
+		{"cpusFourDecimals", "cpus: 0.0005", "profiles[p].cpus"},
+		{"memoryBare", "memory: 4096", "profiles[p].memory: want a whole number with a unit"},
+		{"memoryDockerUnit", "memory: 4g", "profiles[p].memory"},
+		{"memoryTiny", "memory: 1MiB", "profiles[p].memory: want at least 6MiB"},
+		{"memoryOverflow", "memory: 999999999999999TiB", "profiles[p].memory: size is too large"},
+		{"swapNegative", "swap: -1GiB", "profiles[p].swap"},
+		{"pidsZero", "pids: 0", "profiles[p].pids: want a whole number from 1 to 4194304"},
+		{"pidsHuge", "pids: 4194305", "profiles[p].pids"},
+		{"diskZero", "disk: 0", "profiles[p].disk: want more than 0"},
+		{"shmWord", "shm_size: big", "profiles[p].shm_size"},
+		{"lifetimeBare", "max_lifetime: 30", "profiles[p].max_lifetime: want a positive duration"},
+		{"idleNegative", "idle_timeout: -1m", "profiles[p].idle_timeout"},
+		{"maxRunnersZero", "max_runners: 0", "profiles[p].max_runners"},
+		{"userName", "user: runner", "profiles[p].user: want a numeric non-root uid:gid"},
+		{"userUIDOnly", "user: \"1001\"", "profiles[p].user"},
+		{"userRootUID", "user: \"0:1001\"", "profiles[p].user"},
+		{"userRootGID", "user: \"1001:0\"", "profiles[p].user"},
+		{"runnerImageUnknown", "runner_image: ubuntu", "profiles[p].runner_image: want one of base, build, browser, docker"},
+		{"imageUppercase", "image: Alpine", "profiles[p].image: want an image reference"},
+		{"imageShortDigest", "image: alpine@sha256:abc", "profiles[p].image"},
+		{"imageIPv6Unbracketed", `image: "fd00::5:5000/runner"`, "profiles[p].image: want an image reference"},
+		{"imageIPv6Unclosed", `image: "[fd00::5:5000/runner"`, "profiles[p].image: want an image reference"},
+		{"imageIPv6PortOutOfRange", `image: "[fd00::5]:70000/runner"`, "profiles[p].image: want a registry port from 1 to 65535"},
+		{"commandEmpty", "command: []", "profiles[p].command: want the runner's path"},
+		{"commandRelative", "command: [run.sh]", "profiles[p].command[0]: want an absolute, clean path"},
+		{"commandDotDot", "command: [/home/runner/../run.sh]", "profiles[p].command[0]"},
+		{"dockerUnknown", "docker: socket", "profiles[p].docker: want one of none, host-socket"},
+		{"runtimeUnknown", "runtime: kata", "profiles[p].runtime: want one of runc"},
+		{"privilegedYes", "privileged: yes", "profiles[p].privileged: want true or false"},
+		{"allowRootTitle", `allow_root: "True"`, "profiles[p].allow_root: want true or false"},
+		{"capUnknown", "capabilities: [NET_ADMIN, CAP_SYS_ADMIN], scopes: [acme/app]", "profiles[p].capabilities[1]: want a Linux capability name"},
+		{"capAll", "capabilities: [ALL], scopes: [acme/app]", "profiles[p].capabilities[0]"},
+		{"capWord", "capabilities: all, scopes: [acme/app]", "profiles[p].capabilities: want docker-default or a list"},
+		{"capNumber", "capabilities: [7], scopes: [acme/app]", "profiles[p].capabilities[0]"},
+		{"tmpfsNoSize", "tmpfs: [{path: /scratch}]", "profiles[p].tmpfs[0].size"},
+		{"tmpfsRelative", "tmpfs: [{path: scratch, size: 1GiB}]", "profiles[p].tmpfs[0].path"},
+		{"unknownKey", "allow_public: true", "profiles[p]: holds an unknown key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -157,7 +157,7 @@ func TestProfileInvalidForms(t *testing.T) {
 	t.Run("swapOverflow", func(t *testing.T) {
 		t.Parallel()
 		doc := strings.Replace(withProfile("memory: 8388607TiB, swap: 1TiB"), "memory: 64GiB", "memory: 8388607TiB", 1)
-		wantErr(t, buildDoc(&Config{}, doc), "profiles.p.swap: memory plus swap is too large")
+		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].swap: memory plus swap is too large")
 	})
 }
 
@@ -177,7 +177,7 @@ func TestProfileElevatedNeedsScopes(t *testing.T) {
 		t.Run(tc.grant, func(t *testing.T) {
 			t.Parallel()
 			err := buildDoc(&Config{}, tc.doc(tc.body))
-			wantErr(t, err, "profiles.p.scopes: an elevated profile must list its scopes", tc.grant)
+			wantErr(t, err, "profiles[p].scopes: an elevated profile must list its scopes", tc.grant)
 			p := profile(t, mustBuild(t, &Config{}, tc.doc(tc.body+", scopes: [acme/app]")), "p")
 			if !slices.Contains(p.Grants(), tc.grant) {
 				t.Errorf("grants = %q, want %s", p.Grants(), tc.grant)
@@ -204,7 +204,7 @@ func TestProfilePrivilegeEscalation(t *testing.T) {
 				}
 				return
 			}
-			wantErr(t, err, "profiles.p.allow_privilege_escalation: "+tc.want)
+			wantErr(t, err, "profiles[p].allow_privilege_escalation: "+tc.want)
 		})
 	}
 	p := profile(t, mustBuild(t, &Config{}, withProfile("capabilities: docker-default, scopes: [acme/app]")), "p")
@@ -221,9 +221,9 @@ func TestProfileShippedDockerImage(t *testing.T) {
 		t.Errorf("command = %q, want the wrapper", p.Command)
 	}
 	for _, tc := range []struct{ name, body, want string }{
-		{"noEscalation", "runner_image: docker, privileged: true", "profiles.p.allow_privilege_escalation: runner_image: docker needs"},
-		{"unprivileged", "runner_image: docker, allow_privilege_escalation: true, capabilities: docker-default", "profiles.p.privileged: runner_image: docker needs privileged: true"},
-		{"hostSocket", "runner_image: docker, allow_privilege_escalation: true, privileged: true, docker: host-socket", "profiles.p.docker: runner_image: docker cannot use host-socket"},
+		{"noEscalation", "runner_image: docker, privileged: true", "profiles[p].allow_privilege_escalation: runner_image: docker needs"},
+		{"unprivileged", "runner_image: docker, allow_privilege_escalation: true, capabilities: docker-default", "profiles[p].privileged: runner_image: docker needs privileged: true"},
+		{"hostSocket", "runner_image: docker, allow_privilege_escalation: true, privileged: true, docker: host-socket", "profiles[p].docker: runner_image: docker cannot use host-socket"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

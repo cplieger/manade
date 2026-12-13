@@ -32,92 +32,92 @@ type ceilingCase struct {
 var ceilingCases = []ceilingCase{
 	{
 		name: "openWithoutAllowOpen", host: `{"egress": {"open": true}}`,
-		path: "hosts.nas.egress.open", message: "does not set MANADE_ALLOW_OPEN=true",
+		path: "hosts[nas].egress.open", message: "does not set MANADE_ALLOW_OPEN=true",
 	},
 	{
 		name: "openOnAPinnedHost", host: `{"egress": {"open": true}}`, ceiling: Ceiling{Open: true, NoInternet: true},
-		path: "hosts.nas.egress.open", message: "MANADE_ALLOW_INTERNET=false on this host's machine pins egress.internet to false",
+		path: "hosts[nas].egress.open", message: "MANADE_ALLOW_INTERNET=false on this host's machine pins egress.internet to false",
 	},
 	{
 		name: "internetOnAPinnedHost", host: `{}`, ceiling: Ceiling{NoInternet: true},
-		path: "hosts.nas.egress.internet", message: "pins egress.internet to false",
+		path: "hosts[nas].egress.internet", message: "pins egress.internet to false",
 	},
 	{
 		name: "ipv6WithoutAllowIPv6", host: `{"egress": {"ipv6": true}}`,
-		path: "hosts.nas.egress.ipv6", message: "does not set MANADE_ALLOW_IPV6=true",
+		path: "hosts[nas].egress.ipv6", message: "does not set MANADE_ALLOW_IPV6=true",
 	},
 	{
 		name: "privateAllowOutsideAllowPrivate", host: `{"egress": {"allow": [{"to": "10.0.0.50", "ports": [5432]}]}}`,
 		ceiling: Ceiling{Private: pfxs("192.168.0.0/16")},
-		path:    "hosts.nas.egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE; list it there",
+		path:    "hosts[nas].egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE; list it there",
 	},
 	{
 		name: "privateAllowWithNoAllowPrivate", host: `{"egress": {"allow": [{"to": "10.0.0.0/24", "ports": [5432]}]}}`,
-		path: "hosts.nas.egress.allow[0].to", message: "MANADE_ALLOW_PRIVATE, which is empty",
+		path: "hosts[nas].egress.allow[0].to", message: "MANADE_ALLOW_PRIVATE, which is empty",
 	},
 	{
 		name: "ipv6AllowOutsideAllowPrivate", host: `{"egress": {"ipv6": true, "allow": [{"to": "fd00:2::5", "ports": [5432]}]}}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("fd00:1::/48")},
-		path:    "hosts.nas.egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE; list it there",
+		path:    "hosts[nas].egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE; list it there",
 	},
 	{
 		name: "allowCoveringTheOwn64", host: `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:2:1::/64", "ports": [443]}]}}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48")},
-		path:    "hosts.nas.egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE",
+		path:    "hosts[nas].egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE",
 	},
 	{
 		name: "allowCoveringTheLearned64", host: `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:2::/48", "ports": [443]}]}}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48")},
-		path:    "hosts.nas.egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE",
+		path:    "hosts[nas].egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE",
 	},
 	{
 		name: "allowCoveringABlock6PrefixOutsideAllowPrivate", host: `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1:7::/64"), Block6: pfxs("2001:db8:1:5::/64")},
-		path:    "hosts.nas.egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE",
+		path:    "hosts[nas].egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE",
 	},
 	{
 		name: "allowWhollyInsideBlock6", host: `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1:5::/80", "ports": [443]}]}}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48"), Block6: pfxs("2001:db8:1:5::/64")},
-		path:    "hosts.nas.egress.allow[0].to", message: "lies wholly inside MANADE_BLOCK6",
+		path:    "hosts[nas].egress.allow[0].to", message: "lies wholly inside MANADE_BLOCK6",
 	},
 	{
 		name: "publicAllowOnAPinnedHost", host: `{"egress": {"internet": false, "allow": [{"to": "8.8.4.4", "ports": [443]}]}}`,
 		ceiling: Ceiling{NoInternet: true},
-		path:    "hosts.nas.egress.allow[0].to", message: "is public, and MANADE_ALLOW_INTERNET=false",
+		path:    "hosts[nas].egress.allow[0].to", message: "is public, and MANADE_ALLOW_INTERNET=false",
 	},
 	{
 		name: "publicResolverOnAPinnedHost", host: `{"egress": {"internet": false}, "dns": ["1.1.1.1", "9.9.9.9"]}`,
 		ceiling: Ceiling{NoInternet: true},
-		path:    "hosts.nas.dns[1]", message: "is a public resolver, and MANADE_ALLOW_INTERNET=false",
+		path:    "hosts[nas].dns[1]", message: "is a public resolver, and MANADE_ALLOW_INTERNET=false",
 	},
 	{
 		name: "coveredGlobalIPv6ResolverOnAPinnedHost", host: `{"egress": {"internet": false, "ipv6": true}, "dns": ["2606:4700:4700::1111"]}`,
 		ceiling: Ceiling{NoInternet: true, IPv6: true, Private: pfxs("2606:4700::/32")},
-		path:    "hosts.nas.dns[0]", message: "is a public resolver",
+		path:    "hosts[nas].dns[0]", message: "is a public resolver",
 	},
 	{
 		name: "privateResolverOutsideAllowPrivate", host: `{"dns": ["192.168.1.53"]}`,
-		path: "hosts.nas.dns[0]", message: "lies outside MANADE_ALLOW_PRIVATE, which is empty",
+		path: "hosts[nas].dns[0]", message: "lies outside MANADE_ALLOW_PRIVATE, which is empty",
 	},
 	{
 		name: "ipv6ResolverOutsideAllowPrivate", host: `{"egress": {"ipv6": true}, "dns": ["fd00::53"]}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("fd00:1::/48")},
-		path:    "hosts.nas.dns[0]", message: "lies outside MANADE_ALLOW_PRIVATE",
+		path:    "hosts[nas].dns[0]", message: "lies outside MANADE_ALLOW_PRIVATE",
 	},
 	{
 		name: "linkLocalResolver", host: `{"egress": {"ipv6": true}, "dns": ["fe80::1"]}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("fe80::/10")},
-		path:    "hosts.nas.dns[0]", message: "outside loopback and link-local",
+		path:    "hosts[nas].dns[0]", message: "outside loopback and link-local",
 	},
 	{
 		name: "resolverInTheLearned64", host: `{"egress": {"ipv6": true}, "dns": ["2001:db8:2:2::53"]}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("fd00::/8")},
-		path:    "hosts.nas.dns[0]", message: "lies outside MANADE_ALLOW_PRIVATE",
+		path:    "hosts[nas].dns[0]", message: "lies outside MANADE_ALLOW_PRIVATE",
 	},
 	{
 		name: "resolverInsideBlock6", host: `{"egress": {"ipv6": true}, "dns": ["2001:db8:1:5::53"]}`,
 		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48"), Block6: pfxs("2001:db8:1:5::/64")},
-		path:    "hosts.nas.dns[0]", message: "lies inside MANADE_BLOCK6",
+		path:    "hosts[nas].dns[0]", message: "lies inside MANADE_BLOCK6",
 	},
 	{name: "theDefaults", host: `{}`},
 	{name: "theDefaultsOnAPinnedHost", host: `{"egress": {"internet": false}}`, ceiling: Ceiling{NoInternet: true}},
@@ -216,8 +216,8 @@ func TestParseSectionRefusesTheRegistryAuthFile(t *testing.T) {
 	for _, source := range []string{"/run/secrets/registry", "/run/secrets", "/run"} {
 		section := `{"hosts": {"nas": {}}, "profiles": {"p": {"scopes": ["acme/app"], "mounts": [{"bind": "` + source + `", "target": "/m"}]}}}`
 		_, err := ParseSection(self, []byte(section))
-		if got := paths(t, err); !slices.Contains(got, "profiles.p.mounts[0].bind") {
-			t.Errorf("mount of %s: paths = %q, want profiles.p.mounts[0].bind", source, got)
+		if got := paths(t, err); !slices.Contains(got, "profiles[p].mounts[0].bind") {
+			t.Errorf("mount of %s: paths = %q, want profiles[p].mounts[0].bind", source, got)
 		}
 	}
 }

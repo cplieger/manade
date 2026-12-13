@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
@@ -52,11 +53,11 @@ func (s *server) hostToken(ctx context.Context, c httpwire.Call[none, none, Host
 		By: store.Actor{Kind: store.ActorAdminSocket}, Name: c.Body.Name, Address: s.o.HostAddress(),
 	}
 	t, err := s.o.CreateToken(ctx, q)
-	if fe, ok := errors.AsType[*enrol.FieldError](err); ok {
-		return JoinToken{}, &httpwire.Error{
-			Code: codes.JoinTokenRefused, Message: "the join token is refused",
-			Fields: []httpwire.FieldError{{Path: fe.Field, Code: fe.Code, Message: fe.Text}},
-		}
+	if fe, ok := errors.AsType[errcode.FieldErrors](err); ok {
+		return JoinToken{}, &httpwire.Error{Code: codes.JoinTokenRefused, Message: "the join token is refused", Fields: fe}
+	}
+	if he, ok := errors.AsType[*httpwire.Error](err); ok {
+		return JoinToken{}, he
 	}
 	if err != nil {
 		s.log.WarnContext(ctx, "A join token could not be made", "error", textsafe.NewUntrusted(err.Error()))
@@ -65,4 +66,5 @@ func (s *server) hostToken(ctx context.Context, c httpwire.Call[none, none, Host
 	return JoinToken{ExpiresAt: t.ExpiresAt, Name: c.Body.Name, Token: t.Token}, nil
 }
 
-const codeInternal = "internal_error"
+// codeInternal is httpwire's built-in code, which it exports no constant for.
+const codeInternal errcode.Code = "internal_error"

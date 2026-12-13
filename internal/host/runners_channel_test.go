@@ -187,7 +187,7 @@ func listedOver(t *testing.T, l *hostlink.Link, name string) (hostapi.Runner, bo
 	t.Helper()
 	list, err := l.API.Runners(t.Context())
 	if err != nil {
-		t.Fatalf("GET /v1/runners = %v", err)
+		t.Fatalf("GET /runners = %v", err)
 	}
 	for _, r := range list.Runners {
 		if r.Name == name {
@@ -247,7 +247,7 @@ func TestASlowStartOverTheChannelIsStarted(t *testing.T) {
 					t.Errorf("listed %+v, %v while the start is held; want starting", got, ok)
 				}
 				if _, err := l.API.Status(t.Context()); err != nil {
-					t.Errorf("GET /v1/status while the start is held = %v", err)
+					t.Errorf("GET /status while the start is held = %v", err)
 				}
 				time.Sleep(tc.hold + pendingRetry)
 				synctest.Wait()
@@ -549,7 +549,7 @@ func profileOver(t *testing.T, l *hostlink.Link, name string) hostapi.ProfileSta
 	t.Helper()
 	st, err := l.API.Status(t.Context())
 	if err != nil {
-		t.Fatalf("GET /v1/status = %v", err)
+		t.Fatalf("GET /status = %v", err)
 	}
 	for _, p := range st.Profiles {
 		if p.Name == name {

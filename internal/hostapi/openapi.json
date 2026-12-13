@@ -187,6 +187,51 @@
         ],
         "type": "object"
       },
+      "EnvelopeField": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/EnvelopeRange"
+          }
+        },
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "EnvelopeRange": {
+        "additionalProperties": true,
+        "properties": {
+          "max": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "min": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "of": {
+            "$ref": "#/components/schemas/RangeUnit"
+          }
+        },
+        "required": [
+          "of"
+        ],
+        "type": "object"
+      },
       "Event": {
         "additionalProperties": true,
         "properties": {
@@ -208,51 +253,6 @@
           "time",
           "type",
           "instance_id"
-        ],
-        "type": "object"
-      },
-      "FieldError": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "range": {
-            "$ref": "#/components/schemas/FieldRange"
-          }
-        },
-        "required": [
-          "path",
-          "code",
-          "message"
-        ],
-        "type": "object"
-      },
-      "FieldRange": {
-        "additionalProperties": true,
-        "properties": {
-          "max": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "min": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
-          },
-          "of": {
-            "$ref": "#/components/schemas/RangeUnit"
-          }
-        },
-        "required": [
-          "of"
         ],
         "type": "object"
       },
@@ -818,6 +818,22 @@
         ],
         "type": "object"
       },
+      "SectionProblem": {
+        "additionalProperties": true,
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ],
+        "type": "object"
+      },
       "SectionRefusal": {
         "additionalProperties": true,
         "properties": {
@@ -827,7 +843,7 @@
           },
           "errors": {
             "items": {
-              "$ref": "#/components/schemas/FieldError"
+              "$ref": "#/components/schemas/SectionProblem"
             },
             "type": [
               "array",
@@ -1055,7 +1071,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/v1/events": {
+    "/events": {
       "get": {
         "description": "Streams each runner change and a heartbeat while none changes; restarting is the last event before the host restarts. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "events.stream",
@@ -1098,7 +1114,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1160,7 +1176,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1221,7 +1237,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1282,7 +1298,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1345,7 +1361,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1418,7 +1434,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1475,7 +1491,7 @@
         }
       }
     },
-    "/v1/probe": {
+    "/probe": {
       "post": {
         "description": "Runs the egress probe after any run in progress ends. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "probe.run",
@@ -1512,7 +1528,20 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -1531,7 +1560,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1584,7 +1613,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "cross_origin_refused",
                         "host_not_allowed"
                       ],
                       "type": "string"
@@ -1594,7 +1622,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1629,14 +1657,8 @@
                 }
               }
             },
-            "description": "Forbidden: cross_origin_refused, host_not_allowed",
+            "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
-              "cross_origin_refused": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Send the request from a page served by this server's own origin.",
-                "status": 403
-              },
               "host_not_allowed": {
                 "no_effect": false,
                 "remediation": "Use one of the server's configured host names.",
@@ -1661,7 +1683,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1722,7 +1744,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1784,7 +1806,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1852,7 +1874,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1920,7 +1942,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -1986,7 +2008,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2038,7 +2060,7 @@
         }
       }
     },
-    "/v1/runners": {
+    "/runners": {
       "get": {
         "description": "Answers every runner the host holds. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "runners.list",
@@ -2051,7 +2073,20 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -2070,7 +2105,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2132,7 +2167,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2193,7 +2228,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2254,7 +2289,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2316,7 +2351,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2384,7 +2419,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2486,7 +2521,20 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -2496,8 +2544,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported"
                       ],
                       "type": "string"
@@ -2507,7 +2555,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2542,7 +2590,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -2558,7 +2606,7 @@
               },
               "invalid_body": {
                 "no_effect": true,
-                "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "remediation": "Fix the fields the error names, then send the request again.",
                 "status": 400
               }
             }
@@ -2572,7 +2620,6 @@
                     "code": {
                       "enum": [
                         "profile_refused",
-                        "cross_origin_refused",
                         "host_not_allowed"
                       ],
                       "type": "string"
@@ -2582,7 +2629,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2617,14 +2664,8 @@
                 }
               }
             },
-            "description": "Forbidden: profile_refused, cross_origin_refused, host_not_allowed",
+            "description": "Forbidden: profile_refused, host_not_allowed",
             "x-error-codes": {
-              "cross_origin_refused": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Send the request from a page served by this server's own origin.",
-                "status": 403
-              },
               "host_not_allowed": {
                 "no_effect": false,
                 "remediation": "Use one of the server's configured host names.",
@@ -2655,7 +2696,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2721,7 +2762,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2783,7 +2824,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2850,7 +2891,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2912,7 +2953,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -2957,67 +2998,6 @@
               }
             }
           },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "runner_refused"
-                      ],
-                      "type": "string"
-                    },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/FieldError"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
-                  },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Unprocessable Entity: runner_refused",
-            "x-error-codes": {
-              "runner_refused": {
-                "no_effect": true,
-                "remediation": "Fix each field the refusal names, then start the runner again.",
-                "status": 422
-              }
-            }
-          },
           "500": {
             "content": {
               "application/json": {
@@ -3036,7 +3016,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3104,7 +3084,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3174,7 +3154,7 @@
         }
       }
     },
-    "/v1/runners/{name}": {
+    "/runners/{name}": {
       "delete": {
         "description": "Stops and removes the runner's container and its record; with diag, answers its _diag tar first, or 204 when it has none. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "runners.delete",
@@ -3249,7 +3229,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3307,7 +3287,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "cross_origin_refused",
                         "host_not_allowed"
                       ],
                       "type": "string"
@@ -3317,7 +3296,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3352,14 +3331,8 @@
                 }
               }
             },
-            "description": "Forbidden: cross_origin_refused, host_not_allowed",
+            "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
-              "cross_origin_refused": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Send the request from a page served by this server's own origin.",
-                "status": 403
-              },
               "host_not_allowed": {
                 "no_effect": false,
                 "remediation": "Use one of the server's configured host names.",
@@ -3385,7 +3358,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3451,7 +3424,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3512,7 +3485,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3574,7 +3547,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3637,7 +3610,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3705,7 +3678,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3762,7 +3735,7 @@
         }
       }
     },
-    "/v1/runners/{name}/logs": {
+    "/runners/{name}/logs": {
       "get": {
         "description": "Answers the runner's last tail lines. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "runners.logs",
@@ -3814,7 +3787,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3881,7 +3854,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -3944,7 +3917,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4015,7 +3988,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4076,7 +4049,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4139,7 +4112,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4207,7 +4180,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4264,7 +4237,7 @@
         }
       }
     },
-    "/v1/section": {
+    "/section": {
       "put": {
         "description": "Checks the section, writes it and applies it, answering how. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "section.put",
@@ -4311,7 +4284,20 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -4321,8 +4307,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported"
                       ],
                       "type": "string"
@@ -4332,7 +4318,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4367,7 +4353,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -4383,7 +4369,7 @@
               },
               "invalid_body": {
                 "no_effect": true,
-                "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "remediation": "Fix the fields the error names, then send the request again.",
                 "status": 400
               }
             }
@@ -4396,7 +4382,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "cross_origin_refused",
                         "host_not_allowed"
                       ],
                       "type": "string"
@@ -4406,7 +4391,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4441,14 +4426,8 @@
                 }
               }
             },
-            "description": "Forbidden: cross_origin_refused, host_not_allowed",
+            "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
-              "cross_origin_refused": {
-                "no_effect": true,
-                "pre_lookup": true,
-                "remediation": "Send the request from a page served by this server's own origin.",
-                "status": 403
-              },
               "host_not_allowed": {
                 "no_effect": false,
                 "remediation": "Use one of the server's configured host names.",
@@ -4473,7 +4452,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4534,7 +4513,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4595,7 +4574,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4657,7 +4636,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4719,7 +4698,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4781,7 +4760,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4843,7 +4822,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4912,7 +4891,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -4974,7 +4953,7 @@
         }
       }
     },
-    "/v1/status": {
+    "/status": {
       "get": {
         "description": "Answers the host's link, section, limits, profiles and checks. The request is authenticated by the listener that admitted the host's link.",
         "operationId": "status.get",
@@ -4987,7 +4966,20 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -5006,7 +4998,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -5068,7 +5060,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -5129,7 +5121,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -5190,7 +5182,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },
@@ -5252,7 +5244,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/FieldError"
+                        "$ref": "#/components/schemas/EnvelopeField"
                       },
                       "type": "array"
                     },

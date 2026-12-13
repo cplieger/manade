@@ -68,7 +68,7 @@ func TestCheckName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lookup := func(context.Context, netip.Addr, string) ([]netip.Addr, error) { return nil, tc.err }
 			err := CheckName(t.Context(), section(), lookup)
-			for _, want := range []string{"hosts.lan.dns", tc.want} {
+			for _, want := range []string{"hosts[lan].dns", tc.want} {
 				if err == nil || !strings.Contains(err.Error(), want) {
 					t.Errorf("CheckName = %v, want it to name %q", err, want)
 				}
@@ -126,7 +126,7 @@ func TestCheckUpstreams(t *testing.T) {
 	})
 	t.Run("none answering names each", func(t *testing.T) {
 		err := CheckUpstreams(t.Context(), section(), answering())
-		for _, want := range []string{"api.github.com", "hosts.lan.dns[0]: i/o timeout", "hosts.lan.dns[1]: no address"} {
+		for _, want := range []string{"api.github.com", "hosts[lan].dns[0]: i/o timeout", "hosts[lan].dns[1]: no address"} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("CheckUpstreams = %v, want it to name %q", err, want)
 			}

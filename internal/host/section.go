@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -15,7 +16,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/host/netsetup"
@@ -88,7 +88,7 @@ func rowOf(run, next *config.Host) row {
 func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 	hash, err := sec.Hash()
 	if err != nil {
-		return nil, &hostapi.SectionRefusedError{Errors: []httpwire.FieldError{{Code: hostapi.FieldMalformed, Message: "want one JSON object: " + err.Error()}}}
+		return nil, &hostapi.SectionRefusedError{Errors: []hostapi.SectionProblem{{Path: "settings", Message: "want one JSON object: the document is not valid JSON"}}}
 	}
 	cfg, err := config.ParseSection(self, sec.Settings)
 	if fe, ok := errors.AsType[config.FieldErrors](err); ok {
@@ -102,9 +102,9 @@ func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 }
 
 func refusedError(fe []config.FieldError) *hostapi.SectionRefusedError {
-	out := make([]httpwire.FieldError, len(fe))
+	out := make([]hostapi.SectionProblem, len(fe))
 	for i, e := range fe {
-		out[i] = httpwire.FieldError{Path: e.Path, Code: hostapi.FieldInvalid, Message: e.Message}
+		out[i] = hostapi.SectionProblem{Path: cmp.Or(e.Path, "settings"), Message: e.Message}
 	}
 	return &hostapi.SectionRefusedError{Errors: out}
 }
@@ -361,7 +361,7 @@ func (s *supervisor) firstRefusals(ctx context.Context, h *config.Host) ([]confi
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return []config.FieldError{{Path: "hosts." + h.Name + ".dns", Message: err.Error()}}, nil
+		return []config.FieldError{{Path: config.HostPath(h.Name) + ".dns", Message: err.Error()}}, nil
 	}
 	return nil, nil
 }

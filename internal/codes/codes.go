@@ -32,7 +32,9 @@ const (
 
 // The admin socket's codes.
 const (
-	JoinTokenRefused errcode.Code = "join_token_refused" //nolint:gosec // G101: an error code, not a credential
+	JoinTokenRefused    errcode.Code = "join_token_refused" //nolint:gosec // G101: an error code, not a credential
+	HostAddressUnusable errcode.Code = "host_address_unusable"
+	HostListenerDown    errcode.Code = "host_listener_down"
 )
 
 // The host API's codes.
@@ -43,7 +45,6 @@ const (
 	UnknownRunner     errcode.Code = "unknown_runner"
 	ProbeTimeout      errcode.Code = "probe_timeout"
 	ProbeCancelled    errcode.Code = "probe_cancelled"
-	RunnerRefused     errcode.Code = "runner_refused"
 	SectionRefused    errcode.Code = "section_refused"
 	WaitingForSection errcode.Code = "waiting_for_section"
 	Starting          errcode.Code = "starting"
@@ -72,12 +73,13 @@ var own = map[errcode.Code]httpwire.Spec{
 	UnknownRunner:       {Status: http.StatusNotFound, Remediation: "List the host's runners and name one it holds.", NoEffect: true},
 	ProbeTimeout:        {Status: http.StatusGatewayTimeout, Remediation: "Run the probe again.", NoEffect: true},
 	ProbeCancelled:      {Status: http.StatusConflict, Remediation: "Run the probe again under the host's current policy.", NoEffect: true},
-	RunnerRefused:       {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then start the runner again.", NoEffect: true},
 	SectionRefused:      {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then deliver the section again.", NoEffect: true},
 	WaitingForSection:   {Status: http.StatusServiceUnavailable, Remediation: "Deliver the host its section first.", NoEffect: true},
 	Starting:            {Status: http.StatusServiceUnavailable, Remediation: "Retry once the host has brought its section up.", NoEffect: true},
 	Applying:            {Status: http.StatusServiceUnavailable, Remediation: "Deliver the section again once the host has applied the one before.", NoEffect: true},
 	JoinTokenRefused:    {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then ask for the join token again.", NoEffect: true},
+	HostAddressUnusable: {Status: http.StatusConflict, Remediation: "Set pool.host_address as the message says, then ask for the join token again.", NoEffect: true},
+	HostListenerDown:    {Status: http.StatusConflict, Remediation: "Bring the host listener up as the message says, then ask for the join token again.", NoEffect: true},
 }
 
 // Catalog is the catalog every manade listener writes its errors through.

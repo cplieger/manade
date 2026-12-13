@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,8 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/ownersock"
+	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/enrol"
+	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -43,11 +48,23 @@ const hostAddress = "192.0.2.10:7464"
 
 const shownToken = "manade-join-1.test-key" // gitleaks:allow
 
+// shortDir answers a fresh directory whose path does not grow with the test's
+// name, so a socket in it stays under the 108-byte unix socket path limit.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "adm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
 // serve answers the admin table on a peer-checked socket and the socket's
 // path; log takes the server's log lines.
 func serve(t *testing.T, f *fakeTokens, log *bytes.Buffer) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "admin", "admin.sock")
+	path := filepath.Join(shortDir(t), "admin", "admin.sock")
 	ln, err := ownersock.Listen(ownersock.Config{Path: path})
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +106,7 @@ func TestAHostTokenOverTheSocket(t *testing.T) {
 }
 
 func TestAHostTokenRefusalNamesItsField(t *testing.T) {
-	f := &fakeTokens{err: &enrol.FieldError{Field: "pool.host_address", Code: enrol.CodeInvalid, Text: "want ip:port: hosts dial an IP address"}}
+	f := &fakeTokens{err: errcode.FieldErrors{{Path: "name", Code: errcode.FieldPattern}}}
 	path := serve(t, f, &bytes.Buffer{})
 	_, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1"})
 	re, ok := errors.AsType[*RefusedError](err)
@@ -100,17 +117,36 @@ func TestAHostTokenRefusalNamesItsField(t *testing.T) {
 	if re.Status != http.StatusUnprocessableEntity || env.Code != "join_token_refused" || env.Remediation == "" || env.RequestID == "" {
 		t.Errorf("the refusal = %d %+v, want 422 join_token_refused with a remediation and a request ID", re.Status, env)
 	}
-	if len(env.Fields) != 1 || env.Fields[0].Path != "pool.host_address" || env.Fields[0].Code != "invalid" || env.Fields[0].Message != "want ip:port: hosts dial an IP address" {
-		t.Errorf("the refusal's fields = %+v, want pool.host_address invalid with the enrolment's text", env.Fields)
+	if len(env.Fields) != 1 || env.Fields[0].Path != "name" || env.Fields[0].Code != "pattern" || env.Fields[0].Message != "The value does not match the field's pattern." {
+		t.Errorf("the refusal's fields = %+v, want name pattern with httpwire's sentence", env.Fields)
 	}
 }
 
 func TestAHostTokenRefusalKeepsItsFieldCode(t *testing.T) {
-	f := &fakeTokens{err: &enrol.FieldError{Field: "pool.host_address", Code: enrol.CodeRequired, Text: "set pool.host_address"}}
+	f := &fakeTokens{err: errcode.FieldErrors{{Path: "name", Code: errcode.FieldRequired}}}
 	_, err := CreateHostToken(t.Context(), serve(t, f, &bytes.Buffer{}), &HostTokenRequest{Name: "nas-1"})
 	re, ok := errors.AsType[*RefusedError](err)
-	if !ok || len(re.Envelope.Fields) != 1 || re.Envelope.Fields[0].Code != "required" {
-		t.Errorf("CreateHostToken = %v, want one pool.host_address field with code required", err)
+	if !ok || len(re.Envelope.Fields) != 1 || re.Envelope.Fields[0].Code != "required" || re.Envelope.Fields[0].Message != "The field is required." {
+		t.Errorf("CreateHostToken = %v, want one name field with code required", err)
+	}
+}
+
+func TestAHostTokenRefusalOfTheEnrolmentKeepsItsCode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  *httpwire.Error
+		code string
+	}{
+		"held name":       {hostlink.NameInUse("an enrolled host holds this name"), "host_name_in_use"},
+		"address unset":   {&httpwire.Error{Code: codes.HostAddressUnusable, Message: "pool.host_address is empty"}, "host_address_unusable"},
+		"listener not up": {&httpwire.Error{Code: codes.HostListenerDown, Message: "the host listener is not serving"}, "host_listener_down"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := CreateHostToken(t.Context(), serve(t, &fakeTokens{err: tc.err}, &bytes.Buffer{}), &HostTokenRequest{Name: "nas-1"})
+			re, ok := errors.AsType[*RefusedError](err)
+			if !ok || re.Status != http.StatusConflict || re.Envelope.Code != errcode.Code(tc.code) || re.Envelope.Message != tc.err.Message || len(re.Envelope.Fields) != 0 {
+				t.Errorf("CreateHostToken = %v, want 409 %s with the enrolment's message", err, tc.code)
+			}
+		})
 	}
 }
 
@@ -135,7 +171,7 @@ func TestAFailedHostTokenAnswersNoCause(t *testing.T) {
 // marked, so mounted on any other listener it runs nothing.
 func TestTheAdminTableAnswersOnlyOnThePeerCheckedSocket(t *testing.T) {
 	f := &fakeTokens{}
-	path := filepath.Join(t.TempDir(), "plain.sock")
+	path := filepath.Join(shortDir(t), "plain.sock")
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)

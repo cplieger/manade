@@ -38,7 +38,7 @@ var errNoSubnet = errors.New("netsetup: job subnet")
 // would capture, and an allow entry it overlaps, which jobs could no longer
 // reach.
 func Conflicts(s netip.Prefix, h *config.Host) []config.FieldError {
-	at := "hosts." + h.Name
+	at := config.HostPath(h.Name)
 	var out []config.FieldError
 	for i, r := range h.DNS {
 		if s.Contains(r) {
@@ -70,8 +70,8 @@ func PickSubnet(h *config.Host, onLink []netip.Prefix, dials []netip.Addr) (neti
 			return p, nil
 		}
 	}
-	return netip.Prefix{}, fmt.Errorf("%w: every pool of 172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16 in /20s overlaps an on-link route, a resolver, an allow entry or the control plane's address; set hosts.%s.network.subnet",
-		errNoSubnet, h.Name)
+	return netip.Prefix{}, fmt.Errorf("%w: every pool of 172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16 in /20s overlaps an on-link route, a resolver, an allow entry or the control plane's address; set %s.network.subnet",
+		errNoSubnet, config.HostPath(h.Name))
 }
 
 // CheckSubnet refuses a configured job subnet that overlaps an on-link route
@@ -79,9 +79,9 @@ func PickSubnet(h *config.Host, onLink []netip.Prefix, dials []netip.Addr) (neti
 func CheckSubnet(h *config.Host, onLink []netip.Prefix, dials []netip.Addr) error {
 	switch {
 	case overlapping(h.Subnet, onLink):
-		return fmt.Errorf("%w: hosts.%s.network.subnet overlaps an on-link route of the host's network; pick another subnet", errNoSubnet, h.Name)
+		return fmt.Errorf("%w: %s.network.subnet overlaps an on-link route of the host's network; pick another subnet", errNoSubnet, config.HostPath(h.Name))
 	case slices.ContainsFunc(dials, h.Subnet.Contains):
-		return fmt.Errorf("%w: hosts.%s.network.subnet holds the control plane's address, whose route the job bridge would capture; pick another subnet", errNoSubnet, h.Name)
+		return fmt.Errorf("%w: %s.network.subnet holds the control plane's address, whose route the job bridge would capture; pick another subnet", errNoSubnet, config.HostPath(h.Name))
 	}
 	return nil
 }

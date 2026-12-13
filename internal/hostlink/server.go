@@ -206,7 +206,7 @@ func (s *Server) mux(more map[string]http.HandlerFunc) *http.ServeMux {
 		m.HandleFunc(path, h)
 	}
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: "not_found", Message: "nothing is served at " + textsafe.SanitizeSingleLineBounded(r.URL.Path, 256)})
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: "not_found", Message: "nothing is served at this path"})
 	})
 	return m
 }

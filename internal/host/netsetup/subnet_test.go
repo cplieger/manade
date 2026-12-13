@@ -50,8 +50,8 @@ func TestPickSubnet(t *testing.T) {
 	}
 	t.Run("every pool taken", func(t *testing.T) {
 		_, err := PickSubnet(section(), []netip.Prefix{pfx("172.16.0.0/12"), pfx("192.168.0.0/16")}, nil)
-		if !errors.Is(err, errNoSubnet) || !strings.Contains(err.Error(), "hosts.lan.network.subnet") {
-			t.Errorf("PickSubnet = %v, want a refusal naming hosts.lan.network.subnet", err)
+		if !errors.Is(err, errNoSubnet) || !strings.Contains(err.Error(), "hosts[lan].network.subnet") {
+			t.Errorf("PickSubnet = %v, want a refusal naming hosts[lan].network.subnet", err)
 		}
 	})
 }
@@ -60,12 +60,12 @@ func TestConflicts(t *testing.T) {
 	h := section("10.0.0.0/8", "172.18.5.0/24")
 	h.DNS = []netip.Addr{addr("172.18.0.53"), addr("1.1.1.1")}
 	got := Conflicts(pfx("172.18.0.0/16"), h)
-	if len(got) != 2 || got[0].Path != "hosts.lan.dns[0]" || got[1].Path != "hosts.lan.egress.allow[1].to" ||
+	if len(got) != 2 || got[0].Path != "hosts[lan].dns[0]" || got[1].Path != "hosts[lan].egress.allow[1].to" ||
 		strings.Contains(got[0].Message, "172.18.") || strings.Contains(got[1].Message, "172.18.") {
 		t.Errorf("Conflicts = %+v, want the resolver dns[0] and allow[1], naming no address", got)
 	}
 	t.Run("an allow entry containing the subnet", func(t *testing.T) {
-		if got := Conflicts(pfx("172.18.0.0/16"), section("172.16.0.0/12")); len(got) != 1 || got[0].Path != "hosts.lan.egress.allow[0].to" {
+		if got := Conflicts(pfx("172.18.0.0/16"), section("172.16.0.0/12")); len(got) != 1 || got[0].Path != "hosts[lan].egress.allow[0].to" {
 			t.Errorf("Conflicts = %q, want the containing entry", got)
 		}
 	})

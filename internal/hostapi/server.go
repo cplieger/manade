@@ -83,17 +83,17 @@ var (
 // SectionRefusedError is a section the host refused, each refusal at its
 // settings field path.
 type SectionRefusedError struct {
-	Errors []httpwire.FieldError
+	Errors []SectionProblem
 }
 
 func (e *SectionRefusedError) Error() string {
 	return "the host refused the section: " + joinFields(e.Errors)
 }
 
-func joinFields(errs []httpwire.FieldError) string {
-	lines := make([]string, len(errs))
-	for i, fe := range errs {
-		lines[i] = fe.Path + ": " + fe.Message
+func joinFields(ps []SectionProblem) string {
+	lines := make([]string, len(ps))
+	for i, p := range ps {
+		lines[i] = p.Path + ": " + p.Message
 	}
 	return strings.Join(lines, "; ")
 }
@@ -183,21 +183,21 @@ func NewServer(backend Backend, instanceID string, log *slog.Logger) *Server {
 	return &Server{backend: backend, instanceID: instanceID, log: log, heartbeat: heartbeatEvery}
 }
 
-// Handler answers every row of the host table under /v1, each bounded as
-// its row's wait needs.
+// Handler answers every row of the host table, each bounded as its row's
+// wait needs.
 func (s *Server) Handler() http.Handler {
 	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(Document), httpwire.WithGuard(linkGuard{}), httpwire.WithLogger(s.log))
 	if err != nil {
 		panic("hostapi: the host table does not bind: " + err.Error())
 	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /v1/status", s.bounded(quickTimeout, api))
-	mux.Handle("POST /v1/runners", s.bounded(quickTimeout, api))
-	mux.Handle("GET /v1/runners", s.bounded(callBound, api))
-	mux.Handle("DELETE /v1/runners/{name}", s.bounded(deleteBound, api))
-	mux.Handle("GET /v1/runners/{name}/logs", s.bounded(callBound, api))
-	mux.Handle("PUT /v1/section", s.bounded(callBound, api))
-	mux.Handle("POST /v1/probe", s.probeBounded(api))
+	mux.Handle("GET /status", s.bounded(quickTimeout, api))
+	mux.Handle("POST /runners", s.bounded(quickTimeout, api))
+	mux.Handle("GET /runners", s.bounded(callBound, api))
+	mux.Handle("DELETE /runners/{name}", s.bounded(deleteBound, api))
+	mux.Handle("GET /runners/{name}/logs", s.bounded(callBound, api))
+	mux.Handle("PUT /section", s.bounded(callBound, api))
+	mux.Handle("POST /probe", s.probeBounded(api))
 	mux.Handle("/", api)
 	return mux
 }
@@ -262,7 +262,7 @@ func (s *Server) status(ctx context.Context, _ httpwire.Call[none, none, none, n
 
 func (s *Server) createRunner(ctx context.Context, c httpwire.Call[none, none, RunnerRequest, none]) (RunnerAnswer, error) {
 	if errs := checkRequest(&c.Body); len(errs) > 0 {
-		return RunnerAnswer{}, &httpwire.Error{Code: codes.RunnerRefused, Message: "the runner is refused", Fields: errs}
+		return RunnerAnswer{}, &httpwire.Error{Code: codeInvalidBody, Message: "the start request is refused", Fields: errs}
 	}
 	run, err := s.backend.CreateRunner(ctx, &c.Body)
 	if err != nil {
@@ -274,8 +274,8 @@ func (s *Server) createRunner(ctx context.Context, c httpwire.Call[none, none, R
 func (s *Server) putSection(ctx context.Context, c httpwire.Call[none, none, Section, none]) (SectionAnswer, error) {
 	if c.Body.Settings.Kind() != '{' {
 		return SectionAnswer{}, &httpwire.Error{
-			Code: codes.SectionRefused, Message: "the host refused the section",
-			Fields: []httpwire.FieldError{{Path: "settings", Code: httpwire.FieldCodeMalformed, Message: "not an object"}},
+			Code: codeInvalidBody, Message: "settings is not an object",
+			Fields: []errcode.Field{{Path: "settings", Code: errcode.FieldMalformed}},
 		}
 	}
 	ans, err := s.backend.PutSection(ctx, &c.Body)
@@ -285,27 +285,27 @@ func (s *Server) putSection(ctx context.Context, c httpwire.Call[none, none, Sec
 	return ans, nil
 }
 
-// checkRequest answers a field error for each field of req no host could
-// serve. No message repeats an environment value.
-func checkRequest(req *RunnerRequest) []httpwire.FieldError {
-	var errs []httpwire.FieldError
-	add := func(path, code, msg string) {
-		errs = append(errs, httpwire.FieldError{Path: path, Code: code, Message: msg})
+// checkRequest answers a field fact for each field of req no host could
+// serve.
+func checkRequest(req *RunnerRequest) []errcode.Field {
+	var errs []errcode.Field
+	add := func(path string, code errcode.Code, r *errcode.Range) {
+		errs = append(errs, errcode.Field{Path: path, Code: code, Range: r})
 	}
 	if req.Profile == "" {
-		add("profile", fieldRequired, "empty")
+		add("profile", errcode.FieldRequired, nil)
 	}
 	if !runnerNameRe.MatchString(req.RunnerName) {
-		add("runner_name", fieldPattern, "not a runner name")
+		add("runner_name", errcode.FieldPattern, nil)
 	}
 	if req.Scope == "" {
-		add("scope", fieldRequired, "empty")
+		add("scope", errcode.FieldRequired, nil)
 	}
 	if req.RunnerID <= 0 {
-		add("runner_id", fieldRange, "not a runner ID")
+		add("runner_id", errcode.FieldRange, &errcode.Range{Min: new(int64(1)), Of: errcode.RangeValue})
 	}
 	if n := len(req.Agent.Env); n < 1 || n > agentEnvMax {
-		add("agent.env", fieldRange, fmt.Sprintf("%d entries, want 1 to %d", n, agentEnvMax))
+		add("agent.env", errcode.FieldRange, &errcode.Range{Min: new(int64(1)), Max: new(int64(agentEnvMax)), Of: errcode.RangeItems})
 		return errs
 	}
 	seen := make(map[string]bool, len(req.Agent.Env))
@@ -313,13 +313,13 @@ func checkRequest(req *RunnerRequest) []httpwire.FieldError {
 		at := "agent.env[" + strconv.Itoa(i) + "]"
 		switch {
 		case len(e.Name) > envNameLimit || !envNameRe.MatchString(e.Name):
-			add(at+".name", fieldPattern, fmt.Sprintf("not a variable name: an uppercase letter or underscore, then uppercase letters, digits and underscores, at most %d bytes", envNameLimit))
+			add(at+".name", errcode.FieldPattern, nil)
 		case seen[e.Name]:
-			add(at+".name", fieldDuplicate, "repeats an earlier entry's name")
+			add(at+".name", errcode.FieldDuplicate, nil)
 		}
 		seen[e.Name] = true
 		if len(e.Value) > envValueLimit {
-			add(at+".value", fieldRange, fmt.Sprintf("%d bytes, over %d", len(e.Value), envValueLimit))
+			add(at+".value", errcode.FieldRange, &errcode.Range{Max: new(int64(envValueLimit)), Of: errcode.RangeBytes})
 		}
 	}
 	return errs
@@ -455,9 +455,14 @@ func (s *Server) probe(ctx context.Context, _ httpwire.Call[none, none, none, no
 	return ProbeReport{}, s.refusal(ctx, err)
 }
 
-// codeInternal is the library's code for a backend failure the host does
-// not name.
-const codeInternal errcode.Code = "internal_error"
+// httpwire's built-in codes this package answers; httpwire exports no
+// constant for them.
+const (
+	// codeInternal is a backend failure the host does not name.
+	codeInternal errcode.Code = "internal_error"
+	// codeInvalidBody is a request body whose fields a handler refuses.
+	codeInvalidBody errcode.Code = "invalid_body"
+)
 
 // sentinelCodes are the codes each backend sentinel answers.
 var sentinelCodes = []struct {
@@ -479,7 +484,7 @@ var sentinelCodes = []struct {
 // internal_error, logged here on one line.
 func (s *Server) refusal(ctx context.Context, err error) *httpwire.Error {
 	if sr, ok := errors.AsType[*SectionRefusedError](err); ok {
-		return &httpwire.Error{Code: codes.SectionRefused, Message: "the host refused the section", Fields: sr.Errors}
+		return &httpwire.Error{Code: codes.SectionRefused, Message: "the host refused the section", Fields: sectionFields(sr.Errors)}
 	}
 	if nr, ok := errors.AsType[*NotReadyError](err); ok {
 		msg, _ := textsafe.SanitizeSingleLineCapped(nr.Detail, errorTextLimit, "…")
@@ -492,6 +497,19 @@ func (s *Server) refusal(ctx context.Context, err error) *httpwire.Error {
 	}
 	s.log.WarnContext(ctx, "A host API request failed", "error", textsafe.NewUntrusted(err.Error()))
 	return &httpwire.Error{Code: codeInternal}
+}
+
+// sectionFields writes a section refusal's problems as section_refused field
+// facts. A problem whose path errcode's grammar refuses is left out, since
+// httpwire answers internal_error for the whole refusal on one invalid field.
+func sectionFields(ps []SectionProblem) []errcode.Field {
+	out := make([]errcode.Field, 0, len(ps))
+	for _, p := range ps {
+		if f := (errcode.Field{Path: p.Path, Code: codes.SectionRefused}); f.Valid() {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // writeBytes answers b, refusing one over limit rather than cutting it: a

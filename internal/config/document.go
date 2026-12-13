@@ -125,7 +125,7 @@ func (d *document) apply(cfg *Config, p *problems) {
 func (d *document) hosts(refresh time.Duration, p *problems) []Host {
 	out := make([]Host, 0, len(d.Hosts))
 	for _, name := range slices.Sorted(maps.Keys(d.Hosts)) {
-		path := hostPath(name)
+		path := HostPath(name)
 		if err := CheckHostName(name); err != nil {
 			p.add(path, err)
 		}

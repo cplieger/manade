@@ -19,7 +19,6 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/egress"
@@ -323,7 +322,7 @@ func (s *supervisor) cameUp(ctx context.Context) {
 // its section: the facts check's, or a later step's of a section not yet
 // booted on this host, which b records; nil when err is the host's own,
 // a stop's among them.
-func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unbooted bool) []httpwire.FieldError {
+func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unbooted bool) []hostapi.SectionProblem {
 	if sr, ok := errors.AsType[*hostapi.SectionRefusedError](err); ok {
 		return sr.Errors
 	}
@@ -332,7 +331,7 @@ func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unboo
 		return nil
 	}
 	b.written = true
-	return []httpwire.FieldError{{Path: "hosts." + s.self.Name + "." + se.at, Code: hostapi.FieldInvalid, Message: se.Error()}}
+	return []hostapi.SectionProblem{{Path: config.HostPath(s.self.Name) + "." + se.at, Message: se.Error()}}
 }
 
 // booting is what the boots of one run left in the namespace.
@@ -350,7 +349,7 @@ type booting struct {
 // waiting host would read it, as a fresh one would; a restart whose state
 // was not saved would boot the refused section again, so the host then
 // waits here with the refusal and owes the restart until a save succeeds.
-func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted, errs []httpwire.FieldError) error {
+func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted, errs []hostapi.SectionProblem) error {
 	ctx = context.WithoutCancel(ctx)
 	s.sectionMu.Lock()
 	defer s.sectionMu.Unlock()

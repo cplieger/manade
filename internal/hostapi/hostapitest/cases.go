@@ -54,7 +54,7 @@ func post(edit func(*hostapi.RunnerRequest)) func(*Fixture) request {
 	return func(f *Fixture) request {
 		req := startOf(f)
 		edit(req)
-		return request{method: http.MethodPost, target: "/v1/runners", body: req}
+		return request{method: http.MethodPost, target: "/runners", body: req}
 	}
 }
 
@@ -90,17 +90,17 @@ var cases = []contractCase{
 		want: answer{status: http.StatusOK, typ: typeJSON, holds: holdsStarted},
 	},
 	{
-		name: "a start's secret is in no list", given: []func(*Fixture) request{start}, request: get("/v1/runners"),
+		name: "a start's secret is in no list", given: []func(*Fixture) request{start}, request: get("/runners"),
 		call: func(ctx context.Context, c *hostapi.Client, _ *Fixture) (any, error) { return c.Runners(ctx) },
 		want: answer{status: http.StatusOK, typ: typeJSON, holds: holdsList},
 	},
 	{
-		name: "a start's secret is in no status", given: []func(*Fixture) request{start}, request: get("/v1/status"),
+		name: "a start's secret is in no status", given: []func(*Fixture) request{start}, request: get("/status"),
 		call: func(ctx context.Context, c *hostapi.Client, _ *Fixture) (any, error) { return c.Status(ctx) },
 		want: answer{status: http.StatusOK, typ: typeJSON, holds: holdsStatus},
 	},
 	{
-		name: "a start's secret is in no event", request: get("/v1/events"), during: start,
+		name: "a start's secret is in no event", request: get("/events"), during: start,
 		call: func(ctx context.Context, c *hostapi.Client, f *Fixture) (any, error) {
 			return events(ctx, c, func(ctx context.Context) error {
 				_, err := c.CreateRunner(ctx, startOf(f))
@@ -111,10 +111,10 @@ var cases = []contractCase{
 	},
 	{
 		name: "a refused start's secret is in no answer", request: post(oversizeSecret), call: callStart(oversizeSecret),
-		want: answer{status: http.StatusUnprocessableEntity, code: "runner_refused", fields: []string{"agent.env[0].value"}},
+		want: answer{status: http.StatusBadRequest, code: "invalid_body", fields: []string{"agent.env[0].value"}},
 	},
 	{
-		name: "an idle stream writes a heartbeat at its cadence", request: get("/v1/events"), wait: 2*heartbeatEvery + time.Second,
+		name: "an idle stream writes a heartbeat at its cadence", request: get("/events"), wait: 2*heartbeatEvery + time.Second,
 		call: func(ctx context.Context, c *hostapi.Client, _ *Fixture) (any, error) {
 			return events(ctx, c, func(context.Context) error {
 				time.Sleep(2*heartbeatEvery + time.Second)
@@ -124,7 +124,7 @@ var cases = []contractCase{
 		want: answer{status: http.StatusOK, typ: typeEvents, holds: holdsCadence},
 	},
 	{
-		name: "restarting is the stream's last event", request: get("/v1/events"), during: putRestart, ends: true,
+		name: "restarting is the stream's last event", request: get("/events"), during: putRestart, ends: true,
 		call: func(ctx context.Context, c *hostapi.Client, f *Fixture) (any, error) {
 			return endedEvents(ctx, c, func(ctx context.Context) error {
 				_, err := c.PutSection(ctx, f.Restart)
@@ -136,7 +136,7 @@ var cases = []contractCase{
 }
 
 func putRestart(f *Fixture) request {
-	return request{method: http.MethodPut, target: "/v1/section", body: f.Restart}
+	return request{method: http.MethodPut, target: "/section", body: f.Restart}
 }
 
 // events reads the client's events stream, runs during once it settles,

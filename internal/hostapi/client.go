@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
@@ -27,14 +28,14 @@ type apiError struct {
 	Op      string
 	Code    string
 	Message string
-	Fields  []httpwire.FieldError
+	Fields  []httpwire.EnvelopeField
 	Status  int
 }
 
 func (e *apiError) Error() string {
 	s := "host API " + e.Op + ": status " + strconv.Itoa(e.Status) + " (" + e.Code + "): " + e.Message
 	if len(e.Fields) > 0 {
-		s += ": " + joinFields(e.Fields)
+		s += ": " + joinFields(problemsOf(e.Fields))
 	}
 	return s
 }
@@ -61,7 +62,7 @@ func NewClient(rt http.RoundTripper) *Client {
 // Status reads the host's status.
 func (c *Client) Status(ctx context.Context) (Status, error) {
 	var st Status
-	err := c.callJSON(ctx, "status", quickTimeout, http.MethodGet, "/v1/status", nil, &st)
+	err := c.callJSON(ctx, "status", quickTimeout, http.MethodGet, "/status", nil, &st)
 	return st, err
 }
 
@@ -71,7 +72,7 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 // host has created nothing.
 func (c *Client) CreateRunner(ctx context.Context, req *RunnerRequest) (RunnerAnswer, error) {
 	var a RunnerAnswer
-	err := c.callJSON(ctx, "create runner", quickTimeout, http.MethodPost, "/v1/runners", req, &a)
+	err := c.callJSON(ctx, "create runner", quickTimeout, http.MethodPost, "/runners", req, &a)
 	if nr, ok := errors.AsType[*NotReadyError](err); ok {
 		nr.Profile = req.Profile
 	}
@@ -81,7 +82,7 @@ func (c *Client) CreateRunner(ctx context.Context, req *RunnerRequest) (RunnerAn
 // Runners lists every runner the host holds.
 func (c *Client) Runners(ctx context.Context) (RunnerList, error) {
 	var l RunnerList
-	err := c.callJSON(ctx, "list runners", callBound, http.MethodGet, "/v1/runners", nil, &l)
+	err := c.callJSON(ctx, "list runners", callBound, http.MethodGet, "/runners", nil, &l)
 	return l, err
 }
 
@@ -89,7 +90,7 @@ func (c *Client) Runners(ctx context.Context) (RunnerList, error) {
 // record; with diag it answers the runner's _diag tar first, nil when there
 // is none.
 func (c *Client) DeleteRunner(ctx context.Context, name string, diag bool) ([]byte, error) {
-	path := "/v1/runners/" + url.PathEscape(name)
+	path := "/runners/" + url.PathEscape(name)
 	if diag {
 		path += "?diag=true"
 	}
@@ -102,7 +103,7 @@ func (c *Client) DeleteRunner(ctx context.Context, name string, diag bool) ([]by
 
 // Logs answers the runner's last tail lines, or fails with ErrUnknownRunner.
 func (c *Client) Logs(ctx context.Context, name string, tail int) ([]byte, error) {
-	path := "/v1/runners/" + url.PathEscape(name) + "/logs?tail=" + strconv.Itoa(tail)
+	path := "/runners/" + url.PathEscape(name) + "/logs?tail=" + strconv.Itoa(tail)
 	b, _, err := c.callBytes(ctx, "runner logs", callBound, http.MethodGet, path, logLimit)
 	return b, err
 }
@@ -115,7 +116,7 @@ func (c *Client) Probe(ctx context.Context, deadline time.Duration) (ProbeReport
 	}
 	pctx, cancel := context.WithTimeout(ctx, deadline+clientSlack)
 	defer cancel()
-	resp, err := c.send(pctx, c.stream, "probe", http.MethodPost, "/v1/probe", nil)
+	resp, err := c.send(pctx, c.stream, "probe", http.MethodPost, "/probe", nil)
 	if err != nil {
 		if pctx.Err() != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 			return ProbeReport{}, fmt.Errorf("%w of %s", ErrProbeTimeout, deadline)
@@ -131,7 +132,7 @@ func (c *Client) Probe(ctx context.Context, deadline time.Duration) (ProbeReport
 // with a *SectionRefusedError naming each field it refused.
 func (c *Client) PutSection(ctx context.Context, section *Section) (SectionAnswer, error) {
 	var ans SectionAnswer
-	err := c.callJSON(ctx, "section", callBound, http.MethodPut, "/v1/section", section, &ans)
+	err := c.callJSON(ctx, "section", callBound, http.MethodPut, "/section", section, &ans)
 	return ans, err
 }
 
@@ -145,7 +146,7 @@ func (c *Client) Events(ctx context.Context, fn func(*Event)) error {
 	errSilent := fmt.Errorf("host API events: no event for %s", 3*heartbeatEvery)
 	watchdog := time.AfterFunc(3*heartbeatEvery, func() { cancel(errSilent) })
 	defer watchdog.Stop()
-	resp, err := c.send(ctx, c.stream, "events", http.MethodGet, "/v1/events", nil)
+	resp, err := c.send(ctx, c.stream, "events", http.MethodGet, "/events", nil)
 	if err != nil {
 		return errors.Join(err, context.Cause(ctx))
 	}
@@ -305,7 +306,7 @@ func answerError(op string, resp *http.Response) error {
 	case codes.NotReady:
 		return &NotReadyError{Reason: Reason(oneLine(env.Reason)), Detail: msg}
 	case codes.SectionRefused:
-		return &SectionRefusedError{Errors: oneLineFields(env.Fields)}
+		return &SectionRefusedError{Errors: problemsOf(oneLineFields(env.Fields))}
 	default:
 		return &apiError{Op: op, Status: resp.StatusCode, Code: string(env.Code), Message: msg, Fields: oneLineFields(env.Fields)}
 	}
@@ -316,10 +317,18 @@ func oneLine(s string) string {
 	return out
 }
 
-func oneLineFields(fs []httpwire.FieldError) []httpwire.FieldError {
-	out := make([]httpwire.FieldError, len(fs))
+func problemsOf(fs []httpwire.EnvelopeField) []SectionProblem {
+	out := make([]SectionProblem, len(fs))
 	for i, fe := range fs {
-		out[i] = httpwire.FieldError{Path: oneLine(fe.Path), Code: oneLine(fe.Code), Message: oneLine(fe.Message)}
+		out[i] = SectionProblem{Path: fe.Path, Message: fe.Message}
+	}
+	return out
+}
+
+func oneLineFields(fs []httpwire.EnvelopeField) []httpwire.EnvelopeField {
+	out := make([]httpwire.EnvelopeField, len(fs))
+	for i, fe := range fs {
+		out[i] = httpwire.EnvelopeField{Path: oneLine(fe.Path), Code: errcode.Code(oneLine(string(fe.Code))), Message: oneLine(fe.Message), Range: fe.Range}
 	}
 	return out
 }

@@ -117,7 +117,7 @@ func TestTheControlPlaneIsTheSupervisorsAlone(t *testing.T) {
 	rep, err := h.api().Probe(ctx, failed.ProbeDeadline.Duration())
 	cancel()
 	if err != nil {
-		t.Fatalf("POST /v1/probe: %v", err)
+		t.Fatalf("POST /probe: %v", err)
 	}
 	for _, want := range []hostapi.ProbeCheck{{Name: "the control plane", Leg: "job"}, {Name: "the control plane, dialled without the mark", Leg: "output"}} {
 		i := slices.IndexFunc(rep.Checks, func(c hostapi.ProbeCheck) bool { return c.Name == want.Name && c.Leg == want.Leg })
