@@ -48,8 +48,6 @@ const hostAddress = "192.0.2.10:7464"
 
 const shownToken = "manade-join-1.test-key" // gitleaks:allow
 
-// serve answers the admin table on a peer-checked socket and the socket's
-// path; log takes the server's log lines.
 // shortDir answers a fresh directory whose path does not grow with the test's
 // name, so a socket in it stays under the 108-byte unix socket path limit.
 func shortDir(t *testing.T) string {
@@ -62,6 +60,8 @@ func shortDir(t *testing.T) string {
 	return dir
 }
 
+// serve answers the admin table on a peer-checked socket and the socket's
+// path; log takes the server's log lines.
 func serve(t *testing.T, f *fakeTokens, log *bytes.Buffer) string {
 	t.Helper()
 	path := filepath.Join(shortDir(t), "admin", "admin.sock")
@@ -106,7 +106,7 @@ func TestAHostTokenOverTheSocket(t *testing.T) {
 }
 
 func TestAHostTokenRefusalNamesItsField(t *testing.T) {
-	f := &fakeTokens{err: errcode.FieldErrors{{Path: "pool.host_address", Code: errcode.FieldMalformed}}}
+	f := &fakeTokens{err: errcode.FieldErrors{{Path: "name", Code: errcode.FieldPattern}}}
 	path := serve(t, f, &bytes.Buffer{})
 	_, err := CreateHostToken(t.Context(), path, &HostTokenRequest{Name: "nas-1"})
 	re, ok := errors.AsType[*RefusedError](err)
@@ -117,17 +117,17 @@ func TestAHostTokenRefusalNamesItsField(t *testing.T) {
 	if re.Status != http.StatusUnprocessableEntity || env.Code != "join_token_refused" || env.Remediation == "" || env.RequestID == "" {
 		t.Errorf("the refusal = %d %+v, want 422 join_token_refused with a remediation and a request ID", re.Status, env)
 	}
-	if len(env.Fields) != 1 || env.Fields[0].Path != "pool.host_address" || env.Fields[0].Code != "malformed" || env.Fields[0].Message != "The value is not in a form this field takes." {
-		t.Errorf("the refusal's fields = %+v, want pool.host_address malformed with httpwire's sentence", env.Fields)
+	if len(env.Fields) != 1 || env.Fields[0].Path != "name" || env.Fields[0].Code != "pattern" || env.Fields[0].Message != "The value does not match the field's pattern." {
+		t.Errorf("the refusal's fields = %+v, want name pattern with httpwire's sentence", env.Fields)
 	}
 }
 
 func TestAHostTokenRefusalKeepsItsFieldCode(t *testing.T) {
-	f := &fakeTokens{err: errcode.FieldErrors{{Path: "pool.host_address", Code: errcode.FieldRequired}}}
+	f := &fakeTokens{err: errcode.FieldErrors{{Path: "name", Code: errcode.FieldRequired}}}
 	_, err := CreateHostToken(t.Context(), serve(t, f, &bytes.Buffer{}), &HostTokenRequest{Name: "nas-1"})
 	re, ok := errors.AsType[*RefusedError](err)
 	if !ok || len(re.Envelope.Fields) != 1 || re.Envelope.Fields[0].Code != "required" || re.Envelope.Fields[0].Message != "The field is required." {
-		t.Errorf("CreateHostToken = %v, want one pool.host_address field with code required", err)
+		t.Errorf("CreateHostToken = %v, want one name field with code required", err)
 	}
 }
 
@@ -137,6 +137,7 @@ func TestAHostTokenRefusalOfTheEnrolmentKeepsItsCode(t *testing.T) {
 		code string
 	}{
 		"held name":       {hostlink.NameInUse("an enrolled host holds this name"), "host_name_in_use"},
+		"address unset":   {&httpwire.Error{Code: codes.HostAddressUnusable, Message: "pool.host_address is empty"}, "host_address_unusable"},
 		"listener not up": {&httpwire.Error{Code: codes.HostListenerDown, Message: "the host listener is not serving"}, "host_listener_down"},
 	} {
 		t.Run(name, func(t *testing.T) {

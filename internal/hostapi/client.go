@@ -35,7 +35,7 @@ type apiError struct {
 func (e *apiError) Error() string {
 	s := "host API " + e.Op + ": status " + strconv.Itoa(e.Status) + " (" + e.Code + "): " + e.Message
 	if len(e.Fields) > 0 {
-		s += ": " + joinFields(e.Fields)
+		s += ": " + joinFields(problemsOf(e.Fields))
 	}
 	return s
 }
@@ -306,7 +306,7 @@ func answerError(op string, resp *http.Response) error {
 	case codes.NotReady:
 		return &NotReadyError{Reason: Reason(oneLine(env.Reason)), Detail: msg}
 	case codes.SectionRefused:
-		return &SectionRefusedError{Errors: oneLineFields(env.Fields)}
+		return &SectionRefusedError{Errors: problemsOf(oneLineFields(env.Fields))}
 	default:
 		return &apiError{Op: op, Status: resp.StatusCode, Code: string(env.Code), Message: msg, Fields: oneLineFields(env.Fields)}
 	}
@@ -314,6 +314,14 @@ func answerError(op string, resp *http.Response) error {
 
 func oneLine(s string) string {
 	out, _ := textsafe.SanitizeSingleLineCapped(s, errorTextLimit, "…")
+	return out
+}
+
+func problemsOf(fs []httpwire.EnvelopeField) []SectionProblem {
+	out := make([]SectionProblem, len(fs))
+	for i, fe := range fs {
+		out[i] = SectionProblem{Path: fe.Path, Message: fe.Message}
+	}
 	return out
 }
 

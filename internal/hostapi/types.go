@@ -14,7 +14,6 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/docker"
 )
 
@@ -174,9 +173,17 @@ type SectionStatus struct {
 
 // SectionRefusal is a section the host refused.
 type SectionRefusal struct {
-	At     time.Time                `json:"at"`
-	Hash   string                   `json:"hash"`
-	Errors []httpwire.EnvelopeField `json:"errors"`
+	At     time.Time        `json:"at"`
+	Hash   string           `json:"hash"`
+	Errors []SectionProblem `json:"errors"`
+}
+
+// SectionProblem is one refusal of a section: Path is a settings field path
+// in errcode.Field's grammar, settings for the document itself, and Message
+// says why.
+type SectionProblem struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
 }
 
 // Ceiling is what the host's own environment lets a section set, each

@@ -32,8 +32,9 @@ const (
 
 // The admin socket's codes.
 const (
-	JoinTokenRefused errcode.Code = "join_token_refused" //nolint:gosec // G101: an error code, not a credential
-	HostListenerDown errcode.Code = "host_listener_down"
+	JoinTokenRefused    errcode.Code = "join_token_refused" //nolint:gosec // G101: an error code, not a credential
+	HostAddressUnusable errcode.Code = "host_address_unusable"
+	HostListenerDown    errcode.Code = "host_listener_down"
 )
 
 // The host API's codes.
@@ -77,7 +78,8 @@ var own = map[errcode.Code]httpwire.Spec{
 	Starting:            {Status: http.StatusServiceUnavailable, Remediation: "Retry once the host has brought its section up.", NoEffect: true},
 	Applying:            {Status: http.StatusServiceUnavailable, Remediation: "Deliver the section again once the host has applied the one before.", NoEffect: true},
 	JoinTokenRefused:    {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then ask for the join token again.", NoEffect: true},
-	HostListenerDown:    {Status: http.StatusConflict, Remediation: "Set HOSTS_LISTEN_ADDR and bring the host listener up as the message says, then ask for the join token again.", NoEffect: true},
+	HostAddressUnusable: {Status: http.StatusConflict, Remediation: "Set pool.host_address as the message says, then ask for the join token again.", NoEffect: true},
+	HostListenerDown:    {Status: http.StatusConflict, Remediation: "Bring the host listener up as the message says, then ask for the join token again.", NoEffect: true},
 }
 
 // Catalog is the catalog every manade listener writes its errors through.

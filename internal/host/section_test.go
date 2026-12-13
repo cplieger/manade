@@ -529,6 +529,20 @@ func TestARefusedSection(t *testing.T) {
 	}
 }
 
+// A refusal of the settings document as a whole is a problem at settings,
+// a path the wire's field facts take.
+func TestADocumentRefusalIsAtSettings(t *testing.T) {
+	s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
+	_, err := s.deliver(t.Context(), &hostapi.Section{Revision: 2, Settings: []byte(`{"bogus": 1}`)})
+	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
+	if !ok || len(sr.Errors) != 1 || sr.Errors[0].Path != "settings" || sr.Errors[0].Message == "" {
+		t.Fatalf("err = %v, want one problem at settings", err)
+	}
+	if st := s.sectionStatus(); st.Refused == nil || st.Refused.Errors[0] != sr.Errors[0] {
+		t.Errorf("section status = %+v, want the refusal at settings", st)
+	}
+}
+
 // TestARefusalIsLoggedClean delivers a section whose unknown key holds a
 // bidi rune: the refusal names the object holding it, never the key.
 func TestARefusalIsLoggedClean(t *testing.T) {

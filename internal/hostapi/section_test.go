@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/codes"
 )
 
@@ -70,9 +69,9 @@ func TestPutSection(t *testing.T) {
 		}
 	})
 	t.Run("aRefusalNamesEachField", func(t *testing.T) {
-		b := &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.EnvelopeField{
-			{Path: "hosts[nas].egress.allow[0].to", Code: codes.SectionRefused, Message: "outside MANADE_ALLOW_PRIVATE"},
-			{Path: "profiles[p.v1].memory", Code: codes.SectionRefused, Message: "not a size"},
+		b := &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{
+			{Path: "hosts[nas].egress.allow[0].to", Message: "outside MANADE_ALLOW_PRIVATE"},
+			{Path: "profiles[p.v1].memory", Message: "not a size"},
 		}}}
 		_, err := linkClient(t, b).PutSection(t.Context(), &Section{Settings: []byte(`{}`)})
 		sr, ok := errors.AsType[*SectionRefusedError](err)
@@ -80,23 +79,23 @@ func TestPutSection(t *testing.T) {
 			t.Fatalf("err = %#v", err)
 		}
 		for _, fe := range sr.Errors {
-			if fe.Code != codes.SectionRefused || fe.Message == "" || strings.Contains(fe.Message, "MANADE_ALLOW_PRIVATE") {
-				t.Errorf("field %+v, want section_refused with the wire's own sentence", fe)
+			if fe.Message == "" || strings.Contains(fe.Message, "MANADE_ALLOW_PRIVATE") {
+				t.Errorf("field %+v, want the wire's own sentence", fe)
 			}
 		}
 	})
 	t.Run("aRefusalIs422", func(t *testing.T) {
-		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.EnvelopeField{{Path: "hosts", Code: codes.SectionRefused, Message: "x"}}}})
+		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{{Path: "hosts", Message: "x"}}}})
 		r, body := do(t, http.MethodPut, srv.URL+"/section", `{"settings": {}, "revision": 1}`)
 		if e := errorOf(t, body); r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused || len(e.Fields) != 1 {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
 	})
 	t.Run("aRefusalTravelsAsFieldFacts", func(t *testing.T) {
-		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []httpwire.EnvelopeField{
-			{Path: "hosts[nas].dns", Code: "invalid", Message: "no answer"},
-			{Path: "settings", Code: errcode.FieldMalformed, Message: "want one JSON object"},
-			{Path: "hosts.nas-1.dns", Code: codes.SectionRefused, Message: "no answer"},
+		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{
+			{Path: "hosts[nas].dns", Message: "no answer"},
+			{Path: "settings", Message: "the document holds an unknown key"},
+			{Path: "hosts.nas-1.dns", Message: "no answer"},
 		}}})
 		r, body := do(t, http.MethodPut, srv.URL+"/section", `{"settings": {}, "revision": 1}`)
 		e := errorOf(t, body)
@@ -107,7 +106,7 @@ func TestPutSection(t *testing.T) {
 		for i, fe := range e.Fields {
 			got[i] = fe.Path + " " + string(fe.Code)
 		}
-		if want := []string{"hosts[nas].dns section_refused", "settings malformed"}; !slices.Equal(got, want) {
+		if want := []string{"hosts[nas].dns section_refused", "settings section_refused"}; !slices.Equal(got, want) {
 			t.Errorf("fields %q, want %q", got, want)
 		}
 	})

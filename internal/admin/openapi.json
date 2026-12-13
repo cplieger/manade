@@ -446,6 +446,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "host_address_unusable",
                         "host_name_in_use",
                         "host_listener_down",
                         "wire_mismatch"
@@ -492,11 +493,16 @@
                 }
               }
             },
-            "description": "Conflict: host_name_in_use, host_listener_down, wire_mismatch",
+            "description": "Conflict: host_address_unusable, host_name_in_use, host_listener_down, wire_mismatch",
             "x-error-codes": {
+              "host_address_unusable": {
+                "no_effect": true,
+                "remediation": "Set pool.host_address as the message says, then ask for the join token again.",
+                "status": 409
+              },
               "host_listener_down": {
                 "no_effect": true,
-                "remediation": "Set HOSTS_LISTEN_ADDR and bring the host listener up as the message says, then ask for the join token again.",
+                "remediation": "Bring the host listener up as the message says, then ask for the join token again.",
                 "status": 409
               },
               "host_name_in_use": {

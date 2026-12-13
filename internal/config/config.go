@@ -67,7 +67,8 @@ func (c *Config) Profile(name string) (*Profile, bool) {
 }
 
 // FieldError is one refusal at a field path in errcode.Field's grammar, such
-// as "hosts[nas].egress.allow[0].to"; the empty path is the document itself.
+// as "hosts[nas].egress.allow[0].to", or at the empty path, the document
+// itself.
 type FieldError struct {
 	Path    string
 	Message string

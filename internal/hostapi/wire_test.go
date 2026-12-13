@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -28,8 +27,7 @@ func TestTheWireTypesMeetWiregensRules(t *testing.T) {
 		wiregen.TypeRef[hostapi.SectionAnswer](),
 		wiregen.TypeRef[hostapi.SectionStatus](),
 		wiregen.TypeRef[hostapi.SectionRefusal](),
-		wiregen.TypeRef[httpwire.EnvelopeField](),
-		wiregen.TypeRef[httpwire.EnvelopeRange](),
+		wiregen.TypeRef[hostapi.SectionProblem](),
 		wiregen.TypeRef[hostapi.Ceiling](),
 		wiregen.TypeRef[hostapi.Status](),
 		wiregen.TypeRef[hostapi.LinkStatus](),

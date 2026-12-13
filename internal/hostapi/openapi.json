@@ -818,6 +818,22 @@
         ],
         "type": "object"
       },
+      "SectionProblem": {
+        "additionalProperties": true,
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ],
+        "type": "object"
+      },
       "SectionRefusal": {
         "additionalProperties": true,
         "properties": {
@@ -827,7 +843,7 @@
           },
           "errors": {
             "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
+              "$ref": "#/components/schemas/SectionProblem"
             },
             "type": [
               "array",

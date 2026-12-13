@@ -68,14 +68,14 @@ func TestCreateTokenRefusals(t *testing.T) {
 		want string
 	}{
 		"bad name":         {TokenRequest{Name: "Bad_Name", Address: "192.0.2.1:7464"}, "name pattern"},
-		"control plane":    {TokenRequest{Name: hostlink.ControlPlaneName, Address: "192.0.2.1:7464"}, "host_name_in_use"},
+		"control plane":    {TokenRequest{Name: hostlink.ControlPlaneName, Address: "192.0.2.1:7464"}, "name pattern"},
 		"pending join":     {TokenRequest{Name: "pending", Address: "192.0.2.1:7464"}, "host_name_in_use"},
 		"held":             {TokenRequest{Name: "held", Address: "192.0.2.1:7464"}, "host_name_in_use"},
-		"no address":       {TokenRequest{Name: "new", Address: ""}, "pool.host_address required"},
-		"address no port":  {TokenRequest{Name: "new", Address: "192.0.2.1"}, "pool.host_address malformed"},
-		"address bad port": {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "pool.host_address malformed"},
-		"address a name":   {TokenRequest{Name: "new", Address: "cp.example:7464"}, "pool.host_address malformed"},
-		"address wildcard": {TokenRequest{Name: "new", Address: "0.0.0.0:7464"}, "pool.host_address malformed"},
+		"no address":       {TokenRequest{Name: "new", Address: ""}, "host_address_unusable"},
+		"address no port":  {TokenRequest{Name: "new", Address: "192.0.2.1"}, "host_address_unusable"},
+		"address bad port": {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "host_address_unusable"},
+		"address a name":   {TokenRequest{Name: "new", Address: "cp.example:7464"}, "host_address_unusable"},
+		"address wildcard": {TokenRequest{Name: "new", Address: "0.0.0.0:7464"}, "host_address_unusable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.e.CreateToken(t.Context(), &tc.req)
@@ -112,6 +112,20 @@ func TestATokenExpiringBeforeItsSpendIsRefused(t *testing.T) {
 	}
 	if _, pinned := f.pin(t, "fresh"); pinned {
 		t.Error("the expired token pinned a key")
+	}
+}
+
+func TestAnUnusableHostAddressNamesTheSettingNotItsValue(t *testing.T) {
+	f := newEnrol(t)
+	for addr, want := range map[string]string{
+		"":             "pool.host_address is empty: set it to the control plane's IP",
+		"0.0.0.0:7464": "pool.host_address is not an address a host dials: want the control plane's own IP, not a wildcard address",
+	} {
+		_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "new", Address: addr})
+		he, ok := errors.AsType[*httpwire.Error](err)
+		if !ok || !strings.HasPrefix(he.Message, want) || (addr != "" && strings.Contains(he.Message, addr)) {
+			t.Errorf("CreateToken with pool.host_address %q = %v, want a message starting %q that does not quote the value", addr, err, want)
+		}
 	}
 }
 

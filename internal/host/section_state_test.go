@@ -17,8 +17,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
-	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -286,7 +284,7 @@ func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 			s := waitingOn(t, lanSelf(), rebootable(newUpFixture(t)))
 			refused := &hostapi.SectionRefusal{
 				At: time.Now(), Hash: hashOf(t, sectionOf(2, dnsHost, smallJSON)),
-				Errors: []httpwire.EnvelopeField{{Path: "hosts[lan].dns", Code: codes.SectionRefused, Message: "no answer"}},
+				Errors: []hostapi.SectionProblem{{Path: "hosts[lan].dns", Message: "no answer"}},
 			}
 			if err := writeState(t.Context(), s.sectionPath, &hostState{Section: sectionOf(1, lanHost, smallJSON), Refused: refused}); err != nil {
 				t.Fatal(err)
@@ -506,7 +504,7 @@ func failBootedSaves(t *testing.T) (restore func()) {
 // starts with every save failing each settle, up or waiting with the
 // refusal, and once saves succeed at most one more restart comes.
 func TestAStateThatIsNotSavedLoopsNoRestart(t *testing.T) {
-	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []httpwire.EnvelopeField{{Path: "hosts[lan].dns", Code: codes.SectionRefused, Message: "no answer"}}}
+	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []hostapi.SectionProblem{{Path: "hosts[lan].dns", Message: "no answer"}}}
 	for _, tc := range []struct {
 		name  string
 		state *hostState

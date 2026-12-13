@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -84,17 +83,17 @@ var (
 // SectionRefusedError is a section the host refused, each refusal at its
 // settings field path.
 type SectionRefusedError struct {
-	Errors []httpwire.EnvelopeField
+	Errors []SectionProblem
 }
 
 func (e *SectionRefusedError) Error() string {
 	return "the host refused the section: " + joinFields(e.Errors)
 }
 
-func joinFields(errs []httpwire.EnvelopeField) string {
-	lines := make([]string, len(errs))
-	for i, fe := range errs {
-		lines[i] = fe.Path + ": " + fe.Message
+func joinFields(ps []SectionProblem) string {
+	lines := make([]string, len(ps))
+	for i, p := range ps {
+		lines[i] = p.Path + ": " + p.Message
 	}
 	return strings.Join(lines, "; ")
 }
@@ -500,21 +499,13 @@ func (s *Server) refusal(ctx context.Context, err error) *httpwire.Error {
 	return &httpwire.Error{Code: codeInternal}
 }
 
-// sectionFields writes a section refusal's entries as the wire's field facts.
-// A code outside httpwire.FieldCodes travels as section_refused, and an entry
-// whose path errcode's grammar refuses is left out: httpwire answers
-// internal_error for the whole refusal on one invalid field, and a refusal
-// the host saved under an older release may hold either.
-func sectionFields(errs []httpwire.EnvelopeField) []errcode.Field {
-	fieldCodes := httpwire.FieldCodes()
-	out := make([]errcode.Field, 0, len(errs))
-	for _, e := range errs {
-		f := errcode.Field{Path: e.Path, Code: codes.SectionRefused}
-		if slices.Contains(fieldCodes, e.Code) {
-			f.Code = e.Code
-			f.Range = (*errcode.Range)(e.Range)
-		}
-		if f.Valid() {
+// sectionFields writes a section refusal's problems as section_refused field
+// facts. A problem whose path errcode's grammar refuses is left out, since
+// httpwire answers internal_error for the whole refusal on one invalid field.
+func sectionFields(ps []SectionProblem) []errcode.Field {
+	out := make([]errcode.Field, 0, len(ps))
+	for _, p := range ps {
+		if f := (errcode.Field{Path: p.Path, Code: codes.SectionRefused}); f.Valid() {
 			out = append(out, f)
 		}
 	}

@@ -125,11 +125,8 @@ func New(o *Options) (*Enrol, error) {
 
 func (e *Enrol) now() time.Time { return e.o.Now() }
 
-// fieldName is the host name's field, fieldAddress the dial address's.
-const (
-	fieldName    = "name"
-	fieldAddress = "pool.host_address"
-)
+// fieldName is the host name's field.
+const fieldName = "name"
 
 // TokenRequest asks for a join token.
 type TokenRequest struct {
@@ -148,21 +145,16 @@ type JoinToken struct {
 }
 
 // CreateToken makes a join token for q.Name and answers it, the one time
-// it exists outside the host. A refusal of q's fields is an
-// errcode.FieldErrors; a held name or a host listener that is down is a
-// *httpwire.Error of host_name_in_use or host_listener_down.
+// it exists outside the host. A refusal of q's name is an
+// errcode.FieldErrors; an unusable pool.host_address, a held name or a host
+// listener that is down is a *httpwire.Error of host_address_unusable,
+// host_name_in_use or host_listener_down.
 func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, error) {
-	if err := config.CheckHostName(q.Name); err != nil {
+	if config.CheckHostName(q.Name) != nil || q.Name == hostlink.ControlPlaneName {
 		return JoinToken{}, errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldPattern}}
 	}
-	if q.Name == hostlink.ControlPlaneName {
-		return JoinToken{}, hostlink.NameInUse("the control plane holds this name")
-	}
-	if q.Address == "" {
-		return JoinToken{}, errcode.FieldErrors{{Path: fieldAddress, Code: errcode.FieldRequired}}
-	}
-	if err := config.CheckDialAddress(q.Address); err != nil {
-		return JoinToken{}, errcode.FieldErrors{{Path: fieldAddress, Code: errcode.FieldMalformed}}
+	if refusal := checkAddress(q.Address); refusal != nil {
+		return JoinToken{}, refusal
 	}
 	unlock, err := e.o.Locks.Lock(ctx, q.Name)
 	if err != nil {
@@ -188,6 +180,18 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, er
 		return JoinToken{}, err
 	}
 	return JoinToken{ExpiresAt: j.ExpiresAt, Token: tok.String()}, nil
+}
+
+// checkAddress refuses a pool.host_address a host could not dial.
+func checkAddress(addr string) error {
+	unusable := func(msg string) error { return &httpwire.Error{Code: codes.HostAddressUnusable, Message: msg} }
+	if addr == "" {
+		return unusable("pool.host_address is empty: set it to the control plane's IP and host listener port, which a host on another machine dials")
+	}
+	if err := config.CheckDialAddress(addr); err != nil {
+		return unusable("pool.host_address is not an address a host dials: " + err.Error())
+	}
+	return nil
 }
 
 // checkListener refuses a token while the TLS host listener is not
