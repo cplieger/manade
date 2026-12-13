@@ -84,8 +84,9 @@ func (cp *ControlPlane) target(d dialTarget) *Target {
 		return &cp.Newest
 	case targetLastGood:
 		return &cp.LastGood
+	default:
+		return &cp.Join
 	}
-	return &cp.Join
 }
 
 // LearnedMax bounds the learned set, in the kernel and in the host's own
@@ -586,8 +587,9 @@ func (r *rule) families(v6 bool) []family {
 			return []family{ipv6}
 		}
 		return nil
+	default:
+		return []family{ipv4}
 	}
-	return []family{ipv4}
 }
 
 // counter answers a counting rule with r's matches for family f.

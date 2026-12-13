@@ -657,6 +657,7 @@ func (r *runnerSet) spaceDetail(h *spaceHold) string {
 	d := fmt.Sprintf("the data volume %s was full at %s; starts go on once a runner exits, once a container of a runner that ran is removed",
 		dataRoot, h.at.UTC().Format(time.RFC3339))
 	switch h.base {
+	case baselinePending:
 	case baselineRead:
 		d += fmt.Sprintf(", or once a tidy pass or a list finds %d MiB more free space than after the refused start's container removal was tried, with no runner running",
 			r.spaceMargin()>>20)
@@ -737,6 +738,7 @@ func (r *runnerSet) checkFreed(afterPass bool) {
 		return
 	}
 	switch h.base {
+	case baselinePending:
 	case baselineUnread:
 		if afterPass {
 			r.lift("a tidy pass ended with no runner running, and the data volume's free space was never read")
@@ -1084,10 +1086,11 @@ func (r *runnerSet) build(ctx context.Context, rr *record, spec *jobspec.Host, r
 		case docker.Failed:
 			r.failed(ctx, rr, res, "start")
 			return
-		}
-		r.log.Warn("A runner's start has not answered; it is issued again if its container has not started", "runner", run.Name, "error", res.Err)
-		if !r.awaitStart(ctx, rr, id) {
-			return
+		default:
+			r.log.Warn("A runner's start has not answered; it is issued again if its container has not started", "runner", run.Name, "error", res.Err)
+			if !r.awaitStart(ctx, rr, id) {
+				return
+			}
 		}
 	}
 }
@@ -1137,10 +1140,11 @@ func (r *runnerSet) create(ctx context.Context, rr *record, req *docker.CreateRe
 			}
 			r.failed(ctx, rr, res, "create")
 			return "", false
-		}
-		r.log.Warn("A runner's create has not answered; it is made again", "runner", run.Name, "error", res.Err)
-		if !sleep(ctx, pendingRetry) {
-			return "", false
+		default:
+			r.log.Warn("A runner's create has not answered; it is made again", "runner", run.Name, "error", res.Err)
+			if !sleep(ctx, pendingRetry) {
+				return "", false
+			}
 		}
 	}
 }

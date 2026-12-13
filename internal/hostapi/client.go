@@ -306,8 +306,9 @@ func answerError(op string, resp *http.Response) error {
 		return &NotReadyError{Reason: Reason(oneLine(env.Reason)), Detail: msg}
 	case codes.SectionRefused:
 		return &SectionRefusedError{Errors: oneLineFields(env.Fields)}
+	default:
+		return &apiError{Op: op, Status: resp.StatusCode, Code: string(env.Code), Message: msg, Fields: oneLineFields(env.Fields)}
 	}
-	return &apiError{Op: op, Status: resp.StatusCode, Code: string(env.Code), Message: msg, Fields: oneLineFields(env.Fields)}
 }
 
 func oneLine(s string) string {

@@ -118,8 +118,9 @@ func callErr(what string, res docker.Result) error {
 		return nil
 	case docker.Pending:
 		return fmt.Errorf("%s %w: %w", what, errInFlight, res.Err)
+	default:
+		return fmt.Errorf("%s failed: %w", what, res.Err)
 	}
-	return fmt.Errorf("%s failed: %w", what, res.Err)
 }
 
 // remove removes run's two containers.

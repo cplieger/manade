@@ -33,14 +33,15 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 	case hostapi.StateCreating, hostapi.StateStarting:
 		g.hold(i, a, starting)
 		return true
+	default:
+		if sc == nil {
+			g.hold(i, a, busy)
+			g.log.Warn("A runner's scope is no longer in the settings, so it keeps its reservation until it ends",
+				"host", g.hosts[i].cfg.Name, "scope", lr.Scope, "profile", lr.Profile, "runner", lr.Name)
+			return true
+		}
+		return g.adoptRunning(ctx, i, a, sc)
 	}
-	if sc == nil {
-		g.hold(i, a, busy)
-		g.log.Warn("A runner's scope is no longer in the settings, so it keeps its reservation until it ends",
-			"host", g.hosts[i].cfg.Name, "scope", lr.Scope, "profile", lr.Profile, "runner", lr.Name)
-		return true
-	}
-	return g.adoptRunning(ctx, i, a, sc)
 }
 
 // adoptRunning judges a running runner no record holds, in scope sc: busy
