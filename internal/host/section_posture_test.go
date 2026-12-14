@@ -258,11 +258,11 @@ func TestAPostureRebuildThatFails(t *testing.T) {
 			var wg sync.WaitGroup
 			wg.Go(func() { held <- s.net.hold(run) })
 			wg.Go(func() { s.changes(run, s.cancelRun) })
-			s.net.seams.FetchDomains = func(context.Context) ([]byte, error) {
+			s.net.seams.FetchDomains = func(context.Context) (resolver.Domains, error) {
 				f.kernel.mu.Lock()
 				f.kernel.fail["nft -f -"] = errors.New("refused")
 				f.kernel.mu.Unlock()
-				return nil, errors.New("403 rate limit exceeded")
+				return resolver.Domains{}, errors.New("403 rate limit exceeded")
 			}
 			put(t, s, sectionOf(2, closedHost, smallJSON))
 			<-run.Done()
@@ -287,10 +287,10 @@ func TestStatusAndTheProbeAnswerDuringARebuild(t *testing.T) {
 		synctest.Wait()
 		policy := statusOf(t, s).PolicyHash
 		reading, release := make(chan struct{}), make(chan struct{})
-		s.net.seams.FetchDomains = func(context.Context) ([]byte, error) {
+		s.net.seams.FetchDomains = func(context.Context) (resolver.Domains, error) {
 			close(reading)
 			<-release
-			return []byte(metaBody), nil
+			return metaDomains, nil
 		}
 		put(t, s, sectionOf(2, closedV6Host, smallJSON))
 		<-reading
@@ -331,12 +331,12 @@ func TestADeliveryDuringARebuild(t *testing.T) {
 	changing(t, s, run)
 	reading, release := make(chan struct{}), make(chan struct{})
 	var reads atomic.Int32
-	s.net.seams.FetchDomains = func(context.Context) ([]byte, error) {
+	s.net.seams.FetchDomains = func(context.Context) (resolver.Domains, error) {
 		if reads.Add(1) == 1 {
 			close(reading)
 		}
 		<-release
-		return []byte(metaBody), nil
+		return metaDomains, nil
 	}
 	defer func() {
 		select {
@@ -384,12 +384,12 @@ func TestARefusedDeliveryDuringARebuild(t *testing.T) {
 	changing(t, s, run)
 	reading, release := make(chan struct{}), make(chan struct{})
 	var reads atomic.Int32
-	s.net.seams.FetchDomains = func(context.Context) ([]byte, error) {
+	s.net.seams.FetchDomains = func(context.Context) (resolver.Domains, error) {
 		if reads.Add(1) == 1 {
 			close(reading)
 		}
 		<-release
-		return []byte(metaBody), nil
+		return metaDomains, nil
 	}
 	defer func() {
 		select {
@@ -444,12 +444,12 @@ func TestARunningJobResolvesAcrossInternetChanges(t *testing.T) {
 	p := f.platform()
 	p.ListenDNS = func(context.Context) (net.PacketConn, net.Listener, error) { return udp, tcp, nil }
 	p.Upstreams = func([]netip.Addr) []netip.AddrPort { return []netip.AddrPort{up} }
-	p.FetchDomains = func(ctx context.Context) ([]byte, error) {
+	p.FetchDomains = func(ctx context.Context) (resolver.Domains, error) {
 		if _, err := job.LookupNetIP(ctx, "ip4", "api.github.com"); err != nil {
-			return nil, err
+			return resolver.Domains{}, err
 		}
 		learnedForTheList.Store(learned())
-		return []byte(metaBody), nil
+		return metaDomains, nil
 	}
 	s, run := upOn(t, sectionOf(1, lanHost, smallJSON), p)
 	changing(t, s, run)

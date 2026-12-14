@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/egress"
@@ -768,7 +768,7 @@ func systemSeams(self *config.Self, log *slog.Logger) *seams {
 			}
 			return c, nil
 		},
-		ListenDNS: listenDNS, FetchDomains: resolver.FetchMeta(httpclient.New(metaTimeout)), Upstreams: resolver.Upstreams, Echo: echoOverIPv6(), EchoURL: self.IPv6Echo, Block6: self.Ceiling.Block6,
+		ListenDNS: listenDNS, FetchDomains: resolver.FetchGitHub(forgeapi.WithOperationTimeout(metaTimeout), forgeapi.WithLogger(log)), Upstreams: resolver.Upstreams, Echo: echoOverIPv6(), EchoURL: self.IPv6Echo, Block6: self.Ceiling.Block6,
 		Log: log, Root: platform.System,
 	}
 }

@@ -5,61 +5,43 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
-	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/manade/internal/egress"
 )
 
-// metaBody is a GET /meta body in GitHub's shape, trimmed.
-const metaBody = `{"verifiable_password_authentication":false,"actions":["4.148.0.0/16"],
-"domains":{"website":["*.github.com"],"actions_inbound":{
-"full_domains":["github.com","api.github.com","codeload.github.com","ghcr.io"],
-"wildcard_domains":["*.githubusercontent.com","*.github.com","ghcr.io"]}}}`
-
-func TestParseMeta(t *testing.T) {
-	d, err := parseMeta([]byte(metaBody))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(d.Full, []string{"github.com", "api.github.com", "codeload.github.com", "ghcr.io"}) ||
-		!slices.Equal(d.Wildcard, []string{"*.githubusercontent.com", "*.github.com", "ghcr.io"}) {
-		t.Errorf("ParseMeta = %+v", d)
-	}
-	for _, tc := range []struct{ name, body, want string }{
-		{"not JSON", "<html>", "reading GitHub's meta"},
-		{"no actions_inbound", `{"domains":{"website":["github.com"]}}`, "no domains.actions_inbound"},
-		{"an empty list", `{"domains":{"actions_inbound":{"full_domains":[],"wildcard_domains":[]}}}`, "empty"},
-		{"a bad name", `{"domains":{"actions_inbound":{"full_domains":["a b"]}}}`, "full domains[0]"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := parseMeta([]byte(tc.body)); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("ParseMeta = %v, want an error naming %s", err, tc.want)
-			}
-		})
-	}
+// inbound is GitHub's actions_inbound list, trimmed.
+var inbound = Domains{
+	Full:     []string{"github.com", "api.github.com", "codeload.github.com", "ghcr.io"},
+	Wildcard: []string{"*.githubusercontent.com", "*.github.com", "ghcr.io"},
 }
 
-// fetcher answers its bodies in turn, an error once they run out.
+// fetcher answers its lists in turn, an error at a nil one and once they
+// run out.
 type fetcher struct {
-	bodies []string
-	calls  atomic.Int32
+	lists []*Domains
+	calls atomic.Int32
 }
 
-func (f *fetcher) fetch(context.Context) ([]byte, error) {
+func (f *fetcher) fetch(context.Context) (Domains, error) {
 	i := int(f.calls.Add(1)) - 1
-	if i < len(f.bodies) && f.bodies[i] != "" {
-		return []byte(f.bodies[i]), nil
+	if i < len(f.lists) && f.lists[i] != nil {
+		return *f.lists[i], nil
 	}
-	return nil, errors.New("403 rate limit exceeded")
+	return Domains{}, errors.New("403 rate limit exceeded")
 }
 
 func savedPath(t *testing.T) string {
@@ -69,7 +51,7 @@ func savedPath(t *testing.T) string {
 func TestSourceStartReadsAndSaves(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := savedPath(t)
-		s := NewSource((&fetcher{bodies: []string{metaBody}}).fetch, path, slog.New(slog.DiscardHandler))
+		s := NewSource((&fetcher{lists: []*Domains{&inbound}}).fetch, path, slog.New(slog.DiscardHandler))
 		if s.Matcher().Match("codeload.github.com") || !s.Matcher().Match("api.github.com") {
 			t.Error("before Start the list is not the bootstrap list")
 		}
@@ -100,21 +82,21 @@ func TestSourceStartReadsAndSaves(t *testing.T) {
 
 func TestSourceStartFallsBackToTheSavedCopy(t *testing.T) {
 	path := savedPath(t)
-	first := NewSource((&fetcher{bodies: []string{metaBody}}).fetch, path, slog.New(slog.DiscardHandler))
+	first := NewSource((&fetcher{lists: []*Domains{&inbound}}).fetch, path, slog.New(slog.DiscardHandler))
 	if err := first.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	readAt := first.List().At
 	for _, tc := range []struct {
+		list *Domains
 		name string
-		body string
 	}{
-		{"on a failed read", ""},
-		{"on a read that does not parse", `{"domains":{}}`},
+		{name: "on a failed read"},
+		{name: "on a read of an empty list", list: &Domains{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var log bytes.Buffer
-			s := NewSource((&fetcher{bodies: []string{tc.body}}).fetch, path, slog.New(slog.NewTextHandler(&log, nil)))
+			s := NewSource((&fetcher{lists: []*Domains{tc.list}}).fetch, path, slog.New(slog.NewTextHandler(&log, nil)))
 			if err := s.Start(t.Context()); err != nil {
 				t.Fatal(err)
 			}
@@ -147,13 +129,34 @@ func TestSourceStartRefusesWithNoList(t *testing.T) {
 	}
 }
 
+func TestSourceRefusesABadRead(t *testing.T) {
+	for _, tc := range []struct {
+		list Domains
+		name string
+		want string
+	}{
+		{name: "an empty list", want: "empty"},
+		{name: "a bad name", list: Domains{Full: []string{"a b"}}, want: "full domains[0]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewSource((&fetcher{lists: []*Domains{&tc.list}}).fetch, savedPath(t), slog.New(slog.DiscardHandler))
+			if err := s.Start(t.Context()); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Start = %v, want a refusal naming %s", err, tc.want)
+			}
+			if s.List().Source == SourceRead {
+				t.Errorf("List = %+v, want the bad read not in use", s.List())
+			}
+		})
+	}
+}
+
 func TestSourceStartsOnAnUnsavedRead(t *testing.T) {
 	dir := t.TempDir()
 	blocker := filepath.Join(dir, "file")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := NewSource((&fetcher{bodies: []string{metaBody}}).fetch, filepath.Join(blocker, "github-domains.json"), slog.New(slog.DiscardHandler))
+	s := NewSource((&fetcher{lists: []*Domains{&inbound}}).fetch, filepath.Join(blocker, "github-domains.json"), slog.New(slog.DiscardHandler))
 	if err := s.Start(t.Context()); err != nil || s.List().Source != SourceRead {
 		t.Errorf("Start = %v, List %+v, want the read list in use though unsaved", err, s.List())
 	}
@@ -161,7 +164,7 @@ func TestSourceStartsOnAnUnsavedRead(t *testing.T) {
 
 func TestSourceRunRefreshesEverySixHours(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fetcher{bodies: []string{metaBody, "", `{"domains":{"actions_inbound":{"full_domains":["api.github.com","github.com"]}}}`}}
+		f := &fetcher{lists: []*Domains{&inbound, nil, {Full: []string{"api.github.com", "github.com"}}}}
 		s := NewSource(f.fetch, savedPath(t), slog.New(slog.DiscardHandler))
 		if err := s.Start(t.Context()); err != nil {
 			t.Fatal(err)
@@ -183,23 +186,96 @@ func TestSourceRunRefreshesEverySixHours(t *testing.T) {
 	})
 }
 
-func TestFetchMeta(t *testing.T) {
-	var accept string
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		accept = r.Header.Get("Accept")
-		_, _ = w.Write([]byte(metaBody))
-	}))
-	defer srv.Close()
-	client := srv.Client()
-	tr := client.Transport.(*http.Transport).Clone()
-	var d net.Dialer
-	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return d.DialContext(ctx, network, srv.Listener.Addr().String())
+func TestFetchGitHub(t *testing.T) {
+	t.Run("reads the list anonymously over one client", func(t *testing.T) {
+		f := githubtest.New(t, forgeapi.ProductGitHubCom)
+		f.Actions.SetInboundDomains(inbound.Full, inbound.Wildcard)
+		_, reach := f.Connection()
+		fetch := FetchGitHub(append(reach, forgeapi.WithRetries(0), forgeapi.WithReadCache(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)))...)
+		for range 2 {
+			d, err := fetch(t.Context())
+			if err != nil || !slices.Equal(d.Full, inbound.Full) || !slices.Equal(d.Wildcard, inbound.Wildcard) {
+				t.Fatalf("FetchGitHub = %+v, %v, want %+v", d, err, inbound)
+			}
+		}
+		if n := f.Sent("GET /versions"); n != 1 {
+			t.Errorf("GET /versions sent %d times, want once on one client", n)
+		}
+		if n := f.Sent("GET /meta"); n != 2 {
+			t.Errorf("GET /meta sent %d times, want 2", n)
+		}
+		for _, r := range f.Requests() {
+			if r.Authorized {
+				t.Errorf("%s carried a credential", r.Route)
+			}
+		}
+	})
+	t.Run("a metadata naming no list is an error", func(t *testing.T) {
+		f := githubtest.New(t, forgeapi.ProductGitHubCom)
+		_, reach := f.Connection()
+		fetch := FetchGitHub(append(reach, forgeapi.WithRetries(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)))...)
+		_, err := fetch(t.Context())
+		if fe, ok := errors.AsType[*forgeapi.Error](err); !ok || fe.Kind != forgeapi.KindUnsupported {
+			t.Errorf("FetchGitHub = %v, want KindUnsupported", err)
+		}
+	})
+	t.Run("reads from the one host the bootstrap list admits", func(t *testing.T) {
+		w := &metaWire{remaining: 59}
+		fetch := FetchGitHub(forgeapi.WithRetries(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithWireTransport(w))
+		if _, err := fetch(t.Context()); err != nil {
+			t.Fatalf("FetchGitHub = %v, want the list", err)
+		}
+		if !slices.Contains(w.sent, egress.GitHubAPI+" /meta") {
+			t.Errorf("FetchGitHub sent %v, want GET /meta among them", w.sent)
+		}
+		for _, r := range w.sent {
+			if h, _, _ := strings.Cut(r, " "); h != egress.GitHubAPI {
+				t.Errorf("FetchGitHub reached %s, want only %s", r, egress.GitHubAPI)
+			}
+		}
+	})
+	t.Run("reads with half the anonymous hour spent", func(t *testing.T) {
+		w := &metaWire{remaining: 30}
+		fetch := FetchGitHub(forgeapi.WithRetries(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithWireTransport(w))
+		d, err := fetch(t.Context())
+		if err != nil || !slices.Equal(d.Full, inbound.Full) || !slices.Equal(d.Wildcard, inbound.Wildcard) {
+			t.Errorf("FetchGitHub = %+v, %v, want %+v", d, err, inbound)
+		}
+	})
+	t.Run("a refused open is every read's error", func(t *testing.T) {
+		fetch := FetchGitHub(forgeapi.WithReadConcurrency(0))
+		for range 2 {
+			_, err := fetch(t.Context())
+			if fe, ok := errors.AsType[*forgeapi.Error](err); !ok || fe.Code != forgeapi.CodeBudgetInvalid {
+				t.Errorf("FetchGitHub = %v, want the open's refusal", err)
+			}
+		}
+	})
+}
+
+// metaWire answers GET /versions, reporting remaining of GitHub's anonymous
+// hour, and GET /meta with inbound, recording each request's host and path.
+type metaWire struct {
+	sent      []string
+	remaining int
+}
+
+func (w *metaWire) RoundTrip(r *http.Request) (*http.Response, error) {
+	w.sent = append(w.sent, r.URL.Hostname()+" "+r.URL.Path)
+	body := `["2022-11-28"]`
+	if strings.HasSuffix(r.URL.Path, "/meta") {
+		b, err := json.Marshal(map[string]any{"domains": map[string]any{"actions_inbound": map[string]any{"full_domains": inbound.Full, "wildcard_domains": inbound.Wildcard}}})
+		if err != nil {
+			return nil, err
+		}
+		body = string(b)
 	}
-	tr.TLSClientConfig.ServerName = "example.com"
-	client.Transport = tr
-	b, err := FetchMeta(client)(t.Context())
-	if err != nil || string(b) != metaBody || accept != "application/vnd.github+json" {
-		t.Errorf("FetchMeta = %q, %v, Accept %q", b, err, accept)
-	}
+	h := http.Header{}
+	h.Set("Content-Type", "application/json")
+	h.Set("X-GitHub-Request-Id", "1")
+	h.Set("X-RateLimit-Resource", "core")
+	h.Set("X-RateLimit-Limit", "60")
+	h.Set("X-RateLimit-Remaining", strconv.Itoa(w.remaining))
+	h.Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10))
+	return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }

@@ -153,12 +153,12 @@ func (f *upFixture) platform() *seams {
 			f.events = append(f.events, "resolver")
 			return f.dnsUDP, f.dnsTCP, nil
 		},
-		FetchDomains: func(context.Context) ([]byte, error) {
+		FetchDomains: func(context.Context) (resolver.Domains, error) {
 			f.events = append(f.events, "domains")
 			if f.fetchErr != nil {
-				return nil, f.fetchErr
+				return resolver.Domains{}, f.fetchErr
 			}
-			return []byte(metaBody), nil
+			return metaDomains, nil
 		},
 		Upstreams: resolver.Upstreams,
 		Echo:      f.echo,

@@ -16,9 +16,11 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// metaBody is a GET /meta body in GitHub's shape, trimmed.
-const metaBody = `{"domains":{"actions_inbound":{"full_domains":["github.com","api.github.com","codeload.github.com","ghcr.io"],
-"wildcard_domains":["*.githubusercontent.com","*.github.com"]}}}`
+// metaDomains is GitHub's actions_inbound list, trimmed.
+var metaDomains = resolver.Domains{
+	Full:     []string{"github.com", "api.github.com", "codeload.github.com", "ghcr.io"},
+	Wildcard: []string{"*.githubusercontent.com", "*.github.com"},
+}
 
 func closedSection() *config.Host {
 	h := section()

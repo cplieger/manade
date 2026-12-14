@@ -62,7 +62,7 @@ type seams struct {
 	Dial func(ctx context.Context) (jobNetworks, error)
 	// ListenDNS, FetchDomains and Echo serve the host's resolver, read an
 	// internet: false host's domain list and learn an ipv6 host's /64;
-	// listenDNS, resolver.FetchMeta and echoOverIPv6 in production.
+	// listenDNS, resolver.FetchGitHub and echoOverIPv6 in production.
 	ListenDNS    func(ctx context.Context) (net.PacketConn, net.Listener, error)
 	FetchDomains resolver.Fetch
 	// Upstreams answers where the resolver asks the configured resolvers:
