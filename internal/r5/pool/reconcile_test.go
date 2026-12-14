@@ -160,7 +160,25 @@ func TestReconcileSavesDiagnostics(t *testing.T) {
 	fx.dk.exit(failed, 1, false)
 	fx.dk.exit(none, 0, false)
 	fx.dk.exit(big, 0, false)
+	fx.dk.archiveHook = func(b *fakeBox) {
+		file := strings.TrimPrefix(b.ctr.ID, "c-") + ".tar"
+		if _, err := os.Lstat(filepath.Join(dir, file)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s is under its final name before the archive is complete: %v", file, err)
+		}
+	}
 	fx.reconcile(t)
+	fx.dk.archiveHook = nil
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, e := range entries {
+		files = append(files, e.Name())
+	}
+	if want := []string{big + ".tar", clean + ".tar", failed + ".tar"}; !slices.Equal(files, slices.Sorted(slices.Values(want))) {
+		t.Errorf("DIAG_DIR holds %q; want %q", files, want)
+	}
 	for name, want := range map[string]string{clean: "clean archive", failed: "failed archive"} {
 		if got, err := os.ReadFile(filepath.Join(dir, name+".tar")); err != nil || string(got) != want {
 			t.Errorf("%s.tar = %q, %v; want %q", name, got, err, want)
@@ -190,6 +208,39 @@ func TestReconcileSavesDiagnostics(t *testing.T) {
 			t.Errorf("recent diagnostics went: %v", err)
 		}
 	})
+}
+
+func TestReconcileWarnsWhenTheDiagnosticsFileFails(t *testing.T) {
+	fx := newFixture(t)
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	fx.p.diag = root
+	name, _ := fx.startOne(t, appDefault)
+	fx.dk.box(name).diag = []byte("archive")
+	fx.dk.exit(name, 0, false)
+	fx.dk.archiveHook = func(b *fakeBox) {
+		// A directory under the final name makes the publishing rename fail.
+		if err := os.Mkdir(filepath.Join(dir, strings.TrimPrefix(b.ctr.ID, "c-")+".tar"), 0o755); err != nil {
+			t.Error(err)
+		}
+	}
+	fx.reconcile(t)
+	if n := fx.rec.CountLevel(slog.LevelWarn, "Writing a runner's diagnostics file failed"); n != 1 {
+		t.Errorf("failed diagnostics writes warned %d times, want 1", n)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".atomicfile-") {
+			t.Errorf("a failed diagnostics write left its temp %s", e.Name())
+		}
+	}
 }
 
 func TestReconcileRemovesAtMaxLifetime(t *testing.T) {

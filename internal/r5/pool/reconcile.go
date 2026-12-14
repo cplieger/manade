@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/scheduler/v3"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/r5/config"
@@ -602,19 +603,21 @@ func (p *Pool) saveDiag(ctx context.Context, b box) {
 	if p.diag == nil {
 		return
 	}
-	file := b.runner + ".tar"
-	f, err := p.diag.Create(file)
+	f, err := filesafe.NewPendingFileInRoot(ctx, p.diag, b.runner+".tar")
 	if err != nil {
 		p.log.Warn("Creating a runner's diagnostics file failed", "runner", b.runner, "error", err)
 		return
 	}
 	found, err := p.dk.CopyArchive(ctx, b.id, diagPath, f, diagLimit)
-	err = errors.Join(err, f.Close())
-	if !found {
-		_ = p.diag.Remove(file)
-	}
 	if err != nil && p.dockerFailed(ctx, obs.DockerArchive) {
 		p.log.Warn("Saving a runner's diagnostics failed or passed the cap", "runner", b.runner, "error", err)
+	}
+	if !found {
+		_ = f.Cleanup()
+		return
+	}
+	if _, err := f.Commit(ctx); err != nil && ctx.Err() == nil {
+		p.log.Warn("Writing a runner's diagnostics file failed", "runner", b.runner, "error", err)
 	}
 }
 
