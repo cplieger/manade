@@ -48,8 +48,6 @@ type Fetch func(ctx context.Context) (Domains, error)
 // read's error.
 func FetchGitHub(opts ...forgeapi.Option) Fetch {
 	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub, Anonymous: true}
-	// The client never mutates, so a mutation reserve would only defer its reads.
-	opts = append([]forgeapi.Option{forgeapi.WithMutationReserve(0)}, opts...)
 	c, openErr := forgeapi.Open(context.Background(), conn, opts...)
 	return func(ctx context.Context) (Domains, error) {
 		if openErr != nil {
