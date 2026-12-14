@@ -25,7 +25,7 @@ func TestProfileDefaults(t *testing.T) {
 	if p.Docker != "none" || p.Runtime != "runc" {
 		t.Errorf("docker %q, runtime %q", p.Docker, p.Runtime)
 	}
-	if g := p.Grants(); g != nil || p.Scopes != nil || !p.Allowed("acme/web") {
+	if g := p.Grants(); len(g) != 0 || p.Scopes != nil || !p.Allowed("acme/web") {
 		t.Errorf("grants %q, scopes %q: want none and every scope", g, p.Scopes)
 	}
 	if p.Disk != 0 || p.ShmSize != 0 || p.MaxRunners != 0 || p.User != "" {

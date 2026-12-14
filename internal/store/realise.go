@@ -91,8 +91,11 @@ type Binding struct {
 	// Snapshot is the profile's definition at Revision, which a draining
 	// binding keeps so its runners start under it after the profile changes.
 	Snapshot json.RawMessage `json:"profile_snapshot,omitempty"`
-	Members  []Member        `json:"members"`
-	Revision uint64          `json:"revision"`
+	// Privilege is the profile's privilege beside Snapshot, with the posture
+	// each host it lists had: config's Privilege encoded.
+	Privilege json.RawMessage `json:"privilege,omitempty"`
+	Members   []Member        `json:"members"`
+	Revision  uint64          `json:"revision"`
 }
 
 // CredentialRef is the credential a binding realises under, recorded at
@@ -134,7 +137,21 @@ type GitHubObjects struct {
 	Group          *RunnerGroup    `json:"group,omitempty"`
 	GroupIntent    *GroupIntent    `json:"group_intent,omitempty"`
 	ScaleSetIntent *ScaleSetIntent `json:"scale_set_intent,omitempty"`
+	Ownership      Ownership       `json:"ownership,omitempty"`
 }
+
+// Ownership is how far a group binding's runner group is proven the
+// binding's own (design §9.5 "A group's ownership has three recorded
+// states"); empty before its create answered.
+type Ownership string
+
+// The ownership states. Only a proven binding opens a session, so only one
+// has ever served.
+const (
+	OwnershipProofPending Ownership = "proof_pending"
+	OwnershipAssociated   Ownership = "associated"
+	OwnershipProven       Ownership = "proven"
+)
 
 // ScaleSetRef is a binding's recorded scale set, reopened by its ID.
 type ScaleSetRef struct {
@@ -284,12 +301,17 @@ func checkStrategy(b *Binding) error {
 		switch {
 		case len(b.Members) != 1:
 			return fmt.Errorf("a repository binding serves one repository, not %d", len(b.Members))
-		case b.GitHub.Group != nil || b.GitHub.GroupIntent != nil:
+		case b.GitHub.Group != nil || b.GitHub.GroupIntent != nil || b.GitHub.Ownership != "":
 			return errors.New("a repository binding has no runner group")
 		case b.DrainClass == DrainPermission:
 			return errors.New("a repository binding changes its privilege in place")
 		}
 	case StrategyGroup:
+		switch b.GitHub.Ownership {
+		case "", OwnershipProofPending, OwnershipAssociated, OwnershipProven:
+		default:
+			return fmt.Errorf("ownership %q", b.GitHub.Ownership)
+		}
 	default:
 		return fmt.Errorf("strategy %q", b.Strategy)
 	}

@@ -52,8 +52,9 @@ type Result struct {
 	// repository's default profile, or "" for a variable deleted where
 	// manade wrote it.
 	Routes map[forge.ID]string
-	// Bindings are the active and draining rows after the derive, ordered by
-	// ID. A cut or deleted row is left as it was and is not among them.
+	// Bindings are the active and draining rows after the derive and each
+	// row it cut, ordered by ID. A row cut or deleted before it is left as it
+	// was and is not among them.
 	Bindings []store.Binding
 }
 
@@ -80,29 +81,31 @@ func (k key) String() string {
 
 // Run answers the bindings and routes doc calls for over st.
 func Run(doc *config.Config, st *State) Result {
-	d := deriver{doc: doc, st: st}
+	d := deriver{doc: doc, st: st, taken: map[string]bool{}}
+	for i := range st.Bindings {
+		d.taken[st.Bindings[i].ID] = true
+	}
 	want := d.desired()
 	rows := liveRows(st.Bindings)
 	claimed := map[key]bool{}
 	for i := range rows {
 		b := &rows[i]
 		k := keyOf(b)
-		if members, ok := want[k]; ok && !claimed[k] {
+		if members, ok := want[k]; ok && !claimed[k] && b.DrainClass != store.DrainPermission {
 			claimed[k] = true
-			d.keep(b, members)
+			if successor, replaced := d.keep(b, &k, members, rows); replaced {
+				rows = append(rows, successor)
+			}
 		} else {
 			d.drop(b)
 		}
 	}
-	taken := map[string]bool{}
-	for i := range st.Bindings {
-		taken[st.Bindings[i].ID] = true
-	}
 	for _, k := range slices.SortedFunc(maps.Keys(want), func(a, b key) int { return cmp.Compare(a.String(), b.String()) }) {
 		if !claimed[k] {
-			rows = append(rows, d.create(&k, want[k], taken))
+			rows = append(rows, d.create(&k, want[k], rows))
 		}
 	}
+	d.replacements(rows)
 	slices.SortFunc(rows, func(a, b store.Binding) int { return cmp.Compare(a.ID, b.ID) })
 	return Result{Routes: d.routes(), Bindings: rows}
 }
@@ -124,8 +127,9 @@ func liveRows(stored []store.Binding) []store.Binding {
 }
 
 type deriver struct {
-	doc *config.Config
-	st  *State
+	doc   *config.Config
+	st    *State
+	taken map[string]bool
 }
 
 // desired answers each key the served repositories call for with its
@@ -175,39 +179,83 @@ func (d *deriver) definition(profile string) json.RawMessage {
 	return pr.Definition
 }
 
-// keep makes b, whose key the document calls for, active on members.
-func (d *deriver) keep(b *store.Binding, members []forge.ID) {
+func (d *deriver) privilege(profile string) json.RawMessage {
+	pv := d.doc.Privilege(profile)
+	b, err := json.Marshal(&pv)
+	if err != nil {
+		panic("derive: a privilege does not encode: " + err.Error())
+	}
+	return b
+}
+
+// keep makes b, whose key the document calls for, active on members. A
+// group binding whose save drops a member or changes its privilege is not
+// edited: it is frozen as a permission predecessor beside a successor once
+// it has served, and superseded before then; either way keep answers the
+// successor (§9.5 "A permission change replaces the group").
+func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []store.Binding) (store.Binding, bool) {
 	if b.State != store.StateActive {
 		b.State, b.DrainClass, b.Since = store.StateActive, "", d.st.At
 		for i := range b.Members {
 			b.Members[i].DrainStart = time.Time{}
 		}
 	}
+	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
+		if b.GitHub.Ownership == store.OwnershipProven {
+			d.freeze(b, members)
+		} else {
+			b.State, b.Cause, b.Since = store.StateCut, causeSuperseded, d.st.At
+		}
+		return d.create(k, members, rows), true
+	}
 	b.Revision = d.st.Derived.Revision
-	b.Snapshot = d.definition(b.Profile)
+	b.Snapshot, b.Privilege = d.definition(b.Profile), d.privilege(b.Profile)
 	if b.Strategy == store.StrategyGroup {
 		b.Members = d.groupMembers(b, members)
 	}
+	return store.Binding{}, false
 }
 
-// groupMembers answers a group binding's members: those called for, each
-// leaving one called for again staying, and each other one leaving, unless
-// its repository is gone, which writes it out at once.
-func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Member {
-	out := make([]store.Member, 0, len(members))
+// causeSuperseded cuts a group binding that a save replaced before it ever
+// served, so its intent and proof are resolved and nothing drains.
+const causeSuperseded = "superseded"
+
+// replaces reports whether keeping group binding b on members would drop a
+// member its account still reaches or change its privilege over its
+// snapshot.
+func (d *deriver) replaces(b *store.Binding, members []forge.ID) bool {
 	for i := range b.Members {
-		m := b.Members[i]
-		switch {
-		case slices.Contains(members, m.Repository):
-			m.Leaving, m.LeavingSince = "", time.Time{}
-		case d.goneFrom(m.Repository, b.Account):
-			continue
-		case m.Leaving != "":
-		default:
+		if r := b.Members[i].Repository; !slices.Contains(members, r) && !d.goneFrom(r, b.Account) {
+			return true
+		}
+	}
+	var was config.Privilege
+	if json.Unmarshal(b.Privilege, &was) != nil {
+		return true
+	}
+	now := d.doc.Privilege(b.Profile)
+	return was.Changes(&now)
+}
+
+// freeze drains b as a permission predecessor: its members, snapshot and
+// revision kept, each member it lists that members does not leaving by
+// settings, and a gone one written out.
+func (d *deriver) freeze(b *store.Binding, members []forge.ID) {
+	b.State, b.DrainClass, b.Since = store.StateDraining, store.DrainPermission, d.st.At
+	b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
+	for i := range b.Members {
+		m := &b.Members[i]
+		if m.Leaving == "" && !slices.Contains(members, m.Repository) {
 			m.Leaving, m.LeavingSince = store.DrainSettings, d.settingsStart(m.Repository, b.Profile)
 		}
-		out = append(out, m)
 	}
+}
+
+// groupMembers answers a group binding's members: those it has, less each
+// whose repository is gone, which is written out at once, and those
+// members adds.
+func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Member {
+	out := slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
 	for _, r := range members {
 		if !slices.ContainsFunc(out, func(m store.Member) bool { return m.Repository == r }) {
 			out = append(out, store.Member{Repository: r})
@@ -263,17 +311,63 @@ func (d *deriver) settingsStart(repo forge.ID, profile string) time.Time {
 	return d.st.At
 }
 
-func (d *deriver) create(k *key, members []forge.ID, taken map[string]bool) store.Binding {
+// create binds k anew on members. Where k has permission predecessors, its
+// name holder is the one that took the final name.
+func (d *deriver) create(k *key, members []forge.ID, rows []store.Binding) store.Binding {
 	b := store.Binding{
-		ID: newID(k, d.st.Derived.Sequence, taken), Forge: k.account.Forge, Account: k.account,
+		ID: newID(k, d.st.Derived.Sequence, d.taken), Forge: k.account.Forge, Account: k.account,
 		Profile: k.profile, Strategy: k.strategy, State: store.StateActive, Since: d.st.At,
-		Revision: d.st.Derived.Revision, Snapshot: d.definition(k.profile),
+		Revision: d.st.Derived.Revision, Snapshot: d.definition(k.profile), Privilege: d.privilege(k.profile),
 		Members: make([]store.Member, 0, len(members)),
 	}
 	for _, r := range members {
 		b.Members = append(b.Members, store.Member{Repository: r})
 	}
+	for _, p := range predecessors(rows, k) {
+		if b.NameHolder == "" || p.NameHolder == "" {
+			b.NameHolder = cmp.Or(p.NameHolder, p.ID)
+		}
+	}
 	return b
+}
+
+// predecessors answers the draining permission rows of k, ordered by ID.
+func predecessors(rows []store.Binding, k *key) []*store.Binding {
+	var out []*store.Binding
+	for i := range rows {
+		if rows[i].State == store.StateDraining && rows[i].DrainClass == store.DrainPermission && keyOf(&rows[i]) == *k {
+			out = append(out, &rows[i])
+		}
+	}
+	slices.SortFunc(out, func(a, b *store.Binding) int { return cmp.Compare(a.ID, b.ID) })
+	return out
+}
+
+// replacements names each permission predecessor's current replacement,
+// its key's active row. A key left with none gives every staying member of
+// its predecessors the settings row (§9.5 "a second save").
+func (d *deriver) replacements(rows []store.Binding) {
+	active := map[key]string{}
+	for i := range rows {
+		if rows[i].State == store.StateActive {
+			active[keyOf(&rows[i])] = rows[i].ID
+		}
+	}
+	for i := range rows {
+		p := &rows[i]
+		if p.State != store.StateDraining || p.DrainClass != store.DrainPermission {
+			continue
+		}
+		p.ReplacedBy = active[keyOf(p)]
+		if p.ReplacedBy != "" {
+			continue
+		}
+		for j := range p.Members {
+			if m := &p.Members[j]; m.Leaving == "" {
+				m.Leaving, m.LeavingSince = store.DrainSettings, d.settingsStart(m.Repository, p.Profile)
+			}
+		}
+	}
 }
 
 var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)

@@ -69,6 +69,11 @@ var fourOwners = document(map[string]string{
 // document is a settings document serving repos, each on its default
 // profile, with profiles, on the one host default.
 func document(repos, profiles map[string]string) string {
+	return documentOn(`{"default": {}}`, repos, profiles)
+}
+
+// documentOn is document on hosts.
+func documentOn(hosts string, repos, profiles map[string]string) string {
 	var rs, ps []string
 	for _, k := range slices.Sorted(maps.Keys(repos)) {
 		rs = append(rs, fmt.Sprintf("%q: {\"default_profile\": %q}", k, repos[k]))
@@ -76,7 +81,7 @@ func document(repos, profiles map[string]string) string {
 	for _, k := range slices.Sorted(maps.Keys(profiles)) {
 		ps = append(ps, fmt.Sprintf("%q: %s", k, profiles[k]))
 	}
-	return `{"hosts": {"default": {}}, "repositories": {` + strings.Join(rs, ", ") + `}, "profiles": {` + strings.Join(ps, ", ") + `}}`
+	return `{"hosts": ` + hosts + `, "repositories": {` + strings.Join(rs, ", ") + `}, "profiles": {` + strings.Join(ps, ", ") + `}}`
 }
 
 func parse(t *testing.T, doc string, inv config.Inventory) *config.Config {
@@ -132,6 +137,9 @@ func line(b store.Binding) string {
 	state := string(b.State)
 	if b.DrainClass != "" {
 		state += " " + string(b.DrainClass)
+	}
+	if b.Cause != "" {
+		state += " " + b.Cause
 	}
 	return fmt.Sprintf("%s %s %s [%s] %s", b.Strategy, b.Account, b.Profile, strings.Join(ms, ", "), state)
 }

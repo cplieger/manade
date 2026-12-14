@@ -232,18 +232,44 @@ func (p *Profile) Serves(key string) bool {
 // Grants names each elevated field the profile sets away from its default,
 // in the order of the elevated-access table.
 func (p *Profile) Grants() []string {
-	var g []string
-	add := func(on bool, name string) {
+	grants := p.grants()
+	names := make([]string, 0, len(grants))
+	for _, g := range grants {
+		names = append(names, g.name)
+	}
+	return names
+}
+
+// grant is one elevated field set away from its default, with its value
+// where it has one beside being set.
+type grant struct {
+	name, value string
+}
+
+func (p *Profile) grants() []grant {
+	var g []grant
+	add := func(on bool, name, value string) {
 		if on {
-			g = append(g, name)
+			g = append(g, grant{name, value})
 		}
 	}
-	add(p.AllowPrivilegeEscalation, "allow_privilege_escalation")
-	add(len(p.Capabilities) > 0, "capabilities")
-	add(p.AllowRoot, "allow_root")
-	add(p.Docker != dockerNone, "docker")
-	add(p.Privileged, "privileged")
-	add(len(p.Mounts) > 0, "mounts")
+	mounts := make([]string, 0, len(p.Mounts))
+	for _, m := range p.Mounts {
+		kind, mode := "volume", "rw"
+		if m.Bind {
+			kind = "bind"
+		}
+		if m.ReadOnly {
+			mode = "ro"
+		}
+		mounts = append(mounts, kind+" "+m.Source+" "+m.Target+" "+mode)
+	}
+	add(p.AllowPrivilegeEscalation, "allow_privilege_escalation", "")
+	add(len(p.Capabilities) > 0, "capabilities", strings.Join(p.Capabilities, ","))
+	add(p.AllowRoot, "allow_root", "")
+	add(p.Docker != dockerNone, "docker", p.Docker)
+	add(p.Privileged, "privileged", "")
+	add(len(p.Mounts) > 0, "mounts", strings.Join(mounts, ";"))
 	return g
 }
 

@@ -48,6 +48,26 @@ func bound(t *testing.T) (State, Result) {
 	return st, Run(parse(t, fourOwners, st.Inventory), &st)
 }
 
+// servedBound is bound once the realiser has proven every group, so each
+// has served.
+func servedBound(t *testing.T) (State, Result) {
+	t.Helper()
+	st, r := bound(t)
+	r.Bindings = proven(r.Bindings)
+	return st, r
+}
+
+// proven answers rows with every group binding proven.
+func proven(rows []store.Binding) []store.Binding {
+	out := slices.Clone(rows)
+	for i := range out {
+		if out[i].Strategy == store.StrategyGroup {
+			out[i].GitHub.Ownership = store.OwnershipProven
+		}
+	}
+	return out
+}
+
 func TestFourOwnersOfBothKindsAreBound(t *testing.T) {
 	st, got := bound(t)
 	wantLines(t, got.Bindings, fourOwnersBound...)
@@ -184,44 +204,6 @@ func TestARepositoryMovedToAnotherOwnerIsUnreachableUnderTheOld(t *testing.T) {
 			"group github:2002 bob-ci [github:21] active",
 			fourOwnersBound[9],
 		)
-	})
-}
-
-// A settings drain starts when the realiser records the route change where
-// manade's variable routes the repository to the draining profile, and at
-// the derive otherwise (§9.5, the three settings times).
-func TestNarrowingAccessLeavesMembers(t *testing.T) {
-	narrowed := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
-		with(fourOwnersProfiles, "team-ci", `{"access": ["github:41"]}`))
-	cases := map[string]struct {
-		route Route
-		want  string
-	}{
-		"the variable routes to another profile": {Route{Written: "default", Read: "default"}, "t1"},
-		"manade wrote no variable":               {Route{}, "t1"},
-		"the variable routes to the leaving profile": {
-			Route{Written: "team-ci", Read: "team-ci"}, "t-",
-		},
-		"a hand-set value names the leaving profile": {Route{Written: "default", Read: "team-ci"}, "t1"},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			st, base := bound(t)
-			next := afterSave(st, base, t1)
-			next.Routes = map[forge.ID]Route{id("github:42"): c.route}
-			got := Run(parse(t, narrowed, next.Inventory), &next)
-			wantLines(t, got.Bindings, append(fourOwnersBound[:9:9],
-				"group github:2002 team-ci [github:41, github:42 leaving settings "+c.want+"] active",
-			)...)
-		})
-	}
-	t.Run("widened again", func(t *testing.T) {
-		st, base := bound(t)
-		next := afterSave(st, base, t1)
-		narrowedResult := Run(parse(t, narrowed, next.Inventory), &next)
-		again := afterSave(next, narrowedResult, t2)
-		got := Run(parse(t, fourOwners, again.Inventory), &again)
-		wantLines(t, got.Bindings, fourOwnersBound...)
 	})
 }
 

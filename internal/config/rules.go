@@ -232,13 +232,13 @@ func checkFits(pr *Profile, h *Host, at func(string) string, p *problems) {
 
 // elevated answers why jobs on h reach more than the internet, or "".
 func (h *Host) elevated() string {
-	switch {
+	switch posture := h.Egress.posture(); {
+	case !posture.elevated():
+		return ""
 	case h.Egress.Open:
 		return "is open"
-	case len(h.Egress.Allow) > 0:
-		return "has allow entries"
 	}
-	return ""
+	return "has allow entries"
 }
 
 // checkConfined refuses on a host that is not open what lets a job change

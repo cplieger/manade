@@ -28,7 +28,7 @@ var (
 // earlier save leaves on the rows.
 func productStates(t *testing.T) map[string]State {
 	t.Helper()
-	st, base := bound(t)
+	st, base := servedBound(t)
 	saved := afterSave(st, base, t1)
 	pass := func(change func(*State)) State {
 		next := afterPass(saved, Result{Bindings: saved.Bindings}, t1)
@@ -62,8 +62,8 @@ func productStates(t *testing.T) map[string]State {
 				id("github:42"): {Written: "team-ci", Read: "team-ci"},
 			}
 		}),
-		"a group member leaving": after(narrowedAccess),
-		"bindings draining":      after(unservedAndDeleted),
+		"a group replaced":  after(narrowedAccess),
+		"bindings draining": after(unservedAndDeleted),
 	}
 }
 

@@ -21,19 +21,21 @@ func gh(t *testing.T, s string) forge.ID {
 }
 
 // groupBinding is a group binding of an organisation with both create
-// intents outstanding: its group created under its temporary name and not
-// yet renamed, its scale set's create not yet answered.
+// intents outstanding: its group created under its temporary name, its proof
+// pending, its scale set's create not yet answered.
 func groupBinding(t *testing.T, at time.Time) Binding {
 	return Binding{
 		ID: "b-7", Forge: forge.GitHub, Account: gh(t, "github:900100"), Profile: "build", Strategy: StrategyGroup,
 		State: StateActive, Since: at, Revision: 4,
+		Privilege:  json.RawMessage(`{"grants":["allow_root"],"postures":{"default":{"internet":true}}}`),
 		Credential: &CredentialRef{ID: "c-2", Generation: 3, InstallationID: 7701, Target: "https://github.com/escarcelle", AttachmentRevision: 2},
 		Members: []Member{
 			{Repository: gh(t, "github:31"), WrittenAt: at, ReadBackAt: at.Add(time.Second)},
 			{Repository: gh(t, "github:32"), WrittenAt: at, Leaving: DrainSettings, LeavingSince: at.Add(time.Minute)},
 		},
 		GitHub: GitHubObjects{
-			Group: &RunnerGroup{RESTID: 12, Name: "manade-build-q3z7k2m4pa"},
+			Ownership: OwnershipProofPending,
+			Group:     &RunnerGroup{RESTID: 12, Name: "manade-build-q3z7k2m4pa"},
 			GroupIntent: &GroupIntent{
 				Name: "manade-build", TemporaryName: "manade-build-q3z7k2m4pa", At: at, ID: 12,
 				ProofSetID: 40, ProofRunnerID: 41,
@@ -170,7 +172,8 @@ func TestCommitDeriveRefusesAMalformedBinding(t *testing.T) {
 		"a replacement on a settings drain": func(b *Binding) {
 			b.State, b.DrainClass, b.ReplacedBy = StateDraining, DrainSettings, "b-9"
 		},
-		"a credential with no ID": func(b *Binding) { b.Credential.ID = "" },
+		"a credential with no ID":              func(b *Binding) { b.Credential.ID = "" },
+		"an ownership on a repository binding": func(b *Binding) { b.GitHub.Ownership = OwnershipProven },
 		"a scale set intent with no nonce": func(b *Binding) {
 			b.GitHub.ScaleSetIntent = &ScaleSetIntent{Name: "default", At: at}
 		},
@@ -195,6 +198,7 @@ func TestCommitDeriveRefusesAMalformedLeavingMember(t *testing.T) {
 		"the owner class":       func(b *Binding) { b.Members[1].Leaving = "owner" },
 		"an unknown class":      func(b *Binding) { b.Members[1].Leaving = "operator" },
 		"a time with no class":  func(b *Binding) { b.Members[0].LeavingSince = at },
+		"an unknown ownership":  func(b *Binding) { b.GitHub.Ownership = "adopted" },
 		"a group intent with no temporary name": func(b *Binding) {
 			b.GitHub.GroupIntent.TemporaryName = ""
 		},
@@ -267,6 +271,26 @@ func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time)
 			}
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
 				t.Errorf("after the refusal: %+v, %+v, %v", d, got, err)
+			}
+		})
+	}
+}
+
+// Each of a group's ownership states round-trips (design §9.5 "A group's
+// ownership has three recorded states").
+func TestAGroupKeepsItsOwnershipState(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	for _, o := range []Ownership{"", OwnershipProofPending, OwnershipAssociated, OwnershipProven} {
+		t.Run(string(o), func(t *testing.T) {
+			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			defer mustClose(t, s)
+			b := groupBinding(t, at)
+			b.GitHub.Ownership = o
+			if err := s.CommitDerive(t.Context(), Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+				t.Fatalf("commit: %v", err)
+			}
+			if _, got, err := s.Bindings(t.Context()); err != nil || len(got) != 1 || got[0].GitHub.Ownership != o {
+				t.Errorf("read back %+v, %v; want ownership %q", got, err, o)
 			}
 		})
 	}
