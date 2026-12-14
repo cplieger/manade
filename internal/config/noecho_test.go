@@ -61,6 +61,7 @@ func TestNoHostEnvironmentRefusalEchoesItsValue(t *testing.T) {
 		"echo plain":    {"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "http://echo.example/?k=" + canary},
 		"block6":        {"MANADE_HOST": "nas", "MANADE_BLOCK6": canary},
 		"registry file": {"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "relative/" + canary},
+		"registry path": {"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "/run//" + canary},
 		"control plane": {"MANADE_HOST": "nas", "MANADE_CONTROL_PLANE": canary + ".example:7464"},
 		"host name":     {"MANADE_HOST": canary + "_x"},
 	} {

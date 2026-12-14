@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"path/filepath"
 	"strings"
 
 	"github.com/cplieger/go/envx/v3"
@@ -131,25 +132,25 @@ func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 
 // readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE.
 // The file form keeps its path, not its content: the image manager reads it
-// at each pull. No error quotes the value.
+// at each pull. The path must be absolute, because mount checks compare it as
+// written. No error quotes the value or the path.
 func readRegistryAuth() (RegistryAuth, error) {
-	value, file := envx.String("MANADE_REGISTRY_AUTH"), envx.String("MANADE_REGISTRY_AUTH_FILE")
+	file, ok, err := envx.SecretFilePath("MANADE_REGISTRY_AUTH")
 	switch {
-	case value != "" && file != "":
+	case err != nil:
+		return RegistryAuth{}, err
+	case ok && envx.String("MANADE_REGISTRY_AUTH") != "":
 		return RegistryAuth{}, errors.New("set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE, not both")
-	case file != "":
-		if _, err := parseHostPath(file); err != nil {
-			return RegistryAuth{}, fmt.Errorf("MANADE_REGISTRY_AUTH_FILE: %w", err)
-		}
+	case ok && !filepath.IsAbs(file):
+		return RegistryAuth{}, fmt.Errorf("MANADE_REGISTRY_AUTH_FILE: %w", invalid("want an absolute path"))
+	case ok:
 		return RegistryAuth{File: file}, nil
 	}
-	return RegistryAuthValue(value), nil
-}
-
-// RegistryAuthValue answers the credentials of a Docker client config given
-// as its content.
-func RegistryAuthValue(content string) RegistryAuth {
-	return RegistryAuth{Value: masked.NewSecret(content)}
+	value, err := envx.Secret("MANADE_REGISTRY_AUTH")
+	if errors.As(err, new(*envx.MissingError)) {
+		return RegistryAuth{}, nil
+	}
+	return RegistryAuth{Value: value}, err
 }
 
 func parseEcho(raw string) (string, error) {
