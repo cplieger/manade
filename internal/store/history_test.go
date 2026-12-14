@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 var t0 = time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
@@ -143,5 +143,24 @@ func TestTrimJournal(t *testing.T) {
 				t.Errorf("journal = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A time-ordered key orders instants across the whole time range, so a run
+// whose clock read before 1970 still sorts before a later one.
+func TestRunsOrderAcrossTheEpoch(t *testing.T) {
+	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	defer mustClose(t, s)
+	epoch := time.Unix(0, 0).UTC()
+	update(t, s, func(h *HistoryTx) error {
+		for _, r := range []Run{{ID: 1, SeenAt: epoch}, {ID: 2, SeenAt: epoch.Add(-time.Hour)}, {ID: 3, SeenAt: epoch.Add(-2 * time.Hour)}} {
+			if err := h.PutRun(&r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if got := agedIDs(t, s, epoch.Add(-90*time.Minute)); !slices.Equal(got, []uint64{2, 1}) {
+		t.Errorf("runs from 90 minutes before the epoch = %v, want [2 1]", got)
 	}
 }

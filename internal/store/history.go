@@ -2,10 +2,10 @@ package store
 
 import (
 	"context"
-	"encoding/binary"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/ordkey"
 )
 
 // Run is one job run's row, keyed by GitHub's runner request ID,
@@ -107,26 +107,26 @@ func (h *HistoryTx) DeleteRun(id uint64) error {
 
 // RunOfRunner answers the run the runner named name took.
 func (h *HistoryTx) RunOfRunner(name string) (Run, bool, error) {
-	id, _, found, err := runsByRunner.Lookup(h.tx.Read(), []byte(name))
+	hit, found, err := runsByRunner.Lookup(h.tx.Read(), []byte(name))
 	if err != nil || !found {
 		return Run{}, false, err
 	}
-	return h.Run(id)
+	return runsByRunner.Row(h.tx.Read(), hit)
 }
 
 // OpenRuns visits every run with a runner on host and no exit, until fn
 // answers false.
 func (h *HistoryTx) OpenRuns(host string, fn func(*Run) (bool, error)) error {
-	return runsOpen.Scan(h.tx.Read(), bolttable.Range{Prefix: append([]byte(host), 0)}, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		return h.visit(id, fn)
+	return runsOpen.Scan(h.tx.Read(), bolttable.Range{Prefix: ordkey.AppendString(nil, host)}, func(hit bolttable.IndexHit[uint64]) (bool, error) {
+		return h.visit(hit.RowKey, fn)
 	})
 }
 
 // Runs visits every run whose end, or first message while open, is at or
 // after from, oldest first, until fn answers false.
 func (h *HistoryTx) Runs(from time.Time, fn func(*Run) (bool, error)) error {
-	return runsByAge.Scan(h.tx.Read(), bolttable.Range{From: ageBytes(from)}, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		return h.visit(id, fn)
+	return runsByAge.Scan(h.tx.Read(), bolttable.Range{From: ageKey(from)}, func(hit bolttable.IndexHit[uint64]) (bool, error) {
+		return h.visit(hit.RowKey, fn)
 	})
 }
 
@@ -180,7 +180,7 @@ func (h *HistoryTx) DeleteExit(name string) error {
 // TrimJournal deletes the journal's rows older than before, and its oldest
 // beyond the newest keep.
 func (h *HistoryTx) TrimJournal(before time.Time, keep int64) error {
-	n, err := journalCount.Value(h.tx.Read())
+	n, err := journalCount.Total(h.tx.Read())
 	if err != nil {
 		return err
 	}
@@ -202,28 +202,26 @@ func (h *HistoryTx) TrimJournal(before time.Time, keep int64) error {
 	return err
 }
 
-func ageBytes(t time.Time) []byte {
-	return binary.BigEndian.AppendUint64(nil, uint64(max(t.UnixMilli(), 0)))
-}
-
 // runIndexes declares the runs table's indexes: the runner that took each
 // run, each open run by host and runner, and each run by age.
 func runIndexes(t *bolttable.Table[uint64, Run]) (byRunner, open, byAge *bolttable.Index[uint64, Run]) {
-	byRunner = bolttable.Must(bolttable.DefineIndex(t, "runs_by_runner", bolttable.IndexOptions{Unique: true, Version: 1},
-		func(_ uint64, r *Run) []bolttable.Entry {
+	byRunner = bolttable.Must(bolttable.DefineIndex(t, "runs_by_runner", bolttable.IndexOptions{Unique: true, Revision: "1"},
+		func(_ uint64, r *Run) ([]bolttable.Entry, error) {
 			if r.Runner == "" {
-				return nil
+				return nil, nil
 			}
-			return []bolttable.Entry{{Key: []byte(r.Runner)}}
+			return []bolttable.Entry{{Key: []byte(r.Runner)}}, nil
 		}))
-	open = bolttable.Must(bolttable.DefineIndex(t, "runs_open", bolttable.IndexOptions{Version: 1},
-		func(_ uint64, r *Run) []bolttable.Entry {
+	open = bolttable.Must(bolttable.DefineIndex(t, "runs_open", bolttable.IndexOptions{Revision: "1"},
+		func(_ uint64, r *Run) ([]bolttable.Entry, error) {
 			if r.Runner == "" || r.Exit != "" {
-				return nil
+				return nil, nil
 			}
-			return []bolttable.Entry{{Key: append(append([]byte(r.Host), 0), r.Runner...)}}
+			return []bolttable.Entry{{Key: ordkey.AppendString(ordkey.AppendString(nil, r.Host), r.Runner)}}, nil
 		}))
-	byAge = bolttable.Must(bolttable.DefineIndex(t, "runs_by_age", bolttable.IndexOptions{Version: 1},
-		func(_ uint64, r *Run) []bolttable.Entry { return []bolttable.Entry{{Key: ageBytes(r.age())}} }))
+	byAge = bolttable.Must(bolttable.DefineIndex(t, "runs_by_age", bolttable.IndexOptions{Revision: "1"},
+		func(_ uint64, r *Run) ([]bolttable.Entry, error) {
+			return []bolttable.Entry{{Key: ageKey(r.age())}}, nil
+		}))
 	return byRunner, open, byAge
 }

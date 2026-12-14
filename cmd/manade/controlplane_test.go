@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/manade/internal/hostlink"

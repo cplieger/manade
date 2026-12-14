@@ -27,14 +27,18 @@ func groupBinding(t *testing.T, at time.Time) Binding {
 	return Binding{
 		ID: "b-7", Forge: forge.GitHub, Account: gh(t, "github:900100"), Profile: "build", Strategy: StrategyGroup,
 		State: StateActive, Since: at, Revision: 4,
+		Credential: &CredentialRef{ID: "c-2", Generation: 3, InstallationID: 7701, Target: "https://github.com/escarcelle", AttachmentRevision: 2},
 		Members: []Member{
 			{Repository: gh(t, "github:31"), WrittenAt: at, ReadBackAt: at.Add(time.Second)},
 			{Repository: gh(t, "github:32"), WrittenAt: at, Leaving: DrainSettings, LeavingSince: at.Add(time.Minute)},
 		},
 		GitHub: GitHubObjects{
-			Group:          &RunnerGroup{RESTID: 12, Name: "manade-build-q3z7k2m4pa"},
-			GroupIntent:    &GroupIntent{Name: "manade-build", TemporaryName: "manade-build-q3z7k2m4pa", At: at, ID: 12},
-			ScaleSetIntent: &ScaleSetIntent{Name: "build", At: at.Add(2 * time.Second), GitHubDate: at.Add(time.Second)},
+			Group: &RunnerGroup{RESTID: 12, Name: "manade-build-q3z7k2m4pa"},
+			GroupIntent: &GroupIntent{
+				Name: "manade-build", TemporaryName: "manade-build-q3z7k2m4pa", At: at, ID: 12,
+				ProofSetID: 40, ProofRunnerID: 41,
+			},
+			ScaleSetIntent: &ScaleSetIntent{Name: "build", Nonce: "h2k4m6p7r2", At: at.Add(2 * time.Second)},
 		},
 	}
 }
@@ -45,8 +49,9 @@ func repoBinding(t *testing.T, at time.Time) Binding {
 	return Binding{
 		ID: "b-1", Forge: forge.GitHub, Account: gh(t, "github:583231"), Profile: "default", Strategy: StrategyRepository,
 		State: StateActive, Since: at, Revision: 4,
-		Members: []Member{{Repository: gh(t, "github:11"), WrittenAt: at}},
-		GitHub:  GitHubObjects{ScaleSet: &ScaleSetRef{ID: 3, Name: "default"}},
+		Credential: &CredentialRef{ID: "c-1", Generation: 1, Target: "https://github.com/cplieger/app"},
+		Members:    []Member{{Repository: gh(t, "github:11"), WrittenAt: at}},
+		GitHub:     GitHubObjects{ScaleSet: &ScaleSetRef{ID: 3, Name: "default"}},
 	}
 }
 
@@ -115,11 +120,13 @@ func TestEachDeriveTakesTheNextSequence(t *testing.T) {
 
 func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	for _, c := range []DrainClass{DrainSettings, DrainRealisation, DrainOwner} {
+	for c, fixture := range map[DrainClass]func(*testing.T, time.Time) Binding{
+		DrainSettings: repoBinding, DrainRealisation: repoBinding, DrainPermission: groupBinding,
+	} {
 		t.Run(string(c), func(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
-			b := repoBinding(t, at)
+			b := fixture(t, at)
 			b.State, b.DrainClass, b.Since = StateDraining, c, at.Add(time.Hour)
 			if err := s.CommitDerive(t.Context(), Derived{Revision: 5, Sequence: 1}, []Binding{b}); err != nil {
 				t.Fatalf("commit: %v", err)
@@ -156,38 +163,94 @@ func TestCommitDeriveRefusesAMalformedBinding(t *testing.T) {
 			b.GitHub.GroupIntent = &GroupIntent{Name: "manade-default", TemporaryName: "manade-default-aaaaaaaaaa", At: at}
 		},
 		"a leaving member of a repository binding": func(b *Binding) { b.Members[0].Leaving = DrainSettings },
+		"the owner class":                          func(b *Binding) { b.State, b.DrainClass = StateDraining, "owner" },
+		"a permission drain of a repository binding": func(b *Binding) {
+			b.State, b.DrainClass = StateDraining, DrainPermission
+		},
+		"a replacement on a settings drain": func(b *Binding) {
+			b.State, b.DrainClass, b.ReplacedBy = StateDraining, DrainSettings, "b-9"
+		},
+		"a credential with no ID": func(b *Binding) { b.Credential.ID = "" },
+		"a scale set intent with no nonce": func(b *Binding) {
+			b.GitHub.ScaleSetIntent = &ScaleSetIntent{Name: "default", At: at}
+		},
+		"a nonce that is not 10 base32 characters": func(b *Binding) {
+			b.GitHub.ScaleSetIntent = &ScaleSetIntent{Name: "default", Nonce: "h2k4m6p7r", At: at}
+		},
+		"a scale set intent with no time": func(b *Binding) {
+			b.GitHub.ScaleSetIntent = &ScaleSetIntent{Name: "default", Nonce: "h2k4m6p7r2"}
+		},
 	}
 	refusesEach(t, at, repoBinding, cases)
 }
 
-// A leaving member is one a group binding that stays desired is losing, on a
-// save or at a transfer (§9.5's class table), so it carries one of those two
-// classes, and a time only with its class.
+// A leaving member is one a save drops from a group binding that stays
+// desired (§9.5's class table), so it carries the settings class, and a
+// time only with its class.
 func TestCommitDeriveRefusesAMalformedLeavingMember(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	refusesEach(t, at, groupBinding, map[string]func(*Binding){
 		"the realisation class": func(b *Binding) { b.Members[1].Leaving = DrainRealisation },
+		"the permission class":  func(b *Binding) { b.Members[1].Leaving = DrainPermission },
+		"the owner class":       func(b *Binding) { b.Members[1].Leaving = "owner" },
 		"an unknown class":      func(b *Binding) { b.Members[1].Leaving = "operator" },
 		"a time with no class":  func(b *Binding) { b.Members[0].LeavingSince = at },
+		"a group intent with no temporary name": func(b *Binding) {
+			b.GitHub.GroupIntent.TemporaryName = ""
+		},
 	})
 }
 
 func TestALeavingMemberKeepsItsClass(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	for _, c := range []DrainClass{DrainSettings, DrainOwner} {
-		t.Run(string(c), func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
-			defer mustClose(t, s)
-			b := groupBinding(t, at)
-			b.Members[0].Leaving = c
-			if err := s.CommitDerive(t.Context(), Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
-				t.Fatalf("commit: %v", err)
-			}
-			_, got, err := s.Bindings(t.Context())
-			if err != nil || len(got) != 1 || got[0].Members[0].Leaving != c || !got[0].Members[0].LeavingSince.IsZero() {
-				t.Errorf("read back %+v, %v; want the first member leaving %s with its time not yet recorded", got, err, c)
-			}
-		})
+	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	defer mustClose(t, s)
+	b := groupBinding(t, at)
+	b.Members[0].Leaving = DrainSettings
+	if err := s.CommitDerive(t.Context(), Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	_, got, err := s.Bindings(t.Context())
+	if err != nil || len(got) != 1 || got[0].Members[0].Leaving != DrainSettings || !got[0].Members[0].LeavingSince.IsZero() {
+		t.Errorf("read back %+v, %v; want the first member leaving by settings with its time not yet recorded", got, err)
+	}
+}
+
+// A permission change on a group binding freezes it beside its successor
+// (§9.5), and a second save does so again, so one key holds any number of
+// permission predecessors and at most one active binding.
+func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	defer mustClose(t, s)
+	predecessor := func(id string) Binding {
+		b := groupBinding(t, at)
+		b.ID, b.State, b.DrainClass, b.ReplacedBy, b.GitHub = id, StateDraining, DrainPermission, "b-9", GitHubObjects{}
+		return b
+	}
+	successor := groupBinding(t, at)
+	successor.ID, successor.NameHolder = "b-9", "b-7"
+	successor.GitHub.GroupIntent.Predecessor = "b-8"
+	rows := []Binding{predecessor("b-7"), predecessor("b-8"), successor}
+	if err := s.CommitDerive(t.Context(), Derived{Revision: 6, Sequence: 1}, rows); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	_, got, err := s.Bindings(t.Context())
+	if err != nil || !reflect.DeepEqual(got, rows) {
+		t.Fatalf("read back %+v, %v; want the two predecessors and their successor", got, err)
+	}
+	second := groupBinding(t, at)
+	second.ID = "b-10"
+	if err := s.CommitDerive(t.Context(), Derived{Revision: 7, Sequence: 2}, []Binding{second}); err == nil {
+		t.Fatal("committed a second active binding of the key")
+	}
+	if d, after, err := s.Bindings(t.Context()); err != nil || d != (Derived{Revision: 6, Sequence: 1}) || !reflect.DeepEqual(after, rows) {
+		t.Errorf("after the refusal: %+v, %+v, %v", d, after, err)
+	}
+	other := repoBinding(t, at)
+	other.ID, other.Members[0].Repository = "b-11", gh(t, "github:12")
+	if err := s.CommitDerive(t.Context(), Derived{Revision: 7, Sequence: 2}, []Binding{other}); err != nil {
+		t.Errorf("an active binding of another key: %v", err)
 	}
 }
 

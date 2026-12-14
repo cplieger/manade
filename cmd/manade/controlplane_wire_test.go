@@ -19,7 +19,7 @@ import (
 // openStoreAt locks and opens the store at path, as the control plane
 // does.
 func openStoreAt(path string) (*store.Store, error) {
-	st, err := store.New(path, store.Options{})
+	st, err := store.New(path, store.Options{Build: "test"})
 	if err != nil {
 		return nil, err
 	}

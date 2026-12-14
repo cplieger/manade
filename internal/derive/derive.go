@@ -164,9 +164,10 @@ func (d *deriver) gone(repo forge.ID) bool {
 	return !ok || f.Unreachable || f.Public || f.Account.IsZero()
 }
 
-// moved reports a repository another account now holds.
-func (d *deriver) moved(repo, from forge.ID) bool {
-	return !d.gone(repo) && d.st.Inventory[repo].Account != from
+// goneFrom reports a repository account no longer reaches: gone, or held
+// by another account, which a move to another owner reads as (D36).
+func (d *deriver) goneFrom(repo, account forge.ID) bool {
+	return d.gone(repo) || d.st.Inventory[repo].Account != account
 }
 
 func (d *deriver) definition(profile string) json.RawMessage {
@@ -199,11 +200,9 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 		switch {
 		case slices.Contains(members, m.Repository):
 			m.Leaving, m.LeavingSince = "", time.Time{}
-		case d.gone(m.Repository):
+		case d.goneFrom(m.Repository, b.Account):
 			continue
 		case m.Leaving != "":
-		case d.moved(m.Repository, b.Account):
-			m.Leaving, m.LeavingSince = store.DrainOwner, d.st.At
 		default:
 			m.Leaving, m.LeavingSince = store.DrainSettings, d.settingsStart(m.Repository, b.Profile)
 		}
@@ -224,12 +223,12 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 // realiser's cut; any other active binding drains.
 func (d *deriver) drop(b *store.Binding) {
 	if b.Strategy == store.StrategyGroup {
-		b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.gone(m.Repository) })
+		b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
 		if len(b.Members) == 0 {
 			return
 		}
 	}
-	if b.State != store.StateActive || b.Strategy == store.StrategyRepository && d.gone(b.Members[0].Repository) {
+	if b.State != store.StateActive || b.Strategy == store.StrategyRepository && d.goneFrom(b.Members[0].Repository, b.Account) {
 		return
 	}
 	class := d.classOf(b)
@@ -238,20 +237,15 @@ func (d *deriver) drop(b *store.Binding) {
 		m := &b.Members[i]
 		switch {
 		case m.Leaving != "":
-		case class == store.DrainOwner:
-			m.DrainStart = d.st.At
 		case class == store.DrainSettings:
 			m.DrainStart = d.settingsStart(m.Repository, b.Profile)
 		}
 	}
 }
 
-// classOf answers what drains b (§9.5's class table): its repositories
-// transferred, its account's strategy changed, or the operator's save.
+// classOf answers what drains b (§9.5's class table): its account's
+// strategy changed, or the operator's save.
 func (d *deriver) classOf(b *store.Binding) store.DrainClass {
-	if !slices.ContainsFunc(b.Members, func(m store.Member) bool { return !d.moved(m.Repository, b.Account) }) {
-		return store.DrainOwner
-	}
 	if s := d.st.Accounts[b.Account]; s != "" && s != b.Strategy {
 		return store.DrainRealisation
 	}

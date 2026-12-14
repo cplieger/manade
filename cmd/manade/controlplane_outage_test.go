@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,30 +11,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
-// writeStoreFile leaves at path a store file whose meta holds the stamp
-// raw, as the build that stamped it wrote it, with a namespace this build
-// does not declare when undeclared is set.
-func writeStoreFile(t *testing.T, path, raw string, undeclared bool) {
+// writeStoreFile creates at path a store file of the schema named name,
+// its one table realise.bindings under the codec revision revision.
+func writeStoreFile(t *testing.T, path, name, revision string) {
 	t.Helper()
-	s := bolttable.NewSchema("manade")
-	meta := bolttable.Must(bolttable.Define(bolttable.Must(s.Namespace("meta")), 0x01, "meta",
-		bolttable.BytesKey{}, bolttable.JSON[json.RawMessage](1), bolttable.TableOptions{}))
-	if undeclared {
-		bolttable.Must(bolttable.Define(bolttable.Must(s.Namespace("later")), 0xef, "rows",
-			bolttable.BytesKey{}, bolttable.JSON[json.RawMessage](1), bolttable.TableOptions{}))
-	}
-	db, err := bolttable.Open(path, s, bolttable.Options{})
+	s := bolttable.Must(bolttable.NewSchema(name))
+	ns := bolttable.Must(s.Namespace("realise", bolttable.NamespaceOptions{ID: "realise"}))
+	bolttable.Must(bolttable.DefineTable(ns, 0x0e, "bindings", bolttable.BytesKey{},
+		bolttable.JSON[struct{ ID string }](bolttable.JSONOptions{Revision: revision}), bolttable.TableOptions{ID: "realise.bindings"}))
+	db, err := bolttable.Create(t.Context(), path, s, bolttable.Options{Name: "product", Build: "v9.0.0"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := json.RawMessage(raw)
-	if err := db.Update(t.Context(), func(tx *bolttable.Tx) error { return meta.Put(tx, []byte("store"), &v) }); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := db.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,20 +46,17 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 		write               func(t *testing.T, path string)
 	}{
 		{"newer", "newer", "written by a newer version of manade", func(t *testing.T, path string) {
-			writeStoreFile(t, path, `{"format":2,"build":"v9.0.0"}`, false)
-		}},
-		{"newerWithANamespaceItAdded", "newer", "written by a newer version of manade", func(t *testing.T, path string) {
-			writeStoreFile(t, path, `{"format":2,"build":"v9.0.0"}`, true)
+			writeStoreFile(t, path, "manade", "later")
 		}},
 		{"format", "format", "written by another version of manade, or is not manade's file", func(t *testing.T, path string) {
-			writeStoreFile(t, path, `{"format":1,"build":"v1.4.0"}`, true)
+			writeStoreFile(t, path, "grelot", "")
 		}},
 		{"damaged", "damaged", "its file is damaged", func(t *testing.T, path string) {
 			if err := os.WriteFile(path, bytes.Repeat([]byte{0x5a}, 16<<10), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"unreadable", "unreadable", "its file cannot be read", func(t *testing.T, path string) {
+		{"unwritable", "unwritable", "its file cannot be written", func(t *testing.T, path string) {
 			if err := os.Mkdir(path, 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -129,7 +119,7 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			if after := snapshotPath(t, path); !bytes.Equal(after, before) {
 				t.Errorf("the outage changed the file: %d bytes, was %d", len(after), len(before))
 			}
-			lock, err := bolttable.LockPath(path, 0)
+			lock, err := bolttable.TryLockPath(path)
 			if err != nil {
 				t.Fatalf("the stop left the store's lock held: %v", err)
 			}

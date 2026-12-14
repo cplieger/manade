@@ -1,10 +1,10 @@
 package store
 
 import (
-	"slices"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/ordkey"
 )
 
 // The host events' kinds.
@@ -102,10 +102,10 @@ func (h *HistoryTx) PutHostEvent(e *HostEvent) error {
 // HostEvents visits host's events at or after from, oldest first, until fn
 // answers false.
 func (h *HistoryTx) HostEvents(host string, from time.Time, fn func(*HostEvent) (bool, error)) error {
-	prefix := append([]byte(host), 0)
-	rg := bolttable.Range{Prefix: prefix, From: slices.Concat(prefix, ageBytes(from))}
-	return hostEventsByHost.Scan(h.tx.Read(), rg, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		e, found, err := hostEvents.Get(h.tx.Read(), id)
+	prefix := ordkey.AppendString(nil, host)
+	rg := bolttable.Range{Prefix: prefix, From: ordkey.AppendTime(prefix, from)}
+	return hostEventsByHost.Scan(h.tx.Read(), rg, func(hit bolttable.IndexHit[uint64]) (bool, error) {
+		e, found, err := hostEventsByHost.Row(h.tx.Read(), hit)
 		if err != nil || !found {
 			return err == nil, err
 		}
@@ -129,9 +129,9 @@ func (h *HistoryTx) PutProbe(p *Probe) error {
 
 // Probes visits host's probes, newest first, until fn answers false.
 func (h *HistoryTx) Probes(host string, fn func(*Probe) (bool, error)) error {
-	rg := bolttable.Range{Prefix: append([]byte(host), 0), Reverse: true}
-	return probesByHost.Scan(h.tx.Read(), rg, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		p, found, err := probes.Get(h.tx.Read(), id)
+	rg := bolttable.Range{Prefix: ordkey.AppendString(nil, host), Reverse: true}
+	return probesByHost.Scan(h.tx.Read(), rg, func(hit bolttable.IndexHit[uint64]) (bool, error) {
+		p, found, err := probesByHost.Row(h.tx.Read(), hit)
 		if err != nil || !found {
 			return err == nil, err
 		}
@@ -169,8 +169,8 @@ func (h *HistoryTx) DeleteHostSeen(host string) error {
 // deleteBefore deletes every row of t whose byAge entry is before cutoff.
 func deleteBefore[V any](tx *bolttable.Tx, t *bolttable.Table[uint64, V], byAge *bolttable.Index[uint64, V], cutoff time.Time) error {
 	var ids []uint64
-	err := byAge.Scan(tx.Read(), bolttable.Range{To: ageBytes(cutoff)}, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		ids = append(ids, id)
+	err := byAge.Scan(tx.Read(), bolttable.Range{To: ageKey(cutoff)}, func(hit bolttable.IndexHit[uint64]) (bool, error) {
+		ids = append(ids, hit.RowKey)
 		return true, nil
 	})
 	for _, id := range ids {
@@ -185,11 +185,11 @@ func deleteBefore[V any](tx *bolttable.Tx, t *bolttable.Table[uint64, V], byAge 
 // timeIndexes declares a host-and-time and a time index on t, each row
 // keyed by at.
 func timeIndexes[V any](t *bolttable.Table[uint64, V], name string, host func(*V) string, at func(*V) time.Time) (byHost, byAge *bolttable.Index[uint64, V]) {
-	byHost = bolttable.Must(bolttable.DefineIndex(t, name+"_by_host", bolttable.IndexOptions{Version: 1},
-		func(_ uint64, v *V) []bolttable.Entry {
-			return []bolttable.Entry{{Key: append(append([]byte(host(v)), 0), ageBytes(at(v))...)}}
+	byHost = bolttable.Must(bolttable.DefineIndex(t, name+"_by_host", bolttable.IndexOptions{Revision: "1"},
+		func(_ uint64, v *V) ([]bolttable.Entry, error) {
+			return []bolttable.Entry{{Key: ordkey.AppendTime(ordkey.AppendString(nil, host(v)), at(v))}}, nil
 		}))
-	byAge = bolttable.Must(bolttable.DefineIndex(t, name+"_by_age", bolttable.IndexOptions{Version: 1},
-		func(_ uint64, v *V) []bolttable.Entry { return []bolttable.Entry{{Key: ageBytes(at(v))}} }))
+	byAge = bolttable.Must(bolttable.DefineIndex(t, name+"_by_age", bolttable.IndexOptions{Revision: "1"},
+		func(_ uint64, v *V) ([]bolttable.Entry, error) { return []bolttable.Entry{{Key: ageKey(at(v))}}, nil }))
 	return byHost, byAge
 }

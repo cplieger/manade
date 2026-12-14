@@ -3,7 +3,7 @@ package store
 import (
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // entry is one journal row: a change to this file's state, an

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
@@ -143,9 +143,9 @@ func serveOpen(ctx context.Context, r *cpRun, st *store.Store, path string) int 
 	if err == nil {
 		return serveStore(ctx, r, st)
 	}
-	// New holds the lock, so no open fails with ErrLocked, the one error
-	// OpenFailure does not class.
-	class, _ := bolttable.OpenFailure(err)
+	// New holds the lock, so no open fails with ErrLocked, which
+	// OutageClass does not class.
+	class, _ := bolttable.OutageClass(err)
 	r.log.Error("The control plane's store cannot open, so the control plane serves nothing until the file is repaired or replaced and it restarts",
 		"file", path, "class", class, "error", err, "ops", r.ops.String())
 	r.health.outage(httpserver.OutageClass(class))

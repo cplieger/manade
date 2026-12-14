@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/bolttabletest"
 )
 
 // failCommits has the stores the test opens fail every commit while the
@@ -16,15 +17,17 @@ import (
 func failCommits(t *testing.T, lease time.Duration) *atomic.Bool {
 	t.Helper()
 	var failing atomic.Bool
-	oldFault, oldLease := commitFault, writeLease
-	commitFault = func(context.Context) error {
-		if failing.Load() {
-			return errors.New("test: the disk is full")
-		}
-		return nil
+	oldFaults, oldLease := withFaults, writeLease
+	withFaults = func(o bolttable.Options) bolttable.Options {
+		return bolttabletest.WithFaults(o, bolttabletest.Faults{Commit: func(context.Context) error {
+			if failing.Load() {
+				return errors.New("test: the disk is full")
+			}
+			return nil
+		}})
 	}
 	writeLease = lease
-	t.Cleanup(func() { commitFault, writeLease = oldFault, oldLease })
+	t.Cleanup(func() { withFaults, writeLease = oldFaults, oldLease })
 	return &failing
 }
 

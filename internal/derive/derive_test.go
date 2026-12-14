@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"maps"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/cplieger/manade/internal/config"
@@ -145,16 +146,18 @@ func TestAPlanChangeDrainsByRealisation(t *testing.T) {
 	})
 }
 
-func TestATransferDrainsByOwner(t *testing.T) {
+// A repository moved to another owner is unreachable under its old account
+// and a new repository under its new one (D36, §9.6): a group writes it out
+// at once, a repository binding keeps its state for the realiser's cut, and
+// the new account's bindings serve it.
+func TestARepositoryMovedToAnotherOwnerIsUnreachableUnderTheOld(t *testing.T) {
 	st, base := bound(t)
 	doc := parse(t, fourOwners, st.Inventory)
 	t.Run("a personal repository to an organisation", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Inventory[id("github:11")] = config.RepositoryFacts{Account: freeOrg}
 		got := Run(doc, &next)
-		wantLines(t, got.Bindings, append(fourOwnersBound[2:],
-			"repository github:1001 default [github:11 start t1] draining owner",
-			"repository github:1001 alice-ci [github:11 start t1] draining owner",
+		wantLines(t, got.Bindings, append(slices.Clone(fourOwnersBound),
 			"repository github:2001 default [github:11] active",
 			"repository github:2001 alice-ci [github:11] active",
 		)...)
@@ -164,8 +167,8 @@ func TestATransferDrainsByOwner(t *testing.T) {
 		next.Inventory[id("github:41")] = config.RepositoryFacts{Account: bob}
 		got := Run(doc, &next)
 		wantLines(t, got.Bindings, append(fourOwnersBound[:8:8],
-			"group github:2002 default [github:41 leaving owner t1, github:42] active",
-			"group github:2002 team-ci [github:41 leaving owner t1, github:42] active",
+			"group github:2002 default [github:42] active",
+			"group github:2002 team-ci [github:42] active",
 			"repository github:1002 default [github:41] active",
 			"repository github:1002 team-ci [github:41] active",
 		)...)
@@ -175,9 +178,7 @@ func TestATransferDrainsByOwner(t *testing.T) {
 		next.Inventory[id("github:21")] = config.RepositoryFacts{Account: teamOrg}
 		got := Run(doc, &next)
 		wantLines(t, got.Bindings,
-			fourOwnersBound[0], fourOwnersBound[1],
-			"repository github:1002 default [github:21 start t1] draining owner",
-			"repository github:1002 bob-ci [github:21 start t1] draining owner",
+			fourOwnersBound[0], fourOwnersBound[1], fourOwnersBound[2], fourOwnersBound[3],
 			fourOwnersBound[4], fourOwnersBound[5], fourOwnersBound[6], fourOwnersBound[7],
 			"group github:2002 default [github:21, github:41, github:42] active",
 			"group github:2002 bob-ci [github:21] active",

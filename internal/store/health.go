@@ -2,9 +2,10 @@ package store
 
 import (
 	"context"
+	"os"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/manade/internal/host/platform"
 )
 
@@ -13,41 +14,40 @@ import (
 // clears is no fault; a test seam.
 var writeLease = 2 * time.Minute
 
-// commitFault is bolttable.Options.CommitFault, a test seam.
-var commitFault func(context.Context) error
-
-// writeClass is the one class of every write: a commit is the file's,
-// whatever table it writes.
-const writeClass = "write"
-
-// update runs fn in one write transaction and records its commit.
+// update runs fn in one write transaction.
 func (s *Store) update(ctx context.Context, fn func(*bolttable.Tx) error) error {
-	err := s.live.Update(ctx, fn)
-	s.writes.Record(writeClass, err)
-	return closedAs(err)
+	live, err := s.handle()
+	if err != nil {
+		return err
+	}
+	return closedAs(live.Update(ctx, fn))
 }
 
-// Healthy reports false once the store's writes have failed for longer
-// than writeLease with none committed since.
+// writes answers the handle's write record, empty before Open.
+func (s *Store) writes() bolttable.WriteRecord {
+	if s.live == nil {
+		return bolttable.WriteRecord{}
+	}
+	return s.live.WriteHealth().Record()
+}
+
+// Healthy reports false while the open is fenced, and once the store's
+// writes have failed for longer than writeLease with none committed since.
 func (s *Store) Healthy() bool {
-	rec, _ := s.writes.Class(writeClass)
-	return !rec.Failing || time.Since(rec.FirstFailed) <= writeLease
+	rec := s.writes()
+	return !rec.Fenced && (!rec.Failing || time.Since(rec.FirstFailed) <= writeLease)
 }
 
-// WriteFailures counts the writes whose commit failed since Open.
-func (s *Store) WriteFailures() uint64 {
-	rec, _ := s.writes.Class(writeClass)
-	return rec.Failures
-}
+// WriteFailures counts the writes whose commit failed since New.
+func (s *Store) WriteFailures() uint64 { return s.writes().Failures }
 
 // Size answers the file's size in bytes.
 func (s *Store) Size() (int64, error) {
-	db, err := s.live.Pin()
+	fi, err := os.Stat(s.path)
 	if err != nil {
-		return 0, closedAs(err)
+		return 0, err
 	}
-	sp, err := db.Space()
-	return sp.FileBytes, closedAs(err)
+	return fi.Size(), nil
 }
 
 // VolumeFree answers the bytes free to the control plane on the

@@ -69,3 +69,7 @@ func (id *ID) UnmarshalText(b []byte) error {
 	*id = v
 	return nil
 }
+
+// SchemaDescriptor names the identity's stored form, the text MarshalText
+// writes, for the store's JSON codec.
+func (ID) SchemaDescriptor() string { return "forge.id.text" }

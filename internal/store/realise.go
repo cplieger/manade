@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/ordkey"
 	"github.com/cplieger/manade/internal/forge"
 )
 
@@ -19,7 +21,7 @@ type Derived struct {
 	Sequence uint64 `json:"sequence"`
 }
 
-// derivedKey is Derived's key in meta.
+// derivedKey is Derived's one row.
 var derivedKey = []byte("derived")
 
 // ErrDeriveOutOfTurn is a derive committed with a sequence other than the
@@ -58,15 +60,20 @@ type DrainClass string
 const (
 	DrainSettings    DrainClass = "settings"
 	DrainRealisation DrainClass = "realisation"
-	DrainOwner       DrainClass = "owner"
+	// DrainPermission is a group binding frozen beside its successor by a
+	// change of its profile's privilege or a dropped member; it never
+	// returns to active.
+	DrainPermission DrainClass = "permission"
 )
 
 // Binding is one row of realise.bindings: one scale set with its account,
 // profile and the repositories it serves.
 type Binding struct {
 	Facts      map[string]string `json:"facts,omitempty"`
+	Credential *CredentialRef    `json:"credential,omitempty"`
 	GitHub     GitHubObjects     `json:"github"`
 	Since      time.Time         `json:"since"`
+	QuietSince time.Time         `json:"quiet_since,omitzero"`
 	ReadBackAt time.Time         `json:"read_back_at,omitzero"`
 	Account    forge.ID          `json:"account"`
 	ID         string            `json:"id"`
@@ -76,11 +83,33 @@ type Binding struct {
 	State      BindingState      `json:"state"`
 	Cause      string            `json:"cause,omitempty"`
 	DrainClass DrainClass        `json:"drain_class,omitempty"`
+	// ReplacedBy is a permission predecessor's current replacement.
+	ReplacedBy string `json:"replaced_by,omitempty"`
+	// NameHolder is a successor's undeleted predecessor that holds the
+	// final name.
+	NameHolder string `json:"name_holder,omitempty"`
 	// Snapshot is the profile's definition at Revision, which a draining
 	// binding keeps so its runners start under it after the profile changes.
 	Snapshot json.RawMessage `json:"profile_snapshot,omitempty"`
 	Members  []Member        `json:"members"`
 	Revision uint64          `json:"revision"`
+}
+
+// CredentialRef is the credential a binding realises under, recorded at
+// its create, from which its own clients are built at boot.
+type CredentialRef struct {
+	ID string `json:"id"`
+	// Target is the registration target its scale set registers runners
+	// under.
+	Target string `json:"target,omitempty"`
+	// Generation is the credential's secret generation, which a new secret
+	// draws anew.
+	Generation uint64 `json:"generation"`
+	// InstallationID is an App's installation, zero for a token.
+	InstallationID int64 `json:"installation_id,omitzero"`
+	// AttachmentRevision is the account's attachment revision at the last
+	// change that reached the binding.
+	AttachmentRevision uint64 `json:"attachment_revision"`
 }
 
 // Member is one repository a binding serves.
@@ -89,12 +118,13 @@ type Member struct {
 	ReadBackAt time.Time `json:"read_back_at,omitzero"`
 	// LeavingSince is a leaving member's drain start, zero until recorded.
 	LeavingSince time.Time `json:"leaving_since,omitzero"`
+	QuietSince   time.Time `json:"quiet_since,omitzero"`
 	// DrainStart is the member's start while its binding drains, zero
 	// until recorded or where its class records none.
 	DrainStart time.Time `json:"drain_start,omitzero"`
 	Repository forge.ID  `json:"repository"`
-	// Leaving is the class of what drops the member from a group binding
-	// that stays desired: settings or owner; empty for a member staying.
+	// Leaving is settings for a member a save drops from a group binding
+	// that stays desired; empty for a member staying.
 	Leaving DrainClass `json:"leaving,omitempty"`
 }
 
@@ -121,21 +151,41 @@ type RunnerGroup struct {
 }
 
 // GroupIntent is a runner group create outstanding: created under
-// TemporaryName, which only this intent knows, then renamed to Name.
+// TemporaryName, which only this intent knows, then renamed to Name. Only
+// the ID its create returned makes a group the binding's.
 type GroupIntent struct {
 	At            time.Time `json:"at"`
 	Name          string    `json:"name"`
 	TemporaryName string    `json:"temporary_name"`
-	ID            int64     `json:"id,omitzero"`
+	// Predecessor is a permission successor's predecessor, which holds
+	// Name until it is deleted.
+	Predecessor   string `json:"predecessor,omitempty"`
+	ID            int64  `json:"id,omitzero"`
+	ProofSetID    int64  `json:"proof_set_id,omitzero"`
+	ProofRunnerID int64  `json:"proof_runner_id,omitzero"`
 }
 
-// ScaleSetIntent is a scale set create outstanding. GitHubDate is the Date
-// header of the lookup before the create: a set found later is this
-// intent's only when GitHub created it at or after that time, less a margin.
+// ScaleSetIntent is a scale set create outstanding, its Nonce naming the
+// attempt in its journal rows. Only the ID its create returned makes a set
+// the binding's.
 type ScaleSetIntent struct {
-	At         time.Time `json:"at"`
-	GitHubDate time.Time `json:"github_date"`
-	Name       string    `json:"name"`
+	At    time.Time `json:"at"`
+	Name  string    `json:"name"`
+	Nonce string    `json:"nonce"`
+}
+
+// nonceRe is a create attempt's nonce: 10 random base32 characters.
+var nonceRe = regexp.MustCompile(`^[a-z2-7]{10}$`)
+
+// key is the binding's key, on which at most one binding is active: its
+// account, profile and strategy, and under the repository strategy its one
+// repository.
+func (b *Binding) key() []byte {
+	k := ordkey.AppendString(ordkey.AppendString(ordkey.AppendString(nil, b.Account.String()), b.Profile), string(b.Strategy))
+	if b.Strategy == StrategyRepository && len(b.Members) == 1 {
+		k = ordkey.AppendString(k, b.Members[0].Repository.String())
+	}
+	return k
 }
 
 // Bindings answers the committed derive and every binding row, ordered by
@@ -145,7 +195,7 @@ func (s *Store) Bindings(ctx context.Context) (Derived, []Binding, error) {
 	var out []Binding
 	err := s.view(ctx, func(r *bolttable.ReadTx) error {
 		var err error
-		if d, err = readDerived(r); err != nil {
+		if d, _, err = derived.Get(r, derivedKey); err != nil {
 			return err
 		}
 		return bindings.Scan(r, bolttable.Range{}, func(_ []byte, v *Binding) (bool, error) {
@@ -158,8 +208,8 @@ func (s *Store) Bindings(ctx context.Context) (Derived, []Binding, error) {
 
 // CommitDerive records d and writes rows, each replacing the row of its ID,
 // in one transaction. d must take the next sequence at no older a revision
-// (ErrDeriveOutOfTurn otherwise), and every row must be well formed; a
-// refusal writes nothing.
+// (ErrDeriveOutOfTurn otherwise), every row must be well formed, and no key
+// may hold two active bindings; a refusal writes nothing.
 func (s *Store) CommitDerive(ctx context.Context, d Derived, rows []Binding) error {
 	for i := range rows {
 		if err := checkBinding(&rows[i]); err != nil {
@@ -170,7 +220,7 @@ func (s *Store) CommitDerive(ctx context.Context, d Derived, rows []Binding) err
 }
 
 func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
-	cur, err := readDerived(tx.Read())
+	cur, _, err := derived.Get(tx.Read(), derivedKey)
 	if err != nil {
 		return err
 	}
@@ -178,12 +228,7 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 		return fmt.Errorf("%w: revision %d sequence %d after revision %d sequence %d",
 			ErrDeriveOutOfTurn, d.Revision, d.Sequence, cur.Revision, cur.Sequence)
 	}
-	v, err := json.Marshal(d)
-	if err != nil {
-		return err
-	}
-	raw := json.RawMessage(v)
-	if err := meta.Put(tx, derivedKey, &raw); err != nil {
+	if err := derived.Put(tx, derivedKey, &d); err != nil {
 		return err
 	}
 	for i := range rows {
@@ -192,18 +237,6 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 		}
 	}
 	return nil
-}
-
-func readDerived(r *bolttable.ReadTx) (Derived, error) {
-	raw, found, err := meta.Get(r, derivedKey)
-	if err != nil || !found {
-		return Derived{}, err
-	}
-	var d Derived
-	if err := json.Unmarshal(raw, &d); err != nil {
-		return Derived{}, fmt.Errorf("%w: meta %s: %w", bolttable.ErrCorrupt, derivedKey, err)
-	}
-	return d, nil
 }
 
 func checkBinding(b *Binding) error {
@@ -217,8 +250,15 @@ func checkBinding(b *Binding) error {
 		return bad(fmt.Sprintf("forge %q", b.Forge))
 	case b.Account.Forge != b.Forge:
 		return bad(fmt.Sprintf("account %q is not of forge %q", b.Account.String(), b.Forge))
+	case b.Credential != nil && b.Credential.ID == "":
+		return bad("a credential reference with no ID")
+	case b.ReplacedBy != "" && b.DrainClass != DrainPermission:
+		return bad("a replacement on a binding that is no permission predecessor")
 	}
 	if err := checkLifecycle(b.State, b.DrainClass); err != nil {
+		return bad(err.Error())
+	}
+	if err := checkIntents(&b.GitHub); err != nil {
 		return bad(err.Error())
 	}
 	for i := range b.Members {
@@ -230,17 +270,40 @@ func checkBinding(b *Binding) error {
 			return bad(fmt.Sprintf("member %d: %v", i, err))
 		}
 	}
+	if err := checkStrategy(b); err != nil {
+		return bad(err.Error())
+	}
+	return nil
+}
+
+// checkStrategy holds a repository binding to its one repository, with no
+// runner group and no permission drain.
+func checkStrategy(b *Binding) error {
 	switch b.Strategy {
 	case StrategyRepository:
-		if len(b.Members) != 1 {
-			return bad(fmt.Sprintf("a repository binding serves one repository, not %d", len(b.Members)))
-		}
-		if b.GitHub.Group != nil || b.GitHub.GroupIntent != nil {
-			return bad("a repository binding has no runner group")
+		switch {
+		case len(b.Members) != 1:
+			return fmt.Errorf("a repository binding serves one repository, not %d", len(b.Members))
+		case b.GitHub.Group != nil || b.GitHub.GroupIntent != nil:
+			return errors.New("a repository binding has no runner group")
+		case b.DrainClass == DrainPermission:
+			return errors.New("a repository binding changes its privilege in place")
 		}
 	case StrategyGroup:
 	default:
-		return bad(fmt.Sprintf("strategy %q", b.Strategy))
+		return fmt.Errorf("strategy %q", b.Strategy)
+	}
+	return nil
+}
+
+// checkIntents holds each outstanding create to the fields its recovery
+// reads.
+func checkIntents(g *GitHubObjects) error {
+	if i := g.GroupIntent; i != nil && (i.Name == "" || i.TemporaryName == "" || i.At.IsZero()) {
+		return errors.New("a group intent needs its name, temporary name and time")
+	}
+	if i := g.ScaleSetIntent; i != nil && (i.Name == "" || !nonceRe.MatchString(i.Nonce) || i.At.IsZero()) {
+		return errors.New("a scale set intent needs its name, a nonce of 10 base32 characters and its time")
 	}
 	return nil
 }
@@ -252,7 +315,7 @@ func checkLeaving(s Strategy, m *Member) error {
 			return errors.New("a leaving time on a member not leaving")
 		}
 		return nil
-	case DrainSettings, DrainOwner:
+	case DrainSettings:
 		if s != StrategyGroup {
 			return errors.New("only a group binding's member leaves it")
 		}
@@ -282,7 +345,7 @@ func checkLifecycle(st BindingState, c DrainClass) error {
 		return fmt.Errorf("state %q", st)
 	}
 	switch c {
-	case DrainSettings, DrainRealisation, DrainOwner:
+	case DrainSettings, DrainRealisation, DrainPermission:
 		return nil
 	}
 	return fmt.Errorf("drain class %q", c)

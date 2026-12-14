@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/go/urlform"
 )
 
