@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/sealed"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/manade/internal/store"
 )
 

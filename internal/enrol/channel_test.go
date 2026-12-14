@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/sealed"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/hostlink"
 )

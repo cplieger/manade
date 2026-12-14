@@ -10,7 +10,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/keylock"
-	"github.com/cplieger/go/sealed"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
@@ -116,8 +116,9 @@ func startHosts(ctx context.Context, r *cpRun, st *store.Store, keys *sealed.Key
 	return h, nil
 }
 
-// keyFileCause names the class of a key file failure. sealed's error text
-// carries the file's path, an operator value, so it is never logged.
+// keyFileCause names the class of a key file failure as manade's own fixed
+// sentence, logged beside KEY_PATH, so the log holds no text from outside
+// manade.
 func keyFileCause(err error) string {
 	switch {
 	case errors.Is(err, sealed.ErrUnsafeKeyFile):

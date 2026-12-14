@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keylock"
-	"github.com/cplieger/go/sealed"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
