@@ -67,15 +67,15 @@ func TestParseSectionWithNoProfile(t *testing.T) {
 func TestParseSectionRefusals(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, doc, path string }{
-		{"noOwnHost", `{"hosts": {}}`, "hosts"},
+		{"noOwnHost", `{"hosts": {}}`, "hosts[nas]"},
 		{"anotherHost", `{"hosts": {"nas": {}, "lan": {}}}`, "hosts[lan]"},
 		{"capacity", `{"hosts": {"nas": {"capacity": {"cpus": 2, "memory": "4GiB"}}}}`, "hosts[nas].capacity"},
 		{"accepting", `{"hosts": {"nas": {"accepting": false}}}`, "hosts[nas].accepting"},
 		{"profileHosts", `{"hosts": {"nas": {}}, "profiles": {"p": {"hosts": ["nas"]}}}`, "profiles[p].hosts"},
 		{"profileDeleting", `{"hosts": {"nas": {}}, "profiles": {"p": {"deleting": true}}}`, "profiles[p].deleting"},
 		{"profileRetiring", `{"hosts": {"nas": {}}, "profiles": {"p": {"retiring": ["acme/app"]}}}`, "profiles[p].retiring"},
-		{"scopes", `{"hosts": {"nas": {}}, "scopes": []}`, ""},
-		{"queue", `{"hosts": {"nas": {}}, "queue": {}}`, ""},
+		{"scopes", `{"hosts": {"nas": {}}, "scopes": []}`, documentPath},
+		{"queue", `{"hosts": {"nas": {}}, "queue": {}}`, documentPath},
 		{"addressNoPort", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77"}}`, "pool.host_address"},
 		{"addressNoHost", `{"hosts": {"nas": {}}, "pool": {"host_address": ":7464"}}`, "pool.host_address"},
 		{"addressPortZero", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77:0"}}`, "pool.host_address"},
@@ -83,7 +83,7 @@ func TestParseSectionRefusals(t *testing.T) {
 		{"addressWildcard4", `{"hosts": {"nas": {}}, "pool": {"host_address": "0.0.0.0:7464"}}`, "pool.host_address"},
 		{"addressWildcard6", `{"hosts": {"nas": {}}, "pool": {"host_address": "[::]:7464"}}`, "pool.host_address"},
 		{"addressSocket", `{"hosts": {"nas": {}}, "pool": {"host_address": "unix:///run/manade/hosts.sock"}}`, "pool.host_address"},
-		{"notAnObject", `[]`, ""},
+		{"notAnObject", `[]`, documentPath},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

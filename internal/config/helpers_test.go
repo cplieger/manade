@@ -107,6 +107,7 @@ func mustBuild(t *testing.T, cfg *Config, y string) *Config {
 // wantErr asserts err holds every substring.
 func wantErr(t *testing.T, err error, subs ...string) {
 	t.Helper()
+	checkFields(t, err)
 	if err == nil {
 		t.Fatalf("err = nil, want %q", subs)
 	}
@@ -120,6 +121,7 @@ func wantErr(t *testing.T, err error, subs ...string) {
 // paths answers the field paths err refuses, in order, or nil for none.
 func paths(t *testing.T, err error) []string {
 	t.Helper()
+	checkFields(t, err)
 	if err == nil {
 		return nil
 	}

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // fullDocument is a document naming every member, one mount and one allow
@@ -102,7 +104,7 @@ func fieldPath(jsonPath string) string { return tableEntryRe.ReplaceAllString(js
 func requiredAt(err error, jsonPath string) bool {
 	var fe FieldErrors
 	return errors.As(err, &fe) && slices.ContainsFunc(fe, func(e FieldError) bool {
-		return e.Path == fieldPath(jsonPath) && e.Code == codeRequired
+		return e.Path == fieldPath(jsonPath) && e.Code == errcode.FieldRequired
 	})
 }
 

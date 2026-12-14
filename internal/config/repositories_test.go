@@ -50,6 +50,7 @@ func parseWith(prev *Config, inv Inventory, d string) (*Config, error) {
 // none.
 func refusal(t *testing.T, err error, path string) FieldError {
 	t.Helper()
+	checkFields(t, err)
 	var fe FieldErrors
 	if !errors.As(err, &fe) {
 		t.Fatalf("err = %v, want field errors", err)
@@ -103,12 +104,12 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		name, doc, path, code, msg string
 	}{
-		{"keyNotAnIdentity", one(`"583231": {"default_profile": "small"}`), "repositories", "", "want a repository identity such as github:583231"},
-		{"keyZero", one(`"github:0": {"default_profile": "small"}`), "repositories", "", "want a repository identity"},
+		{"keyNotAnIdentity", one(`"583231": {"default_profile": "small"}`), "repositories", "pattern", "want a repository identity such as github:583231"},
+		{"keyZero", one(`"github:0": {"default_profile": "small"}`), "repositories", "pattern", "want a repository identity"},
 		{"keyOtherForge", one(`"gitlab:3": {"default_profile": "small"}`), "repositories", "forge_unknown", "names a forge this build does not serve"},
-		{"defaultMissing", one(`"github:501": {}`), "repositories[github:501].default_profile", codeRequired, "required: the profile this repository's jobs run on"},
-		{"defaultNamesNoProfile", one(`"github:501": {"default_profile": "medium"}`), "repositories[github:501].default_profile", "", "names no profile; define it or choose another"},
-		{"defaultName", one(`"github:501": {"default_profile": "Big"}`), "repositories[github:501].default_profile", "", "want a lowercase DNS label"},
+		{"defaultMissing", one(`"github:501": {}`), "repositories[github:501].default_profile", "required", "required: the profile this repository's jobs run on"},
+		{"defaultNamesNoProfile", one(`"github:501": {"default_profile": "medium"}`), "repositories[github:501].default_profile", "enum", "names no profile; define it or choose another"},
+		{"defaultName", one(`"github:501": {"default_profile": "Big"}`), "repositories[github:501].default_profile", "pattern", "want a lowercase DNS label"},
 		{
 			"defaultNotAllowed", served(`"github:501": {"default_profile": "build"}`, `"small": {}, "build": {"access": ["github:601"]}`),
 			"repositories[github:501].default_profile", "default_profile_not_allowed", "names a profile that may not serve this repository",
@@ -117,11 +118,11 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 			"noProfile", served(`"github:501": {"default_profile": "build"}`, `"build": {"access": ["github:601"]}`),
 			"repositories[github:501]", "no_profile_left", "no profile may serve this repository",
 		},
-		{"accessWord", served(`"github:501": {"default_profile": "small"}`, `"small": {"access": "some"}`), "profiles[small].access", "", "want all or a list of repository identities"},
-		{"accessNumber", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": [501]}`), "profiles[b].access[0]", "", "want a repository identity"},
-		{"accessMalformed", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": ["github:01"]}`), "profiles[b].access[0]", "", "want a repository identity"},
+		{"accessWord", served(`"github:501": {"default_profile": "small"}`, `"small": {"access": "some"}`), "profiles[small].access", "union", "want all or a list of repository identities"},
+		{"accessNumber", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": [501]}`), "profiles[b].access[0]", "pattern", "want a repository identity"},
+		{"accessMalformed", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": ["github:01"]}`), "profiles[b].access[0]", "pattern", "want a repository identity"},
 		{"accessOtherForge", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": ["gitlab:1"]}`), "profiles[b].access[0]", "forge_unknown", "names a forge this build does not serve"},
-		{"accessRepeated", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": ["github:501", "github:501"]}`), "profiles[b].access[1]", "", "repeats an earlier repository"},
+		{"accessRepeated", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": ["github:501", "github:501"]}`), "profiles[b].access[1]", "duplicate", "repeats an earlier repository"},
 		{
 			"elevatedAll", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "d": {"hosts": ["open"], "privileged": true}`),
 			"profiles[d].access", "access_all_elevated", "an elevated profile must list the repositories it serves (it sets privileged)",
@@ -134,13 +135,13 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 			"elevatedHost", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "d": {"hosts": ["open"]}`),
 			"profiles[d].access", "access_all_elevated", "hosts[open] is open, so every profile it serves lists the repositories it serves",
 		},
-		{"decodeUnderAKey", one(`"583231": {"x": 1}`), "repositories", "", "holds an unknown key"},
+		{"decodeUnderAKey", one(`"583231": {"x": 1}`), "repositories", "unknown", "holds an unknown key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, err := parseWith(nil, mixed, tc.doc)
 			fe := refusal(t, err, tc.path)
-			if fe.Code != tc.code || !strings.Contains(fe.Message, tc.msg) {
+			if string(fe.Code) != tc.code || !strings.Contains(fe.Message, tc.msg) {
 				t.Errorf("refusal = %+v, want code %q and %q", fe, tc.code, tc.msg)
 			}
 		})
@@ -184,7 +185,7 @@ func TestASaveNeverStrandsARepository(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, err := parseWith(prev, mixed, tc.doc)
-			if fe := refusal(t, err, tc.path); fe.Code != tc.code {
+			if fe := refusal(t, err, tc.path); string(fe.Code) != tc.code {
 				t.Errorf("refusal = %+v, want %s", fe, tc.code)
 			}
 		})
@@ -296,7 +297,7 @@ func TestASectionNamesNoRepository(t *testing.T) {
 	self := nasSelf()
 	for _, tc := range []struct{ name, section, path string }{
 		{"access", `{"hosts": {"nas": {}}, "profiles": {"p": {"access": ["github:501"]}}}`, "profiles[p].access"},
-		{"repositories", `{"hosts": {"nas": {}}, "profiles": {"p": {}}, "repositories": {}}`, ""},
+		{"repositories", `{"hosts": {"nas": {}}, "profiles": {"p": {}}, "repositories": {}}`, documentPath},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

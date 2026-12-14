@@ -46,7 +46,7 @@ func TestACommittedDocumentKeepsItsOwnRules(t *testing.T) {
 	for _, tc := range []struct {
 		name, doc, path, code string
 	}{
-		{"notADocument", served(`"github:501": {"default_profile": "small", "x": 1}`, `"small": {}`), "repositories[github:501]", ""},
+		{"notADocument", served(`"github:501": {"default_profile": "small", "x": 1}`, `"small": {}`), "repositories[github:501]", "unknown"},
 		{
 			"defaultNotAllowed", served(`"github:501": {"default_profile": "build"}`, `"small": {}, "build": {"access": ["github:601"]}`),
 			"repositories[github:501].default_profile", "default_profile_not_allowed",
@@ -59,7 +59,7 @@ func TestACommittedDocumentKeepsItsOwnRules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, err := committedFixture([]byte(tc.doc))
-			if fe := refusal(t, err, tc.path); fe.Code != tc.code {
+			if fe := refusal(t, err, tc.path); string(fe.Code) != tc.code {
 				t.Errorf("refusal = %+v, want code %q", fe, tc.code)
 			}
 		})

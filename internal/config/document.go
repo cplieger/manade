@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/urlform"
 )
 
@@ -121,12 +122,12 @@ func (d *document) apply(cfg *Config, p *problems) {
 	cfg.HeadReserveAfter = need(p, "queue.head_reserve_after", d.Queue.HeadReserveAfter, parseDuration)
 	cfg.PoolName = d.Pool.Name
 	if present(p, "pool.name", cfg.PoolName) && !IsPoolName(cfg.PoolName) {
-		p.add("pool.name", invalid("want 1 to 14 lowercase letters, digits or dashes, starting with a letter"))
+		p.add("pool.name", mismatch("want 1 to 14 lowercase letters, digits or dashes, starting with a letter"))
 	}
 	cfg.RunnerVariable = d.Pool.RunnerVariable
 	if present(p, "pool.runner_variable", cfg.RunnerVariable) &&
 		(!variableRe.MatchString(cfg.RunnerVariable) || strings.HasPrefix(urlform.FoldHostASCII(cfg.RunnerVariable), "github_")) {
-		p.add("pool.runner_variable", invalid("want letters, digits or underscores, not starting with a digit or GITHUB_"))
+		p.add("pool.runner_variable", mismatch("want letters, digits or underscores, not starting with a digit or GITHUB_"))
 	}
 	if a := d.Pool.HostAddress; a != "" {
 		p.add("pool.host_address", CheckDialAddress(a))
@@ -168,7 +169,7 @@ func (d *document) scopes(p *problems) []Scope {
 			continue
 		}
 		if lk := urlform.FoldHostASCII(s.Key); seen[lk] {
-			p.addf(path, "repeats an earlier scope")
+			p.refuse(path, errcode.FieldDuplicate, "repeats an earlier scope")
 		} else {
 			seen[lk] = true
 			out = append(out, s)
@@ -187,10 +188,10 @@ func (ds *docScope) parse(path string, p *problems) (Scope, bool) {
 	if s.Kind != ScopeRepo {
 		s.RunnerGroup = cmp.Or(ds.RunnerGroup, "Default")
 	}
-	s.InstallationID = field(p, path+".installation_id", ds.InstallationID, positive(1<<53))
+	s.InstallationID = field(p, path+".installation_id", ds.InstallationID, positive(1<<53-1))
 	s.DefaultProfile = cmp.Or(ds.DefaultProfile, defaultProfile)
 	if !profileNameRe.MatchString(s.DefaultProfile) {
-		p.add(path+".default_profile", invalid(profileNameRule))
+		p.add(path+".default_profile", mismatch(profileNameRule))
 	}
 	s.Stopping = oneOf(p, path+".state", cmp.Or(ds.State, scopeServed), []string{scopeServed, scopeStopping}) == scopeStopping
 	return s, len(p.errs) == before
@@ -201,7 +202,7 @@ func (ds *docScope) target(path string, p *problems) Scope {
 	named := slices.DeleteFunc([]string{ds.Repo, ds.Org, ds.Enterprise}, func(v string) bool { return v == "" })
 	switch {
 	case len(named) != 1:
-		p.addf(path, "set exactly one of repo, org or enterprise")
+		p.refuse(path, errcode.FieldUnion, "set exactly one of repo, org or enterprise")
 		return Scope{}
 	case ds.Repo != "":
 		owner, repo, _ := strings.Cut(ds.Repo, "/")

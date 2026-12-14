@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/urlform"
 )
 
@@ -48,7 +49,7 @@ func (c *Config) checkDefault(s *Scope, p *problems) {
 	pr, ok := c.Profile(s.DefaultProfile)
 	switch {
 	case !ok:
-		p.addf(at, "names no profile; define it or choose another")
+		p.refuse(at, errcode.FieldEnum, "names no profile; define it or choose another")
 		return
 	case pr.Usable(s.Key):
 		return
@@ -195,7 +196,7 @@ func (c *Config) checkProfile(pr *Profile, p *problems) {
 	for _, name := range pr.Hosts {
 		h, ok := c.Host(name)
 		if !ok {
-			p.addf(at("hosts"), "names no host; define it under hosts or list another")
+			p.refuse(at("hosts"), errcode.FieldEnum, "names no host; define it under hosts or list another")
 			continue
 		}
 		checkFits(pr, h, at, p)
@@ -216,7 +217,7 @@ func (c *Config) checkProfile(pr *Profile, p *problems) {
 func checkFits(pr *Profile, h *Host, at func(string) string, p *problems) {
 	c := h.Capacity
 	refuse := func(key string) {
-		p.addf(at(key), "never fits %s.capacity.%s; raise it or list another host", HostPath(h.Name), key)
+		p.refuse(at(key), errcode.FieldRange, "never fits %s.capacity.%s; raise it or list another host", HostPath(h.Name), key)
 	}
 	if c.MilliCPUs > 0 && pr.MilliCPUs > c.MilliCPUs {
 		refuse("cpus")

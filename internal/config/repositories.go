@@ -8,19 +8,20 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/manade/internal/forge"
 )
 
 // The codes of the repository rules, as the API answers them.
 const (
-	codeForgeUnknown          = "forge_unknown"
-	codeDefaultNotAllowed     = "default_profile_not_allowed"
-	codeDefaultRetiring       = "default_profile_retiring"
-	codeNoProfileLeft         = "no_profile_left"
-	codeRepositoryPublic      = "repository_public"
-	codeAccessAllElevated     = "access_all_elevated"
-	codeRepositoryUnreachable = "repository_unreachable"
-	codeElevatedSpansAccounts = "elevated_access_spans_accounts"
+	codeForgeUnknown          errcode.Code = "forge_unknown"
+	codeDefaultNotAllowed     errcode.Code = "default_profile_not_allowed"
+	codeDefaultRetiring       errcode.Code = "default_profile_retiring"
+	codeNoProfileLeft         errcode.Code = "no_profile_left"
+	codeRepositoryPublic      errcode.Code = "repository_public"
+	codeAccessAllElevated     errcode.Code = "access_all_elevated"
+	codeRepositoryUnreachable errcode.Code = "repository_unreachable"
+	codeElevatedSpansAccounts errcode.Code = "elevated_access_spans_accounts"
 )
 
 const repositoryIdentityRule = "want a repository identity such as github:583231"
@@ -73,9 +74,9 @@ func identity(p *problems, path, raw string) (forge.ID, bool) {
 	id, err := forge.ParseID(raw)
 	switch {
 	case errors.Is(err, forge.ErrUnknown):
-		p.addCode(path, codeForgeUnknown, "names a forge this build does not serve")
+		p.refuse(path, codeForgeUnknown, "names a forge this build does not serve")
 	case err != nil:
-		p.add(path, invalid(repositoryIdentityRule))
+		p.add(path, mismatch(repositoryIdentityRule))
 	}
 	return id, err == nil
 }
@@ -88,9 +89,9 @@ func (d *document) repositories(p *problems) []Repository {
 		dr := d.Repositories[key]
 		switch {
 		case dr.DefaultProfile == "":
-			p.addCode(path+".default_profile", codeRequired, "required: the profile this repository's jobs run on")
+			p.refuse(path+".default_profile", errcode.FieldRequired, "required: the profile this repository's jobs run on")
 		case !profileNameRe.MatchString(dr.DefaultProfile):
-			p.add(path+".default_profile", invalid(profileNameRule))
+			p.add(path+".default_profile", mismatch(profileNameRule))
 		}
 		if ok {
 			out = append(out, Repository{ID: id, DefaultProfile: dr.DefaultProfile})
@@ -115,21 +116,21 @@ func access(p *problems, path string, raw any) []forge.ID {
 			at := path + "[" + strconv.Itoa(i) + "]"
 			s, isString := item.(string)
 			if !isString {
-				p.addf(at, "%s", repositoryIdentityRule)
+				p.refuse(at, errcode.FieldPattern, "%s", repositoryIdentityRule)
 				continue
 			}
 			id, ok := identity(p, at, s)
 			switch {
 			case !ok:
 			case slices.Contains(out, id):
-				p.addf(at, "repeats an earlier repository")
+				p.refuse(at, errcode.FieldDuplicate, "repeats an earlier repository")
 			default:
 				out = append(out, id)
 			}
 		}
 		return out
 	}
-	p.addf(path, "want all or a list of repository identities")
+	p.refuse(path, errcode.FieldUnion, "want all or a list of repository identities")
 	return nil
 }
 
@@ -144,12 +145,12 @@ func (c *Config) checkAccess(p *problems) {
 		}
 		at := profilePath(pr.Name) + ".access"
 		if g := pr.Grants(); len(g) > 0 {
-			p.addCode(at, codeAccessAllElevated, "an elevated profile must list the repositories it serves (it sets %s)", strings.Join(g, ", "))
+			p.refuse(at, codeAccessAllElevated, "an elevated profile must list the repositories it serves (it sets %s)", strings.Join(g, ", "))
 			continue
 		}
 		for _, name := range pr.Hosts {
 			if h, ok := c.Host(name); ok && h.elevated() != "" {
-				p.addCode(at, codeAccessAllElevated, "required: %s %s, so every profile it serves lists the repositories it serves", HostPath(name), h.elevated())
+				p.refuse(at, codeAccessAllElevated, "required: %s %s, so every profile it serves lists the repositories it serves", HostPath(name), h.elevated())
 			}
 		}
 	}
@@ -164,21 +165,21 @@ func (c *Config) checkServed(prev *Config, inv Inventory, p *problems) {
 	for _, r := range c.Repositories {
 		at := repositoryPath(r.ID.String())
 		if f, ok := inv[r.ID]; ok && f.Public && !f.Unreachable {
-			p.addCode(at, codeRepositoryPublic, "the inventory reads this repository as public, and the pool serves private repositories only; take its entry out")
+			p.refuse(at, codeRepositoryPublic, "the inventory reads this repository as public, and the pool serves private repositories only; take its entry out")
 		}
 		if !slices.ContainsFunc(c.Profiles, func(pr Profile) bool { return pr.Includes(r.ID) }) {
-			p.addCode(at, codeNoProfileLeft, "no profile may serve this repository: give a profile access to it, or take its entry out in the same save")
+			p.refuse(at, codeNoProfileLeft, "no profile may serve this repository: give a profile access to it, or take its entry out in the same save")
 			continue
 		}
 		pr, ok := c.Profile(r.DefaultProfile)
 		switch {
 		case r.DefaultProfile == "" || ok && pr.Includes(r.ID):
 		case prev.retires(r):
-			p.addCode(at+".default_profile", codeDefaultRetiring, "its default profile can no longer serve it; name its new default profile in the same save")
+			p.refuse(at+".default_profile", codeDefaultRetiring, "its default profile can no longer serve it; name its new default profile in the same save")
 		case !ok:
-			p.addf(at+".default_profile", "names no profile; define it or choose another")
+			p.refuse(at+".default_profile", errcode.FieldEnum, "names no profile; define it or choose another")
 		default:
-			p.addCode(at+".default_profile", codeDefaultNotAllowed, "names a profile that may not serve this repository; choose another default profile, or add the repository to that profile's access")
+			p.refuse(at+".default_profile", codeDefaultNotAllowed, "names a profile that may not serve this repository; choose another default profile, or add the repository to that profile's access")
 		}
 	}
 }

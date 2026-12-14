@@ -316,10 +316,10 @@ func TestHostNames(t *testing.T) {
 // at its first refusal.
 func TestDecodeRefusals(t *testing.T) {
 	for _, tc := range []struct{ name, doc, path, want string }{
-		{"notObject", `[1]`, "", "want an object"},
+		{"notObject", `[1]`, documentPath, "want an object"},
 		{"syntax", `{"hosts": `, "hosts", "want one JSON object"},
-		{"trailing", `{} {}`, "", "want one JSON object"},
-		{"duplicateKey", `{"queue": {}, "queue": {}}`, "queue", "want one JSON object"},
+		{"trailing", `{} {}`, documentPath, "want one JSON object"},
+		{"duplicateKey", `{"queue": {}, "queue": {}}`, documentPath, "repeats a key"},
 		{"unknownHostKey", `{"hosts": {"nas": {"cpus": 2}}}`, "hosts[nas]", "holds an unknown key"},
 		{"numericHostName", `{"hosts": {"10": {"x": 1}}}`, "hosts[10]", "holds an unknown key"},
 		{"listIndex", `{"scopes": [{"repo": "a/b"}, {"x": 1}]}`, "scopes[1]", "holds an unknown key"},
@@ -327,7 +327,6 @@ func TestDecodeRefusals(t *testing.T) {
 		{"listForObject", `{"hosts": []}`, "hosts", "want an object"},
 		{"stringForList", `{"hosts": {"nas": {"dns": "1.1.1.1"}}}`, "hosts[nas].dns", "want a list"},
 		{"numberForString", `{"profiles": {"p": {"image": 7}}}`, "profiles[p].image", "want a string"},
-		{"objectForScalar", `{"profiles": {"p": {"cpus": {"n": 1}}}}`, "profiles[p].cpus", "want a string, a number, true or false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
@@ -337,6 +336,12 @@ func TestDecodeRefusals(t *testing.T) {
 			}
 		})
 	}
+	t.Run("objectForScalar", func(t *testing.T) {
+		err := buildFixture(&Config{}, []byte(`{"profiles": {"p": {"cpus": {"n": 1}}}}`), nil, Facts{})
+		if fe := refusal(t, err, "profiles[p].cpus"); !strings.Contains(fe.Message, "want a string, a number, true or false") {
+			t.Errorf("refusal = %+v", fe)
+		}
+	})
 }
 
 // A scalar is read as written, whichever JSON kind carries it.

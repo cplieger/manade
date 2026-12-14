@@ -1,11 +1,12 @@
 package config
 
 import (
-	"encoding/json/v2"
 	"maps"
 	"net/netip"
 	"slices"
 	"time"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // docSection is a host's section: the settings document's vocabulary
@@ -28,8 +29,8 @@ type docSection struct {
 // it, or FieldErrors.
 func ParseSection(self *Self, settings []byte) (*Config, error) {
 	var d docSection
-	if err := json.Unmarshal(settings, &d, json.RejectUnknownMembers(true)); err != nil {
-		return nil, FieldErrors{decodeError(err)}
+	if err := decode(settings, &d); err != nil {
+		return nil, err
 	}
 	var p problems
 	cfg := &Config{Self: self, ceilings: map[string]*Ceiling{self.Name: &self.Ceiling}}
@@ -56,20 +57,20 @@ func ParseSection(self *Self, settings []byte) (*Config, error) {
 func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host, bool) {
 	for _, other := range slices.Sorted(maps.Keys(d.Hosts)) {
 		if other != name {
-			p.addf(HostPath(other), "a section holds only this host's settings, named by its MANADE_HOST")
+			p.refuse(HostPath(other), errcode.FieldUnknown, "a section holds only this host's settings, named by its MANADE_HOST")
 		}
 	}
 	dh, ok := d.Hosts[name]
 	if !ok {
-		p.addf("hosts", "names no host by this host's MANADE_HOST")
+		p.required(HostPath(name))
 		return Host{}, false
 	}
 	path := HostPath(name)
 	if dh.Capacity != nil {
-		p.addf(path+".capacity", "refused: capacity is the pool's setting, never part of a host's section")
+		p.refuse(path+".capacity", errcode.FieldUnknown, "refused: capacity is the pool's setting, never part of a host's section")
 	}
 	if dh.Accepting != "" {
-		p.addf(path+".accepting", "refused: a drain is the pool's setting, never part of a host's section")
+		p.refuse(path+".accepting", errcode.FieldUnknown, "refused: a drain is the pool's setting, never part of a host's section")
 	}
 	h := dh.parse(name, path, refresh, p)
 	h.Accepting = true
@@ -84,16 +85,16 @@ func (d *docSection) profiles(host string, p *problems) []Profile {
 		dp := d.Profiles[name]
 		at := profilePath(name) + "."
 		if dp.Hosts != nil {
-			p.addf(at+"hosts", "refused: the profile's hosts are the pool's; a section lists only the profiles this host serves")
+			p.refuse(at+"hosts", errcode.FieldUnknown, "refused: the profile's hosts are the pool's; a section lists only the profiles this host serves")
 		}
 		if dp.Deleting != "" {
-			p.addf(at+"deleting", "refused: the pool's state, never part of a host's section")
+			p.refuse(at+"deleting", errcode.FieldUnknown, "refused: the pool's state, never part of a host's section")
 		}
 		if dp.Retiring != nil {
-			p.addf(at+"retiring", "refused: the pool's state, never part of a host's section")
+			p.refuse(at+"retiring", errcode.FieldUnknown, "refused: the pool's state, never part of a host's section")
 		}
 		if dp.Access != nil {
-			p.addf(at+"access", "refused: the profile's access is the pool's; a section names no repository")
+			p.refuse(at+"access", errcode.FieldUnknown, "refused: the profile's access is the pool's; a section names no repository")
 		}
 		dp.Hosts, dp.Deleting, dp.Retiring, dp.Access = nil, "", nil, nil
 		pr := dp.parse(name, p)
@@ -111,9 +112,9 @@ func CheckDialAddress(raw string) error {
 	ap, err := netip.ParseAddrPort(raw)
 	switch {
 	case err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" || ap.Addr().Is4In6():
-		return problemError("want ip:port: hosts dial an IP address")
+		return invalid("want ip:port: hosts dial an IP address")
 	case ap.Addr().IsUnspecified():
-		return problemError("want the control plane's own IP, not a wildcard address")
+		return invalid("want the control plane's own IP, not a wildcard address")
 	}
 	return nil
 }

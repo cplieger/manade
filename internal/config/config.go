@@ -9,13 +9,18 @@
 package config
 
 import (
+	"bytes"
+	"cmp"
+	jsonv1 "encoding/json"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/jsonx"
 )
 
 // Config is the validated configuration. Hosts and Profiles are sorted by
@@ -68,16 +73,20 @@ func (c *Config) Profile(name string) (*Profile, bool) {
 	return nil, false
 }
 
-// FieldError is one refusal at a field path in errcode.Field's grammar, such
-// as "hosts[nas].egress.allow[0].to", or at the empty path, the document
-// itself.
-// Code names the rule for a refusal the API answers by name, and is empty
-// for a value its field does not take.
+// FieldError is one refusal: an errcode.Field's Path, Code and Range, and
+// its operator wording, Message, for the start log, the host's log and the
+// admin CLI. Path is in errcode.Field's grammar, such as
+// "hosts[nas].egress.allow[0].to", or documentPath for the document itself.
 type FieldError struct {
+	Range   *errcode.Range
 	Path    string
-	Code    string
+	Code    errcode.Code
 	Message string
 }
+
+// documentPath is the path of a refusal of the whole document, the one
+// member every document has.
+const documentPath = "settings"
 
 // FieldErrors is every refusal of one document, in the order found.
 type FieldErrors []FieldError
@@ -86,7 +95,7 @@ func (fe FieldErrors) Error() string {
 	lines := make([]string, len(fe))
 	for i, e := range fe {
 		lines[i] = e.Path + ": " + e.Message
-		if e.Path == "" {
+		if e.Path == documentPath {
 			lines[i] = e.Message
 		}
 	}
@@ -127,8 +136,8 @@ func Committed(data []byte) (*Config, error) {
 // default profile read it.
 func build(cfg *Config, data []byte, prev *Config, facts Facts) error {
 	var d document
-	if err := json.Unmarshal(data, &d, json.RejectUnknownMembers(true)); err != nil {
-		return FieldErrors{decodeError(err)}
+	if err := decode(data, &d); err != nil {
+		return err
 	}
 	var p problems
 	cfg.ceilings = facts.Ceilings
@@ -141,46 +150,100 @@ func build(cfg *Config, data []byte, prev *Config, facts Facts) error {
 	return p.err()
 }
 
+// decode decodes data into v under the fleet's JSON input rule, answering a
+// refusal as FieldErrors holding its one field.
+func decode(data []byte, v any) error {
+	lim := jsonx.DefaultLimits()
+	lim.RefuseUnknownFields = true
+	if err := jsonx.Unmarshal(data, v, lim); err != nil {
+		return FieldErrors{decodeError(data, err)}
+	}
+	return nil
+}
+
 // decodeError answers a document that did not decode as its one refusal: a
 // decode stops at the first value it cannot read. The decoder's own text
-// quotes the input, so only its class is kept, and an unknown key is
-// reported at the object holding it.
-func decodeError(err error) FieldError {
-	var se *json.SemanticError
-	var sy *jsontext.SyntacticError
-	switch {
-	case errors.As(err, &sy):
-		return FieldError{Path: pointerPath(sy.JSONPointer), Message: "want one JSON object: the document is not valid JSON"}
-	case !errors.As(err, &se):
-		return FieldError{Message: "want one JSON object"}
+// quotes the input, so only its class is kept.
+func decodeError(data []byte, err error) FieldError {
+	if le, ok := errors.AsType[*jsonx.LimitError](err); ok {
+		return limitRefusal(le)
 	}
-	path := pointerPath(se.JSONPointer)
-	var pe problemError
-	switch {
-	case errors.Is(se.Err, json.ErrUnknownName):
-		if parent := pointerPath(se.JSONPointer.Parent()); parent != "" {
-			return FieldError{Path: parent, Message: "holds an unknown key"}
-		}
-		return FieldError{Message: "the document holds an unknown key"}
-	case errors.As(se.Err, &pe):
-		return FieldError{Path: path, Message: pe.Error()}
-	case se.Err != nil:
-		return FieldError{Path: path, Message: "want another kind of value"}
-	case se.GoType == nil:
-		return FieldError{Path: path, Message: "want another kind of value"}
+	if oe, ok := errors.AsType[*jsonx.OffsetError](err); ok {
+		return offsetRefusal(data, oe)
 	}
-	t := se.GoType
+	if te, ok := errors.AsType[*jsonv1.UnmarshalTypeError](err); ok && te.Type != nil {
+		return typeRefusal(data, te)
+	}
+	return FieldError{Path: documentPath, Code: errcode.FieldMalformed, Message: "want one JSON object"}
+}
+
+// limitRefusal answers a bound jsonx.DefaultLimits sets, passed.
+func limitRefusal(le *jsonx.LimitError) FieldError {
+	most := int64(le.Limit)
+	switch le.Kind {
+	case jsonx.KindBytes:
+		return FieldError{Path: documentPath, Code: errcode.FieldRange, Range: &errcode.Range{Max: &most, Of: errcode.RangeBytes}, Message: "passes the document's size bound"}
+	case jsonx.KindElements:
+		return FieldError{Path: documentPath, Code: errcode.FieldRange, Range: &errcode.Range{Max: &most, Of: errcode.RangeItems}, Message: "holds more values than a document may"}
+	}
+	return FieldError{Path: documentPath, Code: errcode.FieldRange, Message: "nests deeper than a document may"}
+}
+
+// offsetRefusal answers a refusal at a byte of data. An unknown or repeated
+// member is reported at the object holding it.
+func offsetRefusal(data []byte, oe *jsonx.OffsetError) FieldError {
+	ptr, inObject := pointerAt(data, oe.Offset)
+	holder := ptr
+	if inObject {
+		holder = ptr.Parent()
+	}
+	at := func(p jsontext.Pointer, code errcode.Code, msg string) FieldError {
+		return FieldError{Path: cmp.Or(pointerPath(p), documentPath), Code: code, Message: msg}
+	}
+	switch {
+	case errors.Is(oe, jsonx.ErrUnknownField) && pointerPath(holder) == "":
+		return at(holder, errcode.FieldUnknown, "the document holds an unknown key")
+	case errors.Is(oe, jsonx.ErrUnknownField):
+		return at(holder, errcode.FieldUnknown, "holds an unknown key")
+	case errors.Is(oe, jsonx.ErrDuplicateKey):
+		return at(holder, errcode.FieldDuplicate, "repeats a key")
+	case errors.Is(oe, jsonx.ErrInvalidUTF8):
+		return at(ptr, errcode.FieldMalformed, "want valid UTF-8 text")
+	case errors.Is(oe, jsonx.ErrTrailingData):
+		return at("", errcode.FieldMalformed, "want one JSON object")
+	}
+	return at(ptr, errcode.FieldMalformed, "want one JSON object: the document is not valid JSON")
+}
+
+// typeRefusal answers a value of another kind than its field's.
+func typeRefusal(data []byte, te *jsonv1.UnmarshalTypeError) FieldError {
+	ptr, _ := pointerAt(data, int(te.Offset))
+	t := te.Type
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
+	msg := "want a string"
 	switch t.Kind() {
 	case reflect.Struct, reflect.Map:
-		return FieldError{Path: path, Message: "want an object"}
+		msg = "want an object"
 	case reflect.Slice:
-		return FieldError{Path: path, Message: "want a list"}
-	default:
-		return FieldError{Path: path, Message: "want a string"}
+		msg = "want a list"
 	}
+	return FieldError{Path: cmp.Or(pointerPath(ptr), documentPath), Code: errcode.FieldMalformed, Message: msg}
+}
+
+// pointerAt answers the pointer to what data holds at byte off, and whether
+// its last token is a member name of an object, so the object holding that
+// member is its parent.
+func pointerAt(data []byte, off int) (jsontext.Pointer, bool) {
+	dec := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	for dec.InputOffset() < int64(off) {
+		if _, err := dec.ReadToken(); err != nil {
+			break
+		}
+	}
+	kind, n := dec.StackIndex(dec.StackDepth())
+	return dec.StackPointer(), kind == '{' && n > 0
 }
 
 // pointerPath answers a JSON pointer as a field path. A number is a list

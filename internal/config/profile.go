@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/forge"
 )
@@ -123,6 +124,9 @@ var (
 	userRe   = regexp.MustCompile(`^[1-9]\d{0,8}:[1-9]\d{0,8}$`)
 	volumeRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,254}$`)
 )
+
+// maxImageRef is the longest image reference a profile takes.
+const maxImageRef = 512
 
 const profileNameRule = "want a lowercase DNS label: letters, digits and dashes, at most 32, not starting or ending with a dash"
 
@@ -255,7 +259,7 @@ func profilePath(name string) string {
 
 func (d *document) profiles(p *problems) []Profile {
 	if len(d.Profiles) == 0 {
-		p.addf("profiles", "define at least one profile")
+		p.refuseRange("profiles", atLeastOne(errcode.RangeItems), "define at least one profile")
 	}
 	out := make([]Profile, 0, len(d.Profiles))
 	for _, name := range slices.Sorted(maps.Keys(d.Profiles)) {
@@ -275,14 +279,14 @@ func (d *document) profiles(p *problems) []Profile {
 func (fp *docProfile) parse(name string, p *problems) Profile {
 	path := profilePath(name)
 	if !profileNameRe.MatchString(name) {
-		p.addf(path, profileNameRule)
+		p.add(path, mismatch(profileNameRule))
 	}
 	at := func(key string) string { return path + "." + key }
 	pr := Profile{Name: name}
 	fp.image(&pr, at, p)
 	pr.User = fp.User
 	if fp.User != "" && !userRe.MatchString(fp.User) {
-		p.add(at("user"), invalid("want a numeric non-root uid:gid such as 1001:1001"))
+		p.add(at("user"), mismatch("want a numeric non-root uid:gid such as 1001:1001"))
 	}
 	fp.resources(&pr, at, p)
 	pr.Docker = oneOf(p, at("docker"), fp.Docker, dockerModes)
@@ -324,7 +328,7 @@ func retiring(p *problems, path string, keys []string) []string {
 		case k == "":
 			p.addf(path+"["+strconv.Itoa(i)+"]", "want a scope key")
 		case slices.ContainsFunc(out, func(s string) bool { return urlform.EqualASCIIFold(s, k) }):
-			p.addf(path+"["+strconv.Itoa(i)+"]", "repeats an earlier scope")
+			p.refuse(path+"["+strconv.Itoa(i)+"]", errcode.FieldDuplicate, "repeats an earlier scope")
 		default:
 			out = append(out, k)
 		}
@@ -335,12 +339,15 @@ func retiring(p *problems, path string, keys []string) []string {
 func (fp *docProfile) image(pr *Profile, at func(string) string, p *problems) {
 	switch {
 	case fp.Image != "" && fp.RunnerImage != "":
-		p.addf(at("image"), "set image or runner_image, not both")
+		p.refuse(at("image"), errcode.FieldUnion, "set image or runner_image, not both")
 	case fp.Image != "":
-		if len(fp.Image) > 512 || !imageRefRe.MatchString(fp.Image) {
-			p.add(at("image"), invalid("want an image reference"))
-		} else if _, port := Registry(fp.Image); port == 0 {
-			p.add(at("image"), invalid("want a registry port from 1 to 65535"))
+		switch _, port := Registry(fp.Image); {
+		case len(fp.Image) > maxImageRef:
+			p.refuseRange(at("image"), &errcode.Range{Max: new(int64(maxImageRef)), Of: errcode.RangeCharacters}, "want an image reference of at most %d characters", maxImageRef)
+		case !imageRefRe.MatchString(fp.Image):
+			p.add(at("image"), mismatch("want an image reference"))
+		case port == 0:
+			p.add(at("image"), outside("want a registry port from 1 to 65535", values(1, 65535)))
 		}
 		pr.Image = fp.Image
 	default:
@@ -357,7 +364,7 @@ func (fp *docProfile) image(pr *Profile, at func(string) string, p *problems) {
 	// The argv reaches Docker as a JSON list and no shell, so only the
 	// program's path has a shape to hold.
 	if len(fp.Command) == 0 {
-		p.addf(at("command"), "want the runner's path and its arguments")
+		p.refuseRange(at("command"), atLeastOne(errcode.RangeItems), "want the runner's path and its arguments")
 	} else if _, err := parseHostPath(fp.Command[0]); err != nil {
 		p.add(at("command[0]"), err)
 	}
@@ -369,14 +376,14 @@ func (fp *docProfile) resources(pr *Profile, at func(string) string, p *problems
 	pr.Swap = need(p, at("swap"), fp.Swap, parseSize)
 	// Docker's MemorySwap is memory plus swap; a wrapped sum sends no swap cap.
 	if pr.Swap > 0 && pr.Memory > math.MaxInt64-pr.Swap {
-		p.addf(at("swap"), "memory plus swap is too large")
+		p.add(at("swap"), outside("memory plus swap is too large", nil))
 	}
 	pr.PIDs = need(p, at("pids"), fp.PIDs, positive(1<<22))
 	pr.Disk = field(p, at("disk"), fp.Disk, parsePositiveSize)
 	pr.ShmSize = field(p, at("shm_size"), fp.ShmSize, parsePositiveSize)
 	pr.MaxLifetime = need(p, at("max_lifetime"), fp.MaxLifetime, parseDuration)
 	if pr.MaxLifetime > maxLifetimeCap {
-		p.addf(at("max_lifetime"), "want at most 120h (5 days), GitHub's limit on a job on a self-hosted runner")
+		p.refuse(at("max_lifetime"), errcode.FieldRange, "want at most 120h (5 days), GitHub's limit on a job on a self-hosted runner")
 	}
 	pr.IdleTimeout = need(p, at("idle_timeout"), fp.IdleTimeout, parseDuration)
 	pr.MaxRunners = int(field(p, at("max_runners"), fp.MaxRunners, positive(10000)))
@@ -385,7 +392,7 @@ func (fp *docProfile) resources(pr *Profile, at func(string) string, p *problems
 // oneOf answers raw, a required member, refusing a value outside vocab.
 func oneOf(p *problems, path, raw string, vocab []string) string {
 	if present(p, path, raw) && !slices.Contains(vocab, raw) {
-		p.add(path, invalid("want one of "+strings.Join(vocab, ", ")))
+		p.add(path, notOneOf("want one of "+strings.Join(vocab, ", ")))
 	}
 	return raw
 }
@@ -402,14 +409,14 @@ func capabilities(p *problems, path string, raw any) (caps []string, dockerDefau
 		for i, item := range v {
 			name, ok := item.(string)
 			if !ok || !slices.Contains(linuxCapabilities, name) {
-				p.addf(path+"["+strconv.Itoa(i)+"]", "want a Linux capability name such as NET_ADMIN, without CAP_")
+				p.refuse(path+"["+strconv.Itoa(i)+"]", errcode.FieldEnum, "want a Linux capability name such as NET_ADMIN, without CAP_")
 			}
 			caps = append(caps, name)
 		}
 		slices.Sort(caps)
 		return slices.Compact(caps), false
 	}
-	p.addf(path, "want docker-default or a list of capability names")
+	p.refuse(path, errcode.FieldUnion, "want docker-default or a list of capability names")
 	return nil, false
 }
 
@@ -426,10 +433,10 @@ func (fp *docProfile) mounts(pr *Profile, at func(string) string, p *problems) {
 		m := Mount{Target: absPath(mp+".target", fm.Target), ReadOnly: need(p, mp+".read_only", fm.ReadOnly, parseBool)}
 		switch {
 		case (fm.Volume == "") == (fm.Bind == ""):
-			p.addf(mp, "set exactly one of volume or bind")
+			p.refuse(mp, errcode.FieldUnion, "set exactly one of volume or bind")
 		case fm.Volume != "":
 			if !volumeRe.MatchString(fm.Volume) {
-				p.add(mp+".volume", invalid("want a volume name"))
+				p.add(mp+".volume", mismatch("want a volume name"))
 			}
 			m.Source = fm.Volume
 		default:
@@ -451,7 +458,7 @@ func (fp *docProfile) mounts(pr *Profile, at func(string) string, p *problems) {
 // none twice.
 func (fp *docProfile) hosts(path string, p *problems) []string {
 	if len(*fp.Hosts) == 0 {
-		p.addf(path, "list at least one host")
+		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one host")
 	}
 	var out []string
 	for i, name := range *fp.Hosts {
@@ -460,7 +467,7 @@ func (fp *docProfile) hosts(path string, p *problems) []string {
 		case CheckHostName(name) != nil:
 			p.add(at, CheckHostName(name))
 		case slices.Contains(out, name):
-			p.addf(at, "repeats an earlier host")
+			p.refuse(at, errcode.FieldDuplicate, "repeats an earlier host")
 		default:
 			out = append(out, name)
 		}

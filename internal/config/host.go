@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // defaultHost is the one host a config without hosts means.
@@ -25,7 +27,7 @@ const hostNameRule = "want a lowercase DNS label: letters, digits and dashes, at
 // CheckHostName refuses a name no hosts key may have.
 func CheckHostName(name string) error {
 	if !hostNameRe.MatchString(name) {
-		return problemError(hostNameRule)
+		return mismatch(hostNameRule)
 	}
 	return nil
 }
@@ -105,10 +107,10 @@ func (dh *docHost) parse(name, path string, refresh time.Duration, p *problems) 
 	at := func(key string) string { return path + "." + key }
 	h := Host{Name: name, ImageRefresh: refresh}
 	if dh.Address != nil {
-		p.addf(at("address"), "refused: hosts dial the control plane, so a host has no address to set")
+		p.refuse(at("address"), errcode.FieldUnknown, "refused: hosts dial the control plane, so a host has no address to set")
 	}
 	if dh.RegistryAuth != nil {
-		p.addf(at("registry_auth"), "refused: set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE on the host's machine instead")
+		p.refuse(at("registry_auth"), errcode.FieldUnknown, "refused: set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE on the host's machine instead")
 	}
 	h.Capacity = dh.Capacity.parse(at("capacity"), p)
 	h.Accepting = field(p, at("accepting"), dh.Accepting, parseBool)
@@ -141,14 +143,14 @@ func (dc *docCapacity) parse(path string, p *problems) Capacity {
 func parseRefresh(p *problems, path, raw string) time.Duration {
 	d := field(p, path, scalar(raw), parseDuration)
 	if d > 0 && d < 10*time.Minute {
-		p.addf(path, "want at least 10m")
+		p.add(path, outside("want at least 10m", nil))
 	}
 	return d
 }
 
 func parseDNS(p *problems, path string, raws []string) []netip.Addr {
 	if len(raws) == 0 {
-		p.addf(path, "list at least one resolver")
+		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one resolver")
 	}
 	out := make([]netip.Addr, 0, len(raws))
 	for i, raw := range raws {

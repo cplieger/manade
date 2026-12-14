@@ -2,10 +2,13 @@ package config
 
 import (
 	"encoding/json/jsontext"
+	"errors"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // Protocol is an allow entry's transport.
@@ -73,7 +76,7 @@ func (de *docEgress) parse(path string, p *problems) Egress {
 		IPv6:     need(p, at("ipv6"), de.IPv6, parseBool),
 	}
 	if de.IPv6Echo != nil {
-		p.addf(at("ipv6_echo"), "refused: set MANADE_IPV6_ECHO on the host's machine instead")
+		p.refuse(at("ipv6_echo"), errcode.FieldUnknown, "refused: set MANADE_IPV6_ECHO on the host's machine instead")
 	}
 	for i := range de.Allow {
 		e.Allow = append(e.Allow, de.Allow[i].parse(at("allow["+strconv.Itoa(i)+"]"), p))
@@ -92,7 +95,7 @@ func (de *docEgress) parse(path string, p *problems) Egress {
 func (da *docAllow) parse(path string, p *problems) Allow {
 	a := Allow{Protocol: ProtocolTCP}
 	if da.To == "" {
-		p.addf(path+".to", "required: an address or prefix")
+		p.refuse(path+".to", errcode.FieldRequired, "required: an address or prefix")
 	} else {
 		a.To = field(p, path+".to", scalar(da.To), parsePrefix)
 	}
@@ -105,10 +108,10 @@ func (da *docAllow) parse(path string, p *problems) Allow {
 	case "both":
 		a.Protocol = ProtocolBoth
 	default:
-		p.add(path+".protocol", invalid("want tcp, udp or both"))
+		p.add(path+".protocol", notOneOf("want tcp, udp or both"))
 	}
 	if len(da.Ports) == 0 {
-		p.addf(path+".ports", "required: list the ports, such as [5432] or [8000-8100]")
+		p.refuse(path+".ports", errcode.FieldRequired, "required: list the ports, such as [5432] or [8000-8100]")
 	}
 	for i, raw := range da.Ports {
 		r, err := parsePortRange(string(raw))
@@ -119,8 +122,13 @@ func (da *docAllow) parse(path string, p *problems) Allow {
 }
 
 func parsePortRange(raw string) (PortRange, error) {
+	const want = "want a port from 1 to 65535 or a range such as 8000-8100"
+	inRange := true
 	port := func(s string) (uint16, bool) {
 		n, err := strconv.ParseUint(s, 10, 16)
+		if errors.Is(err, strconv.ErrRange) || err == nil && n == 0 {
+			inRange = false
+		}
 		return uint16(n), err == nil && n > 0
 	}
 	lo, hi, isRange := strings.Cut(raw, "-")
@@ -129,8 +137,11 @@ func parsePortRange(raw string) (PortRange, error) {
 	if isRange {
 		last, ok2 = port(hi)
 	}
-	if !ok1 || !ok2 || last < first {
-		return PortRange{}, invalid("want a port from 1 to 65535 or a range such as 8000-8100")
+	switch {
+	case !inRange:
+		return PortRange{}, outside(want, values(1, 65535))
+	case !ok1 || !ok2 || last < first:
+		return PortRange{}, invalid(want)
 	}
 	return PortRange{First: first, Last: last}, nil
 }
