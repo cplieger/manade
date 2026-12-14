@@ -184,6 +184,9 @@ func TestAJoinDialsTheOverride(t *testing.T) {
 // A first join whose first attempt gets no answer retries on its schedule
 // and enrols, with no restart.
 func TestAFirstJoinRetriesUntilTheControlPlaneAnswers(t *testing.T) {
+	was := joinMinWait
+	joinMinWait = 10 * time.Millisecond
+	t.Cleanup(func() { joinMinWait = was })
 	cp := newControlPlane(t)
 	l := linkOf(t, selfWith(t, "", cp.token(t, "nas", cp.addr), ""), nil)
 	var tries sync.Mutex

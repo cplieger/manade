@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -113,67 +114,64 @@ func TestHealthAppliedFollowsTheApply(t *testing.T) {
 // generation boots with the unanswered scopes not served and the apply
 // stays within its lease.
 func TestEnsuresThatHangShareOneTimeout(t *testing.T) {
-	old := ensureTimeout
-	ensureTimeout = 250 * time.Millisecond
-	t.Cleanup(func() { ensureTimeout = old })
-	r := quietRig(t, oneHost())
-	next := cloneConfig(r.cfg)
-	var added []string
-	for i := range 12 {
-		sc := poolConfig(nil, nil, fmt.Sprintf("acme/repo%d", i)).Scopes[0]
-		sc.DefaultProfile = "small"
-		next.Scopes = append(next.Scopes, sc)
-		added = append(added, sc.Key)
-	}
-	r.gh.set(func(g *fakeGitHub) { g.ensureBlock = true })
-	// One real ensureTimeout reads as one minute on the pool's clock.
-	start := time.Now()
-	scale := int64(time.Minute / ensureTimeout)
-	r.reg.now = func() time.Time { return epoch.Add(time.Duration(scale * int64(time.Since(start)))) }
-	done := make(chan struct{})
-	notApplied := make(chan Health, 1)
-	go func() {
-		for {
-			select {
-			case <-done:
-				return
-			case <-time.After(5 * time.Millisecond):
-				if h := r.reg.Health(); !h.Applied {
-					select {
-					case notApplied <- h:
-					default:
+	synctest.Test(t, func(t *testing.T) {
+		r := quietRig(t, oneHost())
+		next := cloneConfig(r.cfg)
+		var added []string
+		for i := range 12 {
+			sc := poolConfig(nil, nil, fmt.Sprintf("acme/repo%d", i)).Scopes[0]
+			sc.DefaultProfile = "small"
+			next.Scopes = append(next.Scopes, sc)
+			added = append(added, sc.Key)
+		}
+		r.gh.set(func(g *fakeGitHub) { g.ensureBlock = true })
+		start := time.Now()
+		r.reg.now = func() time.Time { return epoch.Add(time.Since(start)) }
+		done := make(chan struct{})
+		notApplied := make(chan Health, 1)
+		go func() {
+			for {
+				select {
+				case <-done:
+					return
+				case <-time.After(time.Second):
+					if h := r.reg.Health(); !h.Applied {
+						select {
+						case notApplied <- h:
+						default:
+						}
 					}
 				}
 			}
+		}()
+		r.apply(next)
+		close(done)
+		r.gh.mu.Lock()
+		until, peak := slices.Clone(r.gh.blockedUntil), r.gh.blockedPeak
+		r.gh.mu.Unlock()
+		if len(until) != len(added) {
+			t.Fatalf("%d ensures blocked, want one per added scope (%d)", len(until), len(added))
 		}
-	}()
-	r.apply(next)
-	close(done)
-	r.gh.mu.Lock()
-	until, peak := slices.Clone(r.gh.blockedUntil), r.gh.blockedPeak
-	r.gh.mu.Unlock()
-	if len(until) != len(added) {
-		t.Fatalf("%d ensures blocked, want one per added scope (%d)", len(until), len(added))
-	}
-	for i, dl := range until {
-		if dl.IsZero() || !dl.Equal(until[0]) {
-			t.Errorf("ensure %d ran under the deadline %v, want the round's one deadline %v", i, dl, until[0])
+		for i, dl := range until {
+			if dl.IsZero() || !dl.Equal(until[0]) {
+				t.Errorf("ensure %d ran under the deadline %v, want the round's one deadline %v", i, dl, until[0])
+			}
 		}
-	}
-	if peak != ensureLimit {
-		t.Errorf("%d ensures ran at once, want ensureLimit (%d)", peak, ensureLimit)
-	}
-	select {
-	case h := <-notApplied:
-		t.Errorf("health %+v during the install, want Applied throughout", h)
-	default:
-	}
-	if r.reg.current() != r.p || !r.p.health(r.reg.now()).Booted {
-		t.Error("the generation did not boot")
-	}
-	for _, key := range added {
-		if err := r.p.scopes[key].ensureErr; !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("scope %s ensure error = %v, want the round's deadline", key, err)
+		if peak != ensureLimit {
+			t.Errorf("%d ensures ran at once, want ensureLimit (%d)", peak, ensureLimit)
 		}
-	}
+		select {
+		case h := <-notApplied:
+			t.Errorf("health %+v during the install, want Applied throughout", h)
+		default:
+		}
+		if r.reg.current() != r.p || !r.p.health(r.reg.now()).Booted {
+			t.Error("the generation did not boot")
+		}
+		for _, key := range added {
+			if err := r.p.scopes[key].ensureErr; !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("scope %s ensure error = %v, want the round's deadline", key, err)
+			}
+		}
+	})
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
@@ -176,26 +177,28 @@ func (g *losingGitHub) opened() []int {
 // under the same ID, still reopens the session, at once and not at the
 // ensure loop's next minute.
 func TestALostScaleSetFoundUnderItsIDReopensItsSession(t *testing.T) {
-	cfg := oneHost()
-	gh := &losingGitHub{fakeGitHub: newFakeGitHub(cfg)}
-	reg := NewRegistry(&Settings{
-		Config: cfg, GitHub: &GitHub{ScaleSets: gh, REST: gh, Sweep: gh}, Revision: 1,
-		Sections: map[string]string{"default": sectionHash(1)},
-	}, &Deps{
-		Links: &fakeLinks{hosts: []*fakeHost{newFakeHost(cfg, "default", sectionHash(1))}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
-		Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),
+	synctest.Test(t, func(t *testing.T) {
+		cfg := oneHost()
+		gh := &losingGitHub{fakeGitHub: newFakeGitHub(cfg)}
+		reg := NewRegistry(&Settings{
+			Config: cfg, GitHub: &GitHub{ScaleSets: gh, REST: gh, Sweep: gh}, Revision: 1,
+			Sections: map[string]string{"default": sectionHash(1)},
+		}, &Deps{
+			Links: &fakeLinks{hosts: []*fakeHost{newFakeHost(cfg, "default", sectionHash(1))}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
+			Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),
+		})
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			reg.Run(ctx)
+		}()
+		defer func() { cancel(); <-done }()
+		synctest.Wait()
+		if got := gh.opened(); !slices.Equal(got, []int{1, 1}) {
+			t.Errorf("sessions opened under %v with no time passed, want the same scale set reopened", got)
+		}
 	})
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		reg.Run(ctx)
-	}()
-	defer func() { cancel(); <-done }()
-	waitFor(t, "the session reopened after the loss", func() bool { return len(gh.opened()) == 2 })
-	if got := gh.opened(); !slices.Equal(got, []int{1, 1}) {
-		t.Errorf("sessions opened under %v, want the same scale set reopened", got)
-	}
 }
 
 // A scale set an ensure finds under a new ID, GitHub having created it

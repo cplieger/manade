@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
@@ -123,18 +124,32 @@ func (g *credentialGitHub) ensured() int {
 	return g.ensures
 }
 
-// GitHub holds one session per scale set whatever the credential, so a
-// Replace that opened a session before the old one closed would get a 409.
-func TestCredentialChangeClosesEverySessionBeforeOneOpens(t *testing.T) {
+// credentialRun is a registry run serving app and acme/web under the old
+// credential's fake, which change hands over to next's.
+type credentialRun struct {
+	reg      *Registry
+	cfg      *config.Config
+	log      *sessionLog
+	next     *credentialGitHub
+	sections map[string]string
+}
+
+func credentialSide(g *credentialGitHub) *GitHub { return &GitHub{ScaleSets: g, REST: g, Sweep: g} }
+
+// startCredentialRun runs the registry inside the test's bubble; stop ends
+// the run and waits for it.
+func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
+	t.Helper()
 	cfg := poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}},
 		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web")
 	log := &sessionLog{}
 	old := &credentialGitHub{fakeGitHub: newFakeGitHub(cfg), log: log, name: "old"}
-	next := &credentialGitHub{fakeGitHub: newFakeGitHub(cfg), log: log, name: "new"}
-	side := func(g *credentialGitHub) *GitHub { return &GitHub{ScaleSets: g, REST: g, Sweep: g} }
-	sections := map[string]string{"default": sectionHash(1)}
+	c = &credentialRun{
+		cfg: cfg, log: log, next: &credentialGitHub{fakeGitHub: newFakeGitHub(cfg), log: log, name: "new"},
+		sections: map[string]string{"default": sectionHash(1)},
+	}
 	h := newFakeHost(cfg, "default", sectionHash(1))
-	reg := NewRegistry(&Settings{Config: cfg, GitHub: side(old), Revision: 1, Sections: sections}, &Deps{
+	c.reg = NewRegistry(&Settings{Config: cfg, GitHub: credentialSide(old), Revision: 1, Sections: c.sections}, &Deps{
 		Links: &fakeLinks{hosts: []*fakeHost{h}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
 		Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),
 	})
@@ -142,29 +157,68 @@ func TestCredentialChangeClosesEverySessionBeforeOneOpens(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		reg.Run(ctx)
+		c.reg.Run(ctx)
 	}()
-	defer func() { cancel(); <-done }()
-	count := func(prefix string) int {
-		n := 0
-		for _, e := range log.all() {
-			if strings.HasPrefix(e, prefix) {
-				n++
-			}
+	return c, func() { cancel(); <-done }
+}
+
+func (c *credentialRun) change() {
+	c.reg.Apply(&Settings{Config: cloneConfig(c.cfg), GitHub: credentialSide(c.next), Revision: 2, Sections: c.sections})
+}
+
+func (c *credentialRun) count(prefix string) int {
+	n := 0
+	for _, e := range c.log.all() {
+		if strings.HasPrefix(e, prefix) {
+			n++
 		}
-		return n
 	}
-	waitFor(t, "both sessions under the old credential", func() bool { return count("open old") == 2 })
-	reg.Apply(&Settings{Config: cloneConfig(cfg), GitHub: side(next), Revision: 2, Sections: sections})
-	waitFor(t, "both sessions under the new credential", func() bool { return count("open new") == 2 })
-	events := log.all()
-	firstNew := slices.IndexFunc(events, func(e string) bool { return strings.HasPrefix(e, "open new") })
-	if closed := count("close old"); closed != 2 || slices.ContainsFunc(events[firstNew:], func(e string) bool { return strings.HasPrefix(e, "close old") }) {
-		t.Errorf("events %v, want both old sessions closed before the first new one opens", events)
-	}
-	if n := next.ensured(); n != 2 {
-		t.Errorf("ensures under the new credential = %d, want one per scope, finding its scale sets by name", n)
-	}
+	return n
+}
+
+// GitHub holds one session per scale set whatever the credential, so a
+// Replace that opened a session before the old one closed would get a 409.
+func TestCredentialChangeClosesEverySessionBeforeOneOpens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, stop := startCredentialRun(t)
+		defer stop()
+		synctest.Wait()
+		if n := c.count("open old"); n != 2 {
+			t.Fatalf("%d sessions open under the old credential once the registry runs, want 2", n)
+		}
+		c.change()
+		time.Sleep(closeAfter)
+		synctest.Wait()
+		if n := c.count("open new"); n != 2 {
+			t.Fatalf("%d sessions open under the new credential once the old ones closed, want 2", n)
+		}
+		events := c.log.all()
+		firstNew := slices.IndexFunc(events, func(e string) bool { return strings.HasPrefix(e, "open new") })
+		if closed := c.count("close old"); closed != 2 || slices.ContainsFunc(events[firstNew:], func(e string) bool { return strings.HasPrefix(e, "close old") }) {
+			t.Errorf("events %v, want both old sessions closed before the first new one opens", events)
+		}
+		if n := c.next.ensured(); n != 2 {
+			t.Errorf("ensures under the new credential = %d, want one per scope, finding its scale sets by name", n)
+		}
+	})
+}
+
+// The new credential's first read proves a scope public while the change's
+// sync waits for the old sessions to close, so that sync's served sets
+// still name it.
+func TestAScopeProvenPublicDuringASyncOpensNoSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, stop := startCredentialRun(t)
+		defer stop()
+		c.next.public[app] = true
+		synctest.Wait()
+		c.change()
+		time.Sleep(closeAfter)
+		synctest.Wait()
+		if events := c.log.all(); slices.Contains(events, "open new "+app) || !slices.Contains(events, "open new acme/web") {
+			t.Errorf("events %v, want a session under the new credential for acme/web only", events)
+		}
+	})
 }
 
 // A proof read under one credential says nothing of what the next one

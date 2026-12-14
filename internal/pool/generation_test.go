@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
@@ -164,44 +165,40 @@ func (g *recordingGitHub) sessions() (open, opened int) {
 }
 
 func TestRunKeepsSessionsAcrossARevisionAndClosesThemAtShutdown(t *testing.T) {
-	cfg := oneHost()
-	gh := &recordingGitHub{fakeGitHub: newFakeGitHub(cfg), open: map[setKey]int{}}
-	h := newFakeHost(cfg, "default", sectionHash(1))
-	m := newFakeMetrics()
-	side := &GitHub{ScaleSets: gh, REST: gh, Sweep: gh}
-	reg := NewRegistry(&Settings{Config: cfg, GitHub: side, Revision: 1, Sections: map[string]string{"default": sectionHash(1)}}, &Deps{
-		Links: &fakeLinks{hosts: []*fakeHost{h}}, Metrics: m, Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
-		Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),
-	})
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		reg.Run(ctx)
-	}()
-	waitFor(t, "the first session", func() bool { open, _ := gh.sessions(); return open == 1 })
-	next := cloneConfig(cfg)
-	next.HeadReserveAfter = time.Minute
-	reg.Apply(&Settings{Config: next, GitHub: side, Revision: 2, Sections: map[string]string{"default": sectionHash(2)}})
-	waitFor(t, "revision 2 serving", func() bool { return reg.Snapshot().Revision == 2 })
-	if open, opened := gh.sessions(); open != 1 || opened != 1 {
-		t.Errorf("sessions open %d, opened %d after a revision that keeps the scale set; want the one session kept", open, opened)
-	}
-	cancel()
-	<-done
-	if open, _ := gh.sessions(); open != 0 {
-		t.Errorf("sessions open %d after the shutdown, want 0", open)
-	}
-}
-
-// waitFor polls cond until it holds, failing the test after 10 seconds.
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
+	synctest.Test(t, func(t *testing.T) {
+		cfg := oneHost()
+		gh := &recordingGitHub{fakeGitHub: newFakeGitHub(cfg), open: map[setKey]int{}}
+		h := newFakeHost(cfg, "default", sectionHash(1))
+		m := newFakeMetrics()
+		side := &GitHub{ScaleSets: gh, REST: gh, Sweep: gh}
+		reg := NewRegistry(&Settings{Config: cfg, GitHub: side, Revision: 1, Sections: map[string]string{"default": sectionHash(1)}}, &Deps{
+			Links: &fakeLinks{hosts: []*fakeHost{h}}, Metrics: m, Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
+			Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),
+		})
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			reg.Run(ctx)
+		}()
+		synctest.Wait()
+		if open, _ := gh.sessions(); open != 1 {
+			t.Fatalf("sessions open %d once the registry runs, want 1", open)
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		next := cloneConfig(cfg)
+		next.HeadReserveAfter = time.Minute
+		reg.Apply(&Settings{Config: next, GitHub: side, Revision: 2, Sections: map[string]string{"default": sectionHash(2)}})
+		synctest.Wait()
+		if rev := reg.Snapshot().Revision; rev != 2 {
+			t.Fatalf("revision %d serving once the apply settled, want 2", rev)
+		}
+		if open, opened := gh.sessions(); open != 1 || opened != 1 {
+			t.Errorf("sessions open %d, opened %d after a revision that keeps the scale set; want the one session kept", open, opened)
+		}
+		cancel()
+		<-done
+		if open, _ := gh.sessions(); open != 0 {
+			t.Errorf("sessions open %d after the shutdown, want 0", open)
+		}
+	})
 }
