@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 )
@@ -131,12 +132,12 @@ func TestAuthReadsTheFileAtEachCall(t *testing.T) {
 
 func TestAuthFromTheValue(t *testing.T) {
 	hs := newHarness(t, internetHost())
-	hs.cfg.RegistryAuth = config.RegistryAuthValue(`{"auths":{"registry.lan:5000":{"username":"ci","password":"p"}}}`)
+	hs.cfg.RegistryAuth = config.RegistryAuth{Value: masked.NewSecret(`{"auths":{"registry.lan:5000":{"username":"ci","password":"p"}}}`)}
 	got, err := New(hs.cfg).auth(t.Context(), "registry.lan:5000/x:1")
 	if err != nil || decodeAuth(t, got)["username"] != "ci" {
 		t.Errorf("auth = %v, %v; want the value's ci", decodeAuth(t, got), err)
 	}
-	hs.cfg.RegistryAuth = config.RegistryAuthValue(`s3cret`)
+	hs.cfg.RegistryAuth = config.RegistryAuth{Value: masked.NewSecret(`s3cret`)}
 	if _, err := New(hs.cfg).auth(t.Context(), "registry.lan:5000/x:1"); !errors.Is(err, errAuth) || strings.Contains(err.Error(), "s3cret") {
 		t.Errorf("auth of a bad value = %v; want errAuth that never quotes it", err)
 	}
