@@ -187,7 +187,7 @@ func listedOver(t *testing.T, l *hostlink.Link, name string) (hostapi.Runner, bo
 	t.Helper()
 	list, err := l.API.Runners(t.Context())
 	if err != nil {
-		t.Fatalf("GET /runners = %v", err)
+		t.Fatalf("GET /runners/all = %v", err)
 	}
 	for _, r := range list.Runners {
 		if r.Name == name {

@@ -72,7 +72,7 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 // host has created nothing.
 func (c *Client) CreateRunner(ctx context.Context, req *RunnerRequest) (RunnerAnswer, error) {
 	var a RunnerAnswer
-	err := c.callJSON(ctx, "create runner", quickTimeout, http.MethodPost, "/runners", req, &a)
+	err := c.callJSON(ctx, "create runner", quickTimeout, http.MethodPost, "/runners/launch", req, &a)
 	if nr, ok := errors.AsType[*NotReadyError](err); ok {
 		nr.Profile = req.Profile
 	}
@@ -82,7 +82,7 @@ func (c *Client) CreateRunner(ctx context.Context, req *RunnerRequest) (RunnerAn
 // Runners lists every runner the host holds.
 func (c *Client) Runners(ctx context.Context) (RunnerList, error) {
 	var l RunnerList
-	err := c.callJSON(ctx, "list runners", callBound, http.MethodGet, "/runners", nil, &l)
+	err := c.callJSON(ctx, "list runners", callBound, http.MethodGet, "/runners/all", nil, &l)
 	return l, err
 }
 
@@ -132,7 +132,7 @@ func (c *Client) Probe(ctx context.Context, deadline time.Duration) (ProbeReport
 // with a *SectionRefusedError naming each field it refused.
 func (c *Client) PutSection(ctx context.Context, section *Section) (SectionAnswer, error) {
 	var ans SectionAnswer
-	err := c.callJSON(ctx, "section", callBound, http.MethodPut, "/section", section, &ans)
+	err := c.callJSON(ctx, "section", callBound, http.MethodPost, "/section/deliver", section, &ans)
 	return ans, err
 }
 

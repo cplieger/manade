@@ -22,7 +22,7 @@ import (
 // different versions refuse at the upgrade, never at a start. Its major
 // moves with Document's Wire-Version, which
 // TestTheWireVersionMovesWithTheDocument records beside it.
-const WireVersion = "manade-host/8"
+const WireVersion = "manade-host/9"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -75,9 +75,10 @@ const (
 	answerLimit = 16 << 20
 )
 
-// Section is a PUT /section body and the host's persisted section: the
-// settings revision the control plane built it from, and the section in the
-// settings document's vocabulary, which the host parses with the one parser.
+// Section is a POST /section/deliver body and the host's persisted
+// section: the settings revision the control plane built it from, and the
+// section in the settings document's vocabulary, which the host parses with
+// the one parser.
 type Section struct {
 	Settings jsontext.Value `json:"settings"`
 	Revision Revision       `json:"revision"`
@@ -114,7 +115,7 @@ const (
 	SectionFailed SectionApplies = "failed"
 )
 
-// SectionAnswer is a PUT /section answer.
+// SectionAnswer is a POST /section/deliver answer.
 type SectionAnswer struct {
 	Hash    string         `json:"hash"`
 	Applies SectionApplies `json:"applies"`
@@ -441,7 +442,7 @@ type CallLatency struct {
 	Sum float64 `json:"sum"`
 }
 
-// RunnerRequest is a POST /runners body.
+// RunnerRequest is a POST /runners/launch body.
 type RunnerRequest struct {
 	Profile    string   `json:"profile"`
 	RunnerName string   `json:"runner_name"`
@@ -522,13 +523,13 @@ type Usage struct {
 	PeakMemory Bytes `json:"peak_memory,omitempty"`
 }
 
-// RunnerAnswer is a POST /runners answer.
+// RunnerAnswer is a POST /runners/launch answer.
 type RunnerAnswer struct {
 	InstanceID string `json:"instance_id"`
 	Runner     Runner `json:"runner"`
 }
 
-// RunnerList is a GET /runners answer: every runner the supervisor with
+// RunnerList is a GET /runners/all answer: every runner the supervisor with
 // InstanceID holds, from its POST's answer on.
 type RunnerList struct {
 	InstanceID string   `json:"instance_id"`

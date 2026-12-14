@@ -225,7 +225,7 @@ func (h *host) run(t *testing.T, profile string, within time.Duration) (exited h
 	name := "manadetest-" + profile + "-" + randHex(t)
 	req := &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", RunnerID: 1, Agent: github.JIT{Config: "unused"}.Agent()}
 	if _, err := h.api().CreateRunner(t.Context(), req); err != nil {
-		t.Fatalf("POST /runners for %s: %v", profile, err)
+		t.Fatalf("POST /runners/launch for %s: %v", profile, err)
 	}
 	t.Cleanup(func() {
 		if _, err := h.api().DeleteRunner(context.Background(), name, false); err != nil {
@@ -235,7 +235,7 @@ func (h *host) run(t *testing.T, profile string, within time.Duration) (exited h
 	for deadline := time.Now().Add(within); time.Now().Before(deadline); time.Sleep(5 * time.Second) {
 		l, err := h.api().Runners(t.Context())
 		if err != nil {
-			t.Fatalf("GET /runners: %v", err)
+			t.Fatalf("GET /runners/all: %v", err)
 		}
 		for _, r := range l.Runners {
 			if r.Name != name {

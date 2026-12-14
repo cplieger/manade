@@ -61,10 +61,7 @@ func (s *server) hostToken(ctx context.Context, c httpwire.Call[none, none, Host
 	}
 	if err != nil {
 		s.log.WarnContext(ctx, "A join token could not be made", "error", textsafe.NewUntrusted(err.Error()))
-		return JoinToken{}, &httpwire.Error{Code: codeInternal}
+		return JoinToken{}, &httpwire.Error{Code: httpwire.CodeInternalError}
 	}
 	return JoinToken{ExpiresAt: t.ExpiresAt, Name: c.Body.Name, Token: t.Token}, nil
 }
-
-// codeInternal is httpwire's built-in code, which it exports no constant for.
-const codeInternal errcode.Code = "internal_error"

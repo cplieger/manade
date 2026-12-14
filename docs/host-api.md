@@ -6,7 +6,7 @@ The API names no forge, no account and no repository. A start carries the runner
 
 ## The version and the channel
 
-The API's version is `manade-host/8`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/8`. It names itself in these headers:
+The API's version is `manade-host/9`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/9`. It names itself in these headers:
 
 | Header | Value |
 | --- | --- |
@@ -15,9 +15,9 @@ The API's version is `manade-host/8`; its major moves with every wire change to 
 | `Manade-Instance` | An ID for this run of the host |
 | `Manade-Section` | The revision of the section the host last applied, absent before its first |
 
-The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/8`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
+The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/9`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
 
-A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/8` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
+A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/9` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
 
 Every other refusal before the upgrade, and every answer of `/enrol` and `/renew` but a certificate, is httpwire's error envelope: `code`, `message`, `remediation` and `request_id`, with `retry_after_ms` and a `Retry-After` header when the host should wait:
 
@@ -43,8 +43,8 @@ The host cuts each request at its bound, and the client waits 15 seconds longer 
 
 | Route | Bound |
 | --- | --- |
-| `GET /status`, `POST /runners` | 30 seconds |
-| `GET /runners`, `GET /runners/{name}/logs`, `PUT /section` | 3 minutes 30 seconds |
+| `GET /status`, `POST /runners/launch` | 30 seconds |
+| `GET /runners/all`, `GET /runners/{name}/logs`, `POST /section/deliver` | 3 minutes 30 seconds |
 | `DELETE /runners/{name}` | 24 minutes 40 seconds: the 10-second stop grace and eight daemon calls of 3 minutes each, plus 30 seconds |
 | `POST /probe` | The `probe_deadline_ms` the host's status reports |
 | `GET /events` | One hour, then the client reconnects and lists again |
@@ -64,7 +64,7 @@ An image missing either label, or with a malformed value, stays out of service, 
 
 ## How a section applies
 
-A section, delivered with `PUT /section`, holds `settings`: an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. A body with no `settings`, with a member the API does not define or with a `settings` that is no object is `invalid_body`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
+A section, delivered with `POST /section/deliver`, holds `settings`: an object in the settings document's vocabulary, holding the host's own part and the profiles it serves, which the host reads with the same parser as the control plane. A body with no `settings`, with a member the API does not define or with a `settings` that is no object is `invalid_body`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:
 
 | `applies` | Meaning |
 | --- | --- |

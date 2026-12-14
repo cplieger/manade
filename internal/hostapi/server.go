@@ -192,11 +192,11 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /status", s.bounded(quickTimeout, api))
-	mux.Handle("POST /runners", s.bounded(quickTimeout, api))
-	mux.Handle("GET /runners", s.bounded(callBound, api))
+	mux.Handle("POST /runners/launch", s.bounded(quickTimeout, api))
+	mux.Handle("GET /runners/all", s.bounded(callBound, api))
 	mux.Handle("DELETE /runners/{name}", s.bounded(deleteBound, api))
 	mux.Handle("GET /runners/{name}/logs", s.bounded(callBound, api))
-	mux.Handle("PUT /section", s.bounded(callBound, api))
+	mux.Handle("POST /section/deliver", s.bounded(callBound, api))
 	mux.Handle("POST /probe", s.probeBounded(api))
 	mux.Handle("/", api)
 	return mux
@@ -207,13 +207,13 @@ type none = httpwire.None
 func (s *Server) bindings() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("status.get", s.status),
-		httpwire.Bind("runners.start", s.createRunner),
-		httpwire.Bind("runners.list", s.runners),
+		httpwire.Bind("runners.launch", s.createRunner),
+		httpwire.Bind("runners.all", s.runners),
 		httpwire.BindProducer("runners.delete", s.deleteRunner),
 		httpwire.BindProducer("runners.logs", s.logs),
 		httpwire.BindStream("events.stream", http.HandlerFunc(s.events)),
 		httpwire.Bind("probe.run", s.probe),
-		httpwire.Bind("section.put", s.putSection),
+		httpwire.Bind("section.deliver", s.putSection),
 	}
 }
 
@@ -262,7 +262,7 @@ func (s *Server) status(ctx context.Context, _ httpwire.Call[none, none, none, n
 
 func (s *Server) createRunner(ctx context.Context, c httpwire.Call[none, none, RunnerRequest, none]) (RunnerAnswer, error) {
 	if errs := checkRequest(&c.Body); len(errs) > 0 {
-		return RunnerAnswer{}, &httpwire.Error{Code: codeInvalidBody, Message: "the start request is refused", Fields: errs}
+		return RunnerAnswer{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "the start request is refused", Fields: errs}
 	}
 	run, err := s.backend.CreateRunner(ctx, &c.Body)
 	if err != nil {
@@ -274,7 +274,7 @@ func (s *Server) createRunner(ctx context.Context, c httpwire.Call[none, none, R
 func (s *Server) putSection(ctx context.Context, c httpwire.Call[none, none, Section, none]) (SectionAnswer, error) {
 	if c.Body.Settings.Kind() != '{' {
 		return SectionAnswer{}, &httpwire.Error{
-			Code: codeInvalidBody, Message: "settings is not an object",
+			Code: httpwire.CodeInvalidBody, Message: "settings is not an object",
 			Fields: []errcode.Field{{Path: "settings", Code: errcode.FieldMalformed}},
 		}
 	}
@@ -455,15 +455,6 @@ func (s *Server) probe(ctx context.Context, _ httpwire.Call[none, none, none, no
 	return ProbeReport{}, s.refusal(ctx, err)
 }
 
-// httpwire's built-in codes this package answers; httpwire exports no
-// constant for them.
-const (
-	// codeInternal is a backend failure the host does not name.
-	codeInternal errcode.Code = "internal_error"
-	// codeInvalidBody is a request body whose fields a handler refuses.
-	codeInvalidBody errcode.Code = "invalid_body"
-)
-
 // sentinelCodes are the codes each backend sentinel answers.
 var sentinelCodes = []struct {
 	err  error
@@ -496,7 +487,7 @@ func (s *Server) refusal(ctx context.Context, err error) *httpwire.Error {
 		}
 	}
 	s.log.WarnContext(ctx, "A host API request failed", "error", textsafe.NewUntrusted(err.Error()))
-	return &httpwire.Error{Code: codeInternal}
+	return &httpwire.Error{Code: httpwire.CodeInternalError}
 }
 
 // sectionFields writes a section refusal's problems as section_refused field

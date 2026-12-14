@@ -86,7 +86,7 @@ func TestPutSection(t *testing.T) {
 	})
 	t.Run("aRefusalIs422", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{{Path: "hosts", Message: "x"}}}})
-		r, body := do(t, http.MethodPut, srv.URL+"/section", `{"settings": {}, "revision": 1}`)
+		r, body := do(t, http.MethodPost, srv.URL+"/section/deliver", `{"settings": {}, "revision": 1}`)
 		if e := errorOf(t, body); r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused || len(e.Fields) != 1 {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
@@ -97,7 +97,7 @@ func TestPutSection(t *testing.T) {
 			{Path: "settings", Message: "the document holds an unknown key"},
 			{Path: "hosts.nas-1.dns", Message: "no answer"},
 		}}})
-		r, body := do(t, http.MethodPut, srv.URL+"/section", `{"settings": {}, "revision": 1}`)
+		r, body := do(t, http.MethodPost, srv.URL+"/section/deliver", `{"settings": {}, "revision": 1}`)
 		e := errorOf(t, body)
 		if r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused {
 			t.Fatalf("status %d, body %s", r.StatusCode, body)
@@ -113,7 +113,7 @@ func TestPutSection(t *testing.T) {
 	t.Run("waitingForTheFirstSection", func(t *testing.T) {
 		b := &fakeBackend{err: ErrWaitingForSection}
 		srv := serve(t, b)
-		r, body := do(t, http.MethodGet, srv.URL+"/runners", "")
+		r, body := do(t, http.MethodGet, srv.URL+"/runners/all", "")
 		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.WaitingForSection {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
@@ -135,7 +135,7 @@ func TestPutSection(t *testing.T) {
 	})
 	t.Run("applyingTheSectionBefore", func(t *testing.T) {
 		b := &fakeBackend{err: ErrApplying}
-		r, body := do(t, http.MethodPut, serve(t, b).URL+"/section", `{"settings": {}, "revision": 2}`)
+		r, body := do(t, http.MethodPost, serve(t, b).URL+"/section/deliver", `{"settings": {}, "revision": 2}`)
 		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.Applying {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
@@ -155,14 +155,14 @@ func TestPutSection(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := &fakeBackend{}
-			r, out := do(t, http.MethodPut, serve(t, b).URL+"/section", tc.body)
+			r, out := do(t, http.MethodPost, serve(t, b).URL+"/section/deliver", tc.body)
 			if r.StatusCode != tc.status || errorOf(t, out).Code != tc.code || len(b.sections) != 0 {
 				t.Errorf("status %d, body %.200s, the backend got %d", r.StatusCode, out, len(b.sections))
 			}
 		})
 	}
 	t.Run("settingsNotAnObjectNamesTheField", func(t *testing.T) {
-		_, out := do(t, http.MethodPut, serve(t, &fakeBackend{}).URL+"/section", `{"settings": "x", "revision": 1}`)
+		_, out := do(t, http.MethodPost, serve(t, &fakeBackend{}).URL+"/section/deliver", `{"settings": "x", "revision": 1}`)
 		if f := errorOf(t, out).Fields; len(f) != 1 || f[0].Path != "settings" || f[0].Code != errcode.FieldMalformed {
 			t.Errorf("fields %+v, want settings malformed", f)
 		}
@@ -170,7 +170,7 @@ func TestPutSection(t *testing.T) {
 	t.Run("aSectionLargerThanARequest", func(t *testing.T) {
 		b := &fakeBackend{}
 		big := `{"settings": {"x": "` + strings.Repeat("x", 2*requestLimit) + `"}, "revision": 1}`
-		if r, out := do(t, http.MethodPut, serve(t, b).URL+"/section", big); r.StatusCode != http.StatusOK {
+		if r, out := do(t, http.MethodPost, serve(t, b).URL+"/section/deliver", big); r.StatusCode != http.StatusOK {
 			t.Errorf("status %d, body %.200s", r.StatusCode, out)
 		}
 	})

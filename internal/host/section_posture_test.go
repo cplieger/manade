@@ -44,12 +44,12 @@ func apiOf(s *supervisor) *hostapi.Client {
 	return hostapi.NewClient(handlerTransport{hostapi.NewServer(&backend{s: s}, s.instance, s.log).Handler()})
 }
 
-// put delivers sec to s over PUT /section.
+// put delivers sec to s over POST /section/deliver.
 func put(t *testing.T, s *supervisor, sec *hostapi.Section) hostapi.SectionAnswer {
 	t.Helper()
 	ans, err := apiOf(s).PutSection(t.Context(), sec)
 	if err != nil {
-		t.Fatalf("PUT /section = %v", err)
+		t.Fatalf("POST /section/deliver = %v", err)
 	}
 	return ans
 }
