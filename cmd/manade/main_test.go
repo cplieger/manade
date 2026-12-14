@@ -239,21 +239,26 @@ profiles:
 	}
 }
 
-// TestOpenDiagRefusesAnUnwritableDirectory blocks the write check with a
-// directory under the probe's name, which refuses the write for root too.
+// TestOpenDiagRefusesAnUnwritableDirectory uses /proc, which refuses a new
+// entry for root too.
 func TestOpenDiagRefusesAnUnwritableDirectory(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, ".manade-write-check"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if root, err := openDiag(dir); err == nil || !strings.Contains(err.Error(), "DIAG_DIR: the pool cannot write there") {
+	if root, err := openDiag(t.Context(), "/proc"); err == nil || !strings.Contains(err.Error(), "DIAG_DIR: the pool cannot write there") {
 		t.Errorf("openDiag = %v, %v, want the write refusal", root, err)
+	}
+}
+
+func TestOpenDiagRefusesWhenTheProbeCannotRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	root, err := openDiag(ctx, t.TempDir())
+	if err == nil || !errors.Is(err, context.Canceled) {
+		t.Errorf("openDiag = %v, %v, want the cancellation", root, err)
 	}
 }
 
 func TestOpenDiagLeavesNoProbe(t *testing.T) {
 	dir := t.TempDir()
-	root, err := openDiag(dir)
+	root, err := openDiag(t.Context(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +266,7 @@ func TestOpenDiagLeavesNoProbe(t *testing.T) {
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Errorf("DIAG_DIR holds %v after the check, want nothing", entries)
 	}
-	if root, err := openDiag(""); root != nil || err != nil {
+	if root, err := openDiag(t.Context(), ""); root != nil || err != nil {
 		t.Errorf("openDiag(\"\") = %v, %v, want nil, nil", root, err)
 	}
 }

@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/manade/internal/r5/config"
@@ -111,7 +112,7 @@ func start(ctx context.Context, log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
-	diag, err := openDiag(cfg.DiagDir)
+	diag, err := openDiag(ctx, cfg.DiagDir)
 	if err != nil {
 		return err
 	}
@@ -158,8 +159,8 @@ func logProfiles(log *slog.Logger, profiles []config.Profile) {
 
 // openDiag opens DIAG_DIR, nil when it is unset, and proves the pool can
 // write there, so a read-only mount fails startup instead of every runner's
-// diagnostics.
-func openDiag(dir string) (*os.Root, error) {
+// diagnostics. A failed close or unlink of the probe file refuses too.
+func openDiag(ctx context.Context, dir string) (*os.Root, error) {
 	if dir == "" {
 		return nil, nil
 	}
@@ -167,14 +168,14 @@ func openDiag(dir string) (*os.Root, error) {
 	if err != nil {
 		return nil, fmt.Errorf("DIAG_DIR: %w", err)
 	}
-	const probe = ".manade-write-check"
-	f, err := root.OpenFile(probe, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err == nil {
-		err = errors.Join(f.Close(), root.Remove(probe))
-	}
+	res, err := filesafe.ProbeWritableInRoot(ctx, root, ".")
 	if err != nil {
 		_ = root.Close()
-		return nil, fmt.Errorf("DIAG_DIR: the pool cannot write there: %w", err)
+		return nil, fmt.Errorf("DIAG_DIR: %w", err)
+	}
+	if !res.OK() {
+		_ = root.Close()
+		return nil, fmt.Errorf("DIAG_DIR: the pool cannot write there: %w", res.Err)
 	}
 	return root, nil
 }
