@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/filesafe/filesafetest"
 	"github.com/cplieger/manade/internal/host/netsetup"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -118,7 +119,7 @@ func failSaves(t *testing.T, phase filesafe.WritePhase) (restore func()) {
 	t.Helper()
 	inner := writeFile
 	writeFile = func(context.Context, string, []byte, ...filesafe.WriteOption) (filesafe.Result, error) {
-		return filesafe.Result{}, &filesafe.WriteError{Phase: phase, Err: syscall.ENOSPC}
+		return filesafe.Result{}, filesafetest.WriteError(phase, syscall.ENOSPC)
 	}
 	restore = func() { writeFile = inner }
 	t.Cleanup(restore)

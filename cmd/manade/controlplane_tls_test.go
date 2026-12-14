@@ -161,7 +161,7 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"unsafe", "not private to this user", func(t *testing.T, key string) {
+		{"unsafe", "sealed: key file not private", func(t *testing.T, key string) {
 			if err := os.Chmod(key, 0o644); err != nil {
 				t.Fatal(err)
 			}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/filesafe/filesafetest"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -160,7 +161,7 @@ func TestARunSavesItsStateAgain(t *testing.T) {
 	inner, retry := writeFile, saveRetry
 	writeFile = func(ctx context.Context, path string, b []byte, opts ...filesafe.WriteOption) (filesafe.Result, error) {
 		if failing.Load() {
-			return filesafe.Result{}, &filesafe.WriteError{Phase: filesafe.PhaseRename, Err: syscall.EROFS}
+			return filesafe.Result{}, filesafetest.WriteError(filesafe.PhaseRename, syscall.EROFS)
 		}
 		return inner(ctx, path, b, opts...)
 	}

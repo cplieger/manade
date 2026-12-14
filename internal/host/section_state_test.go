@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/filesafe/filesafetest"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -491,7 +492,7 @@ func failBootedSaves(t *testing.T) (restore func()) {
 	inner := writeFile
 	writeFile = func(ctx context.Context, path string, b []byte, opts ...filesafe.WriteOption) (filesafe.Result, error) {
 		if !bytes.Contains(b, []byte(`"unbooted":true`)) {
-			return filesafe.Result{}, &filesafe.WriteError{Phase: filesafe.PhaseRename, Err: syscall.ENOSPC}
+			return filesafe.Result{}, filesafetest.WriteError(filesafe.PhaseRename, syscall.ENOSPC)
 		}
 		return inner(ctx, path, b, opts...)
 	}
