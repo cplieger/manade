@@ -16,8 +16,8 @@ github.com/cplieger/go/envx/v3 v3.0.0-dev.13 h1:3sbP9b7HCA1Ftgo2B6z2weA2s3+LzOBo
 github.com/cplieger/go/envx/v3 v3.0.0-dev.13/go.mod h1:WFj+/itc4ZzupZ6KYPmHHPAh5MakMhyOBrADpiR4pRI=
 github.com/cplieger/go/errcode v1.0.0-dev.6 h1:YK5stXyInNNgEnwFKswcOSZVjgh+aPznsSq0kqmwqYs=
 github.com/cplieger/go/errcode v1.0.0-dev.6/go.mod h1:kyOTv+X5E9WRY3yS184oHZSnwU0g2m83IScx8a1mqMw=
-github.com/cplieger/go/filesafe v1.3.0-dev.3 h1:f9FlaM+haJGPsuY/9AkonNx7TibmtazUk1yKtOg4NQo=
-github.com/cplieger/go/filesafe v1.3.0-dev.3/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
+github.com/cplieger/go/filesafe v1.3.0-dev.5 h1:QbaG1BTH7+CpITbz/fHmRzRzR/qBxdHjlWYlhnVlMQE=
+github.com/cplieger/go/filesafe v1.3.0-dev.5/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.6 h1:4AaYQ+y26/2R/yW0x+GXpnjGnWkCpFth/O79Pmgmia8=
 github.com/cplieger/go/health/v2 v2.1.0-dev.6/go.mod h1:X9I5HLjT+ENlg61hNPZWNDldiW3wXPG3anNmcBRNPPM=
 github.com/cplieger/go/httpcache v1.2.0-dev.13 h1:iVQYpu7FPeosIp14YF5N8jGxgvAYD3WY3ICed6ljlzw=
@@ -44,8 +44,8 @@ github.com/cplieger/go/scheduler/v3 v3.0.0-dev.11 h1:cx8Y6fuCYm76+5zYTQgP4OoC7vK
 github.com/cplieger/go/scheduler/v3 v3.0.0-dev.11/go.mod h1:kK91WHr8ltz3g7YjO9m47ga+dBLUQ9804qGh8d5qKYY=
 github.com/cplieger/go/sealed v1.1.0-dev.3 h1:HWcXaqhfufEQDTbZiIaM/V+OaLiTTPs7TdphDBpi5+s=
 github.com/cplieger/go/sealed v1.1.0-dev.3/go.mod h1:2owvoaHsmNW2c7t1yQvJBPh9kRoLkaklb2IhBJcKO2Y=
-github.com/cplieger/go/sealed/v2 v2.0.0-dev.6 h1:VJkN6DF487x8r/d81oihyjSVEokHKWmfaEWf3KVpZJc=
-github.com/cplieger/go/sealed/v2 v2.0.0-dev.6/go.mod h1:YENaTacLrDwhVU8ZPAc5VikTIw/4W2H2L9FC/hTGthA=
+github.com/cplieger/go/sealed/v2 v2.0.0-dev.9 h1:fMT3Xy4W/7cwHEDG2sSUuedLJB/1oBh7rNRPHgnD8Zk=
+github.com/cplieger/go/sealed/v2 v2.0.0-dev.9/go.mod h1:X6BCu90ZVGuT+hcnDiBRRora3+wdvZ3Bg+p36GJ4O7c=
 github.com/cplieger/go/slogx v1.2.0-dev.4 h1:yDYOeA91au2ewFhrUTMUBjSRHCGCMwqAeITQenGGpmY=
 github.com/cplieger/go/slogx v1.2.0-dev.4/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.21 h1:5+9yApE4dYARBXY1poYIeqVQ+oGDXsG6Cd1sa/8u9go=
