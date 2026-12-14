@@ -258,6 +258,9 @@ type fakeDocker struct {
 	logsAsked            []int
 	// readHook, when set, runs at each ReadFile before it answers.
 	readHook func()
+	// archiveHook, when set, runs at each CopyArchive of a box with a
+	// _diag, after it wrote, under d.mu.
+	archiveHook func(b *fakeBox)
 	// probeRemoveFails is how many removals of a probe container fail.
 	probeRemoveFails int
 	mu               sync.Mutex
@@ -475,12 +478,15 @@ func (d *fakeDocker) CopyArchive(_ context.Context, id, _ string, w io.Writer, l
 	if b == nil || b.diag == nil {
 		return false, nil
 	}
-	if int64(len(b.diag)) > limit {
-		_, _ = w.Write(b.diag[:limit])
-		return true, docker.ErrTooLarge
+	data, err := b.diag, error(nil)
+	if int64(len(data)) > limit {
+		data, err = data[:limit], docker.ErrTooLarge
 	}
-	_, err := w.Write(b.diag)
-	return true, err
+	_, werr := w.Write(data)
+	if d.archiveHook != nil {
+		d.archiveHook(b)
+	}
+	return true, errors.Join(err, werr)
 }
 
 func (*fakeDocker) Events(ctx context.Context, _ func(string)) error {
