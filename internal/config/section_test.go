@@ -17,7 +17,7 @@ func TestParseSection(t *testing.T) {
 	const d = `{"hosts": {"nas": {"dns": ["9.9.9.9"], "egress": {"allow": [{"to": "10.0.0.50", "ports": [5432]}]}, "network": {"subnet": "10.250.1.0/24"}}},
 		"profiles": {"p": {"scopes": ["acme/app"], "cpus": 1, "memory": "512MiB"}, "q": {"cpus": 2, "memory": "1GiB", "scopes": ["acme/app"]}},
 		"images": {"refresh": "30m"}, "pool": {"host_address": "192.168.1.77:7464"}}`
-	cfg, err := ParseSection(nasSelf(), []byte(d))
+	cfg, err := sectionFixture(nasSelf(), []byte(d))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestParseSection(t *testing.T) {
 // A host just joined serves no profile yet, and its section says so.
 func TestParseSectionWithNoProfile(t *testing.T) {
 	t.Parallel()
-	cfg, err := ParseSection(nasSelf(), []byte(`{"hosts": {"nas": {}}}`))
+	cfg, err := sectionFixture(nasSelf(), []byte(`{"hosts": {"nas": {}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestParseSectionRefusals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := ParseSection(nasSelf(), []byte(tc.doc))
+			_, err := sectionFixture(nasSelf(), []byte(tc.doc))
 			if got := paths(t, err); !slices.Contains(got, tc.path) {
 				t.Errorf("paths = %q, want %q among them", got, tc.path)
 			}
@@ -100,20 +100,20 @@ func TestParseSectionRefusals(t *testing.T) {
 func TestParseSectionMatchesTheDocument(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, host, profile string }{
-		{"privilegedOnAClosedHost", `{}`, `"privileged": true, "scopes": ["acme/app"]`},
-		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8"}]}}`, `"scopes": ["acme/app"]`},
-		{"dockerHubOffTheInternet", `{"egress": {"internet": false}}`, `"image": "library/ubuntu:24.04", "scopes": ["acme/app"]`},
-		{"aProtectedMount", `{}`, `"mounts": [{"bind": "/run/manade/x", "target": "/m"}], "scopes": ["acme/app"]`},
+		{"privilegedOnAClosedHost", `{}`, `"privileged": true`},
+		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8"}]}}`, `"cpus": 1`},
+		{"dockerHubOffTheInternet", `{"egress": {"internet": false}}`, `"image": "library/ubuntu:24.04"`},
+		{"aProtectedMount", `{}`, `"mounts": [{"bind": "/run/manade/x", "target": "/m"}]`},
 		{"aBadSize", `{}`, `"memory": "lots"`},
 		{"ipv6ResolverWithoutIPv6", `{"dns": ["2606:4700:4700::1111"]}`, `"cpus": 1`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			section := `{"hosts": {"nas": ` + tc.host + `}, "profiles": {"p": {` + tc.profile + `}}}`
-			document := `{"scopes": [{"repo": "acme/app", "default_profile": "p"}], "hosts": {"nas": ` + tc.host + `}, "profiles": {"p": {"hosts": ["nas"], ` + tc.profile + `}}}`
+			document := `{"scopes": [{"repo": "acme/app", "default_profile": "p"}], "hosts": {"nas": ` + tc.host + `}, "profiles": {"p": {"hosts": ["nas"], "access": ["github:501"], ` + tc.profile + `}}}`
 			self := nasSelf()
-			_, serr := ParseSection(self, []byte(section))
-			derr := build(&Config{Self: self}, []byte(document), nil, map[string]*Ceiling{"nas": &self.Ceiling})
+			_, serr := sectionFixture(self, []byte(section))
+			derr := buildFixture(&Config{Self: self}, []byte(document), nil, Facts{Ceilings: map[string]*Ceiling{"nas": &self.Ceiling}})
 			got, want := paths(t, serr), paths(t, derr)
 			if len(want) == 0 {
 				t.Fatal("setup: the document is accepted")
@@ -127,7 +127,7 @@ func TestParseSectionMatchesTheDocument(t *testing.T) {
 
 func TestAHostAddressNamingAHostIsRefused(t *testing.T) {
 	t.Parallel()
-	_, err := ParseSection(nasSelf(), []byte(`{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`))
+	_, err := sectionFixture(nasSelf(), []byte(`{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`))
 	var fe FieldErrors
 	if !errors.As(err, &fe) || len(fe) != 1 || fe[0].Path != "pool.host_address" || fe[0].Message != "want ip:port: hosts dial an IP address" {
 		t.Fatalf("err = %v, want one pool.host_address refusal", err)
@@ -135,7 +135,7 @@ func TestAHostAddressNamingAHostIsRefused(t *testing.T) {
 	if strings.Contains(err.Error(), "cp.example") {
 		t.Errorf("err = %q quotes the value", err)
 	}
-	cfg, err := ParseSection(nasSelf(), []byte(`{"hosts": {"nas": {}}, "pool": {"host_address": "[fd00::7]:7464"}}`))
+	cfg, err := sectionFixture(nasSelf(), []byte(`{"hosts": {"nas": {}}, "pool": {"host_address": "[fd00::7]:7464"}}`))
 	if err != nil || cfg.HostAddress != "[fd00::7]:7464" {
 		t.Errorf("cfg, err = %+v, %v; want the bracketed IPv6 address", cfg, err)
 	}
@@ -151,13 +151,13 @@ func TestAnAllowOverTheControlPlaneIsRefused(t *testing.T) {
 	for name, to := range map[string]string{"theAddress": "10.0.0.50", "aCoveringPrefix": "10.0.0.0/24"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, err := ParseSection(nasSelf(), []byte(allow(to)))
+			_, err := sectionFixture(nasSelf(), []byte(allow(to)))
 			wantErr(t, err, "hosts[nas].egress.allow[1].to: holds the control plane's address")
 		})
 	}
 	t.Run("anotherAddress", func(t *testing.T) {
 		t.Parallel()
-		if _, err := ParseSection(nasSelf(), []byte(allow("10.0.1.0/24"))); err != nil {
+		if _, err := sectionFixture(nasSelf(), []byte(allow("10.0.1.0/24"))); err != nil {
 			t.Errorf("ParseSection = %v, want an allow beside the control plane accepted", err)
 		}
 	})
@@ -165,14 +165,14 @@ func TestAnAllowOverTheControlPlaneIsRefused(t *testing.T) {
 		t.Parallel()
 		self := nasSelf()
 		self.ControlPlane.Addr = "10.0.0.60:7464"
-		_, err := ParseSection(self, []byte(`{"hosts": {"nas": {"egress": {"allow": [{"to": "10.0.0.60", "ports": [445]}]}}}}`))
+		_, err := sectionFixture(self, []byte(`{"hosts": {"nas": {"egress": {"allow": [{"to": "10.0.0.60", "ports": [445]}]}}}}`))
 		wantErr(t, err, "hosts[nas].egress.allow[0].to: holds the control plane's address")
 	})
 	t.Run("theSettings", func(t *testing.T) {
 		t.Parallel()
 		d := `{"scopes": [{"repo": "acme/app", "default_profile": "p"}], "hosts": {"default": {"egress": {"allow": [{"to": "192.168.1.0/24", "ports": [445]}]}}},
 			"profiles": {"p": {"scopes": ["acme/app"]}}, "pool": {"host_address": "192.168.1.77:7464"}}`
-		_, err := Parse([]byte(d), nil, nil)
+		_, err := parseFixture([]byte(d), nil, Facts{})
 		wantErr(t, err, "hosts[default].egress.allow[0].to: holds the control plane's address")
 	})
 }

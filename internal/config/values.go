@@ -1,7 +1,6 @@
 package config
 
 import (
-	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -156,16 +155,30 @@ func (s *scalar) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return nil
 }
 
-// field parses raw, or def when raw is empty, recording a failure under path.
-// With both empty it answers T's zero value: the field is unset.
-func field[T any](p *problems, path string, raw scalar, def string, parse func(string) (T, error)) T {
+// field parses raw, recording a failure under path. An empty raw answers
+// T's zero value: the member is unset.
+func field[T any](p *problems, path string, raw scalar, parse func(string) (T, error)) T {
 	var v T
-	if r := cmp.Or(string(raw), def); r != "" {
+	if raw != "" {
 		var err error
-		v, err = parse(r)
+		v, err = parse(string(raw))
 		p.add(path, err)
 	}
 	return v
+}
+
+// present refuses an empty raw as required, reporting whether it is set.
+func present(p *problems, path, raw string) bool {
+	if raw == "" {
+		p.required(path)
+	}
+	return raw != ""
+}
+
+// need parses raw as field does, refusing it as required when empty.
+func need[T any](p *problems, path string, raw scalar, parse func(string) (T, error)) T {
+	present(p, path, string(raw))
+	return field(p, path, raw, parse)
 }
 
 // parseHostPath accepts an absolute path written in its canonical form, the
@@ -216,6 +229,9 @@ func parsePrefix(raw string) (netip.Prefix, error) {
 }
 
 // problems collects every validation failure at its field path.
+// codeRequired is the code of a member a save must send.
+const codeRequired = "required"
+
 type problems struct{ errs FieldErrors }
 
 func (p *problems) add(path string, err error) {
@@ -226,6 +242,17 @@ func (p *problems) add(path string, err error) {
 
 func (p *problems) addf(path, format string, args ...any) {
 	p.add(path, problemError(fmt.Sprintf(format, args...)))
+}
+
+// required refuses a member left out or sent as null. A save replaces its
+// section whole, so filling such a member in would reset what it held.
+func (p *problems) required(path string) {
+	p.addCode(path, codeRequired, "required")
+}
+
+// addCode records a refusal of the rule named code.
+func (p *problems) addCode(path, code, format string, args ...any) {
+	p.errs = append(p.errs, FieldError{Path: path, Code: code, Message: fmt.Sprintf(format, args...)})
 }
 
 func (p *problems) err() error {

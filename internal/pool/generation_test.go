@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/forge"
 	"github.com/cplieger/manade/internal/github"
 )
 
@@ -43,12 +44,13 @@ func TestAGenerationChangeKeepsABusyRunnerAndItsJob(t *testing.T) {
 func TestAnIdleRunnerIsReplacedOnlyWhenItsProfileChanged(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		edit    func(cpu *int64, runners *int)
+		edit    func(p *config.Profile)
 		name    string
 		retired bool
 	}{
-		{name: "resized", edit: func(cpu *int64, _ *int) { *cpu = 1000 }, retired: true},
-		{name: "maxRunnersOnly", edit: func(_ *int64, runners *int) { *runners = 5 }},
+		{name: "resized", edit: func(p *config.Profile) { p.MilliCPUs = 1000 }, retired: true},
+		{name: "maxRunnersOnly", edit: func(p *config.Profile) { p.MaxRunners = 5 }},
+		{name: "accessOnly", edit: func(p *config.Profile) { p.Access = []forge.ID{{Forge: forge.GitHub, Native: "501"}} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -57,7 +59,7 @@ func TestAnIdleRunnerIsReplacedOnlyWhenItsProfileChanged(t *testing.T) {
 			r.pass()
 			old := r.hosts[0].running()[0]
 			cfg := cloneConfig(r.cfg)
-			tc.edit(&cfg.Profiles[0].MilliCPUs, &cfg.Profiles[0].MaxRunners)
+			tc.edit(&cfg.Profiles[0])
 			r.apply(cfg)
 			r.pass()
 			got := r.hosts[0].running()

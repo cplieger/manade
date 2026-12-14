@@ -476,7 +476,7 @@ func (g *generation) profileIndex(name string) int {
 func sameSpec(a, b *config.Profile) bool {
 	x, y := *a, *b
 	for _, p := range []*config.Profile{&x, &y} {
-		p.Scopes, p.Hosts, p.Retiring, p.Deleting = nil, nil, nil, false
+		p.Scopes, p.Access, p.Hosts, p.Retiring, p.Deleting = nil, nil, nil, nil, false
 		p.MaxRunners, p.MaxLifetime, p.IdleTimeout = 0, 0, 0
 	}
 	return reflect.DeepEqual(x, y)

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"cmp"
 	"encoding/json/v2"
 	"maps"
 	"net/netip"
@@ -34,7 +33,8 @@ func ParseSection(self *Self, settings []byte) (*Config, error) {
 	}
 	var p problems
 	cfg := &Config{Self: self, ceilings: map[string]*Ceiling{self.Name: &self.Ceiling}}
-	refresh := parseRefresh(&p, "images.refresh", cmp.Or(string(d.Images.Refresh), "1h"))
+	present(&p, "images.refresh", string(d.Images.Refresh))
+	refresh := parseRefresh(&p, "images.refresh", string(d.Images.Refresh))
 	if h, ok := d.host(self.Name, refresh, &p); ok {
 		cfg.Hosts = []Host{h}
 	}
@@ -71,7 +71,9 @@ func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host
 	if dh.Accepting != "" {
 		p.addf(path+".accepting", "refused: a drain is the pool's setting, never part of a host's section")
 	}
-	return dh.parse(name, path, refresh, p), true
+	h := dh.parse(name, path, refresh, p)
+	h.Accepting = true
+	return h, true
 }
 
 // profiles parses the section's profiles, each served by host, refusing
@@ -90,7 +92,10 @@ func (d *docSection) profiles(host string, p *problems) []Profile {
 		if dp.Retiring != nil {
 			p.addf(at+"retiring", "refused: the pool's state, never part of a host's section")
 		}
-		dp.Hosts, dp.Deleting, dp.Retiring = nil, "", nil
+		if dp.Access != nil {
+			p.addf(at+"access", "refused: the profile's access is the pool's; a section names no repository")
+		}
+		dp.Hosts, dp.Deleting, dp.Retiring, dp.Access = nil, "", nil, nil
 		pr := dp.parse(name, p)
 		pr.Hosts = []string{host}
 		out = append(out, pr)

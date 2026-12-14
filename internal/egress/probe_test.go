@@ -31,7 +31,7 @@ func planned(p *Plan) []want {
 // gateway 172.19.0.1, whose original resolv.conf named 10.0.0.53.
 func probeInput(e config.Egress, dns ...netip.Addr) *ProbeInput {
 	if len(dns) == 0 {
-		dns = config.DefaultDNS
+		dns = config.PublicResolvers
 	}
 	in := &ProbeInput{
 		Host:           &config.Host{Name: "default", DNS: dns, Egress: e},

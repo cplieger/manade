@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/manade/internal/config/configtest"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -36,7 +37,31 @@ func doc(y string) []byte {
 }
 
 // buildDoc builds fixture y into cfg with no previous model.
-func buildDoc(cfg *Config, y string) error { return build(cfg, doc(y), nil, nil) }
+func buildDoc(cfg *Config, y string) error { return buildFixture(cfg, doc(y), nil, Facts{}) }
+
+// complete answers fixture d completed with FirstStart's members, so a
+// fixture names only what it tests; members_test.go tests the refusals on
+// documents it does not complete.
+func complete(d []byte, section bool) []byte {
+	if section {
+		return configtest.Section(FirstStart, d)
+	}
+	return configtest.Document(FirstStart, d)
+}
+
+func buildFixture(cfg *Config, d []byte, prev *Config, facts Facts) error {
+	return build(cfg, complete(d, false), prev, facts)
+}
+
+func parseFixture(d []byte, prev *Config, facts Facts) (*Config, error) {
+	return Parse(complete(d, false), prev, facts)
+}
+
+func committedFixture(d []byte) (*Config, error) { return Committed(complete(d, false)) }
+
+func sectionFixture(self *Self, d []byte) (*Config, error) {
+	return ParseSection(self, complete(d, true))
+}
 
 // withProfile builds header plus one profile "p" whose body is the flow
 // mapping's contents.
@@ -65,7 +90,7 @@ func jsonProfile(body string) string { return `"profiles": {"p": {` + body + `}}
 // mustBuildJSON builds JSON document d into cfg with no previous model.
 func mustBuildJSON(t *testing.T, cfg *Config, d string) *Config {
 	t.Helper()
-	if err := build(cfg, []byte(d), nil, nil); err != nil {
+	if err := buildFixture(cfg, []byte(d), nil, Facts{}); err != nil {
 		t.Fatalf("build: %v", err)
 	}
 	return cfg

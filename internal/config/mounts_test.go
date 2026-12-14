@@ -113,8 +113,8 @@ func TestMountNesting(t *testing.T) {
   h: {capacity: {cpus: 2, memory: 4GiB}}
   g: {capacity: {cpus: 2, memory: 4GiB}}
 profiles:
-  p: {hosts: [h], scopes: [acme/app], mounts: [` + mountsP + `]}
-  q: {hosts: [` + hostsQ + `], scopes: [acme/app], mounts: [` + mountsQ + `]}
+  p: {hosts: [h], access: ['github:501'], mounts: [` + mountsP + `]}
+  q: {hosts: [` + hostsQ + `], access: ['github:501'], mounts: [` + mountsQ + `]}
 `
 	}
 	t.Run("oneProfile", func(t *testing.T) {
@@ -155,7 +155,7 @@ profiles:
   h: {capacity: {cpus: 2, memory: 4GiB}}
   g: {capacity: {cpus: 2, memory: 4GiB}}
 profiles:
-  p: {hosts: [h, g], scopes: [acme/app], mounts: [{bind: /srv, target: /s}, {bind: /srv/data, target: /d}]}
+  p: {hosts: [h, g], access: ['github:501'], mounts: [{bind: /srv, target: /s}, {bind: /srv/data, target: /d}]}
 `
 		err := buildDoc(&Config{}, doc)
 		wantErr(t, err, "is writable to jobs")

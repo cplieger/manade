@@ -9,7 +9,7 @@ import (
 // four spaces) and one profile p on h whose flow mapping holds body.
 func oneHost(lines, body string) string {
 	return scopes + "hosts:\n  h:\n    capacity: {cpus: 4, memory: 8GiB}\n" + lines +
-		"profiles:\n  p: {hosts: [h], scopes: [acme/app]" + body + "}\n"
+		"profiles:\n  p: {hosts: [h], access: ['github:501']" + body + "}\n"
 }
 
 func TestHostEgressRules(t *testing.T) {
@@ -18,10 +18,9 @@ func TestHostEgressRules(t *testing.T) {
 		name, lines string
 		want        []string
 	}{
-		{"openBesideInternet", "    egress: {open: true, internet: true}\n", []string{"hosts[h].egress.internet: refused beside egress.open: true"}},
 		{"openBesideInternetOff", "    egress: {open: true, internet: false}\n", []string{"hosts[h].egress.internet: refused beside egress.open: true"}},
 		{"openBesideAllow", "    egress: {open: true, allow: [{to: 10.0.0.5, ports: [22]}]}\n", []string{"hosts[h].egress.allow: refused beside egress.open: true"}},
-		{"openBesideIPv6", "    egress: {open: true, ipv6: false}\n", []string{"hosts[h].egress.ipv6: refused beside egress.open: true"}},
+		{"openBesideIPv6", "    egress: {open: true, ipv6: true}\n", []string{"hosts[h].egress.ipv6: refused beside egress.open: true"}},
 		{"openBesideBlock6", "    egress: {open: true, block6: [\"2001:db8:1::/48\"]}\n", []string{"hosts[h].egress.block6: refused beside egress.open: true", "hosts[h].egress.block6: needs egress.ipv6: true"}},
 		{"block6WithoutIPv6", "    egress: {block6: [\"2001:db8:1::/48\"]}\n", []string{"hosts[h].egress.block6: needs egress.ipv6: true"}},
 		{"allowIPv6WithoutIPv6", "    egress: {allow: [{to: \"fd00::5\", ports: [22]}]}\n", []string{"hosts[h].egress.allow[0].to: is IPv6, which needs egress.ipv6: true"}},
@@ -61,7 +60,7 @@ func TestHostEgressAccepted(t *testing.T) {
 	}
 }
 
-func TestElevatedHostNeedsScopes(t *testing.T) {
+func TestElevatedHostNeedsAccess(t *testing.T) {
 	t.Parallel()
 	const doc = scopes + `hosts:
   default: {capacity: {cpus: 4, memory: 8GiB}}
@@ -75,13 +74,13 @@ profiles:
   plain: {}
   integration: {hosts: [default, lan]}
   build: {hosts: [dev]}
-  scoped: {hosts: [lan, dev], scopes: [acme/app]}
+  listed: {hosts: [lan, dev], access: ['github:501']}
 `
 	err := buildDoc(&Config{}, doc)
 	wantErr(t, err,
-		"profiles[integration].scopes: required: hosts[lan] has allow entries",
-		"profiles[build].scopes: required: hosts[dev] is open")
-	for _, ok := range []string{"profiles[plain]", "profiles[scoped]"} {
+		"profiles[integration].access: required: hosts[lan] has allow entries, so every profile it serves lists the repositories it serves",
+		"profiles[build].access: required: hosts[dev] is open")
+	for _, ok := range []string{"profiles[plain]", "profiles[listed]"} {
 		if err != nil && strings.Contains(err.Error(), ok+".") {
 			t.Errorf("err = %v, want nothing on %s", err, ok)
 		}
@@ -168,7 +167,7 @@ func TestConfinedHostRefusals(t *testing.T) {
   dev: {capacity: {cpus: 2, memory: 4GiB}, egress: {open: true}}
   h: {capacity: {cpus: 2, memory: 4GiB}}
 profiles:
-  p: {hosts: [dev, h], scopes: [acme/app], privileged: true}
+  p: {hosts: [dev, h], access: ['github:501'], privileged: true}
 `
 		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].privileged: privileged: true "+remedy)
 	})
@@ -272,11 +271,11 @@ func TestJSONDocument(t *testing.T) {
     "small": {"cpus": 1, "memory": "1536MiB", "hosts": ["nas", "default"]},
     "medium": {"cpus": 2, "memory": "2GiB", "hosts": ["nas", "default"]},
     "large": {"cpus": 4, "memory": "8GiB"},
-    "integration": {"hosts": ["lan"], "scopes": ["acme/infra"]}
+    "integration": {"hosts": ["lan"], "access": ["github:501"]}
   }
 }`
 	cfg := &Config{}
-	if err := build(cfg, []byte(d), nil, nil); err != nil {
+	if err := buildFixture(cfg, []byte(d), nil, Facts{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Hosts) != 3 || len(cfg.Profiles) != 4 || len(cfg.Scopes) != 2 {

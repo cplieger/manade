@@ -16,4 +16,5 @@ const (
 	prefixCA         byte = 0x0b
 	prefixJoins      byte = 0x0c
 	prefixPins       byte = 0x0d
+	prefixBindings   byte = 0x0e
 )

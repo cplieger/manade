@@ -9,54 +9,13 @@ import (
 	"time"
 )
 
-func TestBuildDefaults(t *testing.T) {
+// A member the document leaves unset reads as unset, and a scope as its
+// target with its own defaults.
+func TestBuildLeavesUnsetMembersUnset(t *testing.T) {
 	cfg := mustBuildJSON(t, &Config{}, object(jsonScopes, jsonHost, jsonProfile("")))
-	h := host(t, cfg, "default")
-	t.Run("dns", func(t *testing.T) {
-		want := []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("8.8.8.8")}
-		if !slices.Equal(h.DNS, want) {
-			t.Errorf("dns = %v, want %v", h.DNS, want)
-		}
-	})
-	t.Run("egress", func(t *testing.T) {
-		e := h.Egress
-		if !e.Internet || e.Open || e.IPv6 || e.Allow != nil || e.Block6 != nil {
-			t.Errorf("egress = %+v, want internet only", e)
-		}
-	})
 	t.Run("subnetPickedByTheHost", func(t *testing.T) {
-		if h.Subnet.IsValid() {
-			t.Errorf("subnet = %v, want none", h.Subnet)
-		}
-	})
-	t.Run("refresh", func(t *testing.T) {
-		if h.ImageRefresh != time.Hour {
-			t.Errorf("images.refresh = %v, want 1h", h.ImageRefresh)
-		}
-	})
-	t.Run("headReserve", func(t *testing.T) {
-		if cfg.HeadReserveAfter != 2*time.Minute {
-			t.Errorf("head_reserve_after = %v, want 2m", cfg.HeadReserveAfter)
-		}
-	})
-	t.Run("poolName", func(t *testing.T) {
-		if cfg.PoolName != "manade" {
-			t.Errorf("pool.name = %q, want manade", cfg.PoolName)
-		}
-	})
-	t.Run("runnerVariable", func(t *testing.T) {
-		if cfg.RunnerVariable != "MANADE_RUNNER" {
-			t.Errorf("pool.runner_variable = %q, want MANADE_RUNNER", cfg.RunnerVariable)
-		}
-	})
-	t.Run("history", func(t *testing.T) {
-		if want := (History{Runs: 90 * 24 * time.Hour, Evidence: 7 * 24 * time.Hour}); cfg.History != want {
-			t.Errorf("history = %+v, want %+v", cfg.History, want)
-		}
-	})
-	t.Run("profileHosts", func(t *testing.T) {
-		if got := profile(t, cfg, "p").Hosts; !slices.Equal(got, []string{"default"}) {
-			t.Errorf("hosts = %v, want [default]", got)
+		if s := host(t, cfg, "default").Subnet; s.IsValid() {
+			t.Errorf("subnet = %v, want none", s)
 		}
 	})
 	t.Run("scope", func(t *testing.T) {
@@ -68,7 +27,7 @@ func TestBuildDefaults(t *testing.T) {
 }
 
 func TestParsePoolName(t *testing.T) {
-	cfg, err := Parse([]byte(object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"name": "ci-2"}`)), nil, nil)
+	cfg, err := parseFixture([]byte(object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"name": "ci-2"}`)), nil, Facts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,8 +37,8 @@ func TestParsePoolName(t *testing.T) {
 }
 
 func TestParseHistorySettings(t *testing.T) {
-	cfg, err := Parse([]byte(object(jsonScopes, jsonHost, jsonProfile(""),
-		`"history": {"runs": "400d", "evidence": "1d"}`)), nil, nil)
+	cfg, err := parseFixture([]byte(object(jsonScopes, jsonHost, jsonProfile(""),
+		`"history": {"runs": "400d", "evidence": "1d"}`)), nil, Facts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +48,7 @@ func TestParseHistorySettings(t *testing.T) {
 }
 
 func TestParseRunnerVariable(t *testing.T) {
-	cfg, err := Parse([]byte(object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"runner_variable": "_CI_size2"}`)), nil, nil)
+	cfg, err := parseFixture([]byte(object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"runner_variable": "_CI_size2"}`)), nil, Facts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +59,7 @@ func TestParseRunnerVariable(t *testing.T) {
 
 // Parse answers no model with its refusal.
 func TestParseRefusal(t *testing.T) {
-	cfg, err := Parse([]byte(`{"pool": {"name": ""}, "queue": {"head_reserve_after": "0s"}}`), nil, nil)
+	cfg, err := parseFixture([]byte(`{"pool": {"name": ""}, "queue": {"head_reserve_after": "0s"}}`), nil, Facts{})
 	if cfg != nil {
 		t.Errorf("Parse = %+v, want no model", cfg)
 	}
@@ -149,7 +108,7 @@ func TestBuildHosts(t *testing.T) {
 			},
 			"lan": {"capacity": {"cpus": 1.5, "memory": "512MiB"}, "egress": {"open": true}}
 		},
-		"profiles": {"p": {"hosts": ["nas", "default"], "scopes": ["acme/app"], "cpus": 1, "memory": "512MiB"}}
+		"profiles": {"p": {"hosts": ["nas", "default"], "access": ["github:501"], "cpus": 1, "memory": "512MiB"}}
 	}`
 	cfg := mustBuildJSON(t, &Config{}, d)
 	t.Run("sortedByName", func(t *testing.T) {
@@ -218,11 +177,11 @@ func TestBuildHosts(t *testing.T) {
 // hosts names lists.
 func onHosts(hosts, names string) string {
 	return object(jsonScopes, `"hosts": {`+hosts+`}`,
-		`"profiles": {"p": {"hosts": [`+names+`], "scopes": ["acme/app"], "cpus": 1, "memory": "512MiB"}}`)
+		`"profiles": {"p": {"hosts": [`+names+`], "access": ["github:501"], "cpus": 1, "memory": "512MiB"}}`)
 }
 
 func TestParseHostAddress(t *testing.T) {
-	cfg, err := Parse([]byte(object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"host_address": "192.168.1.77:7464"}`)), nil, nil)
+	cfg, err := parseFixture([]byte(object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"host_address": "192.168.1.77:7464"}`)), nil, Facts{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +233,7 @@ func TestBuildRefusals(t *testing.T) {
 		{"scopeRepeated", scoped(`{"repo": "acme/app", "default_profile": "p"}, {"repo": "ACME/app", "default_profile": "p"}`), []string{"scopes[1]: repeats an earlier scope"}},
 		{"scopeInstallation", scoped(`{"repo": "acme/app", "default_profile": "p", "installation_id": 0}`), []string{"scopes[0].installation_id: want a whole number from 1"}},
 		{"scopeState", scoped(`{"repo": "acme/app", "default_profile": "p", "state": "paused"}`), []string{"scopes[0].state: want one of served, stopping"}},
-		{"scopeDefaultName", scoped(`{"repo": "acme/app", "default_profile": "Big"}`), []string{"scopes[0].default_profile: want a name of 1 to 32"}},
+		{"scopeDefaultName", scoped(`{"repo": "acme/app", "default_profile": "Big"}`), []string{"scopes[0].default_profile: want a lowercase DNS label"}},
 		{"topLevelNetwork", withMember(`"network": {"subnet": "10.0.0.0/24"}`), []string{"the document holds an unknown key"}},
 		{"profileNetwork", profiled(`"network": "host"`), []string{"profiles[p]: holds an unknown key"}},
 		{"bridgeSubnet", hosted(`"network": {"bridge_subnet": "172.30.1.0/24"}`), []string{"hosts[h].network: holds an unknown key"}},
@@ -311,11 +270,11 @@ func TestBuildRefusals(t *testing.T) {
 		{"profileHostsRepeat", profiled(`"hosts": ["default", "default"]`), []string{"profiles[p].hosts[1]: repeats an earlier host"}},
 		{"profileHostsBadName", profiled(`"hosts": ["Default"]`), []string{"profiles[p].hosts[0]: want a lowercase DNS label"}},
 		{"profileRuntime", profiled(`"runtime": "sysbox-runc"`), []string{"profiles[p].runtime: want one of runc"}},
-		{"dockerImageUnprivileged", profiled(`"runner_image": "docker", "allow_privilege_escalation": true, "capabilities": "docker-default", "scopes": ["acme/app"]`), []string{"profiles[p].privileged: runner_image: docker needs privileged: true"}},
+		{"dockerImageUnprivileged", profiled(`"runner_image": "docker", "allow_privilege_escalation": true, "capabilities": "docker-default", "access": ["github:501"]`), []string{"profiles[p].privileged: runner_image: docker needs privileged: true"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			wantErr(t, build(&Config{}, []byte(tt.doc), nil, nil), tt.want...)
+			wantErr(t, buildFixture(&Config{}, []byte(tt.doc), nil, Facts{}), tt.want...)
 		})
 	}
 }
@@ -344,7 +303,7 @@ func TestHostNames(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(strings.NewReplacer("/", "slash", ".", "dot").Replace(tt.name), func(t *testing.T) {
 			d := onHosts(`"`+tt.name+`": {"capacity": {"cpus": 1, "memory": "1GiB"}}`, `"default"`)
-			err := build(&Config{}, []byte(d), nil, nil)
+			err := buildFixture(&Config{}, []byte(d), nil, Facts{})
 			refused := err != nil && strings.Contains(err.Error(), "want a lowercase DNS label")
 			if refused == tt.ok {
 				t.Errorf("host %q: err = %v, want accepted %v", tt.name, err, tt.ok)
@@ -371,7 +330,7 @@ func TestDecodeRefusals(t *testing.T) {
 		{"objectForScalar", `{"profiles": {"p": {"cpus": {"n": 1}}}}`, "profiles[p].cpus", "want a string, a number, true or false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := build(&Config{}, []byte(tc.doc), nil, nil)
+			err := buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
 			var fe FieldErrors
 			if !errors.As(err, &fe) || len(fe) != 1 || fe[0].Path != tc.path || !strings.Contains(fe[0].Message, tc.want) {
 				t.Errorf("err = %#v, want one refusal at %q holding %q", err, tc.path, tc.want)
@@ -384,9 +343,9 @@ func TestDecodeRefusals(t *testing.T) {
 func TestDecodeScalars(t *testing.T) {
 	const d = `{"scopes": [{"repo": "acme/app", "default_profile": "p", "installation_id": 42}],
 		"hosts": {"default": {"capacity": {"cpus": 1.5, "memory": "2GiB", "max_runners": "3"}, "egress": {"ipv6": true, "allow": [{"to": "fd00::1", "ports": [53, "8000-8100"]}]}}},
-		"profiles": {"p": {"scopes": ["acme/app"], "cpus": "0.5", "memory": "512MiB", "allow_root": false, "max_lifetime": null}}}`
+		"profiles": {"p": {"access": ["github:501"], "cpus": "0.5", "memory": "512MiB", "allow_root": false}}}`
 	cfg := &Config{}
-	if err := build(cfg, []byte(d), nil, nil); err != nil {
+	if err := buildFixture(cfg, []byte(d), nil, Facts{}); err != nil {
 		t.Fatal(err)
 	}
 	if c := host(t, cfg, "default").Capacity; c != (Capacity{MilliCPUs: 1500, Memory: 2 << 30, MaxRunners: 3}) {
@@ -395,8 +354,8 @@ func TestDecodeScalars(t *testing.T) {
 	if a := host(t, cfg, "default").Egress.Allow; len(a) != 1 || !slices.Equal(a[0].Ports, []PortRange{{53, 53}, {8000, 8100}}) {
 		t.Errorf("allow = %+v", a)
 	}
-	if p := profile(t, cfg, "p"); p.MilliCPUs != 500 || p.AllowRoot || p.MaxLifetime != DefaultMaxLifetime {
-		t.Errorf("profile = %+v; want a null max_lifetime read as unset", p)
+	if p := profile(t, cfg, "p"); p.MilliCPUs != 500 || p.AllowRoot {
+		t.Errorf("profile = %+v", p)
 	}
 	if cfg.Scopes[0].InstallationID != 42 {
 		t.Errorf("installation_id = %d", cfg.Scopes[0].InstallationID)
@@ -406,8 +365,8 @@ func TestDecodeScalars(t *testing.T) {
 // Every refusal of one document is reported, each at its own path.
 func TestBuildReportsEveryPath(t *testing.T) {
 	d := object(jsonScopes, `"hosts": {"default": {"capacity": {"cpus": 0}, "dns": ["127.0.0.1"]}}`, jsonProfile(`"memory": "1MiB", "user": "root"`))
-	got := paths(t, build(&Config{}, []byte(d), nil, nil))
-	want := []string{"hosts[default].capacity.memory", "hosts[default].capacity.cpus", "hosts[default].dns[0]", "profiles[p].user", "profiles[p].memory"}
+	got := paths(t, buildFixture(&Config{}, []byte(d), nil, Facts{}))
+	want := []string{"hosts[default].capacity.cpus", "hosts[default].capacity.memory", "hosts[default].dns[0]", "profiles[p].user", "profiles[p].memory"}
 	if !slices.Equal(got, want) {
 		t.Errorf("paths = %q, want %q", got, want)
 	}

@@ -24,12 +24,9 @@ type Egress struct {
 	Block6   []netip.Prefix
 	Internet bool
 	// Open holds only with Internet true, IPv6 false and no Allow or
-	// Block6: checkEgress refuses those keys beside it.
+	// Block6: checkEgress refuses anything else beside it.
 	Open bool
 	IPv6 bool
-	// The keys the document wrote, which the rules refuse beside open
-	// whatever their value.
-	internetSet, ipv6Set bool
 }
 
 // Allow is one private destination jobs may reach.
@@ -71,11 +68,9 @@ type docAllow struct {
 func (de *docEgress) parse(path string, p *problems) Egress {
 	at := func(key string) string { return path + "." + key }
 	e := Egress{
-		Internet:    field(p, at("internet"), de.Internet, "true", parseBool),
-		Open:        field(p, at("open"), de.Open, "false", parseBool),
-		IPv6:        field(p, at("ipv6"), de.IPv6, "false", parseBool),
-		internetSet: de.Internet != "",
-		ipv6Set:     de.IPv6 != "",
+		Internet: need(p, at("internet"), de.Internet, parseBool),
+		Open:     need(p, at("open"), de.Open, parseBool),
+		IPv6:     need(p, at("ipv6"), de.IPv6, parseBool),
 	}
 	if de.IPv6Echo != nil {
 		p.addf(at("ipv6_echo"), "refused: set MANADE_IPV6_ECHO on the host's machine instead")
@@ -99,10 +94,12 @@ func (da *docAllow) parse(path string, p *problems) Allow {
 	if da.To == "" {
 		p.addf(path+".to", "required: an address or prefix")
 	} else {
-		a.To = field(p, path+".to", scalar(da.To), "", parsePrefix)
+		a.To = field(p, path+".to", scalar(da.To), parsePrefix)
 	}
 	switch da.Protocol {
-	case "", "tcp":
+	case "":
+		p.required(path + ".protocol")
+	case "tcp":
 	case "udp":
 		a.Protocol = ProtocolUDP
 	case "both":

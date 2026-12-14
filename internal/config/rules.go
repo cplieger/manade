@@ -138,10 +138,10 @@ func checkEgress(h *Host, c *Ceiling, at func(string) string, p *problems) {
 		beside := []struct {
 			key string
 			set bool
-		}{{"internet", e.internetSet}, {"allow", len(e.Allow) > 0}, {"ipv6", e.ipv6Set}, {"block6", len(e.Block6) > 0}}
+		}{{"internet", !e.Internet}, {"allow", len(e.Allow) > 0}, {"ipv6", e.IPv6}, {"block6", len(e.Block6) > 0}}
 		for _, b := range beside {
 			if b.set {
-				p.addf(at("egress."+b.key), "refused beside egress.open: true, which writes no egress rule at all")
+				p.addf(at("egress."+b.key), "refused beside egress.open: true, which writes no egress rule at all: internet true, ipv6 false, no allow or block6 entry")
 			}
 		}
 	}
@@ -197,9 +197,6 @@ func (c *Config) checkProfile(pr *Profile, p *problems) {
 		if !ok {
 			p.addf(at("hosts"), "names no host; define it under hosts or list another")
 			continue
-		}
-		if why := h.elevated(); why != "" && pr.Scopes == nil {
-			p.addf(at("scopes"), "required: %s %s, so every profile it serves lists its scopes", HostPath(name), why)
 		}
 		checkFits(pr, h, at, p)
 		if h.Egress.Open {

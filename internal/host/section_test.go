@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/config/configtest"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/host/images"
 	"github.com/cplieger/manade/internal/host/platform"
@@ -50,7 +51,7 @@ const (
 // sectionOf is host lan's section at revision, its host part host, serving
 // profiles.
 func sectionOf(revision hostapi.Revision, host string, profiles ...string) *hostapi.Section {
-	return &hostapi.Section{Revision: revision, Settings: []byte(`{"hosts": {"lan": ` + host + `}, "profiles": {` + strings.Join(profiles, ", ") + `}}`)}
+	return &hostapi.Section{Revision: revision, Settings: configtest.Section(config.FirstStart, []byte(`{"hosts": {"lan": `+host+`}, "profiles": {`+strings.Join(profiles, ", ")+`}}`))}
 }
 
 // upSupervisor is host lan up on sec, brought up on the fake kernel, its
@@ -372,7 +373,7 @@ func TestEachRowApplies(t *testing.T) {
 	t.Run("images.refresh at once, the policy hash kept", func(t *testing.T) {
 		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 		policy := s.net.policyHash(s.net.section())
-		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "images": {"refresh": "30m"}}`)}
+		sec := &hostapi.Section{Revision: 2, Settings: configtest.Section(config.FirstStart, []byte(`{"hosts": {"lan": {}}, "profiles": {`+smallJSON+`}, "images": {"refresh": "30m"}}`))}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.host().ImageRefresh != 30*time.Minute {
 			t.Errorf("answer %+v, refresh %s", ans, s.host().ImageRefresh)
 		}
@@ -383,7 +384,7 @@ func TestEachRowApplies(t *testing.T) {
 	t.Run("a socket host's dial address applied, no rule changed", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 		rules, policy := f.kernel.save(), s.net.policyHash(s.net.section())
-		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "pool": {"host_address": "192.0.2.1:7464"}}`)}
+		sec := &hostapi.Section{Revision: 2, Settings: configtest.Section(config.FirstStart, []byte(`{"hosts": {"lan": {}}, "profiles": {`+smallJSON+`}, "pool": {"host_address": "192.0.2.1:7464"}}`))}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.running.raw.Revision != 2 {
 			t.Errorf("answer %+v, running revision %d", ans, s.running.raw.Revision)
 		}
@@ -723,10 +724,10 @@ func TestRowOf(t *testing.T) {
 		"open":                               {section(), openSection(), rowRestart},
 		"open turned off":                    {openSection(), section(), rowRestart},
 		"ipv6":                               {section(), v6Section(), rowRestart},
-		"dns":                                {section(), func() *config.Host { h := section(); h.DNS = config.DefaultDNS[:1]; return h }(), rowRestart},
+		"dns":                                {section(), func() *config.Host { h := section(); h.DNS = config.PublicResolvers[:1]; return h }(), rowRestart},
 		"subnet":                             {section(), func() *config.Host { h := section(); h.Subnet = pfx("10.250.1.0/24"); return h }(), rowRestart},
 		"allow and internet":                 {section(), func() *config.Host { h := section("10.0.0.50/32"); h.Egress.Internet = false; return h }(), rowPosture},
-		"internet and dns":                   {section(), func() *config.Host { h := closedSection(); h.DNS = config.DefaultDNS[:1]; return h }(), rowRestart},
+		"internet and dns":                   {section(), func() *config.Host { h := closedSection(); h.DNS = config.PublicResolvers[:1]; return h }(), rowRestart},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := rowOf(tc.run, tc.next); got != tc.want {

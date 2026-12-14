@@ -16,6 +16,10 @@ const defaultHost = "default"
 // instead.
 var hostNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// PublicResolvers are the only public resolvers a host reaches under
+// MANADE_ALLOW_INTERNET=false, and the first start's dns.
+var PublicResolvers = []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("8.8.8.8")}
+
 const hostNameRule = "want a lowercase DNS label: letters, digits and dashes, at most 63, not starting or ending with a dash"
 
 // CheckHostName refuses a name no hosts key may have.
@@ -26,14 +30,12 @@ func CheckHostName(name string) error {
 	return nil
 }
 
-// DefaultDNS are a host's resolvers when its section names none.
-var DefaultDNS = []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("8.8.8.8")}
-
-// hostsTable and profilesTable are the document's two maps, the roots of
-// their entries' error paths.
+// hostsTable, profilesTable and repositoriesTable are the document's maps,
+// the roots of their entries' error paths.
 const (
-	hostsTable    = "hosts"
-	profilesTable = "profiles"
+	hostsTable        = "hosts"
+	profilesTable     = "profiles"
+	repositoriesTable = "repositories"
 )
 
 // HostPath is the field path of the host named name, the name an element
@@ -109,14 +111,15 @@ func (dh *docHost) parse(name, path string, refresh time.Duration, p *problems) 
 		p.addf(at("registry_auth"), "refused: set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE on the host's machine instead")
 	}
 	h.Capacity = dh.Capacity.parse(at("capacity"), p)
-	h.Accepting = field(p, at("accepting"), dh.Accepting, "true", parseBool)
+	h.Accepting = field(p, at("accepting"), dh.Accepting, parseBool)
 	if dh.Images.Refresh != "" {
 		h.ImageRefresh = parseRefresh(p, at("images.refresh"), string(dh.Images.Refresh))
 	}
-	h.Subnet = field(p, at("network.subnet"), dh.Network.Subnet, "", parseSubnet)
+	h.Subnet = field(p, at("network.subnet"), dh.Network.Subnet, parseSubnet)
 	h.Egress = dh.Egress.parse(at("egress"), p)
-	h.DNS = DefaultDNS
-	if dh.DNS != nil {
+	if dh.DNS == nil {
+		p.required(at("dns"))
+	} else {
 		h.DNS = parseDNS(p, at("dns"), *dh.DNS)
 	}
 	return h
@@ -126,23 +129,17 @@ func (dc *docCapacity) parse(path string, p *problems) Capacity {
 	if dc == nil {
 		return Capacity{}
 	}
-	if dc.CPUs == "" {
-		p.addf(path+".cpus", "required")
-	}
-	if dc.Memory == "" {
-		p.addf(path+".memory", "required")
-	}
 	return Capacity{
-		MilliCPUs:  field(p, path+".cpus", dc.CPUs, "", parseCPUs),
-		Memory:     field(p, path+".memory", dc.Memory, "", parsePositiveSize),
-		Disk:       field(p, path+".disk", dc.Disk, "", parsePositiveSize),
-		MaxRunners: int(field(p, path+".max_runners", dc.MaxRunners, "", positive(10000))),
+		MilliCPUs:  need(p, path+".cpus", dc.CPUs, parseCPUs),
+		Memory:     need(p, path+".memory", dc.Memory, parsePositiveSize),
+		Disk:       field(p, path+".disk", dc.Disk, parsePositiveSize),
+		MaxRunners: int(field(p, path+".max_runners", dc.MaxRunners, positive(10000))),
 	}
 }
 
 // parseRefresh parses an idle image check interval, at least 10 minutes.
 func parseRefresh(p *problems, path, raw string) time.Duration {
-	d := field(p, path, scalar(raw), "", parseDuration)
+	d := field(p, path, scalar(raw), parseDuration)
 	if d > 0 && d < 10*time.Minute {
 		p.addf(path, "want at least 10m")
 	}
@@ -151,7 +148,7 @@ func parseRefresh(p *problems, path, raw string) time.Duration {
 
 func parseDNS(p *problems, path string, raws []string) []netip.Addr {
 	if len(raws) == 0 {
-		p.addf(path, "list at least one resolver, or leave dns out for 1.1.1.1 and 8.8.8.8")
+		p.addf(path, "list at least one resolver")
 	}
 	out := make([]netip.Addr, 0, len(raws))
 	for i, raw := range raws {

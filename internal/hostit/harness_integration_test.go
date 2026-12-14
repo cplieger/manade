@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/config/configtest"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
@@ -264,7 +265,7 @@ func settings(host string, profiles ...string) string { return sectionOf("defaul
 // sectionOf is the section of the host named name, as settings is
 // default's.
 func sectionOf(name, host string, profiles ...string) string {
-	return `{"hosts": {"` + name + `": ` + host + `}, "profiles": {` + strings.Join(profiles, ", ") + `}}`
+	return string(configtest.Section(config.FirstStart, []byte(`{"hosts": {"`+name+`": `+host+`}, "profiles": {`+strings.Join(profiles, ", ")+`}}`)))
 }
 
 // hashOf is the hash a host reports for settings.

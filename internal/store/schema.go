@@ -53,6 +53,7 @@ type tables struct {
 	poolCA           *bolttable.Table[[]byte, CA]
 	joins            *bolttable.Table[[]byte, Join]
 	pins             *bolttable.Table[[]byte, Pin]
+	bindings         *bolttable.Table[[]byte, Binding]
 }
 
 var schema, declared = declare(bolttable.NewSchema(schemaName))
@@ -65,7 +66,7 @@ var (
 	hostEvents, hostEventsByHost = declared.hostEvents, declared.hostEventsByHost
 	hostEventsByAge, hostSeen    = declared.hostEventsByAge, declared.hostSeen
 	probes, probesByHost         = declared.probes, declared.probesByHost
-	probesByAge                  = declared.probesByAge
+	probesByAge, bindings        = declared.probesByAge, declared.bindings
 	poolCA, joins, pins          = declared.poolCA, declared.joins, declared.pins
 )
 
@@ -107,5 +108,7 @@ func declare(s *bolttable.Schema) (*bolttable.Schema, *tables) {
 	t.poolCA = bolttable.Must(bolttable.Define(en, prefixCA, "ca", bolttable.BytesKey{}, bolttable.JSON[CA](1), bolttable.TableOptions{}))
 	t.joins = bolttable.Must(bolttable.Define(en, prefixJoins, "joins", bolttable.BytesKey{}, bolttable.JSON[Join](1), bolttable.TableOptions{}))
 	t.pins = bolttable.Must(bolttable.Define(en, prefixPins, "pins", bolttable.BytesKey{}, bolttable.JSON[Pin](1), bolttable.TableOptions{}))
+	t.bindings = bolttable.Must(bolttable.Define(bolttable.Must(s.Namespace("realise")), prefixBindings, "bindings",
+		bolttable.BytesKey{}, bolttable.JSON[Binding](1), bolttable.TableOptions{}))
 	return s, &t
 }

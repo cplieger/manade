@@ -32,8 +32,10 @@ type Config struct {
 	PoolName string
 	// RunnerVariable names the repository or organization variable that
 	// routes a scope's jobs to its default profile.
-	RunnerVariable   string
-	Scopes           []Scope
+	RunnerVariable string
+	Scopes         []Scope
+	// Repositories are the served repositories, sorted by identity.
+	Repositories     []Repository
 	Hosts            []Host
 	Profiles         []Profile
 	History          History
@@ -69,8 +71,11 @@ func (c *Config) Profile(name string) (*Profile, bool) {
 // FieldError is one refusal at a field path in errcode.Field's grammar, such
 // as "hosts[nas].egress.allow[0].to", or at the empty path, the document
 // itself.
+// Code names the rule for a refusal the API answers by name, and is empty
+// for a value its field does not take.
 type FieldError struct {
 	Path    string
+	Code    string
 	Message string
 }
 
@@ -88,29 +93,48 @@ func (fe FieldErrors) Error() string {
 	return "config: " + strings.Join(lines, "\n")
 }
 
+// Facts is the product state a document is checked against.
+type Facts struct {
+	// Ceilings holds the ceiling each host last reported, by name; a host
+	// with none is checked by the model alone.
+	Ceilings map[string]*Ceiling
+	// Inventory holds what the accounts' passes read of each repository.
+	Inventory Inventory
+}
+
 // Parse validates settings document data into the model, answering
-// FieldErrors on a refusal. prev and reported are build's.
-func Parse(data []byte, prev *Config, reported map[string]*Ceiling) (*Config, error) {
+// FieldErrors on a refusal. prev and facts are build's.
+func Parse(data []byte, prev *Config, facts Facts) (*Config, error) {
 	cfg := &Config{}
-	if err := build(cfg, data, prev, reported); err != nil {
+	if err := build(cfg, data, prev, facts); err != nil {
 		return nil, err
 	}
 	return cfg, nil
 }
 
+// Committed answers the model of a settings document the store committed,
+// for a derive. It applies the document's own rules and none that reads the
+// document it replaced or the product state, so a fact read after the
+// commit (a repository turned public, a host's narrower ceiling) never
+// refuses it, and a catch-up derives what the save's own derive did.
+func Committed(data []byte) (*Config, error) {
+	return Parse(data, nil, Facts{})
+}
+
 // build validates settings document data into cfg, which holds the
 // environment's settings. prev is the model data replaces, or nil for a
-// first document; the rule on a profile being deleted reads it. reported
-// holds the ceiling each host last reported, by name; a host with none is
-// checked by the model alone.
-func build(cfg *Config, data []byte, prev *Config, reported map[string]*Ceiling) error {
+// first document; the rules on a profile being deleted and on a retiring
+// default profile read it.
+func build(cfg *Config, data []byte, prev *Config, facts Facts) error {
 	var d document
 	if err := json.Unmarshal(data, &d, json.RejectUnknownMembers(true)); err != nil {
 		return FieldErrors{decodeError(err)}
 	}
 	var p problems
-	cfg.ceilings = reported
+	cfg.ceilings = facts.Ceilings
 	d.apply(cfg, &p)
+	cfg.checkAccess(&p)
+	cfg.checkServed(prev, facts.Inventory, &p)
 	if prev != nil {
 		cfg.checkDeleting(prev, &p)
 	}
@@ -160,21 +184,24 @@ func decodeError(err error) FieldError {
 }
 
 // pointerPath answers a JSON pointer as a field path. A number is a list
-// index everywhere but as a host's or a profile's name, the document's only
-// maps.
+// index everywhere but as a host's, a profile's or a repository's name, the
+// document's only maps.
 func pointerPath(ptr jsontext.Pointer) string {
 	var b strings.Builder
 	prev := ""
 	depth := 0
 	for tok := range ptr.Tokens() {
 		_, err := strconv.Atoi(tok)
+		entry, isTable := entryPaths[prev]
 		switch {
-		case err == nil && (depth != 1 || (prev != hostsTable && prev != profilesTable)):
+		case depth == 1 && isTable:
+			at := entry(tok)
+			if at == prev {
+				return b.String()
+			}
+			b.WriteString(strings.TrimPrefix(at, prev))
+		case err == nil:
 			b.WriteString("[" + tok + "]")
-		case depth == 1 && prev == hostsTable:
-			b.WriteString(strings.TrimPrefix(HostPath(tok), hostsTable))
-		case depth == 1 && prev == profilesTable:
-			b.WriteString(strings.TrimPrefix(profilePath(tok), profilesTable))
 		case depth == 0:
 			b.WriteString(tok)
 		default:
@@ -184,4 +211,10 @@ func pointerPath(ptr jsontext.Pointer) string {
 		depth++
 	}
 	return b.String()
+}
+
+// entryPaths gives each of the document's maps the field path of its entry
+// by key; a path that is the table alone ends the pointer's path there.
+var entryPaths = map[string]func(string) string{
+	hostsTable: HostPath, profilesTable: profilePath, repositoriesTable: repositoryPath,
 }

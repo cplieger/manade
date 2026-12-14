@@ -148,9 +148,9 @@ func (c *Ceiling) checkResolver(r netip.Addr, at string, p *problems) {
 	switch {
 	case r.Is6() && within(one, c.Block6):
 		p.addf(at, "lies inside MANADE_BLOCK6 on this host's machine, which drops it ahead of every resolver")
-	case public && c.NoInternet && !slices.Contains(DefaultDNS, r):
+	case public && c.NoInternet && !slices.Contains(PublicResolvers, r):
 		p.addf(at, "is a public resolver, and MANADE_ALLOW_INTERNET=false on this host's machine opens none but %s; use a resolver on the LAN at a private IPv4 or unique-local IPv6 address listed in MANADE_ALLOW_PRIVATE",
-			addrList(DefaultDNS))
+			addrList(PublicResolvers))
 	case (r.Is6() || !public) && !within(one, c.Private):
 		p.addf(at, "lies outside %s; list it there on this host's machine", c.privateBound())
 	}

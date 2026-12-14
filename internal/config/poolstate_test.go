@@ -16,7 +16,9 @@ func twoScopes(app, web, small, build string) string {
 		"profiles": {"small": {` + small + `}, "build": {` + build + `}}}`
 }
 
-func buildJSON(prev *Config, d string) error { return build(&Config{}, []byte(d), prev, nil) }
+func buildJSON(prev *Config, d string) error {
+	return buildFixture(&Config{}, []byte(d), prev, Facts{})
+}
 
 func TestPoolStateParses(t *testing.T) {
 	t.Parallel()
@@ -127,7 +129,7 @@ func TestMaxLifetimeCap(t *testing.T) {
 			t.Parallel()
 			d := object(jsonScopes, jsonHost, jsonProfile(`"max_lifetime": "`+tc.raw+`"`))
 			cfg := &Config{}
-			err := build(cfg, []byte(d), nil, nil)
+			err := buildFixture(cfg, []byte(d), nil, Facts{})
 			if !tc.refused {
 				if err != nil {
 					t.Fatalf("err = %v", err)

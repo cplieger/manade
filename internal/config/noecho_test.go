@@ -46,7 +46,7 @@ func TestNoSettingRefusalEchoesItsValue(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, err := Parse([]byte(d), nil, nil)
+			_, err := parseFixture([]byte(d), nil, Facts{})
 			if err == nil {
 				t.Fatalf("Parse accepted the fixture")
 			}

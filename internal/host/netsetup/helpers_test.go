@@ -41,7 +41,7 @@ func addr(s string) netip.Addr { return netip.MustParseAddr(s) }
 
 // section is a host section named "lan" with the default resolvers.
 func section(allow ...string) *config.Host {
-	h := &config.Host{Name: "lan", DNS: config.DefaultDNS, Egress: config.Egress{Internet: true}}
+	h := &config.Host{Name: "lan", DNS: config.PublicResolvers, Egress: config.Egress{Internet: true}}
 	for _, a := range allow {
 		h.Egress.Allow = append(h.Egress.Allow, config.Allow{To: pfx(a), Protocol: config.ProtocolTCP})
 	}

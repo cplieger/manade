@@ -51,11 +51,6 @@ var (
 	drainHook   = func() {}
 )
 
-// firstBoot is the settings a first boot creates, the local host and the
-// default profile at their defaults, and the only settings the control
-// plane serves until the settings store holds a document.
-const firstBoot = `{"hosts": {"default": {}}, "profiles": {"default": {}}}`
-
 // serveControlPlane runs the control plane until ctx ends. The ops
 // listener binds first and stops last, so /healthz and /readyz answer
 // starting while the store opens and draining until the pool has shut down.
@@ -162,7 +157,7 @@ func serveOpen(ctx context.Context, r *cpRun, st *store.Store, path string) int 
 
 // serveStore runs the pool and its loops over st until ctx ends.
 func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
-	first, err := config.Parse([]byte(firstBoot), nil, nil)
+	first, err := config.Parse([]byte(config.FirstStart), nil, config.Facts{})
 	if err != nil {
 		r.log.Error("The first run's settings do not validate", "error", err)
 		return 1
