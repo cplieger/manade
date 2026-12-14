@@ -17,13 +17,14 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/forge"
 	"github.com/cplieger/manade/internal/store"
 )
 
-// State is the product state a derive reads.
-type State struct {
+// Input is the product state a derive reads beside the stored bindings.
+type Input struct {
 	// At is the derive's time: the start it records where a drain's class
 	// has the derive record it.
 	At time.Time
@@ -34,6 +35,11 @@ type State struct {
 	Inventory config.Inventory
 	// Routes holds each routing variable manade wrote, by repository.
 	Routes map[forge.ID]Route
+}
+
+// State is the product state a derive reads.
+type State struct {
+	Input
 	// Bindings are the stored binding rows.
 	Bindings []store.Binding
 	// Derived is what the derive commits.
@@ -108,6 +114,23 @@ func Run(doc *config.Config, st *State) Result {
 	d.replacements(rows)
 	slices.SortFunc(rows, func(a, b store.Binding) int { return cmp.Compare(a.ID, b.ID) })
 	return Result{Routes: d.routes(), Bindings: rows}
+}
+
+// Commit runs the derive of doc over in and the bindings tx holds, and
+// writes its rows with meta.derived at revision and the next sequence, in
+// tx: the transaction that changed one of its inputs (design §5.7 "Derive").
+// An error leaves tx to fail, so nothing of the derive commits.
+func Commit(tx *bolttable.Tx, doc *config.Config, revision uint64, in *Input) (Result, error) {
+	cur, rows, err := store.ReadDerive(tx.Read())
+	if err != nil {
+		return Result{}, err
+	}
+	st := State{Input: *in, Bindings: rows, Derived: store.Derived{Revision: revision, Sequence: cur.Sequence + 1}}
+	res := Run(doc, &st)
+	if err := store.WriteDerive(tx, st.Derived, res.Bindings); err != nil {
+		return Result{}, err
+	}
+	return res, nil
 }
 
 // liveRows copies the active and draining rows, active first, so a key

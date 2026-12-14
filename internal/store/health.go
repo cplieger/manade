@@ -14,8 +14,9 @@ import (
 // clears is no fault; a test seam.
 var writeLease = 2 * time.Minute
 
-// update runs fn in one write transaction.
-func (s *Store) update(ctx context.Context, fn func(*bolttable.Tx) error) error {
+// Update runs fn in one write transaction on the open file; ErrClosed
+// before Open.
+func (s *Store) Update(ctx context.Context, fn func(*bolttable.Tx) error) error {
 	live, err := s.handle()
 	if err != nil {
 		return err

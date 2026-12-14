@@ -212,28 +212,37 @@ func (s *Store) Bindings(ctx context.Context) (Derived, []Binding, error) {
 	var out []Binding
 	err := s.view(ctx, func(r *bolttable.ReadTx) error {
 		var err error
-		if d, _, err = derived.Get(r, derivedKey); err != nil {
-			return err
-		}
-		return bindings.Scan(r, bolttable.Range{}, func(_ []byte, v *Binding) (bool, error) {
-			out = append(out, *v)
-			return true, nil
-		})
+		d, out, err = ReadDerive(r)
+		return err
 	})
 	return d, out, err
 }
 
-// CommitDerive records d and writes rows, each replacing the row of its ID,
-// in one transaction. d must take the next sequence at no older a revision
+// ReadDerive is Bindings in the caller's transaction.
+func ReadDerive(r *bolttable.ReadTx) (Derived, []Binding, error) {
+	d, _, err := derived.Get(r, derivedKey)
+	if err != nil {
+		return Derived{}, nil, err
+	}
+	var out []Binding
+	err = bindings.Scan(r, bolttable.Range{}, func(_ []byte, v *Binding) (bool, error) {
+		out = append(out, *v)
+		return true, nil
+	})
+	return d, out, err
+}
+
+// WriteDerive records d and writes rows, each replacing the row of its ID,
+// in tx. d must take the next sequence at no older a revision
 // (ErrDeriveOutOfTurn otherwise), every row must be well formed, and no key
-// may hold two active bindings; a refusal writes nothing.
-func (s *Store) CommitDerive(ctx context.Context, d Derived, rows []Binding) error {
+// may hold two active bindings; on a refusal tx must not commit.
+func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	for i := range rows {
 		if err := checkBinding(&rows[i]); err != nil {
 			return err
 		}
 	}
-	return s.update(ctx, func(tx *bolttable.Tx) error { return commitDerive(tx, d, rows) })
+	return commitDerive(tx, d, rows)
 }
 
 func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {

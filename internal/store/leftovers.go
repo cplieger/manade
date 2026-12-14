@@ -59,7 +59,7 @@ func (s *Store) PutLeftover(ctx context.Context, l *Leftover) error {
 	if err := checkLeftover(l); err != nil {
 		return err
 	}
-	return s.update(ctx, func(tx *bolttable.Tx) error { return leftovers.Put(tx, []byte(l.ID), l) })
+	return s.Update(ctx, func(tx *bolttable.Tx) error { return leftovers.Put(tx, []byte(l.ID), l) })
 }
 
 // Leftovers answers every leftover, ordered by ID.
@@ -124,7 +124,7 @@ func (s *Store) PutDrainJobs(ctx context.Context, j *DrainJobs) error {
 	if j.Binding == "" || j.ReadAt.IsZero() {
 		return errors.New("store: drain jobs need their binding and read time")
 	}
-	return s.update(ctx, func(tx *bolttable.Tx) error { return drainJobs.Put(tx, drainJobsKey(j), j) })
+	return s.Update(ctx, func(tx *bolttable.Tx) error { return drainJobs.Put(tx, drainJobsKey(j), j) })
 }
 
 // DrainJobs answers the drain jobs of the binding id: its own row first,

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/manade/internal/forge"
 )
 
@@ -62,7 +64,7 @@ func TestADerivedRevisionAndItsBindingsSurviveARestart(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	s := mustOpen(t, path, "v1.0.0-dev.1")
 	rows := []Binding{groupBinding(t, at), repoBinding(t, at)}
-	if err := s.CommitDerive(t.Context(), Derived{Revision: 4, Sequence: 1}, rows); err != nil {
+	if err := deriveCommit(t.Context(), s, Derived{Revision: 4, Sequence: 1}, rows); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	mustClose(t, s)
@@ -98,17 +100,17 @@ func TestEachDeriveTakesTheNextSequence(t *testing.T) {
 	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 	defer mustClose(t, s)
 	ctx := t.Context()
-	if err := s.CommitDerive(ctx, Derived{Revision: 4, Sequence: 1}, []Binding{repoBinding(t, at)}); err != nil {
+	if err := deriveCommit(ctx, s, Derived{Revision: 4, Sequence: 1}, []Binding{repoBinding(t, at)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CommitDerive(ctx, Derived{Revision: 4, Sequence: 2}, nil); err != nil {
+	if err := deriveCommit(ctx, s, Derived{Revision: 4, Sequence: 2}, nil); err != nil {
 		t.Fatalf("an account pass's derive at the same revision: %v", err)
 	}
 	moved := repoBinding(t, at)
 	moved.State, moved.DrainClass = StateDraining, DrainSettings
 	for _, d := range []Derived{{Revision: 5, Sequence: 2}, {Revision: 5, Sequence: 4}, {Revision: 3, Sequence: 3}} {
-		if err := s.CommitDerive(ctx, d, []Binding{moved}); !errors.Is(err, ErrDeriveOutOfTurn) {
-			t.Errorf("CommitDerive(%+v) = %v, want ErrDeriveOutOfTurn", d, err)
+		if err := deriveCommit(ctx, s, d, []Binding{moved}); !errors.Is(err, ErrDeriveOutOfTurn) {
+			t.Errorf("WriteDerive(%+v) = %v, want ErrDeriveOutOfTurn", d, err)
 		}
 	}
 	d, got, err := s.Bindings(ctx)
@@ -130,7 +132,7 @@ func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 			defer mustClose(t, s)
 			b := fixture(t, at)
 			b.State, b.DrainClass, b.Since = StateDraining, c, at.Add(time.Hour)
-			if err := s.CommitDerive(t.Context(), Derived{Revision: 5, Sequence: 1}, []Binding{b}); err != nil {
+			if err := deriveCommit(t.Context(), s, Derived{Revision: 5, Sequence: 1}, []Binding{b}); err != nil {
 				t.Fatalf("commit: %v", err)
 			}
 			_, got, err := s.Bindings(t.Context())
@@ -143,7 +145,7 @@ func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 
 // The store refuses a row that breaks a binding's shape (§5.3, §9.5), so a
 // bad derive never reaches the file.
-func TestCommitDeriveRefusesAMalformedBinding(t *testing.T) {
+func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	cases := map[string]func(*Binding){
 		"no ID":                        func(b *Binding) { b.ID = "" },
@@ -190,7 +192,7 @@ func TestCommitDeriveRefusesAMalformedBinding(t *testing.T) {
 // A leaving member is one a save drops from a group binding that stays
 // desired (§9.5's class table), so it carries the settings class, and a
 // time only with its class.
-func TestCommitDeriveRefusesAMalformedLeavingMember(t *testing.T) {
+func TestWriteDeriveRefusesAMalformedLeavingMember(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	refusesEach(t, at, groupBinding, map[string]func(*Binding){
 		"the realisation class": func(b *Binding) { b.Members[1].Leaving = DrainRealisation },
@@ -211,7 +213,7 @@ func TestALeavingMemberKeepsItsClass(t *testing.T) {
 	defer mustClose(t, s)
 	b := groupBinding(t, at)
 	b.Members[0].Leaving = DrainSettings
-	if err := s.CommitDerive(t.Context(), Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	_, got, err := s.Bindings(t.Context())
@@ -236,7 +238,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	successor.ID, successor.NameHolder = "b-9", "b-7"
 	successor.GitHub.GroupIntent.Predecessor = "b-8"
 	rows := []Binding{predecessor("b-7"), predecessor("b-8"), successor}
-	if err := s.CommitDerive(t.Context(), Derived{Revision: 6, Sequence: 1}, rows); err != nil {
+	if err := deriveCommit(t.Context(), s, Derived{Revision: 6, Sequence: 1}, rows); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	_, got, err := s.Bindings(t.Context())
@@ -245,7 +247,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	}
 	second := groupBinding(t, at)
 	second.ID = "b-10"
-	if err := s.CommitDerive(t.Context(), Derived{Revision: 7, Sequence: 2}, []Binding{second}); err == nil {
+	if err := deriveCommit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{second}); err == nil {
 		t.Fatal("committed a second active binding of the key")
 	}
 	if d, after, err := s.Bindings(t.Context()); err != nil || d != (Derived{Revision: 6, Sequence: 1}) || !reflect.DeepEqual(after, rows) {
@@ -253,7 +255,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	}
 	other := repoBinding(t, at)
 	other.ID, other.Members[0].Repository = "b-11", gh(t, "github:12")
-	if err := s.CommitDerive(t.Context(), Derived{Revision: 7, Sequence: 2}, []Binding{other}); err != nil {
+	if err := deriveCommit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{other}); err != nil {
 		t.Errorf("an active binding of another key: %v", err)
 	}
 }
@@ -266,7 +268,7 @@ func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time)
 			defer mustClose(t, s)
 			b := fixture(t, at)
 			mutate(&b)
-			if err := s.CommitDerive(t.Context(), Derived{Revision: 1, Sequence: 1}, []Binding{b}); err == nil {
+			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err == nil {
 				t.Fatal("committed")
 			}
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
@@ -286,7 +288,7 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 			defer mustClose(t, s)
 			b := groupBinding(t, at)
 			b.GitHub.Ownership = o
-			if err := s.CommitDerive(t.Context(), Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 				t.Fatalf("commit: %v", err)
 			}
 			if _, got, err := s.Bindings(t.Context()); err != nil || len(got) != 1 || got[0].GitHub.Ownership != o {
@@ -303,7 +305,7 @@ func TestAGroupBindingMayHoldNoMember(t *testing.T) {
 	defer mustClose(t, s)
 	b := groupBinding(t, at)
 	b.Members, b.State, b.Cause = nil, StateCut, "repository_unreachable"
-	if err := s.CommitDerive(t.Context(), Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 		t.Errorf("commit: %v", err)
 	}
 }
@@ -321,4 +323,8 @@ func TestABindingRowWritesItsIdentities(t *testing.T) {
 			t.Errorf("row %s lacks %s", b, want)
 		}
 	}
+}
+
+func deriveCommit(ctx context.Context, s *Store, d Derived, rows []Binding) error {
+	return s.Update(ctx, func(tx *bolttable.Tx) error { return WriteDerive(tx, d, rows) })
 }
