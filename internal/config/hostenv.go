@@ -132,8 +132,8 @@ func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 
 // readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE.
 // The file form keeps its path, not its content: the image manager reads it
-// at each pull, and mounts may not reach it. No error quotes the value or the
-// path.
+// at each pull. The path must be absolute, because mount checks compare it as
+// written. No error quotes the value or the path.
 func readRegistryAuth() (RegistryAuth, error) {
 	file, ok, err := envx.SecretFilePath("MANADE_REGISTRY_AUTH")
 	switch {
