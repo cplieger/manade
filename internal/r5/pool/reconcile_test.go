@@ -210,6 +210,39 @@ func TestReconcileSavesDiagnostics(t *testing.T) {
 	})
 }
 
+func TestReconcileWarnsWhenTheDiagnosticsFileFails(t *testing.T) {
+	fx := newFixture(t)
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	fx.p.diag = root
+	name, _ := fx.startOne(t, appDefault)
+	fx.dk.box(name).diag = []byte("archive")
+	fx.dk.exit(name, 0, false)
+	fx.dk.archiveHook = func(b *fakeBox) {
+		// A directory under the final name makes the publishing rename fail.
+		if err := os.Mkdir(filepath.Join(dir, strings.TrimPrefix(b.ctr.ID, "c-")+".tar"), 0o755); err != nil {
+			t.Error(err)
+		}
+	}
+	fx.reconcile(t)
+	if n := fx.rec.CountLevel(slog.LevelWarn, "Writing a runner's diagnostics file failed"); n != 1 {
+		t.Errorf("failed diagnostics writes warned %d times, want 1", n)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".atomicfile-") {
+			t.Errorf("a failed diagnostics write left its temp %s", e.Name())
+		}
+	}
+}
+
 func TestReconcileRemovesAtMaxLifetime(t *testing.T) {
 	fx := newFixture(t)
 	name, id := fx.startOne(t, appDefault)

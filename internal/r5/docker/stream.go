@@ -123,12 +123,15 @@ func (c *Client) CopyArchive(ctx context.Context, id, p string, w io.Writer, lim
 		return false, err
 	}
 	defer httpclient.DrainClose(body)
-	n, err := io.Copy(w, io.LimitReader(body, limit+1))
-	if err != nil {
+	if _, err := io.Copy(w, io.LimitReader(body, limit)); err != nil {
 		return true, fmt.Errorf("docker archive: %w", err)
 	}
-	if n > limit {
+	var probe [1]byte
+	switch n, err := io.ReadFull(body, probe[:]); {
+	case n > 0:
 		return true, fmt.Errorf("%w: the archive of %s passes %d bytes", ErrTooLarge, p, limit)
+	case !errors.Is(err, io.EOF):
+		return true, fmt.Errorf("docker archive: %w", err)
 	}
 	return true, nil
 }
