@@ -169,12 +169,13 @@ func openDiag(ctx context.Context, dir string) (*os.Root, error) {
 		return nil, fmt.Errorf("DIAG_DIR: %w", err)
 	}
 	res, err := filesafe.ProbeWritableInRoot(ctx, root, ".")
-	if err == nil && !res.OK() {
-		err = res.Err
-	}
 	if err != nil {
 		_ = root.Close()
-		return nil, fmt.Errorf("DIAG_DIR: the pool cannot write there: %w", err)
+		return nil, fmt.Errorf("DIAG_DIR: %w", err)
+	}
+	if !res.OK() {
+		_ = root.Close()
+		return nil, fmt.Errorf("DIAG_DIR: the pool cannot write there: %w", res.Err)
 	}
 	return root, nil
 }

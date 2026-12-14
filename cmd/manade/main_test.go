@@ -251,8 +251,8 @@ func TestOpenDiagRefusesWhenTheProbeCannotRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	root, err := openDiag(ctx, t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "DIAG_DIR: the pool cannot write there") || !errors.Is(err, context.Canceled) {
-		t.Errorf("openDiag = %v, %v, want the write refusal over the cancellation", root, err)
+	if err == nil || !errors.Is(err, context.Canceled) {
+		t.Errorf("openDiag = %v, %v, want the cancellation", root, err)
 	}
 }
 
