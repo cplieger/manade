@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/codes"
@@ -41,16 +42,18 @@ func (l *Link) Close() error {
 	return errors.Join(l.cc.Close(), l.conn.Close())
 }
 
-// replaceWarnEvery limits the warning for a name whose connection keeps
-// being replaced, which two hosts holding one identity cause.
-const replaceWarnEvery = time.Minute
+// replaceWarnKeys caps the host names the replaced-connection warning
+// tracks: no host count bounds them, and far fewer hosts ever enrol, so
+// past it names share one overflow window instead of growing the map.
+const replaceWarnKeys = 1024
 
 // ServerOptions configure NewServer; the zero value admits every socket
 // name and reads time.Now.
 type ServerOptions struct {
 	// Log is slog.Default() when nil.
 	Log *slog.Logger
-	// Now is the wall clock an admitted connection's deadline is read on.
+	// Now is the wall clock an admitted connection's deadline and the
+	// replaced-connection warning's window are read on.
 	Now func() time.Time
 	// AdmitSocket refuses a socket host's name before its upgrade, nil to
 	// admit it.
@@ -60,11 +63,13 @@ type ServerOptions struct {
 // Server is the control plane's side of the host channel: it answers the
 // hosts' upgrades and holds one Link per connected host.
 type Server struct {
-	log    *slog.Logger
-	now    func() time.Time
-	admit  func(ctx context.Context, name string) *httpwire.Error
-	links  map[string]*Link
-	warned map[string]time.Time
+	log   *slog.Logger
+	now   func() time.Time
+	admit func(ctx context.Context, name string) *httpwire.Error
+	links map[string]*Link
+	// replaced limits the warning for a name whose connection keeps being
+	// replaced, which two hosts holding one identity cause.
+	replaced *slogx.Limited
 	// conns holds, by host name, every connection a TLS handshake admitted
 	// with a certificate, until it closes.
 	conns map[string]map[*trackedConn]struct{}
@@ -92,12 +97,13 @@ func NewServer(o *ServerOptions) *Server {
 	}
 	s := &Server{
 		log: cmp.Or(o.Log, slog.Default()), now: o.Now, admit: o.AdmitSocket,
-		links: map[string]*Link{}, warned: map[string]time.Time{}, conns: map[string]map[*trackedConn]struct{}{},
+		links: map[string]*Link{}, replaced: slogx.NewLimited(time.Minute, replaceWarnKeys), conns: map[string]map[*trackedConn]struct{}{},
 		ping: pingTimeout, handshake: handshakeTimeout, sweep: sweepEvery,
 	}
 	if s.now == nil {
 		s.now = time.Now
 	}
+	s.replaced.Now = s.now
 	return s
 }
 
@@ -318,10 +324,6 @@ func (s *Server) register(l *Link) {
 	}
 	old := s.links[l.Name]
 	s.links[l.Name] = l
-	warn := old != nil && time.Since(s.warned[l.Name]) >= replaceWarnEvery
-	if warn {
-		s.warned[l.Name] = time.Now()
-	}
 	s.wg.Add(1)
 	s.mu.Unlock()
 	go s.watch(l)
@@ -330,12 +332,9 @@ func (s *Server) register(l *Link) {
 		return
 	}
 	_ = old.Close()
-	if warn {
-		s.log.Warn("A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap",
-			"host", textsafe.NewUntrusted(l.Name), "instance", textsafe.NewUntrusted(l.Instance), "replaced_instance", textsafe.NewUntrusted(old.Instance))
-	} else {
-		s.log.Debug("A host's newer connection replaced its older one", "host", textsafe.NewUntrusted(l.Name), "instance", textsafe.NewUntrusted(l.Instance))
-	}
+	s.replaced.Log(context.Background(), s.log, slog.LevelWarn, l.Name,
+		"A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap",
+		"host", textsafe.NewUntrusted(l.Name), "instance", textsafe.NewUntrusted(l.Instance), "replaced_instance", textsafe.NewUntrusted(old.Instance))
 }
 
 // watch drops l once its connection closes, unless a newer one replaced it.

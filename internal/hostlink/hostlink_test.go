@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -216,7 +217,7 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	_ = r.link(t, "nas", replacing).Close()
 	want := map[string]map[string]string{
 		"A host connected": {"host": "nas", "build": "v1 gnp.exe", "instance": "i1 forged", "section": "7 x"},
-		"A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap": {
+		replacedMsg: {
 			"host": "nas", "instance": "i2 x", "replaced_instance": "i1 forged",
 		},
 		"A host disconnected": {"host": "nas", "instance": "i2 x"},
@@ -244,6 +245,98 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	}
 	if len(want) > 0 {
 		t.Errorf("no log line for %v in:\n%s", slices.Collect(maps.Keys(want)), logs.String())
+	}
+}
+
+// replacedMsg is the replaced-connection warning's message.
+const replacedMsg = "A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap"
+
+// TestReplacedConnectionWarnsOncePerNamePerWindow replaces one name's
+// connection three times in a window and once after it, and another name's
+// once inside it.
+func TestReplacedConnectionWarnsOncePerNamePerWindow(t *testing.T) {
+	var logs syncBuffer
+	clock := &wallClock{t: tlsT0}
+	// reads counts the limiter's clock reads, one per replacement: the
+	// suppressed one writes no line to wait for.
+	var reads atomic.Int64
+	now := func() time.Time { reads.Add(1); return clock.Now() }
+	r := &rig{srv: NewServer(&ServerOptions{Log: slog.New(slog.NewJSONHandler(&logs, nil)), Now: now}), path: filepath.Join(t.TempDir(), "hosts.sock")}
+	ln, err := ListenSocket(r.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.serve(t, ln)
+	connect := func(name, instance string) {
+		t.Helper()
+		if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: name, headerBuild: "v1", headerInstance: instance}); a.status != http.StatusSwitchingProtocols {
+			t.Fatalf("%s %s: answer = %d %s", name, instance, a.status, a.body)
+		}
+		r.link(t, name, instance)
+	}
+	waitReads := func(n int64) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for reads.Load() < n && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if got := reads.Load(); got < n {
+			t.Fatalf("clock read %d times, want %d", got, n)
+		}
+	}
+	for _, instance := range []string{"i1", "i2", "i3", "i4"} {
+		connect("nas", instance)
+	}
+	connect("pi", "p1")
+	connect("pi", "p2")
+	waitReads(4)
+	clock.Set(tlsT0.Add(time.Minute))
+	connect("nas", "i5")
+	waitReads(5)
+
+	type warning struct {
+		Host, Instance string
+		Suppressed     int
+	}
+	want := []warning{{"nas", "i2", 0}, {"pi", "p2", 0}, {"nas", "i5", 2}}
+	var got []warning
+	for line := range strings.Lines(logs.String()) {
+		var rec struct {
+			Msg        string `json:"msg"`
+			Level      string `json:"level"`
+			Host       string `json:"host"`
+			Instance   string `json:"instance"`
+			Suppressed int    `json:"suppressed"`
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		if rec.Msg == replacedMsg && rec.Level == "WARN" {
+			got = append(got, warning{rec.Host, rec.Instance, rec.Suppressed})
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings = %+v, want %+v\n%s", got, want, logs.String())
+	}
+}
+
+// TestReplacedConnectionWarningsHoldBoundedNames fills the limiter's
+// replaceWarnKeys names inside one window: every further name shares one
+// overflow window, so only the first of them logs.
+func TestReplacedConnectionWarningsHoldBoundedNames(t *testing.T) {
+	var logs syncBuffer
+	clock := &wallClock{t: tlsT0}
+	s := NewServer(&ServerOptions{Log: slog.New(slog.NewJSONHandler(&logs, nil)), Now: clock.Now})
+	for i := range replaceWarnKeys + 3 {
+		s.replaced.Log(t.Context(), s.log, slog.LevelWarn, fmt.Sprintf("host-%d", i), replacedMsg)
+	}
+	if n := strings.Count(logs.String(), "\n"); n != replaceWarnKeys+1 {
+		t.Errorf("%d lines for %d names, want %d", n, replaceWarnKeys+3, replaceWarnKeys+1)
+	}
+	clock.Set(tlsT0.Add(time.Minute))
+	s.replaced.Log(t.Context(), s.log, slog.LevelWarn, "host-late", replacedMsg)
+	if last := logs.String()[strings.LastIndex(strings.TrimSuffix(logs.String(), "\n"), "\n")+1:]; !strings.Contains(last, `"suppressed":2`) || !strings.Contains(last, `"overflow":true`) {
+		t.Errorf("line after the window = %s, want the overflow count", last)
 	}
 }
 
