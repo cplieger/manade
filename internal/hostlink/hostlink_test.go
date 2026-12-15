@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -216,7 +217,7 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	_ = r.link(t, "nas", replacing).Close()
 	want := map[string]map[string]string{
 		"A host connected": {"host": "nas", "build": "v1 gnp.exe", "instance": "i1 forged", "section": "7 x"},
-		"A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap": {
+		replacedMsg: {
 			"host": "nas", "instance": "i2 x", "replaced_instance": "i1 forged",
 		},
 		"A host disconnected": {"host": "nas", "instance": "i2 x"},
@@ -244,6 +245,115 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	}
 	if len(want) > 0 {
 		t.Errorf("no log line for %v in:\n%s", slices.Collect(maps.Keys(want)), logs.String())
+	}
+}
+
+const replacedMsg = "A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap"
+
+// TestReplacedConnectionWarnsOncePerNamePerWindow replaces one name's
+// connection three times in a window and once after it, and another name's
+// once inside it.
+func TestReplacedConnectionWarnsOncePerNamePerWindow(t *testing.T) {
+	var logs syncBuffer
+	clock := &wallClock{t: tlsT0}
+	// reads counts the limiter's clock reads, one per replacement: the
+	// suppressed replacements write no line to wait for.
+	var reads atomic.Int64
+	now := func() time.Time { reads.Add(1); return clock.Now() }
+	r := &rig{srv: NewServer(&ServerOptions{Log: slog.New(slog.NewJSONHandler(&logs, nil)), Now: now}), path: filepath.Join(t.TempDir(), "hosts.sock")}
+	ln, err := ListenSocket(r.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.serve(t, ln)
+	connect := func(name, instance string) {
+		t.Helper()
+		if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: name, headerBuild: "v1", headerInstance: instance}); a.status != http.StatusSwitchingProtocols {
+			t.Fatalf("%s %s: answer = %d %s", name, instance, a.status, a.body)
+		}
+		r.link(t, name, instance)
+	}
+	waitReads := func(n int64) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for reads.Load() < n && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if got := reads.Load(); got < n {
+			t.Fatalf("clock read %d times, want %d", got, n)
+		}
+	}
+	// connect returns before register reaches the limiter, so each wait
+	// fixes which replacement wins its name's window.
+	waitWarns := func(n int) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for strings.Count(logs.String(), replacedMsg) < n && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if got := strings.Count(logs.String(), replacedMsg); got < n {
+			t.Fatalf("%d replaced-connection warnings, want %d", got, n)
+		}
+	}
+	connect("nas", "i1")
+	connect("nas", "i2")
+	waitWarns(1)
+	connect("nas", "i3")
+	connect("nas", "i4")
+	connect("pi", "p1")
+	connect("pi", "p2")
+	waitWarns(2)
+	waitReads(4)
+	clock.Set(tlsT0.Add(time.Minute))
+	connect("nas", "i5")
+	waitWarns(3)
+
+	type warning struct {
+		Host, Instance string
+		Suppressed     int
+	}
+	want := []warning{{"nas", "i2", 0}, {"pi", "p2", 0}, {"nas", "i5", 2}}
+	var got []warning
+	for line := range strings.Lines(logs.String()) {
+		var rec struct {
+			Msg        string `json:"msg"`
+			Level      string `json:"level"`
+			Host       string `json:"host"`
+			Instance   string `json:"instance"`
+			Suppressed int    `json:"suppressed"`
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		if rec.Msg == replacedMsg && rec.Level == "WARN" {
+			got = append(got, warning{rec.Host, rec.Instance, rec.Suppressed})
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings = %+v, want %+v\n%s", got, want, logs.String())
+	}
+}
+
+// TestReplacedConnectionWarningsHoldBoundedNames fills the limiter's
+// replaceWarnKeys names inside one window: every further name shares one
+// overflow window, so only the first of them logs.
+func TestReplacedConnectionWarningsHoldBoundedNames(t *testing.T) {
+	var logs syncBuffer
+	clock := &wallClock{t: tlsT0}
+	s := NewServer(&ServerOptions{Log: slog.New(slog.NewJSONHandler(&logs, nil)), Now: clock.Now})
+	warn := func(name string) {
+		s.warnReplaced(&Link{Name: name, Instance: "b"}, &Link{Instance: "a"})
+	}
+	for i := range replaceWarnKeys + 3 {
+		warn(fmt.Sprintf("host-%d", i))
+	}
+	if n := strings.Count(logs.String(), replacedMsg); n != replaceWarnKeys+1 {
+		t.Errorf("%d warnings for %d names, want %d", n, replaceWarnKeys+3, replaceWarnKeys+1)
+	}
+	clock.Set(tlsT0.Add(time.Minute))
+	warn("host-late")
+	if n := strings.Count(logs.String(), replacedMsg); n != replaceWarnKeys+2 {
+		t.Errorf("%d warnings after the window, want %d", n, replaceWarnKeys+2)
 	}
 }
 

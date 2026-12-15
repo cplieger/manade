@@ -3,21 +3,19 @@ package hostapi
 import (
 	"math"
 	"time"
-)
 
-// maxSafe is the largest integer a JSON number holds exactly in a
-// JavaScript or float64 reader (RFC 8259 section 6).
-const maxSafe = 1<<53 - 1
+	"github.com/cplieger/go/jsonx"
+)
 
 // Count is a non-negative counter or tally.
 type Count int64
 
 // Range bounds a Count to the integers a JSON number holds exactly.
-func (Count) Range() (lo, hi int64) { return 0, maxSafe }
+func (Count) Range() (lo, hi int64) { return 0, jsonx.MaxSafeInteger }
 
 // CountOf answers n as a Count, capped at the largest value Count holds on
 // the wire.
-func CountOf(n uint64) Count { return Count(min(n, maxSafe)) }
+func CountOf(n uint64) Count { return Count(min(n, jsonx.MaxSafeInteger)) }
 
 // Uint64 answers c as a uint64, a negative c, which no host sends, as 0.
 func (c Count) Uint64() uint64 {
@@ -32,24 +30,24 @@ func (c Count) Uint64() uint64 {
 type Quantity int64
 
 // Range bounds a Quantity to the integers a JSON number holds exactly.
-func (Quantity) Range() (lo, hi int64) { return 0, maxSafe }
+func (Quantity) Range() (lo, hi int64) { return 0, jsonx.MaxSafeInteger }
 
 // Bytes is a size in bytes.
 type Bytes int64
 
 // Range bounds Bytes to the integers a JSON number holds exactly.
-func (Bytes) Range() (lo, hi int64) { return 0, maxSafe }
+func (Bytes) Range() (lo, hi int64) { return 0, jsonx.MaxSafeInteger }
 
 // BytesOf answers n as Bytes, capped at the largest value Bytes holds on the
 // wire.
-func BytesOf(n uint64) Bytes { return Bytes(min(n, maxSafe)) }
+func BytesOf(n uint64) Bytes { return Bytes(min(n, jsonx.MaxSafeInteger)) }
 
 // Millis is a duration in whole milliseconds, the form durations cross the
 // wire in.
 type Millis int64
 
 // Range bounds Millis to the integers a JSON number holds exactly.
-func (Millis) Range() (lo, hi int64) { return 0, maxSafe }
+func (Millis) Range() (lo, hi int64) { return 0, jsonx.MaxSafeInteger }
 
 // MillisOf answers d in whole milliseconds, a negative d as 0.
 func MillisOf(d time.Duration) Millis { return Millis(max(0, d.Milliseconds())) }
@@ -61,13 +59,13 @@ func (m Millis) Duration() time.Duration { return time.Duration(m) * time.Millis
 type Revision int64
 
 // Range bounds a Revision to the integers a JSON number holds exactly.
-func (Revision) Range() (lo, hi int64) { return 0, maxSafe }
+func (Revision) Range() (lo, hi int64) { return 0, jsonx.MaxSafeInteger }
 
 // RunnerID is the forge's ID of a registered runner; 0 is none.
 type RunnerID int64
 
 // Range bounds a RunnerID to the integers a JSON number holds exactly.
-func (RunnerID) Range() (lo, hi int64) { return 0, maxSafe }
+func (RunnerID) Range() (lo, hi int64) { return 0, jsonx.MaxSafeInteger }
 
 // ExitCode is a container's exit status as Docker reports it.
 type ExitCode int

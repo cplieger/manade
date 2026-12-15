@@ -8,10 +8,9 @@ import (
 )
 
 func TestCountsStayInsideTheWireBound(t *testing.T) {
-	const maxSafe = 1<<53 - 1
 	t.Run("a count past 2^53-1 crosses as 2^53-1", func(t *testing.T) {
-		if got := hostapi.CountOf(math.MaxUint64); got != maxSafe {
-			t.Errorf("CountOf(MaxUint64) = %d, want %d", got, maxSafe)
+		if got := hostapi.CountOf(math.MaxUint64); got != 1<<53-1 {
+			t.Errorf("CountOf(MaxUint64) = %d, want 2^53-1", got)
 		}
 	})
 	t.Run("a count inside the bound is unchanged", func(t *testing.T) {

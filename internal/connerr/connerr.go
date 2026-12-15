@@ -8,9 +8,9 @@ import (
 	"io"
 	"net"
 	"net/url"
-	"syscall"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/slogx"
 )
 
 // Wrap answers err rendered as prefix and its class, or nil for nil. It
@@ -53,8 +53,8 @@ func class(err error) string {
 	if text, ok := causeTexts[httpclient.CauseOf(err)]; ok {
 		return text
 	}
-	if errno, ok := errors.AsType[syscall.Errno](err); ok {
-		return errno.Error()
+	if r := slogx.Reason(err); r != "" {
+		return r
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) {
 		return "the connection closed"

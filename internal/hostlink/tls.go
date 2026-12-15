@@ -8,10 +8,10 @@ import (
 	"net"
 	"net/http"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/connerr"
@@ -302,8 +302,8 @@ func (c *trackedConn) Close() error {
 // acceptCause names an accept failure by its system error alone: the
 // error's own text carries the listener's address.
 func acceptCause(err error) string {
-	if errno, ok := errors.AsType[syscall.Errno](err); ok {
-		return errno.Error()
+	if r := slogx.Reason(err); r != "" {
+		return r
 	}
 	return "the accept failed"
 }
