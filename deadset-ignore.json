@@ -3,7 +3,7 @@
   "ignore": [
     {
       "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/hostapi#Client.PutSection",
+      "symbol": "go://github.com/cplieger/manade/internal/hostapi#Client.DeliverSection",
       "path": "internal/hostapi/client.go",
       "reason": "staging: the settings store's applier, which delivers each host its section, reads it; delete this entry when it does"
     },
