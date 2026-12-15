@@ -47,7 +47,7 @@ func apiOf(s *supervisor) *hostapi.Client {
 // put delivers sec to s over POST /section/deliver.
 func put(t *testing.T, s *supervisor, sec *hostapi.Section) hostapi.SectionAnswer {
 	t.Helper()
-	ans, err := apiOf(s).PutSection(t.Context(), sec)
+	ans, err := apiOf(s).DeliverSection(t.Context(), sec)
 	if err != nil {
 		t.Fatalf("POST /section/deliver = %v", err)
 	}
@@ -120,7 +120,7 @@ func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
 					}
 					time.Sleep(time.Minute)
 					synctest.Wait()
-					if _, err := apiOf(s).CreateRunner(t.Context(), request("r2", "small")); !heldFor(err, hostapi.ReasonEgressChangePending) {
+					if _, err := apiOf(s).LaunchRunner(t.Context(), request("r2", "small")); !heldFor(err, hostapi.ReasonEgressChangePending) {
 						t.Errorf("a start with r1 running = %v", err)
 					}
 					if got := kernelState(t, f, v6Off); got != before {
@@ -349,7 +349,7 @@ func TestADeliveryDuringARebuild(t *testing.T) {
 	<-reading
 	done := make(chan error, 1)
 	go func() {
-		_, err := apiOf(s).PutSection(t.Context(), sectionOf(3, lanHost, smallJSON, largeJSON))
+		_, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, lanHost, smallJSON, largeJSON))
 		done <- err
 	}()
 	select {
@@ -368,7 +368,7 @@ func TestADeliveryDuringARebuild(t *testing.T) {
 	if s.net.section().Egress.Internet || len(s.served.Load().Profiles) != 1 {
 		t.Error("the rebuild did not end on the section it applied")
 	}
-	if ans, err := apiOf(s).PutSection(t.Context(), sectionOf(3, closedHost, smallJSON, largeJSON)); err != nil || ans.Applies != hostapi.SectionApplied {
+	if ans, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, closedHost, smallJSON, largeJSON)); err != nil || ans.Applies != hostapi.SectionApplied {
 		t.Errorf("PUT after the rebuild = %+v, %v, want it applied", ans, err)
 	}
 	if n := reads.Load(); n != 1 {
@@ -401,7 +401,7 @@ func TestARefusedDeliveryDuringARebuild(t *testing.T) {
 	put(t, s, sectionOf(2, closedHost, smallJSON))
 	<-reading
 	beyond := sectionOf(3, `{"egress": {"allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, smallJSON)
-	if _, err := apiOf(s).PutSection(t.Context(), beyond); !errors.Is(err, hostapi.ErrApplying) {
+	if _, err := apiOf(s).DeliverSection(t.Context(), beyond); !errors.Is(err, hostapi.ErrApplying) {
 		t.Errorf("PUT during the rebuild = %v, want ErrApplying", err)
 	}
 	if saved, _, _ := readSection(t.Context(), s.sectionPath); saved == nil || saved.Revision != 2 {

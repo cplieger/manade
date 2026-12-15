@@ -26,11 +26,11 @@ import (
 // the wire form.
 type Backend interface {
 	Status(ctx context.Context) Status
-	// CreateRunner validates req against the host's own profile, records
+	// LaunchRunner validates req against the host's own profile, records
 	// the runner and answers at once, before any daemon call. A runner the
 	// host already holds answers its record and starts nothing. It fails
 	// with ErrUnknownProfile, ErrProfileRefused or a *NotReadyError.
-	CreateRunner(ctx context.Context, req *RunnerRequest) (Runner, error)
+	LaunchRunner(ctx context.Context, req *RunnerRequest) (Runner, error)
 	Runners(ctx context.Context) ([]Runner, error)
 	// DeleteRunner stops and removes the runner's container and any orphan
 	// under it and drops its record; with diag it first copies the runner's
@@ -48,11 +48,11 @@ type Backend interface {
 	Probe(ctx context.Context) (ProbeReport, error)
 	// ProbeDeadline bounds a probe request: two runs of the current plan.
 	ProbeDeadline() time.Duration
-	// PutSection checks section with the one parser, the host's ceiling and
+	// DeliverSection checks section with the one parser, the host's ceiling and
 	// its own facts, then writes it and applies it by how it changes the
 	// section the host runs, answering how. A section it refuses fails with
 	// a *SectionRefusedError and changes nothing.
-	PutSection(ctx context.Context, section *Section) (SectionAnswer, error)
+	DeliverSection(ctx context.Context, section *Section) (SectionAnswer, error)
 	// Restarting is closed once the host announces a restart.
 	Restarting() <-chan struct{}
 }
@@ -207,13 +207,13 @@ type none = httpwire.None
 func (s *Server) bindings() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("status.get", s.status),
-		httpwire.Bind("runners.launch", s.createRunner),
+		httpwire.Bind("runners.launch", s.launchRunner),
 		httpwire.Bind("runners.all", s.runners),
 		httpwire.BindProducer("runners.delete", s.deleteRunner),
 		httpwire.BindProducer("runners.logs", s.logs),
 		httpwire.BindStream("events.stream", http.HandlerFunc(s.events)),
 		httpwire.Bind("probe.run", s.probe),
-		httpwire.Bind("section.deliver", s.putSection),
+		httpwire.Bind("section.deliver", s.deliverSection),
 	}
 }
 
@@ -260,25 +260,25 @@ func (s *Server) status(ctx context.Context, _ httpwire.Call[none, none, none, n
 	return st, nil
 }
 
-func (s *Server) createRunner(ctx context.Context, c httpwire.Call[none, none, RunnerRequest, none]) (RunnerAnswer, error) {
+func (s *Server) launchRunner(ctx context.Context, c httpwire.Call[none, none, RunnerRequest, none]) (RunnerAnswer, error) {
 	if errs := checkRequest(&c.Body); len(errs) > 0 {
-		return RunnerAnswer{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "the start request is refused", Fields: errs}
+		return RunnerAnswer{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "the launch request is refused", Fields: errs}
 	}
-	run, err := s.backend.CreateRunner(ctx, &c.Body)
+	run, err := s.backend.LaunchRunner(ctx, &c.Body)
 	if err != nil {
 		return RunnerAnswer{}, s.refusal(ctx, err)
 	}
 	return RunnerAnswer{InstanceID: s.instanceID, Runner: run}, nil
 }
 
-func (s *Server) putSection(ctx context.Context, c httpwire.Call[none, none, Section, none]) (SectionAnswer, error) {
+func (s *Server) deliverSection(ctx context.Context, c httpwire.Call[none, none, Section, none]) (SectionAnswer, error) {
 	if c.Body.Settings.Kind() != '{' {
 		return SectionAnswer{}, &httpwire.Error{
 			Code: httpwire.CodeInvalidBody, Message: "settings is not an object",
 			Fields: []errcode.Field{{Path: "settings", Code: errcode.FieldMalformed}},
 		}
 	}
-	ans, err := s.backend.PutSection(ctx, &c.Body)
+	ans, err := s.backend.DeliverSection(ctx, &c.Body)
 	if err != nil {
 		return SectionAnswer{}, s.refusal(ctx, err)
 	}

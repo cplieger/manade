@@ -1,12 +1,15 @@
 package settings
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -159,5 +162,39 @@ func TestOpenKeyRefusesAPayloadThatIsNoKey(t *testing.T) {
 	}
 	if _, _, err := NewSecrets(kf.Sealer()).OpenKey(PurposePoolCAKey, v); err == nil || strings.Contains(err.Error(), "no DER here") {
 		t.Errorf("OpenKey on a non-key payload = %v, want an error not quoting it", err)
+	}
+}
+
+// TestAKeyFileAndCAKeyThatSealedV1WroteStillOpen opens testdata/sealedv1,
+// written by the sealed v1 release manade ran before (its README.txt says
+// how), so a store a v1 build left behind keeps its pool CA key.
+func TestAKeyFileAndCAKeyThatSealedV1WroteStillOpen(t *testing.T) {
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join("testdata", "sealedv1", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	path := filepath.Join(t.TempDir(), "keys", "key")
+	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, read("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kf, err := sealed.OpenKeyFile(t.Context(), path)
+	if err != nil {
+		t.Fatalf("OpenKeyFile on the v1 key file = %v", err)
+	}
+	t.Cleanup(func() { _ = kf.Close() })
+	v := strings.TrimSpace(string(read("pool-ca-key.sealed")))
+	key, current, err := NewSecrets(kf.Sealer()).OpenKey(PurposePoolCAKey, v)
+	if err != nil || !current {
+		t.Fatalf("OpenKey on the v1 value = %v, %v; want the CA key, current", current, err)
+	}
+	pub, err := x509.MarshalPKIXPublicKey(key.Public())
+	if err != nil || !bytes.Equal(pub, read("pool-ca-key.pub.der")) {
+		t.Errorf("the opened CA key's public key = %x, %v; want the one v1 sealed", pub, err)
 	}
 }

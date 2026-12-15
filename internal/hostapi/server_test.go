@@ -105,7 +105,7 @@ func TestStatusCarriesTheInstanceID(t *testing.T) {
 	}
 }
 
-func TestCreateRunner(t *testing.T) {
+func TestLaunchRunner(t *testing.T) {
 	t.Run("accepted with the instance ID", func(t *testing.T) {
 		b := &fakeBackend{}
 		srv := serve(t, b)
@@ -163,7 +163,7 @@ func TestCreateRunner(t *testing.T) {
 	})
 }
 
-func TestCreateRunnerRefusesABadBody(t *testing.T) {
+func TestLaunchRunnerRefusesABadBody(t *testing.T) {
 	cases := map[string]struct {
 		body   string
 		code   errcode.Code
@@ -189,10 +189,10 @@ func TestCreateRunnerRefusesABadBody(t *testing.T) {
 	}
 }
 
-// TestCreateRunnerRefusesEachBadField pins the start request's bounds: each
+// TestLaunchRunnerRefusesEachBadField pins the launch request's bounds: each
 // broken field is a 400 invalid_body whose one field names it with its code
 // and broken bound, and the backend is never reached.
-func TestCreateRunnerRefusesEachBadField(t *testing.T) {
+func TestLaunchRunnerRefusesEachBadField(t *testing.T) {
 	with := func(edit func(*RunnerRequest)) RunnerRequest {
 		r := validRequest()
 		edit(&r)

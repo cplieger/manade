@@ -54,13 +54,13 @@ func TestSectionHash(t *testing.T) {
 	})
 }
 
-func TestPutSection(t *testing.T) {
+func TestDeliverSection(t *testing.T) {
 	t.Run("answersHowItApplies", func(t *testing.T) {
 		b := &fakeBackend{section: func(*Section) (SectionAnswer, error) {
 			return SectionAnswer{Hash: "h1", Applies: SectionPendingDrain, Waiting: []string{"r1"}}, nil
 		}}
 		c := linkClient(t, b)
-		ans, err := c.PutSection(t.Context(), &Section{Settings: []byte(`{"hosts": {"nas": {}}}`), Revision: 4})
+		ans, err := c.DeliverSection(t.Context(), &Section{Settings: []byte(`{"hosts": {"nas": {}}}`), Revision: 4})
 		if err != nil || ans.Applies != SectionPendingDrain || ans.Hash != "h1" || len(ans.Waiting) != 1 {
 			t.Errorf("answer = %+v, %v", ans, err)
 		}
@@ -73,7 +73,7 @@ func TestPutSection(t *testing.T) {
 			{Path: "hosts[nas].egress.allow[0].to", Message: "outside MANADE_ALLOW_PRIVATE"},
 			{Path: "profiles[p.v1].memory", Message: "not a size"},
 		}}}
-		_, err := linkClient(t, b).PutSection(t.Context(), &Section{Settings: []byte(`{}`)})
+		_, err := linkClient(t, b).DeliverSection(t.Context(), &Section{Settings: []byte(`{}`)})
 		sr, ok := errors.AsType[*SectionRefusedError](err)
 		if !ok || len(sr.Errors) != 2 || sr.Errors[0].Path != "hosts[nas].egress.allow[0].to" || sr.Errors[1].Path != "profiles[p.v1].memory" {
 			t.Fatalf("err = %#v", err)
@@ -129,7 +129,7 @@ func TestPutSection(t *testing.T) {
 		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.Starting {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
-		if _, err := linkClient(t, b).PutSection(t.Context(), &Section{Settings: []byte(`{}`)}); !errors.Is(err, ErrStarting) {
+		if _, err := linkClient(t, b).DeliverSection(t.Context(), &Section{Settings: []byte(`{}`)}); !errors.Is(err, ErrStarting) {
 			t.Errorf("err = %v", err)
 		}
 	})
@@ -139,7 +139,7 @@ func TestPutSection(t *testing.T) {
 		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.Applying {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}
-		if _, err := linkClient(t, b).PutSection(t.Context(), &Section{Settings: []byte(`{}`)}); !errors.Is(err, ErrApplying) {
+		if _, err := linkClient(t, b).DeliverSection(t.Context(), &Section{Settings: []byte(`{}`)}); !errors.Is(err, ErrApplying) {
 			t.Errorf("err = %v", err)
 		}
 	})

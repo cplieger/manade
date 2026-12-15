@@ -145,7 +145,7 @@ func (h *host) deliver(rev uint64, settings string) (hostapi.SectionAnswer, erro
 	sec := &hostapi.Section{Revision: hostapi.Revision(rev), Settings: jsontext.Value(settings)}
 	for deadline := time.Now().Add(5 * time.Minute); ; {
 		ctx, cancel := context.WithTimeout(h.t.Context(), 2*time.Minute)
-		ans, err := h.api().PutSection(ctx, sec)
+		ans, err := h.api().DeliverSection(ctx, sec)
 		cancel()
 		if (!errors.Is(err, hostapi.ErrStarting) && !errors.Is(err, hostapi.ErrApplying)) || time.Now().After(deadline) {
 			return ans, err
@@ -224,7 +224,7 @@ func (h *host) run(t *testing.T, profile string, within time.Duration) (exited h
 	t.Helper()
 	name := "manadetest-" + profile + "-" + randHex(t)
 	req := &hostapi.RunnerRequest{Profile: profile, RunnerName: name, Scope: "acme/app", RunnerID: 1, Agent: github.JIT{Config: "unused"}.Agent()}
-	if _, err := h.api().CreateRunner(t.Context(), req); err != nil {
+	if _, err := h.api().LaunchRunner(t.Context(), req); err != nil {
 		t.Fatalf("POST /runners/launch for %s: %v", profile, err)
 	}
 	t.Cleanup(func() {

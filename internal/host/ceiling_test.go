@@ -104,7 +104,7 @@ func TestTheHostRefusesASectionBeyondItsCeiling(t *testing.T) {
 			if tc.name != "theRegistryAuthFile" {
 				small = smallJSON
 			}
-			_, err := apiOf(s).PutSection(t.Context(), sectionOf(1, tc.host, small))
+			_, err := apiOf(s).DeliverSection(t.Context(), sectionOf(1, tc.host, small))
 			if got := refusedAt(t, err); !slices.Equal(got, []string{tc.path}) {
 				t.Errorf("refused at %q, want %s alone", got, tc.path)
 			}
@@ -123,7 +123,7 @@ func TestAnUpHostKeepsItsSectionWhenItsCeilingRefusesOne(t *testing.T) {
 	s, f, _ := upSupervisor(t, sectionOf(1, allowHost, smallJSON))
 	before := statusOf(t, s)
 	loads := len(f.kernel.commands())
-	_, err := apiOf(s).PutSection(t.Context(), sectionOf(2, `{"egress": {"allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, smallJSON))
+	_, err := apiOf(s).DeliverSection(t.Context(), sectionOf(2, `{"egress": {"allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, smallJSON))
 	if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].egress.allow[0].to"}) {
 		t.Errorf("refused at %q", got)
 	}

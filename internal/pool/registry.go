@@ -18,7 +18,7 @@ import (
 // HostAPI is one connected host's API.
 type HostAPI interface {
 	Status(ctx context.Context) (hostapi.Status, error)
-	CreateRunner(ctx context.Context, req *hostapi.RunnerRequest) (hostapi.RunnerAnswer, error)
+	LaunchRunner(ctx context.Context, req *hostapi.RunnerRequest) (hostapi.RunnerAnswer, error)
 	Runners(ctx context.Context) (hostapi.RunnerList, error)
 	DeleteRunner(ctx context.Context, name string, diag bool) ([]byte, error)
 	Logs(ctx context.Context, name string, tail int) ([]byte, error)

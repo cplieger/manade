@@ -237,7 +237,7 @@ func TestASlowStartOverTheChannelIsStarted(t *testing.T) {
 				l := linked(t, s)
 				ev := follow(t, l)
 				begin := time.Now()
-				ans, err := l.API.CreateRunner(t.Context(), request("r1", "small"))
+				ans, err := l.API.LaunchRunner(t.Context(), request("r1", "small"))
 				if err != nil || ans.Runner.State != hostapi.StateCreating || time.Since(begin) != 0 {
 					t.Errorf("POST = %+v, %v after %s; want creating at once, before the daemon's start", ans, err, time.Since(begin))
 				}
@@ -287,7 +287,7 @@ func TestASecretEntryIsInNoAnswerOverTheChannel(t *testing.T) {
 		serving(t, s, d, &fakeImages{notReady: map[string]hostapi.ProfileStatus{}})
 		l := linked(t, s)
 		ev := follow(t, l)
-		ans, err := l.API.CreateRunner(t.Context(), request("r1", "small"))
+		ans, err := l.API.LaunchRunner(t.Context(), request("r1", "small"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -328,7 +328,7 @@ func TestTheHostsRemovalsOverTheChannelNameWhoRemoved(t *testing.T) {
 			serving(t, s, d, &fakeImages{notReady: map[string]hostapi.ProfileStatus{}})
 			l := linked(t, s)
 			ev := follow(t, l)
-			if _, err := l.API.CreateRunner(t.Context(), request("r1", "small")); err != nil {
+			if _, err := l.API.LaunchRunner(t.Context(), request("r1", "small")); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
@@ -375,7 +375,7 @@ func TestTheHostsRemovalsOverTheChannelNameWhoRemoved(t *testing.T) {
 			serving(t, s, d, &fakeImages{notReady: map[string]hostapi.ProfileStatus{}})
 			l := linked(t, s)
 			ev := follow(t, l)
-			if _, err := l.API.CreateRunner(t.Context(), request("r1", "small")); err != nil {
+			if _, err := l.API.LaunchRunner(t.Context(), request("r1", "small")); err != nil {
 				t.Fatal(err)
 			}
 			synctest.Wait()
@@ -599,7 +599,7 @@ func TestAVanishedImageOverTheChannelIsPulledAgain(t *testing.T) {
 		d.holdPull = make(chan struct{})
 		d.imu.Unlock()
 		refusedAt := time.Now()
-		if _, err := l.API.CreateRunner(t.Context(), request("r1", "small")); err != nil {
+		if _, err := l.API.LaunchRunner(t.Context(), request("r1", "small")); err != nil {
 			t.Fatalf("POST r1 = %v", err)
 		}
 		synctest.Wait()
@@ -613,7 +613,7 @@ func TestAVanishedImageOverTheChannelIsPulledAgain(t *testing.T) {
 		if p := profileOver(t, l, "small"); p.Ready || p.Reason != hostapi.ReasonImageMissing || p.Failure != "the daemon no longer holds the image" {
 			t.Errorf("profile small = %+v while the pull is held, want not ready, image_missing, the image gone", p)
 		}
-		if _, err := l.API.CreateRunner(t.Context(), request("r2", "small")); !heldFor(err, hostapi.ReasonImageMissing) {
+		if _, err := l.API.LaunchRunner(t.Context(), request("r2", "small")); !heldFor(err, hostapi.ReasonImageMissing) {
 			t.Errorf("POST r2 while the pull is held = %v, want not ready, image_missing", err)
 		}
 		if pulls := d.pullTimes(); len(pulls) != 2 || !pulls[1].Equal(refusedAt) {
@@ -626,7 +626,7 @@ func TestAVanishedImageOverTheChannelIsPulledAgain(t *testing.T) {
 		if p := profileOver(t, l, "small"); !p.Ready || p.ImageID != "sha256:a2" {
 			t.Errorf("profile small = %+v after the pull, want ready on sha256:a2", p)
 		}
-		if _, err := l.API.CreateRunner(t.Context(), request("r3", "small")); err != nil {
+		if _, err := l.API.LaunchRunner(t.Context(), request("r3", "small")); err != nil {
 			t.Fatalf("POST r3 = %v", err)
 		}
 		synctest.Wait()
@@ -647,7 +647,7 @@ func TestARestartIsTheEventsStreamsLastFrameOverTheChannel(t *testing.T) {
 			ended <- l.API.Events(t.Context(), func(ev *hostapi.Event) { types = append(types, ev.Type) })
 		}()
 		synctest.Wait()
-		if ans, err := l.API.PutSection(t.Context(), sectionOf(2, dnsHost, smallJSON)); err != nil || ans.Applies != hostapi.SectionPendingRestart {
+		if ans, err := l.API.DeliverSection(t.Context(), sectionOf(2, dnsHost, smallJSON)); err != nil || ans.Applies != hostapi.SectionPendingRestart {
 			t.Fatalf("PUT = %+v, %v; want a restart", ans, err)
 		}
 		<-run.Done()

@@ -126,7 +126,7 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	h := g.hosts[hi]
 	req := r.req
 	g.mu.Unlock()
-	ans, err := g.api(hi).CreateRunner(ctx, req)
+	ans, err := g.api(hi).LaunchRunner(ctx, req)
 	var notReady *hostapi.NotReadyError
 	refused := errors.As(err, &notReady) || errors.Is(err, hostapi.ErrUnknownProfile) || errors.Is(err, hostapi.ErrProfileRefused) ||
 		notUp(err)
