@@ -292,6 +292,13 @@ func (f *fakeHost) Events(ctx context.Context, _ func(*hostapi.Event)) error {
 	return ctx.Err()
 }
 
+// streamCount answers how many events streams were asked of f.
+func (f *fakeHost) streamCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.streams
+}
+
 // exitUsage is what every runner the fake host ends reports it used.
 var exitUsage = hostapi.Usage{CPU: hostapi.MillisOf(90 * time.Second), Ran: hostapi.MillisOf(5 * time.Minute), PeakMemory: 300 << 20}
 

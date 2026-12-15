@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/manade/internal/hostapi"
@@ -61,66 +62,57 @@ func wantWaiting(t *testing.T, r *rig) {
 // other call, which is no link failure.
 func TestTheEventsOfAHostThatIsNotUp(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, oneHost())
-	r.hosts[0].set(func(f *fakeHost) { f.notUp = hostapi.ErrWaitingForSection })
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		r.p.watchEvents(ctx, 0)
-		close(done)
-	}()
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
-		r.hosts[0].mu.Lock()
-		n := r.hosts[0].streams
-		r.hosts[0].mu.Unlock()
-		if n > 0 {
-			break
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, oneHost())
+		r.hosts[0].set(func(f *fakeHost) { f.notUp = hostapi.ErrWaitingForSection })
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			r.p.watchEvents(ctx, 0)
+			close(done)
+		}()
+		synctest.Wait()
+		if n := r.hosts[0].streamCount(); n != 1 {
+			t.Fatalf("%d events streams asked for, want 1", n)
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("the events stream was never asked for")
+		cancel()
+		<-done
+		if n := r.m.linkErrorsOf("default"); n != 0 {
+			t.Errorf("link errors = %d, want 0", n)
 		}
-	}
-	cancel()
-	<-done
-	if n := r.m.linkErrorsOf("default"); n != 0 {
-		t.Errorf("link errors = %d, want 0", n)
-	}
-	if log := r.log.String(); strings.Contains(log, "events stream failed") {
-		t.Errorf("log:\n%s\nwant no warning", log)
-	}
+		if log := r.log.String(); strings.Contains(log, "events stream failed") {
+			t.Errorf("log:\n%s\nwant no warning", log)
+		}
+	})
 }
 
 // A stream the host ends itself, as it does at the stream's bound, is no
 // link failure: the loop opens the next one.
 func TestAnEventsStreamTheHostEndsIsNoLinkFailure(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, oneHost())
-	r.hosts[0].set(func(f *fakeHost) { f.streamEnds = true })
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		r.p.watchEvents(ctx, 0)
-		close(done)
-	}()
-	for deadline := time.Now().Add(2 * eventsRetry); ; time.Sleep(time.Millisecond) {
-		r.hosts[0].mu.Lock()
-		n := r.hosts[0].streams
-		r.hosts[0].mu.Unlock()
-		if n > 1 {
-			break
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, oneHost())
+		r.hosts[0].set(func(f *fakeHost) { f.streamEnds = true })
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			r.p.watchEvents(ctx, 0)
+			close(done)
+		}()
+		time.Sleep(eventsRetry)
+		synctest.Wait()
+		if n := r.hosts[0].streamCount(); n != 2 {
+			t.Fatalf("%d events streams opened by one eventsRetry after the first ended, want 2", n)
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("the loop opened no second stream")
+		cancel()
+		<-done
+		if n := r.m.linkErrorsOf("default"); n != 0 {
+			t.Errorf("link errors = %d, want 0", n)
 		}
-	}
-	cancel()
-	<-done
-	if n := r.m.linkErrorsOf("default"); n != 0 {
-		t.Errorf("link errors = %d, want 0", n)
-	}
-	if log := r.log.String(); strings.Contains(log, "events stream failed") {
-		t.Errorf("log:\n%s\nwant no warning", log)
-	}
+		if log := r.log.String(); strings.Contains(log, "events stream failed") {
+			t.Errorf("log:\n%s\nwant no warning", log)
+		}
+	})
 }
 
 // A host that went down to boot between its pass and a start created

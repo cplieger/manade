@@ -25,8 +25,8 @@ const (
 
 // ensureTimeout bounds one round of scale-set ensures, every scope's
 // together, so a GitHub that never answers delays an install by it once
-// whatever the scope count; a test seam.
-var ensureTimeout = time.Minute
+// whatever the scope count.
+const ensureTimeout = time.Minute
 
 // generation is the pool for one settings revision: its settings, its
 // ledger and queue, its per-host loops and its start worker. Its records

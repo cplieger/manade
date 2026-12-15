@@ -133,12 +133,15 @@ type Registry struct {
 	// is; pmu guards it with pending.
 	applying time.Time
 	swg      sync.WaitGroup
+	// forgets counts the calls of Lost and closeScope, which end sessions
+	// outside sync.
+	forgets int
 	// mu guards cur: a handler call holds it for reading, so no call lands
-	// in a generation after its successor copied it. smu guards spawn and
-	// sessions, and is never held while a generation's lock is taken or a
-	// session's close is waited on; syncMu serializes sync across that
-	// wait. rmu guards recorded, unrecorded and routeRecs and serializes their
-	// writes.
+	// in a generation after its successor copied it. smu guards spawn,
+	// sessions and forgets, and is never held while a generation's lock is
+	// taken or a session's close is waited on; syncMu serializes sync across
+	// that wait. rmu guards recorded, unrecorded and routeRecs and
+	// serializes their writes.
 	mu                         sync.RWMutex
 	smu, syncMu, pmu, rmu, lmu sync.Mutex
 }
@@ -297,6 +300,20 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 func (r *Registry) sync() {
 	r.syncMu.Lock()
 	defer r.syncMu.Unlock()
+	for {
+		if r.syncOnce() {
+			return
+		}
+	}
+}
+
+// syncOnce is one sync from a read of the served scale sets. A session
+// ended by Lost or closeScope after that read may still be in it, so then
+// it opens none and reports false for a sync from a fresh read.
+func (r *Registry) syncOnce() bool {
+	r.smu.Lock()
+	seen := r.forgets
+	r.smu.Unlock()
 	g := r.current()
 	wants := g.servedSets()
 	r.smu.Lock()
@@ -316,12 +333,16 @@ func (r *Registry) sync() {
 	}
 	r.smu.Lock()
 	defer r.smu.Unlock()
+	if r.forgets != seen {
+		return false
+	}
 	for k, w := range wants {
 		if _, open := r.sessions[k]; open || r.spawn == nil {
 			continue
 		}
 		r.sessions[k] = r.spawn(w)
 	}
+	return true
 }
 
 // closeScope closes every session of scope, which a public verdict needs
@@ -329,6 +350,7 @@ func (r *Registry) sync() {
 func (r *Registry) closeScope(scope string) {
 	r.smu.Lock()
 	defer r.smu.Unlock()
+	r.forgets++
 	for k, s := range r.sessions {
 		if k.scope == scope {
 			s.cancel()
@@ -373,16 +395,20 @@ func (r *Registry) Held(ss github.ScaleSet, held bool, owner string) {
 // ended session, so the session reopens once the scope's ensure answers,
 // under the same ID too.
 func (r *Registry) Lost(ss github.ScaleSet) {
-	r.mu.RLock()
-	r.cur.lost(ss)
-	r.mu.RUnlock()
+	// The session is forgotten before the loss wakes the ensure loop: an
+	// ensure and sync run in between would see it still open, spawn none,
+	// and nothing would reopen it.
 	r.smu.Lock()
-	defer r.smu.Unlock()
+	r.forgets++
 	k := setKey{ss.Scope, ss.Profile}
 	if s := r.sessions[k]; s != nil && s.ss.ID == ss.ID {
 		s.cancel()
 		delete(r.sessions, k)
 	}
+	r.smu.Unlock()
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	r.cur.lost(ss)
 }
 
 // Health reads the pool's health now.
