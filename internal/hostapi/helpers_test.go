@@ -16,7 +16,7 @@ type fakeBackend struct {
 	err, subscribeErr error
 	changes           chan Runner
 	probe             func(ctx context.Context) (ProbeReport, error)
-	// section answers each PUT /section; sections records each one.
+	// section answers each POST /section/deliver; sections records each one.
 	section    func(*Section) (SectionAnswer, error)
 	sections   []Section
 	restarting chan struct{}
@@ -37,7 +37,7 @@ var _ Backend = (*fakeBackend)(nil)
 
 func (f *fakeBackend) Status(context.Context) Status { return f.status }
 
-func (f *fakeBackend) CreateRunner(_ context.Context, req *RunnerRequest) (Runner, error) {
+func (f *fakeBackend) LaunchRunner(_ context.Context, req *RunnerRequest) (Runner, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -112,7 +112,7 @@ func (f *fakeBackend) ProbeDeadline() time.Duration {
 	return f.deadline
 }
 
-func (f *fakeBackend) PutSection(_ context.Context, s *Section) (SectionAnswer, error) {
+func (f *fakeBackend) DeliverSection(_ context.Context, s *Section) (SectionAnswer, error) {
 	f.mu.Lock()
 	f.sections = append(f.sections, *s)
 	f.mu.Unlock()

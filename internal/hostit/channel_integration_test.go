@@ -30,7 +30,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 	}
 	first := settings(`{}`)
 	if ans, err := h.deliver(1, first); err != nil || ans.Hash != hashOf(t, first) {
-		t.Fatalf("PUT /section = %+v, %v", ans, err)
+		t.Fatalf("POST /section/deliver = %+v, %v", ans, err)
 	}
 	running := h.up(hashOf(t, first))
 	_, err := h.deliver(2, settings(`{"egress": {"open": true}}`))

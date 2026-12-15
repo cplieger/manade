@@ -30,7 +30,7 @@ func (b *backend) up() error {
 
 func (b *backend) Status(ctx context.Context) hostapi.Status { return b.s.status(ctx) }
 
-func (b *backend) CreateRunner(ctx context.Context, req *hostapi.RunnerRequest) (hostapi.Runner, error) {
+func (b *backend) LaunchRunner(ctx context.Context, req *hostapi.RunnerRequest) (hostapi.Runner, error) {
 	if err := b.up(); err != nil {
 		return hostapi.Runner{}, err
 	}
@@ -79,7 +79,7 @@ func (b *backend) ProbeDeadline() time.Duration {
 	return b.s.prober.Deadline()
 }
 
-func (b *backend) PutSection(ctx context.Context, sec *hostapi.Section) (hostapi.SectionAnswer, error) {
+func (b *backend) DeliverSection(ctx context.Context, sec *hostapi.Section) (hostapi.SectionAnswer, error) {
 	return b.s.deliver(ctx, sec)
 }
 

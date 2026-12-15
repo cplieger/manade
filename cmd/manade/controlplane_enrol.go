@@ -10,7 +10,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/keylock"
-	"github.com/cplieger/go/sealed"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"
@@ -30,7 +30,7 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 	defer cancel()
 	kf, err := sealed.OpenKeyFile(ctx, path)
 	if err != nil {
-		log.Error("The key file at KEY_PATH is refused, so nothing sealed opens until it is fixed and the control plane restarts", "cause", keyFileCause(err))
+		log.Error("The key file at KEY_PATH is refused, so nothing sealed opens until it is fixed and the control plane restarts", keyFileAttrs(err)...)
 		return nil
 	}
 	if kf.Sealer().KeyIDs().Current != "" {
@@ -44,7 +44,7 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 		log.Error("There is no key file at KEY_PATH beside the store's sealed values, so no new key is made and nothing sealed opens until the key file is restored and the control plane restarts")
 	default:
 		if err := kf.Create(ctx); err != nil {
-			log.Error("The key file at KEY_PATH could not be created, so nothing can be sealed until the control plane restarts", "cause", keyFileCause(err))
+			log.Error("The key file at KEY_PATH could not be created, so nothing can be sealed until the control plane restarts", keyFileAttrs(err)...)
 		} else {
 			log.Info("The control plane created its key file at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
 		}
@@ -58,7 +58,7 @@ func closeKeys(kf *sealed.KeyFile, log *slog.Logger) {
 		return
 	}
 	if err := kf.Close(); err != nil {
-		log.Warn("The key file did not close cleanly", "cause", keyFileCause(err))
+		log.Warn("The key file at KEY_PATH did not close cleanly", keyFileAttrs(err)...)
 	}
 }
 
@@ -116,22 +116,21 @@ func startHosts(ctx context.Context, r *cpRun, st *store.Store, keys *sealed.Key
 	return h, nil
 }
 
-// keyFileCause names the class of a key file failure. sealed's error text
-// carries the file's path, an operator value, so it is never logged.
-func keyFileCause(err error) string {
-	switch {
-	case errors.Is(err, sealed.ErrUnsafeKeyFile):
-		return "the key file or its directory is not private to this user"
-	case errors.Is(err, sealed.ErrKeyFileFormat):
-		return "the file is not a key file this release reads"
-	case errors.Is(err, sealed.ErrKeyFileInUse):
-		return "another process holds the key file"
-	case errors.Is(err, sealed.ErrKeyFileChanged):
-		return "the key file changed while it was read"
-	case errors.Is(err, sealed.ErrNotDurable):
-		return "the key file write was not made durable"
+// keyFileAttrs is the log attributes of a key file failure: sealed's fixed
+// file kind and, when it has one, its class, never the error's text or
+// Path(), so the log names the setting, KEY_PATH, and never its value. A
+// *sealed.Error with no class, a cancelled lock wait included, logs only its
+// file; an error that is not a *sealed.Error logs neither.
+func keyFileAttrs(err error) []any {
+	e, ok := errors.AsType[*sealed.Error](err)
+	if !ok {
+		return nil
 	}
-	return "the key file could not be read or written"
+	attrs := []any{"file", e.File}
+	if e.Class != nil {
+		attrs = append(attrs, "class", e.Class.Error())
+	}
+	return attrs
 }
 
 // caCause names why the pool CA did not open, for the operator's log.

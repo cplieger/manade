@@ -260,8 +260,8 @@ func TestAFirstBootWaitsForItsSection(t *testing.T) {
 		if _, err := b.Runners(t.Context()); !errors.Is(err, hostapi.ErrWaitingForSection) {
 			t.Errorf("Runners = %v", err)
 		}
-		if _, err := b.CreateRunner(t.Context(), request("r1", "small")); !errors.Is(err, hostapi.ErrWaitingForSection) {
-			t.Errorf("CreateRunner = %v", err)
+		if _, err := b.LaunchRunner(t.Context(), request("r1", "small")); !errors.Is(err, hostapi.ErrWaitingForSection) {
+			t.Errorf("LaunchRunner = %v", err)
 		}
 		if _, err := b.Probe(t.Context()); !errors.Is(err, hostapi.ErrWaitingForSection) {
 			t.Errorf("Probe = %v", err)
@@ -276,7 +276,7 @@ func TestAFirstBootWaitsForItsSection(t *testing.T) {
 	default:
 	}
 	t.Run("a refused first section changes nothing", func(t *testing.T) {
-		if _, err := b.PutSection(t.Context(), sectionOf(1, `{"bogus": 1}`)); err == nil {
+		if _, err := b.DeliverSection(t.Context(), sectionOf(1, `{"bogus": 1}`)); err == nil {
 			t.Fatal("refused nothing")
 		}
 		if st := b.Status(t.Context()).Section; st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts[lan]" {
@@ -284,9 +284,9 @@ func TestAFirstBootWaitsForItsSection(t *testing.T) {
 		}
 	})
 	sec := sectionOf(1, lanHost, smallJSON)
-	ans, err := b.PutSection(t.Context(), sec)
+	ans, err := b.DeliverSection(t.Context(), sec)
 	if err != nil || ans.Applies != hostapi.SectionApplied || ans.Hash != hashOf(t, sec) {
-		t.Fatalf("PutSection = %+v, %v", ans, err)
+		t.Fatalf("DeliverSection = %+v, %v", ans, err)
 	}
 	if got := <-booted; got == nil || got.hash != hashOf(t, sec) {
 		t.Fatalf("booted on %+v", got)
@@ -297,11 +297,11 @@ func TestAFirstBootWaitsForItsSection(t *testing.T) {
 		}
 	})
 	t.Run("booting, it answers that it starts", func(t *testing.T) {
-		if _, err := b.PutSection(t.Context(), sectionOf(2, lanHost)); !errors.Is(err, hostapi.ErrStarting) {
-			t.Errorf("PutSection = %v", err)
+		if _, err := b.DeliverSection(t.Context(), sectionOf(2, lanHost)); !errors.Is(err, hostapi.ErrStarting) {
+			t.Errorf("DeliverSection = %v", err)
 		}
-		if _, err := b.PutSection(t.Context(), sectionOf(3, `{"bogus": 1}`)); !errors.Is(err, hostapi.ErrStarting) {
-			t.Errorf("PutSection of a section the parser refuses = %v, want ErrStarting and nothing judged", err)
+		if _, err := b.DeliverSection(t.Context(), sectionOf(3, `{"bogus": 1}`)); !errors.Is(err, hostapi.ErrStarting) {
+			t.Errorf("DeliverSection of a section the parser refuses = %v, want ErrStarting and nothing judged", err)
 		}
 		if _, err := b.Runners(t.Context()); !errors.Is(err, hostapi.ErrStarting) {
 			t.Errorf("Runners = %v", err)

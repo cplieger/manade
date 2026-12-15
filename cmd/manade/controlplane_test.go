@@ -123,6 +123,27 @@ func awaitHealthy(t *testing.T, out *syncBuffer) {
 	}
 }
 
+// awaitReady waits for /readyz to answer 200, which it does once the TLS
+// host listener's accept loop runs: that loop starts on its own goroutine
+// after /healthz already answers 200. Any answer but 200 or the not
+// accepting 503 fails at once.
+func awaitReady(t *testing.T, out *syncBuffer) {
+	t.Helper()
+	notAccepting := `{"status":"unhealthy","reasons":["` + readyHosts + `"]}`
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		code, body := opsGet(t, out, http.MethodGet, "/readyz", "")
+		if code == http.StatusOK {
+			return
+		}
+		if code != http.StatusServiceUnavailable || strings.TrimSpace(body) != notAccepting {
+			t.Fatalf("/readyz = %d %s, want 200 or 503 %s", code, body, notAccepting)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("/readyz = %d %s, want 200; log:\n%s", code, body, out.String())
+		}
+	}
+}
+
 func waitFor(t *testing.T, what string, out *syncBuffer, line string) {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(out.String(), line); {
@@ -348,12 +369,14 @@ func TestControlPlaneDropsAnUnusableAllowedHost(t *testing.T) {
 // The ops listener answers /healthz, /readyz and /metrics alone, with no
 // sign-in, to the machine itself, an IP literal and an ALLOWED_HOSTS name,
 // and refuses a page that rebinds a name of its own to the address.
+// /readyz answers 200 once the host listeners accept.
 func TestControlPlaneOpsListener(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	t.Setenv("ALLOWED_HOSTS", "scrape.lan")
 	useSocket(t)
 	out, stop := startControlPlane(t)
 	awaitHealthy(t, out)
+	t.Run("readyz", func(t *testing.T) { awaitReady(t, out) })
 	t.Run("metrics", func(t *testing.T) {
 		code, body := opsGet(t, out, http.MethodGet, "/metrics", "")
 		for _, line := range []string{`manade_build_info{version="` + version + `"} 1`, "manade_booting 0"} {
@@ -367,7 +390,6 @@ func TestControlPlaneOpsListener(t *testing.T) {
 		want                           int
 	}{
 		{"anAllowedName", http.MethodGet, "/healthz", "scrape.lan:7465", "", http.StatusOK},
-		{"readyz", http.MethodGet, "/readyz", "", "", http.StatusOK},
 		{"localhostFromTheMachine", http.MethodGet, "/metrics", "localhost", "", http.StatusOK},
 		{"anIPLiteral", http.MethodGet, "/metrics", "[2001:db8::7]:7465", "", http.StatusOK},
 		{"head", http.MethodHead, "/healthz", "", "", http.StatusOK},

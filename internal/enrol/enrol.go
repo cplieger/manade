@@ -52,8 +52,8 @@ const (
 	nameMismatch     = Reason(codes.NameMismatch)
 	nameHeld         = Reason(codes.NameHeld)
 	requestSignature = Reason(codes.RequestSignature)
-	BadRequest       = Reason("bad_request")
-	rateLimited      = Reason("rate_limited")
+	BadRequest       = Reason(httpwire.CodeBadRequest)
+	rateLimited      = Reason(httpwire.CodeRateLimited)
 )
 
 // Reasons answers every Reason, the closed set a counter is seeded with.
@@ -259,7 +259,7 @@ func refuse(reason Reason, text string) verdict {
 // wrongMethod is the refusal of a request to path by another method than
 // POST, counted as BadRequest.
 func wrongMethod(path string) verdict {
-	return verdict{reason: BadRequest, code: "method_not_allowed", text: path + " takes POST"}
+	return verdict{reason: BadRequest, code: httpwire.CodeMethodNotAllowed, text: path + " takes POST"}
 }
 
 // unknownToken is the refusal of a token the store does not hold: never
@@ -325,7 +325,7 @@ func (e *Enrol) write(w http.ResponseWriter, r *http.Request, v verdict) {
 }
 
 func writeRefusal(w http.ResponseWriter, r *http.Request, v *verdict) {
-	if v.code == "method_not_allowed" {
+	if v.code == httpwire.CodeMethodNotAllowed {
 		w.Header().Set("Allow", http.MethodPost)
 	}
 	codes.Catalog.WriteError(w, r, &httpwire.Error{Code: v.code, Message: v.text, RetryAfter: v.retryAfter})

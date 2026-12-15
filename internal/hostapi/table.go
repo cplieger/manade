@@ -96,14 +96,14 @@ func Table() *httpwire.Table {
 				Response: reflect.TypeFor[Status](),
 			},
 			{
-				Name: "runners.start", Method: http.MethodPost, Path: "/runners", Access: channel, MaxBody: requestLimit,
-				Summary: "Start a runner", Description: "Records the runner and answers at once; a runner the host already holds answers its record." + byListener,
+				Name: "runners.launch", Method: http.MethodPost, Path: "/runners/launch", Access: channel, MaxBody: requestLimit,
+				Summary: "Launch a runner", Description: "Records the runner and answers at once; a runner the host already holds answers its record." + byListener,
 				Request: reflect.TypeFor[RunnerRequest](), Response: reflect.TypeFor[RunnerAnswer](),
-				Codes:   withUp(codes.UnknownProfile, codes.ProfileRefused, codes.NotReady, codeInvalidBody),
+				Codes:   withUp(codes.UnknownProfile, codes.ProfileRefused, codes.NotReady, httpwire.CodeInvalidBody),
 				Reasons: map[errcode.Code]httpwire.ReasonSet{codes.NotReady: {Listed: notReadyReasons}},
 			},
 			{
-				Name: "runners.list", Method: http.MethodGet, Path: "/runners", Access: channel,
+				Name: "runners.all", Method: http.MethodGet, Path: "/runners/all", Access: channel,
 				Summary: "List the runners", Description: "Answers every runner the host holds." + byListener,
 				Response: reflect.TypeFor[RunnerList](), Codes: withUp(),
 			},
@@ -138,10 +138,10 @@ func Table() *httpwire.Table {
 				Response: reflect.TypeFor[ProbeReport](), Codes: withUp(codes.ProbeTimeout, codes.ProbeCancelled),
 			},
 			{
-				Name: "section.put", Method: http.MethodPut, Path: "/section", Access: channel,
+				Name: "section.deliver", Method: http.MethodPost, Path: "/section/deliver", Access: channel,
 				Summary: "Deliver the host's section", Description: "Checks the section, writes it and applies it, answering how." + byListener,
 				Request: reflect.TypeFor[Section](), Response: reflect.TypeFor[SectionAnswer](),
-				Codes: withUp(codes.Applying, codes.SectionRefused, codeInvalidBody),
+				Codes: withUp(codes.Applying, codes.SectionRefused, httpwire.CodeInvalidBody),
 			},
 		},
 	}

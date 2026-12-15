@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/filesafe/filesafetest"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -97,7 +98,7 @@ func TestADeliveryWhoseSaveFailsIsNotTaken(t *testing.T) {
 			t.Run("a first section", func(t *testing.T) {
 				s := waitingOn(t, lanSelf(), newUpFixture(t).platform())
 				restore := failSaves(t, ph.phase)
-				if _, err := apiOf(s).PutSection(t.Context(), sectionOf(1, lanHost, smallJSON)); err == nil {
+				if _, err := apiOf(s).DeliverSection(t.Context(), sectionOf(1, lanHost, smallJSON)); err == nil {
 					t.Fatal("PUT succeeded with its save failing")
 				}
 				if b := fileOf(t, s.sectionPath); b != nil {
@@ -129,7 +130,7 @@ func TestADeliveryWhoseSaveFailsIsNotTaken(t *testing.T) {
 					s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 					before := fileOf(t, s.sectionPath)
 					restore := failSaves(t, ph.phase)
-					if _, err := apiOf(s).PutSection(t.Context(), tc.next); err == nil {
+					if _, err := apiOf(s).DeliverSection(t.Context(), tc.next); err == nil {
 						t.Fatal("PUT succeeded with its save failing")
 					}
 					if b := fileOf(t, s.sectionPath); !bytes.Equal(b, before) {
@@ -264,7 +265,7 @@ func TestABootRefusalWhoseSaveFails(t *testing.T) {
 					if tc.fallback != 0 {
 						return
 					}
-					if _, err := apiOf(s).PutSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts[lan].dns"}) {
+					if _, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts[lan].dns"}) {
 						t.Errorf("the refused settings delivered again = %v", err)
 					}
 					if ans := put(t, s, sectionOf(4, lanHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
@@ -300,7 +301,7 @@ func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 			if b := fileOf(t, s.sectionPath); !bytes.Equal(b, before) {
 				t.Errorf("saved %s, want %s", b, before)
 			}
-			if _, err := apiOf(s).PutSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts[lan].dns"}) {
+			if _, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts[lan].dns"}) {
 				t.Errorf("the refused settings delivered again = %v", err)
 			}
 			restore()
@@ -491,7 +492,7 @@ func failBootedSaves(t *testing.T) (restore func()) {
 	inner := writeFile
 	writeFile = func(ctx context.Context, path string, b []byte, opts ...filesafe.WriteOption) (filesafe.Result, error) {
 		if !bytes.Contains(b, []byte(`"unbooted":true`)) {
-			return filesafe.Result{}, &filesafe.WriteError{Phase: filesafe.PhaseRename, Err: syscall.ENOSPC}
+			return filesafe.Result{}, filesafetest.WriteError(filesafe.PhaseRename, syscall.ENOSPC)
 		}
 		return inner(ctx, path, b, opts...)
 	}
@@ -614,7 +615,7 @@ func TestAStateAtTheDeliveryCapIsReadBack(t *testing.T) {
 		}
 		return next
 	}
-	if _, err := apiOf(s).PutSection(t.Context(), atCap(1)); err == nil {
+	if _, err := apiOf(s).DeliverSection(t.Context(), atCap(1)); err == nil {
 		t.Error("a PUT body one byte over the cap was taken")
 	}
 	next := atCap(0)

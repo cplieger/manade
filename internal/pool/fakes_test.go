@@ -169,7 +169,7 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	return st, nil
 }
 
-func (f *fakeHost) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (hostapi.RunnerAnswer, error) {
+func (f *fakeHost) LaunchRunner(_ context.Context, req *hostapi.RunnerRequest) (hostapi.RunnerAnswer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.posts++

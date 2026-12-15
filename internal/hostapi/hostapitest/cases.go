@@ -54,7 +54,7 @@ func post(edit func(*hostapi.RunnerRequest)) func(*Fixture) request {
 	return func(f *Fixture) request {
 		req := startOf(f)
 		edit(req)
-		return request{method: http.MethodPost, target: "/runners", body: req}
+		return request{method: http.MethodPost, target: "/runners/launch", body: req}
 	}
 }
 
@@ -64,7 +64,7 @@ func callStart(edit func(*hostapi.RunnerRequest)) func(context.Context, *hostapi
 	return func(ctx context.Context, c *hostapi.Client, f *Fixture) (any, error) {
 		req := startOf(f)
 		edit(req)
-		return c.CreateRunner(ctx, req)
+		return c.LaunchRunner(ctx, req)
 	}
 }
 
@@ -90,7 +90,7 @@ var cases = []contractCase{
 		want: answer{status: http.StatusOK, typ: typeJSON, holds: holdsStarted},
 	},
 	{
-		name: "a start's secret is in no list", given: []func(*Fixture) request{start}, request: get("/runners"),
+		name: "a start's secret is in no list", given: []func(*Fixture) request{start}, request: get("/runners/all"),
 		call: func(ctx context.Context, c *hostapi.Client, _ *Fixture) (any, error) { return c.Runners(ctx) },
 		want: answer{status: http.StatusOK, typ: typeJSON, holds: holdsList},
 	},
@@ -103,7 +103,7 @@ var cases = []contractCase{
 		name: "a start's secret is in no event", request: get("/events"), during: start,
 		call: func(ctx context.Context, c *hostapi.Client, f *Fixture) (any, error) {
 			return events(ctx, c, func(ctx context.Context) error {
-				_, err := c.CreateRunner(ctx, startOf(f))
+				_, err := c.LaunchRunner(ctx, startOf(f))
 				return err
 			})
 		},
@@ -124,10 +124,10 @@ var cases = []contractCase{
 		want: answer{status: http.StatusOK, typ: typeEvents, holds: holdsCadence},
 	},
 	{
-		name: "restarting is the stream's last event", request: get("/events"), during: putRestart, ends: true,
+		name: "restarting is the stream's last event", request: get("/events"), during: deliverRestart, ends: true,
 		call: func(ctx context.Context, c *hostapi.Client, f *Fixture) (any, error) {
 			return endedEvents(ctx, c, func(ctx context.Context) error {
-				_, err := c.PutSection(ctx, f.Restart)
+				_, err := c.DeliverSection(ctx, f.Restart)
 				return err
 			})
 		},
@@ -135,8 +135,8 @@ var cases = []contractCase{
 	},
 }
 
-func putRestart(f *Fixture) request {
-	return request{method: http.MethodPut, target: "/section", body: f.Restart}
+func deliverRestart(f *Fixture) request {
+	return request{method: http.MethodPost, target: "/section/deliver", body: f.Restart}
 }
 
 // events reads the client's events stream, runs during once it settles,

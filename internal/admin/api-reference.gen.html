@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="wire-version" content="9e39e5193c5d2e61">
+<meta name="wire-version" content="f65a2969125e84ae">
 <meta name="generator" content="wiregen">
 <title>manade admin socket 1</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -61,7 +61,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h1>manade admin socket 1</h1>
 <dl>
 <dt>Wire version</dt>
-<dd><code>9e39e5193c5d2e61</code></dd>
+<dd><code>f65a2969125e84ae</code></dd>
 </dl>
 </header>
 <nav aria-label="Contents">
@@ -116,12 +116,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>detail</code>: optional, the code&#39;s typed detail: a JSON object with at most 100 members per object and 100 items per array, nested at most 8 deep (the detail itself is 1), at most 4 KiB as RFC 8785 encodes it, and every string, member names included, one line of at most 512 bytes.</li>
 </ul>
 <p>A member present as <code>null</code> breaks its rule, and an unknown member is ignored. <code>internal_error</code> carries the message <code>internal error</code> and nothing else. A fault before a row&#39;s handler was called (a store lookup that panicked, a wiring bug, a reader&#39;s panic) answers <code>internal_not_run</code> (500, <code>no_effect</code>) instead, so <code>internal_error</code> always means the request may have run. A code answered before the binder read a <code>Keyed</code> row&#39;s idempotency slot carries <code>pre_lookup</code> beside <code>no_effect</code> in the document&#39;s <code>x-error-codes</code>: it reports nothing about the key, so a resend under the same key may run. Until the binder reads the slot, a code without <code>pre_lookup</code> answers <code>internal_not_run</code>, and a row&#39;s own code is never <code>pre_lookup</code>. <code>upstream.message</code> is another service&#39;s text: no code or remediation depends on it.</p>
-<p><code>outcome_unknown</code> (502) answers a write whose effect is not known: it may have run, so the person reads its result before sending it again. A row&#39;s union holds it exactly when the row can answer it. On a <code>Keyed</code> row the binder answers it to a run whose outcome the store does not establish, to that run&#39;s waiters and to every later request on the key until the run&#39;s <code>Expires</code>, so the write never runs twice, unless the store then holds the record that run wrote, which replays; it is httpwire&#39;s own code, never kept from a handler. Whether a <code>Keyed</code> client resends under the same <code>Idempotency-Key</code> is the client&#39;s choice. Any other write answers it through an <code>Owners</code> mapping that sends a store&#39;s unknown-commit error to it. A row that records an outside write&#39;s state answers a success naming that state, never <code>outcome_unknown</code>.</p>
+<p><code>outcome_unknown</code> (502) answers a write whose effect is not known: it may have run, so the person reads its result before sending it again. A row&#39;s union holds it exactly when the row can answer it. On a <code>Keyed</code> row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire&#39;s own code, never kept from a handler. Whether a <code>Keyed</code> client resends under the same <code>Idempotency-Key</code> is the client&#39;s choice. Any other write answers it through an <code>Owners</code> mapping that sends a store&#39;s unknown-commit error to it. A row that records an outside write&#39;s state answers a success naming that state, never <code>outcome_unknown</code>.</p>
+<p><code>action_unresolved</code> (409, <code>no_effect</code>) is a handler&#39;s refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, <code>ActionUnresolved</code> in Go, carries <code>action_id</code>, the row that holds that act&#39;s state, and <code>since</code>, the time of the press it waits on. The code has no fixed delay: an answer carries <code>retry_after_ms</code> and <code>Retry-After</code> when the handler sets <code>Error.RetryAfter</code> to the time left in the act&#39;s bound. An app&#39;s catalog set may give it other words but not another detail type. A <code>Keyed</code> row&#39;s handler that answers it keeps it, so a resend under the key replays it.</p>
 <h3 id="conceptWireVersion">The wire version</h3>
 <p>Every answer carries <code>Wire-Version</code>, whatever a handler set. A write may send it too: a write that names another one answers <code>wire_mismatch</code> (409), and so does a <code>Keyed</code> write naming none; any other request naming none passes. The binder answers <code>wire_mismatch</code> before any handler, so a client reads it as a refusal with <code>no_effect</code> and <code>pre_lookup</code> whatever the document says; any other answer to a write under another version is unknown to it.</p>
 <p>The wire version is the first 16 lowercase hex characters of the SHA-256 of the committed document&#39;s bytes. Any edit to them moves it, a description&#39;s or the layout&#39;s included, so a docs-only release makes an open client reload once.</p>
 <h3 id="conceptRequestId">Request ids</h3>
-<p><code>X-Request-Id</code> goes both ways. An answer&#39;s id is the context&#39;s id, else a valid inbound one, else a fresh one. Every answer carries this request&#39;s id, whatever a handler set, and a refusal&#39;s <code>request_id</code> is the same id, except that a replayed answer keeps the first request&#39;s.</p>
+<p><code>X-Request-Id</code> goes both ways. An answer&#39;s id is the context&#39;s id, else a valid inbound one, else a fresh one; a <code>Keyed</code> row&#39;s request always gets a fresh one, never the inbound one. Every answer carries this request&#39;s id, whatever a handler set, and a refusal&#39;s <code>request_id</code> is the same id, except that a replayed answer keeps the first request&#39;s.</p>
 <h3 id="conceptBodies">Request bodies</h3>
 <p>A row takes no request body, a JSON body or a bytes body of the media types its operation&#39;s <code>requestBody</code> lists. A bytes body is required: an empty one answers <code>bad_body</code> (400) before the handler runs. One sent as another media type, or with two <code>Content-Type</code> field lines, answers <code>unsupported_media_type</code> (415); one declaring a length over the row&#39;s cap answers <code>body_too_large</code> (413) before the handler runs, and one that passes the cap while the handler reads it <code>upload_over_cap</code> (413, which may have run).</p>
 <p>A JSON body is sent with <code>Content-Type: application/json</code> (a charset, if given, is <code>utf-8</code>); anything else answers <code>unsupported_media_type</code> (415). It must be one JSON value of UTF-8 text naming no member twice (<a href="https://www.rfc-editor.org/rfc/rfc8259">RFC 8259</a> sections 4 and 8: an unpaired surrogate escape is refused too), else <code>bad_body</code>; a Unicode noncharacter, literal or escaped, is admitted as sent. It is then decoded into the row&#39;s type, which admits no member the type does not declare, and a refusal there answers <code>invalid_body</code> (400). A path value outside its type answers <code>invalid_path</code> (404).</p>
@@ -193,8 +194,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400</td><td><code>bad_body</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
 <tr><td>400</td><td><code>idempotency_key_unsupported</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend without the Idempotency-Key header; this endpoint does not take one.</td></tr>
 <tr><td>400</td><td><code>invalid_body</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the fields the error names, then send the request again.</td></tr>
-<tr><td>403</td><td><code>host_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>404</td><td><code>not_found</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
+<tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
+<tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td>409</td><td><code>host_address_unusable</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Set pool.host_address as the message says, then ask for the join token again.</td></tr>
 <tr><td>409</td><td><code>host_listener_down</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Bring the host listener up as the message says, then ask for the join token again.</td></tr>
@@ -279,7 +280,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </section>
 </main>
 <footer>
-<p>Generated by wiregen from the OpenAPI document; wire version <code>9e39e5193c5d2e61</code>.</p>
+<p>Generated by wiregen from the OpenAPI document; wire version <code>f65a2969125e84ae</code>.</p>
 </footer>
 </body>
 </html>

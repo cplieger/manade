@@ -1214,7 +1214,7 @@
             "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
               "host_not_allowed": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               }
@@ -1275,7 +1275,7 @@
             "description": "Not Found: not_found",
             "x-error-codes": {
               "not_found": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Check the path; nothing is served at it.",
                 "status": 404
               }
@@ -1663,7 +1663,7 @@
             "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
               "host_not_allowed": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               }
@@ -1724,7 +1724,7 @@
             "description": "Not Found: not_found",
             "x-error-codes": {
               "not_found": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Check the path; nothing is served at it.",
                 "status": 404
               }
@@ -2066,10 +2066,10 @@
         }
       }
     },
-    "/runners": {
+    "/runners/all": {
       "get": {
         "description": "Answers every runner the host holds. The request is authenticated by the listener that admitted the host's link.",
-        "operationId": "runners.list",
+        "operationId": "runners.all",
         "responses": {
           "200": {
             "content": {
@@ -2211,7 +2211,7 @@
             "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
               "host_not_allowed": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               }
@@ -2272,7 +2272,7 @@
             "description": "Not Found: not_found",
             "x-error-codes": {
               "not_found": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Check the path; nothing is served at it.",
                 "status": 404
               }
@@ -2483,10 +2483,12 @@
         "x-access": {
           "class": "public"
         }
-      },
+      }
+    },
+    "/runners/launch": {
       "post": {
         "description": "Records the runner and answers at once; a runner the host already holds answers its record. The request is authenticated by the listener that admitted the host's link.",
-        "operationId": "runners.start",
+        "operationId": "runners.launch",
         "parameters": [
           {
             "in": "header",
@@ -2676,7 +2678,7 @@
             "description": "Forbidden: profile_refused, host_not_allowed",
             "x-error-codes": {
               "host_not_allowed": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
@@ -2743,7 +2745,7 @@
             "description": "Not Found: unknown_profile, not_found",
             "x-error-codes": {
               "not_found": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Check the path; nothing is served at it.",
                 "status": 404
               },
@@ -3144,7 +3146,7 @@
           }
         },
         "security": [],
-        "summary": "Start a runner",
+        "summary": "Launch a runner",
         "tags": [
           "runners"
         ],
@@ -3346,7 +3348,7 @@
             "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
               "host_not_allowed": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               }
@@ -3413,7 +3415,7 @@
                 "status": 404
               },
               "not_found": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Check the path; nothing is served at it.",
                 "status": 404
               }
@@ -3907,7 +3909,7 @@
             "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
               "host_not_allowed": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               }
@@ -3975,7 +3977,7 @@
                 "status": 404
               },
               "not_found": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Check the path; nothing is served at it.",
                 "status": 404
               },
@@ -4255,10 +4257,10 @@
         }
       }
     },
-    "/section": {
-      "put": {
+    "/section/deliver": {
+      "post": {
         "description": "Checks the section, writes it and applies it, answering how. The request is authenticated by the listener that admitted the host's link.",
-        "operationId": "section.put",
+        "operationId": "section.deliver",
         "parameters": [
           {
             "in": "header",
@@ -4447,7 +4449,7 @@
             "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
               "host_not_allowed": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               }
@@ -4508,7 +4510,7 @@
             "description": "Not Found: not_found",
             "x-error-codes": {
               "not_found": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Check the path; nothing is served at it.",
                 "status": 404
               }
@@ -5119,7 +5121,7 @@
             "description": "Forbidden: host_not_allowed",
             "x-error-codes": {
               "host_not_allowed": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               }
@@ -5180,7 +5182,7 @@
             "description": "Not Found: not_found",
             "x-error-codes": {
               "not_found": {
-                "no_effect": false,
+                "no_effect": true,
                 "remediation": "Check the path; nothing is served at it.",
                 "status": 404
               }
@@ -5351,7 +5353,7 @@
   ],
   "x-concepts": [
     {
-      "description": "Every refusal is one JSON object of at most 65,536 bytes (`MaxEnvelopeBytes` in Go, `MAX_ENVELOPE_BYTES` in TypeScript), decoded from its bytes by the same rules in Go (`DecodeEnvelope`) and TypeScript (`decodeEnvelope`): UTF-8 text with no byte order mark, nested at most 10,000 deep, naming no member twice in any object ([RFC 7493](https://www.rfc-editor.org/rfc/rfc7493) section 2.3), and each integer member written as that integer, so `1.00000000000000001` is no `retry_after_ms`. A reader reads an error body to that budget at most and treats a longer one as a failed read; the binder cuts a refusal's `fields` to fit it. The budget is apart from any download limit.\n\nIts members are:\n\n- `code`: required, one or more lowercase ASCII letters, digits and `_`.\n- `message`: required, at most 4 KiB.\n- `remediation`: required, at most 4 KiB.\n- `request_id`: required, this request's id, except that a replayed answer keeps the first request's.\n- `reason`: optional, the same grammar as `code`, at most 64 bytes.\n- `fields`: optional, at most 100 entries of `path`, `code`, `message` and, only on code `range`, `range`: `of` (`value`, `characters`, `bytes` or `items`) with optional `min` and `max`, integers within ±(2^53 - 1) and `min` at most `max`. The writer writes a `path` in errcode's grammar (dotted members, each an ASCII letter then letters, digits and `_` in the case the row declares, each with optional `[...]` elements of 1 to 128 bytes), a `code` that is one of errcode's eight field codes or a code of the row's union, and the `message` itself: one fixed sentence per field code, or the row code's remediation.\n- `retry_after_ms`: optional, an integer from 0 to 2^53 - 1; `idempotency_in_flight` always carries it.\n- `upstream`: optional, `service` in the same grammar, `status` from 100 to 599, `message` at most 512 bytes.\n- `detail`: optional, the code's typed detail: a JSON object with at most 100 members per object and 100 items per array, nested at most 8 deep (the detail itself is 1), at most 4 KiB as RFC 8785 encodes it, and every string, member names included, one line of at most 512 bytes.\n\nA member present as `null` breaks its rule, and an unknown member is ignored. `internal_error` carries the message `internal error` and nothing else. A fault before a row's handler was called (a store lookup that panicked, a wiring bug, a reader's panic) answers `internal_not_run` (500, `no_effect`) instead, so `internal_error` always means the request may have run. A code answered before the binder read a `Keyed` row's idempotency slot carries `pre_lookup` beside `no_effect` in the document's `x-error-codes`: it reports nothing about the key, so a resend under the same key may run. Until the binder reads the slot, a code without `pre_lookup` answers `internal_not_run`, and a row's own code is never `pre_lookup`. `upstream.message` is another service's text: no code or remediation depends on it.\n\n`outcome_unknown` (502) answers a write whose effect is not known: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, to that run's waiters and to every later request on the key until the run's `Expires`, so the write never runs twice, unless the store then holds the record that run wrote, which replays; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.\n",
+      "description": "Every refusal is one JSON object of at most 65,536 bytes (`MaxEnvelopeBytes` in Go, `MAX_ENVELOPE_BYTES` in TypeScript), decoded from its bytes by the same rules in Go (`DecodeEnvelope`) and TypeScript (`decodeEnvelope`): UTF-8 text with no byte order mark, nested at most 10,000 deep, naming no member twice in any object ([RFC 7493](https://www.rfc-editor.org/rfc/rfc7493) section 2.3), and each integer member written as that integer, so `1.00000000000000001` is no `retry_after_ms`. A reader reads an error body to that budget at most and treats a longer one as a failed read; the binder cuts a refusal's `fields` to fit it. The budget is apart from any download limit.\n\nIts members are:\n\n- `code`: required, one or more lowercase ASCII letters, digits and `_`.\n- `message`: required, at most 4 KiB.\n- `remediation`: required, at most 4 KiB.\n- `request_id`: required, this request's id, except that a replayed answer keeps the first request's.\n- `reason`: optional, the same grammar as `code`, at most 64 bytes.\n- `fields`: optional, at most 100 entries of `path`, `code`, `message` and, only on code `range`, `range`: `of` (`value`, `characters`, `bytes` or `items`) with optional `min` and `max`, integers within ±(2^53 - 1) and `min` at most `max`. The writer writes a `path` in errcode's grammar (dotted members, each an ASCII letter then letters, digits and `_` in the case the row declares, each with optional `[...]` elements of 1 to 128 bytes), a `code` that is one of errcode's eight field codes or a code of the row's union, and the `message` itself: one fixed sentence per field code, or the row code's remediation.\n- `retry_after_ms`: optional, an integer from 0 to 2^53 - 1; `idempotency_in_flight` always carries it.\n- `upstream`: optional, `service` in the same grammar, `status` from 100 to 599, `message` at most 512 bytes.\n- `detail`: optional, the code's typed detail: a JSON object with at most 100 members per object and 100 items per array, nested at most 8 deep (the detail itself is 1), at most 4 KiB as RFC 8785 encodes it, and every string, member names included, one line of at most 512 bytes.\n\nA member present as `null` breaks its rule, and an unknown member is ignored. `internal_error` carries the message `internal error` and nothing else. A fault before a row's handler was called (a store lookup that panicked, a wiring bug, a reader's panic) answers `internal_not_run` (500, `no_effect`) instead, so `internal_error` always means the request may have run. A code answered before the binder read a `Keyed` row's idempotency slot carries `pre_lookup` beside `no_effect` in the document's `x-error-codes`: it reports nothing about the key, so a resend under the same key may run. Until the binder reads the slot, a code without `pre_lookup` answers `internal_not_run`, and a row's own code is never `pre_lookup`. `upstream.message` is another service's text: no code or remediation depends on it.\n\n`outcome_unknown` (502) answers a write whose effect is not known: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.\n\n`action_unresolved` (409, `no_effect`) is a handler's refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, `ActionUnresolved` in Go, carries `action_id`, the row that holds that act's state, and `since`, the time of the press it waits on. The code has no fixed delay: an answer carries `retry_after_ms` and `Retry-After` when the handler sets `Error.RetryAfter` to the time left in the act's bound. An app's catalog set may give it other words but not another detail type. A `Keyed` row's handler that answers it keeps it, so a resend under the key replays it.\n",
       "id": "envelope",
       "title": "The error envelope"
     },
@@ -5361,7 +5363,7 @@
       "title": "The wire version"
     },
     {
-      "description": "`X-Request-Id` goes both ways. An answer's id is the context's id, else a valid inbound one, else a fresh one. Every answer carries this request's id, whatever a handler set, and a refusal's `request_id` is the same id, except that a replayed answer keeps the first request's.\n",
+      "description": "`X-Request-Id` goes both ways. An answer's id is the context's id, else a valid inbound one, else a fresh one; a `Keyed` row's request always gets a fresh one, never the inbound one. Every answer carries this request's id, whatever a handler set, and a refusal's `request_id` is the same id, except that a replayed answer keeps the first request's.\n",
       "id": "request-id",
       "title": "Request ids"
     },

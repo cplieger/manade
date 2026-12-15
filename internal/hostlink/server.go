@@ -207,7 +207,7 @@ func (s *Server) mux(more map[string]http.HandlerFunc) *http.ServeMux {
 		m.HandleFunc(path, h)
 	}
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: "not_found", Message: "nothing is served at this path"})
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: httpwire.CodeNotFound, Message: "nothing is served at this path"})
 	})
 	return m
 }
@@ -217,7 +217,7 @@ func (s *Server) mux(more map[string]http.HandlerFunc) *http.ServeMux {
 func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: "method_not_allowed", Message: connectPath + " takes POST"})
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: httpwire.CodeMethodNotAllowed, Message: connectPath + " takes POST"})
 		return
 	}
 	got := r.Header.Get("Upgrade")
@@ -227,7 +227,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	hello, err := helloFrom(r.Header)
 	if err != nil {
-		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: "bad_request", Message: err.Error()})
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: httpwire.CodeBadRequest, Message: err.Error()})
 		return
 	}
 	if ref := s.admitName(r, hello.Name); ref != nil {

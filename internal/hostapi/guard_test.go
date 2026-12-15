@@ -10,7 +10,7 @@ import (
 )
 
 func TestTheHostTableAnswersOnlyOnAMarkedConnection(t *testing.T) {
-	bodies := map[string]string{"runners.start": requestJSON(t, validRequest()), "section.put": `{}`}
+	bodies := map[string]string{"runners.launch": requestJSON(t, validRequest()), "section.deliver": `{}`}
 	b := &fakeBackend{}
 	off := httptest.NewServer(NewServer(b, "inst-1", nil).Handler())
 	t.Cleanup(off.Close)

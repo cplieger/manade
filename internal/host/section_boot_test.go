@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/filesafe/filesafetest"
 	"github.com/cplieger/manade/internal/host/netsetup"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -118,7 +119,7 @@ func failSaves(t *testing.T, phase filesafe.WritePhase) (restore func()) {
 	t.Helper()
 	inner := writeFile
 	writeFile = func(context.Context, string, []byte, ...filesafe.WriteOption) (filesafe.Result, error) {
-		return filesafe.Result{}, &filesafe.WriteError{Phase: phase, Err: syscall.ENOSPC}
+		return filesafe.Result{}, filesafetest.WriteError(phase, syscall.ENOSPC)
 	}
 	restore = func() { writeFile = inner }
 	t.Cleanup(restore)
@@ -146,7 +147,7 @@ func TestAFirstSectionTheNetworkRefuses(t *testing.T) {
 				return inner(ctx, server, name)
 			}
 			s := waitingOn(t, lanSelf(), p)
-			_, err := apiOf(s).PutSection(t.Context(), sectionOf(1, tc.host, smallJSON))
+			_, err := apiOf(s).DeliverSection(t.Context(), sectionOf(1, tc.host, smallJSON))
 			if got := refusedAt(t, err); !slices.Equal(got, []string{tc.path}) {
 				t.Errorf("refused at %q, want %s", got, tc.path)
 			}
@@ -156,7 +157,7 @@ func TestAFirstSectionTheNetworkRefuses(t *testing.T) {
 			if st := s.sectionStatus(); st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != tc.path {
 				t.Errorf("section status = %+v, want waiting with the refusal", st)
 			}
-			ans, err := apiOf(s).PutSection(t.Context(), sectionOf(2, lanHost, smallJSON))
+			ans, err := apiOf(s).DeliverSection(t.Context(), sectionOf(2, lanHost, smallJSON))
 			if err != nil || ans.Applies != hostapi.SectionApplied {
 				t.Fatalf("PUT of a section the network accepts = %+v, %v", ans, err)
 			}
@@ -260,7 +261,7 @@ func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 	})
 	finishUp(t, r)
 	t.Run("the same settings delivered again are refused", func(t *testing.T) {
-		_, err := apiOf(r).PutSection(t.Context(), sectionOf(3, ipv6Host, smallJSON))
+		_, err := apiOf(r).DeliverSection(t.Context(), sectionOf(3, ipv6Host, smallJSON))
 		if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].egress.ipv6"}) {
 			t.Errorf("refused at %q", got)
 		}
@@ -354,7 +355,7 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 				t.Fatalf("section status = %+v, want the refusal at %s", st, tc.path)
 			}
 			finishUp(t, s)
-			_, err := apiOf(s).PutSection(t.Context(), sectionOf(3, tc.host, smallJSON))
+			_, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, tc.host, smallJSON))
 			if got := refusedAt(t, err); !slices.Equal(got, []string{tc.path}) {
 				t.Errorf("the same settings again refused at %q", got)
 			}
@@ -421,7 +422,7 @@ func TestABootThatLostIPv6Restarts(t *testing.T) {
 		if r.running.hash != hashOf(t, before) || r.net.Addr6 != netip.MustParseAddr("fd00:c8::2") {
 			t.Errorf("booted revision %d with IPv6 address %v", r.running.raw.Revision, r.net.Addr6)
 		}
-		_, err := apiOf(r).PutSection(t.Context(), sectionOf(3, dnsHost, smallJSON))
+		_, err := apiOf(r).DeliverSection(t.Context(), sectionOf(3, dnsHost, smallJSON))
 		if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].dns"}) {
 			t.Errorf("refused at %q", got)
 		}
@@ -497,7 +498,7 @@ func TestASectionDeliveredBeforeTheBootAsksIsTakenOnce(t *testing.T) {
 	s.sectionMu.Unlock()
 	done := make(chan error, 1)
 	go func() {
-		_, err := apiOf(s).PutSection(t.Context(), sectionOf(2, lanHost, smallJSON, largeJSON))
+		_, err := apiOf(s).DeliverSection(t.Context(), sectionOf(2, lanHost, smallJSON, largeJSON))
 		done <- err
 	}()
 	if got := s.awaitSection(t.Context()); got == nil || got.raw.Revision != 2 {
@@ -539,7 +540,7 @@ func TestAFirstSectionsBootStepFailureWaits(t *testing.T) {
 	if st := r.sectionStatus(); st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts[lan].dns" {
 		t.Fatalf("after the restart, section status = %+v; want waiting with the refusal", st)
 	}
-	_, err := apiOf(r).PutSection(t.Context(), sectionOf(2, dnsHost, smallJSON))
+	_, err := apiOf(r).DeliverSection(t.Context(), sectionOf(2, dnsHost, smallJSON))
 	if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].dns"}) {
 		t.Errorf("the same settings refused at %q", got)
 	}
@@ -607,7 +608,7 @@ func TestAFailedSaveKeepsTheFallback(t *testing.T) {
 			s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 			put(t, s, sectionOf(2, dnsHost, smallJSON))
 			failSaves(t, filesafe.PhaseRename)
-			if _, err := apiOf(s).PutSection(t.Context(), tc.then); err == nil {
+			if _, err := apiOf(s).DeliverSection(t.Context(), tc.then); err == nil {
 				t.Fatal("PUT succeeded with its save failing")
 			}
 			if st := stateOf(t, s); !st.Unbooted || st.Fallback == nil || st.Fallback.Revision != 1 || st.Section.Revision != 2 {

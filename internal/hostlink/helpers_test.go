@@ -33,7 +33,7 @@ func (*backend) Status(context.Context) hostapi.Status {
 	return hostapi.Status{Version: "v1.0.0-dev.1"}
 }
 
-func (*backend) CreateRunner(_ context.Context, req *hostapi.RunnerRequest) (hostapi.Runner, error) {
+func (*backend) LaunchRunner(_ context.Context, req *hostapi.RunnerRequest) (hostapi.Runner, error) {
 	return hostapi.Runner{Name: req.RunnerName}, nil
 }
 
@@ -43,7 +43,7 @@ func (*backend) DeleteRunner(context.Context, string, bool) ([]byte, error) { re
 
 func (*backend) Logs(context.Context, string, int) ([]byte, error) { return nil, nil }
 
-func (*backend) PutSection(context.Context, *hostapi.Section) (hostapi.SectionAnswer, error) {
+func (*backend) DeliverSection(context.Context, *hostapi.Section) (hostapi.SectionAnswer, error) {
 	return hostapi.SectionAnswer{Applies: hostapi.SectionApplied}, nil
 }
 

@@ -64,7 +64,7 @@ func TestClientRoundTrips(t *testing.T) {
 	})
 	t.Run("create", func(t *testing.T) {
 		req := validRequest()
-		a, err := c.CreateRunner(t.Context(), &req)
+		a, err := c.LaunchRunner(t.Context(), &req)
 		if err != nil || a.InstanceID != "inst-1" || a.Runner.Name != req.RunnerName || a.Runner.RunnerID != req.RunnerID {
 			t.Errorf("answer = %+v, %v", a, err)
 		}
@@ -124,7 +124,7 @@ func TestClientTypedErrors(t *testing.T) {
 	req := validRequest()
 	t.Run("not ready", func(t *testing.T) {
 		c := linkClient(t, &fakeBackend{err: &NotReadyError{Profile: "small", Reason: ReasonRefused, Detail: "203.0.113.9 outside allow"}})
-		_, err := c.CreateRunner(t.Context(), &req)
+		_, err := c.LaunchRunner(t.Context(), &req)
 		nr, ok := errors.AsType[*NotReadyError](err)
 		if !ok || nr.Profile != "small" || nr.Reason != ReasonRefused || nr.Detail != "203.0.113.9 outside allow" {
 			t.Errorf("err = %#v", err)
@@ -132,7 +132,7 @@ func TestClientTypedErrors(t *testing.T) {
 	})
 	t.Run("not ready on one line", func(t *testing.T) {
 		c := linkClient(t, &fakeBackend{err: &NotReadyError{Profile: "other", Reason: ReasonPulling, Detail: "pulling\r\nlevel=ERROR forged"}})
-		_, err := c.CreateRunner(t.Context(), &req)
+		_, err := c.LaunchRunner(t.Context(), &req)
 		nr, ok := errors.AsType[*NotReadyError](err)
 		if !ok || strings.ContainsAny(err.Error(), "\r\n") || strings.ContainsAny(nr.Detail, "\r\n") || nr.Profile != req.Profile || nr.Reason != ReasonPulling {
 			t.Errorf("err = %q (%#v), want one line", err, err)
@@ -141,7 +141,7 @@ func TestClientTypedErrors(t *testing.T) {
 	for name, sentinel := range map[string]error{"unknown profile": ErrUnknownProfile, "refused profile": ErrProfileRefused} {
 		t.Run(name, func(t *testing.T) {
 			c := linkClient(t, &fakeBackend{err: sentinel})
-			if _, err := c.CreateRunner(t.Context(), &req); !errors.Is(err, sentinel) {
+			if _, err := c.LaunchRunner(t.Context(), &req); !errors.Is(err, sentinel) {
 				t.Errorf("err = %v, want %v", err, sentinel)
 			}
 		})

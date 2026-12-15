@@ -1,6 +1,6 @@
 # manade host API 3
 
-Wire version\: `413411ce9ebfd80a`
+Wire version\: `26e5c3919d8dd0f1`
 
 - [Overview](#overview)
 - [Shared concepts](#shared-concepts)
@@ -16,12 +16,12 @@ Wire version\: `413411ce9ebfd80a`
 - [Area `probe`](#area-probe)
   - [`POST /probe` probe.run](#post-probe-proberun)
 - [Area `runners`](#area-runners)
+  - [`GET /runners/all` runners.all](#get-runnersall-runnersall)
   - [`DELETE /runners/{name}` runners.delete](#delete-runnersname-runnersdelete)
-  - [`GET /runners` runners.list](#get-runners-runnerslist)
+  - [`POST /runners/launch` runners.launch](#post-runnerslaunch-runnerslaunch)
   - [`GET /runners/{name}/logs` runners.logs](#get-runnersnamelogs-runnerslogs)
-  - [`POST /runners` runners.start](#post-runners-runnersstart)
 - [Area `section`](#area-section)
-  - [`PUT /section` section.put](#put-section-sectionput)
+  - [`POST /section/deliver` section.deliver](#post-sectiondeliver-sectiondeliver)
 - [Area `status`](#area-status)
   - [`GET /status` status.get](#get-status-statusget)
 - [Shapes](#shapes)
@@ -86,7 +86,9 @@ Its members are\:
 
 A member present as `null` breaks its rule, and an unknown member is ignored. `internal_error` carries the message `internal error` and nothing else. A fault before a row's handler was called (a store lookup that panicked, a wiring bug, a reader's panic) answers `internal_not_run` (500, `no_effect`) instead, so `internal_error` always means the request may have run. A code answered before the binder read a `Keyed` row's idempotency slot carries `pre_lookup` beside `no_effect` in the document's `x-error-codes`\: it reports nothing about the key, so a resend under the same key may run. Until the binder reads the slot, a code without `pre_lookup` answers `internal_not_run`, and a row's own code is never `pre_lookup`. `upstream.message` is another service's text\: no code or remediation depends on it.
 
-`outcome_unknown` (502) answers a write whose effect is not known\: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, to that run's waiters and to every later request on the key until the run's `Expires`, so the write never runs twice, unless the store then holds the record that run wrote, which replays; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.
+`outcome_unknown` (502) answers a write whose effect is not known\: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.
+
+`action_unresolved` (409, `no_effect`) is a handler's refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, `ActionUnresolved` in Go, carries `action_id`, the row that holds that act's state, and `since`, the time of the press it waits on. The code has no fixed delay\: an answer carries `retry_after_ms` and `Retry-After` when the handler sets `Error.RetryAfter` to the time left in the act's bound. An app's catalog set may give it other words but not another detail type. A `Keyed` row's handler that answers it keeps it, so a resend under the key replays it.
 
 ### The wire version
 
@@ -96,7 +98,7 @@ The wire version is the first 16 lowercase hex characters of the SHA-256 of the 
 
 ### Request ids
 
-`X-Request-Id` goes both ways. An answer's id is the context's id, else a valid inbound one, else a fresh one. Every answer carries this request's id, whatever a handler set, and a refusal's `request_id` is the same id, except that a replayed answer keeps the first request's.
+`X-Request-Id` goes both ways. An answer's id is the context's id, else a valid inbound one, else a fresh one; a `Keyed` row's request always gets a fresh one, never the inbound one. Every answer carries this request's id, whatever a handler set, and a refusal's `request_id` is the same id, except that a replayed answer keeps the first request's.
 
 ### Request bodies
 
@@ -195,8 +197,8 @@ Errors of events.stream
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
@@ -234,8 +236,8 @@ Errors of probe.run
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `probe_cancelled` | yes | no | | [the error envelope](#the-error-envelope) | Run the probe again under the host's current policy. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
@@ -248,6 +250,33 @@ Errors of probe.run
 ## Area `runners`
 
 The runners the host holds\: their containers, records, logs and diagnostics.
+
+### `GET /runners/all` runners.all
+
+List the runners
+
+Answers every runner the host holds. The request is authenticated by the listener that admitted the host's link.
+
+Access\: public\: no credential
+
+Answers of runners.all
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`RunnerList`](#shape-runnerlist) |
+
+Errors of runners.all
+
+| Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
+| --- | --- | --- | --- | --- | --- | --- |
+| 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
+| 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
+| 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `starting` | yes | no | | [the error envelope](#the-error-envelope) | Retry once the host has brought its section up. |
+| 503 | `waiting_for_section` | yes | no | | [the error envelope](#the-error-envelope) | Deliver the host its section first. |
 
 ### `DELETE /runners/{name}` runners.delete
 
@@ -279,9 +308,9 @@ Errors of runners.delete
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 426 | `http11_required` | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
@@ -290,28 +319,51 @@ Errors of runners.delete
 | 503 | `starting` | yes | no | | [the error envelope](#the-error-envelope) | Retry once the host has brought its section up. |
 | 503 | `waiting_for_section` | yes | no | | [the error envelope](#the-error-envelope) | Deliver the host its section first. |
 
-### `GET /runners` runners.list
+### `POST /runners/launch` runners.launch
 
-List the runners
+Launch a runner
 
-Answers every runner the host holds. The request is authenticated by the listener that admitted the host's link.
+Records the runner and answers at once; a runner the host already holds answers its record. The request is authenticated by the listener that admitted the host's link.
 
 Access\: public\: no credential
 
-Answers of runners.list
+Request body\: JSON [`RunnerRequest`](#shape-runnerrequest)
+
+Parameters of runners.launch
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | exactly `16` characters; pattern `"^[\\x20-\\x7E]*$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of runners.launch
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`RunnerList`](#shape-runnerlist) |
+| 200 OK | JSON [`RunnerAnswer`](#shape-runneranswer) |
 
-Errors of runners.list
+Reasons of runners.launch
+
+| Code | Reasons |
+| --- | --- |
+| `not_ready` | `pulling`, `image_missing`, `refused`, `data_full`, `egress_change_pending`, `egress_change_failed`, `restart_pending` |
+
+Errors of runners.launch
 
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
+| 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 403 | `profile_refused` | yes | no | | [the error envelope](#the-error-envelope) | List this host in the profile, or start the runner on a host the profile lists. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 404 | `unknown_profile` | yes | no | | [the error envelope](#the-error-envelope) | Deliver a section that defines the profile before starting a runner of it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
+| 409 | `not_ready` | yes | no | | [the error envelope](#the-error-envelope) | Retry once the host reports the profile ready; the reason says what it waits for. |
+| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
+| 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `starting` | yes | no | | [the error envelope](#the-error-envelope) | Retry once the host has brought its section up. |
@@ -344,62 +396,12 @@ Errors of runners.logs
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 404 | `unknown_runner` | yes | no | | [the error envelope](#the-error-envelope) | List the host's runners and name one it holds. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 426 | `http11_required` | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
-| 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
-| 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
-| 503 | `starting` | yes | no | | [the error envelope](#the-error-envelope) | Retry once the host has brought its section up. |
-| 503 | `waiting_for_section` | yes | no | | [the error envelope](#the-error-envelope) | Deliver the host its section first. |
-
-### `POST /runners` runners.start
-
-Start a runner
-
-Records the runner and answers at once; a runner the host already holds answers its record. The request is authenticated by the listener that admitted the host's link.
-
-Access\: public\: no credential
-
-Request body\: JSON [`RunnerRequest`](#shape-runnerrequest)
-
-Parameters of runners.start
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | exactly `16` characters; pattern `"^[\\x20-\\x7E]*$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of runners.start
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`RunnerAnswer`](#shape-runneranswer) |
-
-Reasons of runners.start
-
-| Code | Reasons |
-| --- | --- |
-| `not_ready` | `pulling`, `image_missing`, `refused`, `data_full`, `egress_change_pending`, `egress_change_failed`, `restart_pending` |
-
-Errors of runners.start
-
-| Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
-| --- | --- | --- | --- | --- | --- | --- |
-| 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
-| 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
-| 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `profile_refused` | yes | no | | [the error envelope](#the-error-envelope) | List this host in the profile, or start the runner on a host the profile lists. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
-| 404 | `unknown_profile` | yes | no | | [the error envelope](#the-error-envelope) | Deliver a section that defines the profile before starting a runner of it. |
-| 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
-| 409 | `not_ready` | yes | no | | [the error envelope](#the-error-envelope) | Retry once the host reports the profile ready; the reason says what it waits for. |
-| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
-| 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
-| 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `starting` | yes | no | | [the error envelope](#the-error-envelope) | Retry once the host has brought its section up. |
@@ -409,7 +411,7 @@ Errors of runners.start
 
 The host's section of the control plane's settings, which the host checks, writes and applies.
 
-### `PUT /section` section.put
+### `POST /section/deliver` section.deliver
 
 Deliver the host's section
 
@@ -419,28 +421,28 @@ Access\: public\: no credential
 
 Request body\: JSON [`Section`](#shape-section)
 
-Parameters of section.put
+Parameters of section.deliver
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Wire-Version` | header | no | string | exactly `16` characters; pattern `"^[\\x20-\\x7E]*$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
-Answers of section.put
+Answers of section.deliver
 
 | Status | Answer |
 | --- | --- |
 | 200 OK | JSON [`SectionAnswer`](#shape-sectionanswer) |
 
-Errors of section.put
+Errors of section.deliver
 
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -475,8 +477,8 @@ Errors of status.get
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
@@ -970,4 +972,4 @@ Members of Usage
 | `peak_memory` | integer | no | `0` to `9007199254740991` |
 | `ran_ms` | integer | yes | `0` to `9007199254740991` |
 
-Generated by wiregen from the OpenAPI document; wire version `413411ce9ebfd80a`.
+Generated by wiregen from the OpenAPI document; wire version `26e5c3919d8dd0f1`.

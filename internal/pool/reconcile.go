@@ -35,7 +35,7 @@ func (disconnected) Status(context.Context) (hostapi.Status, error) {
 	return hostapi.Status{}, errDisconnected
 }
 
-func (disconnected) CreateRunner(context.Context, *hostapi.RunnerRequest) (hostapi.RunnerAnswer, error) {
+func (disconnected) LaunchRunner(context.Context, *hostapi.RunnerRequest) (hostapi.RunnerAnswer, error) {
 	return hostapi.RunnerAnswer{}, errDisconnected
 }
 

@@ -2,13 +2,17 @@ package enrol
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"errors"
+	"io"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/sealed"
+	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -84,24 +88,51 @@ func TestACAKeyThatDoesNotOpenHoldsTheCA(t *testing.T) {
 	}
 }
 
-// After the key file's rotation, a Start re-seals the CA key under the new
+// During the key file's rotation, a Start re-seals the CA key under the new
 // key, so it still opens once the previous key is retired.
 func TestACAKeyOpenedByAPreviousKeyIsResealed(t *testing.T) {
-	f := newEnrol(t)
-	before := storedCA(t, f.store)
-	if err := f.keys.Rotate(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	f.start(t, f.keys.Sealer())
-	after := storedCA(t, f.store)
-	if after.SealedKey == before.SealedKey || !bytes.Equal(after.Cert, before.Cert) {
-		t.Fatal("Start after the rotation did not re-seal the CA's key in place")
-	}
-	if err := f.keys.Retire(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	e := f.start(t, f.keys.Sealer())
-	if !bytes.Equal(e.authority().cert.Raw, before.Cert) {
-		t.Error("the CA after the retirement is not the one stored")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		f := newEnrol(t)
+		before := storedCA(t, f.store)
+		stale := func(in sealed.ResealInput) (bool, error) {
+			_, current, err := settings.NewSecrets(in.Sealer).OpenKey(settings.PurposePoolCAKey, storedCA(t, f.store).SealedKey)
+			return err == nil && !current, err
+		}
+		pending := func(_ context.Context, in sealed.ResealInput) (sealed.ResealPending, error) {
+			switch s, err := stale(in); {
+			case err != nil:
+				return sealed.ResealPending{Unopenable: []string{"pool CA key"}}, nil
+			case s:
+				return sealed.ResealPending{Stale: 1}, nil
+			}
+			return sealed.ResealPending{}, nil
+		}
+		reseal := func(_ context.Context, in sealed.ResealInput) (int, error) {
+			if s, err := stale(in); err != nil || !s {
+				return 0, err
+			}
+			f.start(t, in.Sealer)
+			return 1, nil
+		}
+		hooks := map[string]sealed.ResealHook{"enrol/ca": {Pending: pending, Reseal: reseal}}
+		if code := sealed.RunRotateKey(t.Context(), sealed.RotateInput{KeyFile: f.keys, Hooks: hooks}, nil, io.Discard, io.Discard); code != 0 {
+			t.Fatalf("RunRotateKey = %d, want 0", code)
+		}
+		after := storedCA(t, f.store)
+		if after.SealedKey == before.SealedKey || !bytes.Equal(after.Cert, before.Cert) {
+			t.Fatal("Start during the rotation did not re-seal the CA's key in place")
+		}
+		time.Sleep(time.Second)
+		count := func(ctx context.Context, in sealed.ResealInput) (int, error) {
+			p, err := pending(ctx, in)
+			return p.Stale, err
+		}
+		if _, err := sealed.RetireKey(t.Context(), sealed.RetireInput{KeyFile: f.keys, Pending: map[string]sealed.PendingCount{"enrol/ca": count}}); err != nil {
+			t.Fatalf("RetireKey: %v", err)
+		}
+		e := f.start(t, f.keys.Sealer())
+		if !bytes.Equal(e.authority().cert.Raw, before.Cert) {
+			t.Error("the CA after the retirement is not the one stored")
+		}
+	})
 }

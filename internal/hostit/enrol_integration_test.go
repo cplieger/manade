@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keylock"
-	"github.com/cplieger/go/sealed"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -350,7 +350,7 @@ func TestARejoinOverARunningRunnerEndsIt(t *testing.T) {
 	})
 	name := "manadetest-sleeper-" + randHex(t)
 	req := &hostapi.RunnerRequest{Profile: "sleeper", RunnerName: name, Scope: "acme/app", RunnerID: 1, Agent: github.JIT{Config: "unused"}.Agent()}
-	if _, err := h.api().CreateRunner(t.Context(), req); err != nil {
+	if _, err := h.api().LaunchRunner(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
 	h.awaitRunner(name, func(r *hostapi.Runner, listed bool) bool { return listed && r.State == hostapi.StateRunning })

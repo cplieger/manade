@@ -11,14 +11,14 @@ import (
 )
 
 var wantRows = map[string][]errcode.Code{
-	"status.get":     nil,
-	"runners.start":  {"waiting_for_section", "starting", "unknown_profile", "profile_refused", "not_ready", "invalid_body"},
-	"runners.list":   {"waiting_for_section", "starting"},
-	"runners.delete": {"waiting_for_section", "starting", "invalid_path"},
-	"runners.logs":   {"waiting_for_section", "starting", "unknown_runner", "invalid_path", "bad_query"},
-	"events.stream":  {"waiting_for_section", "starting"},
-	"probe.run":      {"waiting_for_section", "starting", "probe_timeout", "probe_cancelled"},
-	"section.put":    {"waiting_for_section", "starting", "applying", "section_refused", "invalid_body"},
+	"status.get":      nil,
+	"runners.launch":  {"waiting_for_section", "starting", "unknown_profile", "profile_refused", "not_ready", "invalid_body"},
+	"runners.all":     {"waiting_for_section", "starting"},
+	"runners.delete":  {"waiting_for_section", "starting", "invalid_path"},
+	"runners.logs":    {"waiting_for_section", "starting", "unknown_runner", "invalid_path", "bad_query"},
+	"events.stream":   {"waiting_for_section", "starting"},
+	"probe.run":       {"waiting_for_section", "starting", "probe_timeout", "probe_cancelled"},
+	"section.deliver": {"waiting_for_section", "starting", "applying", "section_refused", "invalid_body"},
 }
 
 func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
@@ -65,7 +65,7 @@ func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
 // and fails here until WireVersion's major is raised and the new
 // Wire-Version recorded as wire.
 func TestTheWireVersionMovesWithTheDocument(t *testing.T) {
-	const major, wire = "manade-host/8", "413411ce9ebfd80a"
+	const major, wire = "manade-host/9", "26e5c3919d8dd0f1"
 	if got := httpwire.WireVersion(hostapi.Document); hostapi.WireVersion != major || got != wire {
 		t.Errorf("WireVersion %s with the document at Wire-Version %s; recorded %s at %s: raise the major and record the new Wire-Version", hostapi.WireVersion, got, major, wire)
 	}
