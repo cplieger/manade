@@ -34,10 +34,11 @@ const (
 // linkDialTimeout bounds a TCP dial and its TLS handshake.
 const linkDialTimeout = 10 * time.Second
 
-// The /enrol retry schedule after an attempt that got no answer,
-// joinMinWait a var so a test can shorten it.
+// joinMinWait is the first /enrol retry wait after an attempt that got no
+// answer; a var so a test can shorten it.
 var joinMinWait = time.Second
 
+// joinMaxWait caps the /enrol retry wait as it doubles.
 const joinMaxWait = 30 * time.Second
 
 // decision is what a host's start makes of its environment and identity
