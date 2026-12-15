@@ -632,8 +632,12 @@ func TestProbe(t *testing.T) {
 func TestUnknownRoutes(t *testing.T) {
 	srv := serve(t, &fakeBackend{})
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/v1/status"}, {http.MethodPost, "/status"}, {http.MethodPut, "/runners"},
-		{http.MethodPost, "/runners"}, {http.MethodGet, "/runners"}, {http.MethodPut, "/section"},
+		{http.MethodGet, "/v1/status"},
+		{http.MethodPost, "/status"},
+		{http.MethodPut, "/runners"},
+		{http.MethodPost, "/runners"},
+		{http.MethodGet, "/runners"},
+		{http.MethodPut, "/section"},
 	} {
 		resp, _ := do(t, tc.method, srv.URL+tc.path, "")
 		if resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusMethodNotAllowed {
