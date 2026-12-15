@@ -332,6 +332,11 @@ func (s *Server) register(l *Link) {
 		return
 	}
 	_ = old.Close()
+	s.warnReplaced(l, old)
+}
+
+// warnReplaced logs that l replaced old, once a window per host name.
+func (s *Server) warnReplaced(l, old *Link) {
 	s.replaced.Log(context.Background(), s.log, slog.LevelWarn, l.Name,
 		"A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap",
 		"host", textsafe.NewUntrusted(l.Name), "instance", textsafe.NewUntrusted(l.Instance), "replaced_instance", textsafe.NewUntrusted(old.Instance))

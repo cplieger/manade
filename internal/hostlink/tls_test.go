@@ -282,6 +282,27 @@ func TestATemporaryAcceptFailureKeepsTheTLSListener(t *testing.T) {
 	}
 }
 
+func TestAcceptCauseKeepsTheListenerAddressOut(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"a system error is named by its errno", &net.OpError{Op: "accept", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 8443}, Err: os.NewSyscallError("accept4", syscall.EMFILE)}, "too many open files"},
+		{"any other error reads as the fallback", errors.New("accept 192.0.2.1:8443: boom"), "the accept failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := acceptCause(tc.err)
+			if got != tc.want {
+				t.Errorf("acceptCause = %q, want %q", got, tc.want)
+			}
+			if strings.Contains(got, "192.0.2.1") {
+				t.Errorf("acceptCause = %q carries the listener address", got)
+			}
+		})
+	}
+}
+
 func TestAnUpgradeOverTLSIsRefused(t *testing.T) {
 	r := newTLSRig(t)
 	close(r.a.ready)
