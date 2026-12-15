@@ -1,6 +1,6 @@
 # manade admin socket 1
 
-Wire version\: `9e39e5193c5d2e61`
+Wire version\: `f65a2969125e84ae`
 
 - [Overview](#overview)
 - [Shared concepts](#shared-concepts)
@@ -44,7 +44,9 @@ Its members are\:
 
 A member present as `null` breaks its rule, and an unknown member is ignored. `internal_error` carries the message `internal error` and nothing else. A fault before a row's handler was called (a store lookup that panicked, a wiring bug, a reader's panic) answers `internal_not_run` (500, `no_effect`) instead, so `internal_error` always means the request may have run. A code answered before the binder read a `Keyed` row's idempotency slot carries `pre_lookup` beside `no_effect` in the document's `x-error-codes`\: it reports nothing about the key, so a resend under the same key may run. Until the binder reads the slot, a code without `pre_lookup` answers `internal_not_run`, and a row's own code is never `pre_lookup`. `upstream.message` is another service's text\: no code or remediation depends on it.
 
-`outcome_unknown` (502) answers a write whose effect is not known\: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, to that run's waiters and to every later request on the key until the run's `Expires`, so the write never runs twice, unless the store then holds the record that run wrote, which replays; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.
+`outcome_unknown` (502) answers a write whose effect is not known\: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.
+
+`action_unresolved` (409, `no_effect`) is a handler's refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, `ActionUnresolved` in Go, carries `action_id`, the row that holds that act's state, and `since`, the time of the press it waits on. The code has no fixed delay\: an answer carries `retry_after_ms` and `Retry-After` when the handler sets `Error.RetryAfter` to the time left in the act's bound. An app's catalog set may give it other words but not another detail type. A `Keyed` row's handler that answers it keeps it, so a resend under the key replays it.
 
 ### The wire version
 
@@ -54,7 +56,7 @@ The wire version is the first 16 lowercase hex characters of the SHA-256 of the 
 
 ### Request ids
 
-`X-Request-Id` goes both ways. An answer's id is the context's id, else a valid inbound one, else a fresh one. Every answer carries this request's id, whatever a handler set, and a refusal's `request_id` is the same id, except that a replayed answer keeps the first request's.
+`X-Request-Id` goes both ways. An answer's id is the context's id, else a valid inbound one, else a fresh one; a `Keyed` row's request always gets a fresh one, never the inbound one. Every answer carries this request's id, whatever a handler set, and a refusal's `request_id` is the same id, except that a replayed answer keeps the first request's.
 
 ### Request bodies
 
@@ -150,8 +152,8 @@ Errors of hosts.token
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
-| 403 | `host_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `host_address_unusable` | yes | no | | [the error envelope](#the-error-envelope) | Set pool.host\_address as the message says, then ask for the join token again. |
 | 409 | `host_listener_down` | yes | no | | [the error envelope](#the-error-envelope) | Bring the host listener up as the message says, then ask for the join token again. |
@@ -228,4 +230,4 @@ Members of Upstream
 | `service` | string | yes | |
 | `status` | integer | no | `100` to `599` |
 
-Generated by wiregen from the OpenAPI document; wire version `9e39e5193c5d2e61`.
+Generated by wiregen from the OpenAPI document; wire version `f65a2969125e84ae`.
