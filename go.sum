@@ -6,8 +6,8 @@ github.com/actions/scaleset v0.5.0 h1:IoE2xjt9cXyTndIrpz5pMoKpzV/fW2ECIEJc5xuHRb
 github.com/actions/scaleset v0.5.0/go.mod h1:LCtLcbityq9lCavtAK5l6ot7FwiQOfIsGB5027dfk6c=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.72 h1:OneiNDBQUFqWsAuo2ikuq7GRP2Cw0fjzB0uavS2Ra8o=
-github.com/cplieger/forgeapi/v3 v3.0.0-dev.72/go.mod h1:DWj5gb5kYnAKjOU0ddXhyiW7rbzqeGzHKNqeSn0kA/8=
+github.com/cplieger/forgeapi/v3 v3.0.0-dev.73 h1:rhtYUUsXu54oQfIk9f4BK9hb5Q+nAhIQpeYazAMWmfQ=
+github.com/cplieger/forgeapi/v3 v3.0.0-dev.73/go.mod h1:vtJBmbk8SJIOWpw1M9wQTkk3Ov7ozUb334ZCbWkORDE=
 github.com/cplieger/go/apptest v1.0.0-dev.15 h1:Za0bp+VhuZtm/3EaOe0M7dVCM8H/quWw1l99miI0H34=
 github.com/cplieger/go/apptest v1.0.0-dev.15/go.mod h1:LvCFepna0A290suIKM5OSvdH+GFEqp+uZML6hlC3vto=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.12 h1:u6RhxGSJqN6s0zCOP0ytai3Wiz8zdf7X2UAbKbpp1mA=
@@ -28,8 +28,8 @@ github.com/cplieger/go/httpserver/v3 v3.0.0-dev.46 h1:PU38lc8w0RPTx7QpU0AD8aY+J6
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.46/go.mod h1:pYwPTPO5JKLZSxdE5IIrpzVhJLMulcF35pCDJ+NBABo=
 github.com/cplieger/go/httpwire v1.0.0-dev.60 h1:nKq7+q0gnTpNZsafZ49cPj3VKu19HJVlY6/QUOADN/4=
 github.com/cplieger/go/httpwire v1.0.0-dev.60/go.mod h1:OP51l3ohA/3h/d6iKh+9U8i8sBH5+6X0RbBTs73AhSc=
-github.com/cplieger/go/jsonx v1.2.0-dev.9 h1:a39sW4oTojTphyOwvS+IzYUQ+6NxXeDq+5vQXPCtLYA=
-github.com/cplieger/go/jsonx v1.2.0-dev.9/go.mod h1:5+WTZAvX44GBtyJNydDCw28Jh7D8DzBBlVMgIeuYty4=
+github.com/cplieger/go/jsonx v1.2.0-dev.10 h1:3mLJ1h7/MGUew6jfXtIIy0oohsqmNljXmKdDLeL8Ghs=
+github.com/cplieger/go/jsonx v1.2.0-dev.10/go.mod h1:5+WTZAvX44GBtyJNydDCw28Jh7D8DzBBlVMgIeuYty4=
 github.com/cplieger/go/keylock v1.2.0-dev.2 h1:CSyqDVWBD3LHe6FlDHsGTB1o4/m5UhqVKD6B3CQKEZU=
 github.com/cplieger/go/keylock v1.2.0-dev.2/go.mod h1:m5AzX5QNeWBAct4zFDXTNwNp6GM8MySDH0eBT1Uayok=
 github.com/cplieger/go/masked v1.1.0-dev.3 h1:nEwyyv7ZxVqFXgimG9qCwxwHGM3mRWK41TWwDehDd9U=
