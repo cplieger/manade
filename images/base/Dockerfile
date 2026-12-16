@@ -1,5 +1,5 @@
 # check=error=true
-FROM ghcr.io/actions/actions-runner:2.339.0@sha256:10b27a808cadac719f97ba54e0aad3f97de2809fae33a9d7c0e7173147952359 AS runner
+FROM ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f AS runner
 
 # GitHub's image ships the runner, the .NET runtime and Node.js builds the
 # runner bundles, its container hooks and Docker's static binaries outside
