@@ -54,8 +54,8 @@ github.com/cplieger/go/textsafe v1.2.0-dev.3 h1:TvyPxET3BOu9Rflte2zXyILuVtDh3Cv0
 github.com/cplieger/go/textsafe v1.2.0-dev.3/go.mod h1:Rtaf+NDDYytxacLjtKbcyyf1BByRHr89W4Dr0FZ6dfI=
 github.com/cplieger/go/urlform v1.3.0-dev.2 h1:vy/2eO26zrubrD7hsyBPfuKcHQ5jImocvkBm5UPO1ug=
 github.com/cplieger/go/urlform v1.3.0-dev.2/go.mod h1:YkfZlnh8zFjWs7RuwHuM9NGEDQPX0tZPx+TSou+LU/U=
-github.com/cplieger/go/wiregen/v3 v3.0.0-dev.55 h1:VnSDueTLYhE9F6IBX6POfRwjcj4+ErSa7tN8B01RhLw=
-github.com/cplieger/go/wiregen/v3 v3.0.0-dev.55/go.mod h1:X/sJfCPbJVxfPjT7cCG41f0nfmCk79YZ3/jeIgy1ApE=
+github.com/cplieger/go/wiregen/v3 v3.0.0-dev.65 h1:uNB6sCEhvZ0UhGz2Tv+oBs1WMsxGIOOdQO+4Txbr59o=
+github.com/cplieger/go/wiregen/v3 v3.0.0-dev.65/go.mod h1:Kp3gjr/TsKkwPca7wAOyDM+ao9oCWtLiqUxqMia9KRs=
 github.com/cplieger/go/yamlenv v1.2.0-dev.3 h1:vldPj67uiD6Ov7UvV8Q36OksIuLZtob6dw1TTHJAE+M=
 github.com/cplieger/go/yamlenv v1.2.0-dev.3/go.mod h1:ghKYqIZdSzVozHLkF/GUyErF2t9oK3GxV2K7PsLfOjs=
 github.com/golang-jwt/jwt/v5 v5.4.0 h1:jJN4zDEjOuLrf58D7fEGYMrWDiGczMt+IavHmCc8lvM=
