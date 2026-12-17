@@ -91,17 +91,20 @@ func proveGroups(t *testing.T, s *store.Store, at time.Time) {
 	})
 }
 
-var narrowedTeam = teamDoc(`{"access": ["github:41"]}`, "default")
+var (
+	wideTeam     = teamDoc(`{"access": ["github:41", "github:42"]}`, "team-ci")
+	narrowedTeam = teamDoc(`{"access": ["github:41"]}`, "default")
+	// noTeam deletes team-ci, github:42 on default again.
+	noTeam = `{"hosts": {"default": {}}, "repositories": {` +
+		`"github:41": {"default_profile": "default", "write_variable": true}, ` +
+		`"github:42": {"default_profile": "default", "write_variable": true}}, ` +
+		`"profiles": {"default": {}}}`
+)
 
-// narrowedStore is a store holding an organisation whose groups the
-// realiser proved, then a save narrowing team-ci while github:42's
-// variable still routes to it: a permission predecessor with a handoff and
-// a pending settings departure, its successor unproven. overlap adds the
-// plan change to the repository strategy, giving a realisation drain of
-// handoffs; servedSuccessor instead proves the successor, so the next
-// derive finishes the predecessor's handoff. It answers the input of the
-// next derive.
-func narrowedStore(t *testing.T, overlap, servedSuccessor bool) (*store.Store, derive.Input) {
+// provenTeam is a store holding an organisation's groups, bound from
+// wideTeam and proven by the realiser, github:42's variable routing to
+// team-ci, and the input of its next derive, an hour later.
+func provenTeam(t *testing.T) (*store.Store, derive.Input) {
 	t.Helper()
 	s, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Build: "v1.0.0-test", Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
@@ -122,40 +125,71 @@ func narrowedStore(t *testing.T, overlap, servedSuccessor bool) (*store.Store, d
 		Accounts:  map[forge.ID]store.Strategy{org: store.StrategyGroup},
 		Inventory: config.Inventory{ghID(t, "github:41"): {Account: org}, ghID(t, "github:42"): {Account: org}},
 	}
-	commitDerive(t, s, teamDoc(`{"access": ["github:41", "github:42"]}`, "team-ci"), 1, &in)
+	commitDerive(t, s, wideTeam, 1, &in)
 	proveGroups(t, s, t0)
 	in.At, in.Routes = t0.Add(time.Hour), map[forge.ID]string{ghID(t, "github:42"): "team-ci"}
-	commitDerive(t, s, narrowedTeam, 2, &in)
-	if overlap {
-		in.At, in.Accounts[org] = t0.Add(2*time.Hour), store.StrategyRepository
-		commitDerive(t, s, narrowedTeam, 2, &in)
-	}
-	if servedSuccessor {
-		proveGroups(t, s, t0.Add(2*time.Hour))
-	}
-	in.At = t0.Add(3 * time.Hour)
 	return s, in
+}
+
+// A history derives over provenTeam's store and answers the document and
+// revision of the derive the test commits next, an hour after its last.
+type history func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64)
+
+// histories hold every draining shape: a permission predecessor with a
+// handoff and a pending settings departure beside its unproven successor
+// (narrowed), then a realisation drain of handoffs (the plan change), or
+// the successor proven; a realisation drain with no predecessor; a settings
+// drain with a recorded and a pending start; and that drain restored whole.
+var histories = map[string]history{
+	"a plan change's overlap": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
+		commitDerive(t, s, narrowedTeam, 2, in)
+		in.At, in.Accounts[ghID(t, "github:2002")] = in.At.Add(time.Hour), store.StrategyRepository
+		commitDerive(t, s, narrowedTeam, 2, in)
+		in.At = in.At.Add(time.Hour)
+		return narrowedTeam, 2
+	},
+	"a successor proven since a save": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
+		commitDerive(t, s, narrowedTeam, 2, in)
+		proveGroups(t, s, in.At.Add(time.Hour))
+		in.At = in.At.Add(2 * time.Hour)
+		return narrowedTeam, 2
+	},
+	"a plan change with no predecessor": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
+		in.Accounts[ghID(t, "github:2002")] = store.StrategyRepository
+		commitDerive(t, s, wideTeam, 1, in)
+		in.At = in.At.Add(time.Hour)
+		return wideTeam, 1
+	},
+	"a profile deleted": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
+		commitDerive(t, s, noTeam, 2, in)
+		in.At = in.At.Add(time.Hour)
+		return noTeam, 2
+	},
+	"a whole restore": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
+		commitDerive(t, s, noTeam, 2, in)
+		in.At = in.At.Add(time.Hour)
+		return wideTeam, 3
+	},
 }
 
 // A binding row may carry projections for its readers, but the derive
 // never reads them: over stored rows whose every projection is scrambled,
-// each member's handoff or pending settings departure, a binding's summary
-// class and a predecessor's replacement, the facts held fixed, a Commit
-// writes the rows an unscrambled store's Commit writes, byte for byte (§9.5
-// "Each member's departure").
+// each member's handoff or settings departure, a binding's summary class
+// and a predecessor's replacement, the facts held fixed, a Commit writes the
+// rows an unscrambled store's Commit writes, byte for byte (§9.5 "Each
+// member's departure").
 func TestADeriveReadsNoStoredProjection(t *testing.T) {
-	for name, c := range map[string]struct{ overlap, served bool }{
-		"a plan change's overlap":         {overlap: true},
-		"a successor proven since a save": {served: true},
-	} {
+	for name, h := range histories {
 		t.Run(name, func(t *testing.T) {
-			plain, in := narrowedStore(t, c.overlap, c.served)
-			scrambled, _ := narrowedStore(t, c.overlap, c.served)
+			plain, in := provenTeam(t)
+			doc, revision := h(t, plain, &in)
+			scrambled, again := provenTeam(t)
+			h(t, scrambled, &again)
 			if seen := scramble(t, scrambled); seen < 2 {
-				t.Fatalf("scrambled %d departures, want every handoff and pending one", seen)
+				t.Fatalf("scrambled %d departures, want every handoff and settings one", seen)
 			}
-			commitDerive(t, plain, narrowedTeam, 2, &in)
-			commitDerive(t, scrambled, narrowedTeam, 2, &in)
+			commitDerive(t, plain, doc, revision, &in)
+			commitDerive(t, scrambled, doc, revision, &in)
 			if g, w := storedRows(t, scrambled), storedRows(t, plain); g != w {
 				t.Errorf("scrambled store's rows:\n%s\nwant:\n%s", g, w)
 			}
@@ -163,10 +197,51 @@ func TestADeriveReadsNoStoredProjection(t *testing.T) {
 	}
 }
 
+// A withdrawal, a whole restore and a withdrawal again through Commit on a
+// real store: the second departure takes the sequence of its own derive,
+// never the first one's, and the store's transition check accepts both
+// (§9.5 "A departure's sequence").
+func TestAWithdrawalAfterAWholeRestoreTakesANewSequence(t *testing.T) {
+	s, in := provenTeam(t)
+	seqOf41 := func() (store.Departure, uint64) {
+		t.Helper()
+		_, rows, err := s.Bindings(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range rows {
+			if b.Profile == "team-ci" && b.State != store.StateCut {
+				for _, m := range b.Members {
+					if m.Repository == ghID(t, "github:41") {
+						return m.Departure, m.LeavingSeq
+					}
+				}
+			}
+		}
+		t.Fatal("no team-ci row holds github:41")
+		return "", 0
+	}
+	commitDerive(t, s, noTeam, 2, &in)
+	if dep, seq := seqOf41(); dep != store.DepartureSettings || seq != 2 {
+		t.Fatalf("first withdrawal: %s %d, want settings of sequence 2", dep, seq)
+	}
+	in.At = in.At.Add(time.Hour)
+	commitDerive(t, s, wideTeam, 3, &in)
+	if dep, seq := seqOf41(); dep != "" || seq != 0 {
+		t.Fatalf("whole restore: %q %d, want an active member with no departure", dep, seq)
+	}
+	in.At = in.At.Add(time.Hour)
+	commitDerive(t, s, noTeam, 4, &in)
+	if dep, seq := seqOf41(); dep != store.DepartureSettings || seq != 4 {
+		t.Errorf("second withdrawal: %s %d, want settings of sequence 4, never the first one's", dep, seq)
+	}
+}
+
 // scramble flips, in s's stored rows, every projection: each draining
-// member's handoff or pending settings departure, a binding's summary class
-// and a predecessor's replacement, and answers how many departures it
-// flipped. Facts stay: finished, a recorded start, the leaving sequence.
+// member's handoff or settings departure, a recorded start's included, a
+// binding's summary class and a predecessor's replacement, and answers how
+// many departures it flipped. Facts stay: finished, a recorded start, the
+// leaving sequence.
 func scramble(t *testing.T, s *store.Store) int {
 	t.Helper()
 	var seen int
@@ -175,10 +250,9 @@ func scramble(t *testing.T, s *store.Store) int {
 			return
 		}
 		for i := range b.Members {
-			m := &b.Members[i]
-			switch {
-			case m.Departure == store.DepartureFinished || !m.LeavingSince.IsZero():
-			case m.Departure == store.DepartureHandoff:
+			switch m := &b.Members[i]; m.Departure {
+			case store.DepartureFinished:
+			case store.DepartureHandoff:
 				m.Departure = store.DepartureSettings
 				seen++
 			default:

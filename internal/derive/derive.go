@@ -398,18 +398,10 @@ func readBack(rows []store.Binding) map[key]map[forge.ID]bool {
 }
 
 // departures gives each member of each draining binding its departure by
-// §9.5's precedence, and each binding that is no permission predecessor
-// its class: finished stays finished; a recorded cutoff is kept, except on
-// a permission predecessor whose key the document grants the member again
-// at the predecessor's own privilege, which clears it as a whole restore
-// does; any other member is a handoff while the document grants its
-// repository the binding's profile under some key of its account, and
-// leaving otherwise, starts recording a pending start. It reads no stored
-// projection, only facts: finished, a recorded cutoff and the leaving
-// sequence. A leaving member keeps its sequence, or takes the derive's when
-// its departure begins here; any other has none (§9.5 "A departure's
-// sequence"). A repository binding whose repository its account no longer
-// reaches is left as it is for its cut (§9.6).
+// depart, and each draining binding that is no permission predecessor its
+// class from its members' departures. It reads facts only (§9.5 "Each
+// member's departure"). A repository binding whose repository its account
+// no longer reaches is left as it is for its cut (§9.6).
 func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
 	granted := map[key]bool{}
 	for k, members := range want {
@@ -434,19 +426,20 @@ func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
 	}
 }
 
-// depart gives m its departure, the first rule that matches deciding:
-// finished stays finished; a recorded cutoff is kept unless again, the
-// document granting m once more under its permission predecessor's key at
-// the frozen privilege, clears it; m is a handoff while granted and leaving
-// otherwise. A leaving m keeps its sequence or takes seq, the derive's;
-// any other has none.
+// depart gives m its departure, the first rule that matches deciding
+// (§9.5's precedence table): finished stays finished; a recorded cutoff is
+// cleared, m a handoff, when again, the document granting m once more under
+// its permission predecessor's key at the frozen privilege, and kept, m
+// leaving, otherwise; m is a handoff while granted and leaving otherwise. A
+// leaving m keeps its sequence or takes seq, the derive's; any other has
+// none (§9.5 "A departure's sequence").
 func depart(m *store.Member, again, granted bool, seq uint64) {
 	switch {
 	case m.Departure == store.DepartureFinished:
+	case !m.LeavingSince.IsZero() && again:
+		m.Departure, m.LeavingSince, m.QuietSince = store.DepartureHandoff, time.Time{}, time.Time{}
 	case !m.LeavingSince.IsZero():
-		if again {
-			m.Departure, m.LeavingSince, m.QuietSince = store.DepartureHandoff, time.Time{}, time.Time{}
-		}
+		m.Departure = store.DepartureSettings
 	case granted:
 		m.Departure = store.DepartureHandoff
 	default:
