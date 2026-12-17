@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/actions/scaleset v0.5.0
-	github.com/cplieger/bolttable/v2 v2.0.0-dev.2
+	github.com/cplieger/bolttable/v2 v2.0.0-dev.7
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.102
 	github.com/cplieger/go/apptest v1.0.0-dev.21
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.15

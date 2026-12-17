@@ -8,6 +8,8 @@ github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
 github.com/cplieger/bolttable/v2 v2.0.0-dev.2 h1:8G046DxzKnjHXjyU8pCEpKYWg2OUidORE8byyb48BF0=
 github.com/cplieger/bolttable/v2 v2.0.0-dev.2/go.mod h1:7m939TzqswuGeXb/IFPKyQF6OE3zj8T6DjzZSfdSxaM=
+github.com/cplieger/bolttable/v2 v2.0.0-dev.7 h1:/upf4eSgQLWDS/kh8jDbLHJwlCiT1BFB4/XG0+WyW8o=
+github.com/cplieger/bolttable/v2 v2.0.0-dev.7/go.mod h1:jVqSibLQ1jDB8MF9aqTKoj/JmPyzcV5dpQzzw9K34xk=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.102 h1:bOKa25eQecURm6obu++WJwVLRSwkxczsAR257XoJ+Qo=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.102/go.mod h1:orD7Dx2pzp3pGomY99kzeFUhtblBkJklhIbHmcRRlGY=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.97 h1:QlEr9fwYE8ISx5/kY0L7hGsP/KRoZZ4b94Yx4JhGO7I=
