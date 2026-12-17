@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
@@ -105,10 +106,15 @@ func checkLeftover(l *Leftover) error {
 // (design §9.7). Each read replaces it whole.
 type DrainJobs struct {
 	ReadAt time.Time `json:"read_at"`
+	// Since is the binding's own sample's drain start, the binding's Since.
+	Since time.Time `json:"since,omitzero"`
 	// Member is the leaving member's repository; nil for the binding's own.
 	Member  *forge.ID `json:"member,omitempty"`
 	Binding string    `json:"binding"`
 	JobIDs  []int64   `json:"job_ids"`
+	// LeavingSeq is a leaving member's sample's departure sequence, the
+	// member's LeavingSeq.
+	LeavingSeq uint64 `json:"leaving_seq,omitempty"`
 }
 
 // drainJobsKey keys j by its binding, the binding's own row first.
@@ -120,12 +126,38 @@ func drainJobsKey(j *DrainJobs) []byte {
 	return k
 }
 
-// PutDrainJobs records j, replacing the row of its binding and member.
+// PutDrainJobs records j, replacing the row of its binding and member, in
+// a transaction that refuses it unless it is the current drain's: the
+// binding draining since j.Since, or j.Member leaving under j.LeavingSeq, so
+// a read taken before a restore or a re-grant never lands on the next drain
+// (design §9.5 "A departure's sequence").
 func (s *Store) PutDrainJobs(ctx context.Context, j *DrainJobs) error {
 	if j.Binding == "" || j.ReadAt.IsZero() {
 		return errors.New("store: drain jobs need their binding and read time")
 	}
-	return s.Update(ctx, func(tx *bolttable.Tx) error { return drainJobs.Put(tx, drainJobsKey(j), j) })
+	return s.Update(ctx, func(tx *bolttable.Tx) error {
+		b, _, err := bindings.Get(tx.Read(), []byte(j.Binding))
+		if err != nil {
+			return err
+		}
+		if !b.drains(j) {
+			return errors.New("store: drain jobs of another drain")
+		}
+		return drainJobs.Put(tx, drainJobsKey(j), j)
+	})
+}
+
+// drains reports whether j samples b's current drain: b draining since
+// j.Since, or j.Member leaving b under j.LeavingSeq.
+func (b *Binding) drains(j *DrainJobs) bool {
+	if b.State != StateDraining {
+		return false
+	}
+	if j.Member == nil {
+		return j.LeavingSeq == 0 && j.Since.Equal(b.Since)
+	}
+	i := slices.IndexFunc(b.Members, func(m Member) bool { return m.Repository == *j.Member })
+	return i >= 0 && j.Since.IsZero() && b.Members[i].Departure == DepartureSettings && b.Members[i].LeavingSeq == j.LeavingSeq
 }
 
 // DrainJobs answers the drain jobs of the binding id: its own row first,
