@@ -291,3 +291,50 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 		}
 	})
 }
+
+// A second save that drops another member while the first save's
+// predecessor still drains gives that member the settings row on every
+// predecessor of its key, so no predecessor keeps taking the jobs of a
+// member its key's access no longer grants (§9.5 "a second save", the
+// permission row: a dropped member's jobs as a leaving member).
+func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42", "github:43")
+	teamCIOn := func(access string) string {
+		return document(served, with(fourOwnersProfiles, "team-ci", `{"access": [`+access+`]}`))
+	}
+	secondSave := func(t *testing.T, successor store.Ownership) Result {
+		t.Helper()
+		st := fresh()
+		st.Inventory[id("github:43")] = st.Inventory[id("github:41")]
+		base := Run(parse(t, teamCIOn(`"github:41", "github:42", "github:43"`), st.Inventory), &st)
+		base.Bindings = proven(base.Bindings)
+		next := afterSave(st, base, t1)
+		once := Run(parse(t, teamCIOn(`"github:41", "github:43"`), next.Inventory), &next)
+		for i := range once.Bindings {
+			if once.Bindings[i].Profile == "team-ci" && once.Bindings[i].State == store.StateActive {
+				once.Bindings[i].GitHub.Ownership = successor
+			}
+		}
+		again := afterSave(next, once, t2)
+		return Run(parse(t, teamCIOn(`"github:41"`), again.Inventory), &again)
+	}
+	teamCIRows := func(rows []store.Binding) []store.Binding {
+		return slices.DeleteFunc(slices.Clone(rows), func(b store.Binding) bool { return b.Profile != "team-ci" })
+	}
+	t.Run("a successor that has not served", func(t *testing.T) {
+		got := secondSave(t, store.OwnershipProofPending)
+		wantLines(t, teamCIRows(got.Bindings),
+			"group github:2002 team-ci [github:41, github:42 leaving settings t1, github:43 leaving settings t2] draining permission",
+			"group github:2002 team-ci [github:41, github:43] cut superseded",
+			"group github:2002 team-ci [github:41] active",
+		)
+	})
+	t.Run("a successor that has served", func(t *testing.T) {
+		got := secondSave(t, store.OwnershipProven)
+		wantLines(t, teamCIRows(got.Bindings),
+			"group github:2002 team-ci [github:41, github:42 leaving settings t1, github:43 leaving settings t2] draining permission",
+			"group github:2002 team-ci [github:41, github:43 leaving settings t2] draining permission",
+			"group github:2002 team-ci [github:41] active",
+		)
+	})
+}

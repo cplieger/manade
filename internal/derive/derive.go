@@ -111,7 +111,7 @@ func Run(doc *config.Config, st *State) Result {
 			rows = append(rows, d.create(&k, want[k], rows))
 		}
 	}
-	d.replacements(rows)
+	d.replacements(rows, want)
 	slices.SortFunc(rows, func(a, b store.Binding) int { return cmp.Compare(a.ID, b.ID) })
 	return Result{Routes: d.routes(), Bindings: rows}
 }
@@ -367,9 +367,11 @@ func predecessors(rows []store.Binding, k *key) []*store.Binding {
 }
 
 // replacements names each permission predecessor's current replacement,
-// its key's active row. A key left with none gives every staying member of
-// its predecessors the settings row (§9.5 "a second save").
-func (d *deriver) replacements(rows []store.Binding) {
+// its key's active row, and gives each of its staying members that want
+// no longer calls for under its key the settings row: a member a later save
+// dropped, and every member of a key left with no active row (§9.5 "a
+// second save"). A start already recorded is kept.
+func (d *deriver) replacements(rows []store.Binding, want map[key][]forge.ID) {
 	active := map[key]string{}
 	for i := range rows {
 		if rows[i].State == store.StateActive {
@@ -381,12 +383,11 @@ func (d *deriver) replacements(rows []store.Binding) {
 		if p.State != store.StateDraining || p.DrainClass != store.DrainPermission {
 			continue
 		}
-		p.ReplacedBy = active[keyOf(p)]
-		if p.ReplacedBy != "" {
-			continue
-		}
+		k := keyOf(p)
+		p.ReplacedBy = active[k]
 		for j := range p.Members {
-			if m := &p.Members[j]; m.Leaving == "" {
+			m := &p.Members[j]
+			if m.Leaving == "" && (p.ReplacedBy == "" || !slices.Contains(want[k], m.Repository)) {
 				m.Leaving, m.LeavingSince = store.DrainSettings, d.settingsStart(m.Repository, p.Profile)
 			}
 		}
