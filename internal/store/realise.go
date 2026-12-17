@@ -320,10 +320,10 @@ func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 }
 
 // CheckDerive answers the first rule rows break as a derive at sequence seq
-// over stored, the rows the store holds: each row well formed
-// (checkBinding), a stored row held to its stored copy (checkTransition),
-// and no key held by two active bindings once rows replace their stored
-// copies.
+// over stored, the rows the store holds: each row well formed and given
+// once, a stored row keeping its key, its recorded starts and its
+// departures' sequences and never back from cut or deleted, and no key held
+// by two active bindings once rows replace their stored copies.
 //
 //deadset:ignore DS1102 -- derive's table tests hold every scenario's rows to it
 func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
@@ -331,6 +331,7 @@ func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
 	for i := range stored {
 		after[stored[i].ID] = &stored[i]
 	}
+	given := make(map[string]bool, len(rows))
 	for i := range rows {
 		was, ok := after[rows[i].ID]
 		if !ok {
@@ -339,6 +340,10 @@ func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
 		if err := checkBinding(&rows[i], seq); err != nil {
 			return fmt.Errorf("store: binding %d: %w", i, err)
 		}
+		if given[rows[i].ID] {
+			return fmt.Errorf("store: binding %d: a second row of one binding", i)
+		}
+		given[rows[i].ID] = true
 		if err := checkTransition(was, ok, &rows[i], seq); err != nil {
 			return fmt.Errorf("store: binding %d: %w", i, err)
 		}
@@ -346,8 +351,14 @@ func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
 	for i := range rows {
 		after[rows[i].ID] = &rows[i]
 	}
+	return oneActivePerKey(after)
+}
+
+// oneActivePerKey answers whether two of rows are active bindings of one
+// key.
+func oneActivePerKey(rows map[string]*Binding) error {
 	keys := map[string]bool{}
-	for _, b := range after {
+	for _, b := range rows {
 		if b.State != StateActive {
 			continue
 		}

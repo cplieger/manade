@@ -465,6 +465,35 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 	})
 }
 
+// A derive gives each binding one row: two rows of one ID would be written
+// in WriteDerive's order, inactive first, so the store would hold the
+// active one whatever CheckDerive read last.
+func TestWriteDeriveRefusesTwoRowsOfOneBinding(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	cut := groupBinding(t, at)
+	cut.State, cut.Cause = StateCut, "superseded"
+	sibling := groupBinding(t, at)
+	sibling.ID = "b-8"
+	for name, rows := range map[string][]Binding{
+		"active then cut":                {groupBinding(t, at), cut},
+		"active, its key's sibling, cut": {groupBinding(t, at), sibling, cut},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := CheckDerive(nil, 1, rows); err == nil {
+				t.Error("CheckDerive accepted the rows")
+			}
+			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			defer mustClose(t, s)
+			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, rows); err == nil {
+				t.Fatal("committed")
+			}
+			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
+				t.Errorf("after the refusal: %+v, %+v, %v", d, got, err)
+			}
+		})
+	}
+}
+
 func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time) Binding, cases map[string]func(*Binding)) {
 	t.Helper()
 	for name, mutate := range cases {

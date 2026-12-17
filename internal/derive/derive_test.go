@@ -630,6 +630,32 @@ func TestAWholeRestoreKeepsTheGroupsRecords(t *testing.T) {
 	}
 }
 
+// A row an earlier derive cut keeps its ID taken, so a key bound again
+// gets an ID of its own even where the cut row holds the first candidate:
+// the cut row never returns (§9.5 lifecycle).
+func TestAKeyBoundAgainSkipsACutRowsID(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterPass(st, base, t1)
+	cut := -1
+	for i := range next.Bindings {
+		if next.Bindings[i].Profile == "alice-ci" {
+			cut = i
+		}
+	}
+	if cut < 0 {
+		t.Fatal("no alice-ci binding")
+	}
+	k := keyOf(&next.Bindings[cut])
+	first := newID(&k, next.Derived.Sequence, map[string]bool{})
+	next.Bindings[cut].ID, next.Bindings[cut].State, next.Bindings[cut].Cause = first, store.StateCut, "stop_now"
+	got := run(t, parse(t, fourOwners, next.Inventory), &next)
+	for _, b := range got.Bindings {
+		if b.Profile == "alice-ci" && (b.ID == first || b.State != store.StateActive) {
+			t.Errorf("alice-ci bound again as %s %s; want a new ID, active", b.ID, b.State)
+		}
+	}
+}
+
 func TestAnActiveBindingTakesItsProfilesDefinition(t *testing.T) {
 	st, base := bound(t)
 	next := afterSave(st, base, t1)

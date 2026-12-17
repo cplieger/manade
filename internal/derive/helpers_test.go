@@ -101,9 +101,9 @@ func fresh() State {
 	}
 }
 
-// run is Run held to the store's write contract: it fails t unless the
-// store would commit the result's rows over the rows st read
-// (store.CheckDerive), so no case passes on rows WriteDerive refuses.
+// run is Run held to the store's write contract: it fails t when
+// store.CheckDerive refuses the result's rows over st's rows, as
+// WriteDerive would over a store holding them.
 func run(t *testing.T, doc *config.Config, st *State) Result {
 	t.Helper()
 	res := Run(doc, st)
@@ -122,8 +122,9 @@ func afterSave(prev State, result Result, at time.Time) State {
 }
 
 // afterPass is the state an account pass's derive at at reads once result
-// was committed: the same revision, the next sequence, and the route record
-// of only the repositories result's Routes names.
+// was committed: the same revision, the next sequence, the rows the store
+// then holds and the route record of only the repositories result's Routes
+// names.
 func afterPass(prev State, result Result, at time.Time) State {
 	routes := maps.Clone(prev.Routes)
 	maps.DeleteFunc(routes, func(repo forge.ID, _ string) bool {
@@ -133,8 +134,35 @@ func afterPass(prev State, result Result, at time.Time) State {
 	return State{
 		At: at, Derived: store.Derived{Revision: prev.Derived.Revision, Sequence: prev.Derived.Sequence + 1},
 		Accounts: maps.Clone(prev.Accounts), Inventory: maps.Clone(prev.Inventory), Routes: routes,
-		Bindings: result.Bindings,
+		Bindings: written(prev.Bindings, result.Bindings),
 	}
+}
+
+// written is what the store holds once WriteDerive wrote rows over stored:
+// each row in place of the row of its ID, and every other stored row, a
+// row cut or deleted by an earlier derive included, ordered by ID as
+// store.ReadDerive answers them.
+func written(stored, rows []store.Binding) []store.Binding {
+	byID := make(map[string]store.Binding, len(stored)+len(rows))
+	for _, b := range stored {
+		byID[b.ID] = b
+	}
+	for _, b := range rows {
+		byID[b.ID] = b
+	}
+	return slices.SortedFunc(maps.Values(byID), func(a, b store.Binding) int { return strings.Compare(a.ID, b.ID) })
+}
+
+// asDeleted is rows with the row of id deleted, as the realiser leaves a
+// binding whose objects it deleted: the row stays, so its ID stays taken.
+func asDeleted(rows []store.Binding, id string) []store.Binding {
+	out := slices.Clone(rows)
+	for i := range out {
+		if out[i].ID == id {
+			out[i].State = store.StateDeleted
+		}
+	}
+	return out
 }
 
 // line writes a binding as its key, its members and its lifecycle, so a

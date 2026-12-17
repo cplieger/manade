@@ -167,7 +167,7 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 		raised := run(t, parse(t, cases["made elevated"].doc, next.Inventory), &next)
 		succ := teamCI(t, raised.Bindings, store.StateActive)
 		again := afterSave(next, raised, t2)
-		again.Bindings = slices.DeleteFunc(slices.Clone(again.Bindings), func(r store.Binding) bool { return r.ID == succ.ID })
+		again.Bindings = asDeleted(again.Bindings, succ.ID)
 		got := run(t, parse(t, baseDoc, again.Inventory), &again)
 		wantLines(t, got.Bindings, replaced...)
 		if pred, now := teamCI(t, got.Bindings, store.StateDraining), teamCI(t, got.Bindings, store.StateActive); now.ID == pred.ID || pred.ReplacedBy != now.ID {
@@ -181,7 +181,7 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 		next := afterPass(st, first, t1)
 		for i := range next.Bindings {
 			if next.Bindings[i].Profile == "team-ci" {
-				next.Bindings[i].Privilege = json.RawMessage(`{`)
+				next.Bindings[i].Privilege = json.RawMessage(`["allow_root"]`)
 			}
 		}
 		wantLines(t, run(t, parse(t, baseDoc, next.Inventory), &next).Bindings, replaced...)
@@ -274,7 +274,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 		})
 		t.Run("and defined again once B is deleted", func(t *testing.T) {
 			again := afterSave(st, got, t2.Add(1))
-			again.Bindings = slices.DeleteFunc(slices.Clone(again.Bindings), func(r store.Binding) bool { return r.ID == b.ID })
+			again.Bindings = asDeleted(again.Bindings, b.ID)
 			back := run(t, parse(t, narrowedTeamCI, again.Inventory), &again)
 			wantLines(t, back.Bindings, append(fourOwnersBound[:9:9],
 				"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
@@ -290,7 +290,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 		st, a, b := narrowedOnce(t, store.OwnershipProven)
 		second := run(t, parse(t, raised, st.Inventory), &st)
 		third := afterSave(st, second, t2.Add(1))
-		third.Bindings = slices.DeleteFunc(proven(third.Bindings), func(r store.Binding) bool { return r.ID == a.ID })
+		third.Bindings = asDeleted(proven(third.Bindings), a.ID)
 		got := run(t, parse(t, narrowedTeamCI, third.Inventory), &third)
 		d := teamCI(t, got.Bindings, store.StateActive)
 		if d.NameHolder != a.ID {
