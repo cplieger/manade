@@ -56,7 +56,7 @@ type Route struct {
 type Result struct {
 	// Routes holds the value each repository's variable is to hold: a served
 	// repository's default profile, or "" for a variable deleted where
-	// manade wrote it.
+	// manade wrote it; none for a repository whose write_variable is off.
 	Routes map[forge.ID]string
 	// Bindings are the active and draining rows after the derive and each
 	// row it cut, ordered by ID. A row cut or deleted before it is left as it
@@ -337,8 +337,12 @@ func (d *deriver) classOf(b *store.Binding) store.DrainClass {
 // settingsStart answers a settings drain's start for repo leaving profile:
 // none yet where manade's variable routes repo to profile, since the
 // realiser records it once it has changed that route; the derive's time
-// otherwise.
+// otherwise, and always where repo's write_variable is off, since manade
+// then changes no route (§9.5's settings times 1 and 2).
 func (d *deriver) settingsStart(repo forge.ID, profile string) time.Time {
+	if r, ok := d.doc.Repository(repo); ok && !r.WriteVariable {
+		return d.st.At
+	}
 	if r, ok := d.st.Routes[repo]; ok && r.Written == profile && r.Read == r.Written {
 		return time.Time{}
 	}
@@ -423,16 +427,21 @@ func newID(k *key, seq uint64, taken map[string]bool) string {
 
 // routes answers each served repository's default profile, "" for one
 // the runner policy blocks or one turned public, and "" for each other
-// repository manade wrote a variable for.
+// repository manade wrote a variable for. A served repository whose
+// write_variable is off has no route at all, since manade never reads,
+// writes or deletes its variable (§9.7).
 func (d *deriver) routes() map[forge.ID]string {
 	out := make(map[forge.ID]string, len(d.st.Routes)+len(d.doc.Repositories))
 	for repo := range d.st.Routes {
 		out[repo] = ""
 	}
 	for _, r := range d.doc.Repositories {
-		if f := d.st.Inventory[r.ID]; f.Blocked || f.Public {
+		switch f := d.st.Inventory[r.ID]; {
+		case !r.WriteVariable:
+			delete(out, r.ID)
+		case f.Blocked || f.Public:
 			out[r.ID] = ""
-		} else {
+		default:
 			out[r.ID] = r.DefaultProfile
 		}
 	}

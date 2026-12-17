@@ -76,7 +76,7 @@ func document(repos, profiles map[string]string) string {
 func documentOn(hosts string, repos, profiles map[string]string) string {
 	var rs, ps []string
 	for _, k := range slices.Sorted(maps.Keys(repos)) {
-		rs = append(rs, fmt.Sprintf("%q: {\"default_profile\": %q}", k, repos[k]))
+		rs = append(rs, fmt.Sprintf("%q: {\"default_profile\": %q, \"write_variable\": true}", k, repos[k]))
 	}
 	for _, k := range slices.Sorted(maps.Keys(profiles)) {
 		ps = append(ps, fmt.Sprintf("%q: %s", k, profiles[k]))

@@ -28,6 +28,7 @@ const repositoryIdentityRule = "want a repository identity such as github:583231
 
 type docRepository struct {
 	DefaultProfile string `json:"default_profile"`
+	WriteVariable  scalar `json:"write_variable"`
 }
 
 // Repository is one served repository: an entry in the settings'
@@ -36,6 +37,10 @@ type Repository struct {
 	ID forge.ID
 	// DefaultProfile is the value of the repository's routing variable.
 	DefaultProfile string
+	// WriteVariable reports whether manade writes the routing variable;
+	// off, the variable is the user's alone, never read, written or
+	// deleted (design §9.7, D37).
+	WriteVariable bool
 }
 
 // Inventory is what the accounts' passes read of each repository, by
@@ -93,8 +98,9 @@ func (d *document) repositories(p *problems) []Repository {
 		case !profileNameRe.MatchString(dr.DefaultProfile):
 			p.add(path+".default_profile", mismatch(profileNameRule))
 		}
+		write := need(p, path+".write_variable", dr.WriteVariable, parseBool)
 		if ok {
-			out = append(out, Repository{ID: id, DefaultProfile: dr.DefaultProfile})
+			out = append(out, Repository{ID: id, DefaultProfile: dr.DefaultProfile, WriteVariable: write})
 		}
 	}
 	return out

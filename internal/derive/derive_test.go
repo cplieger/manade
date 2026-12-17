@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/manade/internal/config"
@@ -519,4 +520,56 @@ func TestRoutes(t *testing.T) {
 	if _, ok := got.Routes[id("github:22")]; ok {
 		t.Errorf("routes = %v, want nothing for github:22, which manade neither serves nor wrote", got.Routes)
 	}
+}
+
+// A repository whose write_variable is off leaves its routing variable to
+// the user (§9.7, D37): the derive answers no route for it, neither a value
+// nor a delete, even where manade wrote one before the field went off, and
+// a settings drain of it starts at the derive's time, since no route change
+// of manade's comes first (§9.5's settings time 2).
+func TestAVariableTheUserOwns(t *testing.T) {
+	repos := fourOwnersServing("github:21", "github:31", "github:32", "github:41", "github:42")
+	repos["github:11"] = "alice-ci"
+	moved := document(repos, with(fourOwnersProfiles, "default", `{"access": ["github:21", "github:31", "github:32", "github:41", "github:42"]}`))
+	const on = `"github:11": {"default_profile": "alice-ci", "write_variable": true}`
+	if !strings.Contains(moved, on) {
+		t.Fatalf("fixture %s lacks %s", moved, on)
+	}
+	for _, c := range []struct {
+		name, doc, start string
+		route            bool
+	}{
+		{"on", moved, "", true},
+		{"off", strings.Replace(moved, on, `"github:11": {"default_profile": "alice-ci", "write_variable": false}`, 1), " start t1", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, base := bound(t)
+			next := afterSave(st, base, t1)
+			next.Routes = map[forge.ID]Route{id("github:11"): {Written: "default", Read: "default"}}
+			got := Run(parse(t, c.doc, next.Inventory), &next)
+			if b, want := byKey(t, got.Bindings, alice, "default", "github:11"), "repository github:1001 default [github:11"+c.start+"] draining settings"; line(b) != want {
+				t.Errorf("%s, want %s", line(b), want)
+			}
+			if v, ok := got.Routes[id("github:11")]; ok != c.route || c.route && v != "alice-ci" {
+				t.Errorf("routes = %v; want a route for github:11 %v", got.Routes, c.route)
+			}
+		})
+	}
+	t.Run("off on a repository turned public", func(t *testing.T) {
+		st, base := bound(t)
+		next := afterPass(st, base, t1)
+		next.Routes = map[forge.ID]Route{id("github:31"): {Written: "default", Read: "default"}}
+		next.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg, Public: true}
+		doc, err := config.Committed(configtest.Document(config.FirstStart, []byte(strings.Replace(fourOwners,
+			`"github:31": {"default_profile": "default", "write_variable": true}`, `"github:31": {"default_profile": "default", "write_variable": false}`, 1))))
+		if err != nil {
+			t.Fatalf("Committed: %v", err)
+		}
+		if r, ok := doc.Repository(id("github:31")); !ok || r.WriteVariable {
+			t.Fatalf("fixture: github:31 %+v, want write_variable off", r)
+		}
+		if v, ok := Run(doc, &next).Routes[id("github:31")]; ok {
+			t.Errorf("route %q for github:31, want none: manade never deletes a variable the user owns", v)
+		}
+	})
 }

@@ -21,7 +21,7 @@ const fullDocument = `{
 	"queue": {"head_reserve_after": "3m"},
 	"history": {"runs": "30d", "evidence": "2d"},
 	"images": {"refresh": "2h"},
-	"repositories": {"github:501": {"default_profile": "p"}},
+	"repositories": {"github:501": {"default_profile": "p", "write_variable": false}},
 	"hosts": {"default": {
 		"accepting": false,
 		"dns": ["9.9.9.9"],
@@ -128,7 +128,7 @@ func TestASaveSendsEveryMemberThatHasAValue(t *testing.T) {
 		"profiles.p.max_lifetime", "profiles.p.idle_timeout",
 		"profiles.p.allow_privilege_escalation", "profiles.p.allow_root", "profiles.p.privileged",
 		"profiles.p.hosts", "profiles.p.access", "profiles.p.mounts[0].read_only",
-		"repositories.github:501.default_profile",
+		"repositories.github:501.default_profile", "repositories.github:501.write_variable",
 	} {
 		name := strings.NewReplacer(".", "_", "[", "_", "]", "", ":", "_").Replace(path)
 		t.Run(name+"Omitted", func(t *testing.T) {
@@ -193,6 +193,11 @@ func TestAnExplicitFalseOrZeroIsKept(t *testing.T) {
 	t.Run("readOnly", func(t *testing.T) {
 		if len(p.Mounts) != 1 || p.Mounts[0].ReadOnly {
 			t.Errorf("mounts = %+v, want one writable mount", p.Mounts)
+		}
+	})
+	t.Run("writeVariable", func(t *testing.T) {
+		if r, ok := cfg.Repository(id("github:501")); !ok || r.WriteVariable {
+			t.Errorf("repository = %+v, %v; want write_variable false as sent", r, ok)
 		}
 	})
 }

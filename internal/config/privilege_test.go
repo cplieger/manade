@@ -13,7 +13,7 @@ const privilegeHosts = `"hosts": {"default": {}, "open": {"egress": {"open": tru
 
 func privilegeOf(t *testing.T, hosts, entry string) Privilege {
 	t.Helper()
-	cfg, err := parseWith(nil, mixed, `{`+hosts+`, "repositories": {"github:501": {"default_profile": "p"}}, "profiles": {"p": `+entry+`}}`)
+	cfg, err := parseWith(nil, mixed, `{`+hosts+`, "repositories": {"github:501": {"default_profile": "p", "write_variable": true}}, "profiles": {"p": `+entry+`}}`)
 	if err != nil {
 		t.Fatalf("parse %s: %v", entry, err)
 	}

@@ -10,7 +10,7 @@ import (
 
 func definitionOf(t *testing.T, profiles string) []byte {
 	t.Helper()
-	cfg, err := parseWith(nil, mixed, served(`"github:501": {"default_profile": "p"}`, profiles))
+	cfg, err := parseWith(nil, mixed, served(`"github:501": {"default_profile": "p", "write_variable": true}`, profiles))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestAProfileDefinitionReadsBackAsTheSameProfile(t *testing.T) {
 	entry := `{"cpus": 2, "memory": "1GiB", "max_runners": 3, "tmpfs": [{"path": "/scratch", "size": "64MiB"}], "hosts": ["default"]}`
 	parse := func(t *testing.T, entry string) Profile {
 		t.Helper()
-		cfg, err := parseWith(nil, mixed, served(`"github:501": {"default_profile": "p"}`, `"p": `+entry))
+		cfg, err := parseWith(nil, mixed, served(`"github:501": {"default_profile": "p", "write_variable": true}`, `"p": `+entry))
 		if err != nil {
 			t.Fatalf("parse %s: %v", entry, err)
 		}

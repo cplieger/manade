@@ -38,7 +38,7 @@ func served(repos, profiles string) string {
 // repository's profile, and github:601 by default on build, whose access
 // lists build's repositories.
 func threeServed(build string) string {
-	return served(`"github:501": {"default_profile": "small"}, "github:502": {"default_profile": "small"}, "github:601": {"default_profile": "build"}`,
+	return served(`"github:501": {"default_profile": "small", "write_variable": true}, "github:502": {"default_profile": "small", "write_variable": true}, "github:601": {"default_profile": "build", "write_variable": true}`,
 		`"small": {}, "build": {"access": [`+build+`]}`)
 }
 
@@ -71,9 +71,9 @@ func TestServedRepositoriesAndAccessAcrossAccounts(t *testing.T) {
 		t.Fatalf("Parse: %v", err)
 	}
 	want := []Repository{
-		{ID: id("github:501"), DefaultProfile: "small"},
-		{ID: id("github:502"), DefaultProfile: "small"},
-		{ID: id("github:601"), DefaultProfile: "build"},
+		{ID: id("github:501"), DefaultProfile: "small", WriteVariable: true},
+		{ID: id("github:502"), DefaultProfile: "small", WriteVariable: true},
+		{ID: id("github:601"), DefaultProfile: "build", WriteVariable: true},
 	}
 	if !slices.Equal(cfg.Repositories, want) {
 		t.Errorf("repositories = %+v, want %+v", cfg.Repositories, want)
@@ -88,11 +88,11 @@ func TestServedRepositoriesAndAccessAcrossAccounts(t *testing.T) {
 	if !build.Includes(id("github:501")) || build.Includes(id("github:502")) {
 		t.Error("build includes github:502 or not github:501")
 	}
-	all := profile(t, mustBuildJSON(t, &Config{}, served(`"github:501": {"default_profile": "small"}`, `"small": {"access": "all"}`)), "small")
+	all := profile(t, mustBuildJSON(t, &Config{}, served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {"access": "all"}`)), "small")
 	if all.Access != nil {
 		t.Errorf("access all = %v, want every served repository", all.Access)
 	}
-	empty := profile(t, mustBuildJSON(t, &Config{}, served(`"github:501": {"default_profile": "small"}`, `"small": {}, "none": {"access": []}`)), "none")
+	empty := profile(t, mustBuildJSON(t, &Config{}, served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "none": {"access": []}`)), "none")
 	if empty.Access == nil || empty.Includes(id("github:501")) {
 		t.Errorf("access [] = %#v, want a list that includes nothing", empty.Access)
 	}
@@ -104,35 +104,39 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		name, doc, path, code, msg string
 	}{
-		{"keyNotAnIdentity", one(`"583231": {"default_profile": "small"}`), "repositories", "pattern", "want a repository identity such as github:583231"},
-		{"keyZero", one(`"github:0": {"default_profile": "small"}`), "repositories", "pattern", "want a repository identity"},
-		{"keyOtherForge", one(`"gitlab:3": {"default_profile": "small"}`), "repositories", "forge_unknown", "names a forge this build does not serve"},
+		{"keyNotAnIdentity", one(`"583231": {"default_profile": "small", "write_variable": true}`), "repositories", "pattern", "want a repository identity such as github:583231"},
+		{"keyZero", one(`"github:0": {"default_profile": "small", "write_variable": true}`), "repositories", "pattern", "want a repository identity"},
+		{"keyOtherForge", one(`"gitlab:3": {"default_profile": "small", "write_variable": true}`), "repositories", "forge_unknown", "names a forge this build does not serve"},
 		{"defaultMissing", one(`"github:501": {}`), "repositories[github:501].default_profile", "required", "required: the profile this repository's jobs run on"},
-		{"defaultNamesNoProfile", one(`"github:501": {"default_profile": "medium"}`), "repositories[github:501].default_profile", "enum", "names no profile; define it or choose another"},
-		{"defaultName", one(`"github:501": {"default_profile": "Big"}`), "repositories[github:501].default_profile", "pattern", "want a lowercase DNS label"},
+		{"writeVariableMissing", one(`"github:501": {"default_profile": "small"}`), "repositories[github:501].write_variable", "required", "required"},
+		{"writeVariableNull", one(`"github:501": {"default_profile": "small", "write_variable": null}`), "repositories[github:501].write_variable", "required", "required"},
+		{"writeVariableWord", one(`"github:501": {"default_profile": "small", "write_variable": "yes"}`), "repositories[github:501].write_variable", "malformed", "want true or false"},
+		{"writeVariableList", one(`"github:501": {"default_profile": "small", "write_variable": [true]}`), "repositories[github:501].write_variable", "malformed", "want a string, a number, true or false"},
+		{"defaultNamesNoProfile", one(`"github:501": {"default_profile": "medium", "write_variable": true}`), "repositories[github:501].default_profile", "enum", "names no profile; define it or choose another"},
+		{"defaultName", one(`"github:501": {"default_profile": "Big", "write_variable": true}`), "repositories[github:501].default_profile", "pattern", "want a lowercase DNS label"},
 		{
-			"defaultNotAllowed", served(`"github:501": {"default_profile": "build"}`, `"small": {}, "build": {"access": ["github:601"]}`),
+			"defaultNotAllowed", served(`"github:501": {"default_profile": "build", "write_variable": true}`, `"small": {}, "build": {"access": ["github:601"]}`),
 			"repositories[github:501].default_profile", "default_profile_not_allowed", "names a profile that may not serve this repository",
 		},
 		{
-			"noProfile", served(`"github:501": {"default_profile": "build"}`, `"build": {"access": ["github:601"]}`),
+			"noProfile", served(`"github:501": {"default_profile": "build", "write_variable": true}`, `"build": {"access": ["github:601"]}`),
 			"repositories[github:501]", "no_profile_left", "no profile may serve this repository",
 		},
-		{"accessWord", served(`"github:501": {"default_profile": "small"}`, `"small": {"access": "some"}`), "profiles[small].access", "union", "want all or a list of repository identities"},
-		{"accessNumber", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": [501]}`), "profiles[b].access[0]", "pattern", "want a repository identity"},
-		{"accessMalformed", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": ["github:01"]}`), "profiles[b].access[0]", "pattern", "want a repository identity"},
-		{"accessOtherForge", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": ["gitlab:1"]}`), "profiles[b].access[0]", "forge_unknown", "names a forge this build does not serve"},
-		{"accessRepeated", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "b": {"access": ["github:501", "github:501"]}`), "profiles[b].access[1]", "duplicate", "repeats an earlier repository"},
+		{"accessWord", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {"access": "some"}`), "profiles[small].access", "union", "want all or a list of repository identities"},
+		{"accessNumber", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "b": {"access": [501]}`), "profiles[b].access[0]", "pattern", "want a repository identity"},
+		{"accessMalformed", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "b": {"access": ["github:01"]}`), "profiles[b].access[0]", "pattern", "want a repository identity"},
+		{"accessOtherForge", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "b": {"access": ["gitlab:1"]}`), "profiles[b].access[0]", "forge_unknown", "names a forge this build does not serve"},
+		{"accessRepeated", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "b": {"access": ["github:501", "github:501"]}`), "profiles[b].access[1]", "duplicate", "repeats an earlier repository"},
 		{
-			"elevatedAll", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "d": {"hosts": ["open"], "privileged": true}`),
+			"elevatedAll", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "d": {"hosts": ["open"], "privileged": true}`),
 			"profiles[d].access", "access_all_elevated", "an elevated profile must list the repositories it serves (it sets privileged)",
 		},
 		{
-			"elevatedAllWritten", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "d": {"hosts": ["open"], "privileged": true, "access": "all"}`),
+			"elevatedAllWritten", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "d": {"hosts": ["open"], "privileged": true, "access": "all"}`),
 			"profiles[d].access", "access_all_elevated", "an elevated profile must list",
 		},
 		{
-			"elevatedHost", served(`"github:501": {"default_profile": "small"}`, `"small": {}, "d": {"hosts": ["open"]}`),
+			"elevatedHost", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "d": {"hosts": ["open"]}`),
 			"profiles[d].access", "access_all_elevated", "hosts[open] is open, so every profile it serves lists the repositories it serves",
 		},
 		{"decodeUnderAKey", one(`"583231": {"x": 1}`), "repositories", "unknown", "holds an unknown key"},
@@ -151,14 +155,14 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 func TestAPublicRepositoryIsNeverServed(t *testing.T) {
 	t.Parallel()
 	inv := Inventory{id("github:501"): {Account: id("github:1001")}, id("github:601"): {Account: id("github:2001"), Public: true}}
-	_, err := parseWith(nil, inv, served(`"github:501": {"default_profile": "small"}, "github:601": {"default_profile": "small"}`, `"small": {}`))
+	_, err := parseWith(nil, inv, served(`"github:501": {"default_profile": "small", "write_variable": true}, "github:601": {"default_profile": "small", "write_variable": true}`, `"small": {}`))
 	if fe := refusal(t, err, "repositories[github:601]"); fe.Code != "repository_public" {
 		t.Errorf("refusal = %+v, want repository_public", fe)
 	}
 	if got := paths(t, err); !slices.Equal(got, []string{"repositories[github:601]"}) {
 		t.Errorf("refused %q, want github:601 alone", got)
 	}
-	if _, err := parseWith(nil, inv, served(`"github:501": {"default_profile": "small"}`, `"small": {"access": ["github:501", "github:601"]}`)); err != nil {
+	if _, err := parseWith(nil, inv, served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {"access": ["github:501", "github:601"]}`)); err != nil {
 		t.Errorf("an access list naming an unserved public repository: %v", err)
 	}
 }
@@ -170,15 +174,15 @@ func TestASaveNeverStrandsARepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved := served(`"github:501": {"default_profile": "small"}, "github:502": {"default_profile": "small"}, "github:601": {"default_profile": "small"}`,
+	moved := served(`"github:501": {"default_profile": "small", "write_variable": true}, "github:502": {"default_profile": "small", "write_variable": true}, "github:601": {"default_profile": "small", "write_variable": true}`,
 		`"small": {}, "build": {"access": ["github:501"]}`)
 	for _, tc := range []struct {
 		name, doc, path, code string
 	}{
 		{"narrowedAccess", threeServed(`"github:501"`), "repositories[github:601].default_profile", "default_profile_retiring"},
-		{"deletedProfile", served(`"github:501": {"default_profile": "small"}, "github:601": {"default_profile": "build"}`, `"small": {}`), "repositories[github:601].default_profile", "default_profile_retiring"},
+		{"deletedProfile", served(`"github:501": {"default_profile": "small", "write_variable": true}, "github:601": {"default_profile": "build", "write_variable": true}`, `"small": {}`), "repositories[github:601].default_profile", "default_profile_retiring"},
 		{
-			"noProfileLeft", served(`"github:501": {"default_profile": "build"}, "github:601": {"default_profile": "build"}`, `"build": {"access": ["github:501"]}`),
+			"noProfileLeft", served(`"github:501": {"default_profile": "build", "write_variable": true}, "github:601": {"default_profile": "build", "write_variable": true}`, `"build": {"access": ["github:501"]}`),
 			"repositories[github:601]", "no_profile_left",
 		},
 	} {
@@ -192,7 +196,7 @@ func TestASaveNeverStrandsARepository(t *testing.T) {
 	}
 	t.Run("aNewDefaultIsNotRetiring", func(t *testing.T) {
 		t.Parallel()
-		d := served(`"github:501": {"default_profile": "build"}, "github:502": {"default_profile": "small"}, "github:601": {"default_profile": "build"}`,
+		d := served(`"github:501": {"default_profile": "build", "write_variable": true}, "github:502": {"default_profile": "small", "write_variable": true}, "github:601": {"default_profile": "build", "write_variable": true}`,
 			`"small": {}, "build": {"access": ["github:601"]}`)
 		_, err := parseWith(prev, mixed, d)
 		if fe := refusal(t, err, "repositories[github:501].default_profile"); fe.Code != "default_profile_not_allowed" {
@@ -214,7 +218,7 @@ func TestASaveNeverStrandsARepository(t *testing.T) {
 	})
 	t.Run("unservedInTheSameSave", func(t *testing.T) {
 		t.Parallel()
-		d := served(`"github:501": {"default_profile": "build"}`, `"build": {"access": ["github:501"]}`)
+		d := served(`"github:501": {"default_profile": "build", "write_variable": true}`, `"build": {"access": ["github:501"]}`)
 		if _, err := parseWith(prev, mixed, d); err != nil {
 			t.Errorf("leaving github:601 no profile while unserving it: %v", err)
 		}
@@ -242,7 +246,7 @@ func TestTheSaveNamesUnreachableRepositories(t *testing.T) {
 
 func TestElevatedAccessSpanningAccountsIsWarned(t *testing.T) {
 	t.Parallel()
-	const repos = `"github:501": {"default_profile": "small"}, "github:502": {"default_profile": "small"}, "github:601": {"default_profile": "small"}`
+	const repos = `"github:501": {"default_profile": "small", "write_variable": true}, "github:502": {"default_profile": "small", "write_variable": true}, "github:601": {"default_profile": "small", "write_variable": true}`
 	for _, tc := range []struct {
 		inv                      Inventory
 		name, access, privileged string

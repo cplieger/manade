@@ -21,6 +21,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/jsonx"
+	"github.com/cplieger/manade/internal/forge"
 )
 
 // Config is the validated configuration. Hosts and Profiles are sorted by
@@ -68,6 +69,16 @@ func (c *Config) Profile(name string) (*Profile, bool) {
 	for i := range c.Profiles {
 		if c.Profiles[i].Name == name {
 			return &c.Profiles[i], true
+		}
+	}
+	return nil, false
+}
+
+// Repository answers the served repository id.
+func (c *Config) Repository(id forge.ID) (*Repository, bool) {
+	for i := range c.Repositories {
+		if c.Repositories[i].ID == id {
+			return &c.Repositories[i], true
 		}
 	}
 	return nil, false
