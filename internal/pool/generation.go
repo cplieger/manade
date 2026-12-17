@@ -478,8 +478,8 @@ func sameSpec(a, b *config.Profile) bool {
 	for _, p := range []*config.Profile{&x, &y} {
 		p.Scopes, p.Access, p.Hosts, p.Retiring, p.Deleting = nil, nil, nil, nil, false
 		p.MaxRunners, p.MaxLifetime, p.IdleTimeout = 0, 0, 0
-		// Definition holds the fields above as written, so it is
-		// compared through the typed fields alone.
+		// Definition holds most of the fields above as written (all but
+		// Access), so the comparison reads the typed fields alone.
 		p.Definition = nil
 	}
 	return reflect.DeepEqual(x, y)
