@@ -33,6 +33,8 @@ func TestPolicyAdmitsTheHostCheckRule(t *testing.T) {
 		{"anIPv4Literal", "192.168.1.77:7465", true},
 		{"anIPv6Literal", "[2001:db8::7]:7465", true},
 		{"localhost", "localhost:7465", true},
+		{"localhostUpperCaseWithATrailingDot", "LOCALHOST.:7465", true},
+		{"aNameUnderLocalhost", "probe.localhost", false},
 		{"anAllowedHostsName", "scrape.lan", true},
 		{"aRebindingName", "attacker.example", false},
 		{"aSubdomainOfAListedName", "x.scrape.lan", false},
@@ -66,8 +68,10 @@ func TestPolicyRefusesANameWithNothingListed(t *testing.T) {
 func TestNewDropsAnUnusableEntry(t *testing.T) {
 	var out bytes.Buffer
 	c := hostcheck.New([]string{"", "https://u:CANARY@bad.lan", "scrape.lan"}, slog.New(slog.NewTextHandler(&out, nil)))
-	if !c.Policy().Allows(remote("scrape.lan")) || !c.Policy().Allows(remote("localhost")) {
-		t.Error("the entries beside the dropped one are refused")
+	for _, host := range []string{"scrape.lan", "localhost"} {
+		if !c.Policy().Allows(remote(host)) {
+			t.Errorf("Allows(%s) = false beside the dropped entry, want true", host)
+		}
 	}
 	if c.Policy().Allows(remote("bad.lan")) {
 		t.Error("Allows(bad.lan) = true, want false")

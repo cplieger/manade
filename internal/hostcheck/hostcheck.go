@@ -16,10 +16,10 @@ type Check struct {
 // allowedHosts names the setting env comes from in a refusal's remediation.
 const allowedHosts = "ALLOWED_HOSTS"
 
-// New answers a check admitting env, ALLOWED_HOSTS's entries as
-// httpserver.SplitHostSetting splits them. An env entry no Host can match is
-// dropped, and one Warn line names its zero-based position, never its text;
-// refusals log to log.
+// New answers a check admitting an IP literal, localhost and env,
+// ALLOWED_HOSTS's entries as httpserver.SplitHostSetting splits them. An env
+// entry no Host can match is dropped, and one Warn line names its zero-based
+// position, never its text; refusals log to log.
 func New(env []string, log *slog.Logger) *Check {
 	p, refused := httpserver.ParseHostSetting(allowedHosts, env,
 		httpserver.WithDirectHosts(true), httpserver.WithHostAllowlistLogger(log))
