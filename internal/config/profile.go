@@ -182,7 +182,8 @@ type Profile struct {
 	Deleting                 bool
 }
 
-// DefaultMaxLifetime is a profile's max_lifetime when the document sets none.
+// DefaultMaxLifetime is the first start's max_lifetime (FirstStart), and the
+// lifetime the pool gives a runner of a profile the settings no longer hold.
 const DefaultMaxLifetime = 2 * time.Hour
 
 // maxLifetimeCap is GitHub's limit on a job on a self-hosted runner
@@ -262,7 +263,9 @@ func (p *Profile) grants() []grant {
 		if m.ReadOnly {
 			mode = "ro"
 		}
-		mounts = append(mounts, kind+" "+m.Source+" "+m.Target+" "+mode)
+		// Paths may hold spaces and ";", so each is quoted: two mount
+		// sets encode alike only when they are alike.
+		mounts = append(mounts, kind+" "+strconv.Quote(m.Source)+" "+strconv.Quote(m.Target)+" "+mode)
 	}
 	add(p.AllowPrivilegeEscalation, "allow_privilege_escalation", "")
 	add(len(p.Capabilities) > 0, "capabilities", strings.Join(p.Capabilities, ","))
@@ -274,7 +277,7 @@ func (p *Profile) grants() []grant {
 }
 
 // profilePath is the field path of the profile named name, the name an
-// element as in "profiles[p.v1]"; a name that is not a valid one is not
+// element as in "profiles[build]"; a name that is not a valid one is not
 // repeated, so the path names the table alone.
 func profilePath(name string) string {
 	if !profileNameRe.MatchString(name) {

@@ -45,7 +45,7 @@ func TestAProfilesPrivilege(t *testing.T) {
 		"the host's socket, privileged and a mount on an open host": {
 			`{"privileged": true, "docker": "host-socket", "mounts": [{"volume": "cache", "target": "/cache"}, {"bind": "/srv/data", "target": "/data", "read_only": true}], "hosts": ["open"], "access": ["github:501"]}`,
 			Privilege{
-				Grants:   []string{"docker=host-socket", "privileged", "mounts=volume cache /cache rw;bind /srv/data /data ro"},
+				Grants:   []string{"docker=host-socket", "privileged", `mounts=volume "cache" "/cache" rw;bind "/srv/data" "/data" ro`},
 				Postures: map[string]Posture{"open": {Open: true, Internet: true}},
 			},
 		},
@@ -92,6 +92,15 @@ func TestAPrivilegeChange(t *testing.T) {
 			base, false,
 		},
 	}
+	t.Run("mounts whose paths hold spaces", func(t *testing.T) {
+		mount := func(source, target string) string {
+			return `{"mounts": [{"bind": "` + source + `", "target": "` + target + `", "read_only": true}], "hosts": ["default"], "access": ["github:501"]}`
+		}
+		from, to := privilegeOf(t, privilegeHosts, mount("/x /y", "/z")), privilegeOf(t, privilegeHosts, mount("/x", "/y /z"))
+		if !from.Changes(&to) {
+			t.Errorf("Changes = false for %+v to %+v, want another mount a change", from, to)
+		}
+	})
 	t.Run("the allow entries reordered", func(t *testing.T) {
 		const entry = `{"hosts": ["lab"], "access": ["github:501"]}`
 		lab := func(allow string) string {
