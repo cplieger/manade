@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -285,6 +286,54 @@ func TestASuccessorMaySortBeforeItsPredecessor(t *testing.T) {
 	if _, got, err := s.Bindings(t.Context()); err != nil || !reflect.DeepEqual(got, rows) {
 		t.Errorf("read back %+v, %v; want the successor and its predecessor", got, err)
 	}
+}
+
+// A binding keeps its key for good: a derive that writes a stored ID with
+// another account, profile, strategy or repository is refused, in either
+// order of two rows that swap their keys, and nothing of it commits.
+func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	a, b := repoBinding(t, at), repoBinding(t, at)
+	a.ID, b.ID, b.Members[0].Repository = "b-a", "b-b", gh(t, "github:12")
+	swapped := func(rows ...Binding) []Binding {
+		out := slices.Clone(rows)
+		for i := range out {
+			out[i].Members = slices.Clone(out[i].Members)
+		}
+		out[0].Members[0].Repository, out[1].Members[0].Repository = rows[1].Members[0].Repository, rows[0].Members[0].Repository
+		return out
+	}
+	for name, rows := range map[string][]Binding{
+		"in ID order":         swapped(a, b),
+		"in reverse ID order": swapped(b, a),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			defer mustClose(t, s)
+			stored := []Binding{a, b}
+			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, stored); err != nil {
+				t.Fatalf("first commit: %v", err)
+			}
+			if err := deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, rows); err == nil {
+				t.Fatal("committed two rows that swapped their keys")
+			}
+			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{Revision: 1, Sequence: 1}) || !reflect.DeepEqual(got, stored) {
+				t.Errorf("after the refusal: %+v, %+v, %v; want the first commit", d, got, err)
+			}
+		})
+	}
+	t.Run("a profile change", func(t *testing.T) {
+		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		defer mustClose(t, s)
+		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{a}); err != nil {
+			t.Fatalf("first commit: %v", err)
+		}
+		moved := a
+		moved.Profile = "build"
+		if err := deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{moved}); err == nil {
+			t.Fatal("committed a stored binding under another profile")
+		}
+	})
 }
 
 func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time) Binding, cases map[string]func(*Binding)) {
