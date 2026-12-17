@@ -86,8 +86,8 @@ func namesNoConfiguredValue(t *testing.T, out *syncBuffer) {
 	t.Helper()
 	log := out.String()
 	ops, hosts := out.listeners()
-	for _, v := range []string{os.Getenv("DATA_DIR") + string(filepath.Separator), ops, hosts} {
-		if v != "" && v != string(filepath.Separator) && strings.Contains(log, v) {
+	for _, v := range []string{filepath.Clean(os.Getenv("DATA_DIR")), ops, hosts} {
+		if v != "" && v != "." && v != string(filepath.Separator) && strings.Contains(log, v) {
 			t.Errorf("the log names the configured value %q:\n%s", v, log)
 		}
 	}
@@ -273,6 +273,25 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 			namesNoConfiguredValue(t, &out)
 		})
 	}
+	t.Run("an ops address that cannot be bound", func(t *testing.T) {
+		held, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = held.Close() })
+		t.Setenv("DATA_DIR", t.TempDir())
+		t.Setenv("OPS_LISTEN_ADDR", held.Addr().String())
+		useSocket(t)
+		var out syncBuffer
+		recordListeners(t, &out)
+		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not open its ops listener") {
+			t.Errorf("serveControlPlane = %d, want 1 naming the ops listener; log:\n%s", code, out.String())
+		}
+		if strings.Contains(out.String(), held.Addr().String()) {
+			t.Errorf("the log names the configured OPS_LISTEN_ADDR:\n%s", out.String())
+		}
+		namesNoConfiguredValue(t, &out)
+	})
 	t.Run("a hosts socket that cannot be bound", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Setenv("DATA_DIR", dir)

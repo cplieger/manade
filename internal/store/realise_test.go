@@ -442,6 +442,24 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			t.Fatal("committed a cut binding active again")
 		}
 	})
+	t.Run("a deleted binding returns", func(t *testing.T) {
+		deleted := groupBinding(t, at)
+		deleted.State = StateDeleted
+		s := stored(t, deleted)
+		for _, back := range []Binding{groupBinding(t, at), frozenBinding(t, at)} {
+			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{back}); err == nil {
+				t.Fatalf("committed a deleted binding %s again", back.State)
+			}
+		}
+	})
+	t.Run("a pending start the realiser records under its departure's sequence", func(t *testing.T) {
+		pending := frozenBinding(t, at)
+		pending.Members[1].LeavingSince = time.Time{}
+		s := stored(t, pending)
+		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{frozenBinding(t, at)}); err != nil {
+			t.Errorf("refused the start recorded with the sequence its departure began with: %v", err)
+		}
+	})
 	refusesEach(t, at, groupBinding, map[string]func(*Binding){
 		"a repository listed twice": func(b *Binding) { b.Members[1].Repository = b.Members[0].Repository },
 	})

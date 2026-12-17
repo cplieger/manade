@@ -283,3 +283,56 @@ func TestAPredecessorLeftWithNoMemberCommitsCut(t *testing.T) {
 		}
 	}
 }
+
+// A permission predecessor's dropped member granted again and withdrawn once
+// more takes a new departure through the store: the second withdrawal's
+// sequence is that derive's, never the first's, so no late result of the
+// first departure stamps it (§9.5 "A departure's sequence").
+func TestAPermissionMemberWithdrawnAgainCommitsANewSequence(t *testing.T) {
+	s := openStore(t)
+	st, base := servedBound(t)
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		return store.WriteDerive(tx, st.Derived, base.Bindings)
+	}); err != nil {
+		t.Fatalf("the first derive: %v", err)
+	}
+	commit := func(t *testing.T, doc string, in *State) Result {
+		t.Helper()
+		var res Result
+		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+			var err error
+			res, err = Commit(tx, parse(t, doc, in.Inventory), in.Derived.Revision, &in.Input)
+			return err
+		}); err != nil {
+			t.Fatalf("the derive at sequence %d: %v", in.Derived.Sequence, err)
+		}
+		return res
+	}
+	predecessorsMember := func(t *testing.T, id string) store.Member {
+		t.Helper()
+		_, rows := committed(t, s)
+		for i := range rows {
+			if rows[i].ID == id {
+				return member(t, &rows[i], "github:42")
+			}
+		}
+		t.Fatalf("no stored binding %s", id)
+		return store.Member{}
+	}
+	pred := teamCI(t, base.Bindings, store.StateActive).ID
+	next := afterSave(st, base, t1)
+	narrowed := commit(t, narrowedTeamCI, &next)
+	if m := predecessorsMember(t, pred); m.Departure != store.DepartureSettings || m.LeavingSeq != next.Derived.Sequence {
+		t.Fatalf("%+v, want github:42 leaving at sequence %d", m, next.Derived.Sequence)
+	}
+	again := afterSave(next, narrowed, t2)
+	regranted := commit(t, fourOwners, &again)
+	if m := predecessorsMember(t, pred); m.Departure != store.DepartureHandoff || m.LeavingSeq != 0 {
+		t.Fatalf("%+v, want github:42 granted again, a handoff with no sequence", m)
+	}
+	third := afterSave(again, regranted, t2)
+	commit(t, narrowedTeamCI, &third)
+	if m := predecessorsMember(t, pred); m.Departure != store.DepartureSettings || m.LeavingSeq != third.Derived.Sequence {
+		t.Errorf("%+v, want a new departure at sequence %d, not the first one's %d", m, third.Derived.Sequence, next.Derived.Sequence)
+	}
+}
