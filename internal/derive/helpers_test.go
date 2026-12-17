@@ -110,11 +110,17 @@ func afterSave(prev State, result Result, at time.Time) State {
 }
 
 // afterPass is the state an account pass's derive at at reads once result
-// was committed: the same revision, the next sequence.
+// was committed: the same revision, the next sequence, and the route record
+// of only the repositories result's Routes names.
 func afterPass(prev State, result Result, at time.Time) State {
+	routes := maps.Clone(prev.Routes)
+	maps.DeleteFunc(routes, func(repo forge.ID, _ string) bool {
+		_, ok := result.Routes[repo]
+		return !ok
+	})
 	return State{
 		At: at, Derived: store.Derived{Revision: prev.Derived.Revision, Sequence: prev.Derived.Sequence + 1},
-		Accounts: maps.Clone(prev.Accounts), Inventory: maps.Clone(prev.Inventory), Routes: maps.Clone(prev.Routes),
+		Accounts: maps.Clone(prev.Accounts), Inventory: maps.Clone(prev.Inventory), Routes: routes,
 		Bindings: result.Bindings,
 	}
 }

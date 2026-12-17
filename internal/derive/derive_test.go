@@ -211,7 +211,7 @@ func TestARepositoryMovedToAnotherOwnerIsUnreachableUnderTheOld(t *testing.T) {
 func TestUnservingDrainsBySettings(t *testing.T) {
 	st, base := bound(t)
 	next := afterSave(st, base, t1)
-	next.Routes = map[forge.ID]Route{id("github:21"): {Written: "default", Read: "default"}}
+	next.Routes = map[forge.ID]string{id("github:21"): "default"}
 	unserved := document(fourOwnersServing("github:11", "github:31", "github:32", "github:41", "github:42"),
 		with(fourOwnersProfiles, "team-ci", ""))
 	got := Run(parse(t, unserved, next.Inventory), &next)
@@ -509,9 +509,9 @@ func TestAnActiveBindingTakesItsProfilesDefinition(t *testing.T) {
 func TestRoutes(t *testing.T) {
 	st, base := bound(t)
 	next := afterSave(st, base, t1)
-	next.Routes = map[forge.ID]Route{
-		id("github:11"): {Written: "default", Read: "default"},
-		id("github:12"): {Written: "default", Read: "default"},
+	next.Routes = map[forge.ID]string{
+		id("github:11"): "default",
+		id("github:12"): "default",
 	}
 	got := Run(parse(t, fourOwners, next.Inventory), &next)
 	if v, ok := got.Routes[id("github:12")]; !ok || v != "" {
@@ -524,9 +524,10 @@ func TestRoutes(t *testing.T) {
 
 // A repository whose write_variable is off leaves its routing variable to
 // the user (§9.7, D37): the derive answers no route for it, neither a value
-// nor a delete, even where manade wrote one before the field went off, and
-// a settings drain of it starts at the derive's time, since no route change
-// of manade's comes first (§9.5's settings time 2).
+// nor a delete, even where manade wrote one before the field went off or
+// once it is unserved after, and a settings drain of it starts at the
+// derive's time, since no route change of manade's comes first (§9.5's
+// settings time 2).
 func TestAVariableTheUserOwns(t *testing.T) {
 	repos := fourOwnersServing("github:21", "github:31", "github:32", "github:41", "github:42")
 	repos["github:11"] = "alice-ci"
@@ -545,7 +546,7 @@ func TestAVariableTheUserOwns(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			st, base := bound(t)
 			next := afterSave(st, base, t1)
-			next.Routes = map[forge.ID]Route{id("github:11"): {Written: "default", Read: "default"}}
+			next.Routes = map[forge.ID]string{id("github:11"): "default"}
 			got := Run(parse(t, c.doc, next.Inventory), &next)
 			if b, want := byKey(t, got.Bindings, alice, "default", "github:11"), "repository github:1001 default [github:11"+c.start+"] draining settings"; line(b) != want {
 				t.Errorf("%s, want %s", line(b), want)
@@ -558,7 +559,7 @@ func TestAVariableTheUserOwns(t *testing.T) {
 	t.Run("turned off while a drain waits for manade's route change", func(t *testing.T) {
 		st, base := bound(t)
 		next := afterSave(st, base, t1)
-		next.Routes = map[forge.ID]Route{id("github:11"): {Written: "default", Read: "default"}}
+		next.Routes = map[forge.ID]string{id("github:11"): "default"}
 		first := Run(parse(t, moved, next.Inventory), &next)
 		if b := byKey(t, first.Bindings, alice, "default", "github:11"); line(b) != "repository github:1001 default [github:11] draining settings" {
 			t.Fatalf("%s, want its start left to the realiser", line(b))
@@ -570,10 +571,36 @@ func TestAVariableTheUserOwns(t *testing.T) {
 			t.Errorf("%s, want %s: no route change of manade's will record it", line(b), want)
 		}
 	})
+	t.Run("turned off, then unserved", func(t *testing.T) {
+		off := strings.Replace(fourOwners, `"github:11": {"default_profile": "default", "write_variable": true}`,
+			`"github:11": {"default_profile": "default", "write_variable": false}`, 1)
+		if off == fourOwners {
+			t.Fatal("fixture: github:11 is not on")
+		}
+		st, base := bound(t)
+		next := afterSave(st, base, t1)
+		next.Routes = map[forge.ID]string{id("github:11"): "default"}
+		first := Run(parse(t, off, next.Inventory), &next)
+		if v, ok := first.Routes[id("github:11")]; ok {
+			t.Fatalf("route %q for github:11, want none once its variable is the user's", v)
+		}
+		if _, ok := afterSave(next, first, t2).Routes[id("github:11")]; ok {
+			t.Fatal("the route record of github:11 outlived the save that gave its variable to the user")
+		}
+		again := afterSave(next, first, t2)
+		unserved := document(fourOwnersServing("github:21", "github:31", "github:32", "github:41", "github:42"), fourOwnersProfiles)
+		got := Run(parse(t, unserved, again.Inventory), &again)
+		if v, ok := got.Routes[id("github:11")]; ok {
+			t.Errorf("route %q for github:11, want none: the user's variable is never deleted", v)
+		}
+		if b, want := byKey(t, got.Bindings, alice, "default", "github:11"), "repository github:1001 default [github:11 start t2] draining settings"; line(b) != want {
+			t.Errorf("%s, want %s", line(b), want)
+		}
+	})
 	t.Run("off on a repository turned public", func(t *testing.T) {
 		st, base := bound(t)
 		next := afterPass(st, base, t1)
-		next.Routes = map[forge.ID]Route{id("github:31"): {Written: "default", Read: "default"}}
+		next.Routes = map[forge.ID]string{id("github:31"): "default"}
 		next.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg, Public: true}
 		doc, err := config.Committed(configtest.Document(config.FirstStart, []byte(strings.Replace(fourOwners,
 			`"github:31": {"default_profile": "default", "write_variable": true}`, `"github:31": {"default_profile": "default", "write_variable": false}`, 1))))

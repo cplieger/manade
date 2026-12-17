@@ -129,8 +129,10 @@ type Member struct {
 	// until recorded or where its class records none.
 	DrainStart time.Time `json:"drain_start,omitzero"`
 	Repository forge.ID  `json:"repository"`
-	// Leaving is settings for a member a save drops from a group binding
-	// that stays desired; empty for a member staying.
+	// Leaving is settings for a member that leaves a permission
+	// predecessor (§9.5): one a save drops, one whose settings drain had
+	// started when its row was frozen, or every member once its key has no
+	// active binding; empty for a member staying.
 	Leaving DrainClass `json:"leaving,omitempty"`
 }
 

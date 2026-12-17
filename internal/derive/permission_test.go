@@ -34,24 +34,23 @@ func teamCI(t *testing.T, rows []store.Binding, state store.BindingState) store.
 // as a permission predecessor still listing the member, leaving by
 // settings, and binds a successor without it; the predecessor never returns
 // to active (design §5.7 Derive step 1, §9.5 "A permission change replaces
-// the group"). The leaving member's start is the settings time that applies.
+// the group"). The leaving member's start is the settings time that applies:
+// left to the realiser while the read-back of manade's variable, whoever set
+// its value, names the leaving profile.
 func TestNarrowingAGroupsAccessReplacesIt(t *testing.T) {
 	cases := map[string]struct {
-		route Route
-		want  string
+		routes map[forge.ID]string
+		want   string
 	}{
-		"the variable routes to another profile": {Route{Written: "default", Read: "default"}, "t1"},
-		"manade wrote no variable":               {Route{}, "t1"},
-		"the variable routes to the leaving profile": {
-			Route{Written: "team-ci", Read: "team-ci"}, "t-",
-		},
-		"a hand-set value names the leaving profile": {Route{Written: "default", Read: "team-ci"}, "t1"},
+		"the variable routes to another profile":     {map[forge.ID]string{id("github:42"): "default"}, "t1"},
+		"manade owns no variable":                    {nil, "t1"},
+		"the variable routes to the leaving profile": {map[forge.ID]string{id("github:42"): "team-ci"}, "t-"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			st, base := servedBound(t)
 			next := afterSave(st, base, t1)
-			next.Routes = map[forge.ID]Route{id("github:42"): c.route}
+			next.Routes = c.routes
 			got := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
 			wantLines(t, got.Bindings, append(fourOwnersBound[:9:9],
 				"group github:2002 team-ci [github:41, github:42 leaving settings "+c.want+"] draining permission",
@@ -319,9 +318,6 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 		again := afterSave(next, once, t2)
 		return Run(parse(t, teamCIOn(`"github:41"`), again.Inventory), &again)
 	}
-	teamCIRows := func(rows []store.Binding) []store.Binding {
-		return slices.DeleteFunc(slices.Clone(rows), func(b store.Binding) bool { return b.Profile != "team-ci" })
-	}
 	t.Run("a successor that has not served", func(t *testing.T) {
 		got := secondSave(t, store.OwnershipProofPending)
 		wantLines(t, teamCIRows(got.Bindings),
@@ -347,7 +343,7 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
-	next.Routes = map[forge.ID]Route{id("github:42"): {Written: "team-ci", Read: "team-ci"}}
+	next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
 	first := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
 	if p := teamCI(t, first.Bindings, store.StateDraining); line(p) != "group github:2002 team-ci [github:41, github:42 leaving settings t-] draining permission" {
 		t.Fatalf("%s, want github:42's start left to the realiser", line(p))
@@ -362,4 +358,93 @@ func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	if p, want := teamCI(t, got.Bindings, store.StateDraining), "group github:2002 team-ci [github:41, github:42 leaving settings t2] draining permission"; line(p) != want {
 		t.Errorf("%s, want %s", line(p), want)
 	}
+}
+
+// teamCIRows answers the team-ci rows of rows.
+func teamCIRows(rows []store.Binding) []store.Binding {
+	return slices.DeleteFunc(slices.Clone(rows), func(b store.Binding) bool { return b.Profile != "team-ci" })
+}
+
+// A save that defines a deleted group profile again, for fewer members or
+// at another privilege, freezes its draining binding and never moves a
+// recorded cutoff later: each member whose settings drain had started leaves
+// with that start, so no job it queued after its cutoff runs on the frozen
+// definition (§9.5 "A permission change replaces the group").
+func TestARestoreKeepsEveryRecordedCutoff(t *testing.T) {
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
+	deleted := document(served, with(fourOwnersProfiles, "team-ci", ""))
+	cases := map[string]struct {
+		doc  string
+		want []string
+	}{
+		"for fewer members": {narrowedTeamCI, []string{
+			"group github:2002 team-ci [github:41 leaving settings t1, github:42 leaving settings t1] draining permission",
+			"group github:2002 team-ci [github:41] active",
+		}},
+		"at another privilege": {document(served, with(fourOwnersProfiles, "team-ci", `{"access": ["github:41", "github:42"], "allow_root": true}`)), []string{
+			"group github:2002 team-ci [github:41 leaving settings t1, github:42 leaving settings t1] draining permission",
+			"group github:2002 team-ci [github:41, github:42] active",
+		}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			st, base := servedBound(t)
+			next := afterSave(st, base, t1)
+			drained := Run(parse(t, deleted, next.Inventory), &next)
+			if b := teamCI(t, drained.Bindings, store.StateDraining); line(b) != "group github:2002 team-ci [github:41 start t1, github:42 start t1] draining settings" {
+				t.Fatalf("%s, want both members' starts recorded at t1", line(b))
+			}
+			again := afterSave(next, drained, t2)
+			wantLines(t, teamCIRows(Run(parse(t, c.doc, again.Inventory), &again).Bindings), c.want...)
+		})
+	}
+}
+
+// A save that gives a dropped member its access and default back before
+// manade rewrote its variable leaves no route change to wait for, so the
+// member's leaving start on the frozen predecessor is that save's time
+// (§9.5's settings time 2), its later jobs being the successor's, which
+// takes the member back in place.
+func TestARestoredDefaultStartsTheLeavingMember(t *testing.T) {
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41")
+	served["github:42"] = "team-ci"
+	onTeamCI := document(served, fourOwnersProfiles)
+	st := fresh()
+	base := Run(parse(t, onTeamCI, st.Inventory), &st)
+	base.Bindings = proven(base.Bindings)
+	next := afterSave(st, base, t1)
+	next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
+	first := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	if p := teamCI(t, first.Bindings, store.StateDraining); line(p) != "group github:2002 team-ci [github:41, github:42 leaving settings t-] draining permission" {
+		t.Fatalf("%s, want github:42's start left to the realiser's rewrite", line(p))
+	}
+	again := afterSave(next, first, t2)
+	wantLines(t, teamCIRows(Run(parse(t, onTeamCI, again.Inventory), &again).Bindings),
+		"group github:2002 team-ci [github:41, github:42 leaving settings t2] draining permission",
+		"group github:2002 team-ci [github:41, github:42] active",
+	)
+}
+
+// A plan change while a permission predecessor drains leaves its key no
+// active binding, so its staying members take the settings row; one whose
+// variable keeps routing to the profile needs no route change, so its start
+// is the pass's time (§9.5's settings time 2, §9.6 "A plan change").
+func TestAPlanChangeStartsAPredecessorsStayingMembers(t *testing.T) {
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:42")
+	served["github:41"] = "team-ci"
+	st := fresh()
+	base := Run(parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
+	base.Bindings = proven(base.Bindings)
+	next := afterSave(st, base, t1)
+	next.Routes = map[forge.ID]string{id("github:41"): "team-ci"}
+	doc := parse(t, document(served, with(fourOwnersProfiles, "team-ci", `{"access": ["github:41"]}`)), next.Inventory)
+	once := Run(doc, &next)
+	once.Bindings = proven(once.Bindings)
+	pass := afterPass(next, once, t2)
+	pass.Accounts[teamOrg] = store.StrategyRepository
+	wantLines(t, teamCIRows(Run(doc, &pass).Bindings),
+		"group github:2002 team-ci [github:41 leaving settings t2, github:42 leaving settings t1] draining permission",
+		"group github:2002 team-ci [github:41] draining realisation",
+		"repository github:2002 team-ci [github:41] active",
+	)
 }

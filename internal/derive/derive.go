@@ -3,10 +3,10 @@
 // each repository's routing variable (design §5.7, §9.5).
 //
 // Run is pure, and reads no previous document: everything a drain needs to
-// know of the past is on the product rows (the binding rows and the routes
-// manade wrote, with their read-back), so the derive of an account registry
-// transaction, which reads the committed document alone, answers what the
-// save's own derive would have over the same product state.
+// know of the past is on the product rows (the binding rows and the
+// read-back of each routing variable manade owns), so the derive of an
+// account registry transaction, which reads the committed document alone,
+// answers what the save's own derive would have over the same product state.
 package derive
 
 import (
@@ -35,8 +35,10 @@ type Input struct {
 	Accounts map[forge.ID]store.Strategy
 	// Inventory holds the repositories the accounts' passes read.
 	Inventory config.Inventory
-	// Routes holds each routing variable manade wrote, by repository.
-	Routes map[forge.ID]Route
+	// Routes holds, by repository, the value the last read-back found of
+	// each routing variable manade owns ("" for none): one it wrote while the
+	// repository's write_variable is on, or one it still deletes.
+	Routes map[forge.ID]string
 }
 
 // State is the product state a derive reads.
@@ -48,17 +50,14 @@ type State struct {
 	Derived store.Derived
 }
 
-// Route is one routing variable manade wrote: the value it wrote and the
-// value its last read back found.
-type Route struct {
-	Written, Read string
-}
-
 // Result is what a derive commits.
 type Result struct {
-	// Routes holds the value each repository's variable is to hold: a served
-	// repository's default profile, or "" for a variable deleted where
-	// manade wrote it; none for a repository whose write_variable is off.
+	// Routes names each repository whose routing variable is manade's after
+	// the derive, with the value it is to hold: a served repository's
+	// default profile, or "" for a variable manade deletes. A repository of
+	// Input.Routes it does not name, one whose write_variable is off, is the
+	// user's from this derive: its transaction drops that route record, so
+	// no later derive deletes the user's variable (§9.7).
 	Routes map[forge.ID]string
 	// Bindings are the active and draining rows after the derive and each
 	// row it cut, ordered by ID. A row cut or deleted before it is left as it
@@ -114,15 +113,18 @@ func Run(doc *config.Config, st *State) Result {
 		}
 	}
 	d.replacements(rows, want)
-	d.settle(rows)
+	routes := d.routes()
+	d.starts(rows, routes)
 	slices.SortFunc(rows, func(a, b store.Binding) int { return cmp.Compare(a.ID, b.ID) })
-	return Result{Routes: d.routes(), Bindings: rows}
+	return Result{Routes: routes, Bindings: rows}
 }
 
 // Commit runs the derive of doc over in and the bindings tx holds, and
 // writes its rows with meta.derived at revision and the next sequence, in
 // tx: the transaction that changed one of its inputs (design §5.7 "Derive").
-// An error leaves tx to fail, so nothing of the derive commits.
+// The caller keeps in tx the route record of only the repositories the
+// result's Routes names. An error leaves tx to fail, so nothing of the
+// derive commits.
 func Commit(tx *bolttable.Tx, doc *config.Config, revision uint64, in *Input) (Result, error) {
 	cur, rows, err := store.ReadDerive(tx.Read())
 	if err != nil {
@@ -214,25 +216,26 @@ func (d *deriver) privilege(profile string) json.RawMessage {
 	return b
 }
 
-// keep makes b, whose key the document calls for, active on members. A
-// group binding whose save drops a member or changes its privilege is not
-// edited: it is frozen as a permission predecessor beside a successor once
-// it has served, and superseded before then; either way keep answers the
-// successor (§9.5 "A permission change replaces the group").
+// keep makes b, whose key the document calls for, active on members, a
+// draining b's starts cleared since its service is restored. A group
+// binding whose save drops a member or changes its privilege is not edited:
+// it is frozen as a permission predecessor beside a successor once it has
+// served, and superseded before then; either way keep answers the successor
+// (§9.5 "A permission change replaces the group").
 func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []store.Binding) (store.Binding, bool) {
+	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
+		if b.GitHub.Ownership == store.OwnershipProven {
+			d.freeze(b, members)
+		} else {
+			b.State, b.DrainClass, b.Cause, b.Since = store.StateCut, "", causeSuperseded, d.st.At
+		}
+		return d.create(k, members, rows), true
+	}
 	if b.State != store.StateActive {
 		b.State, b.DrainClass, b.Since = store.StateActive, "", d.st.At
 		for i := range b.Members {
 			b.Members[i].DrainStart = time.Time{}
 		}
-	}
-	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
-		if b.GitHub.Ownership == store.OwnershipProven {
-			d.freeze(b, members)
-		} else {
-			b.State, b.Cause, b.Since = store.StateCut, causeSuperseded, d.st.At
-		}
-		return d.create(k, members, rows), true
 	}
 	b.Revision = d.st.Derived.Revision
 	b.Snapshot, b.Privilege = d.definition(b.Profile), d.privilege(b.Profile)
@@ -267,17 +270,20 @@ func (d *deriver) replaces(b *store.Binding, members []forge.ID) bool {
 	return was.Changes(&now)
 }
 
-// freeze drains b as a permission predecessor: its members, snapshot and
-// revision kept, each member it lists that members does not leaving by
-// settings, and a gone one written out.
+// freeze drains b as a permission predecessor, its snapshot, revision and
+// members kept and a gone member written out. A member members does not
+// hold leaves by settings, and so does one whose settings drain had started,
+// with that start, so the frozen row never takes a job queued after a
+// recorded cutoff.
 func (d *deriver) freeze(b *store.Binding, members []forge.ID) {
 	b.State, b.DrainClass, b.Since = store.StateDraining, store.DrainPermission, d.st.At
 	b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
 	for i := range b.Members {
 		m := &b.Members[i]
-		if m.Leaving == "" && !slices.Contains(members, m.Repository) {
-			m.Leaving, m.LeavingSince = store.DrainSettings, d.settingsStart(m.Repository, b.Profile)
+		if m.Leaving == "" && (!slices.Contains(members, m.Repository) || !m.DrainStart.IsZero()) {
+			m.Leaving, m.LeavingSince = store.DrainSettings, m.DrainStart
 		}
+		m.DrainStart = time.Time{}
 	}
 }
 
@@ -316,16 +322,7 @@ func (d *deriver) drop(b *store.Binding) {
 	if b.State != store.StateActive || b.Strategy == store.StrategyRepository && d.goneFrom(b.Members[0].Repository, b.Account) {
 		return
 	}
-	class := d.classOf(b)
-	b.State, b.DrainClass, b.Since, b.Revision = store.StateDraining, class, d.st.At, d.st.Derived.Revision
-	for i := range b.Members {
-		m := &b.Members[i]
-		switch {
-		case m.Leaving != "":
-		case class == store.DrainSettings:
-			m.DrainStart = d.settingsStart(m.Repository, b.Profile)
-		}
-	}
+	b.State, b.DrainClass, b.Since, b.Revision = store.StateDraining, d.classOf(b), d.st.At, d.st.Derived.Revision
 }
 
 // classOf answers what drains b (§9.5's class table): its account's
@@ -337,52 +334,42 @@ func (d *deriver) classOf(b *store.Binding) store.DrainClass {
 	return store.DrainSettings
 }
 
-// settingsStart answers a settings drain's start for repo leaving profile:
-// none yet where manade's variable routes repo to profile, since the
-// realiser records it once it has changed that route; the derive's time
-// otherwise, and always where repo's write_variable is off, since manade
-// then changes no route (§9.5's settings times 1 and 2).
-func (d *deriver) settingsStart(repo forge.ID, profile string) time.Time {
-	if d.userOwned(repo) {
-		return d.st.At
-	}
-	if r, ok := d.st.Routes[repo]; ok && r.Written == profile && r.Read == r.Written {
-		return time.Time{}
-	}
-	return d.st.At
-}
-
-// userOwned reports a served repository whose write_variable is off: its
-// routing variable is the user's, which manade never reads, writes or
-// deletes (§9.7).
-func (d *deriver) userOwned(repo forge.ID) bool {
-	r, ok := d.doc.Repository(repo)
-	return ok && !r.WriteVariable
-}
-
-// settle records each settings start an earlier derive left to the
-// realiser where the repository's write_variable has since gone off: no
-// route change of manade's will come to record it, so it starts at this
-// derive's time (§9.5's settings time 2). A start already recorded is kept.
-func (d *deriver) settle(rows []store.Binding) {
+// starts records every settings start still zero, a draining settings
+// binding's member's and a leaving member's, by one rule whatever drained
+// it (§9.5's three settings times): none yet while manade's own variable
+// routes the repository to the profile it leaves and routes changes it, so
+// the realiser records the start at that change's read-back or its refusal
+// (times 1 and 3); the derive's time otherwise (time 2). A recorded start
+// is kept.
+func (d *deriver) starts(rows []store.Binding, routes map[forge.ID]string) {
 	for i := range rows {
 		b := &rows[i]
 		if b.State != store.StateActive && b.State != store.StateDraining {
 			continue
 		}
+		drains := b.State == store.StateDraining && b.DrainClass == store.DrainSettings
 		for j := range b.Members {
 			m := &b.Members[j]
-			if !d.userOwned(m.Repository) {
-				continue
-			}
 			switch {
 			case m.Leaving == store.DrainSettings && m.LeavingSince.IsZero():
-				m.LeavingSince = d.st.At
-			case m.Leaving == "" && b.State == store.StateDraining && b.DrainClass == store.DrainSettings && m.DrainStart.IsZero():
-				m.DrainStart = d.st.At
+				m.LeavingSince = d.settingsStart(m.Repository, b.Profile, routes)
+			case m.Leaving == "" && drains && m.DrainStart.IsZero():
+				m.DrainStart = d.settingsStart(m.Repository, b.Profile, routes)
 			}
 		}
 	}
+}
+
+// settingsStart answers the start of repo's settings drain from profile:
+// zero where the read-back of manade's variable names profile and routes
+// changes it, the derive's time otherwise.
+func (d *deriver) settingsStart(repo forge.ID, profile string, routes map[forge.ID]string) time.Time {
+	if read, owned := d.st.Routes[repo]; owned && read == profile {
+		if v, ok := routes[repo]; ok && v != profile {
+			return time.Time{}
+		}
+	}
+	return d.st.At
 }
 
 // create binds k anew on members. Where k has permission predecessors, its
@@ -418,10 +405,10 @@ func predecessors(rows []store.Binding, k *key) []*store.Binding {
 }
 
 // replacements names each permission predecessor's current replacement,
-// its key's active row, and gives each of its staying members that want
-// no longer calls for under its key the settings row: a member a later save
-// dropped, and every member of a key left with no active row (§9.5 "a
-// second save"). A start already recorded is kept.
+// its key's active row, and marks leaving by settings each of its staying
+// members that want no longer calls for under its key: a member a later
+// save dropped, and every member of a key left with no active row (§9.5 "a
+// second save"), starts records the start.
 func (d *deriver) replacements(rows []store.Binding, want map[key][]forge.ID) {
 	active := map[key]string{}
 	for i := range rows {
@@ -439,7 +426,7 @@ func (d *deriver) replacements(rows []store.Binding, want map[key][]forge.ID) {
 		for j := range p.Members {
 			m := &p.Members[j]
 			if m.Leaving == "" && (p.ReplacedBy == "" || !slices.Contains(want[k], m.Repository)) {
-				m.Leaving, m.LeavingSince = store.DrainSettings, d.settingsStart(m.Repository, p.Profile)
+				m.Leaving = store.DrainSettings
 			}
 		}
 	}
@@ -463,7 +450,7 @@ func newID(k *key, seq uint64, taken map[string]bool) string {
 
 // routes answers each served repository's default profile, "" for one
 // the runner policy blocks or one turned public, and "" for each other
-// repository manade wrote a variable for. A served repository whose
+// repository whose variable manade owns. A served repository whose
 // write_variable is off has no route at all, since manade never reads,
 // writes or deletes its variable (§9.7).
 func (d *deriver) routes() map[forge.ID]string {
