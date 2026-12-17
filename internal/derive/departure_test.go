@@ -250,6 +250,51 @@ func TestAMemberAddedToAServedSuccessorFinishesAtItsReadBack(t *testing.T) {
 	)
 }
 
+// A handoff finishes only on evidence of its replacement's current group:
+// that group proven now and the member read back by it. A replacement that
+// has served but whose proof drift repair redoes, or whose group it created
+// again under a new ID, holds a read-back of an earlier group, which
+// finishes nothing until the current group reads the member back (§9.5
+// "Each member's departure").
+func TestAHandoffFinishesOnlyOnItsReplacementsCurrentGroup(t *testing.T) {
+	handedOff := []string{
+		"group github:2002 team-ci [github:41 handoff, github:42 settings t1] draining permission",
+		"group github:2002 team-ci [github:41] active",
+	}
+	for name, c := range map[string]struct {
+		redo func(*store.GitHubObjects)
+		read bool
+	}{
+		"its proof redone":                      {redo: func(g *store.GitHubObjects) { g.Ownership = store.OwnershipProofPending }},
+		"its group created again":               {redo: func(g *store.GitHubObjects) { g.Group = &store.RunnerGroup{Name: g.Group.Name, RESTID: 900} }},
+		"its group created again and read back": {redo: func(g *store.GitHubObjects) { g.Group = &store.RunnerGroup{Name: g.Group.Name, RESTID: 900} }, read: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, base := servedBound(t)
+			next := afterSave(st, base, t1)
+			once := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+			once.Bindings = proven(once.Bindings)
+			for i := range once.Bindings {
+				if b := &once.Bindings[i]; b.Profile == "team-ci" && b.State == store.StateActive {
+					c.redo(&b.GitHub)
+					if c.read {
+						b.Members[0].ReadBackGroup = b.GitHub.Group.RESTID
+					}
+				}
+			}
+			pass := afterPass(next, once, t2)
+			want := handedOff
+			if c.read {
+				want = []string{
+					"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
+					"group github:2002 team-ci [github:41] active",
+				}
+			}
+			wantLines(t, teamCIRows(Run(parse(t, narrowedTeamCI, pass.Inventory), &pass).Bindings), want...)
+		})
+	}
+}
+
 // member answers b's member of repo.
 func member(t *testing.T, b *store.Binding, repo string) store.Member {
 	t.Helper()

@@ -351,15 +351,14 @@ func (d *deriver) drop(b *store.Binding) {
 
 // finish latches, before any row is kept, frozen or created, the handoff of
 // each permission predecessor's member that its replacement, the stored
-// active binding of its key, which the predecessor named, is proven to
-// serve: that binding has served and holds the member read back. The
-// binding's having served alone finishes no member, so one added to it in
-// place keeps its handoff until its own read-back. It reads only facts: a
-// member with no recorded cutoff that the replacement serves is a handoff,
-// since the replacement holds only members its key grants. A finished
-// member stays so whatever a later derive reads, so no plan change or save
-// puts it back on the predecessor's older privilege (§9.5 "Each member's
-// departure").
+// active binding of its key, is proven to serve: that binding's current
+// group is proven and read the member back. Neither its having served nor
+// its proof alone finishes a member, so one added to it in place keeps its
+// handoff until its own read-back. It reads only facts: a member with no
+// recorded cutoff that the replacement serves is a handoff, since the
+// replacement holds only members its key grants. A finished member stays so
+// whatever a later derive reads, so no plan change or save puts it back on
+// the predecessor's older privilege (§9.5 "Each member's departure").
 func finish(rows []store.Binding) {
 	serving := readBack(rows)
 	for i := range rows {
@@ -376,19 +375,21 @@ func finish(rows []store.Binding) {
 	}
 }
 
-// readBack answers, for each key whose active binding has served, the
-// members that binding holds read back.
+// readBack answers, for each key whose active binding's current group is
+// proven now, the members that group read back. A read-back names the group
+// that made it, so one of a group drift repair has created again since
+// counts for none.
 func readBack(rows []store.Binding) map[key]map[forge.ID]bool {
 	out := map[key]map[forge.ID]bool{}
 	for i := range rows {
 		a := &rows[i]
-		if a.State != store.StateActive || !a.GitHub.Served {
+		if a.State != store.StateActive || a.GitHub.Ownership != store.OwnershipProven || a.GitHub.Group == nil {
 			continue
 		}
 		read := map[forge.ID]bool{}
 		for j := range a.Members {
-			if !a.Members[j].ReadBackAt.IsZero() {
-				read[a.Members[j].Repository] = true
+			if m := &a.Members[j]; !m.ReadBackAt.IsZero() && m.ReadBackGroup == a.GitHub.Group.RESTID {
+				read[m.Repository] = true
 			}
 		}
 		out[keyOf(a)] = read

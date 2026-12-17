@@ -59,19 +59,30 @@ func servedBound(t *testing.T) (State, Result) {
 }
 
 // proven answers rows with every live group binding proven, as the
-// realiser records it: served, each member read back.
+// realiser records it: its group recorded, served, each member read back by
+// that group.
 func proven(rows []store.Binding) []store.Binding {
 	out := slices.Clone(rows)
+	var groups int64
+	for i := range out {
+		if g := out[i].GitHub.Group; g != nil {
+			groups = max(groups, g.RESTID)
+		}
+	}
 	for i := range out {
 		b := &out[i]
 		if b.Strategy != store.StrategyGroup || b.State != store.StateActive && b.State != store.StateDraining {
 			continue
 		}
+		if b.GitHub.Group == nil {
+			groups++
+			b.GitHub.Group = &store.RunnerGroup{Name: "manade-" + b.Profile, RESTID: groups}
+		}
 		b.GitHub.Ownership, b.GitHub.Served = store.OwnershipProven, true
 		b.Members = slices.Clone(b.Members)
 		for j := range b.Members {
-			if b.Members[j].ReadBackAt.IsZero() {
-				b.Members[j].ReadBackAt = b.Since
+			if m := &b.Members[j]; m.ReadBackAt.IsZero() {
+				m.ReadBackAt, m.ReadBackGroup = b.Since, b.GitHub.Group.RESTID
 			}
 		}
 	}

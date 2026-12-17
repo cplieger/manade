@@ -69,18 +69,23 @@ func rewrite(t *testing.T, s *store.Store, edit func(*store.Binding)) {
 	}
 }
 
-// proveGroups records, as the realiser does, every live group proven: served,
-// each member read back at at.
+// proveGroups records, as the realiser does, every live group proven: its
+// group recorded, served, each member read back by that group at at.
 func proveGroups(t *testing.T, s *store.Store, at time.Time) {
 	t.Helper()
+	var groups int64
 	rewrite(t, s, func(b *store.Binding) {
 		if b.Strategy != store.StrategyGroup || b.State != store.StateActive && b.State != store.StateDraining {
 			return
 		}
+		if b.GitHub.Group == nil {
+			groups++
+			b.GitHub.Group = &store.RunnerGroup{Name: "manade-" + b.Profile, RESTID: at.Unix()*10 + groups}
+		}
 		b.GitHub.Ownership, b.GitHub.Served = store.OwnershipProven, true
 		for i := range b.Members {
-			if b.Members[i].ReadBackAt.IsZero() {
-				b.Members[i].ReadBackAt = at
+			if m := &b.Members[i]; m.ReadBackAt.IsZero() {
+				m.ReadBackAt, m.ReadBackGroup = at, b.GitHub.Group.RESTID
 			}
 		}
 	})

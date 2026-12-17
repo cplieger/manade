@@ -137,6 +137,11 @@ type Member struct {
 	// on this one (design §9.5 "A departure's sequence"). Zero on any other
 	// member.
 	LeavingSeq uint64 `json:"leaving_seq,omitempty"`
+	// ReadBackGroup is, on a group binding, the REST ID of the runner group
+	// whose list read the member back: the read-back is evidence for that
+	// group alone, so one of a group that drift repair created again since
+	// finishes no handoff (design §9.5 "Each member's departure").
+	ReadBackGroup int64 `json:"read_back_group,omitzero"`
 }
 
 // Departure is how a member leaves a binding that is not active (design
@@ -151,7 +156,8 @@ const (
 	// DepartureHandoff serves the member until its replacement serves it.
 	DepartureHandoff Departure = "handoff"
 	// DepartureSettings is a leaving member: the document no longer grants
-	// it the binding's profile.
+	// it the binding's profile, or it did not when its cutoff was recorded,
+	// which a later grant under another key or privilege leaves standing.
 	DepartureSettings Departure = "settings"
 	// DepartureFinished is a handoff whose replacement took over: the
 	// binding never takes a new job of the member again.
@@ -179,7 +185,9 @@ type GitHubObjects struct {
 	Ownership      Ownership       `json:"ownership,omitempty"`
 	// Served is set once the group is first proven and never cleared, so a
 	// group created again by drift repair keeps it while its new objects
-	// wait for their own proof.
+	// wait for their own proof. The derive's never-served test reads it; a
+	// handoff finishes only on the current group's proof (Ownership) and its
+	// read-back (Member.ReadBackGroup).
 	Served bool `json:"served,omitempty"`
 }
 
@@ -395,7 +403,23 @@ func checkMember(b *Binding, m *Member, seq uint64) error {
 	case b.State == StateDraining && m.Departure == "":
 		return errors.New("no departure on a draining binding")
 	}
+	if err := checkReadBack(b, m); err != nil {
+		return err
+	}
 	return checkLeaving(m, seq)
+}
+
+// checkReadBack holds a member's read-back to the group that made it: a
+// group binding's member read back names that group and one not read back
+// names none; a repository binding's member names no group.
+func checkReadBack(b *Binding, m *Member) error {
+	switch {
+	case b.Strategy == StrategyRepository && m.ReadBackGroup != 0:
+		return errors.New("a read-back group on a repository binding")
+	case b.Strategy == StrategyGroup && m.ReadBackAt.IsZero() != (m.ReadBackGroup == 0):
+		return errors.New("a group member's read-back without the group that made it")
+	}
+	return nil
 }
 
 // checkLeaving holds a leaving time and a leaving sequence to a settings
@@ -418,7 +442,7 @@ func checkLeaving(m *Member, seq uint64) error {
 
 // checkStrategy holds a repository binding to its one repository, with no
 // runner group and no permission drain, and a group binding to a known
-// ownership and, until it is cut, a member.
+// ownership, served once proven, and, until it is cut, a member.
 func checkStrategy(b *Binding) error {
 	switch b.Strategy {
 	case StrategyRepository:
@@ -436,7 +460,10 @@ func checkStrategy(b *Binding) error {
 		default:
 			return errors.New("an unknown ownership")
 		}
-		if len(b.Members) == 0 && (b.State == StateActive || b.State == StateDraining) {
+		switch {
+		case b.GitHub.Ownership == OwnershipProven && !b.GitHub.Served:
+			return errors.New("a proven group binding that has not served")
+		case len(b.Members) == 0 && (b.State == StateActive || b.State == StateDraining):
 			return errors.New("a group binding with no member that is not cut")
 		}
 	default:

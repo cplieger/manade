@@ -33,7 +33,7 @@ func groupBinding(t *testing.T, at time.Time) Binding {
 		Privilege:  json.RawMessage(`{"grants":["allow_root"],"postures":{"default":{"internet":true}}}`),
 		Credential: &CredentialRef{ID: "c-2", Generation: 3, InstallationID: 7701, Target: "https://github.com/escarcelle", AttachmentRevision: 2},
 		Members: []Member{
-			{Repository: gh(t, "github:31"), WrittenAt: at, ReadBackAt: at.Add(time.Second)},
+			{Repository: gh(t, "github:31"), WrittenAt: at, ReadBackAt: at.Add(time.Second), ReadBackGroup: 12},
 			{Repository: gh(t, "github:32"), WrittenAt: at},
 		},
 		GitHub: GitHubObjects{
@@ -192,7 +192,10 @@ func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 			b.GitHub.GroupIntent = &GroupIntent{Name: "manade-default", TemporaryName: "manade-default-aaaaaaaaaa", At: at}
 		},
 		"a served repository binding": func(b *Binding) { b.GitHub.Served = true },
-		"the owner class":             func(b *Binding) { b.State, b.DrainClass = StateDraining, "owner" },
+		"a read-back group on a repository binding": func(b *Binding) {
+			b.Members[0].ReadBackAt, b.Members[0].ReadBackGroup = at, 3
+		},
+		"the owner class": func(b *Binding) { b.State, b.DrainClass = StateDraining, "owner" },
 		"a permission drain of a repository binding": func(b *Binding) {
 			b.State, b.DrainClass, b.Members[0].Departure = StateDraining, DrainPermission, DepartureHandoff
 		},
@@ -466,7 +469,7 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
 			b := groupBinding(t, at)
-			b.GitHub.Ownership = o
+			b.GitHub.Ownership, b.GitHub.Served = o, o == OwnershipProven
 			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 				t.Fatalf("commit: %v", err)
 			}
@@ -475,6 +478,19 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A group's evidence holds together: a member's read-back names the group
+// that made it and one not read back names none, and a proven group has
+// served (§9.5 "Each member's departure", "A group's ownership has three
+// recorded states").
+func TestWriteDeriveRefusesIncoherentGroupEvidence(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	refusesEach(t, at, groupBinding, map[string]func(*Binding){
+		"a read-back naming no group":         func(b *Binding) { b.Members[0].ReadBackGroup = 0 },
+		"a read-back group with no read-back": func(b *Binding) { b.Members[1].ReadBackGroup = 12 },
+		"a proven group that has not served":  func(b *Binding) { b.GitHub.Ownership = OwnershipProven },
+	})
 }
 
 // A group binding holds no member only once cut: the write-out that leaves
