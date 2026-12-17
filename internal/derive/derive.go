@@ -225,7 +225,7 @@ func (d *deriver) privilege(profile string) json.RawMessage {
 // and superseded before then; either way keep answers the successor (§9.5
 // "A permission change replaces the group"). The successor is created
 // before the frozen row's write-out, so a predecessor that write-out cuts
-// is still its name holder: it holds the final name until it is deleted.
+// is still its name-holder hint.
 func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []store.Binding) (store.Binding, bool) {
 	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
 		if !b.GitHub.Served {
@@ -257,8 +257,6 @@ func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []stor
 // nothing drains (§9.5 "Each member's departure").
 const causeSuperseded = "superseded"
 
-// cut ends b for cause at the derive's time, with no class and no
-// replacement; its members stay as they were.
 func (d *deriver) cut(b *store.Binding, cause string) {
 	b.State, b.DrainClass, b.Cause, b.Since, b.ReplacedBy = store.StateCut, "", cause, d.st.At, ""
 }
@@ -289,18 +287,18 @@ func (d *deriver) freeze(b *store.Binding) {
 // members leaves with no member, since it serves no repository (§9.6).
 const causeUnreachable = "repository_unreachable"
 
-// reached answers b's members whose repositories its account still
-// reaches: a gone member is written out at once (§9.5's unreachable member
-// row, §9.8), except a finished one, which is on no GitHub list and stays
-// on its row whatever a later derive reads, so the row is never restored.
+// reached answers b's members less each whose repository its account no
+// longer reaches, written out at once (§9.5's unreachable member row, §9.8),
+// except a finished one: it is on no GitHub list and stays on its row
+// whatever a later derive reads, so the row is never restored.
 func (d *deriver) reached(b *store.Binding) []store.Member {
 	return slices.DeleteFunc(b.Members, func(m store.Member) bool {
 		return m.Departure != store.DepartureFinished && d.goneFrom(m.Repository, b.Account)
 	})
 }
 
-// writeOut keeps group binding b's reached members and cuts it once none
-// is left, reporting that cut (§5.7 Derive step 1, §9.6).
+// writeOut keeps the members of group binding b that reached keeps and
+// cuts it once none is left, reporting that cut (§5.7 Derive step 1, §9.6).
 func (d *deriver) writeOut(b *store.Binding) bool {
 	if b.Members = d.reached(b); len(b.Members) > 0 {
 		return false
@@ -309,8 +307,8 @@ func (d *deriver) writeOut(b *store.Binding) bool {
 	return true
 }
 
-// groupMembers answers a group binding's members: those it has, less each
-// whose repository is gone, and those members adds.
+// groupMembers answers a group binding's members: those reached keeps and
+// those members adds.
 func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Member {
 	out := d.reached(b)
 	for _, r := range members {
@@ -323,8 +321,7 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 }
 
 // drop handles b, whose key the document no longer calls for. A group
-// binding keeps its reached members, and one left with no member is cut
-// (§9.6); a repository binding whose repository its account reads
+// binding is written out, and one left with no member is cut (§9.6); a repository binding whose repository its account reads
 // public is cut at once (§9.8); one whose repository is otherwise gone
 // keeps its state for the realiser's cut (§9.6); an active group binding
 // that has not served is superseded; any other active binding drains,
@@ -527,8 +524,7 @@ func (d *deriver) settingsStart(repo forge.ID, profile string, routes map[forge.
 	return d.st.At
 }
 
-// create binds k anew on members. Where k has predecessors, its name
-// holder is the one that took the final name.
+// create binds k anew on members, with its predecessors' name-holder hint.
 func (d *deriver) create(k *key, members []forge.ID, rows []store.Binding) store.Binding {
 	b := store.Binding{
 		ID: newID(k, d.st.Derived.Sequence, d.taken), Forge: k.account.Forge, Account: k.account,

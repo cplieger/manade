@@ -576,10 +576,58 @@ func TestAFinishedMemberOutlivesItsRepositorysReach(t *testing.T) {
 	})
 }
 
+// A row whose members have all finished stays on its row, draining, once
+// every one of their repositories is lost: the write-out keeps a finished
+// member, so the unreachable cut never takes the row, whether it drains by
+// realisation or as a permission predecessor (§9.5 "Each member's
+// departure", §9.6).
+func TestARowOfFinishedMembersOutlivesEveryReach(t *testing.T) {
+	lose := func(t *testing.T, doc *config.Config, prev State, res Result, want string) {
+		t.Helper()
+		if b := teamCI(t, res.Bindings, store.StateDraining); line(b) != want {
+			t.Fatalf("%s, want %s", line(b), want)
+		}
+		lost := afterPass(prev, res, t2)
+		for _, r := range []string{"github:41", "github:42"} {
+			lost.Inventory[id(r)] = config.RepositoryFacts{Unreachable: true}
+		}
+		got := run(t, doc, &lost)
+		i := slices.IndexFunc(got.Bindings, func(b store.Binding) bool {
+			return b.Profile == "team-ci" && b.Strategy == store.StrategyGroup && b.State == store.StateDraining
+		})
+		if i < 0 || line(got.Bindings[i]) != want {
+			t.Errorf("team-ci's draining group gone or changed in %v, want %s", lines(got.Bindings), want)
+		}
+	}
+	t.Run("a realisation drain", func(t *testing.T) {
+		st, base := servedBound(t)
+		doc := parse(t, fourOwners, st.Inventory)
+		free := afterPass(st, base, t1)
+		free.Accounts[teamOrg] = store.StrategyRepository
+		moved := run(t, doc, &free)
+		moved.Bindings = serving(moved.Bindings)
+		pass := afterPass(free, moved, t2)
+		lose(t, doc, pass, run(t, doc, &pass), "group github:2002 team-ci [github:41 finished, github:42 finished] draining realisation")
+	})
+	t.Run("a permission predecessor", func(t *testing.T) {
+		served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
+		st := fresh()
+		first := run(t, parse(t, documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"]`)), st.Inventory), &st)
+		first.Bindings = serving(first.Bindings)
+		next := afterSave(st, first, t1)
+		doc := parse(t, documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"], "allow_root": true`)), next.Inventory)
+		frozen := run(t, doc, &next)
+		frozen.Bindings = serving(frozen.Bindings)
+		pass := afterPass(next, frozen, t2)
+		lose(t, doc, pass, run(t, doc, &pass), "group github:2002 team-ci [github:41 finished, github:42 finished] draining permission")
+	})
+}
+
 // A finished handoff takes no departure sequence, so a pending settings
 // member that the finished predicate finishes on a row the derive cuts or
 // leaves to its cut holds none, and a row left draining takes the class its
-// members give (§9.5 "A departure's sequence").
+// members give (§9.5 "A departure's sequence"). The replacement is injected
+// as stored state beside the pending row, not reached through a plan change.
 func TestAFinishedMemberHoldsNoLeavingSequence(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)

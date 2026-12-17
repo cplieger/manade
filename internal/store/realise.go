@@ -428,12 +428,9 @@ func oneActivePerKey(rows map[string]*Binding) error {
 	return nil
 }
 
-// checkTransition holds b to was, its stored copy when stored and an
-// empty binding otherwise: the realiser's facts are written as stored, none
-// on a new row; a stored binding keeps its key and, as a permission
-// predecessor, its class until it is cut; a draining one keeps its snapshot
-// and privilege; a cut or deleted one is never written again; and its
-// members are as checkMemberTransitions holds them.
+// checkTransition answers the first stored fact b, a derive's row at
+// sequence seq, rewrites over was, its stored copy, or an empty binding
+// when it is not stored (design §9.5 "Facts and projections").
 func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
 	switch {
 	case !same(b.realised(), was.realised()):
@@ -443,20 +440,36 @@ func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
 		return errors.New("a stored binding keeps its key")
 	case was.State == StateCut || was.State == StateDeleted:
 		return errors.New("a cut binding written again")
-	case was.DrainClass == DrainPermission && b.State != StateCut && b.DrainClass != DrainPermission:
-		return errors.New("a permission predecessor that stops being one")
-	case b.State == StateDraining && (!same(b.Snapshot, was.Snapshot) || !same(b.Privilege, was.Privilege)):
-		return errors.New("a draining binding's snapshot rewritten")
+	default:
+		if err := checkHeld(was, b); err != nil {
+			return err
+		}
 	}
 	return checkMemberTransitions(was, b, seq)
 }
 
-// checkMemberTransitions holds each member of b to its copy in was, none
-// for a new member: a finished member stays on the row, finished; one b
-// leaves out takes its realiser's facts with it; a recorded start is kept
-// while its departure lasts; and a leaving sequence is the one its
-// departure began with, or seq, the derive's, for a departure that begins
-// here, so no departure takes another's (§9.5 "A departure's sequence").
+// checkHeld answers the first fact a derive recorded on was, a stored live
+// binding, that b rewrites.
+func checkHeld(was, b *Binding) error {
+	freezes := b.DrainClass == DrainPermission && was.DrainClass != DrainPermission
+	switch {
+	case was.DrainClass == DrainPermission && b.State != StateCut && b.DrainClass != DrainPermission:
+		return errors.New("a permission predecessor that stops being one")
+	case b.NameHolder != was.NameHolder:
+		return errors.New("a name holder rewritten")
+	case b.State == was.State && !freezes && !b.Since.Equal(was.Since):
+		return errors.New("a binding's start moved within its state")
+	case b.State != StateActive && (!same(b.Snapshot, was.Snapshot) || !same(b.Privilege, was.Privilege)):
+		return errors.New("an inactive binding's snapshot or privilege rewritten")
+	case was.State == StateDraining && b.State != StateActive && b.Revision != was.Revision:
+		return errors.New("a draining binding's revision rewritten")
+	}
+	return nil
+}
+
+// checkMemberTransitions answers the first stored member fact b rewrites
+// over was at the derive's sequence seq (design §9.5 "A departure's
+// sequence").
 func checkMemberTransitions(was, b *Binding, seq uint64) error {
 	stored := make(map[forge.ID]*Member, len(was.Members))
 	for k := range was.Members {
@@ -708,7 +721,7 @@ func checkLeaving(m *Member, seq uint64) error {
 
 // checkStrategy holds a repository binding to its one repository, with no
 // runner group and no permission drain, and a group binding to a known
-// ownership, a group once proven and, until it is cut, a member.
+// ownership, a group while proven and, until it is cut, a member.
 func checkStrategy(b *Binding) error {
 	switch b.Strategy {
 	case StrategyRepository:
@@ -751,28 +764,22 @@ func checkIntents(g *GitHubObjects) error {
 }
 
 // checkLifecycle holds the class to the drain: a draining binding has one
-// of the three, an active one none.
+// of the three, any other none, so every cut has one shape (§9.5).
 func checkLifecycle(st BindingState, c DrainClass) error {
 	switch st {
-	case StateActive:
+	case StateActive, StateCut, StateDeleted:
 		if c != "" {
-			return errors.New("a drain class on an active binding")
+			return errors.New("a drain class on a binding that is not draining")
 		}
 		return nil
 	case StateDraining:
-		if c == "" {
-			return errors.New("a draining binding has a drain class")
-		}
-	case StateCut, StateDeleted:
-		if c == "" {
+		switch c {
+		case DrainSettings, DrainRealisation, DrainPermission:
 			return nil
+		case "":
+			return errors.New("a draining binding with no drain class")
 		}
-	default:
-		return errors.New("an unknown state")
+		return errors.New("an unknown drain class")
 	}
-	switch c {
-	case DrainSettings, DrainRealisation, DrainPermission:
-		return nil
-	}
-	return errors.New("an unknown drain class")
+	return errors.New("an unknown state")
 }

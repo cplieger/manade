@@ -136,19 +136,17 @@ func (s *Store) PutDrainJobs(ctx context.Context, j *DrainJobs) error {
 		return errors.New("store: drain jobs need their binding and read time")
 	}
 	return s.Update(ctx, func(tx *bolttable.Tx) error {
-		b, _, err := bindings.Get(tx.Read(), []byte(j.Binding))
+		b, found, err := bindings.Get(tx.Read(), []byte(j.Binding))
 		if err != nil {
 			return err
 		}
-		if !b.drains(j) {
+		if !found || !b.drains(j) {
 			return errors.New("store: drain jobs of another drain")
 		}
 		return drainJobs.Put(tx, drainJobsKey(j), j)
 	})
 }
 
-// drains reports whether j samples b's current drain: b draining since
-// j.Since, or j.Member leaving b under j.LeavingSeq.
 func (b *Binding) drains(j *DrainJobs) bool {
 	if b.State != StateDraining {
 		return false

@@ -75,23 +75,30 @@ func TestPutLeftoverRefusesAMalformedRow(t *testing.T) {
 }
 
 // A drain's pre-cutoff jobs are the ones queued before its start that the
-// last queue read saw, for the binding and for each leaving member, each
-// replaced whole by the next read and kept across a restart (§9.7).
+// last queue read saw, for the binding and for each leaving member, on every
+// drain class, each replaced whole by the next read and kept across a
+// restart (§9.7).
 func TestDrainJobsAreReplacedWholeByEachRead(t *testing.T) {
 	path := testPath(t)
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	s := mustOpen(t, path, "v1.0.0-dev.1")
-	other := frozenBinding(t, at)
-	other.ID = "b-1"
-	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{frozenBinding(t, at), other}); err != nil {
+	since, read := at.Add(time.Hour), at.Add(2*time.Hour)
+	realisation := frozenBinding(t, at)
+	realisation.ID, realisation.DrainClass = "b-2", DrainRealisation
+	settings := repoBinding(t, at)
+	settings.State, settings.DrainClass, settings.Since = StateDraining, DrainSettings, since
+	settings.Members[0].Departure, settings.Members[0].LeavingSince, settings.Members[0].LeavingSeq = DepartureSettings, since, 1
+	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{frozenBinding(t, at), realisation, settings}); err != nil {
 		t.Fatal(err)
 	}
-	since, member := at.Add(time.Hour), gh(t, "github:32")
+	member, repo := gh(t, "github:32"), gh(t, "github:11")
 	for _, j := range []DrainJobs{
-		{Binding: "b-7", Since: since, ReadAt: at, JobIDs: []int64{901, 902, 903}},
-		{Binding: "b-7", Member: &member, LeavingSeq: 1, ReadAt: at, JobIDs: []int64{904}},
-		{Binding: "b-1", Since: since, ReadAt: at, JobIDs: []int64{801}},
-		{Binding: "b-7", Since: since, ReadAt: at.Add(time.Minute), JobIDs: []int64{903}},
+		{Binding: "b-7", Since: since, ReadAt: read, JobIDs: []int64{901, 902, 903}},
+		{Binding: "b-7", Member: &member, LeavingSeq: 1, ReadAt: read, JobIDs: []int64{904}},
+		{Binding: "b-2", Since: since, ReadAt: read, JobIDs: []int64{801}},
+		{Binding: "b-1", Since: since, ReadAt: read, JobIDs: []int64{701}},
+		{Binding: "b-1", Member: &repo, LeavingSeq: 1, ReadAt: read, JobIDs: []int64{702}},
+		{Binding: "b-7", Since: since, ReadAt: read.Add(time.Minute), JobIDs: []int64{903}},
 	} {
 		if err := s.PutDrainJobs(t.Context(), &j); err != nil {
 			t.Fatalf("PutDrainJobs: %v", err)
@@ -100,20 +107,97 @@ func TestDrainJobsAreReplacedWholeByEachRead(t *testing.T) {
 	mustClose(t, s)
 	s = mustOpen(t, path, "v1.0.0-dev.2")
 	defer mustClose(t, s)
-	got, err := s.DrainJobs(t.Context(), "b-7")
-	want := []DrainJobs{
-		{Binding: "b-7", Since: since, ReadAt: at.Add(time.Minute), JobIDs: []int64{903}},
-		{Binding: "b-7", Member: &member, LeavingSeq: 1, ReadAt: at, JobIDs: []int64{904}},
+	for id, want := range map[string][]DrainJobs{
+		"b-7": {
+			{Binding: "b-7", Since: since, ReadAt: read.Add(time.Minute), JobIDs: []int64{903}},
+			{Binding: "b-7", Member: &member, LeavingSeq: 1, ReadAt: read, JobIDs: []int64{904}},
+		},
+		"b-2": {{Binding: "b-2", Since: since, ReadAt: read, JobIDs: []int64{801}}},
+		"b-1": {
+			{Binding: "b-1", Since: since, ReadAt: read, JobIDs: []int64{701}},
+			{Binding: "b-1", Member: &repo, LeavingSeq: 1, ReadAt: read, JobIDs: []int64{702}},
+		},
+	} {
+		if got, err := s.DrainJobs(t.Context(), id); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s's drain jobs = %+v, %v; want %+v", id, got, err, want)
+		}
 	}
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("b-7's drain jobs = %+v, %v; want %+v", got, err, want)
-	}
-	if err := s.PutDrainJobs(t.Context(), &DrainJobs{Since: since, ReadAt: at}); err == nil {
+	if err := s.PutDrainJobs(t.Context(), &DrainJobs{Since: since, ReadAt: read}); err == nil {
 		t.Error("wrote drain jobs naming no binding")
 	}
 	if err := s.PutDrainJobs(t.Context(), &DrainJobs{Binding: "b-7", Since: since}); err == nil {
 		t.Error("wrote drain jobs with no read time")
 	}
+}
+
+// Each transition that ends a drain or a departure refuses the samples read
+// for it and keeps the stored ones as they were, while a sample of the drain
+// or departure that runs now is written: a restore and a new drain move the
+// binding's since, and a re-grant and a new withdrawal give the member a new
+// sequence (§9.7, §9.5 "A departure's sequence").
+func TestASampleOfAnEndedDrainIsRefusedAfterItsTransition(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	defer mustClose(t, s)
+	member := gh(t, "github:32")
+	drain := func(since, leaving time.Time, seq uint64) Binding {
+		b := frozenBinding(t, at)
+		b.DrainClass, b.Since = DrainRealisation, since
+		b.Members[1].LeavingSince, b.Members[1].LeavingSeq = leaving, seq
+		return b
+	}
+	derive := func(seq uint64, b Binding) {
+		t.Helper()
+		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: seq}, []Binding{b}); err != nil {
+			t.Fatalf("derive %d: %v", seq, err)
+		}
+	}
+	own := func(since time.Time) DrainJobs {
+		return DrainJobs{Binding: "b-7", Since: since, ReadAt: since.Add(time.Minute), JobIDs: []int64{901}}
+	}
+	left := func(seq uint64, read time.Time) DrainJobs {
+		return DrainJobs{Binding: "b-7", Member: &member, LeavingSeq: seq, ReadAt: read, JobIDs: []int64{904}}
+	}
+	var stored []DrainJobs
+	take := func(t *testing.T, write, refuse []DrainJobs) {
+		t.Helper()
+		for _, j := range refuse {
+			if err := s.PutDrainJobs(t.Context(), &j); err == nil {
+				t.Errorf("wrote %+v", j)
+			}
+		}
+		for _, j := range write {
+			if err := s.PutDrainJobs(t.Context(), &j); err != nil {
+				t.Fatalf("refused %+v: %v", j, err)
+			}
+		}
+		if len(write) > 0 {
+			stored = write
+		}
+		if got, err := s.DrainJobs(t.Context(), "b-7"); err != nil || !reflect.DeepEqual(got, stored) {
+			t.Errorf("stored %+v, %v; want %+v", got, err, stored)
+		}
+	}
+	first, second, again := at.Add(time.Hour), at.Add(3*time.Hour), at.Add(5*time.Hour)
+	derive(1, drain(first, first, 1))
+	take(t, []DrainJobs{own(first), left(1, first.Add(time.Minute))}, nil)
+
+	restored := drain(first, time.Time{}, 0)
+	restored.State, restored.DrainClass, restored.Since = StateActive, "", at.Add(2*time.Hour)
+	restored.Members[0].Departure, restored.Members[1].Departure = "", ""
+	derive(2, restored)
+	take(t, nil, []DrainJobs{own(first), left(1, second)})
+
+	derive(3, drain(second, second, 3))
+	take(t, []DrainJobs{own(second), left(3, second.Add(time.Minute))}, []DrainJobs{own(first), left(1, second)})
+
+	regranted := drain(second, time.Time{}, 0)
+	regranted.Members[1].Departure = DepartureHandoff
+	derive(4, regranted)
+	take(t, nil, []DrainJobs{left(3, again)})
+
+	derive(5, drain(second, again, 5))
+	take(t, []DrainJobs{own(second), left(5, again.Add(time.Minute))}, []DrainJobs{left(3, again)})
 }
 
 // A drain-jobs sample is written only for the drain or the departure it was

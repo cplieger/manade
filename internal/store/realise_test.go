@@ -172,46 +172,58 @@ func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 // bad derive never reaches the file.
 func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	cases := map[string]func(*Binding){
-		"no ID":                        func(b *Binding) { b.ID = "" },
-		"no profile":                   func(b *Binding) { b.Profile = "" },
-		"no forge":                     func(b *Binding) { b.Forge = "" },
-		"another forge":                func(b *Binding) { b.Forge = "gitlab" },
-		"no account":                   func(b *Binding) { b.Account = forge.ID{} },
-		"an unknown strategy":          func(b *Binding) { b.Strategy = "enterprise" },
-		"an unknown state":             func(b *Binding) { b.State = "stopping" },
-		"draining with no class":       func(b *Binding) { b.State = StateDraining },
-		"the credential class":         func(b *Binding) { b.State, b.DrainClass = StateDraining, "credential" },
-		"an unknown class":             func(b *Binding) { b.State, b.DrainClass = StateDraining, "operator" },
-		"active with a class":          func(b *Binding) { b.DrainClass = DrainSettings },
-		"a repository binding of two":  func(b *Binding) { b.Members = append(b.Members, Member{Repository: gh(t, "github:12")}) },
-		"a repository binding of none": func(b *Binding) { b.Members = nil },
-		"a member with no repository":  func(b *Binding) { b.Members[0].Repository = forge.ID{} },
-		"a group on a repository":      func(b *Binding) { b.GitHub.Group = &RunnerGroup{RESTID: 1, Name: "manade-default"} },
-		"a group intent on a repository": func(b *Binding) {
+	const (
+		oneRepository = "a repository binding serves one repository"
+		noGroup       = "a repository binding has no runner group"
+		unknownClass  = "an unknown drain class"
+		intent        = "a scale set intent needs its name, a nonce of 10 base32 characters and its time"
+		notDraining   = "a drain class on a binding that is not draining"
+	)
+	cases := map[string]refusal{
+		"no ID":                        {"no ID", func(b *Binding) { b.ID = "" }},
+		"no profile":                   {"no profile", func(b *Binding) { b.Profile = "" }},
+		"no forge":                     {"an unknown forge", func(b *Binding) { b.Forge = "" }},
+		"another forge":                {"an unknown forge", func(b *Binding) { b.Forge = "gitlab" }},
+		"no account":                   {"an account of another forge", func(b *Binding) { b.Account = forge.ID{} }},
+		"an unknown strategy":          {"an unknown strategy", func(b *Binding) { b.Strategy = "enterprise" }},
+		"an unknown state":             {"an unknown state", func(b *Binding) { b.State = "stopping" }},
+		"draining with no class":       {"a draining binding with no drain class", func(b *Binding) { b.State = StateDraining }},
+		"the credential class":         {unknownClass, func(b *Binding) { b.State, b.DrainClass = StateDraining, "credential" }},
+		"an unknown class":             {unknownClass, func(b *Binding) { b.State, b.DrainClass = StateDraining, "operator" }},
+		"active with a class":          {notDraining, func(b *Binding) { b.DrainClass = DrainSettings }},
+		"a cut with a class":           {notDraining, func(b *Binding) { b.State, b.DrainClass, b.Cause = StateCut, DrainSettings, "superseded" }},
+		"a deleted row with a class":   {notDraining, func(b *Binding) { b.State, b.DrainClass, b.Cause = StateDeleted, DrainRealisation, "superseded" }},
+		"a repository binding of two":  {oneRepository, func(b *Binding) { b.Members = append(b.Members, Member{Repository: gh(t, "github:12")}) }},
+		"a repository binding of none": {oneRepository, func(b *Binding) { b.Members = nil }},
+		"a member with no repository":  {"a repository of another forge", func(b *Binding) { b.Members[0].Repository = forge.ID{} }},
+		"a group on a repository":      {noGroup, func(b *Binding) { b.GitHub.Group = &RunnerGroup{RESTID: 1, Name: "manade-default"} }},
+		"a group intent on a repository": {noGroup, func(b *Binding) {
 			b.GitHub.GroupIntent = &GroupIntent{Name: "manade-default", TemporaryName: "manade-default-aaaaaaaaaa", At: at}
-		},
-		"a read-back group on a repository binding": func(b *Binding) {
+		}},
+		"a read-back group on a repository binding": {"a read-back group on a repository binding", func(b *Binding) {
 			b.Members[0].ReadBackAt, b.Members[0].ReadBackGroup = at, 3
-		},
-		"the owner class": func(b *Binding) { b.State, b.DrainClass = StateDraining, "owner" },
-		"a permission drain of a repository binding": func(b *Binding) {
+		}},
+		"the owner class": {unknownClass, func(b *Binding) { b.State, b.DrainClass = StateDraining, "owner" }},
+		"a permission drain of a repository binding": {"a repository binding changes its privilege in place", func(b *Binding) {
 			b.State, b.DrainClass, b.Members[0].Departure = StateDraining, DrainPermission, DepartureHandoff
-		},
-		"a replacement on a settings drain": func(b *Binding) {
+		}},
+		"a replacement on a settings drain": {"a replacement on a binding that is no permission predecessor", func(b *Binding) {
 			b.State, b.DrainClass, b.ReplacedBy = StateDraining, DrainSettings, "b-9"
-		},
-		"a credential with no ID":              func(b *Binding) { b.Credential.ID = "" },
-		"an ownership on a repository binding": func(b *Binding) { b.GitHub.Ownership = OwnershipProven },
-		"a scale set intent with no nonce": func(b *Binding) {
+		}},
+		"a cut keeping its replacement": {"a replacement on a binding that is no permission predecessor", func(b *Binding) {
+			b.State, b.Cause, b.ReplacedBy = StateCut, "repository_unreachable", "b-9"
+		}},
+		"a credential with no ID":              {"a credential reference with no ID", func(b *Binding) { b.Credential.ID = "" }},
+		"an ownership on a repository binding": {noGroup, func(b *Binding) { b.GitHub.Ownership = OwnershipProven }},
+		"a scale set intent with no nonce": {intent, func(b *Binding) {
 			b.GitHub.ScaleSetIntent = &ScaleSetIntent{Name: "default", At: at}
-		},
-		"a nonce that is not 10 base32 characters": func(b *Binding) {
+		}},
+		"a nonce that is not 10 base32 characters": {intent, func(b *Binding) {
 			b.GitHub.ScaleSetIntent = &ScaleSetIntent{Name: "default", Nonce: "h2k4m6p7r", At: at}
-		},
-		"a scale set intent with no time": func(b *Binding) {
+		}},
+		"a scale set intent with no time": {intent, func(b *Binding) {
 			b.GitHub.ScaleSetIntent = &ScaleSetIntent{Name: "default", Nonce: "h2k4m6p7r2"}
-		},
+		}},
 	}
 	refusesEach(t, at, repoBinding, cases)
 }
@@ -223,26 +235,30 @@ func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 // has its members' class (§9.5 "Each member's departure").
 func TestWriteDeriveRefusesAMalformedDeparture(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	refusesEach(t, at, frozenBinding, map[string]func(*Binding){
-		"an unknown departure":               func(b *Binding) { b.Members[1].Departure = "operator" },
-		"a class as a departure":             func(b *Binding) { b.Members[1].Departure = Departure(DrainRealisation) },
-		"no departure on a draining binding": func(b *Binding) { b.Members[0].Departure = "" },
-		"a departure on an active binding":   func(b *Binding) { b.State, b.DrainClass = StateActive, "" },
-		"a leaving time on a handoff":        func(b *Binding) { b.Members[0].LeavingSince = at },
-		"a leaving time on a finished member": func(b *Binding) {
+	const (
+		leavingTime = "a leaving time on a member not leaving"
+		classRule   = "a drain class its members do not give"
+	)
+	refusesEach(t, at, frozenBinding, map[string]refusal{
+		"an unknown departure":               {"an unknown departure", func(b *Binding) { b.Members[1].Departure = "operator" }},
+		"a class as a departure":             {"an unknown departure", func(b *Binding) { b.Members[1].Departure = Departure(DrainRealisation) }},
+		"no departure on a draining binding": {"no departure on a draining binding", func(b *Binding) { b.Members[0].Departure = "" }},
+		"a departure on an active binding":   {"a departure on an active binding", func(b *Binding) { b.State, b.DrainClass = StateActive, "" }},
+		"a leaving time on a handoff":        {leavingTime, func(b *Binding) { b.Members[0].LeavingSince = at }},
+		"a leaving time on a finished member": {leavingTime, func(b *Binding) {
 			b.Members[1].Departure, b.Members[1].LeavingSeq = DepartureFinished, 0
-		},
-		"a leaving sequence on a handoff":     func(b *Binding) { b.Members[0].LeavingSeq = 1 },
-		"a leaving member with no sequence":   func(b *Binding) { b.Members[1].LeavingSeq = 0 },
-		"a leaving sequence after its derive": func(b *Binding) { b.Members[1].LeavingSeq = 2 },
-		"a settings class with a handoff":     func(b *Binding) { b.DrainClass = DrainSettings },
-		"a realisation class with none": func(b *Binding) {
+		}},
+		"a leaving sequence on a handoff":     {"a leaving sequence on a member not leaving", func(b *Binding) { b.Members[0].LeavingSeq = 1 }},
+		"a leaving member with no sequence":   {"a leaving member with no sequence", func(b *Binding) { b.Members[1].LeavingSeq = 0 }},
+		"a leaving sequence after its derive": {"a leaving sequence after its derive", func(b *Binding) { b.Members[1].LeavingSeq = 2 }},
+		"a settings class with a handoff":     {classRule, func(b *Binding) { b.DrainClass = DrainSettings }},
+		"a realisation class with none": {classRule, func(b *Binding) {
 			b.DrainClass, b.Members[0].Departure, b.Members[0].LeavingSeq = DrainRealisation, DepartureSettings, 1
-		},
-		"an unknown ownership": func(b *Binding) { b.GitHub.Ownership = "adopted" },
-		"a group intent with no temporary name": func(b *Binding) {
+		}},
+		"an unknown ownership": {"an unknown ownership", func(b *Binding) { b.GitHub.Ownership = "adopted" }},
+		"a group intent with no temporary name": {"a group intent needs its name, temporary name and time", func(b *Binding) {
 			b.GitHub.GroupIntent.TemporaryName = ""
-		},
+		}},
 	})
 }
 
@@ -413,44 +429,75 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		b.DrainClass = DrainRealisation
 		return b
 	}
+	// restored is a whole restore as a derive writes it: active since the
+	// derive, its departures cleared and the profile's definition taken anew.
 	restored := func(b *Binding) {
-		b.State, b.DrainClass = StateActive, ""
+		b.State, b.DrainClass, b.Since, b.Revision = StateActive, "", at.Add(3*time.Hour), 2
+		b.Snapshot = json.RawMessage(`{"labels":["x"]}`)
 		for i := range b.Members {
 			b.Members[i].Departure, b.Members[i].LeavingSince, b.Members[i].LeavingSeq = "", time.Time{}, 0
 		}
 	}
+	const (
+		finishedUndone = "a finished member undone"
+		startMoved     = "a recorded start moved or cleared"
+		stopsBeing     = "a permission predecessor that stops being one"
+		snapshot       = "an inactive binding's snapshot or privilege rewritten"
+		sinceMoved     = "a binding's start moved within its state"
+		otherSequence  = "a leaving sequence of another departure"
+	)
 	for name, c := range map[string]struct {
 		fixture func(*testing.T, time.Time) Binding
 		mutate  func(*Binding)
-		ok      bool
+		rule    string // "" for a transition the store accepts
 	}{
-		"a finished member written out": {fixture: finished, mutate: func(b *Binding) { b.Members = b.Members[1:] }},
-		"finished undone":               {fixture: finished, mutate: func(b *Binding) { b.Members[0].Departure = DepartureHandoff }},
+		"a finished member written out": {fixture: finished, rule: "a finished member written out", mutate: func(b *Binding) { b.Members = b.Members[1:] }},
+		"finished undone":               {fixture: finished, rule: finishedUndone, mutate: func(b *Binding) { b.Members[0].Departure = DepartureHandoff }},
 		"a row holding a finished member restored": {fixture: func(t *testing.T, at time.Time) Binding {
 			b := finished(t, at)
 			b.DrainClass = DrainRealisation
 			return b
-		}, mutate: restored},
-		"a recorded start cleared under its departure": {mutate: func(b *Binding) { b.Members[1].LeavingSince = time.Time{} }},
-		"a permission class dropped":                   {mutate: func(b *Binding) { b.DrainClass = DrainRealisation }},
-		"a permission predecessor restored":            {mutate: restored},
-		"a drain frozen as a permission predecessor":   {fixture: realisation, mutate: func(b *Binding) { b.DrainClass = DrainPermission }, ok: true},
-		"a realisation drain restored":                 {fixture: realisation, mutate: restored, ok: true},
-		"a draining row's snapshot rewritten":          {mutate: func(b *Binding) { b.Snapshot = json.RawMessage(`{"labels":["x"]}`) }},
-		"a draining row's privilege rewritten":         {mutate: func(b *Binding) { b.Privilege = json.RawMessage(`{"grants":[]}`) }},
-		"a permission predecessor cut at its write-out": {ok: true, mutate: func(b *Binding) {
-			b.State, b.DrainClass, b.Cause, b.Members = StateCut, "", "repository_unreachable", nil
+		}, rule: finishedUndone, mutate: restored},
+		"a recorded start cleared under its departure": {rule: startMoved, mutate: func(b *Binding) { b.Members[1].LeavingSince = time.Time{} }},
+		"a permission class dropped":                   {rule: stopsBeing, mutate: func(b *Binding) { b.DrainClass = DrainRealisation }},
+		"a permission predecessor restored":            {rule: stopsBeing, mutate: restored},
+		"a drain frozen as a permission predecessor": {fixture: realisation, mutate: func(b *Binding) {
+			b.DrainClass, b.Since = DrainPermission, at.Add(2*time.Hour)
 		}},
-		"a recorded start moved later":   {mutate: func(b *Binding) { b.Members[1].LeavingSince = at.Add(2 * time.Minute) }},
-		"a recorded start moved earlier": {mutate: func(b *Binding) { b.Members[1].LeavingSince = at }},
-		"a leaving sequence changed":     {mutate: func(b *Binding) { b.Members[1].LeavingSeq = 2 }},
-		"a new departure taking an old sequence": {mutate: func(b *Binding) {
+		"a realisation drain restored":         {fixture: realisation, mutate: restored},
+		"a draining row's snapshot rewritten":  {rule: snapshot, mutate: func(b *Binding) { b.Snapshot = json.RawMessage(`{"labels":["x"]}`) }},
+		"a draining row's privilege rewritten": {rule: snapshot, mutate: func(b *Binding) { b.Privilege = json.RawMessage(`{"grants":[]}`) }},
+		"a draining row's revision rewritten":  {rule: "a draining binding's revision rewritten", mutate: func(b *Binding) { b.Revision = 5 }},
+		"a drain's start moved":                {rule: sinceMoved, mutate: func(b *Binding) { b.Since = at.Add(2 * time.Hour) }},
+		"a drain's start cleared":              {rule: sinceMoved, mutate: func(b *Binding) { b.Since = time.Time{} }},
+		"an active row's start moved":          {fixture: groupBinding, rule: sinceMoved, mutate: func(b *Binding) { b.Since = at.Add(time.Hour) }},
+		"a name holder set on a stored row":    {rule: "a name holder rewritten", mutate: func(b *Binding) { b.NameHolder = "b-3" }},
+		"a permission predecessor cut at its write-out": {mutate: func(b *Binding) {
+			b.State, b.DrainClass, b.Cause, b.Since, b.Members = StateCut, "", "repository_unreachable", at.Add(2*time.Hour), nil
+		}},
+		"a predecessor cut with its snapshot rewritten": {rule: snapshot, mutate: func(b *Binding) {
+			b.State, b.DrainClass, b.Cause, b.Members = StateCut, "", "repository_unreachable", nil
+			b.Privilege = json.RawMessage(`{"grants":[]}`)
+		}},
+		"an active row cut with its snapshot rewritten": {fixture: groupBinding, rule: snapshot, mutate: func(b *Binding) {
+			b.State, b.Cause, b.Snapshot = StateCut, "superseded", json.RawMessage(`{"labels":["x"]}`)
+		}},
+		"a predecessor cut with its revision rewritten": {rule: "a draining binding's revision rewritten", mutate: func(b *Binding) {
+			b.State, b.DrainClass, b.Cause, b.Members, b.Revision = StateCut, "", "repository_unreachable", nil, 5
+		}},
+		"an active row cut at a later revision": {fixture: groupBinding, mutate: func(b *Binding) {
+			b.State, b.Cause, b.Since, b.Revision = StateCut, "superseded", at.Add(time.Hour), 5
+		}},
+		"a recorded start moved later":   {rule: startMoved, mutate: func(b *Binding) { b.Members[1].LeavingSince = at.Add(2 * time.Minute) }},
+		"a recorded start moved earlier": {rule: startMoved, mutate: func(b *Binding) { b.Members[1].LeavingSince = at }},
+		"a leaving sequence changed":     {rule: otherSequence, mutate: func(b *Binding) { b.Members[1].LeavingSeq = 2 }},
+		"a new departure taking an old sequence": {rule: otherSequence, mutate: func(b *Binding) {
 			b.Members[0].Departure, b.Members[0].LeavingSeq = DepartureSettings, 1
 		}},
-		"a new departure taking this derive's sequence": {ok: true, mutate: func(b *Binding) {
+		"a new departure taking this derive's sequence": {mutate: func(b *Binding) {
 			b.Members[0].Departure, b.Members[0].LeavingSeq = DepartureSettings, 2
 		}},
-		"a recorded start cleared": {ok: true, mutate: func(b *Binding) {
+		"a recorded start cleared": {mutate: func(b *Binding) {
 			b.Members[1].Departure, b.Members[1].LeavingSince, b.Members[1].LeavingSeq = DepartureHandoff, time.Time{}, 0
 		}},
 	} {
@@ -464,15 +511,15 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			next := fixture(t, at)
 			c.mutate(&next)
 			err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{next})
-			switch {
-			case c.ok && err != nil:
-				t.Fatalf("refused: %v", err)
-			case !c.ok && err == nil:
-				t.Fatal("committed")
-			case !c.ok:
-				if _, got, err := s.Bindings(t.Context()); err != nil || !reflect.DeepEqual(got, []Binding{first}) {
-					t.Errorf("after the refusal: %+v, %v", got, err)
+			if c.rule == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
 				}
+				return
+			}
+			refused(t, err, c.rule)
+			if _, got, err := s.Bindings(t.Context()); err != nil || !reflect.DeepEqual(got, []Binding{first}) {
+				t.Errorf("after the refusal: %+v, %v", got, err)
 			}
 		})
 	}
@@ -514,7 +561,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			}
 		}
 	})
-	t.Run("a pending start the realiser records under its departure's sequence", func(t *testing.T) {
+	t.Run("a pending start a later derive records under its departure's sequence", func(t *testing.T) {
 		pending := frozenBinding(t, at)
 		pending.Members[1].LeavingSince = time.Time{}
 		s := stored(t, pending)
@@ -522,8 +569,8 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			t.Errorf("refused the start recorded with the sequence its departure began with: %v", err)
 		}
 	})
-	refusesEach(t, at, groupBinding, map[string]func(*Binding){
-		"a repository listed twice": func(b *Binding) { b.Members[1].Repository = b.Members[0].Repository },
+	refusesEach(t, at, groupBinding, map[string]refusal{
+		"a repository listed twice": {"a repository listed twice", func(b *Binding) { b.Members[1].Repository = b.Members[0].Repository }},
 	})
 }
 
@@ -556,17 +603,30 @@ func TestWriteDeriveRefusesTwoRowsOfOneBinding(t *testing.T) {
 	}
 }
 
-func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time) Binding, cases map[string]func(*Binding)) {
+// refusal is a change to a well-formed fixture and the rule the store's
+// refusal of it names, so a case refused by another rule fails.
+type refusal struct {
+	rule   string
+	mutate func(*Binding)
+}
+
+// refused fails t unless err names rule.
+func refused(t *testing.T, err error, rule string) {
 	t.Helper()
-	for name, mutate := range cases {
+	if err == nil || !strings.Contains(err.Error(), rule) {
+		t.Fatalf("got %v, want the refusal %q", err, rule)
+	}
+}
+
+func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time) Binding, cases map[string]refusal) {
+	t.Helper()
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
 			b := fixture(t, at)
-			mutate(&b)
-			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err == nil {
-				t.Fatal("committed")
-			}
+			c.mutate(&b)
+			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}), c.rule)
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
 				t.Errorf("after the refusal: %+v, %+v, %v", d, got, err)
 			}
@@ -580,7 +640,7 @@ func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time)
 func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 	const needle = "/run/secrets/token x"
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	refused := func(t *testing.T, err error) {
+	echoesNothing := func(t *testing.T, err error) {
 		t.Helper()
 		if err == nil {
 			t.Fatal("committed")
@@ -608,7 +668,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 			b := c.fixture(t, at)
 			b.ID = needle
 			c.mutate(&b)
-			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}))
+			echoesNothing(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}))
 		})
 	}
 	t.Run("a stored ID whose key moves", func(t *testing.T) {
@@ -620,7 +680,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 			t.Fatalf("first commit: %v", err)
 		}
 		b.Profile = "build"
-		refused(t, commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{b}))
+		echoesNothing(t, commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{b}))
 	})
 	for name, mutate := range map[string]func(*Leftover){
 		"a leftover's ID beside no object ID": func(l *Leftover) { l.ID, l.ObjectID = needle, 0 },
@@ -632,7 +692,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 			defer mustClose(t, s)
 			l := leftover(t, at)
 			mutate(&l)
-			refused(t, s.PutLeftover(t.Context(), &l))
+			echoesNothing(t, s.PutLeftover(t.Context(), &l))
 		})
 	}
 }
@@ -658,14 +718,18 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 }
 
 // A group's evidence holds together: a member's read-back names the group
-// that made it and one not read back names none (§9.5 "Each member's
-// departure").
-func TestWriteDeriveRefusesIncoherentGroupEvidence(t *testing.T) {
+// that made it and one not read back names none, and a group proven now has
+// its group (§9.5 "Each member's departure"). The evidence is the
+// realiser's, so its write is the one refused.
+func TestARealiserWriteRefusesIncoherentGroupEvidence(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	refusesEach(t, at, groupBinding, map[string]func(*Binding){
-		"a read-back naming no group":         func(b *Binding) { b.Members[0].ReadBackGroup = 0 },
-		"a read-back group with no read-back": func(b *Binding) { b.Members[1].ReadBackGroup = 12 },
-		"proven with no group":                func(b *Binding) { b.GitHub.Ownership, b.GitHub.Group = OwnershipProven, nil },
+	const readBack = "a group member's read-back without the group that made it"
+	refusesEach(t, at, groupBinding, map[string]refusal{
+		"a read-back naming no group":         {readBack, func(b *Binding) { b.Members[0].ReadBackGroup = 0 }},
+		"a read-back group with no read-back": {readBack, func(b *Binding) { b.Members[1].ReadBackGroup = 12 }},
+		"proven with no group": {"store: realised 0: a proven group binding with no group", func(b *Binding) {
+			b.GitHub.Ownership, b.GitHub.Group = OwnershipProven, nil
+		}},
 	})
 }
 
@@ -707,15 +771,16 @@ func TestCheckDeriveRefusesIncoherentService(t *testing.T) {
 		b.Members[0].ServedOn = &ServedOn{ScaleSet: 3}
 		return b
 	}
+	const strategy = "a member served through a group its strategy does not give"
 	for name, c := range map[string]struct {
 		fixture func(*testing.T, time.Time) Binding
-		mutate  func(*Binding)
+		refusal
 	}{
-		"a member served by a binding that has not served": {served, func(b *Binding) { b.GitHub.Served = false }},
-		"a group member served through no scale set":       {served, func(b *Binding) { b.Members[0].ServedOn.ScaleSet = 0 }},
-		"a group member served through no group":           {served, func(b *Binding) { b.Members[0].ServedOn.Group = 0 }},
-		"a repository member served through no scale set":  {servedRepo, func(b *Binding) { b.Members[0].ServedOn.ScaleSet = 0 }},
-		"a repository member served through a group":       {servedRepo, func(b *Binding) { b.Members[0].ServedOn.Group = 12 }},
+		"a member served by a binding that has not served": {served, refusal{"a member served by a binding that has not served", func(b *Binding) { b.GitHub.Served = false }}},
+		"a group member served through no scale set":       {served, refusal{"a member served through no scale set", func(b *Binding) { b.Members[0].ServedOn.ScaleSet = 0 }}},
+		"a group member served through no group":           {served, refusal{strategy, func(b *Binding) { b.Members[0].ServedOn.Group = 0 }}},
+		"a repository member served through no scale set":  {servedRepo, refusal{"a member served through no scale set", func(b *Binding) { b.Members[0].ServedOn.ScaleSet = 0 }}},
+		"a repository member served through a group":       {servedRepo, refusal{strategy, func(b *Binding) { b.Members[0].ServedOn.Group = 12 }}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ok := c.fixture(t, at)
@@ -724,9 +789,7 @@ func TestCheckDeriveRefusesIncoherentService(t *testing.T) {
 			}
 			b := c.fixture(t, at)
 			c.mutate(&b)
-			if err := CheckDerive([]Binding{b}, 2, []Binding{b}); err == nil {
-				t.Error("accepted")
-			}
+			refused(t, CheckDerive([]Binding{b}, 2, []Binding{b}), c.rule)
 		})
 	}
 }
@@ -934,11 +997,11 @@ func TestAGroupBindingHoldsNoMemberOnlyOnceCut(t *testing.T) {
 	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 		t.Errorf("commit: %v", err)
 	}
-	refusesEach(t, at, frozenBinding, map[string]func(*Binding){
-		"an active group of none":     func(b *Binding) { b.State, b.DrainClass, b.Members = StateActive, "", nil },
-		"a permission drain of none":  func(b *Binding) { b.Members = nil },
-		"a realisation drain of none": func(b *Binding) { b.DrainClass, b.Members = DrainRealisation, nil },
-		"a settings drain of none":    func(b *Binding) { b.DrainClass, b.Members = DrainSettings, nil },
+	const none = "a group binding with no member that is not cut"
+	refusesEach(t, at, frozenBinding, map[string]refusal{
+		"an active group of none":    {none, func(b *Binding) { b.State, b.DrainClass, b.Members = StateActive, "", nil }},
+		"a permission drain of none": {none, func(b *Binding) { b.Members = nil }},
+		"a settings drain of none":   {none, func(b *Binding) { b.DrainClass, b.Members = DrainSettings, nil }},
 	})
 }
 
