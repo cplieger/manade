@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/config/configtest"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -167,5 +169,74 @@ func TestANarrowingCommitsWhicheverRowSortsFirst(t *testing.T) {
 	}
 	if _, stored := committed(t, s); !reflect.DeepEqual(stored, got.Bindings) {
 		t.Errorf("committed\n%v\nwant\n%v", lines(stored), lines(got.Bindings))
+	}
+}
+
+// A pass that reads a repository public commits its bindings cut, and the
+// pass that reads it private again commits a new binding beside the cut
+// one, which reads back cut under its own ID (design §9.5 "A repository
+// turned public").
+func TestAPublicCutCommitsAndAPrivatePassBindsAnew(t *testing.T) {
+	s := openStore(t)
+	st, base := bound(t)
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		return store.WriteDerive(tx, st.Derived, base.Bindings)
+	}); err != nil {
+		t.Fatalf("the first derive: %v", err)
+	}
+	doc, err := config.Committed(configtest.Document(config.FirstStart, []byte(fourOwners)))
+	if err != nil {
+		t.Fatalf("Committed: %v", err)
+	}
+	pass := func(t *testing.T, in *State) (Result, []store.Binding) {
+		t.Helper()
+		var res Result
+		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+			var err error
+			res, err = Commit(tx, doc, in.Derived.Revision, &in.Input)
+			return err
+		}); err != nil {
+			t.Fatalf("the pass's derive: %v", err)
+		}
+		_, rows := committed(t, s)
+		for _, b := range res.Bindings {
+			if i := slices.IndexFunc(rows, func(r store.Binding) bool { return r.ID == b.ID }); i < 0 || !reflect.DeepEqual(rows[i], b) {
+				t.Fatalf("committed\n%v\nwant every row of\n%v", lines(rows), lines(res.Bindings))
+			}
+		}
+		return res, rows
+	}
+	public := afterPass(st, base, t1)
+	public.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg, Public: true}
+	res, rows := pass(t, &public)
+	var cut []store.Binding
+	for _, p := range []string{"default", "free-ci"} {
+		c := byKey(t, rows, freeOrg, p, "github:31")
+		if c.State != store.StateCut || c.Cause != "repository_public" || !c.Since.Equal(t1) {
+			t.Fatalf("stored %s since %v, want cut repository_public since t1", line(c), c.Since)
+		}
+		cut = append(cut, c)
+	}
+
+	private := afterPass(public, res, t2)
+	private.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg}
+	_, rows = pass(t, &private)
+	for _, c := range cut {
+		var old, bound []store.Binding
+		for _, b := range rows {
+			switch {
+			case b.ID == c.ID:
+				old = append(old, b)
+			case b.Strategy == c.Strategy && b.Account == c.Account && b.Profile == c.Profile &&
+				b.Members[0].Repository == c.Members[0].Repository && b.State == store.StateActive:
+				bound = append(bound, b)
+			}
+		}
+		if len(old) != 1 || old[0].State != store.StateCut || old[0].Cause != "repository_public" || !old[0].Since.Equal(t1) {
+			t.Errorf("%s: stored %v under the cut ID, want it read back cut repository_public since t1", c.Profile, lines(old))
+		}
+		if len(bound) != 1 {
+			t.Errorf("%s: stored active %v beside the cut %s, want one new binding", c.Profile, lines(bound), c.ID)
+		}
 	}
 }
