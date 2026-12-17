@@ -14,7 +14,7 @@ require (
 	github.com/cplieger/go/health/v2 v2.1.0-dev.11
 	github.com/cplieger/go/httpcache v1.2.0-dev.17
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.18
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.46
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.53
 	github.com/cplieger/go/httpwire v1.0.0-dev.60
 	github.com/cplieger/go/jsonx v1.2.0-dev.10
 	github.com/cplieger/go/keylock v1.2.0-dev.2
