@@ -67,12 +67,12 @@ func productStates(t *testing.T) map[string]State {
 	}
 }
 
-// A catch-up (at start, after an archive import, after an account pass)
-// reads the committed document alone, with no previous one, and answers what
-// the save's own derive answered over the same product state (design §5.7,
+// The derive of an account registry transaction reads the committed
+// document alone, with no previous one, and answers what the save's own
+// derive answered over the same product state (design §5.7,
 // the kit's gate). The save's derive reads the model the save validated
 // against the document it replaced and the facts it read.
-func TestACatchUpAnswersTheSavesDerive(t *testing.T) {
+func TestTheCommittedDocumentsDeriveAnswersTheSaves(t *testing.T) {
 	saves := map[string]struct{ prev, next string }{
 		"a first document":                         {"", fourOwners},
 		"an import serving an unknown repository":  {"", importedAhead},
@@ -98,7 +98,7 @@ func TestACatchUpAnswersTheSavesDerive(t *testing.T) {
 				}
 				caught := Run(committed, new(clone(st)))
 				if !reflect.DeepEqual(caught, live) {
-					t.Errorf("catch-up:\n  %v\n  routes %v\nsave's derive:\n  %v\n  routes %v",
+					t.Errorf("the committed document's derive:\n  %v\n  routes %v\nsave's derive:\n  %v\n  routes %v",
 						lines(caught.Bindings), caught.Routes, lines(live.Bindings), live.Routes)
 				}
 			})

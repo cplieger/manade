@@ -3,8 +3,9 @@
 // each repository's routing variable (design §5.7, §9.5).
 //
 // Run is pure, and reads no previous document: everything a drain needs to
-// know of the past is on the binding rows, so a derive after an archive
-// import or at start answers what the save's own derive would have.
+// know of the past is on the binding rows, so the derive of an account
+// registry transaction, which reads the committed document alone, answers
+// what the save's own derive would have over the same product state.
 package derive
 
 import (

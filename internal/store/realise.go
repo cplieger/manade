@@ -88,8 +88,10 @@ type Binding struct {
 	// NameHolder is a successor's undeleted predecessor that holds the
 	// final name.
 	NameHolder string `json:"name_holder,omitempty"`
-	// Snapshot is the profile's definition at Revision, which a draining
-	// binding keeps so its runners start under it after the profile changes.
+	// Snapshot is the profile's definition as the last derive that kept the
+	// binding active read it; a draining binding keeps it, so its runners
+	// start under it after the profile changes. A drain advances Revision
+	// and leaves Snapshot as it was.
 	Snapshot json.RawMessage `json:"profile_snapshot,omitempty"`
 	// Privilege is the profile's privilege beside Snapshot, with the posture
 	// each host it lists had: config's Privilege encoded.
