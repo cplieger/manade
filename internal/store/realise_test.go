@@ -76,7 +76,7 @@ func TestADerivedRevisionAndItsBindingsSurviveARestart(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	s := mustOpen(t, path, "v1.0.0-dev.1")
 	rows := []Binding{groupBinding(t, at), repoBinding(t, at)}
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 4, Sequence: 1}, rows); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 4, Sequence: 1}, rows); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	mustClose(t, s)
@@ -112,17 +112,17 @@ func TestEachDeriveTakesTheNextSequence(t *testing.T) {
 	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 	defer mustClose(t, s)
 	ctx := t.Context()
-	if err := deriveCommit(ctx, s, Derived{Revision: 4, Sequence: 1}, []Binding{repoBinding(t, at)}); err != nil {
+	if err := commit(ctx, s, Derived{Revision: 4, Sequence: 1}, []Binding{repoBinding(t, at)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := deriveCommit(ctx, s, Derived{Revision: 4, Sequence: 2}, nil); err != nil {
+	if err := commit(ctx, s, Derived{Revision: 4, Sequence: 2}, nil); err != nil {
 		t.Fatalf("an account pass's derive at the same revision: %v", err)
 	}
 	moved := repoBinding(t, at)
 	moved.State, moved.DrainClass = StateDraining, DrainRealisation
 	moved.Members[0].Departure = DepartureHandoff
 	for _, d := range []Derived{{Revision: 5, Sequence: 2}, {Revision: 5, Sequence: 4}, {Revision: 3, Sequence: 3}} {
-		if err := deriveCommit(ctx, s, d, []Binding{moved}); !errors.Is(err, ErrDeriveOutOfTurn) {
+		if err := commit(ctx, s, d, []Binding{moved}); !errors.Is(err, ErrDeriveOutOfTurn) {
 			t.Errorf("WriteDerive(%+v) = %v, want ErrDeriveOutOfTurn", d, err)
 		}
 	}
@@ -157,7 +157,7 @@ func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
 			b := fixture(t, at)
-			if err := deriveCommit(t.Context(), s, Derived{Revision: 5, Sequence: 1}, []Binding{b}); err != nil {
+			if err := commit(t.Context(), s, Derived{Revision: 5, Sequence: 1}, []Binding{b}); err != nil {
 				t.Fatalf("commit: %v", err)
 			}
 			_, got, err := s.Bindings(t.Context())
@@ -191,7 +191,6 @@ func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 		"a group intent on a repository": func(b *Binding) {
 			b.GitHub.GroupIntent = &GroupIntent{Name: "manade-default", TemporaryName: "manade-default-aaaaaaaaaa", At: at}
 		},
-		"a served repository binding": func(b *Binding) { b.GitHub.Served = true },
 		"a read-back group on a repository binding": func(b *Binding) {
 			b.Members[0].ReadBackAt, b.Members[0].ReadBackGroup = at, 3
 		},
@@ -254,7 +253,7 @@ func TestADepartureSurvivesARestart(t *testing.T) {
 	b := frozenBinding(t, at)
 	b.Members = append(b.Members, Member{Repository: gh(t, "github:33"), Departure: DepartureSettings, LeavingSeq: 1},
 		Member{Repository: gh(t, "github:34"), Departure: DepartureFinished})
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	mustClose(t, s)
@@ -282,7 +281,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	successor.ID, successor.NameHolder = "b-9", "b-7"
 	successor.GitHub.GroupIntent.Predecessor = "b-8"
 	rows := []Binding{predecessor("b-7"), predecessor("b-8"), successor}
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 6, Sequence: 1}, rows); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 6, Sequence: 1}, rows); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	_, got, err := s.Bindings(t.Context())
@@ -294,7 +293,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	if err := CheckDerive(rows, 2, []Binding{second}); err == nil {
 		t.Error("CheckDerive accepted a second active binding of the key")
 	}
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{second}); err == nil {
+	if err := commit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{second}); err == nil {
 		t.Fatal("committed a second active binding of the key")
 	}
 	if d, after, err := s.Bindings(t.Context()); err != nil || d != (Derived{Revision: 6, Sequence: 1}) || !reflect.DeepEqual(after, rows) {
@@ -302,7 +301,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	}
 	other := repoBinding(t, at)
 	other.ID, other.Members[0].Repository = "b-11", gh(t, "github:12")
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{other}); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{other}); err != nil {
 		t.Errorf("an active binding of another key: %v", err)
 	}
 }
@@ -317,7 +316,7 @@ func TestASuccessorMaySortBeforeItsPredecessor(t *testing.T) {
 	defer mustClose(t, s)
 	first := groupBinding(t, at)
 	first.ID = "b-z"
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{first}); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{first}); err != nil {
 		t.Fatalf("first commit: %v", err)
 	}
 	predecessor := frozenBinding(t, at)
@@ -327,7 +326,7 @@ func TestASuccessorMaySortBeforeItsPredecessor(t *testing.T) {
 	successor.ID, successor.NameHolder = "b-a", "b-z"
 	successor.GitHub.GroupIntent.Predecessor = "b-z"
 	rows := []Binding{successor, predecessor}
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, rows); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, rows); err != nil {
 		t.Fatalf("commit of the successor and its predecessor: %v", err)
 	}
 	if _, got, err := s.Bindings(t.Context()); err != nil || !reflect.DeepEqual(got, rows) {
@@ -358,10 +357,10 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
 			stored := []Binding{a, b}
-			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, stored); err != nil {
+			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, stored); err != nil {
 				t.Fatalf("first commit: %v", err)
 			}
-			if err := deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, rows); err == nil {
+			if err := commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, rows); err == nil {
 				t.Fatal("committed two rows that swapped their keys")
 			}
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{Revision: 1, Sequence: 1}) || !reflect.DeepEqual(got, stored) {
@@ -372,12 +371,12 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 	t.Run("a profile change", func(t *testing.T) {
 		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 		defer mustClose(t, s)
-		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{a}); err != nil {
+		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{a}); err != nil {
 			t.Fatalf("first commit: %v", err)
 		}
 		moved := a
 		moved.Profile = "build"
-		if err := deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{moved}); err == nil {
+		if err := commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{moved}); err == nil {
 			t.Fatal("committed a stored binding under another profile")
 		}
 	})
@@ -394,7 +393,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		t.Helper()
 		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 		t.Cleanup(func() { mustClose(t, s) })
-		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 			t.Fatalf("first commit: %v", err)
 		}
 		return s
@@ -421,7 +420,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			s := stored(t, first)
 			next := frozenBinding(t, at)
 			c.mutate(&next)
-			err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{next})
+			err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{next})
 			switch {
 			case c.ok && err != nil:
 				t.Fatalf("refused: %v", err)
@@ -438,7 +437,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		cut := groupBinding(t, at)
 		cut.State, cut.Cause = StateCut, "superseded"
 		s := stored(t, cut)
-		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{groupBinding(t, at)}); err == nil {
+		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{groupBinding(t, at)}); err == nil {
 			t.Fatal("committed a cut binding active again")
 		}
 	})
@@ -447,7 +446,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		deleted.State = StateDeleted
 		s := stored(t, deleted)
 		for _, back := range []Binding{groupBinding(t, at), frozenBinding(t, at)} {
-			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{back}); err == nil {
+			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{back}); err == nil {
 				t.Fatalf("committed a deleted binding %s again", back.State)
 			}
 		}
@@ -456,7 +455,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		pending := frozenBinding(t, at)
 		pending.Members[1].LeavingSince = time.Time{}
 		s := stored(t, pending)
-		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{frozenBinding(t, at)}); err != nil {
+		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{frozenBinding(t, at)}); err != nil {
 			t.Errorf("refused the start recorded with the sequence its departure began with: %v", err)
 		}
 	})
@@ -484,7 +483,7 @@ func TestWriteDeriveRefusesTwoRowsOfOneBinding(t *testing.T) {
 			}
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
-			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, rows); err == nil {
+			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, rows); err == nil {
 				t.Fatal("committed")
 			}
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
@@ -502,7 +501,7 @@ func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time)
 			defer mustClose(t, s)
 			b := fixture(t, at)
 			mutate(&b)
-			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err == nil {
+			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err == nil {
 				t.Fatal("committed")
 			}
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
@@ -546,7 +545,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 			b := c.fixture(t, at)
 			b.ID = needle
 			c.mutate(&b)
-			refused(t, deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}))
+			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}))
 		})
 	}
 	t.Run("a stored ID whose key moves", func(t *testing.T) {
@@ -554,11 +553,11 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 		defer mustClose(t, s)
 		b := repoBinding(t, at)
 		b.ID = needle
-		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 			t.Fatalf("first commit: %v", err)
 		}
 		b.Profile = "build"
-		refused(t, deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{b}))
+		refused(t, commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{b}))
 	})
 	for name, mutate := range map[string]func(*Leftover){
 		"a leftover's ID beside no object ID": func(l *Leftover) { l.ID, l.ObjectID = needle, 0 },
@@ -584,8 +583,8 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
 			b := groupBinding(t, at)
-			b.GitHub.Ownership, b.GitHub.Served = o, o == OwnershipProven
-			if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+			b.GitHub.Ownership = o
+			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 				t.Fatalf("commit: %v", err)
 			}
 			if _, got, err := s.Bindings(t.Context()); err != nil || len(got) != 1 || got[0].GitHub.Ownership != o {
@@ -596,15 +595,208 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 }
 
 // A group's evidence holds together: a member's read-back names the group
-// that made it and one not read back names none, and a proven group has
-// served (§9.5 "Each member's departure", "A group's ownership has three
-// recorded states").
+// that made it and one not read back names none (§9.5 "Each member's
+// departure").
 func TestWriteDeriveRefusesIncoherentGroupEvidence(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	refusesEach(t, at, groupBinding, map[string]func(*Binding){
 		"a read-back naming no group":         func(b *Binding) { b.Members[0].ReadBackGroup = 0 },
 		"a read-back group with no read-back": func(b *Binding) { b.Members[1].ReadBackGroup = 12 },
-		"a proven group that has not served":  func(b *Binding) { b.GitHub.Ownership = OwnershipProven },
+	})
+}
+
+// served is set at a binding's first usable session open on either
+// strategy, so a group proven whose session has not opened yet is a stored
+// state, and a repository binding serves too (§9.5 "A group's ownership has
+// three recorded states", §10.5).
+func TestServedFollowsTheSessionOpenNotTheProof(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	proven := groupBinding(t, at)
+	proven.GitHub.Ownership = OwnershipProven
+	repo := repoBinding(t, at)
+	repo.GitHub.Served = true
+	repo.Members[0].ServedOn = &ServedOn{ScaleSet: 3}
+	for name, b := range map[string]Binding{"a proven group not yet opened": proven, "a served repository binding": repo} {
+		t.Run(name, func(t *testing.T) {
+			if err := CheckDerive([]Binding{b}, 2, []Binding{b}); err != nil {
+				t.Errorf("refused: %v", err)
+			}
+		})
+	}
+}
+
+// A member's served_on names the objects a usable session of its binding
+// served it through: only a binding that has served has one, always with a
+// scale set, and with a group exactly on a group binding (§9.5 "Each
+// member's departure").
+func TestCheckDeriveRefusesIncoherentService(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	served := func(t *testing.T, at time.Time) Binding {
+		b := groupBinding(t, at)
+		b.GitHub.Ownership, b.GitHub.Served = OwnershipProven, true
+		b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 5}
+		return b
+	}
+	servedRepo := func(t *testing.T, at time.Time) Binding {
+		b := repoBinding(t, at)
+		b.GitHub.Served = true
+		b.Members[0].ServedOn = &ServedOn{ScaleSet: 3}
+		return b
+	}
+	for name, c := range map[string]struct {
+		fixture func(*testing.T, time.Time) Binding
+		mutate  func(*Binding)
+	}{
+		"a member served by a binding that has not served": {served, func(b *Binding) { b.GitHub.Served = false }},
+		"a group member served through no scale set":       {served, func(b *Binding) { b.Members[0].ServedOn.ScaleSet = 0 }},
+		"a group member served through no group":           {served, func(b *Binding) { b.Members[0].ServedOn.Group = 0 }},
+		"a repository member served through no scale set":  {servedRepo, func(b *Binding) { b.Members[0].ServedOn.ScaleSet = 0 }},
+		"a repository member served through a group":       {servedRepo, func(b *Binding) { b.Members[0].ServedOn.Group = 12 }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ok := c.fixture(t, at)
+			if err := CheckDerive([]Binding{ok}, 2, []Binding{ok}); err != nil {
+				t.Fatalf("refused the coherent fixture: %v", err)
+			}
+			b := c.fixture(t, at)
+			c.mutate(&b)
+			if err := CheckDerive([]Binding{b}, 2, []Binding{b}); err == nil {
+				t.Error("accepted")
+			}
+		})
+	}
+}
+
+// The derive and the realiser write disjoint facts (design §9.5 "For the
+// realiser"): GitHub's objects, the binding's facts and read-back, and each
+// member's write, read-back and served_on are the realiser's alone, so a
+// derive writes them as stored and a new row or member carries none, and a
+// realiser write changes nothing else. A derive's write-out of a gone member
+// drops its facts with it (§9.5's unreachable member row); served, once set,
+// is cleared by neither.
+func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	stored := func() Binding {
+		b := groupBinding(t, at)
+		b.GitHub.Ownership, b.GitHub.Served = OwnershipProven, true
+		b.GitHub.ScaleSet = &ScaleSetRef{ID: 5, Name: "build"}
+		b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 5}
+		b.Facts, b.ReadBackAt = map[string]string{"read": "ok"}, at
+		return b
+	}
+	seededWith := func(t *testing.T, b Binding) *Store {
+		t.Helper()
+		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		t.Cleanup(func() { mustClose(t, s) })
+		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+			if err := derived.Put(tx, derivedKey, &Derived{Revision: 1, Sequence: 1}); err != nil {
+				return err
+			}
+			return PutBindingRaw(tx, &b)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	seeded := func(t *testing.T) *Store { return seededWith(t, stored()) }
+	realiser := map[string]func(*Binding){
+		"ownership":          func(b *Binding) { b.GitHub.Ownership = OwnershipAssociated },
+		"the group":          func(b *Binding) { b.GitHub.Group = &RunnerGroup{RESTID: 13, Name: "manade-build"} },
+		"the scale set":      func(b *Binding) { b.GitHub.ScaleSet = &ScaleSetRef{ID: 6, Name: "build"} },
+		"a group intent":     func(b *Binding) { b.GitHub.GroupIntent = nil },
+		"a scale set intent": func(b *Binding) { b.GitHub.ScaleSetIntent = nil },
+		"the facts":          func(b *Binding) { b.Facts = map[string]string{"read": "failed"} },
+		"the read-back":      func(b *Binding) { b.ReadBackAt = at.Add(time.Hour) },
+		"a member's write":   func(b *Binding) { b.Members[1].WrittenAt = at.Add(time.Hour) },
+		"a member's read-back": func(b *Binding) {
+			b.Members[1].ReadBackAt, b.Members[1].ReadBackGroup = at.Add(time.Hour), 12
+		},
+		"a served_on cleared": func(b *Binding) { b.Members[0].ServedOn = nil },
+		"a served_on moved":   func(b *Binding) { b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 6} },
+		"a served_on written": func(b *Binding) { b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} },
+	}
+	derive := map[string]func(*Binding){
+		"the state":                   func(b *Binding) { b.State, b.Cause = StateCut, "superseded" },
+		"the revision":                func(b *Binding) { b.Revision++ },
+		"the snapshot":                func(b *Binding) { b.Snapshot = json.RawMessage(`{"labels":["x"]}`) },
+		"a served member written out": func(b *Binding) { b.Members = b.Members[1:] },
+		"a member added":              func(b *Binding) { b.Members = append(b.Members, Member{Repository: gh(t, "github:33")}) },
+		"a member's departure": func(b *Binding) {
+			b.State, b.DrainClass, b.Members[1].Departure = StateDraining, DrainPermission, DepartureHandoff
+			b.Members[0].Departure = DepartureHandoff
+		},
+	}
+	neither := map[string]func(*Binding){
+		"served cleared": func(b *Binding) { b.GitHub.Served = false; b.Members[0].ServedOn = nil },
+	}
+	write := func(writer string) func(context.Context, *Store, Binding) error {
+		if writer == "derive" {
+			return func(ctx context.Context, s *Store, b Binding) error {
+				return deriveCommit(ctx, s, Derived{Revision: 1, Sequence: 2}, []Binding{b})
+			}
+		}
+		return func(ctx context.Context, s *Store, b Binding) error {
+			return s.Update(ctx, func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{b}) })
+		}
+	}
+	for _, writer := range []string{"derive", "realiser"} {
+		for kind, cases := range map[string]map[string]func(*Binding){"realiser": realiser, "derive": derive, "neither": neither} {
+			for name, mutate := range cases {
+				t.Run(writer+" writes "+name, func(t *testing.T) {
+					s := seeded(t)
+					b := stored()
+					mutate(&b)
+					err := write(writer)(t.Context(), s, b)
+					if (err == nil) != (writer == kind) {
+						t.Errorf("write: %v, want accepted %v", err, writer == kind)
+					}
+				})
+			}
+		}
+		t.Run(writer+" writes the row as stored", func(t *testing.T) {
+			if err := write(writer)(t.Context(), seeded(t), stored()); err != nil {
+				t.Errorf("write: %v", err)
+			}
+		})
+		t.Run(writer+" records the first open", func(t *testing.T) {
+			unserved := stored()
+			unserved.GitHub.Served, unserved.Members[0].ServedOn = false, nil
+			err := write(writer)(t.Context(), seededWith(t, unserved), stored())
+			if (err == nil) != (writer == "realiser") {
+				t.Errorf("write: %v, want accepted %v", err, writer == "realiser")
+			}
+		})
+	}
+	t.Run("a realiser write of two rows of one binding", func(t *testing.T) {
+		s := seeded(t)
+		a, b := stored(), stored()
+		a.ReadBackAt, b.ReadBackAt = at.Add(time.Hour), at.Add(2*time.Hour)
+		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{a, b}) }); err == nil {
+			t.Error("committed")
+		}
+	})
+	t.Run("a new row carrying a realiser fact", func(t *testing.T) {
+		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		defer mustClose(t, s)
+		b := repoBinding(t, at)
+		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err == nil {
+			t.Error("committed a new row with its scale set")
+		}
+	})
+	t.Run("a realiser write of no stored binding", func(t *testing.T) {
+		s := seeded(t)
+		b := stored()
+		b.ID = "b-9"
+		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{b}) }); err == nil {
+			t.Error("committed")
+		}
+	})
+	t.Run("a malformed realiser write", func(t *testing.T) {
+		b := stored()
+		b.Members[0].ServedOn.ScaleSet = 0
+		if err := seeded(t).Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{b}) }); err == nil {
+			t.Error("committed")
+		}
 	})
 }
 
@@ -617,7 +809,7 @@ func TestAGroupBindingHoldsNoMemberOnlyOnceCut(t *testing.T) {
 	defer mustClose(t, s)
 	b := groupBinding(t, at)
 	b.Members, b.State, b.Cause = nil, StateCut, "repository_unreachable"
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 		t.Errorf("commit: %v", err)
 	}
 	refusesEach(t, at, frozenBinding, map[string]func(*Binding){
@@ -643,6 +835,52 @@ func TestABindingRowWritesItsIdentities(t *testing.T) {
 	}
 }
 
+// deriveCommit writes rows as a derive at d alone.
 func deriveCommit(ctx context.Context, s *Store, d Derived, rows []Binding) error {
 	return s.Update(ctx, func(tx *bolttable.Tx) error { return WriteDerive(tx, d, rows) })
+}
+
+// commit writes rows as a derive at d whose result the realiser then
+// records, in one transaction: the derive writes each row with the
+// realiser's facts as stored (none on a new row or member), and
+// WriteRealised writes the rows' own.
+func commit(ctx context.Context, s *Store, d Derived, rows []Binding) error {
+	return s.Update(ctx, func(tx *bolttable.Tx) error {
+		_, stored, err := ReadDerive(tx.Read())
+		if err != nil {
+			return err
+		}
+		derive := make([]Binding, len(rows))
+		for i := range rows {
+			derive[i] = asStored(stored, rows[i])
+		}
+		if err := WriteDerive(tx, d, derive); err != nil {
+			return err
+		}
+		return WriteRealised(tx, rows)
+	})
+}
+
+// asStored is b with the realiser's facts of its stored copy in stored,
+// none when it has none.
+func asStored(stored []Binding, b Binding) Binding {
+	var was Binding
+	for i := range stored {
+		if stored[i].ID == b.ID {
+			was = stored[i]
+		}
+	}
+	f := was.realised()
+	b.setRealised(&f)
+	b.Members = slices.Clone(b.Members)
+	for j := range b.Members {
+		var f memberFacts
+		for k := range was.Members {
+			if was.Members[k].Repository == b.Members[j].Repository {
+				f = was.Members[k].realised()
+			}
+		}
+		b.Members[j].setRealised(&f)
+	}
+	return b
 }

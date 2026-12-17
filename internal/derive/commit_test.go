@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/manade/internal/config"
@@ -149,7 +150,7 @@ func TestANarrowingCommitsWhicheverRowSortsFirst(t *testing.T) {
 		}
 	}
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
-		return store.WriteDerive(tx, st.Derived, rows)
+		return firstDerive(tx, st.Derived, rows)
 	}); err != nil {
 		t.Fatalf("the first derive: %v", err)
 	}
@@ -180,7 +181,7 @@ func TestAPublicCutCommitsAndAPrivatePassBindsAnew(t *testing.T) {
 	s := openStore(t)
 	st, base := bound(t)
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
-		return store.WriteDerive(tx, st.Derived, base.Bindings)
+		return firstDerive(tx, st.Derived, base.Bindings)
 	}); err != nil {
 		t.Fatalf("the first derive: %v", err)
 	}
@@ -248,7 +249,7 @@ func TestAPredecessorLeftWithNoMemberCommitsCut(t *testing.T) {
 	s := openStore(t)
 	st, base := servedBound(t)
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
-		return store.WriteDerive(tx, st.Derived, base.Bindings)
+		return firstDerive(tx, st.Derived, base.Bindings)
 	}); err != nil {
 		t.Fatalf("the first derive: %v", err)
 	}
@@ -292,7 +293,7 @@ func TestAPermissionMemberWithdrawnAgainCommitsANewSequence(t *testing.T) {
 	s := openStore(t)
 	st, base := servedBound(t)
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
-		return store.WriteDerive(tx, st.Derived, base.Bindings)
+		return firstDerive(tx, st.Derived, base.Bindings)
 	}); err != nil {
 		t.Fatalf("the first derive: %v", err)
 	}
@@ -335,4 +336,25 @@ func TestAPermissionMemberWithdrawnAgainCommitsANewSequence(t *testing.T) {
 	if m := predecessorsMember(t, pred); m.Departure != store.DepartureSettings || m.LeavingSeq != third.Derived.Sequence {
 		t.Errorf("%+v, want a new departure at sequence %d, not the first one's %d", m, third.Derived.Sequence, next.Derived.Sequence)
 	}
+}
+
+// firstDerive writes rows as the first derive and then the realiser's
+// records on them, as boot's first derive and the realiser give: the
+// derive writes no realiser fact (store.WriteRealised's), so it writes
+// rows without them and the realiser writes rows.
+func firstDerive(tx *bolttable.Tx, d store.Derived, rows []store.Binding) error {
+	bare := slices.Clone(rows)
+	for i := range bare {
+		b := &bare[i]
+		b.Facts, b.ReadBackAt, b.GitHub = nil, time.Time{}, store.GitHubObjects{}
+		b.Members = slices.Clone(b.Members)
+		for j := range b.Members {
+			m := &b.Members[j]
+			m.WrittenAt, m.ReadBackAt, m.ServedOn, m.ReadBackGroup = time.Time{}, time.Time{}, nil, 0
+		}
+	}
+	if err := store.WriteDerive(tx, d, bare); err != nil {
+		return err
+	}
+	return store.WriteRealised(tx, rows)
 }

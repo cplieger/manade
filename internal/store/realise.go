@@ -123,6 +123,12 @@ type CredentialRef struct {
 
 // Member is one repository a binding serves.
 type Member struct {
+	// ServedOn names the objects through which a usable session of the
+	// binding served the member, written by the realiser alone and never by
+	// a derive. A handoff to this binding finishes only while they are the
+	// binding's current ones, so evidence of a group or scale set created
+	// again since finishes none (design §9.5 "Each member's departure").
+	ServedOn   *ServedOn `json:"served_on,omitempty"`
 	WrittenAt  time.Time `json:"written_at,omitzero"`
 	ReadBackAt time.Time `json:"read_back_at,omitzero"`
 	// LeavingSince is a leaving member's drain start, zero while it is
@@ -140,10 +146,15 @@ type Member struct {
 	// member.
 	LeavingSeq uint64 `json:"leaving_seq,omitempty"`
 	// ReadBackGroup is, on a group binding, the REST ID of the runner group
-	// whose list read the member back: the read-back is evidence for that
-	// group alone, so one of a group that drift repair created again since
-	// finishes no handoff (design §9.5 "Each member's departure").
+	// whose list read the member back.
 	ReadBackGroup int64 `json:"read_back_group,omitzero"`
+}
+
+// ServedOn is the runner group (none on a repository binding) and the
+// scale set a member was served through.
+type ServedOn struct {
+	Group    int64 `json:"group,omitzero"`
+	ScaleSet int64 `json:"scale_set"`
 }
 
 // Departure is how a member leaves a binding that is not active (design
@@ -185,11 +196,10 @@ type GitHubObjects struct {
 	GroupIntent    *GroupIntent    `json:"group_intent,omitempty"`
 	ScaleSetIntent *ScaleSetIntent `json:"scale_set_intent,omitempty"`
 	Ownership      Ownership       `json:"ownership,omitempty"`
-	// Served is set once the group is first proven and never cleared, so a
-	// group created again by drift repair keeps it while its new objects
-	// wait for their own proof. The derive's never-served test reads it; a
-	// handoff finishes only on the current group's proof (Ownership) and its
-	// read-back (Member.ReadBackGroup).
+	// Served is set at the binding's first usable session open, on either
+	// strategy, and never cleared, so objects drift repair creates again
+	// keep it. The derive's never-served test reads it: a group proven whose
+	// session never opened has not served.
 	Served bool `json:"served,omitempty"`
 }
 
@@ -321,9 +331,10 @@ func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 
 // CheckDerive answers the first rule rows break as a derive at sequence seq
 // over stored, the rows the store holds: each row well formed and given
-// once, a stored row keeping its key, its recorded starts and its
-// departures' sequences and never back from cut or deleted, and no key held
-// by two active bindings once rows replace their stored copies.
+// once, a stored row keeping its key, the realiser's facts, its recorded
+// starts and its departures' sequences and never back from cut or deleted,
+// a new row carrying no realiser fact, and no key held by two active
+// bindings once rows replace their stored copies.
 //
 //deadset:ignore DS1102 -- derive's table tests hold every scenario's rows to it
 func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
@@ -371,20 +382,30 @@ func oneActivePerKey(rows map[string]*Binding) error {
 	return nil
 }
 
-// checkTransition holds b to was, its stored copy when stored: a binding
-// keeps its key, and a cut or deleted one never returns; a member's
-// recorded start is never moved, only kept or cleared; and a leaving
-// sequence is the one its departure began with, or seq, the derive's, for
-// a departure that begins here, so no departure takes another's (§9.5 "A
-// departure's sequence").
+// checkTransition holds b to was, its stored copy when stored and an
+// empty binding otherwise: a binding keeps its key, and a cut or deleted
+// one never returns; the realiser's facts are written as stored, none on a
+// new row or member, and a member b leaves out takes its own with it (the
+// write-out of a gone member, §9.5); a member's recorded start is never
+// moved, only kept or cleared; and a leaving sequence is the one its
+// departure began with, or seq, the derive's, for a departure that begins
+// here, so no departure takes another's (§9.5 "A departure's sequence").
 func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
 	switch {
+	case !same(b.realised(), was.realised()):
+		return errors.New("a derive changes a realiser fact")
 	case !stored:
 	case !bytes.Equal(was.key(), b.key()):
 		return errors.New("a stored binding keeps its key")
 	case (was.State == StateCut || was.State == StateDeleted) && (b.State == StateActive || b.State == StateDraining):
 		return errors.New("a cut binding returns")
 	}
+	return checkMemberTransitions(was, b, seq)
+}
+
+// checkMemberTransitions holds each member of b to its copy in was, none
+// for a new member.
+func checkMemberTransitions(was, b *Binding, seq uint64) error {
 	for j := range b.Members {
 		m := &b.Members[j]
 		var before Member
@@ -394,6 +415,8 @@ func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
 			}
 		}
 		switch {
+		case !same(m.realised(), before.realised()):
+			return fmt.Errorf("member %d: a derive changes a realiser fact", j)
 		case !before.LeavingSince.IsZero() && !m.LeavingSince.IsZero() && !m.LeavingSince.Equal(before.LeavingSince):
 			return fmt.Errorf("member %d: a recorded start moved", j)
 		case m.LeavingSeq != 0 && m.LeavingSeq != cmp.Or(before.LeavingSeq, seq):
@@ -401,6 +424,100 @@ func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
 		}
 	}
 	return nil
+}
+
+// realiserFacts is what the realiser alone writes on a binding, from what
+// GitHub answered and the pool saw (design §9.5 "For the realiser"); no
+// derive writes any of it.
+type realiserFacts struct {
+	Facts      map[string]string `json:"facts,omitempty"`
+	ReadBackAt time.Time         `json:"read_back_at"`
+	GitHub     GitHubObjects     `json:"github"`
+}
+
+// memberFacts is what the realiser alone writes on a member.
+type memberFacts struct {
+	WrittenAt     time.Time `json:"written_at"`
+	ReadBackAt    time.Time `json:"read_back_at"`
+	ServedOn      *ServedOn `json:"served_on,omitempty"`
+	ReadBackGroup int64     `json:"read_back_group"`
+}
+
+func (b *Binding) realised() realiserFacts {
+	return realiserFacts{Facts: b.Facts, ReadBackAt: b.ReadBackAt, GitHub: b.GitHub}
+}
+
+func (b *Binding) setRealised(f *realiserFacts) {
+	b.Facts, b.ReadBackAt, b.GitHub = f.Facts, f.ReadBackAt, f.GitHub
+}
+
+func (m *Member) realised() memberFacts {
+	return memberFacts{WrittenAt: m.WrittenAt, ReadBackAt: m.ReadBackAt, ServedOn: m.ServedOn, ReadBackGroup: m.ReadBackGroup}
+}
+
+func (m *Member) setRealised(f *memberFacts) {
+	m.WrittenAt, m.ReadBackAt, m.ServedOn, m.ReadBackGroup = f.WrittenAt, f.ReadBackAt, f.ServedOn, f.ReadBackGroup
+}
+
+// same answers whether a and b encode alike, as the store would write them.
+func same[T any](a, b T) bool {
+	x, errA := json.Marshal(a)
+	y, errB := json.Marshal(b)
+	return errA == nil && errB == nil && bytes.Equal(x, y)
+}
+
+// WriteRealised writes rows, the realiser's records, each over its stored
+// row in tx: a row is given once, changes only the realiser's facts
+// (realiserFacts and each member's memberFacts), never clears served and
+// stays well formed. On a refusal tx must not commit.
+func WriteRealised(tx *bolttable.Tx, rows []Binding) error {
+	cur, stored, err := ReadDerive(tx.Read())
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]*Binding, len(stored))
+	for i := range stored {
+		byID[stored[i].ID] = &stored[i]
+	}
+	given := make(map[string]bool, len(rows))
+	for i := range rows {
+		was, ok := byID[rows[i].ID]
+		switch {
+		case !ok:
+			return fmt.Errorf("store: realised %d: no stored binding", i)
+		case given[rows[i].ID]:
+			return fmt.Errorf("store: realised %d: a second row of one binding", i)
+		case !onlyRealised(was, &rows[i]):
+			return fmt.Errorf("store: realised %d: a realiser write changes a derive fact", i)
+		case was.GitHub.Served && !rows[i].GitHub.Served:
+			return fmt.Errorf("store: realised %d: served cleared", i)
+		}
+		given[rows[i].ID] = true
+		if err := checkBinding(&rows[i], cur.Sequence); err != nil {
+			return fmt.Errorf("store: realised %d: %w", i, err)
+		}
+		if err := bindings.Put(tx, []byte(rows[i].ID), &rows[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// onlyRealised answers whether b differs from was in the realiser's facts
+// alone: was with b's realiser facts is b.
+func onlyRealised(was, b *Binding) bool {
+	if len(was.Members) != len(b.Members) {
+		return false
+	}
+	x := *was
+	f := b.realised()
+	x.setRealised(&f)
+	x.Members = slices.Clone(was.Members)
+	for j := range x.Members {
+		mf := b.Members[j].realised()
+		x.Members[j].setRealised(&mf)
+	}
+	return same(&x, b)
 }
 
 // checkBinding answers the first rule b breaks, named in fixed text: a
@@ -470,6 +587,9 @@ func checkMember(b *Binding, m *Member, seq uint64) error {
 	if err := checkReadBack(b, m); err != nil {
 		return err
 	}
+	if err := checkServedOn(b, m); err != nil {
+		return err
+	}
 	return checkLeaving(m, seq)
 }
 
@@ -482,6 +602,22 @@ func checkReadBack(b *Binding, m *Member) error {
 		return errors.New("a read-back group on a repository binding")
 	case b.Strategy == StrategyGroup && m.ReadBackAt.IsZero() != (m.ReadBackGroup == 0):
 		return errors.New("a group member's read-back without the group that made it")
+	}
+	return nil
+}
+
+// checkServedOn holds a member's service to its binding: only a binding
+// that has served served a member, through a scale set and, on a group
+// binding, a group; a repository binding names no group.
+func checkServedOn(b *Binding, m *Member) error {
+	switch on := m.ServedOn; {
+	case on == nil:
+	case !b.GitHub.Served:
+		return errors.New("a member served by a binding that has not served")
+	case on.ScaleSet == 0:
+		return errors.New("a member served through no scale set")
+	case (b.Strategy == StrategyGroup) != (on.Group != 0):
+		return errors.New("a member served through a group its strategy does not give")
 	}
 	return nil
 }
@@ -506,14 +642,14 @@ func checkLeaving(m *Member, seq uint64) error {
 
 // checkStrategy holds a repository binding to its one repository, with no
 // runner group and no permission drain, and a group binding to a known
-// ownership, served once proven, and, until it is cut, a member.
+// ownership and, until it is cut, a member.
 func checkStrategy(b *Binding) error {
 	switch b.Strategy {
 	case StrategyRepository:
 		switch {
 		case len(b.Members) != 1:
 			return fmt.Errorf("a repository binding serves one repository, not %d", len(b.Members))
-		case b.GitHub.Group != nil || b.GitHub.GroupIntent != nil || b.GitHub.Ownership != "" || b.GitHub.Served:
+		case b.GitHub.Group != nil || b.GitHub.GroupIntent != nil || b.GitHub.Ownership != "":
 			return errors.New("a repository binding has no runner group")
 		case b.DrainClass == DrainPermission:
 			return errors.New("a repository binding changes its privilege in place")
@@ -524,10 +660,7 @@ func checkStrategy(b *Binding) error {
 		default:
 			return errors.New("an unknown ownership")
 		}
-		switch {
-		case b.GitHub.Ownership == OwnershipProven && !b.GitHub.Served:
-			return errors.New("a proven group binding that has not served")
-		case len(b.Members) == 0 && (b.State == StateActive || b.State == StateDraining):
+		if len(b.Members) == 0 && (b.State == StateActive || b.State == StateDraining) {
 			return errors.New("a group binding with no member that is not cut")
 		}
 	default:

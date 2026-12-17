@@ -34,7 +34,7 @@ func TestALeftoverOutlivesARestartAndItsBinding(t *testing.T) {
 	}
 	cut := groupBinding(t, at)
 	cut.State, cut.Members, cut.Cause, cut.GitHub = StateCut, nil, "repository_unreachable", GitHubObjects{}
-	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{cut}); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{cut}); err != nil {
 		t.Fatal(err)
 	}
 	mustClose(t, s)
