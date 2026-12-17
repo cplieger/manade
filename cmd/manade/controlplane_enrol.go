@@ -117,8 +117,7 @@ func startHosts(ctx context.Context, r *cpRun, st *store.Store, keys *sealed.Key
 }
 
 // keyFileAttrs is the log attributes of a key file failure: sealed's fixed
-// file kind and, when it has one, its class, never the error's text or
-// Path(), so the log names the setting, KEY_PATH, and never its value. A
+// file kind and, when it has one, its class, never the error's text. A
 // *sealed.Error with no class, a cancelled lock wait included, logs only its
 // file; an error that is not a *sealed.Error logs neither.
 func keyFileAttrs(err error) []any {
