@@ -41,7 +41,9 @@ func runControlPlane(args []string, stderr io.Writer) int {
 }
 
 // Test seams: drainHook runs once /healthz and /readyz read draining, before
-// the shutdown goes on.
+// the shutdown goes on; listening receives the addresses the ops and TLS host
+// listeners bound, hosts nil with HOSTS_LISTEN_ADDR empty, which no log
+// names, as none names a configured value.
 var (
 	hostsSocket = hostlink.SocketPath
 	listenHosts = hostlink.ListenSocket
@@ -49,6 +51,7 @@ var (
 	listenTLS   = httpserver.Listen
 	runOps      = httpserver.RunWithOps
 	drainHook   = func() {}
+	listening   = func(_, _ net.Addr) {}
 )
 
 // serveControlPlane runs the control plane until ctx ends. The ops
@@ -91,6 +94,11 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		// ServeTLS closes it too; a second Close is harmless.
 		defer tln.Close()
 	}
+	var hosts net.Addr
+	if tln != nil {
+		hosts = tln.Addr()
+	}
+	listening(ops.Addr(), hosts)
 	runCtx, stopRun := context.WithCancel(ctx)
 	defer stopRun()
 	opsDone := make(chan error, 1)
@@ -98,7 +106,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		opsDone <- runOps(opsCtx, ops)
 		stopRun()
 	}()
-	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, ops: ops.Addr(), tls: tln, log: log})
+	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, tls: tln, log: log})
 	stopOps()
 	if err := <-opsDone; err != nil {
 		log.Error("The control plane's ops listener stopped on a failure", "error", err)
@@ -112,24 +120,24 @@ type cpRun struct {
 	cfg     *config.ControlPlane
 	metrics *obs.Metrics
 	health  *cpHealth
-	ops     net.Addr
 	// tls is the bound TLS host listener, nil with HOSTS_LISTEN_ADDR empty.
 	tls net.Listener
 	log *slog.Logger
 }
 
 // servePool holds the store's lock and runs the pool, its host listener,
-// its history and its housekeeping over the open store until ctx ends.
+// its history and its housekeeping over the open store until ctx ends. No
+// log names the store's path, which DATA_DIR configures; the store's
+// errors name none either.
 func servePool(ctx context.Context, r *cpRun) int {
-	path := filepath.Join(r.cfg.DataDir, store.File)
-	st, err := store.New(path, store.Options{Log: r.log, Build: version})
+	st, err := store.New(filepath.Join(r.cfg.DataDir, store.File), store.Options{Log: r.log, Build: version})
 	if err != nil {
-		r.log.Error("The control plane could not take its store's lock", "file", path, "error", err)
+		r.log.Error("The control plane could not take its store's lock", "error", err)
 		return 1
 	}
-	code := serveOpen(ctx, r, st, path)
+	code := serveOpen(ctx, r, st)
 	if err := st.Close(); err != nil {
-		r.log.Error("The control plane's store did not close cleanly", "file", path, "error", err)
+		r.log.Error("The control plane's store did not close cleanly", "error", err)
 		return 1
 	}
 	return code
@@ -137,8 +145,8 @@ func servePool(ctx context.Context, r *cpRun) int {
 
 // serveOpen opens st and serves it. A file that cannot open holds the
 // control plane in its outage until ctx ends: /healthz names the failure's
-// class, the log its error, and the file is left as it was.
-func serveOpen(ctx context.Context, r *cpRun, st *store.Store, path string) int {
+// class, the log its class and its error, and the file is left as it was.
+func serveOpen(ctx context.Context, r *cpRun, st *store.Store) int {
 	err := st.Open()
 	if err == nil {
 		return serveStore(ctx, r, st)
@@ -147,7 +155,7 @@ func serveOpen(ctx context.Context, r *cpRun, st *store.Store, path string) int 
 	// OutageClass does not class.
 	class, _ := bolttable.OutageClass(err)
 	r.log.Error("The control plane's store cannot open, so the control plane serves nothing until the file is repaired or replaced and it restarts",
-		"file", path, "class", class, "error", err, "ops", r.ops.String())
+		"class", class, "error", err)
 	r.health.outage(httpserver.OutageClass(class))
 	<-ctx.Done()
 	r.health.beginDrain()
@@ -235,11 +243,8 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		reg.Run(poolCtx)
 		close(poolDone)
 	}()
-	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket, "admin_socket", adminSocket}
-	if r.tls != nil {
-		running = append(running, "hosts_listen", r.tls.Addr().String())
-	}
-	r.log.Info("The control plane is running", append(running, "github", gh != nil)...)
+	r.log.Info("The control plane is running", "version", version, "hosts_socket", hostsSocket, "admin_socket", adminSocket,
+		"hosts_tls", r.tls != nil, "github", gh != nil)
 	<-poolCtx.Done()
 	r.health.beginDrain()
 	drainHook()

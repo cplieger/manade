@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -33,13 +32,12 @@ func writeStoreFile(t *testing.T, path, name, revision string) {
 	}
 }
 
-var outageOpsRe = regexp.MustCompile(`msg="The control plane's store cannot open.*\bops=(\S+)`)
-
 // A store file that cannot open holds the control plane in its outage:
 // /healthz answers 503 with the class's reason alone, and with the
 // shutdown's beside it through a stop, /readyz answers 503, the log names
-// the file, its class and its error, the file is left as it was, and a stop
-// exits 0 with the lock released.
+// the failure's class and its error but neither the file's path nor the ops
+// address, the file is left as it was, and a stop exits 0 with the lock
+// released.
 func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 	for _, tc := range []struct {
 		name, class, reason string
@@ -80,26 +78,25 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			out := &syncBuffer{}
+			recordListeners(t, out)
 			code := make(chan int, 1)
 			go func() { code <- serveControlPlane(ctx, out) }()
 			waitFor(t, "the store's outage", out, "The control plane's store cannot open")
-			m := outageOpsRe.FindStringSubmatch(out.String())
-			if m == nil {
-				t.Fatalf("the outage line names no ops address; log:\n%s", out.String())
-			}
-			for _, attr := range []string{"file=" + path, "class=" + tc.class, "error="} {
+			for _, attr := range []string{"class=" + tc.class, "error="} {
 				if !strings.Contains(out.String(), attr) {
 					t.Errorf("the outage line lacks %q; log:\n%s", attr, out.String())
 				}
 			}
-			status, body := get(t, "http://"+m[1]+"/healthz")
+			namesNoConfiguredValue(t, out)
+			ops := opsURL(t, out, "")
+			status, body := get(t, ops+"/healthz")
 			if status != http.StatusServiceUnavailable || !strings.Contains(body, tc.reason) || strings.Contains(body, "is starting") {
 				t.Errorf("/healthz = %d %s, want 503 with %q alone", status, body, tc.reason)
 			}
-			if status, body := get(t, "http://"+m[1]+"/readyz"); status != http.StatusServiceUnavailable || !strings.Contains(body, "the store cannot open") {
+			if status, body := get(t, ops+"/readyz"); status != http.StatusServiceUnavailable || !strings.Contains(body, "the store cannot open") {
 				t.Errorf("/readyz = %d %s, want 503 naming the store", status, body)
 			}
-			if _, body := get(t, "http://"+m[1]+"/metrics"); !strings.Contains(body, "manade_booting 1\n") {
+			if _, body := get(t, ops+"/metrics"); !strings.Contains(body, "manade_booting 1\n") {
 				t.Errorf("/metrics does not read booting:\n%s", body)
 			}
 			cancel()
@@ -108,7 +105,7 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatalf("the stop never read draining; log:\n%s", out.String())
 			}
-			status, body = get(t, "http://"+m[1]+"/healthz")
+			status, body = get(t, ops+"/healthz")
 			close(release)
 			if status != http.StatusServiceUnavailable || !strings.Contains(body, "the control plane is shutting down") || !strings.Contains(body, tc.reason) {
 				t.Errorf("/healthz through the stop = %d %s, want 503 naming the shutdown and %q", status, body, tc.reason)

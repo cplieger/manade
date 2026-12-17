@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,10 +23,12 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-// syncBuffer is a log the test reads while the control plane writes it.
+// syncBuffer is a log the test reads while the control plane writes it,
+// with the addresses its listeners bound, which the log never names.
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	buf        bytes.Buffer
+	ops, hosts string
+	mu         sync.Mutex
 }
 
 func (b *syncBuffer) Write(p []byte) (int, error) {
@@ -54,35 +55,72 @@ func useSocket(t *testing.T) string {
 	return hostsSocket
 }
 
+// recordListeners has the control plane hand out the addresses its ops and
+// TLS host listeners bound.
+func recordListeners(t *testing.T, out *syncBuffer) {
+	t.Helper()
+	old := listening
+	listening = func(ops, hosts net.Addr) {
+		out.mu.Lock()
+		defer out.mu.Unlock()
+		out.ops = ops.String()
+		if hosts != nil {
+			out.hosts = hosts.String()
+		}
+	}
+	t.Cleanup(func() { listening = old })
+}
+
+// listeners answers the addresses the listeners bound, empty before they
+// bind and for a listener the start opened none for.
+func (b *syncBuffer) listeners() (ops, hosts string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.ops, b.hosts
+}
+
+// namesNoConfiguredValue fails the test when the log names the data
+// directory or an address a listener bound: no log names a value the
+// operator configured.
+func namesNoConfiguredValue(t *testing.T, out *syncBuffer) {
+	t.Helper()
+	log := out.String()
+	ops, hosts := out.listeners()
+	for _, v := range []string{os.Getenv("DATA_DIR") + string(filepath.Separator), ops, hosts} {
+		if v != "" && v != string(filepath.Separator) && strings.Contains(log, v) {
+			t.Errorf("the log names the configured value %q:\n%s", v, log)
+		}
+	}
+}
+
 // startControlPlane runs the control plane, its ops listener on a free
-// loopback port, until the test ends, waiting for its running line; stop
-// ends it and answers its exit code.
+// loopback port, until the test ends, waiting for its running line, which
+// names no configured value; stop ends it and answers its exit code.
 func startControlPlane(t *testing.T) (out *syncBuffer, stop func() int) {
 	t.Helper()
 	t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
 	ctx, cancel := context.WithCancel(t.Context())
 	out = &syncBuffer{}
+	recordListeners(t, out)
 	code := make(chan int, 1)
 	go func() { code <- serveControlPlane(ctx, out) }()
 	t.Cleanup(cancel)
 	waitFor(t, "the control plane to start", out, "The control plane is running")
+	namesNoConfiguredValue(t, out)
 	return out, func() int {
 		cancel()
 		return <-code
 	}
 }
 
-var opsRe = regexp.MustCompile(`msg="The control plane is running" .*\bops=(\S+)`)
-
-// opsURL answers the ops listener's URL for path, read from the running
-// line.
+// opsURL answers the ops listener's URL for path.
 func opsURL(t *testing.T, out *syncBuffer, path string) string {
 	t.Helper()
-	m := opsRe.FindStringSubmatch(out.String())
-	if m == nil {
-		t.Fatalf("the running line names no ops address; log:\n%s", out.String())
+	ops, _ := out.listeners()
+	if ops == "" {
+		t.Fatalf("the ops listener bound no address; log:\n%s", out.String())
 	}
-	return "http://" + m[1] + path
+	return "http://" + ops + path
 }
 
 // opsGet sends method to the ops listener's path with Host host, the URL's
@@ -221,16 +259,18 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 	for _, tc := range []struct{ name, dataDir, logs string }{
 		{"relative DATA_DIR", "data", "DATA_DIR"},
-		{"store held by another process", held, "file=" + filepath.Join(held, store.File)},
+		{"store held by another process", held, "could not take its store's lock"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("DATA_DIR", tc.dataDir)
 			t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
 			useSocket(t)
-			var out bytes.Buffer
+			var out syncBuffer
+			recordListeners(t, &out)
 			if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), tc.logs) {
 				t.Errorf("serveControlPlane = %d, want 1 naming %q; log:\n%s", code, tc.logs, out.String())
 			}
+			namesNoConfiguredValue(t, &out)
 		})
 	}
 	t.Run("a hosts socket that cannot be bound", func(t *testing.T) {

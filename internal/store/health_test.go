@@ -3,7 +3,10 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -115,5 +118,20 @@ func TestSizeAndVolumeFree(t *testing.T) {
 	}
 	if got, err := s.VolumeFree(); err != nil || got == 0 {
 		t.Errorf("VolumeFree = %d, %v; want the test directory's free space", got, err)
+	}
+}
+
+// A size read that fails names what failed and the operating system's
+// reason, never the file's path, which the operator configured.
+func TestSizeNamesNoPath(t *testing.T) {
+	path := testPath(t)
+	s, err := New(path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mustClose(t, s)
+	_, err = s.Size()
+	if !errors.Is(err, fs.ErrNotExist) || strings.Contains(err.Error(), filepath.Dir(path)) {
+		t.Errorf("Size of an absent file = %v, want a not-exist error naming no path", err)
 	}
 }
