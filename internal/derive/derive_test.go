@@ -312,7 +312,8 @@ func TestABlockedRepositoryKeepsItsBindings(t *testing.T) {
 // An inventory read applied whole that reads a repository unreachable keeps
 // its repository bindings in their state for §9.6's cut and writes it out of
 // every group at once, never as a leaving member (§9.5's unreachable member
-// row); a group that write-out leaves with no member is cut at once (§9.6).
+// row); a group the derive leaves with no member is cut at once (§9.6),
+// and one it keeps takes the members its key now calls for in place.
 func TestAnUnreachableRepository(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -350,6 +351,21 @@ func TestAnUnreachableRepository(t *testing.T) {
 		)...)
 		if b := byKey(t, got.Bindings, teamOrg, "team-ci", ""); b.Since != t1 {
 			t.Errorf("cut since %v, want the write-out's derive, t1", b.Since)
+		}
+	})
+	t.Run("a kept group's last member's, another reached", func(t *testing.T) {
+		st := fresh()
+		st.Inventory[id("github:42")] = unreachable
+		first := Run(parse(t, fourOwners, st.Inventory), &st)
+		first.Bindings = proven(first.Bindings)
+		next := afterPass(st, first, t1)
+		next.Inventory[id("github:41")], next.Inventory[id("github:42")] = unreachable, config.RepositoryFacts{Account: teamOrg}
+		got := Run(parse(t, fourOwners, next.Inventory), &next)
+		for _, profile := range []string{"default", "team-ci"} {
+			was, b := byKey(t, first.Bindings, teamOrg, profile, ""), byKey(t, got.Bindings, teamOrg, profile, "")
+			if line(b) != "group github:2002 "+profile+" [github:42] active" || b.ID != was.ID {
+				t.Errorf("%s %s, want %s kept with github:42 added in place", b.ID, line(b), was.ID)
+			}
 		}
 	})
 	t.Run("a leaving member's", func(t *testing.T) {
