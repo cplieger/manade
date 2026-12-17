@@ -227,8 +227,8 @@ func (b *boolean) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // definition reads back as the same profile; notBoolean, which only a
 // refused document holds, is written as null.
 func (b boolean) MarshalJSONTo(enc *jsontext.Encoder) error {
-	if b == "true" || b == "false" {
-		return enc.WriteValue(jsontext.Value(b))
+	if v, err := parseBool(string(b)); err == nil {
+		return enc.WriteToken(jsontext.Bool(v))
 	}
 	return enc.WriteToken(jsontext.Null)
 }
