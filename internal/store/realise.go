@@ -123,18 +123,51 @@ type CredentialRef struct {
 type Member struct {
 	WrittenAt  time.Time `json:"written_at,omitzero"`
 	ReadBackAt time.Time `json:"read_back_at,omitzero"`
-	// LeavingSince is a leaving member's drain start, zero until recorded.
+	// LeavingSince is a leaving member's drain start, zero while it is
+	// pending; once recorded it is a fact no derive moves later.
 	LeavingSince time.Time `json:"leaving_since,omitzero"`
 	QuietSince   time.Time `json:"quiet_since,omitzero"`
-	// DrainStart is the member's start while its binding drains, zero
-	// until recorded or where its class records none.
-	DrainStart time.Time `json:"drain_start,omitzero"`
-	Repository forge.ID  `json:"repository"`
-	// Leaving is settings for a member that leaves a permission
-	// predecessor (§9.5): one a save drops, one whose settings drain had
-	// started when its row was frozen, or every member once its key has no
-	// active binding; empty for a member staying.
-	Leaving DrainClass `json:"leaving,omitempty"`
+	Repository   forge.ID  `json:"repository"`
+	// Departure is how the member leaves a binding that is not active;
+	// none on an active binding.
+	Departure Departure `json:"departure,omitempty"`
+	// LeavingSeq is a leaving member's derive sequence: that of the derive
+	// at which its current settings departure began, so a result of an
+	// earlier departure, cancelled and withdrawn again since, never lands
+	// on this one (design §9.5 "A departure's sequence"). Zero on any other
+	// member.
+	LeavingSeq uint64 `json:"leaving_seq,omitempty"`
+}
+
+// Departure is how a member leaves a binding that is not active (design
+// §9.5 "Each member's departure"). DepartureFinished, a recorded
+// LeavingSince and LeavingSeq are facts; a handoff and a pending settings
+// departure are projections for the row's readers, which each derive
+// recomputes from the document and the facts and never reads.
+type Departure string
+
+// The departures.
+const (
+	// DepartureHandoff serves the member until its replacement serves it.
+	DepartureHandoff Departure = "handoff"
+	// DepartureSettings is a leaving member: the document no longer grants
+	// it the binding's profile.
+	DepartureSettings Departure = "settings"
+	// DepartureFinished is a handoff whose replacement took over: the
+	// binding never takes a new job of the member again.
+	DepartureFinished Departure = "finished"
+)
+
+// ClassOf answers the class of a draining binding that is no permission
+// predecessor: settings when every member is leaving, realisation
+// otherwise.
+func ClassOf(members []Member) DrainClass {
+	for i := range members {
+		if members[i].Departure != DepartureSettings {
+			return DrainRealisation
+		}
+	}
+	return DrainSettings
 }
 
 // GitHubObjects is what GitHub's adapter recorded for a binding.
@@ -144,6 +177,10 @@ type GitHubObjects struct {
 	GroupIntent    *GroupIntent    `json:"group_intent,omitempty"`
 	ScaleSetIntent *ScaleSetIntent `json:"scale_set_intent,omitempty"`
 	Ownership      Ownership       `json:"ownership,omitempty"`
+	// Served is set once the group is first proven and never cleared, so a
+	// group created again by drift repair keeps it while its new objects
+	// wait for their own proof.
+	Served bool `json:"served,omitempty"`
 }
 
 // Ownership is how far a group binding's runner group is proven the
@@ -248,7 +285,7 @@ func ReadDerive(r *bolttable.ReadTx) (Derived, []Binding, error) {
 // predecessor gives up in the same call, whatever their order in rows.
 func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	for i := range rows {
-		if err := checkBinding(&rows[i]); err != nil {
+		if err := checkBinding(&rows[i], d.Sequence); err != nil {
 			return fmt.Errorf("store: binding %d: %w", i, err)
 		}
 	}
@@ -300,7 +337,7 @@ func checkKeys(r *bolttable.ReadTx, rows []Binding) error {
 // checkBinding answers the first rule b breaks, named in fixed text: a
 // row's ID or enum member can hold any bytes a hand-edited file or a bug
 // put there, so no refusal echoes one (A12).
-func checkBinding(b *Binding) error {
+func checkBinding(b *Binding, seq uint64) error {
 	switch {
 	case b.ID == "":
 		return errors.New("no ID")
@@ -321,16 +358,62 @@ func checkBinding(b *Binding) error {
 	if err := checkIntents(&b.GitHub); err != nil {
 		return err
 	}
+	if err := checkMembers(b, seq); err != nil {
+		return err
+	}
+	return checkStrategy(b)
+}
+
+// checkMembers holds each member's departure to its binding's state: none
+// on an active binding, one on each member of a draining one, whose class,
+// unless it is a permission predecessor, is its members' (ClassOf); and a
+// leaving member's sequence to its departure, no later than seq, the
+// derive's.
+func checkMembers(b *Binding, seq uint64) error {
 	for i := range b.Members {
-		m := &b.Members[i]
-		if m.Repository.Forge != b.Forge {
-			return fmt.Errorf("member %d: a repository of another forge", i)
-		}
-		if err := checkLeaving(b.Strategy, m); err != nil {
+		if err := checkMember(b, &b.Members[i], seq); err != nil {
 			return fmt.Errorf("member %d: %w", i, err)
 		}
 	}
-	return checkStrategy(b)
+	if b.State == StateDraining && b.DrainClass != DrainPermission && b.DrainClass != ClassOf(b.Members) {
+		return errors.New("a drain class its members do not give")
+	}
+	return nil
+}
+
+// checkMember holds m to its binding's forge and state: no departure on an
+// active binding, one of the known departures on each member of a draining
+// one.
+func checkMember(b *Binding, m *Member, seq uint64) error {
+	switch {
+	case m.Repository.Forge != b.Forge:
+		return errors.New("a repository of another forge")
+	case m.Departure != "" && m.Departure != DepartureHandoff && m.Departure != DepartureSettings && m.Departure != DepartureFinished:
+		return errors.New("an unknown departure")
+	case b.State == StateActive && m.Departure != "":
+		return errors.New("a departure on an active binding")
+	case b.State == StateDraining && m.Departure == "":
+		return errors.New("no departure on a draining binding")
+	}
+	return checkLeaving(m, seq)
+}
+
+// checkLeaving holds a leaving time and a leaving sequence to a settings
+// departure, which always has its sequence, never one later than seq, the
+// derive's.
+func checkLeaving(m *Member, seq uint64) error {
+	leaving := m.Departure == DepartureSettings
+	switch {
+	case !m.LeavingSince.IsZero() && !leaving:
+		return errors.New("a leaving time on a member not leaving")
+	case m.LeavingSeq != 0 && !leaving:
+		return errors.New("a leaving sequence on a member not leaving")
+	case leaving && m.LeavingSeq == 0:
+		return errors.New("a leaving member with no sequence")
+	case m.LeavingSeq > seq:
+		return errors.New("a leaving sequence after its derive")
+	}
+	return nil
 }
 
 // checkStrategy holds a repository binding to its one repository, with no
@@ -341,7 +424,7 @@ func checkStrategy(b *Binding) error {
 		switch {
 		case len(b.Members) != 1:
 			return fmt.Errorf("a repository binding serves one repository, not %d", len(b.Members))
-		case b.GitHub.Group != nil || b.GitHub.GroupIntent != nil || b.GitHub.Ownership != "":
+		case b.GitHub.Group != nil || b.GitHub.GroupIntent != nil || b.GitHub.Ownership != "" || b.GitHub.Served:
 			return errors.New("a repository binding has no runner group")
 		case b.DrainClass == DrainPermission:
 			return errors.New("a repository binding changes its privilege in place")
@@ -368,22 +451,6 @@ func checkIntents(g *GitHubObjects) error {
 		return errors.New("a scale set intent needs its name, a nonce of 10 base32 characters and its time")
 	}
 	return nil
-}
-
-func checkLeaving(s Strategy, m *Member) error {
-	switch m.Leaving {
-	case "":
-		if !m.LeavingSince.IsZero() {
-			return errors.New("a leaving time on a member not leaving")
-		}
-		return nil
-	case DrainSettings:
-		if s != StrategyGroup {
-			return errors.New("only a group binding's member leaves it")
-		}
-		return nil
-	}
-	return errors.New("an unknown leaving class")
 }
 
 // checkLifecycle holds the class to the drain: a draining binding has one

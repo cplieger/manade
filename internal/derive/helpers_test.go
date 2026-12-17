@@ -126,17 +126,17 @@ func afterPass(prev State, result Result, at time.Time) State {
 }
 
 // line writes a binding as its key, its members and its lifecycle, so a
-// table reads as the design's: a leaving member as "leaving <class> <time>",
-// a draining member's start as "start <time>", t- for a time not recorded.
+// table reads as the design's: each member's departure after it, a leaving
+// member's as "settings <time>", t- for a start not recorded.
 func line(b store.Binding) string {
 	ms := make([]string, 0, len(b.Members))
 	for _, m := range b.Members {
 		s := m.Repository.String()
-		if m.Leaving != "" {
-			s += " leaving " + string(m.Leaving) + " " + when(m.LeavingSince)
+		if m.Departure != "" {
+			s += " " + string(m.Departure)
 		}
-		if !m.DrainStart.IsZero() {
-			s += " start " + when(m.DrainStart)
+		if m.Departure == store.DepartureSettings {
+			s += " " + when(m.LeavingSince)
 		}
 		ms = append(ms, s)
 	}

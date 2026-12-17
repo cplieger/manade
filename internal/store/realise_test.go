@@ -34,7 +34,7 @@ func groupBinding(t *testing.T, at time.Time) Binding {
 		Credential: &CredentialRef{ID: "c-2", Generation: 3, InstallationID: 7701, Target: "https://github.com/escarcelle", AttachmentRevision: 2},
 		Members: []Member{
 			{Repository: gh(t, "github:31"), WrittenAt: at, ReadBackAt: at.Add(time.Second)},
-			{Repository: gh(t, "github:32"), WrittenAt: at, Leaving: DrainSettings, LeavingSince: at.Add(time.Minute)},
+			{Repository: gh(t, "github:32"), WrittenAt: at},
 		},
 		GitHub: GitHubObjects{
 			Ownership: OwnershipProofPending,
@@ -46,6 +46,17 @@ func groupBinding(t *testing.T, at time.Time) Binding {
 			ScaleSetIntent: &ScaleSetIntent{Name: "build", Nonce: "h2k4m6p7r2", At: at.Add(2 * time.Second)},
 		},
 	}
+}
+
+// frozenBinding is groupBinding frozen as a permission predecessor at its
+// first derive: its first member a handoff, its second leaving since a
+// minute later, a departure that derive began.
+func frozenBinding(t *testing.T, at time.Time) Binding {
+	b := groupBinding(t, at)
+	b.State, b.DrainClass, b.Since = StateDraining, DrainPermission, at.Add(time.Hour)
+	b.Members[0].Departure = DepartureHandoff
+	b.Members[1].Departure, b.Members[1].LeavingSince, b.Members[1].LeavingSeq = DepartureSettings, at.Add(time.Minute), 1
+	return b
 }
 
 // repoBinding is a personal account's repository binding serving one
@@ -108,7 +119,8 @@ func TestEachDeriveTakesTheNextSequence(t *testing.T) {
 		t.Fatalf("an account pass's derive at the same revision: %v", err)
 	}
 	moved := repoBinding(t, at)
-	moved.State, moved.DrainClass = StateDraining, DrainSettings
+	moved.State, moved.DrainClass = StateDraining, DrainRealisation
+	moved.Members[0].Departure = DepartureHandoff
 	for _, d := range []Derived{{Revision: 5, Sequence: 2}, {Revision: 5, Sequence: 4}, {Revision: 3, Sequence: 3}} {
 		if err := deriveCommit(ctx, s, d, []Binding{moved}); !errors.Is(err, ErrDeriveOutOfTurn) {
 			t.Errorf("WriteDerive(%+v) = %v, want ErrDeriveOutOfTurn", d, err)
@@ -125,14 +137,26 @@ func TestEachDeriveTakesTheNextSequence(t *testing.T) {
 
 func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	draining := func(c DrainClass, d Departure) func(*testing.T, time.Time) Binding {
+		return func(t *testing.T, at time.Time) Binding {
+			b := repoBinding(t, at)
+			b.State, b.DrainClass, b.Since = StateDraining, c, at.Add(time.Hour)
+			b.Members[0].Departure = d
+			if d == DepartureSettings {
+				b.Members[0].LeavingSeq = 1
+			}
+			return b
+		}
+	}
 	for c, fixture := range map[DrainClass]func(*testing.T, time.Time) Binding{
-		DrainSettings: repoBinding, DrainRealisation: repoBinding, DrainPermission: groupBinding,
+		DrainSettings:    draining(DrainSettings, DepartureSettings),
+		DrainRealisation: draining(DrainRealisation, DepartureHandoff),
+		DrainPermission:  frozenBinding,
 	} {
 		t.Run(string(c), func(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
 			b := fixture(t, at)
-			b.State, b.DrainClass, b.Since = StateDraining, c, at.Add(time.Hour)
 			if err := deriveCommit(t.Context(), s, Derived{Revision: 5, Sequence: 1}, []Binding{b}); err != nil {
 				t.Fatalf("commit: %v", err)
 			}
@@ -167,10 +191,10 @@ func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 		"a group intent on a repository": func(b *Binding) {
 			b.GitHub.GroupIntent = &GroupIntent{Name: "manade-default", TemporaryName: "manade-default-aaaaaaaaaa", At: at}
 		},
-		"a leaving member of a repository binding": func(b *Binding) { b.Members[0].Leaving = DrainSettings },
-		"the owner class":                          func(b *Binding) { b.State, b.DrainClass = StateDraining, "owner" },
+		"a served repository binding": func(b *Binding) { b.GitHub.Served = true },
+		"the owner class":             func(b *Binding) { b.State, b.DrainClass = StateDraining, "owner" },
 		"a permission drain of a repository binding": func(b *Binding) {
-			b.State, b.DrainClass = StateDraining, DrainPermission
+			b.State, b.DrainClass, b.Members[0].Departure = StateDraining, DrainPermission, DepartureHandoff
 		},
 		"a replacement on a settings drain": func(b *Binding) {
 			b.State, b.DrainClass, b.ReplacedBy = StateDraining, DrainSettings, "b-9"
@@ -190,36 +214,52 @@ func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 	refusesEach(t, at, repoBinding, cases)
 }
 
-// A leaving member is one a save drops from a group binding that stays
-// desired (§9.5's class table), so it carries the settings class, and a
-// time only with its class.
-func TestWriteDeriveRefusesAMalformedLeavingMember(t *testing.T) {
+// Each member of a draining binding has one departure and an active
+// binding's none; a leaving time and a leaving sequence go only with a
+// settings departure, which always has its sequence, never one later than
+// its derive's; and a draining binding that is no permission predecessor
+// has its members' class (§9.5 "Each member's departure").
+func TestWriteDeriveRefusesAMalformedDeparture(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	refusesEach(t, at, groupBinding, map[string]func(*Binding){
-		"the realisation class": func(b *Binding) { b.Members[1].Leaving = DrainRealisation },
-		"the permission class":  func(b *Binding) { b.Members[1].Leaving = DrainPermission },
-		"the owner class":       func(b *Binding) { b.Members[1].Leaving = "owner" },
-		"an unknown class":      func(b *Binding) { b.Members[1].Leaving = "operator" },
-		"a time with no class":  func(b *Binding) { b.Members[0].LeavingSince = at },
-		"an unknown ownership":  func(b *Binding) { b.GitHub.Ownership = "adopted" },
+	refusesEach(t, at, frozenBinding, map[string]func(*Binding){
+		"an unknown departure":                func(b *Binding) { b.Members[1].Departure = "operator" },
+		"a class as a departure":              func(b *Binding) { b.Members[1].Departure = Departure(DrainRealisation) },
+		"no departure on a draining binding":  func(b *Binding) { b.Members[0].Departure = "" },
+		"a departure on an active binding":    func(b *Binding) { b.State, b.DrainClass = StateActive, "" },
+		"a leaving time on a handoff":         func(b *Binding) { b.Members[0].LeavingSince = at },
+		"a leaving time on a finished member": func(b *Binding) { b.Members[1].Departure = DepartureFinished },
+		"a leaving sequence on a handoff":     func(b *Binding) { b.Members[0].LeavingSeq = 1 },
+		"a leaving member with no sequence":   func(b *Binding) { b.Members[1].LeavingSeq = 0 },
+		"a leaving sequence after its derive": func(b *Binding) { b.Members[1].LeavingSeq = 2 },
+		"a settings class with a handoff":     func(b *Binding) { b.DrainClass = DrainSettings },
+		"a realisation class with none": func(b *Binding) {
+			b.DrainClass, b.Members[0].Departure, b.Members[0].LeavingSeq = DrainRealisation, DepartureSettings, 1
+		},
+		"an unknown ownership": func(b *Binding) { b.GitHub.Ownership = "adopted" },
 		"a group intent with no temporary name": func(b *Binding) {
 			b.GitHub.GroupIntent.TemporaryName = ""
 		},
 	})
 }
 
-func TestALeavingMemberKeepsItsClass(t *testing.T) {
+// Each departure, a pending settings start and a recorded one included,
+// round-trips with its sequence.
+func TestADepartureSurvivesARestart(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
-	defer mustClose(t, s)
-	b := groupBinding(t, at)
-	b.Members[0].Leaving = DrainSettings
+	path := testPath(t)
+	s := mustOpen(t, path, "v1.0.0-dev.1")
+	b := frozenBinding(t, at)
+	b.Members = append(b.Members, Member{Repository: gh(t, "github:33"), Departure: DepartureSettings, LeavingSeq: 1},
+		Member{Repository: gh(t, "github:34"), Departure: DepartureFinished})
 	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
+	mustClose(t, s)
+	s = mustOpen(t, path, "v1.0.0-dev.1")
+	defer mustClose(t, s)
 	_, got, err := s.Bindings(t.Context())
-	if err != nil || len(got) != 1 || got[0].Members[0].Leaving != DrainSettings || !got[0].Members[0].LeavingSince.IsZero() {
-		t.Errorf("read back %+v, %v; want the first member leaving by settings with its time not yet recorded", got, err)
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Members, b.Members) {
+		t.Errorf("read back %+v, %v; want %+v", got, err, b.Members)
 	}
 }
 
@@ -231,8 +271,8 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 	defer mustClose(t, s)
 	predecessor := func(id string) Binding {
-		b := groupBinding(t, at)
-		b.ID, b.State, b.DrainClass, b.ReplacedBy, b.GitHub = id, StateDraining, DrainPermission, "b-9", GitHubObjects{}
+		b := frozenBinding(t, at)
+		b.ID, b.ReplacedBy, b.GitHub = id, "b-9", GitHubObjects{}
 		return b
 	}
 	successor := groupBinding(t, at)
@@ -274,8 +314,8 @@ func TestASuccessorMaySortBeforeItsPredecessor(t *testing.T) {
 	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{first}); err != nil {
 		t.Fatalf("first commit: %v", err)
 	}
-	predecessor := first
-	predecessor.State, predecessor.DrainClass, predecessor.ReplacedBy, predecessor.GitHub = StateDraining, DrainPermission, "b-a", GitHubObjects{}
+	predecessor := frozenBinding(t, at)
+	predecessor.ID, predecessor.ReplacedBy, predecessor.GitHub = first.ID, "b-a", GitHubObjects{}
 	successor := groupBinding(t, at)
 	successor.ID, successor.NameHolder = "b-a", "b-z"
 	successor.GitHub.GroupIntent.Predecessor = "b-z"
@@ -380,7 +420,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 		"a drain class":            {repoBinding, func(b *Binding) { b.State, b.DrainClass = StateDraining, needle }},
 		"a class on an active row": {repoBinding, func(b *Binding) { b.DrainClass = needle }},
 		"an ownership":             {groupBinding, func(b *Binding) { b.GitHub.Ownership = needle }},
-		"a leaving class":          {groupBinding, func(b *Binding) { b.Members[1].Leaving = needle }},
+		"a departure":              {frozenBinding, func(b *Binding) { b.Members[1].Departure = needle }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")

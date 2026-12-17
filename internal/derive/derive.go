@@ -94,6 +94,7 @@ func Run(doc *config.Config, st *State) Result {
 	}
 	want := d.desired()
 	rows := liveRows(st.Bindings)
+	finish(rows)
 	claimed := map[key]bool{}
 	for i := range rows {
 		b := &rows[i]
@@ -112,7 +113,8 @@ func Run(doc *config.Config, st *State) Result {
 			rows = append(rows, d.create(&k, want[k], rows))
 		}
 	}
-	d.replacements(rows, want)
+	replacements(rows)
+	d.departures(rows, want)
 	routes := d.routes()
 	d.starts(rows, routes)
 	slices.SortFunc(rows, func(a, b store.Binding) int { return cmp.Compare(a.ID, b.ID) })
@@ -216,25 +218,26 @@ func (d *deriver) privilege(profile string) json.RawMessage {
 	return b
 }
 
-// keep makes b, whose key the document calls for, active on members, a
-// draining b's starts cleared since its service is restored. A group
-// binding whose save drops a member or changes its privilege is not edited:
-// it is frozen as a permission predecessor beside a successor once it has
-// served, and superseded before then; either way keep answers the successor
-// (§9.5 "A permission change replaces the group").
+// keep makes b, whose key the document calls for, active on members; a
+// draining b is restored whole, its departures and quiet days cleared. A
+// group binding whose save drops a member or changes its privilege is not
+// edited: it is frozen as a permission predecessor beside a successor once
+// it has served, and superseded before then; either way keep answers the
+// successor (§9.5 "A permission change replaces the group").
 func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []store.Binding) (store.Binding, bool) {
 	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
-		if b.GitHub.Ownership == store.OwnershipProven {
-			d.freeze(b, members)
+		if b.GitHub.Served {
+			d.freeze(b)
 		} else {
-			b.State, b.DrainClass, b.Cause, b.Since = store.StateCut, "", causeSuperseded, d.st.At
+			d.supersede(b)
 		}
 		return d.create(k, members, rows), true
 	}
 	if b.State != store.StateActive {
-		b.State, b.DrainClass, b.Since = store.StateActive, "", d.st.At
+		b.State, b.DrainClass, b.Since, b.QuietSince = store.StateActive, "", d.st.At, time.Time{}
 		for i := range b.Members {
-			b.Members[i].DrainStart = time.Time{}
+			m := &b.Members[i]
+			m.Departure, m.LeavingSince, m.LeavingSeq, m.QuietSince = "", time.Time{}, 0, time.Time{}
 		}
 	}
 	b.Revision = d.st.Derived.Revision
@@ -245,9 +248,16 @@ func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []stor
 	return store.Binding{}, false
 }
 
-// causeSuperseded cuts a group binding that a save replaced before it ever
-// served, so its intent and proof are resolved and nothing drains.
+// causeSuperseded cuts a group binding that a save replaced or a derive
+// dropped before it ever served, so its intent and proof are resolved and
+// nothing drains.
 const causeSuperseded = "superseded"
+
+// supersede cuts b, a group binding that has not served (§9.5 "Each
+// member's departure").
+func (d *deriver) supersede(b *store.Binding) {
+	b.State, b.DrainClass, b.Cause, b.Since = store.StateCut, "", causeSuperseded, d.st.At
+}
 
 // causePublic cuts a repository binding whose repository turned public,
 // so no runner of the pool takes a public repository's job (§9.8).
@@ -262,29 +272,15 @@ func (d *deriver) replaces(b *store.Binding, members []forge.ID) bool {
 			return true
 		}
 	}
-	var was config.Privilege
-	if json.Unmarshal(b.Privilege, &was) != nil {
-		return true
-	}
-	now := d.doc.Privilege(b.Profile)
-	return was.Changes(&now)
+	return d.privilegeChanged(b)
 }
 
 // freeze drains b as a permission predecessor, its snapshot, revision and
-// members kept and a gone member written out. A member members does not
-// hold leaves by settings, and so does one whose settings drain had started,
-// with that start, so the frozen row never takes a job queued after a
-// recorded cutoff.
-func (d *deriver) freeze(b *store.Binding, members []forge.ID) {
+// members kept and a gone member written out; departures gives each member
+// its departure.
+func (d *deriver) freeze(b *store.Binding) {
 	b.State, b.DrainClass, b.Since = store.StateDraining, store.DrainPermission, d.st.At
 	b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
-	for i := range b.Members {
-		m := &b.Members[i]
-		if m.Leaving == "" && (!slices.Contains(members, m.Repository) || !m.DrainStart.IsZero()) {
-			m.Leaving, m.LeavingSince = store.DrainSettings, m.DrainStart
-		}
-		m.DrainStart = time.Time{}
-	}
 }
 
 // groupMembers answers a group binding's members: those it has, less each
@@ -305,7 +301,9 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 // group member is written out of it; a repository binding whose repository
 // its account reads public is cut at once (§9.8); one whose repository is
 // otherwise gone, or a group binding left with no member, keeps its state
-// for the realiser's cut (§9.6); any other active binding drains.
+// for the realiser's cut (§9.6); an active group binding that has not
+// served is superseded; any other active binding drains, departures giving
+// its members their departures and the binding its class.
 func (d *deriver) drop(b *store.Binding) {
 	if b.Strategy == store.StrategyGroup {
 		b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
@@ -319,42 +317,159 @@ func (d *deriver) drop(b *store.Binding) {
 			return
 		}
 	}
-	if b.State != store.StateActive || b.Strategy == store.StrategyRepository && d.goneFrom(b.Members[0].Repository, b.Account) {
+	switch {
+	case b.State != store.StateActive || d.leftToCut(b):
+		return
+	case b.Strategy == store.StrategyGroup && !b.GitHub.Served:
+		d.supersede(b)
 		return
 	}
-	b.State, b.DrainClass, b.Since, b.Revision = store.StateDraining, d.classOf(b), d.st.At, d.st.Derived.Revision
+	b.State, b.Since, b.Revision = store.StateDraining, d.st.At, d.st.Derived.Revision
 }
 
-// classOf answers what drains b (§9.5's class table): its account's
-// strategy changed, or the operator's save.
-func (d *deriver) classOf(b *store.Binding) store.DrainClass {
-	if s := d.st.Accounts[b.Account]; s != "" && s != b.Strategy {
-		return store.DrainRealisation
+// finish latches, before any row is kept, frozen or created, the handoff of
+// each permission predecessor's member that its replacement, the stored
+// active binding of its key, which the predecessor named, is proven to
+// serve: that binding has served and holds the member read back. The
+// binding's having served alone finishes no member, so one added to it in
+// place keeps its handoff until its own read-back. It reads only facts: a
+// member with no recorded cutoff that the replacement serves is a handoff,
+// since the replacement holds only members its key grants. A finished
+// member stays so whatever a later derive reads, so no plan change or save
+// puts it back on the predecessor's older privilege (§9.5 "Each member's
+// departure").
+func finish(rows []store.Binding) {
+	serving := readBack(rows)
+	for i := range rows {
+		p := &rows[i]
+		if p.State != store.StateDraining || p.DrainClass != store.DrainPermission {
+			continue
+		}
+		read := serving[keyOf(p)]
+		for j := range p.Members {
+			if m := &p.Members[j]; m.Departure != store.DepartureFinished && m.LeavingSince.IsZero() && read[m.Repository] {
+				m.Departure = store.DepartureFinished
+			}
+		}
 	}
-	return store.DrainSettings
 }
 
-// starts records every settings start still zero, a draining settings
-// binding's member's and a leaving member's, by one rule whatever drained
-// it (§9.5's three settings times): none yet while manade's own variable
+// readBack answers, for each key whose active binding has served, the
+// members that binding holds read back.
+func readBack(rows []store.Binding) map[key]map[forge.ID]bool {
+	out := map[key]map[forge.ID]bool{}
+	for i := range rows {
+		a := &rows[i]
+		if a.State != store.StateActive || !a.GitHub.Served {
+			continue
+		}
+		read := map[forge.ID]bool{}
+		for j := range a.Members {
+			if !a.Members[j].ReadBackAt.IsZero() {
+				read[a.Members[j].Repository] = true
+			}
+		}
+		out[keyOf(a)] = read
+	}
+	return out
+}
+
+// departures gives each member of each draining binding its departure by
+// §9.5's precedence, and each binding that is no permission predecessor
+// its class: finished stays finished; a recorded cutoff is kept, except on
+// a permission predecessor whose key the document grants the member again
+// at the predecessor's own privilege, which clears it as a whole restore
+// does; any other member is a handoff while the document grants its
+// repository the binding's profile under some key of its account, and
+// leaving otherwise, starts recording a pending start. It reads no stored
+// projection, only facts: finished, a recorded cutoff and the leaving
+// sequence. A leaving member keeps its sequence, or takes the derive's when
+// its departure begins here; any other has none (§9.5 "A departure's
+// sequence"). A repository binding whose repository its account no longer
+// reaches is left as it is for its cut (§9.6).
+func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
+	granted := map[key]bool{}
+	for k, members := range want {
+		for _, r := range members {
+			granted[key{account: k.account, repository: r, profile: k.profile}] = true
+		}
+	}
+	for i := range rows {
+		b := &rows[i]
+		if b.State != store.StateDraining || d.leftToCut(b) {
+			continue
+		}
+		regrant := b.DrainClass == store.DrainPermission && !d.privilegeChanged(b)
+		for j := range b.Members {
+			m := &b.Members[j]
+			again := regrant && slices.Contains(want[keyOf(b)], m.Repository)
+			depart(m, again, granted[key{account: b.Account, repository: m.Repository, profile: b.Profile}], d.st.Derived.Sequence)
+		}
+		if b.DrainClass != store.DrainPermission {
+			b.DrainClass = store.ClassOf(b.Members)
+		}
+	}
+}
+
+// depart gives m its departure, the first rule that matches deciding:
+// finished stays finished; a recorded cutoff is kept unless again, the
+// document granting m once more under its permission predecessor's key at
+// the frozen privilege, clears it; m is a handoff while granted and leaving
+// otherwise. A leaving m keeps its sequence or takes seq, the derive's;
+// any other has none.
+func depart(m *store.Member, again, granted bool, seq uint64) {
+	switch {
+	case m.Departure == store.DepartureFinished:
+	case !m.LeavingSince.IsZero():
+		if again {
+			m.Departure, m.LeavingSince, m.QuietSince = store.DepartureHandoff, time.Time{}, time.Time{}
+		}
+	case granted:
+		m.Departure = store.DepartureHandoff
+	default:
+		m.Departure = store.DepartureSettings
+	}
+	switch {
+	case m.Departure != store.DepartureSettings:
+		m.LeavingSeq = 0
+	case m.LeavingSeq == 0:
+		m.LeavingSeq = seq
+	}
+}
+
+// leftToCut reports a repository binding whose repository its account no
+// longer reaches, which keeps its state and its members for the realiser's
+// cut (§9.6).
+func (d *deriver) leftToCut(b *store.Binding) bool {
+	return b.Strategy == store.StrategyRepository && d.goneFrom(b.Members[0].Repository, b.Account)
+}
+
+// privilegeChanged reports whether the profile's privilege now differs
+// from b's snapshot, a stored privilege that does not decode included.
+func (d *deriver) privilegeChanged(b *store.Binding) bool {
+	var was config.Privilege
+	if json.Unmarshal(b.Privilege, &was) != nil {
+		return true
+	}
+	now := d.doc.Privilege(b.Profile)
+	return was.Changes(&now)
+}
+
+// starts records each leaving member's pending start by one rule whatever
+// drained it (§9.5 "The start rule"): none yet while manade's own variable
 // routes the repository to the profile it leaves and routes changes it, so
 // the realiser records the start at that change's read-back or its refusal
 // (times 1 and 3); the derive's time otherwise (time 2). A recorded start
-// is kept.
+// is kept, and a binding left to its cut takes none.
 func (d *deriver) starts(rows []store.Binding, routes map[forge.ID]string) {
 	for i := range rows {
 		b := &rows[i]
-		if b.State != store.StateActive && b.State != store.StateDraining {
+		if b.State != store.StateDraining || d.leftToCut(b) {
 			continue
 		}
-		drains := b.State == store.StateDraining && b.DrainClass == store.DrainSettings
 		for j := range b.Members {
-			m := &b.Members[j]
-			switch {
-			case m.Leaving == store.DrainSettings && m.LeavingSince.IsZero():
+			if m := &b.Members[j]; m.Departure == store.DepartureSettings && m.LeavingSince.IsZero() {
 				m.LeavingSince = d.settingsStart(m.Repository, b.Profile, routes)
-			case m.Leaving == "" && drains && m.DrainStart.IsZero():
-				m.DrainStart = d.settingsStart(m.Repository, b.Profile, routes)
 			}
 		}
 	}
@@ -405,11 +520,8 @@ func predecessors(rows []store.Binding, k *key) []*store.Binding {
 }
 
 // replacements names each permission predecessor's current replacement,
-// its key's active row, and marks leaving by settings each of its staying
-// members that want no longer calls for under its key: a member a later
-// save dropped, and every member of a key left with no active row (§9.5 "a
-// second save"), starts records the start.
-func (d *deriver) replacements(rows []store.Binding, want map[key][]forge.ID) {
+// its key's active row, none when the key has none (§9.5 "a second save").
+func replacements(rows []store.Binding) {
 	active := map[key]string{}
 	for i := range rows {
 		if rows[i].State == store.StateActive {
@@ -417,17 +529,8 @@ func (d *deriver) replacements(rows []store.Binding, want map[key][]forge.ID) {
 		}
 	}
 	for i := range rows {
-		p := &rows[i]
-		if p.State != store.StateDraining || p.DrainClass != store.DrainPermission {
-			continue
-		}
-		k := keyOf(p)
-		p.ReplacedBy = active[k]
-		for j := range p.Members {
-			m := &p.Members[j]
-			if m.Leaving == "" && (p.ReplacedBy == "" || !slices.Contains(want[k], m.Repository)) {
-				m.Leaving = store.DrainSettings
-			}
+		if p := &rows[i]; p.State == store.StateDraining && p.DrainClass == store.DrainPermission {
+			p.ReplacedBy = active[keyOf(p)]
 		}
 	}
 }

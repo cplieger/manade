@@ -1,0 +1,365 @@
+package derive
+
+import (
+	"testing"
+
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/config/configtest"
+	"github.com/cplieger/manade/internal/forge"
+	"github.com/cplieger/manade/internal/store"
+)
+
+// teamToFree is the team organisation's plan change to the repository
+// strategy, read by the pass at t1 over the served four owners: team-ci's
+// group drains by realisation, each member a handoff to its new repository
+// binding (§9.6 "A plan change").
+func teamToFree(t *testing.T) (State, Result) {
+	t.Helper()
+	st, base := servedBound(t)
+	next := afterPass(st, base, t1)
+	next.Accounts[teamOrg] = store.StrategyRepository
+	got := Run(parse(t, fourOwners, next.Inventory), &next)
+	if b := byKey(t, got.Bindings, teamOrg, "team-ci", ""); line(b) != "group github:2002 team-ci [github:41 handoff, github:42 handoff] draining realisation" {
+		t.Fatalf("%s, want both members handed off", line(b))
+	}
+	return next, got
+}
+
+// A save during a plan change's overlap that stops granting a pair gives
+// that member its own settings start, by the one start rule, while the
+// members still granted keep their handoffs; the old binding never keeps a
+// withdrawn member's jobs for good (§9.5 "Each member's departure").
+func TestAWithdrawalDuringAPlanChangeGivesItsOwnCutoff(t *testing.T) {
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
+	for name, c := range map[string]struct {
+		doc  string
+		want []string
+	}{
+		"its profile access removed": {document(served, with(fourOwnersProfiles, "team-ci", `{"access": ["github:41"]}`)), []string{
+			"group github:2002 team-ci [github:41 handoff, github:42 settings t2] draining realisation",
+			"repository github:2002 team-ci [github:41] active",
+			"repository github:2002 team-ci [github:42 settings t2] draining settings",
+		}},
+		"its repository unserved": {document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41"), fourOwnersProfiles), []string{
+			"group github:2002 team-ci [github:41 handoff, github:42 settings t2] draining realisation",
+			"repository github:2002 team-ci [github:41] active",
+			"repository github:2002 team-ci [github:42 settings t2] draining settings",
+		}},
+		"the profile deleted": {document(served, with(fourOwnersProfiles, "team-ci", "")), []string{
+			"group github:2002 team-ci [github:41 settings t2, github:42 settings t2] draining settings",
+			"repository github:2002 team-ci [github:41 settings t2] draining settings",
+			"repository github:2002 team-ci [github:42 settings t2] draining settings",
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			next, overlap := teamToFree(t)
+			save := afterSave(next, overlap, t2)
+			wantLines(t, teamCIRows(Run(parse(t, c.doc, save.Inventory), &save).Bindings), c.want...)
+		})
+	}
+}
+
+// A settings drain whose pair the document grants again under the other
+// strategy cancels a pending start, the member becoming a handoff, and
+// keeps a recorded one: a regrant under another key never moves a cutoff.
+func TestARegrantUnderTheOtherStrategyKeepsARecordedCutoff(t *testing.T) {
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:42")
+	served["github:41"] = "team-ci"
+	st := fresh()
+	base := Run(parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
+	base.Bindings = proven(base.Bindings)
+	next := afterSave(st, base, t1)
+	next.Routes = map[forge.ID]string{id("github:41"): "team-ci"}
+	defaulted := with(served, "github:41", "default")
+	drained := Run(parse(t, document(defaulted, with(fourOwnersProfiles, "team-ci", "")), next.Inventory), &next)
+	if b := teamCI(t, drained.Bindings, store.StateDraining); line(b) != "group github:2002 team-ci [github:41 settings t-, github:42 settings t1] draining settings" {
+		t.Fatalf("%s, want github:41's start left to the route change and github:42's at t1", line(b))
+	}
+	again := afterSave(next, drained, t2)
+	again.Accounts[teamOrg] = store.StrategyRepository
+	wantLines(t, teamCIRows(Run(parse(t, document(defaulted, fourOwnersProfiles), again.Inventory), &again).Bindings),
+		"group github:2002 team-ci [github:41 handoff, github:42 settings t1] draining realisation",
+		"repository github:2002 team-ci [github:41] active",
+		"repository github:2002 team-ci [github:42] active",
+	)
+}
+
+// A plan change while a predecessor's successor is still unproven cuts the
+// successor, which never served, and keeps the predecessor's staying member
+// a handoff to its new repository binding instead of giving it a settings
+// start: the repository stays served, so its jobs keep a serving set
+// (§9.5 "Each member's departure", §9.6 "A plan change").
+func TestAPlanChangeWithAnUnprovenSuccessor(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterSave(st, base, t1)
+	once := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	pass := afterPass(next, once, t2)
+	pass.Accounts[teamOrg] = store.StrategyRepository
+	wantLines(t, teamCIRows(Run(parse(t, narrowedTeamCI, pass.Inventory), &pass).Bindings),
+		"group github:2002 team-ci [github:41 handoff, github:42 settings t1] draining permission",
+		"group github:2002 team-ci [github:41] cut superseded",
+		"repository github:2002 team-ci [github:41] active",
+	)
+}
+
+// A predecessor's staying member is finished once the replacement the
+// predecessor names is proven, and stays finished whatever a later derive
+// reads, so a plan change never puts it back on the older privilege
+// (§9.5 "Each member's departure").
+func TestAFinishedHandoffStaysFinished(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterSave(st, base, t1)
+	once := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	once.Bindings = proven(once.Bindings)
+	pass := afterPass(next, once, t2)
+	settled := Run(parse(t, narrowedTeamCI, pass.Inventory), &pass)
+	wantLines(t, teamCIRows(settled.Bindings),
+		"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
+		"group github:2002 team-ci [github:41] active",
+	)
+	t.Run("after a plan change", func(t *testing.T) {
+		later := afterPass(pass, settled, t2)
+		later.Accounts[teamOrg] = store.StrategyRepository
+		wantLines(t, teamCIRows(Run(parse(t, narrowedTeamCI, later.Inventory), &later).Bindings),
+			"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
+			"group github:2002 team-ci [github:41 handoff] draining realisation",
+			"repository github:2002 team-ci [github:41] active",
+		)
+	})
+	t.Run("the plan change read in the same derive", func(t *testing.T) {
+		same := afterPass(next, once, t2)
+		same.Accounts[teamOrg] = store.StrategyRepository
+		wantLines(t, teamCIRows(Run(parse(t, narrowedTeamCI, same.Inventory), &same).Bindings),
+			"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
+			"group github:2002 team-ci [github:41 handoff] draining realisation",
+			"repository github:2002 team-ci [github:41] active",
+		)
+	})
+}
+
+// A group binding never proven that the derive stops desiring never
+// served, so it is cut with its intent resolved whatever drops it: a plan
+// change or a save.
+func TestAGroupNeverProvenIsCutWhenItIsDropped(t *testing.T) {
+	st, base := bound(t)
+	t.Run("by a plan change", func(t *testing.T) {
+		next := afterPass(st, base, t1)
+		next.Accounts[teamOrg] = store.StrategyRepository
+		got := Run(parse(t, fourOwners, next.Inventory), &next)
+		if b := byKey(t, got.Bindings, teamOrg, "team-ci", ""); line(b) != "group github:2002 team-ci [github:41, github:42] cut superseded" || b.Since != t1 {
+			t.Errorf("%s since %v, want cut superseded at t1", line(b), b.Since)
+		}
+	})
+	t.Run("by a save", func(t *testing.T) {
+		next := afterSave(st, base, t1)
+		got := Run(parse(t, document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+			with(fourOwnersProfiles, "team-ci", "")), next.Inventory), &next)
+		if b := byKey(t, got.Bindings, teamOrg, "team-ci", ""); line(b) != "group github:2002 team-ci [github:41, github:42] cut superseded" {
+			t.Errorf("%s, want cut superseded", line(b))
+		}
+	})
+}
+
+// committedDoc reads doc as the pass's derive does: the committed document,
+// under no rule of a later read.
+func committedDoc(t *testing.T, doc string) *config.Config {
+	t.Helper()
+	cfg, err := config.Committed(configtest.Document(config.FirstStart, []byte(doc)))
+	if err != nil {
+		t.Fatalf("Committed: %v", err)
+	}
+	return cfg
+}
+
+// A member already waiting on a drain, a handoff or a pending settings
+// start, takes what a later read gives its repository: written out of the
+// group once public, unreachable or moved to another owner, and kept once
+// blocked, its variable then deleted.
+func TestAWaitingMemberTakesALaterRead(t *testing.T) {
+	reads := map[string]config.RepositoryFacts{
+		"public":      {Account: teamOrg, Public: true},
+		"unreachable": {Unreachable: true},
+		"transferred": {Account: bob},
+		"blocked":     {Account: teamOrg, Blocked: true},
+	}
+	for name, facts := range reads {
+		t.Run("a handoff turned "+name, func(t *testing.T) {
+			next, overlap := teamToFree(t)
+			pass := afterPass(next, overlap, t2)
+			pass.Inventory[id("github:42")] = facts
+			b := byKey(t, Run(committedDoc(t, fourOwners), &pass).Bindings, teamOrg, "team-ci", "")
+			want := "group github:2002 team-ci [github:41 handoff] draining realisation"
+			if name == "blocked" {
+				want = "group github:2002 team-ci [github:41 handoff, github:42 handoff] draining realisation"
+			}
+			if line(b) != want {
+				t.Errorf("%s, want %s", line(b), want)
+			}
+		})
+	}
+	for name, facts := range reads {
+		t.Run("a pending start turned "+name, func(t *testing.T) {
+			served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41")
+			served["github:42"] = "team-ci"
+			st := fresh()
+			base := Run(parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
+			base.Bindings = proven(base.Bindings)
+			next := afterSave(st, base, t1)
+			next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
+			doc := document(with(served, "github:42", "default"), with(fourOwnersProfiles, "team-ci", ""))
+			drained := Run(parse(t, doc, next.Inventory), &next)
+			pass := afterPass(next, drained, t2)
+			pass.Inventory[id("github:42")] = facts
+			b := byKey(t, Run(committedDoc(t, doc), &pass).Bindings, teamOrg, "team-ci", "")
+			want := "group github:2002 team-ci [github:41 settings t1] draining settings"
+			if name == "blocked" {
+				want = "group github:2002 team-ci [github:41 settings t1, github:42 settings t-] draining settings"
+			}
+			if line(b) != want {
+				t.Errorf("%s, want %s", line(b), want)
+			}
+		})
+	}
+}
+
+// A member granted again and added in place to a successor that has served
+// stays a handoff on the predecessor until the successor reads it back: the
+// successor's having served finishes only the members it is proven to
+// serve, so no derive between the addition and its read-back takes the
+// member's one serving set away (§9.5 "Each member's departure").
+func TestAMemberAddedToAServedSuccessorFinishesAtItsReadBack(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterSave(st, base, t1)
+	once := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	once.Bindings = proven(once.Bindings)
+	widen := afterSave(next, once, t2)
+	widened := Run(parse(t, fourOwners, widen.Inventory), &widen)
+	added := []string{
+		"group github:2002 team-ci [github:41 finished, github:42 handoff] draining permission",
+		"group github:2002 team-ci [github:41, github:42] active",
+	}
+	wantLines(t, teamCIRows(widened.Bindings), added...)
+	pass := afterPass(widen, widened, t2)
+	unread := Run(parse(t, fourOwners, pass.Inventory), &pass)
+	wantLines(t, teamCIRows(unread.Bindings), added...)
+	read := afterPass(pass, unread, t2)
+	read.Bindings = proven(read.Bindings)
+	wantLines(t, teamCIRows(Run(parse(t, fourOwners, read.Inventory), &read).Bindings),
+		"group github:2002 team-ci [github:41 finished, github:42 finished] draining permission",
+		"group github:2002 team-ci [github:41, github:42] active",
+	)
+}
+
+// member answers b's member of repo.
+func member(t *testing.T, b *store.Binding, repo string) store.Member {
+	t.Helper()
+	for _, m := range b.Members {
+		if m.Repository.String() == repo {
+			return m
+		}
+	}
+	t.Fatalf("%s holds no %s", line(*b), repo)
+	return store.Member{}
+}
+
+// A settings departure cancelled by a grant and withdrawn once more is a new
+// departure: it takes the sequence of the derive it began at, never the
+// first one's, so a late result of the first departure's route change
+// cannot stamp it (§9.5 "A departure's sequence").
+func TestAWithdrawalAgainIsANewDeparture(t *testing.T) {
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:42")
+	served["github:41"] = "team-ci"
+	st := fresh()
+	base := Run(parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
+	base.Bindings = proven(base.Bindings)
+	next := afterSave(st, base, t1)
+	next.Routes = map[forge.ID]string{id("github:41"): "team-ci"}
+	defaulted := with(served, "github:41", "default")
+	withdrawn := document(defaulted, with(fourOwnersProfiles, "team-ci", ""))
+	first := Run(parse(t, withdrawn, next.Inventory), &next)
+	group := byKey(t, first.Bindings, teamOrg, "team-ci", "")
+	if m := member(t, &group, "github:41"); m.Departure != store.DepartureSettings || !m.LeavingSince.IsZero() || m.LeavingSeq != next.Derived.Sequence {
+		t.Fatalf("%+v, want a pending settings departure of sequence %d", m, next.Derived.Sequence)
+	}
+	if m := member(t, &group, "github:42"); m.LeavingSeq != next.Derived.Sequence {
+		t.Fatalf("%+v, want github:42's departure of sequence %d", m, next.Derived.Sequence)
+	}
+	again := afterSave(next, first, t2)
+	again.Accounts[teamOrg] = store.StrategyRepository
+	regranted := Run(parse(t, document(defaulted, fourOwnersProfiles), again.Inventory), &again)
+	group = byKey(t, regranted.Bindings, teamOrg, "team-ci", "")
+	if m := member(t, &group, "github:41"); m.Departure != store.DepartureHandoff || m.LeavingSeq != 0 {
+		t.Fatalf("%+v, want the pending departure cancelled", m)
+	}
+	if m := member(t, &group, "github:42"); m.LeavingSeq != next.Derived.Sequence {
+		t.Errorf("%+v, want github:42's recorded departure kept with its sequence %d", m, next.Derived.Sequence)
+	}
+	third := afterSave(again, regranted, t2)
+	gone := Run(parse(t, withdrawn, third.Inventory), &third)
+	group = byKey(t, gone.Bindings, teamOrg, "team-ci", "")
+	if m := member(t, &group, "github:41"); m.Departure != store.DepartureSettings || m.LeavingSeq != third.Derived.Sequence {
+		t.Errorf("%+v, want a new departure of sequence %d, not the first one's %d", m, third.Derived.Sequence, next.Derived.Sequence)
+	}
+	later := afterPass(third, gone, t2)
+	group = byKey(t, Run(parse(t, withdrawn, later.Inventory), &later).Bindings, teamOrg, "team-ci", "")
+	if m := member(t, &group, "github:41"); m.LeavingSeq != third.Derived.Sequence {
+		t.Errorf("%+v, want the departure's sequence %d kept by a later derive", m, third.Derived.Sequence)
+	}
+}
+
+// A draining repository binding whose repository its account no longer
+// reaches is left as it is for its cut (§9.6): its member keeps its
+// departure and the binding its class, never a settings start.
+func TestADrainingRepositoryBindingIsLeftToItsCut(t *testing.T) {
+	for name, facts := range map[string]config.RepositoryFacts{
+		"unreachable": {Unreachable: true},
+		"transferred": {Account: bob},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, base := bound(t)
+			next := afterPass(st, base, t1)
+			next.Accounts[freeOrg] = store.StrategyGroup
+			moved := Run(parse(t, fourOwners, next.Inventory), &next)
+			pass := afterPass(next, moved, t2)
+			pass.Inventory[id("github:31")] = facts
+			b := byKey(t, Run(committedDoc(t, fourOwners), &pass).Bindings, freeOrg, "default", "github:31")
+			if line(b) != "repository github:2001 default [github:31 handoff] draining realisation" {
+				t.Errorf("%s, want it left draining by realisation for its cut", line(b))
+			}
+		})
+	}
+}
+
+// A group that has served stays served when drift repair takes its proof
+// back to pending: a save that narrows it freezes it as a predecessor and a
+// save that drops it drains it, since GitHub may hold its jobs, never a cut
+// with no drain (§9.5 "Each member's departure", served).
+func TestAServedGroupStaysServedWhenItsProofIsRedone(t *testing.T) {
+	redone := func(t *testing.T) (State, Result) {
+		t.Helper()
+		st, base := servedBound(t)
+		for i := range base.Bindings {
+			if base.Bindings[i].Strategy == store.StrategyGroup {
+				base.Bindings[i].GitHub.Ownership = store.OwnershipProofPending
+			}
+		}
+		return st, base
+	}
+	t.Run("narrowed", func(t *testing.T) {
+		st, base := redone(t)
+		next := afterSave(st, base, t1)
+		wantLines(t, teamCIRows(Run(parse(t, narrowedTeamCI, next.Inventory), &next).Bindings),
+			"group github:2002 team-ci [github:41 handoff, github:42 settings t1] draining permission",
+			"group github:2002 team-ci [github:41] active",
+		)
+	})
+	t.Run("dropped", func(t *testing.T) {
+		st, base := redone(t)
+		next := afterSave(st, base, t1)
+		deleted := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+			with(fourOwnersProfiles, "team-ci", ""))
+		wantLines(t, teamCIRows(Run(parse(t, deleted, next.Inventory), &next).Bindings),
+			"group github:2002 team-ci [github:41 settings t1, github:42 settings t1] draining settings",
+		)
+	})
+}
