@@ -36,7 +36,7 @@ func productStates(t *testing.T) map[string]State {
 		return next
 	}
 	after := func(doc string) State {
-		return afterSave(saved, Run(parse(t, doc, saved.Inventory), &saved), t2)
+		return afterSave(saved, run(t, parse(t, doc, saved.Inventory), &saved), t2)
 	}
 	return map[string]State{
 		"a fresh pool":          fresh(),
@@ -91,12 +91,12 @@ func TestTheCommittedDocumentsDeriveAnswersTheSaves(t *testing.T) {
 				if save.prev != "" {
 					prev = parseAfter(t, save.prev, nil, facts)
 				}
-				live := Run(parseAfter(t, save.next, prev, facts), new(clone(st)))
+				live := run(t, parseAfter(t, save.next, prev, facts), new(clone(st)))
 				committed, err := config.Committed(configtest.Document(config.FirstStart, []byte(save.next)))
 				if err != nil {
 					t.Fatalf("Committed: %v", err)
 				}
-				caught := Run(committed, new(clone(st)))
+				caught := run(t, committed, new(clone(st)))
 				if !reflect.DeepEqual(caught, live) {
 					t.Errorf("the committed document's derive:\n  %v\n  routes %v\nsave's derive:\n  %v\n  routes %v",
 						lines(caught.Bindings), caught.Routes, lines(live.Bindings), live.Routes)

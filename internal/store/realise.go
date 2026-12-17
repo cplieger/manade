@@ -286,25 +286,11 @@ func ReadDerive(r *bolttable.ReadTx) (Derived, []Binding, error) {
 }
 
 // WriteDerive records d and writes rows, each replacing the row of its ID,
-// in tx. d must take the next sequence at no older a revision
-// (ErrDeriveOutOfTurn otherwise), every row must be well formed, a stored
-// row keeps its key (its account, profile, strategy and, for a repository
-// binding, its repository) and its facts (checkTransition), and no key may
-// hold two active bindings once every row is written; on a refusal tx must
-// not commit. Rows holding no
-// active key are written first, so a successor may take the key its
-// predecessor gives up in the same call, whatever their order in rows.
+// in tx: d must take the next sequence at no older a revision
+// (ErrDeriveOutOfTurn otherwise), and CheckDerive must accept rows over the
+// stored ones. On a refusal tx must not commit.
 func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
-	for i := range rows {
-		if err := checkBinding(&rows[i], d.Sequence); err != nil {
-			return fmt.Errorf("store: binding %d: %w", i, err)
-		}
-	}
-	return commitDerive(tx, d, rows)
-}
-
-func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
-	cur, _, err := derived.Get(tx.Read(), derivedKey)
+	cur, stored, err := ReadDerive(tx.Read())
 	if err != nil {
 		return err
 	}
@@ -312,12 +298,14 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 		return fmt.Errorf("%w: revision %d sequence %d after revision %d sequence %d",
 			ErrDeriveOutOfTurn, d.Revision, d.Sequence, cur.Revision, cur.Sequence)
 	}
+	if err := CheckDerive(stored, d.Sequence, rows); err != nil {
+		return err
+	}
 	if err := derived.Put(tx, derivedKey, &d); err != nil {
 		return err
 	}
-	if err := checkStored(tx.Read(), d.Sequence, rows); err != nil {
-		return err
-	}
+	// The rows giving up an active key go first, so a successor may take
+	// its predecessor's key whatever their order in rows.
 	for _, active := range []bool{false, true} {
 		for i := range rows {
 			if (rows[i].State == StateActive) != active {
@@ -331,19 +319,43 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	return nil
 }
 
-// checkStored refuses a row that breaks a rule its stored copy sets.
-func checkStored(r *bolttable.ReadTx, seq uint64, rows []Binding) error {
+// CheckDerive answers the first rule rows break as a derive at sequence seq
+// over stored, the rows the store holds: each row well formed
+// (checkBinding), a stored row held to its stored copy (checkTransition),
+// and no key held by two active bindings once rows replace their stored
+// copies.
+//
+//deadset:ignore DS1102 -- derive's table tests hold every scenario's rows to it
+func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
+	after := make(map[string]*Binding, len(stored)+len(rows))
+	for i := range stored {
+		after[stored[i].ID] = &stored[i]
+	}
 	for i := range rows {
-		was, ok, err := bindings.Get(r, []byte(rows[i].ID))
-		if err != nil {
-			return err
-		}
+		was, ok := after[rows[i].ID]
 		if !ok {
-			was = Binding{}
+			was = &Binding{}
 		}
-		if err := checkTransition(&was, ok, &rows[i], seq); err != nil {
+		if err := checkBinding(&rows[i], seq); err != nil {
 			return fmt.Errorf("store: binding %d: %w", i, err)
 		}
+		if err := checkTransition(was, ok, &rows[i], seq); err != nil {
+			return fmt.Errorf("store: binding %d: %w", i, err)
+		}
+	}
+	for i := range rows {
+		after[rows[i].ID] = &rows[i]
+	}
+	keys := map[string]bool{}
+	for _, b := range after {
+		if b.State != StateActive {
+			continue
+		}
+		k := string(b.key())
+		if keys[k] {
+			return errors.New("store: a key holds two active bindings")
+		}
+		keys[k] = true
 	}
 	return nil
 }

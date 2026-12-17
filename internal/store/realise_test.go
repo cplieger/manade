@@ -291,6 +291,9 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	}
 	second := groupBinding(t, at)
 	second.ID = "b-10"
+	if err := CheckDerive(rows, 2, []Binding{second}); err == nil {
+		t.Error("CheckDerive accepted a second active binding of the key")
+	}
 	if err := deriveCommit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{second}); err == nil {
 		t.Fatal("committed a second active binding of the key")
 	}

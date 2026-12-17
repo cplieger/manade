@@ -55,7 +55,7 @@ func TestADeriveCommitsInItsCallersTransaction(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("a save's derive: %v", err)
 	}
-	want := Run(doc, &State{Input: in, Derived: store.Derived{Revision: 3, Sequence: 1}})
+	want := run(t, doc, &State{Input: in, Derived: store.Derived{Revision: 3, Sequence: 1}})
 	if !reflect.DeepEqual(first, want) {
 		t.Fatalf("Commit answered\n%v\nwant Run's\n%v", lines(first.Bindings), lines(want.Bindings))
 	}
@@ -78,7 +78,7 @@ func TestADeriveCommitsInItsCallersTransaction(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("an account pass's derive: %v", err)
 	}
-	want = Run(doc, &State{Input: next, Derived: store.Derived{Revision: 3, Sequence: 2}, Bindings: first.Bindings})
+	want = run(t, doc, &State{Input: next, Derived: store.Derived{Revision: 3, Sequence: 2}, Bindings: first.Bindings})
 	if !reflect.DeepEqual(second, want) {
 		t.Fatalf("Commit answered\n%v\nwant Run's over the stored rows\n%v", lines(second.Bindings), lines(want.Bindings))
 	}

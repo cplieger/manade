@@ -101,6 +101,18 @@ func fresh() State {
 	}
 }
 
+// run is Run held to the store's write contract: it fails t unless the
+// store would commit the result's rows over the rows st read
+// (store.CheckDerive), so no case passes on rows WriteDerive refuses.
+func run(t *testing.T, doc *config.Config, st *State) Result {
+	t.Helper()
+	res := Run(doc, st)
+	if err := store.CheckDerive(st.Bindings, st.Derived.Sequence, res.Bindings); err != nil {
+		t.Fatalf("the store refuses the derive's rows: %v\n  %s", err, strings.Join(lines(res.Bindings), "\n  "))
+	}
+	return res
+}
+
 // afterSave is the state the derive of a save at at reads once result was
 // committed: the next revision.
 func afterSave(prev State, result Result, at time.Time) State {

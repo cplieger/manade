@@ -53,7 +53,7 @@ func TestNarrowingAGroupsAccessReplacesIt(t *testing.T) {
 			st, base := servedBound(t)
 			next := afterSave(st, base, t1)
 			next.Routes = c.routes
-			got := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+			got := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 			wantLines(t, got.Bindings, append(fourOwnersBound[:9:9],
 				"group github:2002 team-ci [github:41 handoff, github:42 settings "+c.want+"] draining permission",
 				"group github:2002 team-ci [github:41] active",
@@ -62,7 +62,7 @@ func TestNarrowingAGroupsAccessReplacesIt(t *testing.T) {
 	}
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
-	narrowed := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	narrowed := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 	before := teamCI(t, base.Bindings, store.StateActive)
 	pred, succ := teamCI(t, narrowed.Bindings, store.StateDraining), teamCI(t, narrowed.Bindings, store.StateActive)
 	t.Run("the predecessor is frozen", func(t *testing.T) {
@@ -80,7 +80,7 @@ func TestNarrowingAGroupsAccessReplacesIt(t *testing.T) {
 	})
 	t.Run("widened again", func(t *testing.T) {
 		again := afterSave(next, narrowed, t2)
-		got := Run(parse(t, fourOwners, again.Inventory), &again)
+		got := run(t, parse(t, fourOwners, again.Inventory), &again)
 		wantLines(t, got.Bindings, append(fourOwnersBound[:9:9],
 			"group github:2002 team-ci [github:41 handoff, github:42 handoff] draining permission",
 			"group github:2002 team-ci [github:41, github:42] active",
@@ -92,7 +92,7 @@ func TestNarrowingAGroupsAccessReplacesIt(t *testing.T) {
 	t.Run("before the realiser proved it", func(t *testing.T) {
 		st, base := bound(t)
 		next := afterSave(st, base, t1)
-		got := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+		got := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 		wantLines(t, got.Bindings, append(fourOwnersBound[:9:9],
 			"group github:2002 team-ci [github:41, github:42] cut superseded",
 			"group github:2002 team-ci [github:41] active",
@@ -146,10 +146,10 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			st := fresh()
-			first := Run(parse(t, baseDoc, st.Inventory), &st)
+			first := run(t, parse(t, baseDoc, st.Inventory), &st)
 			first.Bindings = proven(first.Bindings)
 			next := afterSave(st, first, t1)
-			got := Run(parse(t, c.doc, next.Inventory), &next)
+			got := run(t, parse(t, c.doc, next.Inventory), &next)
 			wantLines(t, got.Bindings, c.want...)
 			for _, repo := range []string{"github:31", "github:32"} {
 				was, is := byKey(t, first.Bindings, freeOrg, "free-ci", repo), byKey(t, got.Bindings, freeOrg, "free-ci", repo)
@@ -161,14 +161,14 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 	}
 	t.Run("the first definition restored once the successor is gone", func(t *testing.T) {
 		st := fresh()
-		first := Run(parse(t, baseDoc, st.Inventory), &st)
+		first := run(t, parse(t, baseDoc, st.Inventory), &st)
 		first.Bindings = proven(first.Bindings)
 		next := afterSave(st, first, t1)
-		raised := Run(parse(t, cases["made elevated"].doc, next.Inventory), &next)
+		raised := run(t, parse(t, cases["made elevated"].doc, next.Inventory), &next)
 		succ := teamCI(t, raised.Bindings, store.StateActive)
 		again := afterSave(next, raised, t2)
 		again.Bindings = slices.DeleteFunc(slices.Clone(again.Bindings), func(r store.Binding) bool { return r.ID == succ.ID })
-		got := Run(parse(t, baseDoc, again.Inventory), &again)
+		got := run(t, parse(t, baseDoc, again.Inventory), &again)
 		wantLines(t, got.Bindings, replaced...)
 		if pred, now := teamCI(t, got.Bindings, store.StateDraining), teamCI(t, got.Bindings, store.StateActive); now.ID == pred.ID || pred.ReplacedBy != now.ID {
 			t.Errorf("active %s, predecessor %s replaced by %q; want the predecessor never active again and a new successor", now.ID, pred.ID, pred.ReplacedBy)
@@ -176,7 +176,7 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 	})
 	t.Run("a stored privilege that does not decode", func(t *testing.T) {
 		st := fresh()
-		first := Run(parse(t, baseDoc, st.Inventory), &st)
+		first := run(t, parse(t, baseDoc, st.Inventory), &st)
 		first.Bindings = proven(first.Bindings)
 		next := afterPass(st, first, t1)
 		for i := range next.Bindings {
@@ -184,7 +184,7 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 				next.Bindings[i].Privilege = json.RawMessage(`{`)
 			}
 		}
-		wantLines(t, Run(parse(t, baseDoc, next.Inventory), &next).Bindings, replaced...)
+		wantLines(t, run(t, parse(t, baseDoc, next.Inventory), &next).Bindings, replaced...)
 	})
 }
 
@@ -204,7 +204,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 		t.Helper()
 		st, base := servedBound(t)
 		next := afterSave(st, base, t1)
-		r := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+		r := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 		for i := range r.Bindings {
 			if r.Bindings[i].Profile == "team-ci" && r.Bindings[i].State == store.StateActive {
 				r.Bindings[i].GitHub.Ownership = successor
@@ -218,7 +218,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 	for _, o := range []store.Ownership{"", store.OwnershipProofPending, store.OwnershipAssociated} {
 		t.Run("a successor that has not served, "+cmp.Or(string(o), "no ownership yet"), func(t *testing.T) {
 			st, a, b := narrowedOnce(t, o)
-			got := Run(parse(t, raised, st.Inventory), &st)
+			got := run(t, parse(t, raised, st.Inventory), &st)
 			wantLines(t, got.Bindings, append(fourOwnersBound[:9:9],
 				"group github:2002 team-ci [github:41 handoff, github:42 settings t1] draining permission",
 				"group github:2002 team-ci [github:41] cut superseded",
@@ -233,7 +233,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 	}
 	t.Run("a successor that has served", func(t *testing.T) {
 		st, a, b := narrowedOnce(t, store.OwnershipProven)
-		got := Run(parse(t, raised, st.Inventory), &st)
+		got := run(t, parse(t, raised, st.Inventory), &st)
 		wantLines(t, got.Bindings, append(fourOwnersBound[:9:9],
 			"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
 			"group github:2002 team-ci [github:41 handoff] draining permission",
@@ -251,7 +251,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 	})
 	t.Run("the profile deleted", func(t *testing.T) {
 		st, a, b := narrowedOnce(t, store.OwnershipProven)
-		got := Run(parse(t, deleted, st.Inventory), &st)
+		got := run(t, parse(t, deleted, st.Inventory), &st)
 		wantLines(t, got.Bindings, append(fourOwnersBound[:9:9],
 			"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
 			"group github:2002 team-ci [github:41 settings t2] draining settings",
@@ -263,7 +263,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 		}
 		t.Run("and defined again", func(t *testing.T) {
 			again := afterSave(st, got, t2.Add(1))
-			back := Run(parse(t, narrowedTeamCI, again.Inventory), &again)
+			back := run(t, parse(t, narrowedTeamCI, again.Inventory), &again)
 			wantLines(t, back.Bindings, append(fourOwnersBound[:9:9],
 				"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
 				"group github:2002 team-ci [github:41] active",
@@ -275,7 +275,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 		t.Run("and defined again once B is deleted", func(t *testing.T) {
 			again := afterSave(st, got, t2.Add(1))
 			again.Bindings = slices.DeleteFunc(slices.Clone(again.Bindings), func(r store.Binding) bool { return r.ID == b.ID })
-			back := Run(parse(t, narrowedTeamCI, again.Inventory), &again)
+			back := run(t, parse(t, narrowedTeamCI, again.Inventory), &again)
 			wantLines(t, back.Bindings, append(fourOwnersBound[:9:9],
 				"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
 				"group github:2002 team-ci [github:41] active",
@@ -288,10 +288,10 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 	})
 	t.Run("a third save once the name's holder is deleted", func(t *testing.T) {
 		st, a, b := narrowedOnce(t, store.OwnershipProven)
-		second := Run(parse(t, raised, st.Inventory), &st)
+		second := run(t, parse(t, raised, st.Inventory), &st)
 		third := afterSave(st, second, t2.Add(1))
 		third.Bindings = slices.DeleteFunc(proven(third.Bindings), func(r store.Binding) bool { return r.ID == a.ID })
-		got := Run(parse(t, narrowedTeamCI, third.Inventory), &third)
+		got := run(t, parse(t, narrowedTeamCI, third.Inventory), &third)
 		d := teamCI(t, got.Bindings, store.StateActive)
 		if d.NameHolder != a.ID {
 			t.Errorf("D's name holder %q, want A %s, which took the name, never B %s or C, which drained before their renames", d.NameHolder, a.ID, b.ID)
@@ -314,10 +314,10 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 		t.Helper()
 		st := fresh()
 		st.Inventory[id("github:43")] = st.Inventory[id("github:41")]
-		base := Run(parse(t, teamCIOn(`"github:41", "github:42", "github:43"`), st.Inventory), &st)
+		base := run(t, parse(t, teamCIOn(`"github:41", "github:42", "github:43"`), st.Inventory), &st)
 		base.Bindings = proven(base.Bindings)
 		next := afterSave(st, base, t1)
-		once := Run(parse(t, teamCIOn(`"github:41", "github:43"`), next.Inventory), &next)
+		once := run(t, parse(t, teamCIOn(`"github:41", "github:43"`), next.Inventory), &next)
 		for i := range once.Bindings {
 			if once.Bindings[i].Profile == "team-ci" && once.Bindings[i].State == store.StateActive {
 				once.Bindings[i].GitHub.Ownership = successor
@@ -327,7 +327,7 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 			once.Bindings = proven(once.Bindings)
 		}
 		again := afterSave(next, once, t2)
-		return Run(parse(t, teamCIOn(`"github:41"`), again.Inventory), &again)
+		return run(t, parse(t, teamCIOn(`"github:41"`), again.Inventory), &again)
 	}
 	t.Run("a successor that has not served", func(t *testing.T) {
 		got := secondSave(t, store.OwnershipProofPending)
@@ -355,7 +355,7 @@ func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
 	next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
-	first := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	first := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 	if p := teamCI(t, first.Bindings, store.StateDraining); line(p) != "group github:2002 team-ci [github:41 handoff, github:42 settings t-] draining permission" {
 		t.Fatalf("%s, want github:42's start left to the realiser", line(p))
 	}
@@ -365,7 +365,7 @@ func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	}
 	off := strings.Replace(narrowedTeamCI, on, `"github:42": {"default_profile": "default", "write_variable": false}`, 1)
 	again := afterSave(next, first, t2)
-	got := Run(parse(t, off, again.Inventory), &again)
+	got := run(t, parse(t, off, again.Inventory), &again)
 	if p, want := teamCI(t, got.Bindings, store.StateDraining), "group github:2002 team-ci [github:41 handoff, github:42 settings t2] draining permission"; line(p) != want {
 		t.Errorf("%s, want %s", line(p), want)
 	}
@@ -401,12 +401,12 @@ func TestARestoreKeepsEveryRecordedCutoff(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			st, base := servedBound(t)
 			next := afterSave(st, base, t1)
-			drained := Run(parse(t, deleted, next.Inventory), &next)
+			drained := run(t, parse(t, deleted, next.Inventory), &next)
 			if b := teamCI(t, drained.Bindings, store.StateDraining); line(b) != "group github:2002 team-ci [github:41 settings t1, github:42 settings t1] draining settings" {
 				t.Fatalf("%s, want both members' starts recorded at t1", line(b))
 			}
 			again := afterSave(next, drained, t2)
-			wantLines(t, teamCIRows(Run(parse(t, c.doc, again.Inventory), &again).Bindings), c.want...)
+			wantLines(t, teamCIRows(run(t, parse(t, c.doc, again.Inventory), &again).Bindings), c.want...)
 		})
 	}
 }
@@ -421,16 +421,16 @@ func TestARestoredDefaultCancelsAPendingStart(t *testing.T) {
 	served["github:42"] = "team-ci"
 	onTeamCI := document(served, fourOwnersProfiles)
 	st := fresh()
-	base := Run(parse(t, onTeamCI, st.Inventory), &st)
+	base := run(t, parse(t, onTeamCI, st.Inventory), &st)
 	base.Bindings = proven(base.Bindings)
 	next := afterSave(st, base, t1)
 	next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
-	first := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	first := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 	if p := teamCI(t, first.Bindings, store.StateDraining); line(p) != "group github:2002 team-ci [github:41 handoff, github:42 settings t-] draining permission" {
 		t.Fatalf("%s, want github:42's start left to the realiser's rewrite", line(p))
 	}
 	again := afterSave(next, first, t2)
-	wantLines(t, teamCIRows(Run(parse(t, onTeamCI, again.Inventory), &again).Bindings),
+	wantLines(t, teamCIRows(run(t, parse(t, onTeamCI, again.Inventory), &again).Bindings),
 		"group github:2002 team-ci [github:41 handoff, github:42 handoff] draining permission",
 		"group github:2002 team-ci [github:41, github:42] active",
 	)

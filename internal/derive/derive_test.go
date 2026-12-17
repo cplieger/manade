@@ -46,7 +46,7 @@ func with(m map[string]string, k, v string) map[string]string {
 func bound(t *testing.T) (State, Result) {
 	t.Helper()
 	st := fresh()
-	return st, Run(parse(t, fourOwners, st.Inventory), &st)
+	return st, run(t, parse(t, fourOwners, st.Inventory), &st)
 }
 
 // servedBound is bound once the realiser has proven every group, so each
@@ -132,7 +132,7 @@ func TestAStateThatKeepsItsStrategiesKeepsItsBindings(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			next := afterPass(st, base, t1)
 			change(&next)
-			got := Run(doc, &next)
+			got := run(t, doc, &next)
 			if !reflect.DeepEqual(got.Bindings, base.Bindings) {
 				t.Errorf("bindings changed:\n%v\nwant as they were:\n%v", lines(got.Bindings), lines(base.Bindings))
 			}
@@ -143,7 +143,7 @@ func TestAStateThatKeepsItsStrategiesKeepsItsBindings(t *testing.T) {
 func TestAnOrganisationThatNeverHadAStrategyDesiresNothing(t *testing.T) {
 	st := fresh()
 	st.Accounts[teamOrg] = ""
-	got := Run(parse(t, fourOwners, st.Inventory), &st)
+	got := run(t, parse(t, fourOwners, st.Inventory), &st)
 	wantLines(t, got.Bindings, fourOwnersBound[:8]...)
 	if got.Routes[id("github:41")] != "default" {
 		t.Errorf("routes = %v, want github:41 still routed to default", got.Routes)
@@ -156,7 +156,7 @@ func TestAPlanChangeDrainsByRealisation(t *testing.T) {
 	t.Run("Free to Team", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Accounts[freeOrg] = store.StrategyGroup
-		got := Run(doc, &next)
+		got := run(t, doc, &next)
 		wantLines(t, got.Bindings,
 			fourOwnersBound[0], fourOwnersBound[1], fourOwnersBound[2], fourOwnersBound[3],
 			"repository github:2001 default [github:31 handoff] draining realisation",
@@ -175,7 +175,7 @@ func TestAPlanChangeDrainsByRealisation(t *testing.T) {
 	t.Run("Team to Free", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Accounts[teamOrg] = store.StrategyRepository
-		got := Run(doc, &next)
+		got := run(t, doc, &next)
 		wantLines(t, got.Bindings, append(fourOwnersBound[:8:8],
 			"group github:2002 default [github:41 handoff, github:42 handoff] draining realisation",
 			"group github:2002 team-ci [github:41 handoff, github:42 handoff] draining realisation",
@@ -197,7 +197,7 @@ func TestARepositoryMovedToAnotherOwnerIsUnreachableUnderTheOld(t *testing.T) {
 	t.Run("a personal repository to an organisation", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Inventory[id("github:11")] = config.RepositoryFacts{Account: freeOrg}
-		got := Run(doc, &next)
+		got := run(t, doc, &next)
 		wantLines(t, got.Bindings, append(slices.Clone(fourOwnersBound),
 			"repository github:2001 default [github:11] active",
 			"repository github:2001 alice-ci [github:11] active",
@@ -206,7 +206,7 @@ func TestARepositoryMovedToAnotherOwnerIsUnreachableUnderTheOld(t *testing.T) {
 	t.Run("out of a group to a personal account", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Inventory[id("github:41")] = config.RepositoryFacts{Account: bob}
-		got := Run(doc, &next)
+		got := run(t, doc, &next)
 		wantLines(t, got.Bindings, append(fourOwnersBound[:8:8],
 			"group github:2002 default [github:42] active",
 			"group github:2002 team-ci [github:42] active",
@@ -217,7 +217,7 @@ func TestARepositoryMovedToAnotherOwnerIsUnreachableUnderTheOld(t *testing.T) {
 	t.Run("into a group", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Inventory[id("github:21")] = config.RepositoryFacts{Account: teamOrg}
-		got := Run(doc, &next)
+		got := run(t, doc, &next)
 		wantLines(t, got.Bindings,
 			fourOwnersBound[0], fourOwnersBound[1], fourOwnersBound[2], fourOwnersBound[3],
 			fourOwnersBound[4], fourOwnersBound[5], fourOwnersBound[6], fourOwnersBound[7],
@@ -234,7 +234,7 @@ func TestUnservingDrainsBySettings(t *testing.T) {
 	next.Routes = map[forge.ID]string{id("github:21"): "default"}
 	unserved := document(fourOwnersServing("github:11", "github:31", "github:32", "github:41", "github:42"),
 		with(fourOwnersProfiles, "team-ci", ""))
-	got := Run(parse(t, unserved, next.Inventory), &next)
+	got := run(t, parse(t, unserved, next.Inventory), &next)
 	wantLines(t, got.Bindings,
 		fourOwnersBound[0], fourOwnersBound[1],
 		"repository github:1002 default [github:21 settings t-] draining settings",
@@ -252,7 +252,7 @@ func TestUnservingDrainsBySettings(t *testing.T) {
 
 	t.Run("taken back", func(t *testing.T) {
 		again := afterSave(next, got, t2)
-		back := Run(parse(t, fourOwners, again.Inventory), &again)
+		back := run(t, parse(t, fourOwners, again.Inventory), &again)
 		wantLines(t, back.Bindings, fourOwnersBound...)
 		for _, key := range []struct {
 			account     forge.ID
@@ -266,7 +266,7 @@ func TestUnservingDrainsBySettings(t *testing.T) {
 	})
 	t.Run("still draining", func(t *testing.T) {
 		again := afterSave(next, got, t2)
-		still := Run(parse(t, unserved, again.Inventory), &again)
+		still := run(t, parse(t, unserved, again.Inventory), &again)
 		if !reflect.DeepEqual(still.Bindings, withRevision(got.Bindings, 3)) {
 			t.Errorf("a second derive changed the drains:\n%v\nwant:\n%v", lines(still.Bindings), lines(got.Bindings))
 		}
@@ -293,7 +293,7 @@ func TestABlockedRepositoryKeepsItsBindings(t *testing.T) {
 	doc := parse(t, fourOwners, st.Inventory)
 	next := afterPass(st, base, t1)
 	next.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg, Blocked: true}
-	got := Run(doc, &next)
+	got := run(t, doc, &next)
 	if !reflect.DeepEqual(got.Bindings, base.Bindings) {
 		t.Errorf("bindings changed:\n%v\nwant as they were:\n%v", lines(got.Bindings), lines(base.Bindings))
 	}
@@ -303,7 +303,7 @@ func TestABlockedRepositoryKeepsItsBindings(t *testing.T) {
 	t.Run("allowed again", func(t *testing.T) {
 		again := afterPass(next, got, t2)
 		again.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg}
-		if r := Run(doc, &again).Routes[id("github:31")]; r != "default" {
+		if r := run(t, doc, &again).Routes[id("github:31")]; r != "default" {
 			t.Errorf("route = %q, want the variable written again", r)
 		}
 	})
@@ -321,7 +321,7 @@ func TestAnUnreachableRepository(t *testing.T) {
 	t.Run("a repository binding's", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Inventory[id("github:11")] = unreachable
-		got := Run(doc, &next)
+		got := run(t, doc, &next)
 		wantLines(t, got.Bindings, fourOwnersBound...)
 		if got.Routes[id("github:11")] != "default" {
 			t.Errorf("routes = %v, want github:11 still on default", got.Routes)
@@ -330,12 +330,12 @@ func TestAnUnreachableRepository(t *testing.T) {
 	t.Run("not in the inventory", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		delete(next.Inventory, id("github:11"))
-		wantLines(t, Run(doc, &next).Bindings, fourOwnersBound...)
+		wantLines(t, run(t, doc, &next).Bindings, fourOwnersBound...)
 	})
 	t.Run("a group member's", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Inventory[id("github:41")] = unreachable
-		wantLines(t, Run(doc, &next).Bindings, append(fourOwnersBound[:8:8],
+		wantLines(t, run(t, doc, &next).Bindings, append(fourOwnersBound[:8:8],
 			"group github:2002 default [github:42] active",
 			"group github:2002 team-ci [github:42] active",
 		)...)
@@ -344,7 +344,7 @@ func TestAnUnreachableRepository(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Inventory[id("github:41")] = unreachable
 		next.Inventory[id("github:42")] = unreachable
-		got := Run(doc, &next)
+		got := run(t, doc, &next)
 		wantLines(t, got.Bindings, append(fourOwnersBound[:8:8],
 			"group github:2002 default [] cut repository_unreachable",
 			"group github:2002 team-ci [] cut repository_unreachable",
@@ -356,11 +356,11 @@ func TestAnUnreachableRepository(t *testing.T) {
 	t.Run("a kept group's last member's, another reached", func(t *testing.T) {
 		st := fresh()
 		st.Inventory[id("github:42")] = unreachable
-		first := Run(parse(t, fourOwners, st.Inventory), &st)
+		first := run(t, parse(t, fourOwners, st.Inventory), &st)
 		first.Bindings = proven(first.Bindings)
 		next := afterPass(st, first, t1)
 		next.Inventory[id("github:41")], next.Inventory[id("github:42")] = unreachable, config.RepositoryFacts{Account: teamOrg}
-		got := Run(parse(t, fourOwners, next.Inventory), &next)
+		got := run(t, parse(t, fourOwners, next.Inventory), &next)
 		for _, profile := range []string{"default", "team-ci"} {
 			was, b := byKey(t, first.Bindings, teamOrg, profile, ""), byKey(t, got.Bindings, teamOrg, profile, "")
 			if line(b) != "group github:2002 "+profile+" [github:42] active" || b.ID != was.ID {
@@ -371,13 +371,13 @@ func TestAnUnreachableRepository(t *testing.T) {
 	t.Run("a leaving member's", func(t *testing.T) {
 		unserved := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:42"), fourOwnersProfiles)
 		next := afterSave(st, base, t1)
-		leaving := Run(parse(t, unserved, next.Inventory), &next)
+		leaving := run(t, parse(t, unserved, next.Inventory), &next)
 		if b := teamCI(t, leaving.Bindings, store.StateDraining); line(b) != "group github:2002 team-ci [github:41 settings t1, github:42 handoff] draining permission" {
 			t.Fatalf("%s, want github:41 leaving with its cutoff recorded", line(b))
 		}
 		again := afterPass(next, leaving, t2)
 		again.Inventory[id("github:41")] = unreachable
-		wantLines(t, Run(parse(t, unserved, st.Inventory), &again).Bindings, append(fourOwnersBound[:8:8],
+		wantLines(t, run(t, parse(t, unserved, st.Inventory), &again).Bindings, append(fourOwnersBound[:8:8],
 			"group github:2002 default [github:42 handoff] draining permission",
 			"group github:2002 default [github:42] active",
 			"group github:2002 team-ci [github:42 handoff] draining permission",
@@ -391,10 +391,10 @@ func TestAnUnreachableRepository(t *testing.T) {
 		t.Run("every member of a draining group's, "+name, func(t *testing.T) {
 			next := afterPass(st, base, t1)
 			next.Accounts[teamOrg] = store.StrategyRepository
-			overlap := Run(doc, &next)
+			overlap := run(t, doc, &next)
 			again := afterPass(next, overlap, t2)
 			again.Inventory[id("github:41")], again.Inventory[id("github:42")] = facts, facts
-			got := Run(doc, &again)
+			got := run(t, doc, &again)
 			for _, profile := range []string{"default", "team-ci"} {
 				if b := byKey(t, got.Bindings, teamOrg, profile, ""); line(b) != "group github:2002 "+profile+" [] cut repository_unreachable" {
 					t.Errorf("%s, want the realisation drain cut at its write-out, no class", line(b))
@@ -404,10 +404,10 @@ func TestAnUnreachableRepository(t *testing.T) {
 	}
 	t.Run("every member of a permission predecessor's", func(t *testing.T) {
 		next := afterSave(st, base, t1)
-		narrowed := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+		narrowed := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 		again := afterPass(next, narrowed, t2)
 		again.Inventory[id("github:41")], again.Inventory[id("github:42")] = unreachable, unreachable
-		wantLines(t, teamCIRows(Run(parse(t, narrowedTeamCI, st.Inventory), &again).Bindings),
+		wantLines(t, teamCIRows(run(t, parse(t, narrowedTeamCI, st.Inventory), &again).Bindings),
 			"group github:2002 team-ci [] cut repository_unreachable",
 			"group github:2002 team-ci [] cut repository_unreachable",
 		)
@@ -418,11 +418,11 @@ func TestAnUnreachableRepository(t *testing.T) {
 		raised := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
 			with(fourOwnersProfiles, "team-ci", `{"access": ["github:42"], "allow_root": true}`))
 		st := fresh()
-		bound := Run(parse(t, first, st.Inventory), &st)
+		bound := run(t, parse(t, first, st.Inventory), &st)
 		bound.Bindings = proven(bound.Bindings)
 		next := afterSave(st, bound, t1)
 		next.Inventory[id("github:41")] = unreachable
-		got := Run(parse(t, raised, st.Inventory), &next)
+		got := run(t, parse(t, raised, st.Inventory), &next)
 		wantLines(t, teamCIRows(got.Bindings),
 			"group github:2002 team-ci [] cut repository_unreachable",
 			"group github:2002 team-ci [github:42] active",
@@ -432,14 +432,42 @@ func TestAnUnreachableRepository(t *testing.T) {
 			t.Errorf("successor holder %q, want %s: cut, it holds the final name until it is deleted", succ.NameHolder, was.ID)
 		}
 	})
+	t.Run("one member of a group a save freezes", func(t *testing.T) {
+		raised := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+			with(fourOwnersProfiles, "team-ci", `{"access": ["github:41", "github:42"], "allow_root": true}`))
+		next := afterSave(st, base, t1)
+		next.Inventory[id("github:41")] = unreachable
+		got := run(t, parse(t, raised, st.Inventory), &next)
+		was := teamCI(t, base.Bindings, store.StateActive)
+		pred, succ := teamCI(t, got.Bindings, store.StateDraining), teamCI(t, got.Bindings, store.StateActive)
+		if line(pred) != "group github:2002 team-ci [github:42 handoff] draining permission" || pred.ID != was.ID {
+			t.Errorf("%s %s, want %s frozen with github:41 written out", pred.ID, line(pred), was.ID)
+		}
+		if line(succ) != "group github:2002 team-ci [github:42] active" || succ.ID == was.ID || pred.ReplacedBy != succ.ID {
+			t.Errorf("successor %s %s, predecessor replaced by %q: want a new binding of github:42 named the replacement", succ.ID, line(succ), pred.ReplacedBy)
+		}
+	})
+	t.Run("every member of a settings drain's", func(t *testing.T) {
+		noTeamCI := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+			with(fourOwnersProfiles, "team-ci", ""))
+		next := afterSave(st, base, t1)
+		drained := run(t, parse(t, noTeamCI, next.Inventory), &next)
+		was := teamCI(t, drained.Bindings, store.StateDraining)
+		again := afterPass(next, drained, t2)
+		again.Inventory[id("github:41")], again.Inventory[id("github:42")] = unreachable, unreachable
+		got := run(t, parse(t, noTeamCI, st.Inventory), &again)
+		if b := byKey(t, got.Bindings, teamOrg, "team-ci", ""); line(b) != "group github:2002 team-ci [] cut repository_unreachable" || b.ID != was.ID {
+			t.Errorf("%s %s, want %s cut at its write-out, no class", b.ID, line(b), was.ID)
+		}
+	})
 	t.Run("a draining group's member", func(t *testing.T) {
 		noTeamCI := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
 			with(fourOwnersProfiles, "team-ci", ""))
 		next := afterSave(st, base, t1)
-		drained := Run(parse(t, noTeamCI, next.Inventory), &next)
+		drained := run(t, parse(t, noTeamCI, next.Inventory), &next)
 		again := afterPass(next, drained, t2)
 		again.Inventory[id("github:41")] = unreachable
-		got := Run(parse(t, noTeamCI, again.Inventory), &again)
+		got := run(t, parse(t, noTeamCI, again.Inventory), &again)
 		if b := byKey(t, got.Bindings, teamOrg, "team-ci", ""); line(b) != "group github:2002 team-ci [github:42 settings t1] draining settings" {
 			t.Errorf("draining group = %s, want github:41 written out and github:42 still draining", line(b))
 		}
@@ -462,7 +490,7 @@ func TestARepositoryTurnedPublic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Committed: %v", err)
 	}
-	got := Run(doc, &next)
+	got := run(t, doc, &next)
 	wantLines(t, got.Bindings, append(fourOwnersBound[:4:4],
 		"repository github:2001 default [github:31] cut repository_public",
 		"repository github:2001 default [github:32] active",
@@ -484,13 +512,13 @@ func TestARepositoryTurnedPublic(t *testing.T) {
 		next := afterSave(st, base, t1)
 		unserved := parse(t, document(fourOwnersServing("github:11", "github:21", "github:32", "github:41", "github:42"),
 			with(fourOwnersProfiles, "free-ci", `{"access": ["github:32"]}`)), next.Inventory)
-		drained := Run(unserved, &next)
+		drained := run(t, unserved, &next)
 		if c := byKey(t, drained.Bindings, freeOrg, "default", "github:31"); c.State != store.StateDraining {
 			t.Fatalf("%s, want it draining before the pass", line(c))
 		}
 		pass := afterPass(next, drained, t2)
 		pass.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg, Public: true}
-		got := Run(unserved, &pass)
+		got := run(t, unserved, &pass)
 		for _, p := range []string{"default", "free-ci"} {
 			if c := byKey(t, got.Bindings, freeOrg, p, "github:31"); c.State != store.StateCut || c.Cause != "repository_public" || c.Since != t2 {
 				t.Errorf("%s: %s since %v, want cut repository_public since t2", p, line(c), c.Since)
@@ -501,7 +529,7 @@ func TestARepositoryTurnedPublic(t *testing.T) {
 		again := afterPass(next, got, t2)
 		again.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg}
 		again.Inventory[id("github:41")] = config.RepositoryFacts{Account: teamOrg}
-		back := Run(doc, &again)
+		back := run(t, doc, &again)
 		cut := byKey(t, got.Bindings, freeOrg, "default", "github:31")
 		if b := byKey(t, back.Bindings, freeOrg, "default", "github:31"); b.State != store.StateActive || b.ID == cut.ID {
 			t.Errorf("%s %s, want the key bound anew beside the cut %s", b.ID, line(b), cut.ID)
@@ -513,7 +541,7 @@ func TestBindingIDs(t *testing.T) {
 	st, base := bound(t)
 	doc := parse(t, fourOwners, st.Inventory)
 	t.Run("repeatable", func(t *testing.T) {
-		if again := Run(doc, new(fresh())); !reflect.DeepEqual(again, base) {
+		if again := run(t, doc, new(fresh())); !reflect.DeepEqual(again, base) {
 			t.Errorf("a second run over the same state answered\n%+v\nwant\n%+v", again, base)
 		}
 	})
@@ -525,7 +553,7 @@ func TestBindingIDs(t *testing.T) {
 				next.Bindings[i].State, next.Bindings[i].Cause = store.StateCut, "repository_public"
 			}
 		}
-		got := Run(doc, &next)
+		got := run(t, doc, &next)
 		wantLines(t, got.Bindings, fourOwnersBound...)
 		bound := byKey(t, got.Bindings, alice, "default", "github:11")
 		for _, b := range append(got.Bindings, next.Bindings...) {
@@ -540,7 +568,7 @@ func TestBindingIDs(t *testing.T) {
 	t.Run("a key bound again after its row was removed", func(t *testing.T) {
 		later := fresh()
 		later.Derived = store.Derived{Revision: 9, Sequence: 40}
-		got := Run(doc, &later)
+		got := run(t, doc, &later)
 		for _, b := range base.Bindings {
 			if again := byKey(t, got.Bindings, b.Account, b.Profile, repositoryOf(b)); again.ID == b.ID {
 				t.Errorf("%s bound again under its removed row's ID %s, which run rows may still name", line(b), b.ID)
@@ -568,16 +596,37 @@ func TestADrainKeepsTheRealisersRecords(t *testing.T) {
 		b.ReadBackAt = t0
 		b.Facts = map[string]string{"read": "ok"}
 		b.Members[0].WrittenAt, b.Members[0].ReadBackAt = t0, t0
+		if b.Strategy == store.StrategyGroup {
+			b.GitHub.Group = &store.RunnerGroup{Name: "manade-" + b.Profile, RESTID: int64(i + 1)}
+			b.Members[0].ReadBackGroup = b.GitHub.Group.RESTID
+		}
 	}
 	next.Inventory[id("github:11")] = config.RepositoryFacts{Account: freeOrg}
-	got := Run(doc, &next)
+	got := run(t, doc, &next)
 	for _, b := range got.Bindings {
 		if b.Account == freeOrg && b.Members[0].Repository == id("github:11") {
 			continue
 		}
-		if b.GitHub.ScaleSet == nil || b.ReadBackAt != t0 || b.Facts["read"] != "ok" || b.Members[0].WrittenAt != t0 || b.Members[0].ReadBackAt != t0 {
+		if b.GitHub.ScaleSet == nil || b.ReadBackAt != t0 || b.Facts["read"] != "ok" || b.Members[0].WrittenAt != t0 || b.Members[0].ReadBackAt != t0 ||
+			b.Strategy == store.StrategyGroup && (b.GitHub.Group == nil || b.Members[0].ReadBackGroup != b.GitHub.Group.RESTID) {
 			t.Errorf("%s lost the realiser's records: %+v", line(b), b)
 		}
+	}
+}
+
+// A whole restore brings a draining group back under its own ID with the
+// realiser's records of its group and its members' read-backs as they were.
+func TestAWholeRestoreKeepsTheGroupsRecords(t *testing.T) {
+	st, base := servedBound(t)
+	noTeamCI := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+		with(fourOwnersProfiles, "team-ci", ""))
+	next := afterSave(st, base, t1)
+	drained := run(t, parse(t, noTeamCI, next.Inventory), &next)
+	again := afterSave(next, drained, t2)
+	got := run(t, parse(t, fourOwners, again.Inventory), &again)
+	was, b := teamCI(t, base.Bindings, store.StateActive), teamCI(t, got.Bindings, store.StateActive)
+	if b.ID != was.ID || !reflect.DeepEqual(b.GitHub, was.GitHub) || !reflect.DeepEqual(b.Members, was.Members) {
+		t.Errorf("restored %s %+v %+v, want %s with its group and read-backs %+v %+v", b.ID, b.GitHub, b.Members, was.ID, was.GitHub, was.Members)
 	}
 }
 
@@ -587,7 +636,7 @@ func TestAnActiveBindingTakesItsProfilesDefinition(t *testing.T) {
 	changed := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
 		with(fourOwnersProfiles, "default", `{"cpus": 3}`))
 	doc := parse(t, changed, next.Inventory)
-	got := Run(doc, &next)
+	got := run(t, doc, &next)
 	wantLines(t, got.Bindings, fourOwnersBound...)
 	pr, _ := doc.Profile("default")
 	for _, b := range got.Bindings {
@@ -604,7 +653,7 @@ func TestRoutes(t *testing.T) {
 		id("github:11"): "default",
 		id("github:12"): "default",
 	}
-	got := Run(parse(t, fourOwners, next.Inventory), &next)
+	got := run(t, parse(t, fourOwners, next.Inventory), &next)
 	if v, ok := got.Routes[id("github:12")]; !ok || v != "" {
 		t.Errorf("routes = %v, want github:12, which manade wrote and no longer serves, deleted", got.Routes)
 	}
@@ -638,7 +687,7 @@ func TestAVariableTheUserOwns(t *testing.T) {
 			st, base := bound(t)
 			next := afterSave(st, base, t1)
 			next.Routes = map[forge.ID]string{id("github:11"): "default"}
-			got := Run(parse(t, c.doc, next.Inventory), &next)
+			got := run(t, parse(t, c.doc, next.Inventory), &next)
 			if b, want := byKey(t, got.Bindings, alice, "default", "github:11"), "repository github:1001 default [github:11"+c.start+"] draining settings"; line(b) != want {
 				t.Errorf("%s, want %s", line(b), want)
 			}
@@ -651,13 +700,13 @@ func TestAVariableTheUserOwns(t *testing.T) {
 		st, base := bound(t)
 		next := afterSave(st, base, t1)
 		next.Routes = map[forge.ID]string{id("github:11"): "default"}
-		first := Run(parse(t, moved, next.Inventory), &next)
+		first := run(t, parse(t, moved, next.Inventory), &next)
 		if b := byKey(t, first.Bindings, alice, "default", "github:11"); line(b) != "repository github:1001 default [github:11 settings t-] draining settings" {
 			t.Fatalf("%s, want its start left to the realiser", line(b))
 		}
 		again := afterSave(next, first, t2)
 		off := strings.Replace(moved, on, `"github:11": {"default_profile": "alice-ci", "write_variable": false}`, 1)
-		got := Run(parse(t, off, again.Inventory), &again)
+		got := run(t, parse(t, off, again.Inventory), &again)
 		if b, want := byKey(t, got.Bindings, alice, "default", "github:11"), "repository github:1001 default [github:11 settings t2] draining settings"; line(b) != want {
 			t.Errorf("%s, want %s: no route change of manade's will record it", line(b), want)
 		}
@@ -671,7 +720,7 @@ func TestAVariableTheUserOwns(t *testing.T) {
 		st, base := bound(t)
 		next := afterSave(st, base, t1)
 		next.Routes = map[forge.ID]string{id("github:11"): "default"}
-		first := Run(parse(t, off, next.Inventory), &next)
+		first := run(t, parse(t, off, next.Inventory), &next)
 		if v, ok := first.Routes[id("github:11")]; ok {
 			t.Fatalf("route %q for github:11, want none once its variable is the user's", v)
 		}
@@ -680,7 +729,7 @@ func TestAVariableTheUserOwns(t *testing.T) {
 		}
 		again := afterSave(next, first, t2)
 		unserved := document(fourOwnersServing("github:21", "github:31", "github:32", "github:41", "github:42"), fourOwnersProfiles)
-		got := Run(parse(t, unserved, again.Inventory), &again)
+		got := run(t, parse(t, unserved, again.Inventory), &again)
 		if v, ok := got.Routes[id("github:11")]; ok {
 			t.Errorf("route %q for github:11, want none: the user's variable is never deleted", v)
 		}
@@ -701,7 +750,7 @@ func TestAVariableTheUserOwns(t *testing.T) {
 		if r, ok := doc.Repository(id("github:31")); !ok || r.WriteVariable {
 			t.Fatalf("fixture: github:31 %+v, want write_variable off", r)
 		}
-		if v, ok := Run(doc, &next).Routes[id("github:31")]; ok {
+		if v, ok := run(t, doc, &next).Routes[id("github:31")]; ok {
 			t.Errorf("route %q for github:31, want none: manade never deletes a variable the user owns", v)
 		}
 	})
