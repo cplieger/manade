@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -328,5 +329,44 @@ func TestAProfileNameIsADNSLabel(t *testing.T) {
 				t.Errorf("err = %v, want the rule %q", err, profileNameRule)
 			}
 		})
+	}
+}
+
+// A boolean member is a JSON boolean: the same word as a JSON string, or
+// any other kind, is refused at its path in a save and in a host section.
+func TestABooleanMemberIsAJSONBoolean(t *testing.T) {
+	t.Parallel()
+	document := map[string]string{
+		"hosts.default.accepting":                "hosts[default].accepting",
+		"hosts.default.egress.internet":          "hosts[default].egress.internet",
+		"hosts.default.egress.open":              "hosts[default].egress.open",
+		"hosts.default.egress.ipv6":              "hosts[default].egress.ipv6",
+		"profiles.p.allow_privilege_escalation":  "profiles[p].allow_privilege_escalation",
+		"profiles.p.allow_root":                  "profiles[p].allow_root",
+		"profiles.p.privileged":                  "profiles[p].privileged",
+		"profiles.p.mounts[0].read_only":         "profiles[p].mounts[0].read_only",
+		"repositories.github:501.write_variable": "repositories[github:501].write_variable",
+	}
+	section := map[string]string{
+		"hosts.nas.egress.internet": "hosts[nas].egress.internet",
+		"profiles.p.allow_root":     "profiles[p].allow_root",
+	}
+	for _, v := range []any{"true", "false", 1} {
+		for edit, path := range document {
+			t.Run(fmt.Sprintf("%s=%v", path, v), func(t *testing.T) {
+				_, err := Parse(edited(t, fullDocument, edit, v, false), nil, Facts{})
+				if fe := refusal(t, err, path); fe.Code != errcode.FieldMalformed || fe.Message != "want true or false" {
+					t.Errorf("refusal = %+v, want malformed: want true or false", fe)
+				}
+			})
+		}
+		for edit, path := range section {
+			t.Run(fmt.Sprintf("section %s=%v", path, v), func(t *testing.T) {
+				_, err := ParseSection(nasSelf(), edited(t, fullSection, edit, v, false))
+				if fe := refusal(t, err, path); fe.Code != errcode.FieldMalformed || fe.Message != "want true or false" {
+					t.Errorf("refusal = %+v, want malformed: want true or false", fe)
+				}
+			})
+		}
 	}
 }

@@ -111,7 +111,8 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 		{"writeVariableMissing", one(`"github:501": {"default_profile": "small"}`), "repositories[github:501].write_variable", "required", "required"},
 		{"writeVariableNull", one(`"github:501": {"default_profile": "small", "write_variable": null}`), "repositories[github:501].write_variable", "required", "required"},
 		{"writeVariableWord", one(`"github:501": {"default_profile": "small", "write_variable": "yes"}`), "repositories[github:501].write_variable", "malformed", "want true or false"},
-		{"writeVariableList", one(`"github:501": {"default_profile": "small", "write_variable": [true]}`), "repositories[github:501].write_variable", "malformed", "want a string, a number, true or false"},
+		{"writeVariableList", one(`"github:501": {"default_profile": "small", "write_variable": [true]}`), "repositories[github:501].write_variable", "malformed", "want true or false"},
+		{"writeVariableQuoted", one(`"github:501": {"default_profile": "small", "write_variable": "true"}`), "repositories[github:501].write_variable", "malformed", "want true or false"},
 		{"defaultNamesNoProfile", one(`"github:501": {"default_profile": "medium", "write_variable": true}`), "repositories[github:501].default_profile", "enum", "names no profile; define it or choose another"},
 		{"defaultName", one(`"github:501": {"default_profile": "Big", "write_variable": true}`), "repositories[github:501].default_profile", "pattern", "want a lowercase DNS label"},
 		{

@@ -85,7 +85,7 @@ type docHost struct {
 		Subnet scalar `json:"subnet"`
 	} `json:"network"`
 	Egress    docEgress `json:"egress"`
-	Accepting scalar    `json:"accepting"`
+	Accepting boolean   `json:"accepting"`
 	// Refused by name, so each refusal says what replaces the key or why it is gone.
 	Address      jsontext.Value `json:"address"`
 	RegistryAuth jsontext.Value `json:"registry_auth"`

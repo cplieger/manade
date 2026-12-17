@@ -198,13 +198,48 @@ func (s *scalar) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return nil
 }
 
+// boolean is a member the design writes as a JSON boolean: true or false
+// as written, "" for null or an absent key, or notBoolean for any other
+// value, the same word as a string included, so parseBool refuses it at
+// its own path.
+type boolean string
+
+// notBoolean is a SOH, which parseBool refuses.
+const notBoolean boolean = "\x01"
+
+// UnmarshalJSONFrom takes a JSON boolean.
+func (b *boolean) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	v, err := dec.ReadValue()
+	if err != nil {
+		return err
+	}
+	switch v.Kind() {
+	case 't', 'f':
+		*b = boolean(v)
+	case 'n':
+	default:
+		*b = notBoolean
+	}
+	return nil
+}
+
+// MarshalJSONTo writes b as the JSON boolean it was read as, so a profile
+// definition reads back as the same profile; notBoolean, which only a
+// refused document holds, is written as null.
+func (b boolean) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if b == "true" || b == "false" {
+		return enc.WriteValue(jsontext.Value(b))
+	}
+	return enc.WriteToken(jsontext.Null)
+}
+
 // field parses raw, recording a failure under path. An empty raw answers
 // T's zero value: the member is unset.
-func field[T any](p *problems, path string, raw scalar, parse func(string) (T, error)) T {
+func field[T any, R ~string](p *problems, path string, raw R, parse func(string) (T, error)) T {
 	var v T
 	switch raw {
 	case "":
-	case notScalar:
+	case R(notScalar):
 		p.add(path, invalid("want a string, a number, true or false"))
 	default:
 		var err error
@@ -223,7 +258,7 @@ func present(p *problems, path, raw string) bool {
 }
 
 // need parses raw as field does, refusing it as required when empty.
-func need[T any](p *problems, path string, raw scalar, parse func(string) (T, error)) T {
+func need[T any, R ~string](p *problems, path string, raw R, parse func(string) (T, error)) T {
 	present(p, path, string(raw))
 	return field(p, path, raw, parse)
 }

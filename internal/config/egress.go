@@ -53,9 +53,9 @@ type PortRange struct {
 }
 
 type docEgress struct {
-	Internet scalar     `json:"internet"`
-	Open     scalar     `json:"open"`
-	IPv6     scalar     `json:"ipv6"`
+	Internet boolean    `json:"internet"`
+	Open     boolean    `json:"open"`
+	IPv6     boolean    `json:"ipv6"`
 	Allow    []docAllow `json:"allow"`
 	Block6   []string   `json:"block6"`
 	// IPv6Echo is refused by name, so the refusal names MANADE_IPV6_ECHO.

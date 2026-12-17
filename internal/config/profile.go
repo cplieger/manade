@@ -33,12 +33,12 @@ type docProfile struct {
 	MaxLifetime              scalar     `json:"max_lifetime"`
 	IdleTimeout              scalar     `json:"idle_timeout"`
 	MaxRunners               scalar     `json:"max_runners"`
-	AllowPrivilegeEscalation scalar     `json:"allow_privilege_escalation"`
-	AllowRoot                scalar     `json:"allow_root"`
+	AllowPrivilegeEscalation boolean    `json:"allow_privilege_escalation"`
+	AllowRoot                boolean    `json:"allow_root"`
 	Docker                   string     `json:"docker"`
 	Runtime                  string     `json:"runtime"`
-	Privileged               scalar     `json:"privileged"`
-	Deleting                 scalar     `json:"deleting"`
+	Privileged               boolean    `json:"privileged"`
+	Deleting                 boolean    `json:"deleting"`
 	Command                  []string   `json:"command"`
 	Retiring                 []string   `json:"retiring"`
 	Tmpfs                    []docTmpfs `json:"tmpfs"`
@@ -51,10 +51,10 @@ type docTmpfs struct {
 }
 
 type docMount struct {
-	Volume   string `json:"volume"`
-	Bind     string `json:"bind"`
-	Target   string `json:"target"`
-	ReadOnly scalar `json:"read_only"`
+	Volume   string  `json:"volume"`
+	Bind     string  `json:"bind"`
+	Target   string  `json:"target"`
+	ReadOnly boolean `json:"read_only"`
 }
 
 // The vocabularies. A value outside one refuses the config.

@@ -27,8 +27,8 @@ const (
 const repositoryIdentityRule = "want a repository identity such as github:583231"
 
 type docRepository struct {
-	DefaultProfile string `json:"default_profile"`
-	WriteVariable  scalar `json:"write_variable"`
+	DefaultProfile string  `json:"default_profile"`
+	WriteVariable  boolean `json:"write_variable"`
 }
 
 // Repository is one served repository: an entry in the settings'
