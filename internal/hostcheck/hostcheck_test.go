@@ -46,14 +46,17 @@ func TestPolicyAdmitsTheHostCheckRule(t *testing.T) {
 	}
 }
 
-// With no ALLOWED_HOSTS the check still refuses a name.
+// With no ALLOWED_HOSTS the check still refuses a name, and admits an IP
+// literal and localhost.
 func TestPolicyRefusesANameWithNothingListed(t *testing.T) {
 	c := hostcheck.New(nil, slog.New(slog.DiscardHandler))
 	if c.Policy().Allows(remote("attacker.example")) {
 		t.Error("Allows(attacker.example) = true, want false")
 	}
-	if !c.Policy().Allows(remote("10.0.0.5")) {
-		t.Error("Allows(10.0.0.5) = false, want true")
+	for _, host := range []string{"10.0.0.5", "localhost", "localhost:7465"} {
+		if !c.Policy().Allows(remote(host)) {
+			t.Errorf("Allows(%s) = false, want true", host)
+		}
 	}
 }
 
