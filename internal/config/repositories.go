@@ -117,7 +117,7 @@ func access(p *problems, path string, raw any) []forge.ID {
 			return nil
 		}
 	case []any:
-		out := []forge.ID{}
+		out, seen := []forge.ID{}, make(map[forge.ID]bool, len(v))
 		for i, item := range v {
 			at := path + "[" + strconv.Itoa(i) + "]"
 			s, isString := item.(string)
@@ -128,10 +128,10 @@ func access(p *problems, path string, raw any) []forge.ID {
 			id, ok := identity(p, at, s)
 			switch {
 			case !ok:
-			case slices.Contains(out, id):
+			case seen[id]:
 				p.refuse(at, errcode.FieldDuplicate, "repeats an earlier repository")
 			default:
-				out = append(out, id)
+				out, seen[id] = append(out, id), true
 			}
 		}
 		return out

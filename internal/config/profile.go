@@ -352,14 +352,15 @@ func (fp *docProfile) definition() jsontext.Value {
 // retiring parses the scope keys a profile is leaving, none twice.
 func retiring(p *problems, path string, keys []string) []string {
 	var out []string
+	seen := make(map[string]bool, len(keys))
 	for i, k := range keys {
-		switch {
+		switch lk := urlform.FoldHostASCII(k); {
 		case k == "":
 			p.addf(path+"["+strconv.Itoa(i)+"]", "want a scope key")
-		case slices.ContainsFunc(out, func(s string) bool { return urlform.EqualASCIIFold(s, k) }):
+		case seen[lk]:
 			p.refuse(path+"["+strconv.Itoa(i)+"]", errcode.FieldDuplicate, "repeats an earlier scope")
 		default:
-			out = append(out, k)
+			out, seen[lk] = append(out, k), true
 		}
 	}
 	return out
@@ -490,15 +491,16 @@ func (fp *docProfile) hosts(path string, p *problems) []string {
 		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one host")
 	}
 	var out []string
+	seen := make(map[string]bool, len(*fp.Hosts))
 	for i, name := range *fp.Hosts {
 		at := path + "[" + strconv.Itoa(i) + "]"
 		switch {
 		case CheckHostName(name) != nil:
 			p.add(at, CheckHostName(name))
-		case slices.Contains(out, name):
+		case seen[name]:
 			p.refuse(at, errcode.FieldDuplicate, "repeats an earlier host")
 		default:
-			out = append(out, name)
+			out, seen[name] = append(out, name), true
 		}
 	}
 	return out

@@ -90,8 +90,9 @@ type Binding struct {
 	DrainClass DrainClass   `json:"drain_class,omitempty"`
 	// ReplacedBy is a permission predecessor's current replacement.
 	ReplacedBy string `json:"replaced_by,omitempty"`
-	// NameHolder is a successor's undeleted predecessor that holds the
-	// final name.
+	// NameHolder is the derive's hint, set at a successor's create, at the
+	// predecessor holding the final name; no derive updates it when that
+	// row is renamed or deleted.
 	NameHolder string `json:"name_holder,omitempty"`
 	// Snapshot is the profile's definition as the last derive that kept the
 	// binding active read it; a draining binding keeps it, so its runners
@@ -457,18 +458,16 @@ func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
 // departure began with, or seq, the derive's, for a departure that begins
 // here, so no departure takes another's (§9.5 "A departure's sequence").
 func checkMemberTransitions(was, b *Binding, seq uint64) error {
+	stored := make(map[forge.ID]*Member, len(was.Members))
 	for k := range was.Members {
-		if was.Members[k].Departure == DepartureFinished && !slices.ContainsFunc(b.Members, func(m Member) bool { return m.Repository == was.Members[k].Repository }) {
-			return errors.New("a finished member written out")
-		}
+		stored[was.Members[k].Repository] = &was.Members[k]
 	}
 	for j := range b.Members {
 		m := &b.Members[j]
 		var before Member
-		for k := range was.Members {
-			if was.Members[k].Repository == m.Repository {
-				before = was.Members[k]
-			}
+		if w, ok := stored[m.Repository]; ok {
+			before = *w
+			delete(stored, m.Repository)
 		}
 		switch {
 		case !same(m.realised(), before.realised()):
@@ -479,6 +478,11 @@ func checkMemberTransitions(was, b *Binding, seq uint64) error {
 			return fmt.Errorf("member %d: a recorded start moved or cleared", j)
 		case m.LeavingSeq != 0 && m.LeavingSeq != cmp.Or(before.LeavingSeq, seq):
 			return fmt.Errorf("member %d: a leaving sequence of another departure", j)
+		}
+	}
+	for _, w := range stored {
+		if w.Departure == DepartureFinished {
+			return errors.New("a finished member written out")
 		}
 	}
 	return nil
@@ -616,10 +620,12 @@ func checkBinding(b *Binding, seq uint64) error {
 // predecessor, is its members' (ClassOf); and a leaving member's sequence to
 // its departure, no later than seq, the derive's.
 func checkMembers(b *Binding, seq uint64) error {
+	seen := make(map[forge.ID]bool, len(b.Members))
 	for i := range b.Members {
-		if slices.ContainsFunc(b.Members[:i], func(m Member) bool { return m.Repository == b.Members[i].Repository }) {
+		if seen[b.Members[i].Repository] {
 			return fmt.Errorf("member %d: a repository listed twice", i)
 		}
+		seen[b.Members[i].Repository] = true
 		if err := checkMember(b, &b.Members[i], seq); err != nil {
 			return fmt.Errorf("member %d: %w", i, err)
 		}
