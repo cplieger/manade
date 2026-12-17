@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
@@ -74,8 +73,10 @@ func (s *Store) Leftovers(ctx context.Context) ([]Leftover, error) {
 	return out, err
 }
 
+// checkLeftover answers the first rule l breaks, in fixed text like
+// checkBinding's.
 func checkLeftover(l *Leftover) error {
-	bad := func(what string) error { return fmt.Errorf("store: leftover %q: %s", l.ID, what) }
+	bad := func(what string) error { return errors.New("store: leftover: " + what) }
 	switch {
 	case l.ID == "":
 		return bad("no ID")
@@ -89,12 +90,12 @@ func checkLeftover(l *Leftover) error {
 	switch l.Kind {
 	case LeftoverGroup, LeftoverScaleSet, LeftoverRunner:
 	default:
-		return bad(fmt.Sprintf("kind %q", l.Kind))
+		return bad("an unknown kind")
 	}
 	switch l.Cause {
 	case LeftoverCreateAmbiguous, LeftoverLeftOnGitHub:
 	default:
-		return bad(fmt.Sprintf("cause %q", l.Cause))
+		return bad("an unknown cause")
 	}
 	return nil
 }

@@ -354,6 +354,69 @@ func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time)
 	}
 }
 
+// A refusal of a malformed row names the rule it breaks, never a value the
+// row holds: an ID or an enum member a hand-edited file or a bug supplied
+// can carry a path or a secret (A12).
+func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
+	const needle = "/run/secrets/token x"
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	refused := func(t *testing.T, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("committed")
+		}
+		if strings.Contains(err.Error(), needle) {
+			t.Errorf("refusal %q echoes the row's value", err)
+		}
+	}
+	for name, c := range map[string]struct {
+		fixture func(*testing.T, time.Time) Binding
+		mutate  func(*Binding)
+	}{
+		"an ID beside no profile":  {repoBinding, func(b *Binding) { b.ID, b.Profile = needle, "" }},
+		"a forge":                  {repoBinding, func(b *Binding) { b.Forge = needle }},
+		"a strategy":               {repoBinding, func(b *Binding) { b.Strategy = needle }},
+		"a state":                  {repoBinding, func(b *Binding) { b.State = needle }},
+		"a drain class":            {repoBinding, func(b *Binding) { b.State, b.DrainClass = StateDraining, needle }},
+		"a class on an active row": {repoBinding, func(b *Binding) { b.DrainClass = needle }},
+		"an ownership":             {groupBinding, func(b *Binding) { b.GitHub.Ownership = needle }},
+		"a leaving class":          {groupBinding, func(b *Binding) { b.Members[1].Leaving = needle }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			defer mustClose(t, s)
+			b := c.fixture(t, at)
+			b.ID = needle
+			c.mutate(&b)
+			refused(t, deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}))
+		})
+	}
+	t.Run("a stored ID whose key moves", func(t *testing.T) {
+		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		defer mustClose(t, s)
+		b := repoBinding(t, at)
+		b.ID = needle
+		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+			t.Fatalf("first commit: %v", err)
+		}
+		b.Profile = "build"
+		refused(t, deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{b}))
+	})
+	for name, mutate := range map[string]func(*Leftover){
+		"a leftover's ID beside no object ID": func(l *Leftover) { l.ID, l.ObjectID = needle, 0 },
+		"a leftover's kind":                   func(l *Leftover) { l.ID, l.Kind = needle, needle },
+		"a leftover's cause":                  func(l *Leftover) { l.ID, l.Cause = needle, needle },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			defer mustClose(t, s)
+			l := leftover(t, at)
+			mutate(&l)
+			refused(t, s.PutLeftover(t.Context(), &l))
+		})
+	}
+}
+
 // Each of a group's ownership states round-trips (design §9.5 "A group's
 // ownership has three recorded states").
 func TestAGroupKeepsItsOwnershipState(t *testing.T) {

@@ -249,7 +249,7 @@ func ReadDerive(r *bolttable.ReadTx) (Derived, []Binding, error) {
 func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	for i := range rows {
 		if err := checkBinding(&rows[i]); err != nil {
-			return err
+			return fmt.Errorf("store: binding %d: %w", i, err)
 		}
 	}
 	return commitDerive(tx, d, rows)
@@ -273,7 +273,7 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 			return err
 		}
 		if ok && !bytes.Equal(was.key(), rows[i].key()) {
-			return fmt.Errorf("store: binding %q: a stored binding keeps its key", rows[i].ID)
+			return fmt.Errorf("store: binding %d: a stored binding keeps its key", i)
 		}
 	}
 	for _, active := range []bool{false, true} {
@@ -289,41 +289,40 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	return nil
 }
 
+// checkBinding answers the first rule b breaks, named in fixed text: a
+// row's ID or enum member can hold any bytes a hand-edited file or a bug
+// put there, so no refusal echoes one (A12).
 func checkBinding(b *Binding) error {
-	bad := func(what string) error { return fmt.Errorf("store: binding %q: %s", b.ID, what) }
 	switch {
 	case b.ID == "":
-		return bad("no ID")
+		return errors.New("no ID")
 	case b.Profile == "":
-		return bad("no profile")
+		return errors.New("no profile")
 	case !forge.Known(b.Forge):
-		return bad(fmt.Sprintf("forge %q", b.Forge))
+		return errors.New("an unknown forge")
 	case b.Account.Forge != b.Forge:
-		return bad(fmt.Sprintf("account %q is not of forge %q", b.Account.String(), b.Forge))
+		return errors.New("an account of another forge")
 	case b.Credential != nil && b.Credential.ID == "":
-		return bad("a credential reference with no ID")
+		return errors.New("a credential reference with no ID")
 	case b.ReplacedBy != "" && b.DrainClass != DrainPermission:
-		return bad("a replacement on a binding that is no permission predecessor")
+		return errors.New("a replacement on a binding that is no permission predecessor")
 	}
 	if err := checkLifecycle(b.State, b.DrainClass); err != nil {
-		return bad(err.Error())
+		return err
 	}
 	if err := checkIntents(&b.GitHub); err != nil {
-		return bad(err.Error())
+		return err
 	}
 	for i := range b.Members {
 		m := &b.Members[i]
 		if m.Repository.Forge != b.Forge {
-			return bad(fmt.Sprintf("member %d's repository is not of forge %q", i, b.Forge))
+			return fmt.Errorf("member %d: a repository of another forge", i)
 		}
 		if err := checkLeaving(b.Strategy, m); err != nil {
-			return bad(fmt.Sprintf("member %d: %v", i, err))
+			return fmt.Errorf("member %d: %w", i, err)
 		}
 	}
-	if err := checkStrategy(b); err != nil {
-		return bad(err.Error())
-	}
-	return nil
+	return checkStrategy(b)
 }
 
 // checkStrategy holds a repository binding to its one repository, with no
@@ -343,10 +342,10 @@ func checkStrategy(b *Binding) error {
 		switch b.GitHub.Ownership {
 		case "", OwnershipProofPending, OwnershipAssociated, OwnershipProven:
 		default:
-			return fmt.Errorf("ownership %q", b.GitHub.Ownership)
+			return errors.New("an unknown ownership")
 		}
 	default:
-		return fmt.Errorf("strategy %q", b.Strategy)
+		return errors.New("an unknown strategy")
 	}
 	return nil
 }
@@ -376,7 +375,7 @@ func checkLeaving(s Strategy, m *Member) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("leaving class %q", m.Leaving)
+	return errors.New("an unknown leaving class")
 }
 
 // checkLifecycle holds the class to the drain: a draining binding has one
@@ -385,7 +384,7 @@ func checkLifecycle(st BindingState, c DrainClass) error {
 	switch st {
 	case StateActive:
 		if c != "" {
-			return fmt.Errorf("an active binding has no drain class, not %q", c)
+			return errors.New("a drain class on an active binding")
 		}
 		return nil
 	case StateDraining:
@@ -397,11 +396,11 @@ func checkLifecycle(st BindingState, c DrainClass) error {
 			return nil
 		}
 	default:
-		return fmt.Errorf("state %q", st)
+		return errors.New("an unknown state")
 	}
 	switch c {
 	case DrainSettings, DrainRealisation, DrainPermission:
 		return nil
 	}
-	return fmt.Errorf("drain class %q", c)
+	return errors.New("an unknown drain class")
 }
