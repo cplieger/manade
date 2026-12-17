@@ -628,32 +628,36 @@ func repositoryOf(b store.Binding) string {
 	return b.Members[0].Repository.String()
 }
 
-// The realiser's records on a row (its GitHub objects, read-backs and facts)
-// outlive the derive that drains it.
+// The realiser's records on a row (its GitHub objects, facts and read-back,
+// and each member's write, read-back and service) outlive the derive that
+// drains it.
 func TestADrainKeepsTheRealisersRecords(t *testing.T) {
-	st, base := bound(t)
-	doc := parse(t, fourOwners, st.Inventory)
-	next := afterPass(st, base, t1)
-	for i := range next.Bindings {
-		b := &next.Bindings[i]
-		b.GitHub.ScaleSet = &store.ScaleSetRef{ID: int64(i + 1), Name: b.Profile}
-		b.ReadBackAt = t0
-		b.Facts = map[string]string{"read": "ok"}
-		b.Members[0].WrittenAt, b.Members[0].ReadBackAt = t0, t0
-		if b.Strategy == store.StrategyGroup {
-			b.GitHub.Group = &store.RunnerGroup{Name: "manade-" + b.Profile, RESTID: int64(i + 1)}
-			b.Members[0].ReadBackGroup = b.GitHub.Group.RESTID
+	st, base := servedBound(t)
+	for i := range base.Bindings {
+		b := &base.Bindings[i]
+		b.ReadBackAt, b.Facts = t0, map[string]string{"read": "ok"}
+		for j := range b.Members {
+			b.Members[j].WrittenAt = t0
 		}
 	}
-	next.Inventory[id("github:11")] = config.RepositoryFacts{Account: freeOrg}
-	got := run(t, doc, &next)
+	next := afterSave(st, base, t1)
+	got := run(t, parse(t, document(fourOwnersServing(), fourOwnersProfiles), next.Inventory), &next)
+	if len(got.Bindings) != len(base.Bindings) {
+		t.Fatalf("%d rows, want the %d stored", len(got.Bindings), len(base.Bindings))
+	}
 	for _, b := range got.Bindings {
-		if b.Account == freeOrg && b.Members[0].Repository == id("github:11") {
-			continue
+		was := byKey(t, base.Bindings, b.Account, b.Profile, repositoryOf(b))
+		if b.State != store.StateDraining {
+			t.Errorf("%s, want it drained", line(b))
 		}
-		if b.GitHub.ScaleSet == nil || b.ReadBackAt != t0 || b.Facts["read"] != "ok" || b.Members[0].WrittenAt != t0 || b.Members[0].ReadBackAt != t0 ||
-			b.Strategy == store.StrategyGroup && (b.GitHub.Group == nil || b.Members[0].ReadBackGroup != b.GitHub.Group.RESTID) {
+		if !reflect.DeepEqual(b.GitHub, was.GitHub) || b.ReadBackAt != was.ReadBackAt || !maps.Equal(b.Facts, was.Facts) {
 			t.Errorf("%s lost the realiser's records: %+v", line(b), b)
+		}
+		for j, m := range b.Members {
+			w := was.Members[j]
+			if m.WrittenAt != w.WrittenAt || m.ReadBackAt != w.ReadBackAt || m.ReadBackGroup != w.ReadBackGroup || !reflect.DeepEqual(m.ServedOn, w.ServedOn) {
+				t.Errorf("%s member %s lost the realiser's records: %+v", line(b), m.Repository, m)
+			}
 		}
 	}
 }

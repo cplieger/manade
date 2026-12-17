@@ -152,7 +152,7 @@ func TestAFinishedHandoffStaysFinished(t *testing.T) {
 // A group binding whose session never opened never served, proven or not,
 // so the derive that stops desiring it or replaces it cuts it superseded,
 // whatever drops it, a plan change or a save, its intents kept on the row
-// for the realiser to resolve (§9.5 "Each member's departure", lead 6836).
+// for the realiser to resolve (§9.5 "Each member's departure").
 func TestAGroupThatNeverServedIsCutWhenItIsDropped(t *testing.T) {
 	st, base := bound(t)
 	t.Run("proven, its session never opened", func(t *testing.T) {
@@ -346,9 +346,9 @@ func TestAHandoffFinishesOnlyOnItsReplacementsCurrentObjects(t *testing.T) {
 	}
 }
 
-// finished is terminal (lead 6836): a loss of the replacement after the
-// derive recorded finished, its scale set or group created again or its
-// proof redone, leaves the member finished, while the same loss before the
+// finished is terminal: a loss of the replacement after the derive recorded
+// finished, its scale set or group created again or its proof redone,
+// leaves the member finished, while the same loss before the
 // replacement served it leaves it a handoff, for a group successor and for
 // the repository binding a plan change from Team to Free binds (§9.5 "Each
 // member's departure").
@@ -447,8 +447,8 @@ func TestAFinishedHandoffOutlivesItsReplacementsLosses(t *testing.T) {
 
 // A row holding a finished member is never restored: finished is terminal,
 // so a key desired again binds anew under a new ID behind that drain, its
-// name holder, and the drain goes on by its row (§9.5 "Why the rows differ",
-// lead 6800 (d)), whichever strategy the key is bound under.
+// name holder, and the drain goes on by its row (§9.5 "Why the rows
+// differ"), whichever strategy the key is bound under.
 func TestADrainHoldingAFinishedMemberIsNeverRestored(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -506,6 +506,115 @@ func TestADrainHoldingAFinishedMemberIsNeverRestored(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A finished member stays on its row whatever a later derive reads, its
+// repository's reach lost included: it is on no GitHub list and takes no job,
+// and the row it marks handed over is never restored. A key desired again
+// after the loss binds anew behind that row, its name holder, whether the
+// loss and the return come in two derives or in one (§9.5 "Each member's
+// departure", "Why the rows differ").
+func TestAFinishedMemberOutlivesItsRepositorysReach(t *testing.T) {
+	st, base := servedBound(t)
+	doc := parse(t, fourOwners, st.Inventory)
+	free := afterPass(st, base, t1)
+	free.Accounts[teamOrg] = store.StrategyRepository
+	moved := run(t, doc, &free)
+	moved.Bindings = serving(moved.Bindings)
+	for i := range moved.Bindings {
+		if b := &moved.Bindings[i]; b.Strategy == store.StrategyRepository && b.Members[0].Repository == id("github:42") {
+			b.GitHub.Served, b.Members[0].ServedOn = false, nil
+		}
+	}
+	pass := afterPass(free, moved, t2)
+	settled := run(t, doc, &pass)
+	handedOver := "group github:2002 team-ci [github:41 finished, github:42 handoff] draining realisation"
+	if b := byKey(t, settled.Bindings, teamOrg, "team-ci", ""); line(b) != handedOver {
+		t.Fatalf("%s, want github:41 finished and github:42 still a handoff", line(b))
+	}
+	was := byKey(t, settled.Bindings, teamOrg, "team-ci", "")
+	unreachable := config.RepositoryFacts{Unreachable: true}
+	boundAnew := func(t *testing.T, rows []store.Binding) {
+		t.Helper()
+		i := slices.IndexFunc(rows, func(b store.Binding) bool {
+			return b.Profile == "team-ci" && b.Strategy == store.StrategyGroup && b.State == store.StateActive
+		})
+		if i < 0 {
+			t.Fatal("team-ci not bound anew")
+		}
+		if b := rows[i]; line(b) != "group github:2002 team-ci [github:42] active" || b.ID == was.ID || b.NameHolder != was.ID {
+			t.Errorf("%s %s with name holder %q, want a new binding of github:42 behind %s", b.ID, line(b), b.NameHolder, was.ID)
+		}
+	}
+	t.Run("lost, then desired again", func(t *testing.T) {
+		lost := afterPass(pass, settled, t2)
+		lost.Inventory[id("github:41")] = unreachable
+		gone := run(t, doc, &lost)
+		wantLines(t, teamCIRows(gone.Bindings), handedOver,
+			"repository github:2002 team-ci [github:41] active",
+			"repository github:2002 team-ci [github:42] active",
+		)
+		team := afterPass(lost, gone, t2)
+		team.Accounts[teamOrg] = store.StrategyGroup
+		back := run(t, doc, &team)
+		wantLines(t, teamCIRows(back.Bindings), handedOver,
+			"group github:2002 team-ci [github:42] active",
+			"repository github:2002 team-ci [github:41] active",
+			"repository github:2002 team-ci [github:42 handoff] draining realisation",
+		)
+		boundAnew(t, back.Bindings)
+	})
+	t.Run("lost and desired again in one derive", func(t *testing.T) {
+		both := afterPass(pass, settled, t2)
+		both.Inventory[id("github:41")] = unreachable
+		both.Accounts[teamOrg] = store.StrategyGroup
+		got := run(t, doc, &both)
+		if i := slices.IndexFunc(got.Bindings, func(b store.Binding) bool { return b.ID == was.ID }); i < 0 || line(got.Bindings[i]) != handedOver {
+			t.Errorf("%s gone or changed, want %s", was.ID, handedOver)
+		}
+		boundAnew(t, got.Bindings)
+	})
+}
+
+// A finished handoff takes no departure sequence, so a pending settings
+// member that the finished predicate finishes on a row the derive cuts or
+// leaves to its cut holds none, and a row left draining takes the class its
+// members give (§9.5 "A departure's sequence").
+func TestAFinishedMemberHoldsNoLeavingSequence(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterSave(st, base, t1)
+	next.Routes = map[forge.ID]string{id("github:21"): "default"}
+	unserved := document(fourOwnersServing("github:11", "github:31", "github:32", "github:41", "github:42"), fourOwnersProfiles)
+	got := run(t, parse(t, unserved, next.Inventory), &next)
+	pending := byKey(t, got.Bindings, bob, "default", "github:21")
+	if line(pending) != "repository github:1002 default [github:21 settings t-] draining settings" {
+		t.Fatalf("%s, want github:21 leaving with its start pending", line(pending))
+	}
+	replacement := pending
+	replacement.ID, replacement.State, replacement.DrainClass = "replacement", store.StateActive, ""
+	replacement.GitHub.ScaleSet = &store.ScaleSetRef{Name: "default", ID: 900}
+	replacement.Members = []store.Member{{Repository: id("github:21"), ServedOn: &store.ServedOn{ScaleSet: 900}}}
+	for name, c := range map[string]struct {
+		facts config.RepositoryFacts
+		want  string
+	}{
+		"left to its cut": {config.RepositoryFacts{Unreachable: true}, "repository github:1002 default [github:21 finished] draining realisation"},
+		"cut public":      {config.RepositoryFacts{Account: bob, Public: true}, "repository github:1002 default [github:21 finished] cut repository_public"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pass := afterPass(next, got, t2)
+			pass.Bindings = append(pass.Bindings, replacement)
+			pass.Inventory[id("github:21")] = c.facts
+			rows := run(t, parse(t, unserved, st.Inventory), &pass).Bindings
+			i := slices.IndexFunc(rows, func(b store.Binding) bool { return b.ID == pending.ID })
+			if i < 0 {
+				t.Fatal("the pending row is gone")
+			}
+			if b := rows[i]; line(b) != c.want || b.Members[0].LeavingSeq != 0 {
+				t.Errorf("%s with sequence %d, want %s with none", line(b), b.Members[0].LeavingSeq, c.want)
+			}
+		})
+	}
 }
 
 // A permission predecessor keeps each member's departure sequence: a member

@@ -181,13 +181,13 @@ const (
 	DepartureFinished Departure = "finished"
 )
 
-// QuietDay is how long a timed drain runs on once quiet: GitHub cancels a
+// quietDay is how long a timed drain runs on once quiet: GitHub cancels a
 // job that has waited 24 hours for a self-hosted runner ("Actions limits"),
 // so after it no job queued before the drain's start still waits.
-const QuietDay = 24 * time.Hour
+const quietDay = 24 * time.Hour
 
 // QuietUntil answers when b's quiet day runs out (design §9.5 "A drain
-// ends after a quiet day"): QuietDay from the later of its start, Since or
+// ends after a quiet day"): 24 hours from the later of its start, Since or
 // any leaving member's LeavingSince, and QuietSince. Zero while a leaving
 // member's start is pending, and on a binding whose end is untimed: one
 // that is not draining, or a realisation drain.
@@ -204,17 +204,17 @@ func (b *Binding) QuietUntil() time.Time {
 			from = later(from, m.LeavingSince)
 		}
 	}
-	return from.Add(QuietDay)
+	return from.Add(quietDay)
 }
 
-// QuietUntil answers when a leaving m's quiet day runs out: QuietDay from
+// QuietUntil answers when a leaving m's quiet day runs out: 24 hours from
 // the later of its LeavingSince and QuietSince; zero while its start is
 // pending and on a member not leaving.
 func (m *Member) QuietUntil() time.Time {
 	if m.Departure != DepartureSettings || m.LeavingSince.IsZero() {
 		return time.Time{}
 	}
-	return later(m.LeavingSince, m.QuietSince).Add(QuietDay)
+	return later(m.LeavingSince, m.QuietSince).Add(quietDay)
 }
 
 func later(a, b time.Time) time.Time {
@@ -377,11 +377,9 @@ func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 }
 
 // CheckDerive answers the first rule rows break as a derive at sequence seq
-// over stored, the rows the store holds: each row well formed and given
-// once, a stored row keeping its key, the realiser's facts, its recorded
-// starts and its departures' sequences and never back from cut or deleted,
-// a new row carrying no realiser fact, and no key held by two active
-// bindings once rows replace their stored copies.
+// over stored, the rows the store holds: each row well formed, given once
+// and held to its stored copy (checkTransition), and no key held by two
+// active bindings once rows replace their stored copies.
 //
 //deadset:ignore DS1102 -- derive's table tests hold every scenario's rows to it
 func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
@@ -430,13 +428,11 @@ func oneActivePerKey(rows map[string]*Binding) error {
 }
 
 // checkTransition holds b to was, its stored copy when stored and an
-// empty binding otherwise: a binding keeps its key, and a cut or deleted
-// one never returns; the realiser's facts are written as stored, none on a
-// new row or member, and a member b leaves out takes its own with it (the
-// write-out of a gone member, §9.5); a member's recorded start is never
-// moved, only kept or cleared; and a leaving sequence is the one its
-// departure began with, or seq, the derive's, for a departure that begins
-// here, so no departure takes another's (§9.5 "A departure's sequence").
+// empty binding otherwise: the realiser's facts are written as stored, none
+// on a new row; a stored binding keeps its key and, as a permission
+// predecessor, its class until it is cut; a draining one keeps its snapshot
+// and privilege; a cut or deleted one is never written again; and its
+// members are as checkMemberTransitions holds them.
 func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
 	switch {
 	case !same(b.realised(), was.realised()):
@@ -444,15 +440,28 @@ func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
 	case !stored:
 	case !bytes.Equal(was.key(), b.key()):
 		return errors.New("a stored binding keeps its key")
-	case (was.State == StateCut || was.State == StateDeleted) && (b.State == StateActive || b.State == StateDraining):
-		return errors.New("a cut binding returns")
+	case was.State == StateCut || was.State == StateDeleted:
+		return errors.New("a cut binding written again")
+	case was.DrainClass == DrainPermission && b.State != StateCut && b.DrainClass != DrainPermission:
+		return errors.New("a permission predecessor that stops being one")
+	case b.State == StateDraining && (!same(b.Snapshot, was.Snapshot) || !same(b.Privilege, was.Privilege)):
+		return errors.New("a draining binding's snapshot rewritten")
 	}
 	return checkMemberTransitions(was, b, seq)
 }
 
 // checkMemberTransitions holds each member of b to its copy in was, none
-// for a new member.
+// for a new member: a finished member stays on the row, finished; one b
+// leaves out takes its realiser's facts with it; a recorded start is kept
+// while its departure lasts; and a leaving sequence is the one its
+// departure began with, or seq, the derive's, for a departure that begins
+// here, so no departure takes another's (§9.5 "A departure's sequence").
 func checkMemberTransitions(was, b *Binding, seq uint64) error {
+	for k := range was.Members {
+		if was.Members[k].Departure == DepartureFinished && !slices.ContainsFunc(b.Members, func(m Member) bool { return m.Repository == was.Members[k].Repository }) {
+			return errors.New("a finished member written out")
+		}
+	}
 	for j := range b.Members {
 		m := &b.Members[j]
 		var before Member
@@ -464,8 +473,10 @@ func checkMemberTransitions(was, b *Binding, seq uint64) error {
 		switch {
 		case !same(m.realised(), before.realised()):
 			return fmt.Errorf("member %d: a derive changes a realiser fact", j)
-		case !before.LeavingSince.IsZero() && !m.LeavingSince.IsZero() && !m.LeavingSince.Equal(before.LeavingSince):
-			return fmt.Errorf("member %d: a recorded start moved", j)
+		case before.Departure == DepartureFinished && m.Departure != DepartureFinished:
+			return fmt.Errorf("member %d: a finished member undone", j)
+		case !before.LeavingSince.IsZero() && m.Departure == DepartureSettings && !m.LeavingSince.Equal(before.LeavingSince):
+			return fmt.Errorf("member %d: a recorded start moved or cleared", j)
 		case m.LeavingSeq != 0 && m.LeavingSeq != cmp.Or(before.LeavingSeq, seq):
 			return fmt.Errorf("member %d: a leaving sequence of another departure", j)
 		}
@@ -553,7 +564,7 @@ func WriteRealised(tx *bolttable.Tx, rows []Binding) error {
 }
 
 // onlyRealised answers whether b differs from was in the realiser's facts
-// alone: was with b's realiser facts is b.
+// alone.
 func onlyRealised(was, b *Binding) bool {
 	if len(was.Members) != len(b.Members) {
 		return false
@@ -691,7 +702,7 @@ func checkLeaving(m *Member, seq uint64) error {
 
 // checkStrategy holds a repository binding to its one repository, with no
 // runner group and no permission drain, and a group binding to a known
-// ownership and, until it is cut, a member.
+// ownership, a group once proven and, until it is cut, a member.
 func checkStrategy(b *Binding) error {
 	switch b.Strategy {
 	case StrategyRepository:
@@ -709,7 +720,10 @@ func checkStrategy(b *Binding) error {
 		default:
 			return errors.New("an unknown ownership")
 		}
-		if len(b.Members) == 0 && (b.State == StateActive || b.State == StateDraining) {
+		switch {
+		case b.GitHub.Ownership == OwnershipProven && b.GitHub.Group == nil:
+			return errors.New("a proven group binding with no group")
+		case len(b.Members) == 0 && (b.State == StateActive || b.State == StateDraining):
 			return errors.New("a group binding with no member that is not cut")
 		}
 	default:

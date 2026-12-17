@@ -40,11 +40,11 @@ func TestAStaleQuietDayNeverShortensTheNext(t *testing.T) {
 		}
 		third := afterSave(again, restored, t3)
 		b = teamCI(t, run(t, parse(t, noTeamCI, third.Inventory), &third).Bindings, store.StateDraining)
-		if got, want := b.QuietUntil(), t3.Add(store.QuietDay); !got.Equal(want) {
+		if got, want := b.QuietUntil(), t3.Add(24*time.Hour); !got.Equal(want) {
 			t.Errorf("%s quiet until %v, want %v", line(b), got, want)
 		}
-		if m := member(t, &b, "github:41"); !m.QuietUntil().Equal(t3.Add(store.QuietDay)) {
-			t.Errorf("github:41 quiet until %v, want %v", m.QuietUntil(), t3.Add(store.QuietDay))
+		if m := member(t, &b, "github:41"); !m.QuietUntil().Equal(t3.Add(24 * time.Hour)) {
+			t.Errorf("github:41 quiet until %v, want %v", m.QuietUntil(), t3.Add(24*time.Hour))
 		}
 	})
 	t.Run("before a return to handoff", func(t *testing.T) {
@@ -60,8 +60,8 @@ func TestAStaleQuietDayNeverShortensTheNext(t *testing.T) {
 		}
 		third := afterSave(again, widened, t3)
 		pred = teamCI(t, run(t, parse(t, narrowedTeamCI, third.Inventory), &third).Bindings, store.StateDraining)
-		if m := member(t, &pred, "github:42"); !m.QuietUntil().Equal(t3.Add(store.QuietDay)) {
-			t.Errorf("%s, github:42 quiet until %v; want %v", line(pred), m.QuietUntil(), t3.Add(store.QuietDay))
+		if m := member(t, &pred, "github:42"); !m.QuietUntil().Equal(t3.Add(24 * time.Hour)) {
+			t.Errorf("%s, github:42 quiet until %v; want %v", line(pred), m.QuietUntil(), t3.Add(24*time.Hour))
 		}
 	})
 }

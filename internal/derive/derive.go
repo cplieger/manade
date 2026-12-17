@@ -229,7 +229,7 @@ func (d *deriver) privilege(profile string) json.RawMessage {
 func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []store.Binding) (store.Binding, bool) {
 	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
 		if !b.GitHub.Served {
-			d.supersede(b)
+			d.cut(b, causeSuperseded)
 			return d.create(k, members, rows), true
 		}
 		d.freeze(b)
@@ -254,13 +254,13 @@ func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []stor
 
 // causeSuperseded cuts a group binding that a save replaced or a derive
 // dropped before it ever served, so its intent and proof are resolved and
-// nothing drains.
+// nothing drains (§9.5 "Each member's departure").
 const causeSuperseded = "superseded"
 
-// supersede cuts b, a group binding that has not served (§9.5 "Each
-// member's departure").
-func (d *deriver) supersede(b *store.Binding) {
-	b.State, b.DrainClass, b.Cause, b.Since = store.StateCut, "", causeSuperseded, d.st.At
+// cut ends b for cause at the derive's time, with no class and no
+// replacement; its members stay as they were.
+func (d *deriver) cut(b *store.Binding, cause string) {
+	b.State, b.DrainClass, b.Cause, b.Since, b.ReplacedBy = store.StateCut, "", cause, d.st.At, ""
 }
 
 // causePublic cuts a repository binding whose repository turned public,
@@ -291,19 +291,21 @@ const causeUnreachable = "repository_unreachable"
 
 // reached answers b's members whose repositories its account still
 // reaches: a gone member is written out at once (§9.5's unreachable member
-// row, §9.8).
+// row, §9.8), except a finished one, which is on no GitHub list and stays
+// on its row whatever a later derive reads, so the row is never restored.
 func (d *deriver) reached(b *store.Binding) []store.Member {
-	return slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
+	return slices.DeleteFunc(b.Members, func(m store.Member) bool {
+		return m.Departure != store.DepartureFinished && d.goneFrom(m.Repository, b.Account)
+	})
 }
 
-// writeOut writes group binding b's gone members out of it and cuts it, with
-// no class and no replacement, once none is left, reporting that cut (§5.7
-// Derive step 1, §9.6).
+// writeOut keeps group binding b's reached members and cuts it once none
+// is left, reporting that cut (§5.7 Derive step 1, §9.6).
 func (d *deriver) writeOut(b *store.Binding) bool {
 	if b.Members = d.reached(b); len(b.Members) > 0 {
 		return false
 	}
-	b.State, b.DrainClass, b.Cause, b.Since, b.ReplacedBy = store.StateCut, "", causeUnreachable, d.st.At, ""
+	d.cut(b, causeUnreachable)
 	return true
 }
 
@@ -320,9 +322,9 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 	return out
 }
 
-// drop handles b, whose key the document no longer calls for. A gone
-// group member is written out of it, and a group left with no member is
-// cut (§9.6); a repository binding whose repository its account reads
+// drop handles b, whose key the document no longer calls for. A group
+// binding keeps its reached members, and one left with no member is cut
+// (§9.6); a repository binding whose repository its account reads
 // public is cut at once (§9.8); one whose repository is otherwise gone
 // keeps its state for the realiser's cut (§9.6); an active group binding
 // that has not served is superseded; any other active binding drains,
@@ -334,7 +336,7 @@ func (d *deriver) drop(b *store.Binding) {
 	}
 	if b.Strategy == store.StrategyRepository {
 		if f, ok := d.st.Inventory[b.Members[0].Repository]; ok && f.Public && f.Account == b.Account {
-			b.State, b.Cause, b.Since = store.StateCut, causePublic, d.st.At
+			d.cut(b, causePublic)
 			return
 		}
 	}
@@ -342,7 +344,7 @@ func (d *deriver) drop(b *store.Binding) {
 	case b.State != store.StateActive || d.leftToCut(b):
 		return
 	case b.Strategy == store.StrategyGroup && !b.GitHub.Served:
-		d.supersede(b)
+		d.cut(b, causeSuperseded)
 		return
 	}
 	b.State, b.Since, b.Revision = store.StateDraining, d.st.At, d.st.Derived.Revision
@@ -365,14 +367,12 @@ func finish(rows []store.Binding) {
 		for j := range p.Members {
 			m := &p.Members[j]
 			if m.Departure != store.DepartureFinished && m.LeavingSince.IsZero() && servedNow(r.of(p, m.Repository), m.Repository) {
-				m.Departure = store.DepartureFinished
+				m.Departure, m.LeavingSeq = store.DepartureFinished, 0
 			}
 		}
 	}
 }
 
-// replacers indexes the stored active bindings by their key and by each
-// member's pair, the two lookups of the finished predicate.
 type replacers struct{ byKey, byPair map[key]*store.Binding }
 
 func replacersOf(rows []store.Binding) replacers {
@@ -420,10 +420,10 @@ func servedNow(r *store.Binding, repo forge.ID) bool {
 }
 
 // departures gives each member of each draining binding its departure by
-// depart, and each draining binding that is no permission predecessor its
-// class from its members' departures. It reads facts only (§9.5 "Each
-// member's departure"). A repository binding whose repository its account
-// no longer reaches is left as it is for its cut (§9.6).
+// depart, except on a repository binding left to its cut (§9.6), and each
+// draining binding that is no permission predecessor its class from its
+// members' departures. It reads facts only (§9.5 "Each member's
+// departure").
 func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
 	granted := map[key]bool{}
 	for k, members := range want {
@@ -433,14 +433,16 @@ func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
 	}
 	for i := range rows {
 		b := &rows[i]
-		if b.State != store.StateDraining || d.leftToCut(b) {
+		if b.State != store.StateDraining {
 			continue
 		}
-		regrant := b.DrainClass == store.DrainPermission && !d.privilegeChanged(b)
-		for j := range b.Members {
-			m := &b.Members[j]
-			again := regrant && slices.Contains(want[keyOf(b)], m.Repository)
-			depart(m, again, granted[key{account: b.Account, repository: m.Repository, profile: b.Profile}], d.st.Derived.Sequence)
+		if !d.leftToCut(b) {
+			regrant := b.DrainClass == store.DrainPermission && !d.privilegeChanged(b)
+			for j := range b.Members {
+				m := &b.Members[j]
+				again := regrant && slices.Contains(want[keyOf(b)], m.Repository)
+				depart(m, again, granted[key{account: b.Account, repository: m.Repository, profile: b.Profile}], d.st.Derived.Sequence)
+			}
 		}
 		if b.DrainClass != store.DrainPermission {
 			b.DrainClass = store.ClassOf(b.Members)
@@ -554,7 +556,7 @@ func neverRestored(b *store.Binding) bool {
 }
 
 // predecessors answers the draining rows of k no derive restores, ordered by
-// ID: each holds the final name until it is deleted.
+// ID, among which create finds k's name holder.
 func predecessors(rows []store.Binding, k *key) []*store.Binding {
 	var out []*store.Binding
 	for i := range rows {

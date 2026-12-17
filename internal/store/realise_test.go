@@ -224,12 +224,14 @@ func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 func TestWriteDeriveRefusesAMalformedDeparture(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	refusesEach(t, at, frozenBinding, map[string]func(*Binding){
-		"an unknown departure":                func(b *Binding) { b.Members[1].Departure = "operator" },
-		"a class as a departure":              func(b *Binding) { b.Members[1].Departure = Departure(DrainRealisation) },
-		"no departure on a draining binding":  func(b *Binding) { b.Members[0].Departure = "" },
-		"a departure on an active binding":    func(b *Binding) { b.State, b.DrainClass = StateActive, "" },
-		"a leaving time on a handoff":         func(b *Binding) { b.Members[0].LeavingSince = at },
-		"a leaving time on a finished member": func(b *Binding) { b.Members[1].Departure = DepartureFinished },
+		"an unknown departure":               func(b *Binding) { b.Members[1].Departure = "operator" },
+		"a class as a departure":             func(b *Binding) { b.Members[1].Departure = Departure(DrainRealisation) },
+		"no departure on a draining binding": func(b *Binding) { b.Members[0].Departure = "" },
+		"a departure on an active binding":   func(b *Binding) { b.State, b.DrainClass = StateActive, "" },
+		"a leaving time on a handoff":        func(b *Binding) { b.Members[0].LeavingSince = at },
+		"a leaving time on a finished member": func(b *Binding) {
+			b.Members[1].Departure, b.Members[1].LeavingSeq = DepartureFinished, 0
+		},
 		"a leaving sequence on a handoff":     func(b *Binding) { b.Members[0].LeavingSeq = 1 },
 		"a leaving member with no sequence":   func(b *Binding) { b.Members[1].LeavingSeq = 0 },
 		"a leaving sequence after its derive": func(b *Binding) { b.Members[1].LeavingSeq = 2 },
@@ -382,11 +384,14 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 	})
 }
 
-// A derive keeps what a stored row records: a cut binding never returns, a
-// recorded start is kept or cleared but never moved, and a leaving sequence
-// is the one its departure began with, a departure that begins at this
-// derive taking this derive's, so none takes another's (§9.5 "A departure's
-// sequence"). A refusal leaves the stored row as it was.
+// A derive keeps what a stored row records: a cut or deleted row is never
+// written again; a finished member stays on its row, finished; a recorded
+// start is kept, or cleared with its departure, but never moved; a leaving
+// sequence is the one its departure began with, a departure that begins at
+// this derive taking this derive's, so none takes another's (§9.5 "A
+// departure's sequence"); a permission predecessor stays one until it is
+// cut; and a draining row keeps its snapshot and privilege. A refusal leaves
+// the stored row as it was.
 func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	stored := func(t *testing.T, b Binding) *Store {
@@ -398,10 +403,44 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		}
 		return s
 	}
+	finished := func(t *testing.T, at time.Time) Binding {
+		b := frozenBinding(t, at)
+		b.Members[0].Departure = DepartureFinished
+		return b
+	}
+	realisation := func(t *testing.T, at time.Time) Binding {
+		b := frozenBinding(t, at)
+		b.DrainClass = DrainRealisation
+		return b
+	}
+	restored := func(b *Binding) {
+		b.State, b.DrainClass = StateActive, ""
+		for i := range b.Members {
+			b.Members[i].Departure, b.Members[i].LeavingSince, b.Members[i].LeavingSeq = "", time.Time{}, 0
+		}
+	}
 	for name, c := range map[string]struct {
-		mutate func(*Binding)
-		ok     bool
+		fixture func(*testing.T, time.Time) Binding
+		mutate  func(*Binding)
+		ok      bool
 	}{
+		"a finished member written out": {fixture: finished, mutate: func(b *Binding) { b.Members = b.Members[1:] }},
+		"finished undone":               {fixture: finished, mutate: func(b *Binding) { b.Members[0].Departure = DepartureHandoff }},
+		"a row holding a finished member restored": {fixture: func(t *testing.T, at time.Time) Binding {
+			b := finished(t, at)
+			b.DrainClass = DrainRealisation
+			return b
+		}, mutate: restored},
+		"a recorded start cleared under its departure": {mutate: func(b *Binding) { b.Members[1].LeavingSince = time.Time{} }},
+		"a permission class dropped":                   {mutate: func(b *Binding) { b.DrainClass = DrainRealisation }},
+		"a permission predecessor restored":            {mutate: restored},
+		"a drain frozen as a permission predecessor":   {fixture: realisation, mutate: func(b *Binding) { b.DrainClass = DrainPermission }, ok: true},
+		"a realisation drain restored":                 {fixture: realisation, mutate: restored, ok: true},
+		"a draining row's snapshot rewritten":          {mutate: func(b *Binding) { b.Snapshot = json.RawMessage(`{"labels":["x"]}`) }},
+		"a draining row's privilege rewritten":         {mutate: func(b *Binding) { b.Privilege = json.RawMessage(`{"grants":[]}`) }},
+		"a permission predecessor cut at its write-out": {ok: true, mutate: func(b *Binding) {
+			b.State, b.DrainClass, b.Cause, b.Members = StateCut, "", "repository_unreachable", nil
+		}},
 		"a recorded start moved later":   {mutate: func(b *Binding) { b.Members[1].LeavingSince = at.Add(2 * time.Minute) }},
 		"a recorded start moved earlier": {mutate: func(b *Binding) { b.Members[1].LeavingSince = at }},
 		"a leaving sequence changed":     {mutate: func(b *Binding) { b.Members[1].LeavingSeq = 2 }},
@@ -416,9 +455,13 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			first := frozenBinding(t, at)
+			fixture := c.fixture
+			if fixture == nil {
+				fixture = frozenBinding
+			}
+			first := fixture(t, at)
 			s := stored(t, first)
-			next := frozenBinding(t, at)
+			next := fixture(t, at)
 			c.mutate(&next)
 			err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{next})
 			switch {
@@ -439,6 +482,26 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		s := stored(t, cut)
 		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{groupBinding(t, at)}); err == nil {
 			t.Fatal("committed a cut binding active again")
+		}
+	})
+	t.Run("a cut binding written again", func(t *testing.T) {
+		cut := groupBinding(t, at)
+		cut.State, cut.Cause = StateCut, "superseded"
+		s := stored(t, cut)
+		again := cut
+		again.Cause = "repository_unreachable"
+		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{again}); err == nil {
+			t.Fatal("committed a cut binding written again")
+		}
+	})
+	t.Run("a deleted binding cut", func(t *testing.T) {
+		deleted := groupBinding(t, at)
+		deleted.State = StateDeleted
+		s := stored(t, deleted)
+		cut := deleted
+		cut.State, cut.Cause = StateCut, "superseded"
+		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{cut}); err == nil {
+			t.Fatal("committed a deleted binding cut")
 		}
 	})
 	t.Run("a deleted binding returns", func(t *testing.T) {
@@ -602,6 +665,7 @@ func TestWriteDeriveRefusesIncoherentGroupEvidence(t *testing.T) {
 	refusesEach(t, at, groupBinding, map[string]func(*Binding){
 		"a read-back naming no group":         func(b *Binding) { b.Members[0].ReadBackGroup = 0 },
 		"a read-back group with no read-back": func(b *Binding) { b.Members[1].ReadBackGroup = 12 },
+		"proven with no group":                func(b *Binding) { b.GitHub.Ownership, b.GitHub.Group = OwnershipProven, nil },
 	})
 }
 
@@ -671,9 +735,9 @@ func TestCheckDeriveRefusesIncoherentService(t *testing.T) {
 // realiser"): GitHub's objects, the binding's facts and read-back, and each
 // member's write, read-back and served_on are the realiser's alone, so a
 // derive writes them as stored and a new row or member carries none, and a
-// realiser write changes nothing else. A derive's write-out of a gone member
-// drops its facts with it (§9.5's unreachable member row); served, once set,
-// is cleared by neither.
+// realiser write changes nothing else. A derive's write-out of a member that
+// is not finished drops its facts with it (§9.5's unreachable member row);
+// served, once set, is cleared by neither.
 func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	stored := func() Binding {
@@ -711,11 +775,12 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 		"a member's read-back": func(b *Binding) {
 			b.Members[1].ReadBackAt, b.Members[1].ReadBackGroup = at.Add(time.Hour), 12
 		},
-		"the quiet day":        func(b *Binding) { b.QuietSince = at.Add(time.Hour) },
-		"a member's quiet day": func(b *Binding) { b.Members[1].QuietSince = at.Add(time.Hour) },
-		"a served_on cleared":  func(b *Binding) { b.Members[0].ServedOn = nil },
-		"a served_on moved":    func(b *Binding) { b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 6} },
-		"a served_on written":  func(b *Binding) { b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} },
+		"a member's read-back group": func(b *Binding) { b.Members[0].ReadBackGroup = 13 },
+		"the quiet day":              func(b *Binding) { b.QuietSince = at.Add(time.Hour) },
+		"a member's quiet day":       func(b *Binding) { b.Members[1].QuietSince = at.Add(time.Hour) },
+		"a served_on cleared":        func(b *Binding) { b.Members[0].ServedOn = nil },
+		"a served_on moved":          func(b *Binding) { b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 6} },
+		"a served_on written":        func(b *Binding) { b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} },
 	}
 	derive := map[string]func(*Binding){
 		"the state":                   func(b *Binding) { b.State, b.Cause = StateCut, "superseded" },
@@ -730,6 +795,9 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 	}
 	neither := map[string]func(*Binding){
 		"served cleared": func(b *Binding) { b.GitHub.Served = false; b.Members[0].ServedOn = nil },
+		"a new member carrying a realiser fact": func(b *Binding) {
+			b.Members = append(b.Members, Member{Repository: gh(t, "github:33"), WrittenAt: at})
+		},
 	}
 	write := func(writer string) func(context.Context, *Store, Binding) error {
 		if writer == "derive" {
@@ -802,7 +870,7 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 	})
 }
 
-// A timed drain's quiet day runs QuietDay from the later of its current
+// A timed drain's quiet day runs 24 hours from the later of its current
 // start and quiet_since, the end of its last held assignment, so a stale
 // quiet_since never shortens it; a pending start, a member not leaving and
 // a binding whose end is untimed have none (§9.5 "A drain ends after a
@@ -814,21 +882,21 @@ func TestAQuietDayRunsFromTheLaterOfItsStartAndItsLastAssignment(t *testing.T) {
 		mutate          func(*Binding)
 		binding, member time.Time
 	}{
-		"nothing held since the start": {func(*Binding) {}, freeze.Add(QuietDay), leaving.Add(QuietDay)},
+		"nothing held since the start": {func(*Binding) {}, freeze.Add(24 * time.Hour), leaving.Add(24 * time.Hour)},
 		"a leaving member's later start": {
 			func(b *Binding) { b.Members[1].LeavingSince = at.Add(2 * time.Hour) },
-			at.Add(2*time.Hour + QuietDay), at.Add(2*time.Hour + QuietDay),
+			at.Add(26 * time.Hour), at.Add(26 * time.Hour),
 		},
 		"an assignment ended since": {
 			func(b *Binding) { b.QuietSince, b.Members[1].QuietSince = at.Add(3*time.Hour), at.Add(2*time.Hour) },
-			at.Add(3*time.Hour + QuietDay), at.Add(2*time.Hour + QuietDay),
+			at.Add(27 * time.Hour), at.Add(26 * time.Hour),
 		},
 		"a stale quiet_since": {
 			func(b *Binding) { b.QuietSince, b.Members[1].QuietSince = at.Add(-time.Hour), at.Add(-time.Hour) },
-			freeze.Add(QuietDay), leaving.Add(QuietDay),
+			freeze.Add(24 * time.Hour), leaving.Add(24 * time.Hour),
 		},
 		"a pending start":        {func(b *Binding) { b.Members[1].LeavingSince = time.Time{} }, time.Time{}, time.Time{}},
-		"an untimed realisation": {func(b *Binding) { b.DrainClass = DrainRealisation }, time.Time{}, leaving.Add(QuietDay)},
+		"an untimed realisation": {func(b *Binding) { b.DrainClass = DrainRealisation }, time.Time{}, leaving.Add(24 * time.Hour)},
 		"an active binding": {
 			func(b *Binding) {
 				b.State, b.DrainClass = StateActive, ""
