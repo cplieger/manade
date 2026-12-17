@@ -319,6 +319,7 @@ func TestASuccessorMaySortBeforeItsPredecessor(t *testing.T) {
 	}
 	predecessor := frozenBinding(t, at)
 	predecessor.ID, predecessor.ReplacedBy, predecessor.GitHub = first.ID, "b-a", GitHubObjects{}
+	predecessor.Members[1].LeavingSeq = 2
 	successor := groupBinding(t, at)
 	successor.ID, successor.NameHolder = "b-a", "b-z"
 	successor.GitHub.GroupIntent.Predecessor = "b-z"
@@ -376,6 +377,70 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 		if err := deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{moved}); err == nil {
 			t.Fatal("committed a stored binding under another profile")
 		}
+	})
+}
+
+// A derive keeps what a stored row records: a cut binding never returns, a
+// recorded start is kept or cleared but never moved, and a leaving sequence
+// is the one its departure began with, a departure that begins at this
+// derive taking this derive's, so none takes another's (§9.5 "A departure's
+// sequence"). A refusal leaves the stored row as it was.
+func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	stored := func(t *testing.T, b Binding) *Store {
+		t.Helper()
+		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		t.Cleanup(func() { mustClose(t, s) })
+		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+			t.Fatalf("first commit: %v", err)
+		}
+		return s
+	}
+	for name, c := range map[string]struct {
+		mutate func(*Binding)
+		ok     bool
+	}{
+		"a recorded start moved later":   {mutate: func(b *Binding) { b.Members[1].LeavingSince = at.Add(2 * time.Minute) }},
+		"a recorded start moved earlier": {mutate: func(b *Binding) { b.Members[1].LeavingSince = at }},
+		"a leaving sequence changed":     {mutate: func(b *Binding) { b.Members[1].LeavingSeq = 2 }},
+		"a new departure taking an old sequence": {mutate: func(b *Binding) {
+			b.Members[0].Departure, b.Members[0].LeavingSeq = DepartureSettings, 1
+		}},
+		"a new departure taking this derive's sequence": {ok: true, mutate: func(b *Binding) {
+			b.Members[0].Departure, b.Members[0].LeavingSeq = DepartureSettings, 2
+		}},
+		"a recorded start cleared": {ok: true, mutate: func(b *Binding) {
+			b.Members[1].Departure, b.Members[1].LeavingSince, b.Members[1].LeavingSeq = DepartureHandoff, time.Time{}, 0
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			first := frozenBinding(t, at)
+			s := stored(t, first)
+			next := frozenBinding(t, at)
+			c.mutate(&next)
+			err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{next})
+			switch {
+			case c.ok && err != nil:
+				t.Fatalf("refused: %v", err)
+			case !c.ok && err == nil:
+				t.Fatal("committed")
+			case !c.ok:
+				if _, got, err := s.Bindings(t.Context()); err != nil || !reflect.DeepEqual(got, []Binding{first}) {
+					t.Errorf("after the refusal: %+v, %v", got, err)
+				}
+			}
+		})
+	}
+	t.Run("a cut binding returns", func(t *testing.T) {
+		cut := groupBinding(t, at)
+		cut.State, cut.Cause = StateCut, "superseded"
+		s := stored(t, cut)
+		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{groupBinding(t, at)}); err == nil {
+			t.Fatal("committed a cut binding active again")
+		}
+	})
+	refusesEach(t, at, groupBinding, map[string]func(*Binding){
+		"a repository listed twice": func(b *Binding) { b.Members[1].Repository = b.Members[0].Repository },
 	})
 }
 

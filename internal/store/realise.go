@@ -2,11 +2,13 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
@@ -287,8 +289,9 @@ func ReadDerive(r *bolttable.ReadTx) (Derived, []Binding, error) {
 // in tx. d must take the next sequence at no older a revision
 // (ErrDeriveOutOfTurn otherwise), every row must be well formed, a stored
 // row keeps its key (its account, profile, strategy and, for a repository
-// binding, its repository), and no key may hold two active bindings once
-// every row is written; on a refusal tx must not commit. Rows holding no
+// binding, its repository) and its facts (checkTransition), and no key may
+// hold two active bindings once every row is written; on a refusal tx must
+// not commit. Rows holding no
 // active key are written first, so a successor may take the key its
 // predecessor gives up in the same call, whatever their order in rows.
 func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
@@ -312,7 +315,7 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	if err := derived.Put(tx, derivedKey, &d); err != nil {
 		return err
 	}
-	if err := checkKeys(tx.Read(), rows); err != nil {
+	if err := checkStored(tx.Read(), d.Sequence, rows); err != nil {
 		return err
 	}
 	for _, active := range []bool{false, true} {
@@ -328,15 +331,50 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	return nil
 }
 
-// checkKeys refuses a row whose stored copy holds another key.
-func checkKeys(r *bolttable.ReadTx, rows []Binding) error {
+// checkStored refuses a row that breaks a rule its stored copy sets.
+func checkStored(r *bolttable.ReadTx, seq uint64, rows []Binding) error {
 	for i := range rows {
 		was, ok, err := bindings.Get(r, []byte(rows[i].ID))
 		if err != nil {
 			return err
 		}
-		if ok && !bytes.Equal(was.key(), rows[i].key()) {
-			return fmt.Errorf("store: binding %d: a stored binding keeps its key", i)
+		if !ok {
+			was = Binding{}
+		}
+		if err := checkTransition(&was, ok, &rows[i], seq); err != nil {
+			return fmt.Errorf("store: binding %d: %w", i, err)
+		}
+	}
+	return nil
+}
+
+// checkTransition holds b to was, its stored copy when stored: a binding
+// keeps its key, and a cut or deleted one never returns; a member's
+// recorded start is never moved, only kept or cleared; and a leaving
+// sequence is the one its departure began with, or seq, the derive's, for
+// a departure that begins here, so no departure takes another's (§9.5 "A
+// departure's sequence").
+func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
+	switch {
+	case !stored:
+	case !bytes.Equal(was.key(), b.key()):
+		return errors.New("a stored binding keeps its key")
+	case (was.State == StateCut || was.State == StateDeleted) && (b.State == StateActive || b.State == StateDraining):
+		return errors.New("a cut binding returns")
+	}
+	for j := range b.Members {
+		m := &b.Members[j]
+		var before Member
+		for k := range was.Members {
+			if was.Members[k].Repository == m.Repository {
+				before = was.Members[k]
+			}
+		}
+		switch {
+		case !before.LeavingSince.IsZero() && !m.LeavingSince.IsZero() && !m.LeavingSince.Equal(before.LeavingSince):
+			return fmt.Errorf("member %d: a recorded start moved", j)
+		case m.LeavingSeq != 0 && m.LeavingSeq != cmp.Or(before.LeavingSeq, seq):
+			return fmt.Errorf("member %d: a leaving sequence of another departure", j)
 		}
 	}
 	return nil
@@ -372,13 +410,16 @@ func checkBinding(b *Binding, seq uint64) error {
 	return checkStrategy(b)
 }
 
-// checkMembers holds each member's departure to its binding's state: none
-// on an active binding, one on each member of a draining one, whose class,
-// unless it is a permission predecessor, is its members' (ClassOf); and a
-// leaving member's sequence to its departure, no later than seq, the
-// derive's.
+// checkMembers holds each member to its own repository, listed once, and
+// its departure to its binding's state: none on an active binding, one on
+// each member of a draining one, whose class, unless it is a permission
+// predecessor, is its members' (ClassOf); and a leaving member's sequence to
+// its departure, no later than seq, the derive's.
 func checkMembers(b *Binding, seq uint64) error {
 	for i := range b.Members {
+		if slices.ContainsFunc(b.Members[:i], func(m Member) bool { return m.Repository == b.Members[i].Repository }) {
+			return fmt.Errorf("member %d: a repository listed twice", i)
+		}
 		if err := checkMember(b, &b.Members[i], seq); err != nil {
 			return fmt.Errorf("member %d: %w", i, err)
 		}
