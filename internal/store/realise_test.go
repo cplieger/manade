@@ -711,9 +711,11 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 		"a member's read-back": func(b *Binding) {
 			b.Members[1].ReadBackAt, b.Members[1].ReadBackGroup = at.Add(time.Hour), 12
 		},
-		"a served_on cleared": func(b *Binding) { b.Members[0].ServedOn = nil },
-		"a served_on moved":   func(b *Binding) { b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 6} },
-		"a served_on written": func(b *Binding) { b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} },
+		"the quiet day":        func(b *Binding) { b.QuietSince = at.Add(time.Hour) },
+		"a member's quiet day": func(b *Binding) { b.Members[1].QuietSince = at.Add(time.Hour) },
+		"a served_on cleared":  func(b *Binding) { b.Members[0].ServedOn = nil },
+		"a served_on moved":    func(b *Binding) { b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 6} },
+		"a served_on written":  func(b *Binding) { b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} },
 	}
 	derive := map[string]func(*Binding){
 		"the state":                   func(b *Binding) { b.State, b.Cause = StateCut, "superseded" },
@@ -798,6 +800,58 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 			t.Error("committed")
 		}
 	})
+}
+
+// A timed drain's quiet day runs QuietDay from the later of its current
+// start and quiet_since, the end of its last held assignment, so a stale
+// quiet_since never shortens it; a pending start, a member not leaving and
+// a binding whose end is untimed have none (§9.5 "A drain ends after a
+// quiet day").
+func TestAQuietDayRunsFromTheLaterOfItsStartAndItsLastAssignment(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	freeze, leaving := at.Add(time.Hour), at.Add(time.Minute)
+	for name, c := range map[string]struct {
+		mutate          func(*Binding)
+		binding, member time.Time
+	}{
+		"nothing held since the start": {func(*Binding) {}, freeze.Add(QuietDay), leaving.Add(QuietDay)},
+		"a leaving member's later start": {
+			func(b *Binding) { b.Members[1].LeavingSince = at.Add(2 * time.Hour) },
+			at.Add(2*time.Hour + QuietDay), at.Add(2*time.Hour + QuietDay),
+		},
+		"an assignment ended since": {
+			func(b *Binding) { b.QuietSince, b.Members[1].QuietSince = at.Add(3*time.Hour), at.Add(2*time.Hour) },
+			at.Add(3*time.Hour + QuietDay), at.Add(2*time.Hour + QuietDay),
+		},
+		"a stale quiet_since": {
+			func(b *Binding) { b.QuietSince, b.Members[1].QuietSince = at.Add(-time.Hour), at.Add(-time.Hour) },
+			freeze.Add(QuietDay), leaving.Add(QuietDay),
+		},
+		"a pending start":        {func(b *Binding) { b.Members[1].LeavingSince = time.Time{} }, time.Time{}, time.Time{}},
+		"an untimed realisation": {func(b *Binding) { b.DrainClass = DrainRealisation }, time.Time{}, leaving.Add(QuietDay)},
+		"an active binding": {
+			func(b *Binding) {
+				b.State, b.DrainClass = StateActive, ""
+				b.Members[1] = Member{Repository: b.Members[1].Repository}
+			},
+			time.Time{},
+			time.Time{},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := frozenBinding(t, at)
+			c.mutate(&b)
+			if got := b.QuietUntil(); !got.Equal(c.binding) {
+				t.Errorf("binding quiet until %v, want %v", got, c.binding)
+			}
+			if got := b.Members[1].QuietUntil(); !got.Equal(c.member) {
+				t.Errorf("leaving member quiet until %v, want %v", got, c.member)
+			}
+			if got := b.Members[0].QuietUntil(); !got.IsZero() {
+				t.Errorf("handoff member quiet until %v, want none", got)
+			}
+		})
+	}
 }
 
 // A group binding holds no member only once cut: the write-out that leaves

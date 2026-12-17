@@ -219,14 +219,13 @@ func (d *deriver) privilege(profile string) json.RawMessage {
 }
 
 // keep makes b, whose key the document calls for, active on members; a
-// draining b is restored whole, its departures and quiet days cleared. A
-// group binding whose save drops a member or changes its privilege is not
-// edited: it is frozen as a permission predecessor beside a successor once
-// it has served, and superseded before then; either way keep answers the
-// successor (§9.5 "A permission change replaces the group"). The successor
-// is created before the frozen row's write-out, so a predecessor that
-// write-out cuts is still its name holder: it holds the final name until it
-// is deleted.
+// draining b is restored whole, its departures cleared. A group binding
+// whose save drops a member or changes its privilege is not edited: it is
+// frozen as a permission predecessor beside a successor once it has served,
+// and superseded before then; either way keep answers the successor (§9.5
+// "A permission change replaces the group"). The successor is created
+// before the frozen row's write-out, so a predecessor that write-out cuts
+// is still its name holder: it holds the final name until it is deleted.
 func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []store.Binding) (store.Binding, bool) {
 	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
 		if !b.GitHub.Served {
@@ -239,10 +238,10 @@ func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []stor
 		return successor, true
 	}
 	if b.State != store.StateActive {
-		b.State, b.DrainClass, b.Since, b.QuietSince = store.StateActive, "", d.st.At, time.Time{}
+		b.State, b.DrainClass, b.Since = store.StateActive, "", d.st.At
 		for i := range b.Members {
 			m := &b.Members[i]
-			m.Departure, m.LeavingSince, m.LeavingSeq, m.QuietSince = "", time.Time{}, 0, time.Time{}
+			m.Departure, m.LeavingSince, m.LeavingSeq = "", time.Time{}, 0
 		}
 	}
 	b.Revision = d.st.Derived.Revision
@@ -437,7 +436,7 @@ func depart(m *store.Member, again, granted bool, seq uint64) {
 	switch {
 	case m.Departure == store.DepartureFinished:
 	case !m.LeavingSince.IsZero() && again:
-		m.Departure, m.LeavingSince, m.QuietSince = store.DepartureHandoff, time.Time{}, time.Time{}
+		m.Departure, m.LeavingSince = store.DepartureHandoff, time.Time{}
 	case !m.LeavingSince.IsZero():
 		m.Departure = store.DepartureSettings
 	case granted:

@@ -76,16 +76,18 @@ type Binding struct {
 	Credential *CredentialRef    `json:"credential,omitempty"`
 	GitHub     GitHubObjects     `json:"github"`
 	Since      time.Time         `json:"since"`
-	QuietSince time.Time         `json:"quiet_since,omitzero"`
-	ReadBackAt time.Time         `json:"read_back_at,omitzero"`
-	Account    forge.ID          `json:"account"`
-	ID         string            `json:"id"`
-	Forge      forge.Kind        `json:"forge"`
-	Profile    string            `json:"profile"`
-	Strategy   Strategy          `json:"strategy"`
-	State      BindingState      `json:"state"`
-	Cause      string            `json:"cause,omitempty"`
-	DrainClass DrainClass        `json:"drain_class,omitempty"`
+	// QuietSince is the end of the binding's last held assignment, the
+	// pool's record through WriteRealised; QuietUntil reads it.
+	QuietSince time.Time    `json:"quiet_since,omitzero"`
+	ReadBackAt time.Time    `json:"read_back_at,omitzero"`
+	Account    forge.ID     `json:"account"`
+	ID         string       `json:"id"`
+	Forge      forge.Kind   `json:"forge"`
+	Profile    string       `json:"profile"`
+	Strategy   Strategy     `json:"strategy"`
+	State      BindingState `json:"state"`
+	Cause      string       `json:"cause,omitempty"`
+	DrainClass DrainClass   `json:"drain_class,omitempty"`
 	// ReplacedBy is a permission predecessor's current replacement.
 	ReplacedBy string `json:"replaced_by,omitempty"`
 	// NameHolder is a successor's undeleted predecessor that holds the
@@ -134,8 +136,10 @@ type Member struct {
 	// LeavingSince is a leaving member's drain start, zero while it is
 	// pending; once recorded it is a fact no derive moves later.
 	LeavingSince time.Time `json:"leaving_since,omitzero"`
-	QuietSince   time.Time `json:"quiet_since,omitzero"`
-	Repository   forge.ID  `json:"repository"`
+	// QuietSince is the end of the last held assignment of a job the member
+	// queued before LeavingSince, the pool's record through WriteRealised.
+	QuietSince time.Time `json:"quiet_since,omitzero"`
+	Repository forge.ID  `json:"repository"`
 	// Departure is how the member leaves a binding that is not active;
 	// none on an active binding.
 	Departure Departure `json:"departure,omitempty"`
@@ -176,6 +180,49 @@ const (
 	// binding never takes a new job of the member again.
 	DepartureFinished Departure = "finished"
 )
+
+// QuietDay is how long a timed drain runs on once quiet: GitHub cancels a
+// job that has waited 24 hours for a self-hosted runner ("Actions limits"),
+// so after it no job queued before the drain's start still waits.
+const QuietDay = 24 * time.Hour
+
+// QuietUntil answers when b's quiet day runs out (design §9.5 "A drain
+// ends after a quiet day"): QuietDay from the later of its start, Since or
+// any leaving member's LeavingSince, and QuietSince. Zero while a leaving
+// member's start is pending, and on a binding whose end is untimed: one
+// that is not draining, or a realisation drain.
+func (b *Binding) QuietUntil() time.Time {
+	if b.State != StateDraining || b.DrainClass == DrainRealisation {
+		return time.Time{}
+	}
+	from := later(b.Since, b.QuietSince)
+	for i := range b.Members {
+		if m := &b.Members[i]; m.Departure == DepartureSettings {
+			if m.LeavingSince.IsZero() {
+				return time.Time{}
+			}
+			from = later(from, m.LeavingSince)
+		}
+	}
+	return from.Add(QuietDay)
+}
+
+// QuietUntil answers when a leaving m's quiet day runs out: QuietDay from
+// the later of its LeavingSince and QuietSince; zero while its start is
+// pending and on a member not leaving.
+func (m *Member) QuietUntil() time.Time {
+	if m.Departure != DepartureSettings || m.LeavingSince.IsZero() {
+		return time.Time{}
+	}
+	return later(m.LeavingSince, m.QuietSince).Add(QuietDay)
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
 
 // ClassOf answers the class of a draining binding that is no permission
 // predecessor: settings when every member is leaving, realisation
@@ -432,6 +479,7 @@ func checkMemberTransitions(was, b *Binding, seq uint64) error {
 type realiserFacts struct {
 	Facts      map[string]string `json:"facts,omitempty"`
 	ReadBackAt time.Time         `json:"read_back_at"`
+	QuietSince time.Time         `json:"quiet_since"`
 	GitHub     GitHubObjects     `json:"github"`
 }
 
@@ -439,24 +487,25 @@ type realiserFacts struct {
 type memberFacts struct {
 	WrittenAt     time.Time `json:"written_at"`
 	ReadBackAt    time.Time `json:"read_back_at"`
+	QuietSince    time.Time `json:"quiet_since"`
 	ServedOn      *ServedOn `json:"served_on,omitempty"`
 	ReadBackGroup int64     `json:"read_back_group"`
 }
 
 func (b *Binding) realised() realiserFacts {
-	return realiserFacts{Facts: b.Facts, ReadBackAt: b.ReadBackAt, GitHub: b.GitHub}
+	return realiserFacts{Facts: b.Facts, ReadBackAt: b.ReadBackAt, QuietSince: b.QuietSince, GitHub: b.GitHub}
 }
 
 func (b *Binding) setRealised(f *realiserFacts) {
-	b.Facts, b.ReadBackAt, b.GitHub = f.Facts, f.ReadBackAt, f.GitHub
+	b.Facts, b.ReadBackAt, b.QuietSince, b.GitHub = f.Facts, f.ReadBackAt, f.QuietSince, f.GitHub
 }
 
 func (m *Member) realised() memberFacts {
-	return memberFacts{WrittenAt: m.WrittenAt, ReadBackAt: m.ReadBackAt, ServedOn: m.ServedOn, ReadBackGroup: m.ReadBackGroup}
+	return memberFacts{WrittenAt: m.WrittenAt, ReadBackAt: m.ReadBackAt, QuietSince: m.QuietSince, ServedOn: m.ServedOn, ReadBackGroup: m.ReadBackGroup}
 }
 
 func (m *Member) setRealised(f *memberFacts) {
-	m.WrittenAt, m.ReadBackAt, m.ServedOn, m.ReadBackGroup = f.WrittenAt, f.ReadBackAt, f.ServedOn, f.ReadBackGroup
+	m.WrittenAt, m.ReadBackAt, m.QuietSince, m.ServedOn, m.ReadBackGroup = f.WrittenAt, f.ReadBackAt, f.QuietSince, f.ServedOn, f.ReadBackGroup
 }
 
 // same answers whether a and b encode alike, as the store would write them.
