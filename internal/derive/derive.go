@@ -3,9 +3,10 @@
 // each repository's routing variable (design §5.7, §9.5).
 //
 // Run is pure, and reads no previous document: everything a drain needs to
-// know of the past is on the binding rows, so the derive of an account
-// registry transaction, which reads the committed document alone, answers
-// what the save's own derive would have over the same product state.
+// know of the past is on the product rows (the binding rows and the routes
+// manade wrote, with their read-back), so the derive of an account registry
+// transaction, which reads the committed document alone, answers what the
+// save's own derive would have over the same product state.
 package derive
 
 import (
@@ -113,6 +114,7 @@ func Run(doc *config.Config, st *State) Result {
 		}
 	}
 	d.replacements(rows, want)
+	d.settle(rows)
 	slices.SortFunc(rows, func(a, b store.Binding) int { return cmp.Compare(a.ID, b.ID) })
 	return Result{Routes: d.routes(), Bindings: rows}
 }
@@ -341,13 +343,46 @@ func (d *deriver) classOf(b *store.Binding) store.DrainClass {
 // otherwise, and always where repo's write_variable is off, since manade
 // then changes no route (§9.5's settings times 1 and 2).
 func (d *deriver) settingsStart(repo forge.ID, profile string) time.Time {
-	if r, ok := d.doc.Repository(repo); ok && !r.WriteVariable {
+	if d.userOwned(repo) {
 		return d.st.At
 	}
 	if r, ok := d.st.Routes[repo]; ok && r.Written == profile && r.Read == r.Written {
 		return time.Time{}
 	}
 	return d.st.At
+}
+
+// userOwned reports a served repository whose write_variable is off: its
+// routing variable is the user's, which manade never reads, writes or
+// deletes (§9.7).
+func (d *deriver) userOwned(repo forge.ID) bool {
+	r, ok := d.doc.Repository(repo)
+	return ok && !r.WriteVariable
+}
+
+// settle records each settings start an earlier derive left to the
+// realiser where the repository's write_variable has since gone off: no
+// route change of manade's will come to record it, so it starts at this
+// derive's time (§9.5's settings time 2). A start already recorded is kept.
+func (d *deriver) settle(rows []store.Binding) {
+	for i := range rows {
+		b := &rows[i]
+		if b.State != store.StateActive && b.State != store.StateDraining {
+			continue
+		}
+		for j := range b.Members {
+			m := &b.Members[j]
+			if !d.userOwned(m.Repository) {
+				continue
+			}
+			switch {
+			case m.Leaving == store.DrainSettings && m.LeavingSince.IsZero():
+				m.LeavingSince = d.st.At
+			case m.Leaving == "" && b.State == store.StateDraining && b.DrainClass == store.DrainSettings && m.DrainStart.IsZero():
+				m.DrainStart = d.st.At
+			}
+		}
+	}
 }
 
 // create binds k anew on members. Where k has permission predecessors, its

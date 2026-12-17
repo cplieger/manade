@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/manade/internal/forge"
@@ -337,4 +338,28 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 			"group github:2002 team-ci [github:41] active",
 		)
 	})
+}
+
+// A member a save dropped whose leaving start waits for manade's route
+// change starts at the derive that turns its repository's write_variable
+// off, since no route change of manade's will record it (§9.5's settings
+// time 2, §9.7).
+func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterSave(st, base, t1)
+	next.Routes = map[forge.ID]Route{id("github:42"): {Written: "team-ci", Read: "team-ci"}}
+	first := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	if p := teamCI(t, first.Bindings, store.StateDraining); line(p) != "group github:2002 team-ci [github:41, github:42 leaving settings t-] draining permission" {
+		t.Fatalf("%s, want github:42's start left to the realiser", line(p))
+	}
+	const on = `"github:42": {"default_profile": "default", "write_variable": true}`
+	if !strings.Contains(narrowedTeamCI, on) {
+		t.Fatalf("fixture %s lacks %s", narrowedTeamCI, on)
+	}
+	off := strings.Replace(narrowedTeamCI, on, `"github:42": {"default_profile": "default", "write_variable": false}`, 1)
+	again := afterSave(next, first, t2)
+	got := Run(parse(t, off, again.Inventory), &again)
+	if p, want := teamCI(t, got.Bindings, store.StateDraining), "group github:2002 team-ci [github:41, github:42 leaving settings t2] draining permission"; line(p) != want {
+		t.Errorf("%s, want %s", line(p), want)
+	}
 }

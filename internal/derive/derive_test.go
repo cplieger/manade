@@ -555,6 +555,21 @@ func TestAVariableTheUserOwns(t *testing.T) {
 			}
 		})
 	}
+	t.Run("turned off while a drain waits for manade's route change", func(t *testing.T) {
+		st, base := bound(t)
+		next := afterSave(st, base, t1)
+		next.Routes = map[forge.ID]Route{id("github:11"): {Written: "default", Read: "default"}}
+		first := Run(parse(t, moved, next.Inventory), &next)
+		if b := byKey(t, first.Bindings, alice, "default", "github:11"); line(b) != "repository github:1001 default [github:11] draining settings" {
+			t.Fatalf("%s, want its start left to the realiser", line(b))
+		}
+		again := afterSave(next, first, t2)
+		off := strings.Replace(moved, on, `"github:11": {"default_profile": "alice-ci", "write_variable": false}`, 1)
+		got := Run(parse(t, off, again.Inventory), &again)
+		if b, want := byKey(t, got.Bindings, alice, "default", "github:11"), "repository github:1001 default [github:11 start t2] draining settings"; line(b) != want {
+			t.Errorf("%s, want %s: no route change of manade's will record it", line(b), want)
+		}
+	})
 	t.Run("off on a repository turned public", func(t *testing.T) {
 		st, base := bound(t)
 		next := afterPass(st, base, t1)
