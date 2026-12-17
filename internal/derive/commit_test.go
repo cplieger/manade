@@ -240,3 +240,46 @@ func TestAPublicCutCommitsAndAPrivatePassBindsAnew(t *testing.T) {
 		}
 	}
 }
+
+// A permission predecessor whose every member a pass reads unreachable
+// commits cut, with no class and no replacement named, so the pass is not
+// refused (§9.6).
+func TestAPredecessorLeftWithNoMemberCommitsCut(t *testing.T) {
+	s := openStore(t)
+	st, base := servedBound(t)
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		return store.WriteDerive(tx, st.Derived, base.Bindings)
+	}); err != nil {
+		t.Fatalf("the first derive: %v", err)
+	}
+	commit := func(t *testing.T, doc *config.Config, in *State) Result {
+		t.Helper()
+		var res Result
+		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+			var err error
+			res, err = Commit(tx, doc, in.Derived.Revision, &in.Input)
+			return err
+		}); err != nil {
+			t.Fatalf("the derive: %v", err)
+		}
+		return res
+	}
+	next := afterSave(st, base, t1)
+	narrowed := commit(t, parse(t, narrowedTeamCI, next.Inventory), &next)
+	if p := teamCI(t, narrowed.Bindings, store.StateDraining); p.ReplacedBy == "" {
+		t.Fatalf("%s names no replacement, want its successor", line(p))
+	}
+	again := afterPass(next, narrowed, t2)
+	unreachable := config.RepositoryFacts{Unreachable: true}
+	again.Inventory[id("github:41")], again.Inventory[id("github:42")] = unreachable, unreachable
+	commit(t, parse(t, narrowedTeamCI, st.Inventory), &again)
+	_, stored := committed(t, s)
+	for _, b := range stored {
+		if b.Account != teamOrg || b.Profile != "team-ci" {
+			continue
+		}
+		if line(b) != "group github:2002 team-ci [] cut repository_unreachable" || b.ReplacedBy != "" {
+			t.Errorf("stored %s replaced by %q, want cut repository_unreachable with no replacement", line(b), b.ReplacedBy)
+		}
+	}
+}

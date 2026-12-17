@@ -298,13 +298,13 @@ func (d *deriver) reached(b *store.Binding) []store.Member {
 }
 
 // writeOut writes group binding b's gone members out of it and cuts it, with
-// no class, once none is left, reporting that cut (§5.7 Derive step 1,
-// §9.6).
+// no class and no replacement, once none is left, reporting that cut (§5.7
+// Derive step 1, §9.6).
 func (d *deriver) writeOut(b *store.Binding) bool {
 	if b.Members = d.reached(b); len(b.Members) > 0 {
 		return false
 	}
-	b.State, b.DrainClass, b.Cause, b.Since = store.StateCut, "", causeUnreachable, d.st.At
+	b.State, b.DrainClass, b.Cause, b.Since, b.ReplacedBy = store.StateCut, "", causeUnreachable, d.st.At, ""
 	return true
 }
 
