@@ -267,14 +267,8 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	if err := derived.Put(tx, derivedKey, &d); err != nil {
 		return err
 	}
-	for i := range rows {
-		was, ok, err := bindings.Get(tx.Read(), []byte(rows[i].ID))
-		if err != nil {
-			return err
-		}
-		if ok && !bytes.Equal(was.key(), rows[i].key()) {
-			return fmt.Errorf("store: binding %d: a stored binding keeps its key", i)
-		}
+	if err := checkKeys(tx.Read(), rows); err != nil {
+		return err
 	}
 	for _, active := range []bool{false, true} {
 		for i := range rows {
@@ -284,6 +278,20 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 			if err := bindings.Put(tx, []byte(rows[i].ID), &rows[i]); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// checkKeys refuses a row whose stored copy holds another key.
+func checkKeys(r *bolttable.ReadTx, rows []Binding) error {
+	for i := range rows {
+		was, ok, err := bindings.Get(r, []byte(rows[i].ID))
+		if err != nil {
+			return err
+		}
+		if ok && !bytes.Equal(was.key(), rows[i].key()) {
+			return fmt.Errorf("store: binding %d: a stored binding keeps its key", i)
 		}
 	}
 	return nil
