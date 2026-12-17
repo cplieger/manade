@@ -477,8 +477,10 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 	}
 }
 
-// A group binding with no member is the state §9.6's cut leaves it in.
-func TestAGroupBindingMayHoldNoMember(t *testing.T) {
+// A group binding holds no member only once cut: the write-out that leaves
+// it with none cuts it (§9.6), so an active or draining one with none, which
+// would serve no repository and take a class from no member, is refused.
+func TestAGroupBindingHoldsNoMemberOnlyOnceCut(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 	defer mustClose(t, s)
@@ -487,6 +489,12 @@ func TestAGroupBindingMayHoldNoMember(t *testing.T) {
 	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
 		t.Errorf("commit: %v", err)
 	}
+	refusesEach(t, at, frozenBinding, map[string]func(*Binding){
+		"an active group of none":     func(b *Binding) { b.State, b.DrainClass, b.Members = StateActive, "", nil },
+		"a permission drain of none":  func(b *Binding) { b.Members = nil },
+		"a realisation drain of none": func(b *Binding) { b.DrainClass, b.Members = DrainRealisation, nil },
+		"a settings drain of none":    func(b *Binding) { b.DrainClass, b.Members = DrainSettings, nil },
+	})
 }
 
 // The row's identities are written <forge>:<id>, so another forge's IDs

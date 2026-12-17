@@ -223,15 +223,20 @@ func (d *deriver) privilege(profile string) json.RawMessage {
 // group binding whose save drops a member or changes its privilege is not
 // edited: it is frozen as a permission predecessor beside a successor once
 // it has served, and superseded before then; either way keep answers the
-// successor (§9.5 "A permission change replaces the group").
+// successor (§9.5 "A permission change replaces the group"). The successor
+// is created before the frozen row's write-out, so a predecessor that
+// write-out cuts is still its name holder: it holds the final name until it
+// is deleted.
 func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []store.Binding) (store.Binding, bool) {
 	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
-		if b.GitHub.Served {
-			d.freeze(b)
-		} else {
+		if !b.GitHub.Served {
 			d.supersede(b)
+			return d.create(k, members, rows), true
 		}
-		return d.create(k, members, rows), true
+		d.freeze(b)
+		successor := d.create(k, members, rows)
+		d.writeOut(b)
+		return successor, true
 	}
 	if b.State != store.StateActive {
 		b.State, b.DrainClass, b.Since, b.QuietSince = store.StateActive, "", d.st.At, time.Time{}
@@ -276,18 +281,37 @@ func (d *deriver) replaces(b *store.Binding, members []forge.ID) bool {
 }
 
 // freeze drains b as a permission predecessor, its snapshot, revision and
-// members kept and a gone member written out; departures gives each member
-// its departure.
+// members kept; departures gives each member its departure.
 func (d *deriver) freeze(b *store.Binding) {
 	b.State, b.DrainClass, b.Since = store.StateDraining, store.DrainPermission, d.st.At
-	b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
+}
+
+// causeUnreachable cuts a group binding that the write-out of its gone
+// members leaves with no member, since it serves no repository (§9.6).
+const causeUnreachable = "repository_unreachable"
+
+// reached answers b's members whose repositories its account still
+// reaches: a gone member is written out at once (§9.5's unreachable member
+// row, §9.8).
+func (d *deriver) reached(b *store.Binding) []store.Member {
+	return slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
+}
+
+// writeOut writes group binding b's gone members out of it and cuts it, with
+// no class, once none is left, reporting that cut (§5.7 Derive step 1,
+// §9.6).
+func (d *deriver) writeOut(b *store.Binding) bool {
+	if b.Members = d.reached(b); len(b.Members) > 0 {
+		return false
+	}
+	b.State, b.DrainClass, b.Cause, b.Since = store.StateCut, "", causeUnreachable, d.st.At
+	return true
 }
 
 // groupMembers answers a group binding's members: those it has, less each
-// whose repository is gone, which is written out at once, and those
-// members adds.
+// whose repository is gone, and those members adds.
 func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Member {
-	out := slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
+	out := d.reached(b)
 	for _, r := range members {
 		if !slices.ContainsFunc(out, func(m store.Member) bool { return m.Repository == r }) {
 			out = append(out, store.Member{Repository: r})
@@ -298,18 +322,16 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 }
 
 // drop handles b, whose key the document no longer calls for. A gone
-// group member is written out of it; a repository binding whose repository
-// its account reads public is cut at once (§9.8); one whose repository is
-// otherwise gone, or a group binding left with no member, keeps its state
-// for the realiser's cut (§9.6); an active group binding that has not
-// served is superseded; any other active binding drains, departures giving
-// its members their departures and the binding its class.
+// group member is written out of it, and a group left with no member is
+// cut (§9.6); a repository binding whose repository its account reads
+// public is cut at once (§9.8); one whose repository is otherwise gone
+// keeps its state for the realiser's cut (§9.6); an active group binding
+// that has not served is superseded; any other active binding drains,
+// departures giving its members their departures and the binding its
+// class.
 func (d *deriver) drop(b *store.Binding) {
-	if b.Strategy == store.StrategyGroup {
-		b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
-		if len(b.Members) == 0 {
-			return
-		}
+	if b.Strategy == store.StrategyGroup && d.writeOut(b) {
+		return
 	}
 	if b.Strategy == store.StrategyRepository {
 		if f, ok := d.st.Inventory[b.Members[0].Repository]; ok && f.Public && f.Account == b.Account {

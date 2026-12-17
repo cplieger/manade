@@ -417,7 +417,8 @@ func checkLeaving(m *Member, seq uint64) error {
 }
 
 // checkStrategy holds a repository binding to its one repository, with no
-// runner group and no permission drain.
+// runner group and no permission drain, and a group binding to a known
+// ownership and, until it is cut, a member.
 func checkStrategy(b *Binding) error {
 	switch b.Strategy {
 	case StrategyRepository:
@@ -434,6 +435,9 @@ func checkStrategy(b *Binding) error {
 		case "", OwnershipProofPending, OwnershipAssociated, OwnershipProven:
 		default:
 			return errors.New("an unknown ownership")
+		}
+		if len(b.Members) == 0 && (b.State == StateActive || b.State == StateDraining) {
+			return errors.New("a group binding with no member that is not cut")
 		}
 	default:
 		return errors.New("an unknown strategy")

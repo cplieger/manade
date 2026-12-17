@@ -301,7 +301,7 @@ func TestABlockedRepositoryKeepsItsBindings(t *testing.T) {
 // An inventory read applied whole that reads a repository unreachable keeps
 // its repository bindings in their state for §9.6's cut and writes it out of
 // every group at once, never as a leaving member (§9.5's unreachable member
-// row).
+// row); a group that write-out leaves with no member is cut at once (§9.6).
 func TestAnUnreachableRepository(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -332,23 +332,78 @@ func TestAnUnreachableRepository(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Inventory[id("github:41")] = unreachable
 		next.Inventory[id("github:42")] = unreachable
-		wantLines(t, Run(doc, &next).Bindings, append(fourOwnersBound[:8:8],
-			"group github:2002 default [] active",
-			"group github:2002 team-ci [] active",
+		got := Run(doc, &next)
+		wantLines(t, got.Bindings, append(fourOwnersBound[:8:8],
+			"group github:2002 default [] cut repository_unreachable",
+			"group github:2002 team-ci [] cut repository_unreachable",
 		)...)
+		if b := byKey(t, got.Bindings, teamOrg, "team-ci", ""); b.Since != t1 {
+			t.Errorf("cut since %v, want the write-out's derive, t1", b.Since)
+		}
 	})
 	t.Run("a leaving member's", func(t *testing.T) {
-		next := afterPass(st, base, t1)
-		next.Inventory[id("github:41")] = config.RepositoryFacts{Account: bob}
-		leaving := Run(doc, &next)
+		unserved := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:42"), fourOwnersProfiles)
+		next := afterSave(st, base, t1)
+		leaving := Run(parse(t, unserved, next.Inventory), &next)
+		if b := teamCI(t, leaving.Bindings, store.StateDraining); line(b) != "group github:2002 team-ci [github:41 settings t1, github:42 handoff] draining permission" {
+			t.Fatalf("%s, want github:41 leaving with its cutoff recorded", line(b))
+		}
 		again := afterPass(next, leaving, t2)
 		again.Inventory[id("github:41")] = unreachable
-		wantLines(t, Run(doc, &again).Bindings, append(fourOwnersBound[:8:8],
+		wantLines(t, Run(parse(t, unserved, st.Inventory), &again).Bindings, append(fourOwnersBound[:8:8],
+			"group github:2002 default [github:42 handoff] draining permission",
 			"group github:2002 default [github:42] active",
+			"group github:2002 team-ci [github:42 handoff] draining permission",
 			"group github:2002 team-ci [github:42] active",
-			"repository github:1002 default [github:41] active",
-			"repository github:1002 team-ci [github:41] active",
 		)...)
+	})
+	for name, facts := range map[string]config.RepositoryFacts{
+		"unreachable": unreachable,
+		"transferred": {Account: bob},
+	} {
+		t.Run("every member of a draining group's, "+name, func(t *testing.T) {
+			next := afterPass(st, base, t1)
+			next.Accounts[teamOrg] = store.StrategyRepository
+			overlap := Run(doc, &next)
+			again := afterPass(next, overlap, t2)
+			again.Inventory[id("github:41")], again.Inventory[id("github:42")] = facts, facts
+			got := Run(doc, &again)
+			for _, profile := range []string{"default", "team-ci"} {
+				if b := byKey(t, got.Bindings, teamOrg, profile, ""); line(b) != "group github:2002 "+profile+" [] cut repository_unreachable" {
+					t.Errorf("%s, want the realisation drain cut at its write-out, no class", line(b))
+				}
+			}
+		})
+	}
+	t.Run("every member of a permission predecessor's", func(t *testing.T) {
+		next := afterSave(st, base, t1)
+		narrowed := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+		again := afterPass(next, narrowed, t2)
+		again.Inventory[id("github:41")], again.Inventory[id("github:42")] = unreachable, unreachable
+		wantLines(t, teamCIRows(Run(parse(t, narrowedTeamCI, st.Inventory), &again).Bindings),
+			"group github:2002 team-ci [] cut repository_unreachable",
+			"group github:2002 team-ci [] cut repository_unreachable",
+		)
+	})
+	t.Run("every member of a group a save freezes", func(t *testing.T) {
+		first := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+			with(fourOwnersProfiles, "team-ci", `{"access": ["github:41"]}`))
+		raised := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+			with(fourOwnersProfiles, "team-ci", `{"access": ["github:42"], "allow_root": true}`))
+		st := fresh()
+		bound := Run(parse(t, first, st.Inventory), &st)
+		bound.Bindings = proven(bound.Bindings)
+		next := afterSave(st, bound, t1)
+		next.Inventory[id("github:41")] = unreachable
+		got := Run(parse(t, raised, st.Inventory), &next)
+		wantLines(t, teamCIRows(got.Bindings),
+			"group github:2002 team-ci [] cut repository_unreachable",
+			"group github:2002 team-ci [github:42] active",
+		)
+		was := teamCI(t, bound.Bindings, store.StateActive)
+		if succ := teamCI(t, got.Bindings, store.StateActive); succ.NameHolder != was.ID {
+			t.Errorf("successor holder %q, want %s: cut, it holds the final name until it is deleted", succ.NameHolder, was.ID)
+		}
 	})
 	t.Run("a draining group's member", func(t *testing.T) {
 		noTeamCI := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
