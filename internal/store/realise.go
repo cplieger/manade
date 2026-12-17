@@ -233,9 +233,10 @@ func ReadDerive(r *bolttable.ReadTx) (Derived, []Binding, error) {
 }
 
 // WriteDerive records d and writes rows, each replacing the row of its ID,
-// in tx. d must take the next sequence at no older a revision
+// in tx, in any order. d must take the next sequence at no older a revision
 // (ErrDeriveOutOfTurn otherwise), every row must be well formed, and no key
-// may hold two active bindings; on a refusal tx must not commit.
+// may hold two active bindings once every row is written; on a refusal tx
+// must not commit.
 func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	for i := range rows {
 		if err := checkBinding(&rows[i]); err != nil {
@@ -257,9 +258,17 @@ func commitDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 	if err := derived.Put(tx, derivedKey, &d); err != nil {
 		return err
 	}
-	for i := range rows {
-		if err := bindings.Put(tx, []byte(rows[i].ID), &rows[i]); err != nil {
-			return err
+	// Rows holding no active key go first: a predecessor frozen by this
+	// derive gives up its key before its successor, whose ID may sort
+	// before it, takes the key.
+	for _, active := range []bool{false, true} {
+		for i := range rows {
+			if (rows[i].State == StateActive) != active {
+				continue
+			}
+			if err := bindings.Put(tx, []byte(rows[i].ID), &rows[i]); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

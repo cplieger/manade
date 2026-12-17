@@ -260,6 +260,33 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	}
 }
 
+// A save that freezes a binding beside its successor commits whichever of
+// the two sorts first: the predecessor's row gives up the key before the
+// successor takes it, so the successor's ID may sort before its
+// predecessor's.
+func TestASuccessorMaySortBeforeItsPredecessor(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	defer mustClose(t, s)
+	first := groupBinding(t, at)
+	first.ID = "b-z"
+	if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{first}); err != nil {
+		t.Fatalf("first commit: %v", err)
+	}
+	predecessor := first
+	predecessor.State, predecessor.DrainClass, predecessor.ReplacedBy, predecessor.GitHub = StateDraining, DrainPermission, "b-a", GitHubObjects{}
+	successor := groupBinding(t, at)
+	successor.ID, successor.NameHolder = "b-a", "b-z"
+	successor.GitHub.GroupIntent.Predecessor = "b-z"
+	rows := []Binding{successor, predecessor}
+	if err := deriveCommit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, rows); err != nil {
+		t.Fatalf("commit of the successor and its predecessor: %v", err)
+	}
+	if _, got, err := s.Bindings(t.Context()); err != nil || !reflect.DeepEqual(got, rows) {
+		t.Errorf("read back %+v, %v; want the successor and its predecessor", got, err)
+	}
+}
+
 func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time) Binding, cases map[string]func(*Binding)) {
 	t.Helper()
 	for name, mutate := range cases {

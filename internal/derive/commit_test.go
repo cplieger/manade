@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/cplieger/bolttable/v2"
@@ -129,5 +130,42 @@ func TestAFailingTransactionCommitsNoneOfItsDerive(t *testing.T) {
 	})
 	if d, rows := committed(t, s); d != beforeD || !reflect.DeepEqual(rows, before) {
 		t.Fatalf("after the failed transactions: %+v\n%v\nwant them as before: %+v\n%v", d, lines(rows), beforeD, lines(before))
+	}
+}
+
+// A save that narrows a group binding commits its frozen predecessor and its
+// successor whichever of the two sorts first (design §9.5 "A permission
+// change replaces the group"): here the stored binding's ID sorts after
+// every ID a derive mints.
+func TestANarrowingCommitsWhicheverRowSortsFirst(t *testing.T) {
+	s := openStore(t)
+	st, base := servedBound(t)
+	rows := slices.Clone(base.Bindings)
+	for i := range rows {
+		if rows[i].Account == teamOrg && rows[i].Profile == "team-ci" {
+			rows[i].ID = "zzzzzzzzzzzzzzzz"
+		}
+	}
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		return store.WriteDerive(tx, st.Derived, rows)
+	}); err != nil {
+		t.Fatalf("the first derive: %v", err)
+	}
+	next := afterSave(st, Result{Bindings: rows}, t1)
+	doc := parse(t, narrowedTeamCI, next.Inventory)
+	var got Result
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		var err error
+		got, err = Commit(tx, doc, next.Derived.Revision, &next.Input)
+		return err
+	}); err != nil {
+		t.Fatalf("the narrowing save's derive: %v", err)
+	}
+	pred, succ := teamCI(t, got.Bindings, store.StateDraining), teamCI(t, got.Bindings, store.StateActive)
+	if pred.ID != "zzzzzzzzzzzzzzzz" || succ.ID >= pred.ID {
+		t.Fatalf("predecessor %s, successor %s; want the successor to sort first", pred.ID, succ.ID)
+	}
+	if _, stored := committed(t, s); !reflect.DeepEqual(stored, got.Bindings) {
+		t.Errorf("committed\n%v\nwant\n%v", lines(stored), lines(got.Bindings))
 	}
 }
