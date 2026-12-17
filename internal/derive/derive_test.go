@@ -49,18 +49,17 @@ func bound(t *testing.T) (State, Result) {
 	return st, run(t, parse(t, fourOwners, st.Inventory), &st)
 }
 
-// servedBound is bound once the realiser has proven every group, so each
-// has served.
+// servedBound is bound once every binding has served.
 func servedBound(t *testing.T) (State, Result) {
 	t.Helper()
 	st, r := bound(t)
-	r.Bindings = proven(r.Bindings)
+	r.Bindings = serving(r.Bindings)
 	return st, r
 }
 
 // proven answers rows with every live group binding proven, as the
-// realiser records it: its group recorded, served, each member read back by
-// that group.
+// realiser records its proof: its group recorded and each member read back
+// by that group. No session has opened on it, so it has not served.
 func proven(rows []store.Binding) []store.Binding {
 	out := slices.Clone(rows)
 	var groups int64
@@ -71,14 +70,14 @@ func proven(rows []store.Binding) []store.Binding {
 	}
 	for i := range out {
 		b := &out[i]
-		if b.Strategy != store.StrategyGroup || b.State != store.StateActive && b.State != store.StateDraining {
+		if b.Strategy != store.StrategyGroup || !live(b) {
 			continue
 		}
 		if b.GitHub.Group == nil {
 			groups++
 			b.GitHub.Group = &store.RunnerGroup{Name: "manade-" + b.Profile, RESTID: groups}
 		}
-		b.GitHub.Ownership, b.GitHub.Served = store.OwnershipProven, true
+		b.GitHub.Ownership = store.OwnershipProven
 		b.Members = slices.Clone(b.Members)
 		for j := range b.Members {
 			if m := &b.Members[j]; m.ReadBackAt.IsZero() {
@@ -87,6 +86,51 @@ func proven(rows []store.Binding) []store.Binding {
 		}
 	}
 	return out
+}
+
+// serving answers rows with every live binding serving, as the realiser
+// records its first usable session open: each group proven, a scale set
+// recorded, the binding served and each member served on its current
+// group and scale set.
+func serving(rows []store.Binding) []store.Binding {
+	out := proven(rows)
+	var sets int64
+	for i := range out {
+		if s := out[i].GitHub.ScaleSet; s != nil {
+			sets = max(sets, s.ID)
+		}
+	}
+	for i := range out {
+		b := &out[i]
+		if !live(b) {
+			continue
+		}
+		if b.GitHub.ScaleSet == nil {
+			sets++
+			b.GitHub.ScaleSet = &store.ScaleSetRef{Name: b.Profile, ID: sets}
+		}
+		b.GitHub.Served = true
+		b.Members = slices.Clone(b.Members)
+		for j := range b.Members {
+			if m := &b.Members[j]; m.ServedOn == nil {
+				m.ServedOn = servedOn(b)
+			}
+		}
+	}
+	return out
+}
+
+// servedOn names b's current group and scale set.
+func servedOn(b *store.Binding) *store.ServedOn {
+	on := &store.ServedOn{ScaleSet: b.GitHub.ScaleSet.ID}
+	if b.GitHub.Group != nil {
+		on.Group = b.GitHub.Group.RESTID
+	}
+	return on
+}
+
+func live(b *store.Binding) bool {
+	return b.State == store.StateActive || b.State == store.StateDraining
 }
 
 func TestFourOwnersOfBothKindsAreBound(t *testing.T) {
@@ -357,7 +401,7 @@ func TestAnUnreachableRepository(t *testing.T) {
 		st := fresh()
 		st.Inventory[id("github:42")] = unreachable
 		first := run(t, parse(t, fourOwners, st.Inventory), &st)
-		first.Bindings = proven(first.Bindings)
+		first.Bindings = serving(first.Bindings)
 		next := afterPass(st, first, t1)
 		next.Inventory[id("github:41")], next.Inventory[id("github:42")] = unreachable, config.RepositoryFacts{Account: teamOrg}
 		got := run(t, parse(t, fourOwners, next.Inventory), &next)
@@ -419,7 +463,7 @@ func TestAnUnreachableRepository(t *testing.T) {
 			with(fourOwnersProfiles, "team-ci", `{"access": ["github:42"], "allow_root": true}`))
 		st := fresh()
 		bound := run(t, parse(t, first, st.Inventory), &st)
-		bound.Bindings = proven(bound.Bindings)
+		bound.Bindings = serving(bound.Bindings)
 		next := afterSave(st, bound, t1)
 		next.Inventory[id("github:41")] = unreachable
 		got := run(t, parse(t, raised, st.Inventory), &next)

@@ -346,11 +346,11 @@ func firstDerive(tx *bolttable.Tx, d store.Derived, rows []store.Binding) error 
 	bare := slices.Clone(rows)
 	for i := range bare {
 		b := &bare[i]
-		b.Facts, b.ReadBackAt, b.GitHub = nil, time.Time{}, store.GitHubObjects{}
+		b.Facts, b.ReadBackAt, b.QuietSince, b.GitHub = nil, time.Time{}, time.Time{}, store.GitHubObjects{}
 		b.Members = slices.Clone(b.Members)
 		for j := range b.Members {
 			m := &b.Members[j]
-			m.WrittenAt, m.ReadBackAt, m.ServedOn, m.ReadBackGroup = time.Time{}, time.Time{}, nil, 0
+			m.WrittenAt, m.ReadBackAt, m.QuietSince, m.ServedOn, m.ReadBackGroup = time.Time{}, time.Time{}, time.Time{}, nil, 0
 		}
 	}
 	if err := store.WriteDerive(tx, d, bare); err != nil {

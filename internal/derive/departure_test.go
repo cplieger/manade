@@ -63,13 +63,15 @@ func TestAWithdrawalDuringAPlanChangeGivesItsOwnCutoff(t *testing.T) {
 
 // A settings drain whose pair the document grants again under the other
 // strategy cancels a pending start, the member becoming a handoff, and
-// keeps a recorded one: a regrant under another key never moves a cutoff.
+// keeps a recorded one: a regrant under another key never moves a cutoff,
+// and the new binding's service finishes the handoff, never the member
+// leaving, whose jobs queued before its cutoff only the drain runs.
 func TestARegrantUnderTheOtherStrategyKeepsARecordedCutoff(t *testing.T) {
 	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:42")
 	served["github:41"] = "team-ci"
 	st := fresh()
 	base := run(t, parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
-	base.Bindings = proven(base.Bindings)
+	base.Bindings = serving(base.Bindings)
 	next := afterSave(st, base, t1)
 	next.Routes = map[forge.ID]string{id("github:41"): "team-ci"}
 	defaulted := with(served, "github:41", "default")
@@ -79,8 +81,16 @@ func TestARegrantUnderTheOtherStrategyKeepsARecordedCutoff(t *testing.T) {
 	}
 	again := afterSave(next, drained, t2)
 	again.Accounts[teamOrg] = store.StrategyRepository
-	wantLines(t, teamCIRows(run(t, parse(t, document(defaulted, fourOwnersProfiles), again.Inventory), &again).Bindings),
+	regranted := run(t, parse(t, document(defaulted, fourOwnersProfiles), again.Inventory), &again)
+	wantLines(t, teamCIRows(regranted.Bindings),
 		"group github:2002 team-ci [github:41 handoff, github:42 settings t1] draining realisation",
+		"repository github:2002 team-ci [github:41] active",
+		"repository github:2002 team-ci [github:42] active",
+	)
+	regranted.Bindings = serving(regranted.Bindings)
+	later := afterPass(again, regranted, t2)
+	wantLines(t, teamCIRows(run(t, parse(t, document(defaulted, fourOwnersProfiles), later.Inventory), &later).Bindings),
+		"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining realisation",
 		"repository github:2002 team-ci [github:41] active",
 		"repository github:2002 team-ci [github:42] active",
 	)
@@ -112,7 +122,7 @@ func TestAFinishedHandoffStaysFinished(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
 	once := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
-	once.Bindings = proven(once.Bindings)
+	once.Bindings = serving(once.Bindings)
 	pass := afterPass(next, once, t2)
 	settled := run(t, parse(t, narrowedTeamCI, pass.Inventory), &pass)
 	wantLines(t, teamCIRows(settled.Bindings),
@@ -139,11 +149,26 @@ func TestAFinishedHandoffStaysFinished(t *testing.T) {
 	})
 }
 
-// A group binding never proven never served, so the derive that stops
-// desiring it cuts it superseded, whatever drops it, a plan change or a
-// save, its intents kept on the row for the realiser to resolve.
-func TestAGroupNeverProvenIsCutWhenItIsDropped(t *testing.T) {
+// A group binding whose session never opened never served, proven or not,
+// so the derive that stops desiring it or replaces it cuts it superseded,
+// whatever drops it, a plan change or a save, its intents kept on the row
+// for the realiser to resolve (§9.5 "Each member's departure", lead 6836).
+func TestAGroupThatNeverServedIsCutWhenItIsDropped(t *testing.T) {
 	st, base := bound(t)
+	t.Run("proven, its session never opened", func(t *testing.T) {
+		proof := Result{Routes: base.Routes, Bindings: proven(base.Bindings)}
+		for name, doc := range map[string]string{
+			"dropped": document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+				with(fourOwnersProfiles, "team-ci", "")),
+			"narrowed": narrowedTeamCI,
+		} {
+			next := afterSave(st, proof, t1)
+			got := run(t, parse(t, doc, next.Inventory), &next)
+			if b := teamCI(t, got.Bindings, store.StateCut); line(b) != "group github:2002 team-ci [github:41, github:42] cut superseded" {
+				t.Errorf("%s: %s, want cut superseded, not drained", name, line(b))
+			}
+		}
+	})
 	t.Run("by a plan change", func(t *testing.T) {
 		next := afterPass(st, base, t1)
 		next.Accounts[teamOrg] = store.StrategyRepository
@@ -226,7 +251,7 @@ func TestAWaitingMemberTakesALaterRead(t *testing.T) {
 			served["github:42"] = "team-ci"
 			st := fresh()
 			base := run(t, parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
-			base.Bindings = proven(base.Bindings)
+			base.Bindings = serving(base.Bindings)
 			next := afterSave(st, base, t1)
 			next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
 			doc := document(with(served, "github:42", "default"), with(fourOwnersProfiles, "team-ci", ""))
@@ -246,15 +271,15 @@ func TestAWaitingMemberTakesALaterRead(t *testing.T) {
 }
 
 // A member granted again and added in place to a successor that has served
-// stays a handoff on the predecessor until the successor reads it back: the
-// successor's having served finishes only the members it is proven to
-// serve, so no derive between the addition and its read-back takes the
-// member's one serving set away (§9.5 "Each member's departure").
-func TestAMemberAddedToAServedSuccessorFinishesAtItsReadBack(t *testing.T) {
+// stays a handoff on the predecessor until the successor serves it: the
+// successor's having served finishes only the members it records served on
+// its current objects, so no derive between the addition and that service
+// takes the member's one serving set away (§9.5 "Each member's departure").
+func TestAMemberAddedToAServedSuccessorFinishesOnceItServesIt(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
 	once := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
-	once.Bindings = proven(once.Bindings)
+	once.Bindings = serving(once.Bindings)
 	widen := afterSave(next, once, t2)
 	widened := run(t, parse(t, fourOwners, widen.Inventory), &widen)
 	added := []string{
@@ -266,56 +291,221 @@ func TestAMemberAddedToAServedSuccessorFinishesAtItsReadBack(t *testing.T) {
 	unread := run(t, parse(t, fourOwners, pass.Inventory), &pass)
 	wantLines(t, teamCIRows(unread.Bindings), added...)
 	read := afterPass(pass, unread, t2)
-	read.Bindings = proven(read.Bindings)
+	read.Bindings = serving(read.Bindings)
 	wantLines(t, teamCIRows(run(t, parse(t, fourOwners, read.Inventory), &read).Bindings),
 		"group github:2002 team-ci [github:41 finished, github:42 finished] draining permission",
 		"group github:2002 team-ci [github:41, github:42] active",
 	)
 }
 
-// A handoff finishes only on evidence of its replacement's current group:
-// that group proven now and the member read back by it. A replacement that
-// has served but whose proof drift repair redoes, or whose group it created
-// again under a new ID, holds a read-back of an earlier group, which
-// finishes nothing until the current group reads the member back (§9.5
+// A handoff finishes only on its replacement's record of serving the member
+// on that replacement's current objects: its scale set and, on a group
+// binding, its group, proven now. A read-back alone, or service recorded on
+// a group or scale set drift repair has created again since, finishes
+// nothing until the replacement serves the member on the current ones (§9.5
 // "Each member's departure").
-func TestAHandoffFinishesOnlyOnItsReplacementsCurrentGroup(t *testing.T) {
-	handedOff := []string{
-		"group github:2002 team-ci [github:41 handoff, github:42 settings t1] draining permission",
-		"group github:2002 team-ci [github:41] active",
-	}
+func TestAHandoffFinishesOnlyOnItsReplacementsCurrentObjects(t *testing.T) {
 	for name, c := range map[string]struct {
-		redo func(*store.GitHubObjects)
-		read bool
+		redo     func(*store.Binding)
+		finished bool
 	}{
-		"its proof redone":                      {redo: func(g *store.GitHubObjects) { g.Ownership = store.OwnershipProofPending }},
-		"its group created again":               {redo: func(g *store.GitHubObjects) { g.Group = &store.RunnerGroup{Name: g.Group.Name, RESTID: 900} }},
-		"its group created again and read back": {redo: func(g *store.GitHubObjects) { g.Group = &store.RunnerGroup{Name: g.Group.Name, RESTID: 900} }, read: true},
+		"read back, not yet served":     {redo: func(b *store.Binding) { b.Members[0].ServedOn = nil }},
+		"its proof redone":              {redo: func(b *store.Binding) { b.GitHub.Ownership = store.OwnershipProofPending }},
+		"its group created again":       {redo: func(b *store.Binding) { b.GitHub.Group = &store.RunnerGroup{Name: b.GitHub.Group.Name, RESTID: 900} }},
+		"its scale set created again":   {redo: func(b *store.Binding) { b.GitHub.ScaleSet = &store.ScaleSetRef{Name: b.GitHub.ScaleSet.Name, ID: 900} }},
+		"served on its current objects": {redo: func(*store.Binding) {}, finished: true},
+		"its group created again and served on it": {redo: func(b *store.Binding) {
+			b.GitHub.Group = &store.RunnerGroup{Name: b.GitHub.Group.Name, RESTID: 900}
+			b.Members[0].ReadBackGroup, b.Members[0].ServedOn = 900, servedOn(b)
+		}, finished: true},
+		"its scale set created again and served on it": {redo: func(b *store.Binding) {
+			b.GitHub.ScaleSet = &store.ScaleSetRef{Name: b.GitHub.ScaleSet.Name, ID: 900}
+			b.Members[0].ServedOn = servedOn(b)
+		}, finished: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, base := servedBound(t)
 			next := afterSave(st, base, t1)
 			once := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
-			once.Bindings = proven(once.Bindings)
+			once.Bindings = serving(once.Bindings)
 			for i := range once.Bindings {
 				if b := &once.Bindings[i]; b.Profile == "team-ci" && b.State == store.StateActive {
-					c.redo(&b.GitHub)
-					if c.read {
-						b.Members[0].ReadBackGroup = b.GitHub.Group.RESTID
-					}
+					c.redo(b)
 				}
 			}
 			pass := afterPass(next, once, t2)
-			want := handedOff
-			if c.read {
-				want = []string{
-					"group github:2002 team-ci [github:41 finished, github:42 settings t1] draining permission",
-					"group github:2002 team-ci [github:41] active",
-				}
+			staying := "github:41 handoff"
+			if c.finished {
+				staying = "github:41 finished"
 			}
-			wantLines(t, teamCIRows(run(t, parse(t, narrowedTeamCI, pass.Inventory), &pass).Bindings), want...)
+			wantLines(t, teamCIRows(run(t, parse(t, narrowedTeamCI, pass.Inventory), &pass).Bindings),
+				"group github:2002 team-ci ["+staying+", github:42 settings t1] draining permission",
+				"group github:2002 team-ci [github:41] active",
+			)
 		})
 	}
+}
+
+// finished is terminal (lead 6836): a loss of the replacement after the
+// derive recorded finished, its scale set or group created again or its
+// proof redone, leaves the member finished, while the same loss before the
+// replacement served it leaves it a handoff, for a group successor and for
+// the repository binding a plan change from Team to Free binds (§9.5 "Each
+// member's departure").
+func TestAFinishedHandoffOutlivesItsReplacementsLosses(t *testing.T) {
+	type replaced struct {
+		doc       string
+		next      State
+		once      Result
+		pred, rep func([]store.Binding) *store.Binding
+	}
+	teamCIIn := func(state store.BindingState, strategy store.Strategy, repo string) func([]store.Binding) *store.Binding {
+		return func(rows []store.Binding) *store.Binding {
+			for i := range rows {
+				b := &rows[i]
+				if b.Profile == "team-ci" && b.State == state && b.Strategy == strategy && (repo == "" || b.Members[0].Repository == id(repo)) {
+					return b
+				}
+			}
+			return nil
+		}
+	}
+	kinds := map[string]func(*testing.T) replaced{
+		"a group successor": func(t *testing.T) replaced {
+			st, base := servedBound(t)
+			next := afterSave(st, base, t1)
+			once := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
+			once.Bindings = serving(once.Bindings)
+			return replaced{
+				doc: narrowedTeamCI, next: next, once: once,
+				pred: teamCIIn(store.StateDraining, store.StrategyGroup, ""), rep: teamCIIn(store.StateActive, store.StrategyGroup, ""),
+			}
+		},
+		"a repository binding from Team to Free": func(t *testing.T) replaced {
+			st, base := servedBound(t)
+			next := afterPass(st, base, t1)
+			next.Accounts[teamOrg] = store.StrategyRepository
+			once := run(t, parse(t, fourOwners, next.Inventory), &next)
+			once.Bindings = serving(once.Bindings)
+			return replaced{
+				doc: fourOwners, next: next, once: once,
+				pred: teamCIIn(store.StateDraining, store.StrategyGroup, ""), rep: teamCIIn(store.StateActive, store.StrategyRepository, "github:41"),
+			}
+		},
+	}
+	losses := map[string]func(*store.Binding){
+		"its scale set created again": func(b *store.Binding) { b.GitHub.ScaleSet = &store.ScaleSetRef{Name: b.GitHub.ScaleSet.Name, ID: 900} },
+		"its group created again": func(b *store.Binding) {
+			if b.GitHub.Group != nil {
+				b.GitHub.Group = &store.RunnerGroup{Name: b.GitHub.Group.Name, RESTID: 901}
+				b.GitHub.Ownership = store.OwnershipProofPending
+			}
+		},
+		"its proof redone": func(b *store.Binding) {
+			if b.GitHub.Group != nil {
+				b.GitHub.Ownership = store.OwnershipProofPending
+			}
+		},
+	}
+	departure := func(t *testing.T, b *store.Binding) store.Departure {
+		t.Helper()
+		if b == nil {
+			t.Fatal("no predecessor")
+		}
+		return member(t, b, "github:41").Departure
+	}
+	for kind, setup := range kinds {
+		for loss, apply := range losses {
+			if kind != "a group successor" && loss != "its scale set created again" {
+				continue
+			}
+			t.Run(kind+" "+loss+" after finished", func(t *testing.T) {
+				c := setup(t)
+				doc := parse(t, c.doc, c.next.Inventory)
+				pass := afterPass(c.next, c.once, t2)
+				settled := run(t, doc, &pass)
+				if got := departure(t, c.pred(settled.Bindings)); got != store.DepartureFinished {
+					t.Fatalf("github:41 %s before the loss, want finished", got)
+				}
+				later := afterPass(pass, settled, t2)
+				apply(c.rep(later.Bindings))
+				if got := departure(t, c.pred(run(t, doc, &later).Bindings)); got != store.DepartureFinished {
+					t.Errorf("github:41 %s after the loss, want finished kept", got)
+				}
+			})
+			t.Run(kind+" "+loss+" before it served", func(t *testing.T) {
+				c := setup(t)
+				apply(c.rep(c.once.Bindings))
+				pass := afterPass(c.next, c.once, t2)
+				if got := departure(t, c.pred(run(t, parse(t, c.doc, pass.Inventory), &pass).Bindings)); got != store.DepartureHandoff {
+					t.Errorf("github:41 %s, want a handoff its stale evidence does not finish", got)
+				}
+			})
+		}
+	}
+}
+
+// A row holding a finished member is never restored: finished is terminal,
+// so a key desired again binds anew under a new ID behind that drain, its
+// name holder, and the drain goes on by its row (§9.5 "Why the rows differ",
+// lead 6800 (d)), whichever strategy the key is bound under.
+func TestADrainHoldingAFinishedMemberIsNeverRestored(t *testing.T) {
+	st, base := servedBound(t)
+	doc := parse(t, fourOwners, st.Inventory)
+	free := afterPass(st, base, t1)
+	free.Accounts[teamOrg] = store.StrategyRepository
+	moved := run(t, doc, &free)
+	moved.Bindings = serving(moved.Bindings)
+	pass := afterPass(free, moved, t2)
+	settled := run(t, doc, &pass)
+	wantLines(t, teamCIRows(settled.Bindings),
+		"group github:2002 team-ci [github:41 finished, github:42 finished] draining realisation",
+		"repository github:2002 team-ci [github:41] active",
+		"repository github:2002 team-ci [github:42] active",
+	)
+	team := afterPass(pass, settled, t2)
+	team.Accounts[teamOrg] = store.StrategyGroup
+	back := run(t, doc, &team)
+	wantLines(t, teamCIRows(back.Bindings),
+		"group github:2002 team-ci [github:41 finished, github:42 finished] draining realisation",
+		"group github:2002 team-ci [github:41, github:42] active",
+		"repository github:2002 team-ci [github:41 handoff] draining realisation",
+		"repository github:2002 team-ci [github:42 handoff] draining realisation",
+	)
+	var old, fresh store.Binding
+	for _, b := range teamCIRows(back.Bindings) {
+		if b.Strategy == store.StrategyGroup && b.State == store.StateDraining {
+			old = b
+		} else if b.Strategy == store.StrategyGroup {
+			fresh = b
+		}
+	}
+	if fresh.ID == old.ID || fresh.NameHolder != old.ID {
+		t.Errorf("bound anew as %s with name holder %q, want a new ID behind %s", fresh.ID, fresh.NameHolder, old.ID)
+	}
+	t.Run("and back to Free", func(t *testing.T) {
+		back.Bindings = serving(back.Bindings)
+		pass := afterPass(team, back, t2)
+		served := run(t, doc, &pass)
+		freeAgain := afterPass(pass, served, t2)
+		freeAgain.Accounts[teamOrg] = store.StrategyRepository
+		got := run(t, doc, &freeAgain)
+		wantLines(t, teamCIRows(got.Bindings),
+			"group github:2002 team-ci [github:41 finished, github:42 finished] draining realisation",
+			"group github:2002 team-ci [github:41 handoff, github:42 handoff] draining realisation",
+			"repository github:2002 team-ci [github:41 finished] draining realisation",
+			"repository github:2002 team-ci [github:42 finished] draining realisation",
+			"repository github:2002 team-ci [github:41] active",
+			"repository github:2002 team-ci [github:42] active",
+		)
+		was := byKey(t, served.Bindings, teamOrg, "team-ci", "github:41")
+		for _, b := range got.Bindings {
+			if b.Strategy == store.StrategyRepository && b.State == store.StateActive && b.Profile == "team-ci" && b.Members[0].Repository == id("github:41") &&
+				(b.ID == was.ID || b.NameHolder != was.ID) {
+				t.Errorf("github:41 bound anew as %s with name holder %q, want a new ID behind %s", b.ID, b.NameHolder, was.ID)
+			}
+		}
+	})
 }
 
 // A permission predecessor keeps each member's departure sequence: a member
@@ -379,7 +569,7 @@ func TestAWithdrawalAgainIsANewDeparture(t *testing.T) {
 	served["github:41"] = "team-ci"
 	st := fresh()
 	base := run(t, parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
-	base.Bindings = proven(base.Bindings)
+	base.Bindings = serving(base.Bindings)
 	next := afterSave(st, base, t1)
 	next.Routes = map[forge.ID]string{id("github:41"): "team-ci"}
 	defaulted := with(served, "github:41", "default")

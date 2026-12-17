@@ -99,7 +99,7 @@ func Run(doc *config.Config, st *State) Result {
 	for i := range rows {
 		b := &rows[i]
 		k := keyOf(b)
-		if members, ok := want[k]; ok && !claimed[k] && b.DrainClass != store.DrainPermission {
+		if members, ok := want[k]; ok && !claimed[k] && !neverRestored(b) {
 			claimed[k] = true
 			if successor, replaced := d.keep(b, &k, members, rows); replaced {
 				rows = append(rows, successor)
@@ -348,52 +348,75 @@ func (d *deriver) drop(b *store.Binding) {
 	b.State, b.Since, b.Revision = store.StateDraining, d.st.At, d.st.Derived.Revision
 }
 
-// finish latches, before any row is kept, frozen or created, the handoff of
-// each permission predecessor's member that its replacement, the stored
-// active binding of its key, is proven to serve: that binding's current
-// group is proven and read the member back. Neither its having served nor
-// its proof alone finishes a member, so one added to it in place keeps its
-// handoff until its own read-back. It reads only facts: a member with no
-// recorded cutoff that the replacement serves is a handoff, since the
-// replacement holds only members its key grants. A finished member stays so
-// whatever a later derive reads, so no plan change or save puts it back on
-// the predecessor's older privilege (§9.5 "Each member's departure").
+// finish latches, before any row is kept, frozen or created, each handoff
+// of a draining binding (no recorded cutoff) its replacement served: the
+// key's active binding, else the account's active binding for the member's
+// pair, records the member served on its current scale set and, on a group
+// binding, its current group, proven now (servedNow). Nothing else finishes
+// a member, and a finished one stays so whatever a later derive reads
+// (§9.5 "Each member's departure").
 func finish(rows []store.Binding) {
-	serving := readBack(rows)
+	r := replacersOf(rows)
 	for i := range rows {
 		p := &rows[i]
-		if p.State != store.StateDraining || p.DrainClass != store.DrainPermission {
+		if p.State != store.StateDraining {
 			continue
 		}
-		read := serving[keyOf(p)]
 		for j := range p.Members {
-			if m := &p.Members[j]; m.Departure != store.DepartureFinished && m.LeavingSince.IsZero() && read[m.Repository] {
+			m := &p.Members[j]
+			if m.Departure != store.DepartureFinished && m.LeavingSince.IsZero() && servedNow(r.of(p, m.Repository), m.Repository) {
 				m.Departure = store.DepartureFinished
 			}
 		}
 	}
 }
 
-// readBack answers, for each key whose active binding's current group is
-// proven now, the members that group read back. A read-back names the group
-// that made it, so one of a group drift repair has created again since
-// counts for none.
-func readBack(rows []store.Binding) map[key]map[forge.ID]bool {
-	out := map[key]map[forge.ID]bool{}
+// replacers indexes the stored active bindings by their key and by each
+// member's pair, the two lookups of the finished predicate.
+type replacers struct{ byKey, byPair map[key]*store.Binding }
+
+func replacersOf(rows []store.Binding) replacers {
+	r := replacers{byKey: map[key]*store.Binding{}, byPair: map[key]*store.Binding{}}
 	for i := range rows {
 		a := &rows[i]
-		if a.State != store.StateActive || a.GitHub.Ownership != store.OwnershipProven || a.GitHub.Group == nil {
+		if a.State != store.StateActive {
 			continue
 		}
-		read := map[forge.ID]bool{}
+		r.byKey[keyOf(a)] = a
 		for j := range a.Members {
-			if m := &a.Members[j]; !m.ReadBackAt.IsZero() && m.ReadBackGroup == a.GitHub.Group.RESTID {
-				read[m.Repository] = true
-			}
+			r.byPair[key{account: a.Account, repository: a.Members[j].Repository, profile: a.Profile}] = a
 		}
-		out[keyOf(a)] = read
 	}
-	return out
+	return r
+}
+
+// of answers the replacement of p's member repo: the active binding of p's
+// key, else, as after a plan change, the account's active binding for the
+// member's pair; nil when neither exists.
+func (r replacers) of(p *store.Binding, repo forge.ID) *store.Binding {
+	if a, ok := r.byKey[keyOf(p)]; ok {
+		return a
+	}
+	return r.byPair[key{account: p.Account, repository: repo, profile: p.Profile}]
+}
+
+// servedNow reports whether r, when there is one, records repo served on
+// its current objects: its scale set and, on a group binding, its group,
+// proven now.
+func servedNow(r *store.Binding, repo forge.ID) bool {
+	if r == nil {
+		return false
+	}
+	g := r.GitHub
+	if g.ScaleSet == nil || r.Strategy == store.StrategyGroup && (g.Group == nil || g.Ownership != store.OwnershipProven) {
+		return false
+	}
+	now := store.ServedOn{ScaleSet: g.ScaleSet.ID}
+	if g.Group != nil {
+		now.Group = g.Group.RESTID
+	}
+	i := slices.IndexFunc(r.Members, func(m store.Member) bool { return m.Repository == repo })
+	return i >= 0 && r.Members[i].ServedOn != nil && *r.Members[i].ServedOn == now
 }
 
 // departures gives each member of each draining binding its departure by
@@ -502,8 +525,8 @@ func (d *deriver) settingsStart(repo forge.ID, profile string, routes map[forge.
 	return d.st.At
 }
 
-// create binds k anew on members. Where k has permission predecessors, its
-// name holder is the one that took the final name.
+// create binds k anew on members. Where k has predecessors, its name
+// holder is the one that took the final name.
 func (d *deriver) create(k *key, members []forge.ID, rows []store.Binding) store.Binding {
 	b := store.Binding{
 		ID: newID(k, d.st.Derived.Sequence, d.taken), Forge: k.account.Forge, Account: k.account,
@@ -522,11 +545,20 @@ func (d *deriver) create(k *key, members []forge.ID, rows []store.Binding) store
 	return b
 }
 
-// predecessors answers the draining permission rows of k, ordered by ID.
+// neverRestored reports a draining row no derive makes active again: a
+// permission predecessor, whose key is its successor's, and a row holding a
+// finished member, since finished is terminal (§9.5 "Why the rows differ").
+func neverRestored(b *store.Binding) bool {
+	return b.DrainClass == store.DrainPermission ||
+		slices.ContainsFunc(b.Members, func(m store.Member) bool { return m.Departure == store.DepartureFinished })
+}
+
+// predecessors answers the draining rows of k no derive restores, ordered by
+// ID: each holds the final name until it is deleted.
 func predecessors(rows []store.Binding, k *key) []*store.Binding {
 	var out []*store.Binding
 	for i := range rows {
-		if rows[i].State == store.StateDraining && rows[i].DrainClass == store.DrainPermission && keyOf(&rows[i]) == *k {
+		if rows[i].State == store.StateDraining && neverRestored(&rows[i]) && keyOf(&rows[i]) == *k {
 			out = append(out, &rows[i])
 		}
 	}

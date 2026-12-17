@@ -118,8 +118,8 @@ func onHosts(profiles map[string]string, hosts string) map[string]string {
 // change that grants nothing more keeps the group (design §9.5 "A
 // permission change replaces the group").
 func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
-	serving := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
-	baseDoc := documentOn(postureHosts, serving, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"]`))
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
+	baseDoc := documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"]`))
 	replaced := append(fourOwnersBound[:9:9],
 		"group github:2002 team-ci [github:41 handoff, github:42 handoff] draining permission",
 		"group github:2002 team-ci [github:41, github:42] active",
@@ -129,25 +129,25 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 		want []string
 	}{
 		"made elevated": {
-			documentOn(postureHosts, serving, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"], "allow_root": true`)), replaced,
+			documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"], "allow_root": true`)), replaced,
 		},
 		"a listed host's internet off": {
 			documentOn(`{"default": {}, "edge": {"egress": {"internet": false}}, "quiet": {},
 				"lab": {"egress": {"internet": false, "allow": [{"to": "10.0.5.0/24", "ports": ["5432"]}]}}}`,
-				serving, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"]`)), replaced,
+				served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"]`)), replaced,
 		},
 		"an elevated host added": {
-			documentOn(postureHosts, serving, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge", "lab"]`)), replaced,
+			documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge", "lab"]`)), replaced,
 		},
 		"a closed host added": {
-			documentOn(postureHosts, serving, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge", "quiet"]`)), fourOwnersBound,
+			documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge", "quiet"]`)), fourOwnersBound,
 		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			st := fresh()
 			first := run(t, parse(t, baseDoc, st.Inventory), &st)
-			first.Bindings = proven(first.Bindings)
+			first.Bindings = serving(first.Bindings)
 			next := afterSave(st, first, t1)
 			got := run(t, parse(t, c.doc, next.Inventory), &next)
 			wantLines(t, got.Bindings, c.want...)
@@ -162,7 +162,7 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 	t.Run("the first definition restored once the successor is gone", func(t *testing.T) {
 		st := fresh()
 		first := run(t, parse(t, baseDoc, st.Inventory), &st)
-		first.Bindings = proven(first.Bindings)
+		first.Bindings = serving(first.Bindings)
 		next := afterSave(st, first, t1)
 		raised := run(t, parse(t, cases["made elevated"].doc, next.Inventory), &next)
 		succ := teamCI(t, raised.Bindings, store.StateActive)
@@ -177,7 +177,7 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 	t.Run("a stored privilege that does not decode", func(t *testing.T) {
 		st := fresh()
 		first := run(t, parse(t, baseDoc, st.Inventory), &st)
-		first.Bindings = proven(first.Bindings)
+		first.Bindings = serving(first.Bindings)
 		next := afterPass(st, first, t1)
 		for i := range next.Bindings {
 			if next.Bindings[i].Profile == "team-ci" {
@@ -211,7 +211,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 			}
 		}
 		if successor == store.OwnershipProven {
-			r.Bindings = proven(r.Bindings)
+			r.Bindings = serving(r.Bindings)
 		}
 		return afterSave(next, r, t2), teamCI(t, r.Bindings, store.StateDraining), teamCI(t, r.Bindings, store.StateActive)
 	}
@@ -290,7 +290,7 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 		st, a, b := narrowedOnce(t, store.OwnershipProven)
 		second := run(t, parse(t, raised, st.Inventory), &st)
 		third := afterSave(st, second, t2.Add(1))
-		third.Bindings = asDeleted(proven(third.Bindings), a.ID)
+		third.Bindings = asDeleted(serving(third.Bindings), a.ID)
 		got := run(t, parse(t, narrowedTeamCI, third.Inventory), &third)
 		d := teamCI(t, got.Bindings, store.StateActive)
 		if d.NameHolder != a.ID {
@@ -315,7 +315,7 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 		st := fresh()
 		st.Inventory[id("github:43")] = st.Inventory[id("github:41")]
 		base := run(t, parse(t, teamCIOn(`"github:41", "github:42", "github:43"`), st.Inventory), &st)
-		base.Bindings = proven(base.Bindings)
+		base.Bindings = serving(base.Bindings)
 		next := afterSave(st, base, t1)
 		once := run(t, parse(t, teamCIOn(`"github:41", "github:43"`), next.Inventory), &next)
 		for i := range once.Bindings {
@@ -324,7 +324,7 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 			}
 		}
 		if successor == store.OwnershipProven {
-			once.Bindings = proven(once.Bindings)
+			once.Bindings = serving(once.Bindings)
 		}
 		again := afterSave(next, once, t2)
 		return run(t, parse(t, teamCIOn(`"github:41"`), again.Inventory), &again)
@@ -422,7 +422,7 @@ func TestARestoredDefaultCancelsAPendingStart(t *testing.T) {
 	onTeamCI := document(served, fourOwnersProfiles)
 	st := fresh()
 	base := run(t, parse(t, onTeamCI, st.Inventory), &st)
-	base.Bindings = proven(base.Bindings)
+	base.Bindings = serving(base.Bindings)
 	next := afterSave(st, base, t1)
 	next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
 	first := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
