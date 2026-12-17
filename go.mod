@@ -36,7 +36,7 @@ require (
 require (
 	github.com/VictoriaMetrics/metrics v1.45.0 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.13 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.14 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/valyala/fastrand v1.1.0 // indirect
