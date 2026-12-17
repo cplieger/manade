@@ -371,7 +371,11 @@ func TestARepositoryTurnedPublic(t *testing.T) {
 		t.Fatalf("Committed: %v", err)
 	}
 	got := Run(doc, &next)
-	wantLines(t, got.Bindings, append(fourOwnersBound[:8:8],
+	wantLines(t, got.Bindings, append(fourOwnersBound[:4:4],
+		"repository github:2001 default [github:31] cut repository_public",
+		"repository github:2001 default [github:32] active",
+		"repository github:2001 free-ci [github:31] cut repository_public",
+		"repository github:2001 free-ci [github:32] active",
 		"group github:2002 default [github:42] active",
 		"group github:2002 team-ci [github:42] active",
 	)...)
@@ -380,6 +384,37 @@ func TestARepositoryTurnedPublic(t *testing.T) {
 			t.Errorf("routes = %v, want %s's variable deleted", got.Routes, r)
 		}
 	}
+	if c := byKey(t, got.Bindings, freeOrg, "default", "github:31"); c.Since != t1 {
+		t.Errorf("cut since %v, want the pass's time t1", c.Since)
+	}
+	t.Run("while it drains", func(t *testing.T) {
+		st, base := bound(t)
+		next := afterSave(st, base, t1)
+		unserved := parse(t, document(fourOwnersServing("github:11", "github:21", "github:32", "github:41", "github:42"),
+			with(fourOwnersProfiles, "free-ci", `{"access": ["github:32"]}`)), next.Inventory)
+		drained := Run(unserved, &next)
+		if c := byKey(t, drained.Bindings, freeOrg, "default", "github:31"); c.State != store.StateDraining {
+			t.Fatalf("%s, want it draining before the pass", line(c))
+		}
+		pass := afterPass(next, drained, t2)
+		pass.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg, Public: true}
+		got := Run(unserved, &pass)
+		for _, p := range []string{"default", "free-ci"} {
+			if c := byKey(t, got.Bindings, freeOrg, p, "github:31"); c.State != store.StateCut || c.Cause != "repository_public" || c.Since != t2 {
+				t.Errorf("%s: %s since %v, want cut repository_public since t2", p, line(c), c.Since)
+			}
+		}
+	})
+	t.Run("and private again", func(t *testing.T) {
+		again := afterPass(next, got, t2)
+		again.Inventory[id("github:31")] = config.RepositoryFacts{Account: freeOrg}
+		again.Inventory[id("github:41")] = config.RepositoryFacts{Account: teamOrg}
+		back := Run(doc, &again)
+		cut := byKey(t, got.Bindings, freeOrg, "default", "github:31")
+		if b := byKey(t, back.Bindings, freeOrg, "default", "github:31"); b.State != store.StateActive || b.ID == cut.ID {
+			t.Errorf("%s %s, want the key bound anew beside the cut %s", b.ID, line(b), cut.ID)
+		}
+	})
 }
 
 func TestBindingIDs(t *testing.T) {

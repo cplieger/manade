@@ -243,6 +243,10 @@ func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []stor
 // served, so its intent and proof are resolved and nothing drains.
 const causeSuperseded = "superseded"
 
+// causePublic cuts a repository binding whose repository turned public,
+// so no runner of the pool takes a public repository's job (§9.8).
+const causePublic = "repository_public"
+
 // replaces reports whether keeping group binding b on members would drop a
 // member its account still reaches or change its privilege over its
 // snapshot.
@@ -290,12 +294,19 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 
 // drop handles b, whose key the document no longer calls for. A gone
 // group member is written out of it; a repository binding whose repository
-// is gone, or a group binding left with no member, keeps its state for the
-// realiser's cut; any other active binding drains.
+// its account reads public is cut at once (§9.8); one whose repository is
+// otherwise gone, or a group binding left with no member, keeps its state
+// for the realiser's cut (§9.6); any other active binding drains.
 func (d *deriver) drop(b *store.Binding) {
 	if b.Strategy == store.StrategyGroup {
 		b.Members = slices.DeleteFunc(b.Members, func(m store.Member) bool { return d.goneFrom(m.Repository, b.Account) })
 		if len(b.Members) == 0 {
+			return
+		}
+	}
+	if b.Strategy == store.StrategyRepository {
+		if f, ok := d.st.Inventory[b.Members[0].Repository]; ok && f.Public && f.Account == b.Account {
+			b.State, b.Cause, b.Since = store.StateCut, causePublic, d.st.At
 			return
 		}
 	}
