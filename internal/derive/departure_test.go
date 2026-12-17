@@ -137,9 +137,9 @@ func TestAFinishedHandoffStaysFinished(t *testing.T) {
 	})
 }
 
-// A group binding never proven that the derive stops desiring never
-// served, so it is cut with its intent resolved whatever drops it: a plan
-// change or a save.
+// A group binding never proven never served, so the derive that stops
+// desiring it cuts it superseded, whatever drops it, a plan change or a
+// save, its intents kept on the row for the realiser to resolve.
 func TestAGroupNeverProvenIsCutWhenItIsDropped(t *testing.T) {
 	st, base := bound(t)
 	t.Run("by a plan change", func(t *testing.T) {
@@ -292,6 +292,46 @@ func TestAHandoffFinishesOnlyOnItsReplacementsCurrentGroup(t *testing.T) {
 			}
 			wantLines(t, teamCIRows(Run(parse(t, narrowedTeamCI, pass.Inventory), &pass).Bindings), want...)
 		})
+	}
+}
+
+// A permission predecessor keeps each member's departure sequence: a member
+// that left at the narrowing save keeps that save's, while a staying member
+// that a later save withdraws, leaving the key no active binding, begins its
+// own departure at that save (§9.5 "A departure's sequence").
+func TestAPredecessorKeepsEachMembersSequence(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterSave(st, base, t1)
+	narrowed := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	again := afterSave(next, narrowed, t2)
+	deleted := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
+		with(fourOwnersProfiles, "team-ci", ""))
+	pred := teamCI(t, Run(parse(t, deleted, again.Inventory), &again).Bindings, store.StateDraining)
+	if m := member(t, &pred, "github:42"); m.Departure != store.DepartureSettings || m.LeavingSeq != next.Derived.Sequence {
+		t.Errorf("%+v, want github:42 still leaving with the narrowing's sequence %d", m, next.Derived.Sequence)
+	}
+	if m := member(t, &pred, "github:41"); m.Departure != store.DepartureSettings || m.LeavingSeq != again.Derived.Sequence {
+		t.Errorf("%+v, want github:41 leaving with the withdrawal's sequence %d", m, again.Derived.Sequence)
+	}
+}
+
+// A superseded group stays cut: a later save that calls for its key again
+// binds it anew under another ID, and the cut row is left as it was, never
+// among the derive's rows again.
+func TestASupersededGroupStaysCut(t *testing.T) {
+	st, base := bound(t)
+	next := afterSave(st, base, t1)
+	narrowed := Run(parse(t, narrowedTeamCI, next.Inventory), &next)
+	cut := teamCI(t, narrowed.Bindings, store.StateCut)
+	again := afterSave(next, narrowed, t2)
+	widened := Run(parse(t, fourOwners, again.Inventory), &again)
+	for _, b := range widened.Bindings {
+		if b.ID == cut.ID {
+			t.Errorf("the superseded row %s is among the derive's rows again: %s", cut.ID, line(b))
+		}
+	}
+	if b := teamCI(t, widened.Bindings, store.StateActive); b.ID == cut.ID || line(b) != "group github:2002 team-ci [github:41, github:42] active" {
+		t.Errorf("%s %s, want the key bound anew under another ID than %s", b.ID, line(b), cut.ID)
 	}
 }
 

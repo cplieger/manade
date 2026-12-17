@@ -36,8 +36,9 @@ func teamCI(t *testing.T, rows []store.Binding, state store.BindingState) store.
 // to active (design §5.7 Derive step 1, §9.5 "A permission change replaces
 // the group"). The leaving member's start is the settings time that applies:
 // left to the realiser while the read-back of manade's variable, whoever set
-// its value, names the leaving profile. Widened again at the frozen
-// privilege, the dropped member is a handoff once more, its cutoff cleared.
+// its value, names the leaving profile and the derive changes it. Widened
+// again at the frozen privilege, the dropped member is a handoff once more,
+// its cutoff cleared.
 func TestNarrowingAGroupsAccessReplacesIt(t *testing.T) {
 	cases := map[string]struct {
 		routes map[forge.ID]string
@@ -370,7 +371,6 @@ func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	}
 }
 
-// teamCIRows answers the team-ci rows of rows.
 func teamCIRows(rows []store.Binding) []store.Binding {
 	return slices.DeleteFunc(slices.Clone(rows), func(b store.Binding) bool { return b.Profile != "team-ci" })
 }

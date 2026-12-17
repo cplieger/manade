@@ -174,8 +174,8 @@ func TestANarrowingCommitsWhicheverRowSortsFirst(t *testing.T) {
 
 // A pass that reads a repository public commits its bindings cut, and the
 // pass that reads it private again commits a new binding beside the cut
-// one, which reads back cut under its own ID (design §9.5 "A repository
-// turned public").
+// one, which reads back cut under its own ID (design §9.8 "Public
+// repositories").
 func TestAPublicCutCommitsAndAPrivatePassBindsAnew(t *testing.T) {
 	s := openStore(t)
 	st, base := bound(t)
