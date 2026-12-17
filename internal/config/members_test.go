@@ -343,6 +343,7 @@ func TestABooleanMemberIsAJSONBoolean(t *testing.T) {
 		"hosts.default.egress.ipv6":              "hosts[default].egress.ipv6",
 		"profiles.p.allow_privilege_escalation":  "profiles[p].allow_privilege_escalation",
 		"profiles.p.allow_root":                  "profiles[p].allow_root",
+		"profiles.p.deleting":                    "profiles[p].deleting",
 		"profiles.p.privileged":                  "profiles[p].privileged",
 		"profiles.p.mounts[0].read_only":         "profiles[p].mounts[0].read_only",
 		"repositories.github:501.write_variable": "repositories[github:501].write_variable",

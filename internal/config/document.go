@@ -14,8 +14,9 @@ import (
 )
 
 // document is the settings document's shape, JSON with the field names the
-// YAML settings file used. A number, a boolean, a size or a duration decodes
-// as a scalar, so the section parsers read it with its own path in the error.
+// YAML settings file used. A number, a size or a duration decodes as a
+// scalar and a boolean member as a boolean, so the section parsers read each
+// with its own path in the error.
 type document struct {
 	Hosts    map[string]docHost    `json:"hosts"`
 	Profiles map[string]docProfile `json:"profiles"`
