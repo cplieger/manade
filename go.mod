@@ -23,7 +23,7 @@ require (
 	github.com/cplieger/go/ownersock v1.1.0-dev.13
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.25
-	github.com/cplieger/go/sealed/v2 v2.0.0-dev.11
+	github.com/cplieger/go/sealed/v2 v2.0.0-dev.12
 	github.com/cplieger/go/slogx v1.2.0-dev.6
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.33
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
