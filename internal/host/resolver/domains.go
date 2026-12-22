@@ -128,7 +128,7 @@ func (s *Source) refresh(ctx context.Context) error {
 		return fmt.Errorf("reading GitHub's meta: %w", err)
 	}
 	if err = d.check(); err != nil {
-		return connerr.Wrap("GitHub's meta domains.actions_inbound", err)
+		return fmt.Errorf("GitHub's meta domains.actions_inbound: %w", err)
 	}
 	l := List{At: time.Now(), Source: SourceRead, Domains: d}
 	s.cur.Store(&current{m: newMatcher(d), list: l})
