@@ -95,13 +95,11 @@ func appliedRevision(t *testing.T, s *supervisor, rev hostapi.Revision) {
 	})
 }
 
-// A section changing open or internet, delivered with a runner running,
-// starts nothing and loads nothing until the runner ends; then the host's
-// rules, resolver and status are a fresh boot's of that section. A host
-// that becomes open keeps the old posture's disable_ipv6, which only its
-// guard's bring-up turns off.
+// A section changing internet, delivered with a runner running, starts
+// nothing and loads nothing until the runner ends; then the host's rules,
+// resolver and status are a fresh boot's of that section.
 func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
-	postures := map[string]string{"open": openHost, "internet": lanHost, "internet off": closedHost}
+	postures := map[string]string{"internet": lanHost, "internet off": closedHost}
 	for from, fromHost := range postures {
 		for to, toHost := range postures {
 			if from == to {
@@ -112,7 +110,7 @@ func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
 					s, f, run := upSupervisor(t, sectionOf(1, fromHost, smallJSON))
 					changing(t, s, run)
 					running(s, "r1")
-					v6Off := toHost != openHost
+					const v6Off = true
 					before, policy := kernelState(t, f, v6Off), statusOf(t, s).PolicyHash
 					next := sectionOf(2, toHost, smallJSON)
 					if ans := put(t, s, next); ans.Applies != hostapi.SectionPendingDrain || !slices.Equal(ans.Waiting, []string{"r1"}) {
@@ -144,6 +142,45 @@ func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+// A section that turns open on or off, delivered with a runner running,
+// starts nothing until the runner ends, then restarts the host: open sets
+// the namespace's IPv6, which only a boot sets.
+func TestAnOpenChangeRestarts(t *testing.T) {
+	for name, tc := range map[string]struct{ from, to string }{
+		"internet to open":     {lanHost, openHost},
+		"internet off to open": {closedHost, openHost},
+		"open to internet":     {openHost, lanHost},
+		"open to internet off": {openHost, closedHost},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, f, run := upSupervisor(t, sectionOf(1, tc.from, smallJSON))
+				changing(t, s, run)
+				running(s, "r1")
+				rules := f.kernel.save()
+				if ans := put(t, s, sectionOf(2, tc.to, smallJSON)); ans.Applies != hostapi.SectionPendingRestart || !slices.Equal(ans.Waiting, []string{"r1"}) {
+					t.Errorf("answer %+v", ans)
+				}
+				synctest.Wait()
+				if _, err := apiOf(s).LaunchRunner(t.Context(), request("r2", "small")); !heldFor(err, hostapi.ReasonRestartPending) {
+					t.Errorf("a start with r1 running = %v", err)
+				}
+				if string(f.kernel.save()) != string(rules) || run.Err() != nil {
+					t.Fatal("the host changed its rules or restarted with r1 running")
+				}
+				exit(s, "r1")
+				<-run.Done()
+				if !errors.Is(context.Cause(run), ErrRestart) {
+					t.Errorf("cause = %v, want the restart", context.Cause(run))
+				}
+				if saved, _, _ := readSection(t.Context(), s.sectionPath); saved == nil || saved.Revision != 2 {
+					t.Errorf("saved %+v, want the section the restart boots on", saved)
+				}
+			})
+		})
 	}
 }
 

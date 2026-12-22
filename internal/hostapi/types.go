@@ -104,13 +104,14 @@ type SectionApplies string
 const (
 	// SectionApplied is applied: the host runs it.
 	SectionApplied SectionApplies = "applied"
-	// SectionPendingDrain changes the host's open or internet key, or widens
-	// what a runner reaches (an allow entry added or changed, a block6 entry
+	// SectionPendingDrain changes the host's internet key, or widens what a
+	// runner reaches (an allow entry added or changed, a block6 entry
 	// removed), which applies once every runner on it has ended. A section
 	// that also needs a restart is SectionPendingRestart.
 	SectionPendingDrain SectionApplies = "pending_drain"
-	// SectionPendingRestart changes a key only a restart applies; the host
-	// restarts once every runner on it has ended.
+	// SectionPendingRestart changes a key only a restart applies (dns,
+	// open, ipv6, the subnet, or a dial address in a family the namespace
+	// lacks); the host restarts once every runner on it has ended.
 	SectionPendingRestart SectionApplies = "pending_restart"
 	// SectionFailed failed to apply: the host runs its old section and
 	// retries the new one on its own schedule.
@@ -142,7 +143,7 @@ const (
 	// SectionRefused is a last delivered section the host refused.
 	SectionRefused SectionState = "section_refused"
 	// SectionEgressPending waits for the runners to end before a change of
-	// open or internet, or one that widens what a runner reaches.
+	// internet, or one that widens what a runner reaches.
 	SectionEgressPending SectionState = "egress_change_pending"
 	// SectionRestartPending waits for the runners to end before a restart.
 	SectionRestartPending SectionState = "restart_pending"
@@ -376,7 +377,7 @@ const (
 	// want of space holds the host's starts; Detail says when it lifts.
 	ReasonDataFull Reason = "data_full"
 	// ReasonEgressChangePending is every profile while the host applies a
-	// change of its open or internet key, or one that widens what a runner
+	// change of its internet key, or one that widens what a runner
 	// reaches: until each runner on it has
 	// exited or been removed, then while it rebuilds its egress; Detail
 	// names the runners.

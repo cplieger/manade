@@ -403,12 +403,16 @@ func TestEachRowApplies(t *testing.T) {
 			t.Errorf("profiles = %+v", st)
 		}
 	})
-	t.Run("open waits for no runner and rebuilds", func(t *testing.T) {
+	t.Run("open restarts the host once no runner runs", func(t *testing.T) {
 		s, _, run := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 		changing(t, s, run)
-		deliver(t, s, sectionOf(2, openHost, smallJSON))
-		waitFor(t, "the open posture", func() bool { return s.net.section().Egress.Open && s.host().Egress.Open })
-		waitFor(t, "the section applied", func() bool { return s.sectionStatus().State == hostapi.SectionRunning })
+		if ans := deliver(t, s, sectionOf(2, openHost, smallJSON)); ans.Applies != hostapi.SectionPendingRestart {
+			t.Errorf("answer %+v", ans)
+		}
+		<-run.Done()
+		if !errors.Is(context.Cause(run), ErrRestart) {
+			t.Errorf("cause = %v", context.Cause(run))
+		}
 	})
 	t.Run("dns restarts the host once no runner runs", func(t *testing.T) {
 		s, _, run := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
@@ -439,7 +443,7 @@ func TestADrainWaitsForTheRunners(t *testing.T) {
 		"internet":                          {closedHost, hostapi.SectionPendingDrain, hostapi.SectionEgressPending, hostapi.ReasonEgressChangePending},
 		"subnet":                            {`{"network": {"subnet": "10.250.1.0/24"}}`, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
 		"dns":                               {dnsHost, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
-		"the strictest of allow and open":   {`{"egress": {"open": true}}`, hostapi.SectionPendingDrain, hostapi.SectionEgressPending, hostapi.ReasonEgressChangePending},
+		"open, which only a boot sets":      {`{"egress": {"open": true}}`, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
 		"the strictest of dns and internet": {`{"dns": ["9.9.9.9"], "egress": {"internet": false}}`, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -701,7 +705,8 @@ func TestRowOf(t *testing.T) {
 		"the allow entries reordered":        {section("10.0.0.50/32", "10.0.0.60/32"), section("10.0.0.60/32", "10.0.0.50/32"), rowSwap},
 		"a widening that also turns ipv6 on": {section(), func() *config.Host { h := v6Section(); h.Egress.Allow = section("10.0.0.50/32").Egress.Allow; return h }(), rowRestart},
 		"internet":                           {section(), closedSection(), rowPosture},
-		"open":                               {section(), openSection(), rowPosture},
+		"open":                               {section(), openSection(), rowRestart},
+		"open turned off":                    {openSection(), section(), rowRestart},
 		"ipv6":                               {section(), v6Section(), rowRestart},
 		"dns":                                {section(), func() *config.Host { h := section(); h.DNS = config.DefaultDNS[:1]; return h }(), rowRestart},
 		"subnet":                             {section(), func() *config.Host { h := section(); h.Subnet = pfx("10.250.1.0/24"); return h }(), rowRestart},
