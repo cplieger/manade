@@ -140,7 +140,6 @@ func TestAnIdentityThatDoesNotHoldTogetherIsRefused(t *testing.T) {
 	}
 }
 
-// Each tlsParts failure keeps its own words through the dial's connerr.Wrap.
 func TestTLSPartsWordsEachFailure(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
 	edKey, err := x509.MarshalPKCS8PrivateKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)))

@@ -288,6 +288,7 @@ func TestLoadCredential(t *testing.T) {
 		}
 	})
 	noToken := []string{"GITHUB_TOKEN"}
+	missing := filepath.Join(t.TempDir(), "token")
 	for _, tc := range []struct {
 		name  string
 		unset []string
@@ -300,8 +301,10 @@ func TestLoadCredential(t *testing.T) {
 		{name: "clientIDOnly", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc"}, want: "set GITHUB_APP_CLIENT_ID with"},
 		{name: "keyOnly", unset: noToken, env: map[string]string{"GITHUB_APP_PRIVATE_KEY_FILE": keyFile}, want: "set GITHUB_APP_CLIENT_ID with"},
 		{name: "keyNotPEM", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY": "not-a-key"}, want: "GITHUB_APP_PRIVATE_KEY: "},
-		{name: "whitespaceTokenFile", unset: noToken, env: map[string]string{"GITHUB_TOKEN_FILE": " "}, want: "GITHUB_TOKEN_FILE: secret file path is blank"},
-		{name: "missingTokenFile", env: map[string]string{"GITHUB_TOKEN_FILE": "/nonexistent/token"}, want: "GITHUB_TOKEN_FILE: secret file could not be read"},
+		{name: "whitespaceTokenFile", unset: noToken, env: map[string]string{"GITHUB_TOKEN_FILE": " "}, want: "GITHUB_TOKEN_FILE: secret file path is blank", is: envx.ErrBlankSecretFilePath},
+		{name: "blankTokenFile", env: map[string]string{"GITHUB_TOKEN_FILE": ""}, want: "GITHUB_TOKEN_FILE", is: envx.ErrBlankSecretFilePath},
+		{name: "blankKeyFile", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY_FILE": ""}, want: "GITHUB_APP_PRIVATE_KEY_FILE", is: envx.ErrBlankSecretFilePath},
+		{name: "missingTokenFile", env: map[string]string{"GITHUB_TOKEN_FILE": missing}, want: "GITHUB_TOKEN_FILE: secret file could not be read"},
 		{name: "blankToken", env: map[string]string{"GITHUB_TOKEN": ""}, want: "GITHUB_TOKEN", is: envx.ErrBlankSecret},
 		{name: "blankKey", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY": ""}, want: "GITHUB_APP_PRIVATE_KEY", is: envx.ErrBlankSecret},
 	} {
@@ -321,7 +324,7 @@ func TestLoadCredential(t *testing.T) {
 			if err != nil && strings.Contains(err.Error(), "not-a-key") {
 				t.Errorf("err = %q echoes the key", err)
 			}
-			if err != nil && strings.Contains(err.Error(), "/nonexistent/token") {
+			if err != nil && strings.Contains(err.Error(), missing) {
 				t.Errorf("err = %q echoes the secret file path", err)
 			}
 		})

@@ -64,9 +64,8 @@ func LoadControlPlane() (*ControlPlane, error) {
 		DataDir: cmp.Or(envx.String(envx.K("DATA_DIR")), "/data"),
 		OpsAddr: httpserver.ListenAddr(envx.String(envx.K("OPS_LISTEN_ADDR")), defaultOpsAddr),
 	}
-	// sealed refuses a key file in a directory others can enter, and the
-	// image's /data is 0755, so the key file gets a directory of its own,
-	// which sealed's Create makes at 0700.
+	// The image's /data is 0755, so the key file gets a directory of its
+	// own, which sealed's Create makes at 0700.
 	cp.KeyPath = cmp.Or(envx.String(envx.K("KEY_PATH")), filepath.Join(cp.DataDir, "keys", "key"))
 	var ok bool
 	cp.LogLevel, ok = slogx.ParseLevel(envx.String(envx.K("LOG_LEVEL")), slog.LevelInfo)

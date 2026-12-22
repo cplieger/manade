@@ -9,27 +9,22 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
 // A connection's failure renders as its class, never the addresses, paths,
 // URLs or certificate names the error carries, and still unwraps to them.
 func TestWrapNamesNoAddress(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	_ = ln.Close()
+	addr := "10.0.0.9:7464"
+	refused := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 9), Port: 7464}, Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	overURL := &url.Error{Op: "Get", URL: "http://" + addr + "/canary?canary=1", Err: refused}
 	var d net.Dialer
-	_, refused := d.DialContext(t.Context(), "tcp", addr)
 	_, missing := d.DialContext(t.Context(), "unix", filepath.Join(t.TempDir(), "canary.sock"))
-	resp, overURL := (&http.Client{}).Get("http://" + addr + "/canary?canary=1")
-	if resp != nil {
-		_ = resp.Body.Close()
-	}
 	named := x509.HostnameError{Certificate: &x509.Certificate{DNSNames: []string{"canary.lan"}}, Host: "canary.lan"}
 	own := Fixed("the host holds no identity")
 	foreign := errors.New("canary words of another package")
@@ -55,6 +50,10 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		"a peer's TLS alert": {
 			err:  fmt.Errorf("tls: %w", &net.OpError{Op: "remote error", Err: tls.AlertError(42)}),
 			want: "dialing: remote error: tls: bad certificate",
+		},
+		"an alert crypto/tls has no name for": {
+			err:  &net.OpError{Op: "remote error", Err: tls.AlertError(200)},
+			want: "dialing: remote error: tls: alert(200)",
 		},
 		"a remote error that is no alert": {
 			err:  &net.OpError{Op: "remote error", Err: errors.New("canary 10.0.0.9")},

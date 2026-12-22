@@ -80,8 +80,6 @@ func TestCheckName(t *testing.T) {
 	}
 }
 
-// namesAServer reports whether err names a configured resolver or the
-// server a failed lookup names.
 func namesAServer(err error) bool {
 	return slices.ContainsFunc([]string{"1.1.1.1", "8.8.8.8", "192.0.2.53"}, func(a string) bool { return strings.Contains(err.Error(), a) })
 }

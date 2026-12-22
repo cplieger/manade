@@ -50,7 +50,8 @@ var causeTexts = map[httpclient.Cause]string{
 	httpclient.CauseTooLarge: "an answer was too large",
 }
 
-// alerts holds the text crypto/tls gives each alert number.
+// alerts holds the text crypto/tls gives each alert number: a TCP
+// connection's alert is a private type that formats as tls.AlertError does.
 var alerts = func() map[string]bool {
 	m := make(map[string]bool, 256)
 	for n := range 256 {
@@ -67,8 +68,10 @@ func class(err error) string {
 	}
 	// A peer's TLS alert tells a refused certificate from any other
 	// handshake failure.
-	if oe, ok := errors.AsType[*net.OpError](err); ok && oe.Op == "remote error" && oe.Err != nil && alerts[oe.Err.Error()] {
-		return "remote error: " + oe.Err.Error()
+	if oe, ok := errors.AsType[*net.OpError](err); ok && oe.Op == "remote error" && oe.Err != nil {
+		if text := oe.Err.Error(); alerts[text] {
+			return "remote error: " + text
+		}
 	}
 	if text, ok := causeTexts[httpclient.CauseOf(err)]; ok {
 		return text

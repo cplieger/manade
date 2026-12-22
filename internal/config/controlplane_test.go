@@ -289,17 +289,17 @@ func TestLoadControlPlaneProxyErrorHidesItsValue(t *testing.T) {
 	}
 }
 
-// A credential set to the empty string with its _FILE form unset stops the
-// control plane: an unset interpolation never turns the credential off.
 func TestLoadControlPlaneRefusesABlankSecret(t *testing.T) {
 	for _, key := range []string{"GITHUB_TOKEN", "GITHUB_APP_PRIVATE_KEY"} {
-		t.Run(key, func(t *testing.T) {
-			clearControlPlaneEnv(t)
-			t.Setenv(key, "")
-			_, err := LoadControlPlane()
-			if !errors.Is(err, envx.ErrBlankSecret) || !strings.Contains(err.Error(), key) {
-				t.Errorf("LoadControlPlane() = %v, want envx.ErrBlankSecret naming %s", err, key)
-			}
-		})
+		for form, want := range map[string]error{key: envx.ErrBlankSecret, key + "_FILE": envx.ErrBlankSecretFilePath} {
+			t.Run(form, func(t *testing.T) {
+				clearControlPlaneEnv(t)
+				t.Setenv(form, "")
+				_, err := LoadControlPlane()
+				if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
+					t.Errorf("LoadControlPlane() = %v, want %v naming %s", err, want, form)
+				}
+			})
+		}
 	}
 }

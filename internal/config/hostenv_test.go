@@ -281,15 +281,15 @@ func TestLoadSelfCeiling(t *testing.T) {
 	})
 }
 
-// A secret set to the empty string with its _FILE form unset stops the host:
-// an unset interpolation never turns the secret off.
 func TestLoadSelfRefusesABlankSecret(t *testing.T) {
 	for _, key := range []string{"MANADE_JOIN_TOKEN", "MANADE_REGISTRY_AUTH"} {
-		t.Run(key, func(t *testing.T) {
-			_, err := loadSelf(t, map[string]string{key: ""})
-			if !errors.Is(err, envx.ErrBlankSecret) || !strings.Contains(err.Error(), key) {
-				t.Errorf("LoadSelf = %v, want envx.ErrBlankSecret naming %s", err, key)
-			}
-		})
+		for form, want := range map[string]error{key: envx.ErrBlankSecret, key + "_FILE": envx.ErrBlankSecretFilePath} {
+			t.Run(form, func(t *testing.T) {
+				_, err := loadSelf(t, map[string]string{form: ""})
+				if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
+					t.Errorf("LoadSelf = %v, want %v naming %s", err, want, form)
+				}
+			})
+		}
 	}
 }
