@@ -2,6 +2,7 @@ package connerr
 
 import (
 	"bufio"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -40,18 +41,24 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		err  error
 		want string
 	}{
-		"a refused dial":      {err: refused, want: "dialing: the connection was refused"},
-		"a missing socket":    {err: missing, want: "dialing: no such file or directory"},
-		"a call's URL":        {err: overURL, want: "dialing: the connection was refused"},
-		"a certificate name":  {err: named, want: "dialing: the TLS handshake failed"},
-		"a cut answer":        {err: io.ErrUnexpectedEOF, want: "dialing: the connection was reset"},
-		"a closed connection": {err: net.ErrClosed, want: "dialing: the connection closed"},
-		"an error of its own": {err: fmt.Errorf("renewing: %w", own), want: "dialing: the host holds no identity"},
-		"a foreign error":     {err: foreign, want: "dialing: transport failure"},
-		"a malformed answer":  {err: malformed, want: "dialing: transport failure"},
+		"a refused dial":               {err: refused, want: "dialing: the connection was refused"},
+		"a missing socket":             {err: missing, want: "dialing: no such file or directory"},
+		"a call's URL":                 {err: overURL, want: "dialing: the connection was refused"},
+		"a certificate name":           {err: named, want: "dialing: the TLS handshake failed"},
+		"a cut answer":                 {err: io.ErrUnexpectedEOF, want: "dialing: the connection was reset"},
+		"a closed connection":          {err: net.ErrClosed, want: "dialing: the connection closed"},
+		"an error of its own":          {err: fmt.Errorf("renewing: %w", own), want: "dialing: the host holds no identity"},
+		"a foreign error":              {err: foreign, want: "dialing: transport failure"},
+		"a malformed answer":           {err: malformed, want: "dialing: transport failure"},
+		"a step already classed":       {err: Wrap("the renewal", io.ErrUnexpectedEOF), want: "dialing: the renewal: the connection was reset"},
+		"a cause beside its own words": {err: errors.Join(own, io.ErrUnexpectedEOF), want: "dialing: the connection was reset"},
 		"a peer's TLS alert": {
-			err:  fmt.Errorf("tls: %w", &net.OpError{Op: "remote error", Err: errors.New("tls: bad certificate")}),
+			err:  fmt.Errorf("tls: %w", &net.OpError{Op: "remote error", Err: tls.AlertError(42)}),
 			want: "dialing: remote error: tls: bad certificate",
+		},
+		"a remote error that is no alert": {
+			err:  &net.OpError{Op: "remote error", Err: errors.New("canary 10.0.0.9")},
+			want: "dialing: the TLS handshake failed",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

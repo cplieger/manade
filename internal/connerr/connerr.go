@@ -4,6 +4,7 @@
 package connerr
 
 import (
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -22,11 +23,13 @@ func Wrap(prefix string, err error) error {
 	return &classed{prefix: prefix, err: err}
 }
 
-// Fixed is a failure manade words itself, in fixed text that carries no
-// setting or peer value, which Wrap renders as it is.
-type Fixed string
+// Fixed answers manade's own failure text as an error Wrap renders as
+// written, so text must name no setting or peer value.
+func Fixed(text string) error { return fixedError(text) }
 
-func (f Fixed) Error() string { return string(f) }
+type fixedError string
+
+func (f fixedError) Error() string { return string(f) }
 
 type classed struct {
 	err    error
@@ -47,16 +50,24 @@ var causeTexts = map[httpclient.Cause]string{
 	httpclient.CauseTooLarge: "an answer was too large",
 }
 
-// class names err: manade's own Fixed words, a peer's TLS alert, a cause
-// httpclient knows, a system error's own text, a closed connection, or what
-// httpclient.LogSafeError renders from the error's types alone.
-func class(err error) string {
-	if f, ok := errors.AsType[Fixed](err); ok {
-		return string(f)
+// alerts holds the text crypto/tls gives each alert number.
+var alerts = func() map[string]bool {
+	m := make(map[string]bool, 256)
+	for n := range 256 {
+		m[tls.AlertError(n).Error()] = true
 	}
-	// A peer's TLS alert is one of crypto/tls's fixed alert names, which
-	// tells a refused certificate from any other handshake failure.
-	if oe, ok := errors.AsType[*net.OpError](err); ok && oe.Op == "remote error" && oe.Err != nil {
+	return m
+}()
+
+func class(err error) string {
+	// An error Wrap already classed keeps its prefix, so a dial that failed
+	// inside a renewal still names the renewal's step.
+	if c, ok := errors.AsType[*classed](err); ok {
+		return c.Error()
+	}
+	// A peer's TLS alert tells a refused certificate from any other
+	// handshake failure.
+	if oe, ok := errors.AsType[*net.OpError](err); ok && oe.Op == "remote error" && oe.Err != nil && alerts[oe.Err.Error()] {
 		return "remote error: " + oe.Err.Error()
 	}
 	if text, ok := causeTexts[httpclient.CauseOf(err)]; ok {
@@ -64,6 +75,9 @@ func class(err error) string {
 	}
 	if r := slogx.Reason(err); r != "" {
 		return r
+	}
+	if f, ok := errors.AsType[fixedError](err); ok {
+		return string(f)
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) {
 		return "the connection closed"

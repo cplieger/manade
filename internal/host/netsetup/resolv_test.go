@@ -73,11 +73,17 @@ func TestCheckName(t *testing.T) {
 					t.Errorf("CheckName = %v, want it to name %q", err, want)
 				}
 			}
-			if err != nil && (strings.Contains(err.Error(), "1.1.1.1") || strings.Contains(err.Error(), "8.8.8.8")) {
+			if err != nil && namesAServer(err) {
 				t.Errorf("CheckName = %v, want no resolver's address", err)
 			}
 		})
 	}
+}
+
+// namesAServer reports whether err names a configured resolver or the
+// server a failed lookup names.
+func namesAServer(err error) bool {
+	return slices.ContainsFunc([]string{"1.1.1.1", "8.8.8.8", "192.0.2.53"}, func(a string) bool { return strings.Contains(err.Error(), a) })
 }
 
 func TestCheckIPv6(t *testing.T) {
@@ -131,7 +137,7 @@ func TestCheckUpstreams(t *testing.T) {
 				t.Errorf("CheckUpstreams = %v, want it to name %q", err, want)
 			}
 		}
-		if err != nil && (strings.Contains(err.Error(), "1.1.1.1") || strings.Contains(err.Error(), "8.8.8.8")) {
+		if err != nil && namesAServer(err) {
 			t.Errorf("CheckUpstreams = %v, want no resolver's address", err)
 		}
 	})
