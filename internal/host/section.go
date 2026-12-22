@@ -59,23 +59,28 @@ const (
 	// rules are not built from, or of the dial address, whose sets the
 	// link's change loads (supervisor.dialsChanged).
 	rowAtOnce row = iota
-	// rowSwap is a change of allow or block6, which the rule swap loads.
+	// rowSwap is a change of allow or block6 that widens nothing (entries
+	// removed or reordered, block6 entries added), which the rule swap
+	// loads, so reach the operator cuts is cut at once.
 	rowSwap
-	// rowPosture is a change of open or internet: no start until every
-	// runner has ended, then the posture rebuilt with a boot's functions.
+	// rowPosture is a change of internet, or one that widens what a runner
+	// reaches (config.Posture.NoWiderThan): no start until every runner has
+	// ended, then the posture rebuilt with a boot's functions.
 	rowPosture
-	// rowRestart is a change of dns, egress.ipv6 or network.subnet, which
-	// fix the job network and every running job's resolvers, or a dial
+	// rowRestart is a change of dns or network.subnet, which fix the job
+	// network and every running job's resolvers; of open or egress.ipv6,
+	// from which a boot decides whether the namespace keeps IPv6; or a dial
 	// address the namespace has no family for: the drain, then a restart.
 	rowRestart
 )
 
 // rowOf answers the strictest row a change from run to next touches.
 func rowOf(run, next *config.Host) row {
+	was, now := run.Egress.Posture(), next.Egress.Posture()
 	switch {
-	case !slices.Equal(run.DNS, next.DNS) || run.Egress.IPv6 != next.Egress.IPv6 || run.Subnet != next.Subnet:
+	case !slices.Equal(run.DNS, next.DNS) || run.Egress.Open != next.Egress.Open || run.Egress.IPv6 != next.Egress.IPv6 || run.Subnet != next.Subnet:
 		return rowRestart
-	case run.Egress.Open != next.Egress.Open || run.Egress.Internet != next.Egress.Internet:
+	case run.Egress.Internet != next.Egress.Internet || !now.NoWiderThan(&was):
 		return rowPosture
 	case !reflect.DeepEqual(run.Egress.Allow, next.Egress.Allow) || !slices.Equal(run.Egress.Block6, next.Egress.Block6):
 		return rowSwap
@@ -460,9 +465,9 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 	default:
 		s.stopRetry()
 		s.pending = &pendingSection{next: next, row: r}
-		reason, why := hostapi.ReasonEgressChangePending, fmt.Sprintf("the host applies a change of egress (open %t, internet %t)", next.host.Egress.Open, next.host.Egress.Internet)
+		reason, why := hostapi.ReasonEgressChangePending, "the host rebuilds its egress for a change of internet, or one that widens what a runner reaches,"
 		if r == rowRestart {
-			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.ipv6, network.subnet or a dial address its namespace has no route for"
+			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.open, egress.ipv6, network.subnet or a dial address in an address family its namespace lacks"
 		}
 		s.runners.holdEgress(reason, why+" once every runner on it has exited or been removed")
 		s.log.Warn("The host takes no start until its runners have ended, then applies the new section", "hash", next.hash, "reason", reason)
@@ -576,11 +581,11 @@ func (s *supervisor) failed(p *pendingSection, err error) {
 	now := time.Now()
 	p.fails++
 	wait := retryAfter(p.fails)
-	p.failure, p.failedAt, p.retryAt = err.Error(), now, now.Add(wait)
+	p.failure, p.failedAt, p.retryAt = failureText(err), now, now.Add(wait)
 	p.retry = time.AfterFunc(wait, s.wake)
 	s.pending = p
 	s.runners.failEgress("the section's egress failed to apply, so the host kept its old egress and takes no start until it applies: " + p.failure)
-	s.log.Error("The host kept its old egress after the section failed to apply, and tries again", "error", err, "retry_in", wait, "fails", p.fails)
+	s.log.Error("The host kept its old egress after the section failed to apply, and tries again", "error", p.failure, "retry_in", wait, "fails", p.fails)
 }
 
 // clearPending drops the pending section and takes starts again;

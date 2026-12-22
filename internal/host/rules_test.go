@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -214,10 +215,44 @@ func TestGuardSwap(t *testing.T) {
 		if kept == nil || fatal != nil {
 			t.Fatalf("Swap = %v, %v, want kept", kept, fatal)
 		}
+		if got := failureText(kept); got != "the egress rules did not apply" {
+			t.Errorf("the kept failure = %q, want the rules named", got)
+		}
 		if !slices.Equal(k.chain("forward"), old) || readAt(t, r, "/etc/resolv.conf") != resolvRendered {
 			t.Error("a kept swap changed the rules or resolv.conf")
 		}
 	})
+}
+
+// A posture's first load names what failed: the namespace's IPv6 setting
+// or the rules.
+func TestGuardBring(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare func(t *testing.T, k *fakeNFT, r platform.Root)
+		want    string
+	}{
+		"the IPv6 setting": {func(t *testing.T, _ *fakeNFT, r platform.Root) {
+			if err := os.Remove(r.Path(disableDefault)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(r.Path(disableDefault), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, "IPv6 could not be turned off in the host's namespace: is a directory"},
+		"the rules": {func(_ *testing.T, k *fakeNFT, _ platform.Root) {
+			k.fail["nft -f -"] = errors.New("canary 10.0.0.50")
+		}, "the egress rules did not apply"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := newFakeNFT(false)
+			r := tree(t, map[string]string{disableAll: "0\n", disableDefault: "0\n", "/etc/resolv.conf": resolvRendered})
+			tc.prepare(t, k, r)
+			g := newGuard(&ruleLoader{Run: k.run, Root: r}, wanted{Generate: generateFor(t, section()), IPv6Off: true}, slog.New(slog.DiscardHandler), guardHooks{})
+			if got := failureText(g.bring(t.Context())); got != tc.want {
+				t.Errorf("bring's failure = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
 
 // heldLocker records whether it is held.

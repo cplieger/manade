@@ -69,8 +69,8 @@ A section, delivered with `POST /section/deliver`, holds `settings`: an object i
 | `applies` | Meaning |
 | --- | --- |
 | `applied` | The host runs it. Delivering the section the host runs answers this again. |
-| `pending_drain` | It changes the host's `open` or `internet` key, which applies once every runner has ended. `waiting` names them. |
-| `pending_restart` | It changes a key only a restart applies. The host restarts once every runner has ended. `waiting` names them. |
-| `failed` | It failed to apply. The host runs its old section and retries, and `detail` says why. |
+| `pending_drain` | It changes the host's `internet` key, or widens what a runner reaches (an `allow` entry added or changed, a `block6` entry removed; reordering entries or their ports widens nothing), which applies once every runner has ended. `waiting` names them. A section that also changes a key only a restart applies is `pending_restart`. |
+| `pending_restart` | It changes a key only a restart applies: `dns`, `open`, `ipv6`, the subnet, or, on an enrolled host with no `MANADE_CONTROL_PLANE`, a new `pool.host_address` in an address family the namespace lacks. The host restarts once every runner has ended. `waiting` names them. |
+| `failed` | It failed to apply. The host runs its old section and retries, and `detail` names the step that failed, and its cause when there is one, in fixed words. |
 
 A section the host refuses is `section_refused` and changes nothing.

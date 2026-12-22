@@ -31,6 +31,19 @@ type fixedError string
 
 func (f fixedError) Error() string { return string(f) }
 
+// Text answers the words Wrap or Fixed made in err's tree, else its
+// errno's text, else "": never another error's own text, which can name a
+// setting or a peer value.
+func Text(err error) string {
+	if c, ok := errors.AsType[*classed](err); ok {
+		return c.Error()
+	}
+	if f, ok := errors.AsType[fixedError](err); ok {
+		return string(f)
+	}
+	return slogx.Reason(err)
+}
+
 type classed struct {
 	err    error
 	prefix string

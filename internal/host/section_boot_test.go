@@ -273,7 +273,7 @@ func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 		}
 	})
 	t.Run("another section is accepted", func(t *testing.T) {
-		if ans := put(t, r, sectionOf(4, allowHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
+		if ans := put(t, r, sectionOf(4, lanHost, smallJSON, largeJSON)); ans.Applies != hostapi.SectionApplied {
 			t.Errorf("PUT = %+v", ans)
 		}
 		if st := r.sectionStatus(); st.State != hostapi.SectionRunning || st.Revision != 4 {
@@ -288,35 +288,35 @@ func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 // for the run.
 func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 	for _, tc := range []struct {
-		name, host, path string
-		prepare          func(t *testing.T, f *upFixture, p *seams)
+		name, host, path, words string
+		prepare                 func(t *testing.T, f *upFixture, p *seams)
 	}{
-		{"IPv6 forwarding", ipv6Host, "hosts[lan].egress.ipv6", func(t *testing.T, f *upFixture, _ *seams) {
+		{"IPv6 forwarding", ipv6Host, "hosts[lan].egress.ipv6", "IPv6 forwarding could not be turned on in the host's namespace", func(t *testing.T, f *upFixture, _ *seams) {
 			withIPv6(t, f)
 			if err := os.Remove(f.root.Path(forwarding6)); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"the job IPv6 prefix", ipv6Host, "hosts[lan].egress.ipv6", func(t *testing.T, f *upFixture, p *seams) {
+		{"the job IPv6 prefix", ipv6Host, "hosts[lan].egress.ipv6", "the job network's IPv6 prefix could not be prepared", func(t *testing.T, f *upFixture, p *seams) {
 			withIPv6(t, f)
 			p.Random = iotest.ErrReader(errors.New("no entropy"))
 		}},
-		{"bridge-nf-call-ip6tables", ipv6Host, "hosts[lan].egress.ipv6", func(t *testing.T, f *upFixture, _ *seams) {
+		{"bridge-nf-call-ip6tables", ipv6Host, "hosts[lan].egress.ipv6", platform.BridgeNFCall6 + " could not be set to 1 in the host's namespace", func(t *testing.T, f *upFixture, _ *seams) {
 			withIPv6(t, f)
 			if err := os.MkdirAll(f.root.Path(platform.BridgeNFCall6), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"the rule load", allowHost, "hosts[lan].egress", func(_ *testing.T, f *upFixture, _ *seams) {
+		{"the rule load", allowHost, "hosts[lan].egress", "the egress rules did not apply", func(_ *testing.T, f *upFixture, _ *seams) {
 			f.kernel.failOnce["nft -f -"] = errors.New("refused")
 		}},
-		{"GitHub's domain list", closedHost, "hosts[lan].egress.internet", func(_ *testing.T, f *upFixture, _ *seams) {
+		{"GitHub's domain list", closedHost, "hosts[lan].egress.internet", "GitHub's domain list could not be read", func(_ *testing.T, f *upFixture, _ *seams) {
 			f.fetchErr = errors.New("403 rate limit exceeded")
 		}},
-		{"GitHub's API name through the resolvers", dnsHost, "hosts[lan].dns", func(_ *testing.T, _ *upFixture, p *seams) {
+		{"GitHub's API name through the resolvers", dnsHost, "hosts[lan].dns", "GitHub's API name did not resolve through the section's resolvers", func(_ *testing.T, _ *upFixture, p *seams) {
 			failingFirst(p, false)
 		}},
-		{"the job network", `{"network": {"subnet": "172.20.0.0/16"}}`, "hosts[lan].network.subnet", func(_ *testing.T, f *upFixture, p *seams) {
+		{"the job network", `{"network": {"subnet": "172.20.0.0/16"}}`, "hosts[lan].network.subnet", "the job network could not be prepared", func(_ *testing.T, f *upFixture, p *seams) {
 			var dials atomic.Int32
 			p.Dial = func(context.Context) (jobNetworks, error) {
 				if dials.Add(1) == 1 {
@@ -354,6 +354,9 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 			if st.Refused == nil || st.Refused.Hash != hashOf(t, failing) || st.Refused.Errors[0].Path != tc.path {
 				t.Fatalf("section status = %+v, want the refusal at %s", st, tc.path)
 			}
+			if m := st.Refused.Errors[0].Message; !strings.HasPrefix(m, tc.words) || strings.Contains(m, "hosts[") || strings.Contains(m, "overlaps") || strings.Contains(m, "rate limit") {
+				t.Errorf("the refusal's message = %q, want the step's words %q and nothing of its error", m, tc.words)
+			}
 			finishUp(t, s)
 			_, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, tc.host, smallJSON))
 			if got := refusedAt(t, err); !slices.Equal(got, []string{tc.path}) {
@@ -378,8 +381,8 @@ func TestABootStepFailureOfABootedSectionEndsTheRun(t *testing.T) {
 	}
 	s.bootSaved(t.Context())
 	n, err := s.boot(t.Context())
-	if n != nil || err == nil || errors.Is(err, ErrRestart) || !strings.Contains(err.Error(), "hosts[lan].dns") {
-		t.Errorf("boot = %v, %v; want the run ended on the lookup", n, err)
+	if n != nil || err == nil || errors.Is(err, ErrRestart) || !strings.HasPrefix(err.Error(), "GitHub's API name did not resolve") || strings.Contains(err.Error(), "hosts[") {
+		t.Errorf("boot = %v, %v; want the run ended on the lookup in the step's words", n, err)
 	}
 	if saved, ok, err := readSection(t.Context(), s.sectionPath); !ok || err != nil || saved.Revision != 1 {
 		t.Errorf("saved %+v, %v, %v; want the section kept", saved, ok, err)

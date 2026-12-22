@@ -220,10 +220,11 @@ func (g *guard) swap(ctx context.Context, want wanted) (kept, fatal error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.load(ctx, want); err != nil {
+		kept = step("egress", egressFailed, err)
 		if gerr := g.load(ctx, g.want); gerr != nil {
-			return err, fmt.Errorf("restoring the old egress rules after a failed swap: %w", gerr)
+			return kept, fmt.Errorf("restoring the old egress rules after a failed swap: %w", gerr)
 		}
-		return err, nil
+		return kept, nil
 	}
 	g.want = want
 	if err := g.hold(func(*setting) {}); err != nil {
@@ -248,16 +249,17 @@ func (g *guard) refresh(ctx context.Context, apply func()) error {
 }
 
 // bring turns IPv6 off in the namespace where g.want holds it off, then
-// loads g.want's rules: a posture's first load.
+// loads g.want's rules: a posture's first load. Its failure is a
+// *stepError naming which of the two failed.
 func (g *guard) bring(ctx context.Context) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.want.IPv6Off {
 		if err := netsetup.TurnIPv6Off(g.rules.Root); err != nil {
-			return err
+			return step("egress", "IPv6 could not be turned off in the host's namespace", err)
 		}
 	}
-	return g.load(ctx, g.want)
+	return step("egress", egressFailed, g.load(ctx, g.want))
 }
 
 // load generates want's rule set and loads it, holding want.Loading.

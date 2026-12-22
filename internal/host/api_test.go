@@ -114,15 +114,15 @@ func cancelledBy(t *testing.T, ran <-chan error, what string) {
 // one, and a change outside it keeps the run.
 func TestAPolicyChangeCancelsTheProbeRun(t *testing.T) {
 	t.Run("aProfileChangeKeepsItAndAnAllowChangeCancelsIt", func(t *testing.T) {
-		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
+		s, _, _ := upSupervisor(t, sectionOf(1, allowHost, smallJSON))
 		ran := heldProbe(t, s)
-		deliver(t, s, sectionOf(2, lanHost, smallJSON, largeJSON))
+		deliver(t, s, sectionOf(2, allowHost, smallJSON, largeJSON))
 		select {
 		case err := <-ran:
 			t.Fatalf("a profile change ended the probe run: %v", err)
 		case <-time.After(50 * time.Millisecond):
 		}
-		deliver(t, s, sectionOf(3, allowHost, smallJSON, largeJSON))
+		deliver(t, s, sectionOf(3, lanHost, smallJSON, largeJSON))
 		cancelledBy(t, ran, "an allow change")
 	})
 	t.Run("aNewDialTargetCancelsIt", func(t *testing.T) {

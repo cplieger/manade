@@ -104,11 +104,14 @@ type SectionApplies string
 const (
 	// SectionApplied is applied: the host runs it.
 	SectionApplied SectionApplies = "applied"
-	// SectionPendingDrain changes the host's open or internet key, which
-	// applies once every runner on it has ended.
+	// SectionPendingDrain changes the host's internet key, or widens what a
+	// runner reaches (an allow entry added or changed, a block6 entry
+	// removed), which applies once every runner on it has ended. A section
+	// that also needs a restart is SectionPendingRestart.
 	SectionPendingDrain SectionApplies = "pending_drain"
-	// SectionPendingRestart changes a key only a restart applies; the host
-	// restarts once every runner on it has ended.
+	// SectionPendingRestart changes a key only a restart applies (dns,
+	// open, ipv6, the subnet, or a dial address in a family the namespace
+	// lacks); the host restarts once every runner on it has ended.
 	SectionPendingRestart SectionApplies = "pending_restart"
 	// SectionFailed failed to apply: the host runs its old section and
 	// retries the new one on its own schedule.
@@ -119,7 +122,8 @@ const (
 type SectionAnswer struct {
 	Hash    string         `json:"hash"`
 	Applies SectionApplies `json:"applies"`
-	// Detail is why a failed section failed.
+	// Detail names the step a failed section failed at, and its cause when
+	// there is one, in fixed words.
 	Detail string `json:"detail,omitempty"`
 	// Waiting names the runners a pending section waits for.
 	Waiting []string `json:"waiting,omitempty"`
@@ -139,12 +143,12 @@ const (
 	// SectionRefused is a last delivered section the host refused.
 	SectionRefused SectionState = "section_refused"
 	// SectionEgressPending waits for the runners to end before a change of
-	// open or internet.
+	// internet, or one that widens what a runner reaches.
 	SectionEgressPending SectionState = "egress_change_pending"
 	// SectionRestartPending waits for the runners to end before a restart.
 	SectionRestartPending SectionState = "restart_pending"
-	// SectionEgressFailed is an accepted section whose rules failed to
-	// apply; the old ones stay and the host retries.
+	// SectionEgressFailed is an accepted section that failed to apply; the
+	// host keeps its old egress and retries the section.
 	SectionEgressFailed SectionState = "egress_change_failed"
 )
 
@@ -161,7 +165,8 @@ type SectionStatus struct {
 	// first; PendingHash an accepted one it holds pending.
 	Hash        string `json:"hash,omitempty"`
 	PendingHash string `json:"pending_hash,omitempty"`
-	// Failure is why the pending section failed to apply.
+	// Failure names the step the pending section failed to apply at, and
+	// its cause when there is one, in fixed words.
 	Failure string `json:"failure,omitempty"`
 	// Waiting names the runners the pending section waits for.
 	Waiting         []string `json:"waiting,omitempty"`
@@ -372,13 +377,13 @@ const (
 	// want of space holds the host's starts; Detail says when it lifts.
 	ReasonDataFull Reason = "data_full"
 	// ReasonEgressChangePending is every profile while the host applies a
-	// change of its open or internet key: until each runner on it has
-	// exited or been removed, then while it rebuilds its egress; Detail
-	// names the runners.
+	// change of its internet key, or one that widens what a runner reaches:
+	// until each runner on it has exited or been removed, then while it
+	// rebuilds its egress; Detail names the runners.
 	ReasonEgressChangePending Reason = "egress_change_pending"
-	// ReasonEgressChangeFailed is every profile once a section's rules
-	// failed to apply and the host kept its old egress; Detail is the
-	// failure, which the host retries.
+	// ReasonEgressChangeFailed is every profile once a section's egress
+	// failed to apply and the host kept its old egress; Detail names the
+	// step that failed, and the host retries the section.
 	ReasonEgressChangeFailed Reason = "egress_change_failed"
 	// ReasonRestartPending is every profile while the host waits for its
 	// runners to end before it restarts to apply a section; Detail names

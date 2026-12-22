@@ -650,7 +650,7 @@ func TestARestartIsTheEventsStreamsLastFrameOverTheChannel(t *testing.T) {
 		if ans, err := l.API.DeliverSection(t.Context(), sectionOf(2, dnsHost, smallJSON)); err != nil || ans.Applies != hostapi.SectionPendingRestart {
 			t.Fatalf("PUT = %+v, %v; want a restart", ans, err)
 		}
-		<-run.Done()
+		awaitEnd(t, run)
 		if err := <-ended; err != nil || len(types) == 0 || types[len(types)-1] != hostapi.EventRestarting {
 			t.Errorf("the stream ended with %v after %v; want restarting last", err, types)
 		}

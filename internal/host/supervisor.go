@@ -331,7 +331,7 @@ func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unboo
 		return nil
 	}
 	b.written = true
-	return []hostapi.SectionProblem{{Path: config.HostPath(s.self.Name) + "." + se.at, Message: se.Error()}}
+	return []hostapi.SectionProblem{{Path: config.HostPath(s.self.Name) + "." + se.at, Message: failureText(err)}}
 }
 
 // booting is what the boots of one run left in the namespace.

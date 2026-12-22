@@ -115,8 +115,8 @@ func TestSourceStartRefusesWithNoList(t *testing.T) {
 	path := savedPath(t)
 	s := NewSource((&fetcher{}).fetch, path, slog.New(slog.DiscardHandler))
 	err := s.Start(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "rate limit") || !strings.Contains(err.Error(), "no saved copy") {
-		t.Errorf("Start = %v, want a refusal naming the read and the missing copy", err)
+	if err == nil || !strings.HasPrefix(err.Error(), "there is no saved copy, and the read failed: ") || strings.Contains(err.Error(), "403") {
+		t.Errorf("Start = %v, want a refusal naming the missing copy in fixed words", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
@@ -124,8 +124,8 @@ func TestSourceStartRefusesWithNoList(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"read_at":"2026-11-01T00:00:00Z","full_domains":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Start(t.Context()); err == nil || !strings.Contains(err.Error(), "empty") {
-		t.Errorf("Start = %v, want an empty saved copy refused", err)
+	if err := s.Start(t.Context()); err == nil || !strings.HasPrefix(err.Error(), "the saved copy did not load, and the read failed: ") || strings.Contains(err.Error(), path) {
+		t.Errorf("Start = %v, want an empty saved copy refused in fixed words", err)
 	}
 }
 

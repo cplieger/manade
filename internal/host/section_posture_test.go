@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/resolver"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -95,13 +96,11 @@ func appliedRevision(t *testing.T, s *supervisor, rev hostapi.Revision) {
 	})
 }
 
-// A section changing open or internet, delivered with a runner running,
-// starts nothing and loads nothing until the runner ends; then the host's
-// rules, resolver and status are a fresh boot's of that section. A host
-// that becomes open keeps the old posture's disable_ipv6, which only its
-// guard's bring-up turns off.
+// A section changing internet, delivered with a runner running, starts
+// nothing and loads nothing until the runner ends; then the host's rules,
+// resolver and status are a fresh boot's of that section.
 func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
-	postures := map[string]string{"open": openHost, "internet": lanHost, "internet off": closedHost}
+	postures := map[string]string{"internet": lanHost, "internet off": closedHost}
 	for from, fromHost := range postures {
 		for to, toHost := range postures {
 			if from == to {
@@ -112,7 +111,7 @@ func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
 					s, f, run := upSupervisor(t, sectionOf(1, fromHost, smallJSON))
 					changing(t, s, run)
 					running(s, "r1")
-					v6Off := toHost != openHost
+					const v6Off = true
 					before, policy := kernelState(t, f, v6Off), statusOf(t, s).PolicyHash
 					next := sectionOf(2, toHost, smallJSON)
 					if ans := put(t, s, next); ans.Applies != hostapi.SectionPendingDrain || !slices.Equal(ans.Waiting, []string{"r1"}) {
@@ -147,21 +146,86 @@ func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
 	}
 }
 
-// A section changing only allow keeps the running posture: its learned
-// addresses, domain list and resolver stay, and the swap loads the entry.
+// A section that turns open on or off, delivered with a runner running,
+// starts nothing until the runner ends, then restarts the host; the
+// restart's boot of the saved section leaves the namespace's IPv6 on for
+// open or for an IPv6 dial target, and turns it off for a confined host
+// with none.
+func TestAnOpenChangeRestarts(t *testing.T) {
+	const v6On, v6Off = "0\n0\n", "1\n1\n"
+	for name, tc := range map[string]struct {
+		from, to, dial, disableIPv6 string
+		keepsDial                   bool
+	}{
+		"internet to open":                        {from: lanHost, to: openHost, disableIPv6: v6On},
+		"internet off to open":                    {from: closedHost, to: openHost, disableIPv6: v6On},
+		"open to internet":                        {from: openHost, to: lanHost, disableIPv6: v6Off},
+		"open to internet off":                    {from: openHost, to: closedHost, disableIPv6: v6Off},
+		"open to internet off, dialing over IPv6": {from: openHost, to: closedHost, dial: "[2001:db8::2]:7464", disableIPv6: v6On, keepsDial: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				platformOf := func(f *upFixture) *seams {
+					p := f.platform()
+					if tc.dial != "" {
+						p.Dials = func() (egress.Dials, bool) { return egress.Dials{Newest: tc.dial}, true }
+					}
+					return p
+				}
+				f := newUpFixture(t)
+				s, run := upOn(t, sectionOf(1, tc.from, smallJSON), platformOf(f))
+				changing(t, s, run)
+				running(s, "r1")
+				rules := f.kernel.save()
+				if ans := put(t, s, sectionOf(2, tc.to, smallJSON)); ans.Applies != hostapi.SectionPendingRestart || !slices.Equal(ans.Waiting, []string{"r1"}) {
+					t.Fatalf("answer %+v", ans)
+				}
+				synctest.Wait()
+				if _, err := apiOf(s).LaunchRunner(t.Context(), request("r2", "small")); !heldFor(err, hostapi.ReasonRestartPending) {
+					t.Errorf("a start with r1 running = %v", err)
+				}
+				if string(f.kernel.save()) != string(rules) || run.Err() != nil {
+					t.Fatal("the host changed its rules or restarted with r1 running")
+				}
+				exit(s, "r1")
+				awaitEnd(t, run)
+				if !errors.Is(context.Cause(run), ErrRestart) {
+					t.Fatalf("cause = %v, want the restart", context.Cause(run))
+				}
+				saved, _, _ := readSection(t.Context(), s.sectionPath)
+				if saved == nil || saved.Revision != 2 {
+					t.Fatalf("saved %+v, want the section the restart boots on", saved)
+				}
+				next := newUpFixture(t)
+				upOn(t, saved, platformOf(next))
+				if got := readAt(t, next.root, disableAll) + readAt(t, next.root, disableDefault); got != tc.disableIPv6 {
+					t.Errorf("disable_ipv6 after the restart's boot = %q, want %q", got, tc.disableIPv6)
+				}
+				nd := slices.ContainsFunc(next.kernel.chain("output"), func(r string) bool { return strings.Contains(r, "nd-neighbor-solicit") })
+				if tc.keepsDial && !nd {
+					t.Error("the restart's boot accepts no neighbour discovery for the IPv6 dial target")
+				}
+			})
+		})
+	}
+}
+
+// A section that only removes an allow entry keeps the running posture:
+// its learned addresses, domain list and resolver stay, and the swap
+// unloads the entry.
 func TestAnAllowSectionKeepsThePosture(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s, f, run := upSupervisor(t, sectionOf(1, closedHost, smallJSON))
+		s, f, run := upSupervisor(t, sectionOf(1, `{"egress": {"internet": false, "allow": [{"to": "10.0.0.50", "ports": [5432]}]}}`, smallJSON))
 		changing(t, s, run)
 		p := s.net.posture.Load()
 		learn(t.Context(), p.gh.learner, []resolver.Record{{Addr: netip.MustParseAddr("140.82.121.10"), TTL: time.Hour}})
 		fetches := strings.Count(strings.Join(f.events, " "), "domains")
-		ans := put(t, s, sectionOf(2, `{"egress": {"internet": false, "allow": [{"to": "10.0.0.50", "ports": [5432]}]}}`, smallJSON))
+		ans := put(t, s, sectionOf(2, closedHost, smallJSON))
 		synctest.Wait()
 		if ans.Applies != hostapi.SectionApplied || s.sectionStatus().Revision != 2 {
 			t.Errorf("answer %+v, section %+v", ans, s.sectionStatus())
 		}
-		if s.net.posture.Load() != p || len(s.net.section().Egress.Allow) != 1 {
+		if s.net.posture.Load() != p || len(s.net.section().Egress.Allow) != 0 {
 			t.Error("an allow change built a new posture")
 		}
 		if st := statusOf(t, s).GitHub; st == nil || st.Addresses != 1 {
@@ -170,8 +234,8 @@ func TestAnAllowSectionKeepsThePosture(t *testing.T) {
 		if got := strings.Count(strings.Join(f.events, " "), "domains"); got != fetches || f.dnsUDP.isClosed() {
 			t.Errorf("the swap read the domain list %d more times or closed the resolver", got-fetches)
 		}
-		if !slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
-			t.Error("the allow entry was not loaded")
+		if slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
+			t.Error("the removed allow entry is still loaded")
 		}
 	})
 }
@@ -258,15 +322,16 @@ func TestAPostureRebuildThatFails(t *testing.T) {
 			var wg sync.WaitGroup
 			wg.Go(func() { held <- s.net.hold(run) })
 			wg.Go(func() { s.changes(run, s.cancelRun) })
+			refused := errors.New("refused")
 			s.net.seams.FetchDomains = func(context.Context) (resolver.Domains, error) {
 				f.kernel.mu.Lock()
-				f.kernel.fail["nft -f -"] = errors.New("refused")
+				f.kernel.fail["nft -f -"] = refused
 				f.kernel.mu.Unlock()
 				return resolver.Domains{}, errors.New("403 rate limit exceeded")
 			}
 			put(t, s, sectionOf(2, closedHost, smallJSON))
-			<-run.Done()
-			if cause := context.Cause(run); cause == nil || !strings.Contains(cause.Error(), "old egress posture") || !strings.Contains(cause.Error(), "refused") {
+			awaitEnd(t, run)
+			if cause := context.Cause(run); cause == nil || !strings.Contains(cause.Error(), "old egress posture") || !errors.Is(cause, refused) {
 				t.Errorf("the run ended with %v, want the failed return to the old posture", cause)
 			}
 			// The run's end, not the hold, stops the daemon: hold answers nil

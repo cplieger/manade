@@ -59,8 +59,8 @@ func TestUpInternetFalse(t *testing.T) {
 		f := newUpFixture(t)
 		f.fetchErr = errors.New("403 rate limit exceeded")
 		_, err := bringUp(t.Context(), closedSection(), f.platform(), guardHooks{})
-		if err == nil || !strings.Contains(err.Error(), "domain list") || !strings.Contains(err.Error(), "no saved copy") {
-			t.Errorf("Up = %v, want the refusal naming the list", err)
+		if se, ok := errors.AsType[*stepError](err); !ok || se.at != "egress.internet" || !strings.HasPrefix(err.Error(), "GitHub's domain list could not be read: there is no saved copy, and the read failed: ") || strings.Contains(err.Error(), "403") {
+			t.Errorf("Up = %v, want the refusal at egress.internet naming the list and the missing copy, and nothing of the failed read's text", err)
 		}
 		if slices.Contains(f.events, "lookup") || slices.Contains(f.events, "daemon") || !f.dnsUDP.isClosed() || !f.dnsTCP.isClosed() {
 			t.Errorf("events %q, resolver closed %v, want no lookup, no daemon and the resolver closed", f.events, f.dnsUDP.isClosed())
