@@ -105,11 +105,16 @@ type stepError struct {
 	words string
 }
 
-func (e *stepError) Error() string { return e.words + ": " + e.err.Error() }
+// Error is the step's words and its cause's errno text, never the cause's
+// own text, which can quote the section's addresses, names and paths.
+func (e *stepError) Error() string {
+	if r := slogx.Reason(e.err); r != "" {
+		return e.words + ": " + r
+	}
+	return e.words
+}
 func (e *stepError) Unwrap() error { return e.err }
 
-// step answers err as section field at's failure, worded as words, nil
-// for nil.
 func step(at, words string, err error) error {
 	if err == nil {
 		return nil
@@ -117,20 +122,19 @@ func step(at, words string, err error) error {
 	return &stepError{at: at, words: words, err: err}
 }
 
-// failureText is err as the section's status and answer, a refusal, the
-// held starts and the log show it: the failed step's words and the
-// system's reason, never err's own text, which can quote the section's
-// addresses and names (A12).
+// failureText is a failed apply's text on the section's status and answer,
+// the held starts and the log: its step's, or for a failed swap the
+// rules', words and errno, never the error's own text.
 func failureText(err error) string {
-	text := "the egress rules did not load"
 	if se, ok := errors.AsType[*stepError](err); ok {
-		text = se.words
+		return se.Error()
 	}
-	if r := slogx.Reason(err); r != "" {
-		text += ": " + r
-	}
-	return text
+	return (&stepError{words: egressFailed, err: err}).Error()
 }
+
+// egressFailed words a failure of the rules the guard holds: their load,
+// their read-back or the namespace's IPv6 setting.
+const egressFailed = "the egress rules did not apply"
 
 // hostNet is a host whose namespace, rules and daemon are up.
 type hostNet struct {
@@ -229,7 +233,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 	pst := n.newPosture(h)
 	n.posture.Store(pst)
 	if err := pst.guard.bring(ctx); err != nil {
-		return nil, step("egress", "the egress rules did not load", err)
+		return nil, step("egress", egressFailed, err)
 	}
 	if err := n.serveDNS(ctx); err != nil {
 		return nil, err

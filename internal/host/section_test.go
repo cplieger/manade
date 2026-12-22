@@ -73,7 +73,6 @@ func upAs(t *testing.T, self *config.Self, sec *hostapi.Section, p *seams) (s *s
 	return upLogging(t, self, sec, p, slog.New(slog.DiscardHandler))
 }
 
-// upLogging is upAs with the supervisor's log written to log.
 func upLogging(t *testing.T, self *config.Self, sec *hostapi.Section, p *seams, log *slog.Logger) (s *supervisor, run context.Context) {
 	t.Helper()
 	dir := t.TempDir()
@@ -146,7 +145,6 @@ func exit(s *supervisor, name string) {
 	s.runners.changed(name)
 }
 
-// removed takes runner name off the host.
 func removed(s *supervisor, name string) {
 	s.runners.mu.Lock()
 	defer s.runners.mu.Unlock()
@@ -661,8 +659,7 @@ func TestAFailedRebuildIsRetried(t *testing.T) {
 }
 
 // The rows, the strictest a change touches winning: a change that widens
-// what a runner reaches drains, one that does not swaps (design §8 "D12
-// amendment").
+// what a runner reaches drains, one that does not swaps.
 func TestRowOf(t *testing.T) {
 	ranged := func(bounds ...uint16) *config.Host {
 		h := section("10.0.0.50/32")
@@ -700,6 +697,7 @@ func TestRowOf(t *testing.T) {
 		"a block6 entry removed":             {v6("fd00:1::/48", "fd00:2::/48"), v6("fd00:1::/48"), rowPosture},
 		"an allow entry removed":             {section("10.0.0.50/32", "10.0.0.60/32"), section("10.0.0.50/32"), rowSwap},
 		"a block6 entry added":               {v6(), v6("fd00:1::/48"), rowSwap},
+		"an allow entry's ports reordered":   {ranged(443, 443, 5432, 5432), ranged(5432, 5432, 443, 443), rowSwap},
 		"the allow entries reordered":        {section("10.0.0.50/32", "10.0.0.60/32"), section("10.0.0.60/32", "10.0.0.50/32"), rowSwap},
 		"a widening that also turns ipv6 on": {section(), func() *config.Host { h := v6Section(); h.Egress.Allow = section("10.0.0.50/32").Egress.Allow; return h }(), rowRestart},
 		"internet":                           {section(), closedSection(), rowPosture},
@@ -720,15 +718,15 @@ func TestRowOf(t *testing.T) {
 
 // The failure texts the section's surfaces show.
 const (
-	rulesFailed   = "the egress rules did not load"
+	rulesFailed   = "the egress rules did not apply"
 	domainsFailed = "GitHub's domain list could not be read"
 )
 
 // A section that widens what a runner reaches drains first: from its
 // delivery no start, every runner on the host held until it has exited or
 // been removed, then the rules, resolver mode and status of a fresh boot
-// of the new section. One that narrows swaps at once with the runners
-// running (design §8 "D12 amendment").
+// of the new section, by a rebuild and never the swap. One that narrows
+// swaps at once with the runners running.
 func TestAWideningDrains(t *testing.T) {
 	const (
 		twoHosts = `{"egress": {"allow": [{"to": "10.0.0.50", "ports": [5432]}, {"to": "10.0.0.60", "ports": [443]}]}}`
@@ -745,60 +743,68 @@ func TestAWideningDrains(t *testing.T) {
 		"a block6 entry removed":             {v6Two, v6One, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newUpFixture(t)
-			if tc.ipv6 {
-				withIPv6(t, f)
-			}
-			s, run := upOn(t, sectionOf(1, tc.from, smallJSON), f.platform())
-			changing(t, s, run)
-			running(s, "r-busy")
-			running(s, "r-idle")
-			ans := deliver(t, s, sectionOf(2, tc.to, smallJSON))
-			if ans.Applies != hostapi.SectionPendingDrain || !slices.Equal(ans.Waiting, []string{"r-busy", "r-idle"}) {
-				t.Errorf("answer %+v", ans)
-			}
-			held := func(when string) {
-				t.Helper()
-				st := s.runners.profileStatus()
-				if st[0].Ready || st[0].Reason != hostapi.ReasonEgressChangePending || !strings.Contains(st[0].Detail, "widens what a runner reaches") || strings.Contains(st[0].Detail, "10.0.0.") || strings.Contains(st[0].Detail, "fd00:") {
-					t.Errorf("%s: profiles = %+v, want held in fixed text", when, st)
+			synctest.Test(t, func(t *testing.T) {
+				f := newUpFixture(t)
+				if tc.ipv6 {
+					withIPv6(t, f)
 				}
-				_, err := s.runners.accept(t.Context(), request("r-new", "small"))
-				if nr, ok := errors.AsType[*hostapi.NotReadyError](err); !ok || nr.Reason != hostapi.ReasonEgressChangePending || strings.Contains(nr.Detail, "10.0.0.") || strings.Contains(nr.Detail, "fd00:") {
-					t.Errorf("%s: a start = %v, want held in fixed text", when, err)
+				s, run := upOn(t, sectionOf(1, tc.from, smallJSON), f.platform())
+				changing(t, s, run)
+				running(s, "r-busy")
+				running(s, "r-idle")
+				p, rules := s.net.posture.Load(), f.kernel.save()
+				ans := deliver(t, s, sectionOf(2, tc.to, smallJSON))
+				if ans.Applies != hostapi.SectionPendingDrain || !slices.Equal(ans.Waiting, []string{"r-busy", "r-idle"}) {
+					t.Errorf("answer %+v", ans)
 				}
-				if s.running.raw.Revision != 1 {
-					t.Fatalf("%s: the section applied", when)
+				held := func(when string) {
+					t.Helper()
+					st := s.runners.profileStatus()
+					if st[0].Ready || st[0].Reason != hostapi.ReasonEgressChangePending || !strings.Contains(st[0].Detail, "widens what a runner reaches") || strings.Contains(st[0].Detail, "10.0.0.") || strings.Contains(st[0].Detail, "fd00:") {
+						t.Errorf("%s: profiles = %+v, want held in fixed text", when, st)
+					}
+					_, err := s.runners.accept(t.Context(), request("r-new", "small"))
+					if nr, ok := errors.AsType[*hostapi.NotReadyError](err); !ok || nr.Reason != hostapi.ReasonEgressChangePending || strings.Contains(nr.Detail, "10.0.0.") || strings.Contains(nr.Detail, "fd00:") {
+						t.Errorf("%s: a start = %v, want held in fixed text", when, err)
+					}
+					if s.running.raw.Revision != 1 || string(f.kernel.save()) != string(rules) {
+						t.Fatalf("%s: the section applied, or the rules changed", when)
+					}
 				}
-			}
-			held("both running")
-			exit(s, "r-busy")
-			time.Sleep(50 * time.Millisecond)
-			held("one exited")
-			removed(s, "r-idle")
-			waitFor(t, "the section applied", func() bool { return s.sectionStatus().State == hostapi.SectionRunning && s.running.raw.Revision == 2 })
-			fresh := newUpFixture(t)
-			if tc.ipv6 {
-				withIPv6(t, fresh)
-			}
-			upNet(t, fresh, s.running.host)
-			if got, want := kernelState(t, f, !tc.ipv6), kernelState(t, fresh, !tc.ipv6); got != want {
-				t.Errorf("after the drain:\n%s\nwant a fresh boot's:\n%s", got, want)
-			}
-			if st := s.runners.profileStatus(); st[0].Reason == hostapi.ReasonEgressChangePending {
-				t.Errorf("profiles = %+v, want the hold lifted", st)
-			}
+				synctest.Wait()
+				held("both running")
+				exit(s, "r-busy")
+				synctest.Wait()
+				held("one exited")
+				removed(s, "r-idle")
+				waitFor(t, "the section applied", func() bool { return s.sectionStatus().State == hostapi.SectionRunning && s.running.raw.Revision == 2 })
+				fresh := newUpFixture(t)
+				if tc.ipv6 {
+					withIPv6(t, fresh)
+				}
+				upNet(t, fresh, s.running.host)
+				if got, want := kernelState(t, f, !tc.ipv6), kernelState(t, fresh, !tc.ipv6); got != want {
+					t.Errorf("after the drain:\n%s\nwant a fresh boot's:\n%s", got, want)
+				}
+				if st := s.runners.profileStatus(); st[0].Reason == hostapi.ReasonEgressChangePending {
+					t.Errorf("profiles = %+v, want the hold lifted", st)
+				}
+				if s.net.posture.Load() == p {
+					t.Error("the widening swapped the rules instead of rebuilding the posture")
+				}
+			})
 		})
 	}
 	t.Run("an allow entry removed swaps at once with the runners running", func(t *testing.T) {
 		s, f, run := upSupervisor(t, sectionOf(1, twoHosts, smallJSON))
 		changing(t, s, run)
 		running(s, "r-busy")
+		p := s.net.posture.Load()
 		if ans := deliver(t, s, sectionOf(2, allowHost, smallJSON)); ans.Applies != hostapi.SectionApplied || s.running.raw.Revision != 2 {
 			t.Errorf("answer %+v, running revision %d", ans, s.running.raw.Revision)
 		}
-		if slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "10.0.0.60") }) {
-			t.Error("the removed allow entry is still loaded")
+		if slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "10.0.0.60") }) || s.net.posture.Load() != p {
+			t.Error("the removed allow entry is still loaded, or the narrowing rebuilt the posture")
 		}
 		if _, err := s.runners.accept(t.Context(), request("r-new", "small")); heldFor(err, hostapi.ReasonEgressChangePending) {
 			t.Errorf("a start after the swap = %v", err)
@@ -808,13 +814,14 @@ func TestAWideningDrains(t *testing.T) {
 
 // A widening whose rebuild fails shows its step's words on the section's
 // status and answer, the held starts and the log, never the rule load's
-// own text, which quotes the section's addresses (A12).
+// own text, which quotes the section's addresses.
 func TestAFailedWideningShowsNoSetting(t *testing.T) {
 	f := newUpFixture(t)
 	var log syncBuffer
 	s, run := upLogging(t, lanSelf(), sectionOf(1, lanHost, smallJSON), f.platform(), slog.New(slog.NewTextHandler(&log, nil)))
 	f.kernel.failOnce["nft -f -"] = errors.New("canary: add rule inet manade forward ip daddr 10.0.0.50 tcp dport 5432 accept")
 	changing(t, s, run)
+	p := s.net.posture.Load()
 	deliver(t, s, sectionOf(2, allowHost, smallJSON))
 	waitFor(t, "the rebuild failed", func() bool { return s.sectionStatus().State == hostapi.SectionEgressFailed })
 	s.sectionMu.Lock()
@@ -836,7 +843,7 @@ func TestAFailedWideningShowsNoSetting(t *testing.T) {
 			t.Errorf("%s = %q, want the step's words and nothing of the setting", where, text)
 		}
 	}
-	if len(s.host().Egress.Allow) != 0 {
-		t.Error("the failed rebuild left the new posture")
+	if len(s.host().Egress.Allow) != 0 || s.net.posture.Load() == p {
+		t.Error("the failed widening left the new posture, or was tried by the swap")
 	}
 }

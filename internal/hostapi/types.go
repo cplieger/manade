@@ -106,7 +106,8 @@ const (
 	SectionApplied SectionApplies = "applied"
 	// SectionPendingDrain changes the host's open or internet key, or widens
 	// what a runner reaches (an allow entry added or changed, a block6 entry
-	// removed), which applies once every runner on it has ended.
+	// removed), which applies once every runner on it has ended. A section
+	// that also needs a restart is SectionPendingRestart.
 	SectionPendingDrain SectionApplies = "pending_drain"
 	// SectionPendingRestart changes a key only a restart applies; the host
 	// restarts once every runner on it has ended.
@@ -120,7 +121,8 @@ const (
 type SectionAnswer struct {
 	Hash    string         `json:"hash"`
 	Applies SectionApplies `json:"applies"`
-	// Detail is the step a failed section failed at, in fixed words.
+	// Detail names the step a failed section failed at in fixed words, with
+	// the system's reason when there is one.
 	Detail string `json:"detail,omitempty"`
 	// Waiting names the runners a pending section waits for.
 	Waiting []string `json:"waiting,omitempty"`
@@ -162,8 +164,8 @@ type SectionStatus struct {
 	// first; PendingHash an accepted one it holds pending.
 	Hash        string `json:"hash,omitempty"`
 	PendingHash string `json:"pending_hash,omitempty"`
-	// Failure is the step the pending section failed to apply at, in fixed
-	// words.
+	// Failure names the step the pending section failed to apply at in
+	// fixed words, with the system's reason when there is one.
 	Failure string `json:"failure,omitempty"`
 	// Waiting names the runners the pending section waits for.
 	Waiting         []string `json:"waiting,omitempty"`
@@ -379,7 +381,7 @@ const (
 	// exited or been removed, then while it rebuilds its egress; Detail
 	// names the runners.
 	ReasonEgressChangePending Reason = "egress_change_pending"
-	// ReasonEgressChangeFailed is every profile once a section's rules
+	// ReasonEgressChangeFailed is every profile once a section's egress
 	// failed to apply and the host kept its old egress; Detail names the
 	// failed step, which the host retries.
 	ReasonEgressChangeFailed Reason = "egress_change_failed"

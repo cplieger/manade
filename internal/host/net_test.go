@@ -209,7 +209,7 @@ func TestUp(t *testing.T) {
 		f := newUpFixture(t)
 		f.lookupErr = errors.New("i/o timeout")
 		_, err := bringUp(t.Context(), section(), f.platform(), guardHooks{})
-		if err == nil || !strings.Contains(err.Error(), "hosts[lan].dns") || slices.Contains(f.events, "daemon") || !f.dnsUDP.isClosed() {
+		if se, ok := errors.AsType[*stepError](err); !ok || se.at != "dns" || strings.Contains(err.Error(), "hosts[") || slices.Contains(f.events, "daemon") || !f.dnsUDP.isClosed() {
 			t.Errorf("Up = %v, events %q, resolver closed %v, want the refusal before any daemon with the resolver stopped", err, f.events, f.dnsUDP.isClosed())
 		}
 	})

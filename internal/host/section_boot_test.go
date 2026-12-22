@@ -307,7 +307,7 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"the rule load", allowHost, "hosts[lan].egress", "the egress rules did not load", func(_ *testing.T, f *upFixture, _ *seams) {
+		{"the rule load", allowHost, "hosts[lan].egress", "the egress rules did not apply", func(_ *testing.T, f *upFixture, _ *seams) {
 			f.kernel.failOnce["nft -f -"] = errors.New("refused")
 		}},
 		{"GitHub's domain list", closedHost, "hosts[lan].egress.internet", "GitHub's domain list could not be read", func(_ *testing.T, f *upFixture, _ *seams) {
@@ -381,8 +381,8 @@ func TestABootStepFailureOfABootedSectionEndsTheRun(t *testing.T) {
 	}
 	s.bootSaved(t.Context())
 	n, err := s.boot(t.Context())
-	if n != nil || err == nil || errors.Is(err, ErrRestart) || !strings.Contains(err.Error(), "hosts[lan].dns") {
-		t.Errorf("boot = %v, %v; want the run ended on the lookup", n, err)
+	if n != nil || err == nil || errors.Is(err, ErrRestart) || !strings.HasPrefix(err.Error(), "GitHub's API name did not resolve") || strings.Contains(err.Error(), "hosts[") {
+		t.Errorf("boot = %v, %v; want the run ended on the lookup in the step's words", n, err)
 	}
 	if saved, ok, err := readSection(t.Context(), s.sectionPath); !ok || err != nil || saved.Revision != 1 {
 		t.Errorf("saved %+v, %v, %v; want the section kept", saved, ok, err)
