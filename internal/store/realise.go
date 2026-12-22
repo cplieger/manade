@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"time"
@@ -379,8 +380,9 @@ func WriteDerive(tx *bolttable.Tx, d Derived, rows []Binding) error {
 
 // CheckDerive answers the first rule rows break as a derive at sequence seq
 // over stored, the rows the store holds: each row well formed, given once
-// and held to its stored copy (checkTransition), and no key held by two
-// active bindings once rows replace their stored copies.
+// and held to its stored copy (checkTransition); once rows replace their
+// stored copies, no key held by two active bindings and each permission
+// predecessor naming its key's active binding.
 //
 //deadset:ignore DS1102 -- derive's table tests hold every scenario's rows to it
 func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
@@ -408,97 +410,271 @@ func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
 	for i := range rows {
 		after[rows[i].ID] = &rows[i]
 	}
-	return oneActivePerKey(after)
+	return checkKeys(after, rows)
 }
 
-// oneActivePerKey answers whether two of rows are active bindings of one
-// key.
-func oneActivePerKey(rows map[string]*Binding) error {
-	keys := map[string]bool{}
+// checkKeys answers the first key rule rows break once written over the
+// stored rows, after: no key held by two active bindings, and each of rows
+// that is a permission predecessor naming its key's active binding, none
+// when the key has none.
+func checkKeys(after map[string]*Binding, rows []Binding) error {
+	active, err := activeByKey(after)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if p := &rows[i]; p.DrainClass == DrainPermission && p.ReplacedBy != active[string(p.key())] {
+			return fmt.Errorf("store: binding %d: a permission predecessor names a replacement other than its key's active binding", i)
+		}
+	}
+	return nil
+}
+
+// activeByKey answers the ID of each key's active binding among rows, or
+// the refusal when two are active bindings of one key.
+func activeByKey(rows map[string]*Binding) (map[string]string, error) {
+	keys := map[string]string{}
 	for _, b := range rows {
 		if b.State != StateActive {
 			continue
 		}
 		k := string(b.key())
-		if keys[k] {
-			return errors.New("store: a key holds two active bindings")
+		if _, ok := keys[k]; ok {
+			return nil, errors.New("store: a key holds two active bindings")
 		}
-		keys[k] = true
+		keys[k] = b.ID
 	}
-	return nil
+	return keys, nil
 }
 
-// checkTransition answers the first stored fact b, a derive's row at
-// sequence seq, rewrites over was, its stored copy, or an empty binding
-// when it is not stored (design §9.5 "Facts and projections").
-func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
+// writes is what one transition of a binding writes over its stored copy:
+// every field it does not name is held, so a field the store gains is
+// held until a transition names it (design §9.5 "Facts and projections").
+type writes struct {
+	name string
+	// identity is a create's: the row's ID, forge, account, profile,
+	// strategy, credential and name holder.
+	identity                              bool
+	state, class, cause, since            bool
+	revision, definition, replacedBy      bool
+	addMembers, removeMembers, departures bool
+}
+
+// The transitions a derive writes (derive.Run): a create, a keep, a restore
+// of a drain, the start of a settings or realisation drain, a freeze into a
+// permission predecessor, a later derive of a drain or of a predecessor, and
+// a cut.
+var (
+	creates      = writes{name: "a create", identity: true, state: true, since: true, revision: true, definition: true, addMembers: true}
+	keeps        = writes{name: "a keep", revision: true, definition: true, addMembers: true, removeMembers: true}
+	restores     = writes{name: "a restore", state: true, class: true, since: true, revision: true, definition: true, addMembers: true, removeMembers: true, departures: true}
+	drainStarts  = writes{name: "a drain's start", state: true, class: true, since: true, revision: true, removeMembers: true, departures: true}
+	freezes      = writes{name: "a freeze", state: true, class: true, since: true, replacedBy: true, removeMembers: true, departures: true}
+	drains       = writes{name: "a drain's derive", class: true, removeMembers: true, departures: true}
+	predecessors = writes{name: "a predecessor's derive", replacedBy: true, removeMembers: true, departures: true}
+	cuts         = writes{name: "a cut", state: true, class: true, cause: true, since: true, replacedBy: true, removeMembers: true, departures: true}
+)
+
+// transitionOf answers the transition a derive writes from was, the stored
+// copy (not stored: none), to b, or the refusal of one no derive writes.
+func transitionOf(was *Binding, stored bool, b *Binding) (*writes, error) {
 	switch {
-	case !same(b.realised(), was.realised()):
-		return errors.New("a derive changes a realiser fact")
+	case !stored && b.State != StateActive:
+		return nil, errors.New("a derive creates only an active binding")
 	case !stored:
+		return &creates, nil
+	}
+	if err := refusedTransition(was, b); err != nil {
+		return nil, err
+	}
+	return liveTransition(was, b), nil
+}
+
+// refusedTransition answers the refusal of b, a write over was, a stored
+// row, that no derive makes: another key, a cut or deleted row written
+// again, a delete, or a permission predecessor that stops being one before
+// its cut.
+func refusedTransition(was, b *Binding) error {
+	switch {
 	case !bytes.Equal(was.key(), b.key()):
 		return errors.New("a stored binding keeps its key")
 	case was.State == StateCut || was.State == StateDeleted:
 		return errors.New("a cut binding written again")
-	default:
-		if err := checkHeld(was, b); err != nil {
-			return err
-		}
-	}
-	return checkMemberTransitions(was, b, seq)
-}
-
-// checkHeld answers the first fact a derive recorded on was, a stored live
-// binding, that b rewrites.
-func checkHeld(was, b *Binding) error {
-	freezes := b.DrainClass == DrainPermission && was.DrainClass != DrainPermission
-	switch {
-	case was.DrainClass == DrainPermission && b.State != StateCut && b.DrainClass != DrainPermission:
+	case b.State == StateDeleted:
+		return errors.New("a derive deletes no binding")
+	case b.State != StateCut && was.DrainClass == DrainPermission && b.DrainClass != DrainPermission:
 		return errors.New("a permission predecessor that stops being one")
-	case b.NameHolder != was.NameHolder:
-		return errors.New("a name holder rewritten")
-	case b.State == was.State && !freezes && !b.Since.Equal(was.Since):
-		return errors.New("a binding's start moved within its state")
-	case b.State != StateActive && (!same(b.Snapshot, was.Snapshot) || !same(b.Privilege, was.Privilege)):
-		return errors.New("an inactive binding's snapshot or privilege rewritten")
-	case was.State == StateDraining && b.State != StateActive && b.Revision != was.Revision:
-		return errors.New("a draining binding's revision rewritten")
 	}
 	return nil
 }
 
-// checkMemberTransitions answers the first stored member fact b rewrites
-// over was at the derive's sequence seq (design §9.5 "A departure's
-// sequence").
-func checkMemberTransitions(was, b *Binding, seq uint64) error {
+// liveTransition answers the transition from was, a stored active or
+// draining row, to b.
+func liveTransition(was, b *Binding) *writes {
+	switch {
+	case b.State == StateCut:
+		return &cuts
+	case b.State == StateActive && was.State == StateActive:
+		return &keeps
+	case b.State == StateActive:
+		return &restores
+	case b.DrainClass == DrainPermission && was.DrainClass == DrainPermission:
+		return &predecessors
+	case b.DrainClass == DrainPermission:
+		return &freezes
+	case was.State == StateActive:
+		return &drainStarts
+	}
+	return &drains
+}
+
+// checkTransition answers the first rule b, a derive's row at sequence seq,
+// breaks over was, its stored copy, or an empty binding when it is not
+// stored: no realiser fact changed, and nothing changed that b's transition
+// does not write, on the row or on a member.
+func checkTransition(was *Binding, stored bool, b *Binding, seq uint64) error {
+	if !same(b.realised(), was.realised()) {
+		return errors.New("a derive changes a realiser fact")
+	}
+	w, err := transitionOf(was, stored, b)
+	if err != nil {
+		return err
+	}
+	if err := checkMemberTransitions(was, b, w, seq); err != nil {
+		return err
+	}
+	x := *was
+	w.overlay(&x, b)
+	x.Members = b.Members
+	if f := firstChange(&x, b); f != "" {
+		return fmt.Errorf("%s rewrites %s", w.name, f)
+	}
+	return nil
+}
+
+// overlay copies onto x the fields of b that w writes.
+func (w *writes) overlay(x, b *Binding) {
+	if w.identity {
+		x.ID, x.Forge, x.Account, x.Profile, x.Strategy = b.ID, b.Forge, b.Account, b.Profile, b.Strategy
+		x.Credential, x.NameHolder = b.Credential, b.NameHolder
+	}
+	if w.state {
+		x.State = b.State
+	}
+	if w.class {
+		x.DrainClass = b.DrainClass
+	}
+	if w.cause {
+		x.Cause = b.Cause
+	}
+	if w.since {
+		x.Since = b.Since
+	}
+	if w.revision {
+		x.Revision = b.Revision
+	}
+	if w.definition {
+		x.Snapshot, x.Privilege = b.Snapshot, b.Privilege
+	}
+	if w.replacedBy {
+		x.ReplacedBy = b.ReplacedBy
+	}
+}
+
+// checkMemberTransitions answers the first rule b's members break over
+// was's under w at the derive's sequence seq: a member added only by a
+// transition that adds, removed only by one that removes and never once
+// finished, and each member changed only in its departure, where w writes
+// departures, by the rules of §9.5 "A departure's sequence".
+func checkMemberTransitions(was, b *Binding, w *writes, seq uint64) error {
 	stored := make(map[forge.ID]*Member, len(was.Members))
 	for k := range was.Members {
 		stored[was.Members[k].Repository] = &was.Members[k]
 	}
 	for j := range b.Members {
 		m := &b.Members[j]
-		var before Member
-		if w, ok := stored[m.Repository]; ok {
-			before = *w
-			delete(stored, m.Repository)
-		}
+		before, ok := stored[m.Repository]
 		switch {
-		case !same(m.realised(), before.realised()):
-			return fmt.Errorf("member %d: a derive changes a realiser fact", j)
-		case before.Departure == DepartureFinished && m.Departure != DepartureFinished:
-			return fmt.Errorf("member %d: a finished member undone", j)
-		case !before.LeavingSince.IsZero() && m.Departure == DepartureSettings && !m.LeavingSince.Equal(before.LeavingSince):
-			return fmt.Errorf("member %d: a recorded start moved or cleared", j)
-		case m.LeavingSeq != 0 && m.LeavingSeq != cmp.Or(before.LeavingSeq, seq):
-			return fmt.Errorf("member %d: a leaving sequence of another departure", j)
+		case ok:
+			delete(stored, m.Repository)
+		case !w.addMembers:
+			return fmt.Errorf("member %d: %s adds a member", j, w.name)
+		default:
+			before = &Member{Repository: m.Repository}
+		}
+		if err := checkDeparture(before, m, b, seq); err != nil {
+			return fmt.Errorf("member %d: %w", j, err)
+		}
+		x := *before
+		if w.departures {
+			x.Departure, x.LeavingSince, x.LeavingSeq = m.Departure, m.LeavingSince, m.LeavingSeq
+		}
+		if f := firstChange(&x, m); f != "" {
+			return fmt.Errorf("member %d: %s rewrites %s", j, w.name, f)
 		}
 	}
-	for _, w := range stored {
-		if w.Departure == DepartureFinished {
+	for _, m := range stored {
+		switch {
+		case m.Departure == DepartureFinished:
 			return errors.New("a finished member written out")
+		case !w.removeMembers:
+			return fmt.Errorf("%s removes a member", w.name)
 		}
 	}
 	return nil
+}
+
+// checkDeparture answers the first rule m, a derive's member of b at
+// sequence seq, breaks over before, its stored copy: no realiser fact
+// changed; finished kept; a recorded start kept while b drains, cleared
+// only by a restore or at a permission predecessor's regrant, which makes
+// m a handoff; and a leaving sequence its departure's own.
+func checkDeparture(before, m *Member, b *Binding, seq uint64) error {
+	regrant := b.State == StateDraining && b.DrainClass == DrainPermission && m.Departure == DepartureHandoff
+	switch {
+	case !same(m.realised(), before.realised()):
+		return errors.New("a derive changes a realiser fact")
+	case before.Departure == DepartureFinished && m.Departure != DepartureFinished:
+		return errors.New("a finished member undone")
+	case !before.LeavingSince.IsZero() && b.State != StateActive && !regrant && !m.LeavingSince.Equal(before.LeavingSince):
+		return errors.New("a recorded start moved or cleared")
+	case m.LeavingSeq != 0 && m.LeavingSeq != cmp.Or(before.LeavingSeq, seq):
+		return errors.New("a leaving sequence of another departure")
+	}
+	return nil
+}
+
+// firstChange answers the name of the first field, in the order of their
+// names, whose encoding differs between x and b, "" when none.
+func firstChange[T any](x, b *T) string {
+	fx, okX := fields(x)
+	fb, okB := fields(b)
+	if !okX || !okB {
+		return "a field that does not encode"
+	}
+	names := slices.Sorted(maps.Keys(fx))
+	for k := range fb {
+		if _, ok := fx[k]; !ok {
+			names = append(names, k)
+		}
+	}
+	slices.Sort(names)
+	for _, k := range names {
+		if !bytes.Equal(fx[k], fb[k]) {
+			return k
+		}
+	}
+	return ""
+}
+
+// fields answers v's encoding as the store writes it, by field name.
+func fields(v any) (map[string]json.RawMessage, bool) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, false
+	}
+	var out map[string]json.RawMessage
+	return out, json.Unmarshal(raw, &out) == nil
 }
 
 // realiserFacts is what the realiser alone writes on a binding, from what
@@ -599,7 +775,7 @@ func onlyRealised(was, b *Binding) bool {
 
 // checkBinding answers the first rule b breaks, named in fixed text: a
 // row's ID or enum member can hold any bytes a hand-edited file or a bug
-// put there, so no refusal echoes one (A12).
+// put there, so no refusal echoes one.
 func checkBinding(b *Binding, seq uint64) error {
 	switch {
 	case b.ID == "":
@@ -763,8 +939,8 @@ func checkIntents(g *GitHubObjects) error {
 	return nil
 }
 
-// checkLifecycle holds the class to the drain: a draining binding has one
-// of the three, any other none, so every cut has one shape (§9.5).
+// checkLifecycle holds a binding's class to its state: one of the three on
+// a draining binding, none on any other (§9.5).
 func checkLifecycle(st BindingState, c DrainClass) error {
 	switch st {
 	case StateActive, StateCut, StateDeleted:

@@ -143,21 +143,28 @@ func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 			b.State, b.DrainClass, b.Since = StateDraining, c, at.Add(time.Hour)
 			b.Members[0].Departure = d
 			if d == DepartureSettings {
-				b.Members[0].LeavingSeq = 1
+				b.Members[0].LeavingSeq = 2
 			}
 			return b
 		}
 	}
-	for c, fixture := range map[DrainClass]func(*testing.T, time.Time) Binding{
-		DrainSettings:    draining(DrainSettings, DepartureSettings),
-		DrainRealisation: draining(DrainRealisation, DepartureHandoff),
-		DrainPermission:  frozenBinding,
+	frozenNow := func(t *testing.T, at time.Time) Binding {
+		b := frozenBinding(t, at)
+		b.Members[1].LeavingSeq = 2
+		return b
+	}
+	for c, drain := range map[DrainClass]struct {
+		active, drained func(*testing.T, time.Time) Binding
+	}{
+		DrainSettings:    {repoBinding, draining(DrainSettings, DepartureSettings)},
+		DrainRealisation: {repoBinding, draining(DrainRealisation, DepartureHandoff)},
+		DrainPermission:  {groupBinding, frozenNow},
 	} {
 		t.Run(string(c), func(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
-			b := fixture(t, at)
-			if err := commit(t.Context(), s, Derived{Revision: 5, Sequence: 1}, []Binding{b}); err != nil {
+			seed(t, s, Derived{Revision: 5, Sequence: 1}, drain.active(t, at))
+			if err := commit(t.Context(), s, Derived{Revision: 5, Sequence: 2}, []Binding{drain.drained(t, at)}); err != nil {
 				t.Fatalf("commit: %v", err)
 			}
 			_, got, err := s.Bindings(t.Context())
@@ -250,7 +257,7 @@ func TestWriteDeriveRefusesAMalformedDeparture(t *testing.T) {
 		}},
 		"a leaving sequence on a handoff":     {"a leaving sequence on a member not leaving", func(b *Binding) { b.Members[0].LeavingSeq = 1 }},
 		"a leaving member with no sequence":   {"a leaving member with no sequence", func(b *Binding) { b.Members[1].LeavingSeq = 0 }},
-		"a leaving sequence after its derive": {"a leaving sequence after its derive", func(b *Binding) { b.Members[1].LeavingSeq = 2 }},
+		"a leaving sequence after its derive": {"a leaving sequence after its derive", func(b *Binding) { b.Members[1].LeavingSeq = 3 }},
 		"a settings class with a handoff":     {classRule, func(b *Binding) { b.DrainClass = DrainSettings }},
 		"a realisation class with none": {classRule, func(b *Binding) {
 			b.DrainClass, b.Members[0].Departure, b.Members[0].LeavingSeq = DrainRealisation, DepartureSettings, 1
@@ -271,9 +278,7 @@ func TestADepartureSurvivesARestart(t *testing.T) {
 	b := frozenBinding(t, at)
 	b.Members = append(b.Members, Member{Repository: gh(t, "github:33"), Departure: DepartureSettings, LeavingSeq: 1},
 		Member{Repository: gh(t, "github:34"), Departure: DepartureFinished})
-	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
-		t.Fatalf("commit: %v", err)
-	}
+	seed(t, s, Derived{Revision: 1, Sequence: 1}, b)
 	mustClose(t, s)
 	s = mustOpen(t, path, "v1.0.0-dev.1")
 	defer mustClose(t, s)
@@ -299,18 +304,16 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	successor.ID, successor.NameHolder = "b-9", "b-7"
 	successor.GitHub.GroupIntent.Predecessor = "b-8"
 	rows := []Binding{predecessor("b-7"), predecessor("b-8"), successor}
-	if err := commit(t.Context(), s, Derived{Revision: 6, Sequence: 1}, rows); err != nil {
-		t.Fatalf("commit: %v", err)
+	if err := CheckDerive(nil, 1, rows); err == nil || !strings.Contains(err.Error(), "a derive creates only an active binding") {
+		t.Errorf("CheckDerive of predecessors no derive froze = %v, want the create refused", err)
 	}
-	_, got, err := s.Bindings(t.Context())
-	if err != nil || !reflect.DeepEqual(got, rows) {
-		t.Fatalf("read back %+v, %v; want the two predecessors and their successor", got, err)
+	seed(t, s, Derived{Revision: 6, Sequence: 1}, rows...)
+	if err := CheckDerive(rows, 2, rows); err != nil {
+		t.Fatalf("CheckDerive of the stored rows written again: %v", err)
 	}
 	second := groupBinding(t, at)
 	second.ID = "b-10"
-	if err := CheckDerive(rows, 2, []Binding{second}); err == nil {
-		t.Error("CheckDerive accepted a second active binding of the key")
-	}
+	refused(t, CheckDerive(rows, 2, []Binding{asStored(nil, second)}), "a key holds two active bindings")
 	if err := commit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{second}); err == nil {
 		t.Fatal("committed a second active binding of the key")
 	}
@@ -414,9 +417,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		t.Helper()
 		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 		t.Cleanup(func() { mustClose(t, s) })
-		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
-			t.Fatalf("first commit: %v", err)
-		}
+		seed(t, s, Derived{Revision: 1, Sequence: 1}, b)
 		return s
 	}
 	finished := func(t *testing.T, at time.Time) Binding {
@@ -442,10 +443,18 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		finishedUndone = "a finished member undone"
 		startMoved     = "a recorded start moved or cleared"
 		stopsBeing     = "a permission predecessor that stops being one"
-		snapshot       = "an inactive binding's snapshot or privilege rewritten"
-		sinceMoved     = "a binding's start moved within its state"
 		otherSequence  = "a leaving sequence of another departure"
+		replacement    = "a permission predecessor names a replacement other than its key's active binding"
+		deletes        = "a derive deletes no binding"
 	)
+	// frozen is a freeze as a derive writes it over an active group binding:
+	// a permission predecessor since the derive, its first member a handoff,
+	// its second leaving from this derive's sequence.
+	frozen := func(b *Binding) {
+		b.State, b.DrainClass, b.Since = StateDraining, DrainPermission, at.Add(time.Hour)
+		b.Members[0].Departure = DepartureHandoff
+		b.Members[1].Departure, b.Members[1].LeavingSince, b.Members[1].LeavingSeq = DepartureSettings, at.Add(time.Hour), 2
+	}
 	for name, c := range map[string]struct {
 		fixture func(*testing.T, time.Time) Binding
 		mutate  func(*Binding)
@@ -465,28 +474,39 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			b.DrainClass, b.Since = DrainPermission, at.Add(2*time.Hour)
 		}},
 		"a realisation drain restored":         {fixture: realisation, mutate: restored},
-		"a draining row's snapshot rewritten":  {rule: snapshot, mutate: func(b *Binding) { b.Snapshot = json.RawMessage(`{"labels":["x"]}`) }},
-		"a draining row's privilege rewritten": {rule: snapshot, mutate: func(b *Binding) { b.Privilege = json.RawMessage(`{"grants":[]}`) }},
-		"a draining row's revision rewritten":  {rule: "a draining binding's revision rewritten", mutate: func(b *Binding) { b.Revision = 5 }},
-		"a drain's start moved":                {rule: sinceMoved, mutate: func(b *Binding) { b.Since = at.Add(2 * time.Hour) }},
-		"a drain's start cleared":              {rule: sinceMoved, mutate: func(b *Binding) { b.Since = time.Time{} }},
-		"an active row's start moved":          {fixture: groupBinding, rule: sinceMoved, mutate: func(b *Binding) { b.Since = at.Add(time.Hour) }},
-		"a name holder set on a stored row":    {rule: "a name holder rewritten", mutate: func(b *Binding) { b.NameHolder = "b-3" }},
+		"a draining row's snapshot rewritten":  {rule: "a predecessor's derive rewrites profile_snapshot", mutate: func(b *Binding) { b.Snapshot = json.RawMessage(`{"labels":["x"]}`) }},
+		"a draining row's privilege rewritten": {rule: "a predecessor's derive rewrites privilege", mutate: func(b *Binding) { b.Privilege = json.RawMessage(`{"grants":[]}`) }},
+		"a draining row's revision rewritten":  {rule: "a predecessor's derive rewrites revision", mutate: func(b *Binding) { b.Revision = 5 }},
+		"a drain's start moved":                {rule: "a predecessor's derive rewrites since", mutate: func(b *Binding) { b.Since = at.Add(2 * time.Hour) }},
+		"a drain's start cleared":              {rule: "a predecessor's derive rewrites since", mutate: func(b *Binding) { b.Since = time.Time{} }},
+		"a realisation drain's start moved":    {fixture: realisation, rule: "a drain's derive rewrites since", mutate: func(b *Binding) { b.Since = at.Add(2 * time.Hour) }},
+		"an active row's start moved":          {fixture: groupBinding, rule: "a keep rewrites since", mutate: func(b *Binding) { b.Since = at.Add(time.Hour) }},
+		"a name holder set on a stored row":    {rule: "a predecessor's derive rewrites name_holder", mutate: func(b *Binding) { b.NameHolder = "b-3" }},
+		"an active row's credential replaced": {fixture: groupBinding, rule: "a keep rewrites credential", mutate: func(b *Binding) {
+			b.Credential = &CredentialRef{ID: "c-3", Generation: 1}
+		}},
 		"a permission predecessor cut at its write-out": {mutate: func(b *Binding) {
 			b.State, b.DrainClass, b.Cause, b.Since, b.Members = StateCut, "", "repository_unreachable", at.Add(2*time.Hour), nil
 		}},
-		"a predecessor cut with its snapshot rewritten": {rule: snapshot, mutate: func(b *Binding) {
+		"a predecessor cut with its privilege rewritten": {rule: "a cut rewrites privilege", mutate: func(b *Binding) {
 			b.State, b.DrainClass, b.Cause, b.Members = StateCut, "", "repository_unreachable", nil
 			b.Privilege = json.RawMessage(`{"grants":[]}`)
 		}},
-		"an active row cut with its snapshot rewritten": {fixture: groupBinding, rule: snapshot, mutate: func(b *Binding) {
+		"a predecessor cut with its snapshot rewritten": {rule: "a cut rewrites profile_snapshot", mutate: func(b *Binding) {
+			b.State, b.DrainClass, b.Cause, b.Members = StateCut, "", "repository_unreachable", nil
+			b.Snapshot = json.RawMessage(`{"labels":["x"]}`)
+		}},
+		"an active row cut with its snapshot rewritten": {fixture: groupBinding, rule: "a cut rewrites profile_snapshot", mutate: func(b *Binding) {
 			b.State, b.Cause, b.Snapshot = StateCut, "superseded", json.RawMessage(`{"labels":["x"]}`)
 		}},
-		"a predecessor cut with its revision rewritten": {rule: "a draining binding's revision rewritten", mutate: func(b *Binding) {
+		"a predecessor cut with its revision rewritten": {rule: "a cut rewrites revision", mutate: func(b *Binding) {
 			b.State, b.DrainClass, b.Cause, b.Members, b.Revision = StateCut, "", "repository_unreachable", nil, 5
 		}},
-		"an active row cut at a later revision": {fixture: groupBinding, mutate: func(b *Binding) {
+		"an active row cut at a later revision": {fixture: groupBinding, rule: "a cut rewrites revision", mutate: func(b *Binding) {
 			b.State, b.Cause, b.Since, b.Revision = StateCut, "superseded", at.Add(time.Hour), 5
+		}},
+		"an active row cut": {fixture: groupBinding, mutate: func(b *Binding) {
+			b.State, b.Cause, b.Since = StateCut, "superseded", at.Add(time.Hour)
 		}},
 		"a recorded start moved later":   {rule: startMoved, mutate: func(b *Binding) { b.Members[1].LeavingSince = at.Add(2 * time.Minute) }},
 		"a recorded start moved earlier": {rule: startMoved, mutate: func(b *Binding) { b.Members[1].LeavingSince = at }},
@@ -499,6 +519,30 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		}},
 		"a recorded start cleared": {mutate: func(b *Binding) {
 			b.Members[1].Departure, b.Members[1].LeavingSince, b.Members[1].LeavingSeq = DepartureHandoff, time.Time{}, 0
+		}},
+		"a predecessor's cause written":           {rule: "a predecessor's derive rewrites cause", mutate: func(b *Binding) { b.Cause = "superseded" }},
+		"an active row's cause written":           {fixture: groupBinding, rule: "a keep rewrites cause", mutate: func(b *Binding) { b.Cause = "superseded" }},
+		"a predecessor replaced by itself":        {rule: replacement, mutate: func(b *Binding) { b.ReplacedBy = b.ID }},
+		"a predecessor replaced by no stored row": {rule: replacement, mutate: func(b *Binding) { b.ReplacedBy = "b-404" }},
+		"a predecessor written deleted": {rule: deletes, mutate: func(b *Binding) {
+			b.State, b.DrainClass, b.Cause, b.Members = StateDeleted, "", "repository_unreachable", nil
+		}},
+		"an active row written deleted": {fixture: groupBinding, rule: deletes, mutate: func(b *Binding) {
+			b.State, b.Cause = StateDeleted, "superseded"
+		}},
+		"a recorded start cleared on a drain that is no predecessor": {fixture: realisation, rule: startMoved, mutate: func(b *Binding) {
+			b.Members[1].Departure, b.Members[1].LeavingSince, b.Members[1].LeavingSeq = DepartureHandoff, time.Time{}, 0
+		}},
+		"a member added to a predecessor": {rule: "member 2: a predecessor's derive adds a member", mutate: func(b *Binding) {
+			b.Members = append(b.Members, Member{Repository: gh(t, "github:33"), Departure: DepartureHandoff})
+		}},
+		"an active row frozen at a new revision": {fixture: groupBinding, rule: "a freeze rewrites revision", mutate: func(b *Binding) {
+			frozen(b)
+			b.Revision = 5
+		}},
+		"an active row frozen": {fixture: groupBinding, mutate: frozen},
+		"a drain's class switched by a withdrawal": {fixture: realisation, mutate: func(b *Binding) {
+			b.DrainClass, b.Members[0].Departure, b.Members[0].LeavingSeq = DrainSettings, DepartureSettings, 2
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -523,6 +567,14 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a predecessor replaced by another key's active binding", func(t *testing.T) {
+		other := repoBinding(t, at)
+		s := stored(t, frozenBinding(t, at))
+		seed(t, s, Derived{Revision: 1, Sequence: 1}, other)
+		next := frozenBinding(t, at)
+		next.ReplacedBy = other.ID
+		refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{next, other}), replacement)
+	})
 	t.Run("a cut binding returns", func(t *testing.T) {
 		cut := groupBinding(t, at)
 		cut.State, cut.Cause = StateCut, "superseded"
@@ -618,16 +670,21 @@ func refused(t *testing.T, err error, rule string) {
 	}
 }
 
+// refusesEach writes each case's change over the fixture, stored, as a
+// derive and the realiser's record of it, and checks the refusal names its
+// rule and leaves the fixture as stored.
 func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time) Binding, cases map[string]refusal) {
 	t.Helper()
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
+			first := fixture(t, at)
+			seed(t, s, Derived{Revision: 1, Sequence: 1}, first)
 			b := fixture(t, at)
 			c.mutate(&b)
-			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}), c.rule)
-			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
+			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{b}), c.rule)
+			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{Revision: 1, Sequence: 1}) || !reflect.DeepEqual(got, []Binding{first}) {
 				t.Errorf("after the refusal: %+v, %+v, %v", d, got, err)
 			}
 		})
@@ -636,7 +693,7 @@ func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time)
 
 // A refusal of a malformed row names the rule it breaks, never a value the
 // row holds: an ID or an enum member a hand-edited file or a bug supplied
-// can carry a path or a secret (A12).
+// can carry a path or a secret.
 func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 	const needle = "/run/secrets/token x"
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
@@ -992,9 +1049,10 @@ func TestAGroupBindingHoldsNoMemberOnlyOnceCut(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 	defer mustClose(t, s)
+	seed(t, s, Derived{Revision: 1, Sequence: 1}, groupBinding(t, at))
 	b := groupBinding(t, at)
 	b.Members, b.State, b.Cause = nil, StateCut, "repository_unreachable"
-	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err != nil {
+	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{b}); err != nil {
 		t.Errorf("commit: %v", err)
 	}
 	const none = "a group binding with no member that is not cut"
@@ -1017,6 +1075,25 @@ func TestABindingRowWritesItsIdentities(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("row %s lacks %s", b, want)
 		}
+	}
+}
+
+// seed writes d and rows as stored, with none of a derive's checks: the
+// state a test reads its transitions from.
+func seed(t *testing.T, s *Store, d Derived, rows ...Binding) {
+	t.Helper()
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		if err := derived.Put(tx, derivedKey, &d); err != nil {
+			return err
+		}
+		for i := range rows {
+			if err := PutBindingRaw(tx, &rows[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

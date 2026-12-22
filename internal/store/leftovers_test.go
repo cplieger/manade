@@ -34,9 +34,7 @@ func TestALeftoverOutlivesARestartAndItsBinding(t *testing.T) {
 	}
 	cut := groupBinding(t, at)
 	cut.State, cut.Members, cut.Cause, cut.GitHub = StateCut, nil, "repository_unreachable", GitHubObjects{}
-	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{cut}); err != nil {
-		t.Fatal(err)
-	}
+	seed(t, s, Derived{Revision: 1, Sequence: 1}, cut)
 	mustClose(t, s)
 	s = mustOpen(t, path, "v1.0.0-dev.2")
 	defer mustClose(t, s)
@@ -88,9 +86,7 @@ func TestDrainJobsAreReplacedWholeByEachRead(t *testing.T) {
 	settings := repoBinding(t, at)
 	settings.State, settings.DrainClass, settings.Since = StateDraining, DrainSettings, since
 	settings.Members[0].Departure, settings.Members[0].LeavingSince, settings.Members[0].LeavingSeq = DepartureSettings, since, 1
-	if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{frozenBinding(t, at), realisation, settings}); err != nil {
-		t.Fatal(err)
-	}
+	seed(t, s, Derived{Revision: 1, Sequence: 1}, frozenBinding(t, at), realisation, settings)
 	member, repo := gh(t, "github:32"), gh(t, "github:11")
 	for _, j := range []DrainJobs{
 		{Binding: "b-7", Since: since, ReadAt: read, JobIDs: []int64{901, 902, 903}},
@@ -137,67 +133,82 @@ func TestDrainJobsAreReplacedWholeByEachRead(t *testing.T) {
 // sequence (§9.7, §9.5 "A departure's sequence").
 func TestASampleOfAnEndedDrainIsRefusedAfterItsTransition(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
-	defer mustClose(t, s)
 	member := gh(t, "github:32")
-	drain := func(since, leaving time.Time, seq uint64) Binding {
-		b := frozenBinding(t, at)
-		b.DrainClass, b.Since = DrainRealisation, since
-		b.Members[1].LeavingSince, b.Members[1].LeavingSeq = leaving, seq
-		return b
-	}
-	derive := func(seq uint64, b Binding) {
-		t.Helper()
-		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: seq}, []Binding{b}); err != nil {
-			t.Fatalf("derive %d: %v", seq, err)
-		}
-	}
 	own := func(since time.Time) DrainJobs {
 		return DrainJobs{Binding: "b-7", Since: since, ReadAt: since.Add(time.Minute), JobIDs: []int64{901}}
 	}
 	left := func(seq uint64, read time.Time) DrainJobs {
 		return DrainJobs{Binding: "b-7", Member: &member, LeavingSeq: seq, ReadAt: read, JobIDs: []int64{904}}
 	}
-	var stored []DrainJobs
-	take := func(t *testing.T, write, refuse []DrainJobs) {
-		t.Helper()
-		for _, j := range refuse {
-			if err := s.PutDrainJobs(t.Context(), &j); err == nil {
-				t.Errorf("wrote %+v", j)
+	// open seeds b-7 active and answers the derive and take steps over it.
+	open := func(t *testing.T) (derive func(uint64, Binding), take func([]DrainJobs, []DrainJobs)) {
+		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		t.Cleanup(func() { mustClose(t, s) })
+		seed(t, s, Derived{Revision: 1, Sequence: 1}, groupBinding(t, at))
+		var stored []DrainJobs
+		derive = func(seq uint64, b Binding) {
+			t.Helper()
+			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: seq}, []Binding{b}); err != nil {
+				t.Fatalf("derive %d: %v", seq, err)
 			}
 		}
-		for _, j := range write {
-			if err := s.PutDrainJobs(t.Context(), &j); err != nil {
-				t.Fatalf("refused %+v: %v", j, err)
+		take = func(write, refuse []DrainJobs) {
+			t.Helper()
+			for _, j := range refuse {
+				if err := s.PutDrainJobs(t.Context(), &j); err == nil {
+					t.Errorf("wrote %+v", j)
+				}
+			}
+			for _, j := range write {
+				if err := s.PutDrainJobs(t.Context(), &j); err != nil {
+					t.Fatalf("refused %+v: %v", j, err)
+				}
+			}
+			if len(write) > 0 {
+				stored = write
+			}
+			if got, err := s.DrainJobs(t.Context(), "b-7"); err != nil || !reflect.DeepEqual(got, stored) {
+				t.Errorf("stored %+v, %v; want %+v", got, err, stored)
 			}
 		}
-		if len(write) > 0 {
-			stored = write
-		}
-		if got, err := s.DrainJobs(t.Context(), "b-7"); err != nil || !reflect.DeepEqual(got, stored) {
-			t.Errorf("stored %+v, %v; want %+v", got, err, stored)
-		}
+		return derive, take
 	}
 	first, second, again := at.Add(time.Hour), at.Add(3*time.Hour), at.Add(5*time.Hour)
-	derive(1, drain(first, first, 1))
-	take(t, []DrainJobs{own(first), left(1, first.Add(time.Minute))}, nil)
-
-	restored := drain(first, time.Time{}, 0)
-	restored.State, restored.DrainClass, restored.Since = StateActive, "", at.Add(2*time.Hour)
-	restored.Members[0].Departure, restored.Members[1].Departure = "", ""
-	derive(2, restored)
-	take(t, nil, []DrainJobs{own(first), left(1, second)})
-
-	derive(3, drain(second, second, 3))
-	take(t, []DrainJobs{own(second), left(3, second.Add(time.Minute))}, []DrainJobs{own(first), left(1, second)})
-
-	regranted := drain(second, time.Time{}, 0)
-	regranted.Members[1].Departure = DepartureHandoff
-	derive(4, regranted)
-	take(t, nil, []DrainJobs{left(3, again)})
-
-	derive(5, drain(second, again, 5))
-	take(t, []DrainJobs{own(second), left(5, again.Add(time.Minute))}, []DrainJobs{left(3, again)})
+	t.Run("a drain restored and drained again", func(t *testing.T) {
+		derive, take := open(t)
+		drained := func(since time.Time) Binding {
+			b := groupBinding(t, at)
+			b.State, b.DrainClass, b.Since = StateDraining, DrainRealisation, since
+			b.Members[0].Departure, b.Members[1].Departure = DepartureHandoff, DepartureHandoff
+			return b
+		}
+		derive(2, drained(first))
+		take([]DrainJobs{own(first)}, nil)
+		restored := groupBinding(t, at)
+		restored.Since = at.Add(2 * time.Hour)
+		derive(3, restored)
+		take(nil, []DrainJobs{own(first)})
+		derive(4, drained(second))
+		take([]DrainJobs{own(second)}, []DrainJobs{own(first)})
+	})
+	t.Run("a predecessor's member granted again and withdrawn again", func(t *testing.T) {
+		derive, take := open(t)
+		frozen := func(leaving time.Time, seq uint64) Binding {
+			b := groupBinding(t, at)
+			b.State, b.DrainClass, b.Since = StateDraining, DrainPermission, first
+			b.Members[0].Departure, b.Members[1].Departure = DepartureHandoff, DepartureHandoff
+			if seq != 0 {
+				b.Members[1].Departure, b.Members[1].LeavingSince, b.Members[1].LeavingSeq = DepartureSettings, leaving, seq
+			}
+			return b
+		}
+		derive(2, frozen(first, 2))
+		take([]DrainJobs{left(2, first.Add(time.Minute))}, nil)
+		derive(3, frozen(time.Time{}, 0))
+		take(nil, []DrainJobs{left(2, second)})
+		derive(4, frozen(again, 4))
+		take([]DrainJobs{left(4, again.Add(time.Minute))}, []DrainJobs{left(2, again)})
+	})
 }
 
 // A drain-jobs sample is written only for the drain or the departure it was
@@ -225,9 +236,7 @@ func TestDrainJobsOfAnotherDrainAreRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
-			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{frozenBinding(t, at), active}); err != nil {
-				t.Fatal(err)
-			}
+			seed(t, s, Derived{Revision: 1, Sequence: 1}, frozenBinding(t, at), active)
 			if err := s.PutDrainJobs(t.Context(), &j); err == nil {
 				t.Fatal("wrote the sample")
 			}
