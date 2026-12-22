@@ -130,6 +130,9 @@ func withReach(in Input) Input {
 	return in
 }
 
+// route is repo's routing variable under the first start's name.
+func route(repo string) Route { return Route{Repository: id(repo), Name: "MANADE_RUNNER"} }
+
 func reachOf(inv config.Inventory) map[forge.ID]config.Inventory {
 	out := map[forge.ID]config.Inventory{}
 	for repo, f := range inv {
@@ -165,12 +168,11 @@ func afterSave(prev State, result Result, at time.Time) State {
 
 // afterPass is the state an account pass's derive at at reads once result
 // was committed: the same revision, the next sequence, the rows the store
-// then holds and the route record of only the repositories result's Routes
-// names.
+// then holds and the route records of only the routes result's Routes names.
 func afterPass(prev State, result Result, at time.Time) State {
 	routes := maps.Clone(prev.Routes)
-	maps.DeleteFunc(routes, func(repo forge.ID, _ string) bool {
-		_, ok := result.Routes[repo]
+	maps.DeleteFunc(routes, func(rt Route, _ string) bool {
+		_, ok := result.Routes[rt]
 		return !ok
 	})
 	return State{

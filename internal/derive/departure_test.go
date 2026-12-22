@@ -7,7 +7,6 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/config/configtest"
-	"github.com/cplieger/manade/internal/forge"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -72,7 +71,7 @@ func TestARegrantUnderTheOtherStrategyKeepsARecordedCutoff(t *testing.T) {
 	base := run(t, parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
 	base.Bindings = serving(base.Bindings)
 	next := afterSave(st, base, t1)
-	next.Routes = map[forge.ID]string{id("github:41"): "team-ci"}
+	next.Routes = map[Route]string{route("github:41"): "team-ci"}
 	defaulted := with(served, "github:41", "default")
 	drained := run(t, parse(t, document(defaulted, with(fourOwnersProfiles, "team-ci", "")), next.Inventory), &next)
 	if b := teamCI(t, drained.Bindings, store.StateDraining); line(b) != "group github:2002 team-ci [github:41 settings t-, github:42 settings t1] draining settings" {
@@ -250,7 +249,7 @@ func TestAWaitingMemberTakesALaterRead(t *testing.T) {
 			base := run(t, parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
 			base.Bindings = serving(base.Bindings)
 			next := afterSave(st, base, t1)
-			next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
+			next.Routes = map[Route]string{route("github:42"): "team-ci"}
 			doc := document(with(served, "github:42", "default"), with(fourOwnersProfiles, "team-ci", ""))
 			drained := run(t, parse(t, doc, next.Inventory), &next)
 			pass := afterPass(next, drained, t2)
@@ -623,7 +622,7 @@ func TestARowOfFinishedMembersOutlivesEveryReach(t *testing.T) {
 func TestAFinishedMemberHoldsNoLeavingSequence(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
-	next.Routes = map[forge.ID]string{id("github:21"): "default"}
+	next.Routes = map[Route]string{route("github:21"): "default"}
 	unserved := document(fourOwnersServing("github:11", "github:31", "github:32", "github:41", "github:42"), fourOwnersProfiles)
 	got := run(t, parse(t, unserved, next.Inventory), &next)
 	pending := byKey(t, got.Bindings, bob, "default", "github:21")
@@ -720,7 +719,7 @@ func TestAWithdrawalAgainIsANewDeparture(t *testing.T) {
 	base := run(t, parse(t, document(served, fourOwnersProfiles), st.Inventory), &st)
 	base.Bindings = serving(base.Bindings)
 	next := afterSave(st, base, t1)
-	next.Routes = map[forge.ID]string{id("github:41"): "team-ci"}
+	next.Routes = map[Route]string{route("github:41"): "team-ci"}
 	defaulted := with(served, "github:41", "default")
 	withdrawn := document(defaulted, with(fourOwnersProfiles, "team-ci", ""))
 	first := run(t, parse(t, withdrawn, next.Inventory), &next)

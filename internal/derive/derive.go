@@ -41,10 +41,18 @@ type Input struct {
 	// gave, for every account that holds a live binding: a binding's member is
 	// reached only through its own account's.
 	Reach map[forge.ID]config.Inventory
-	// Routes holds, by repository, the value the last read-back found of
-	// each routing variable manade owns ("" for none): one it wrote while the
-	// repository's write_variable is on, or one it still deletes.
-	Routes map[forge.ID]string
+	// Routes holds, by repository and variable name, the value the last
+	// read-back found of each routing variable manade owns ("" for none): the
+	// current name's while the repository's write_variable is on, and each
+	// name it still deletes.
+	Routes map[Route]string
+}
+
+// Route names one routing variable manade owns: a repository's variable of one
+// name, so a renamed name stays a pending delete beside the new one.
+type Route struct {
+	Repository forge.ID
+	Name       string
 }
 
 // State is the product state a derive reads.
@@ -58,13 +66,14 @@ type State struct {
 
 // Result is what a derive commits.
 type Result struct {
-	// Routes names each repository whose routing variable is manade's after the
-	// derive, with the value it is to hold: a served repository's default profile,
-	// or "" for a variable manade deletes. A repository of Input.Routes it does
-	// not name, one whose write_variable is off, is the user's from this derive:
-	// its transaction drops that route record, so no later derive deletes the
+	// Routes names each routing variable that is manade's after the derive, with
+	// the value it is to hold: the current name of a served repository at its
+	// default profile, or "" for a variable manade deletes, a renamed name
+	// included. A route of Input.Routes it does not name, one of a repository
+	// whose write_variable is off, is the user's from this derive: its
+	// transaction drops that route record, so no later derive deletes the
 	// user's variable.
-	Routes map[forge.ID]string
+	Routes map[Route]string
 	// Bindings are the active and draining rows after the derive and each
 	// row it cut, ordered by ID. A row cut or deleted before it is left as it
 	// was and is not among them.
@@ -130,7 +139,7 @@ func Run(doc *config.Config, st *State) Result {
 // Commit runs the derive of doc over in and the bindings tx holds, and writes
 // its rows with meta.derived at revision and the next sequence, in tx: the
 // transaction that changed one of its inputs. The caller keeps in tx the route
-// record of only the repositories the result's Routes names. An error leaves tx
+// records of only the routes the result's Routes names. An error leaves tx
 // to fail, so nothing of the derive commits.
 func Commit(tx *bolttable.Tx, doc *config.Config, revision uint64, in *Input) (Result, error) {
 	cur, rows, err := store.ReadDerive(tx.Read())
@@ -545,7 +554,7 @@ func (d *deriver) privilegeChanged(b *store.Binding) bool {
 // that change's read-back or its refusal (times 1 and 3); the derive's time
 // otherwise (time 2). A recorded start is kept, and a binding left to its cut
 // takes none.
-func (d *deriver) starts(rows []store.Binding, routes map[forge.ID]string) {
+func (d *deriver) starts(rows []store.Binding, routes map[Route]string) {
 	for i := range rows {
 		b := &rows[i]
 		if b.State != store.StateDraining || d.leftToCut(b) {
@@ -559,12 +568,12 @@ func (d *deriver) starts(rows []store.Binding, routes map[forge.ID]string) {
 	}
 }
 
-// settingsStart answers the start of repo's settings drain from profile:
-// zero where the read-back of manade's variable names profile and routes
-// changes it, the derive's time otherwise.
-func (d *deriver) settingsStart(repo forge.ID, profile string, routes map[forge.ID]string) time.Time {
-	if read, owned := d.st.Routes[repo]; owned && read == profile {
-		if v, ok := routes[repo]; ok && v != profile {
+// settingsStart answers the start of repo's settings drain from profile: zero
+// where the read-back of one of manade's variables of repo names profile and
+// routes changes that variable, the derive's time otherwise.
+func (d *deriver) settingsStart(repo forge.ID, profile string, routes map[Route]string) time.Time {
+	for rt, read := range d.st.Routes {
+		if v, ok := routes[rt]; rt.Repository == repo && read == profile && ok && v != profile {
 			return time.Time{}
 		}
 	}
@@ -643,24 +652,30 @@ func newID(k *key, seq uint64, taken map[string]bool) string {
 	}
 }
 
-// routes answers each served repository's default profile, "" for one the
-// runner policy blocks or one turned public, and "" for each other repository
-// whose variable manade owns. A served repository whose write_variable is off
-// has no route at all, since manade never reads, writes or deletes its
-// variable.
-func (d *deriver) routes() map[forge.ID]string {
-	out := make(map[forge.ID]string, len(d.st.Routes)+len(d.doc.Repositories))
-	for repo := range d.st.Routes {
-		out[repo] = ""
-	}
+// routes answers the current name's route of each served repository at its
+// default profile, "" for one the runner policy blocks or one turned public,
+// and "" for every other variable manade owns, so a renamed name is deleted
+// beside the new one. A served repository whose write_variable is off has no
+// route of any name, since manade never reads, writes or deletes its variable.
+// Blocked and public come from the resolved row: the variable is the
+// repository's, written through its resolved owner.
+func (d *deriver) routes() map[Route]string {
+	out := make(map[Route]string, len(d.st.Routes)+len(d.doc.Repositories))
+	off := map[forge.ID]bool{}
 	for _, r := range d.doc.Repositories {
-		switch f := d.st.Inventory[r.ID]; {
-		case !r.WriteVariable:
-			delete(out, r.ID)
-		case f.Blocked || f.Public:
-			out[r.ID] = ""
-		default:
-			out[r.ID] = r.DefaultProfile
+		if !r.WriteVariable {
+			off[r.ID] = true
+			continue
+		}
+		v := r.DefaultProfile
+		if f := d.st.Inventory[r.ID]; f.Blocked || f.Public {
+			v = ""
+		}
+		out[Route{Repository: r.ID, Name: d.doc.RunnerVariable}] = v
+	}
+	for rt := range d.st.Routes {
+		if _, ok := out[rt]; !ok && !off[rt.Repository] {
+			out[rt] = ""
 		}
 	}
 	return out

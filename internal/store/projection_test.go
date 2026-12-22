@@ -145,7 +145,7 @@ func provenTeam(t *testing.T) (*store.Store, derive.Input) {
 	}
 	commitDerive(t, s, wideTeam, 1, &in)
 	proveGroups(t, s, t0)
-	in.At, in.Routes = t0.Add(time.Hour), map[forge.ID]string{ghID(t, "github:42"): "team-ci"}
+	in.At, in.Routes = t0.Add(time.Hour), map[derive.Route]string{{Repository: ghID(t, "github:42"), Name: "MANADE_RUNNER"}: "team-ci"}
 	return s, in
 }
 

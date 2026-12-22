@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/manade/internal/forge"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -40,12 +39,12 @@ func teamCI(t *testing.T, rows []store.Binding, state store.BindingState) store.
 // cleared.
 func TestNarrowingAGroupsAccessReplacesIt(t *testing.T) {
 	cases := map[string]struct {
-		routes map[forge.ID]string
+		routes map[Route]string
 		want   string
 	}{
-		"the variable routes to another profile":     {map[forge.ID]string{id("github:42"): "default"}, "t1"},
+		"the variable routes to another profile":     {map[Route]string{route("github:42"): "default"}, "t1"},
 		"manade owns no variable":                    {nil, "t1"},
-		"the variable routes to the leaving profile": {map[forge.ID]string{id("github:42"): "team-ci"}, "t-"},
+		"the variable routes to the leaving profile": {map[Route]string{route("github:42"): "team-ci"}, "t-"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -348,7 +347,7 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
-	next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
+	next.Routes = map[Route]string{route("github:42"): "team-ci"}
 	first := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 	if p := teamCI(t, first.Bindings, store.StateDraining); line(p) != "group github:2002 team-ci [github:41 handoff, github:42 settings t-] draining permission" {
 		t.Fatalf("%s, want github:42's start left to the realiser", line(p))
@@ -455,7 +454,7 @@ func TestARestoredDefaultCancelsAPendingStart(t *testing.T) {
 	base := run(t, parse(t, onTeamCI, st.Inventory), &st)
 	base.Bindings = serving(base.Bindings)
 	next := afterSave(st, base, t1)
-	next.Routes = map[forge.ID]string{id("github:42"): "team-ci"}
+	next.Routes = map[Route]string{route("github:42"): "team-ci"}
 	first := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
 	if p := teamCI(t, first.Bindings, store.StateDraining); line(p) != "group github:2002 team-ci [github:41 handoff, github:42 settings t-] draining permission" {
 		t.Fatalf("%s, want github:42's start left to the realiser's rewrite", line(p))
@@ -465,4 +464,39 @@ func TestARestoredDefaultCancelsAPendingStart(t *testing.T) {
 		"group github:2002 team-ci [github:41 handoff, github:42 handoff] draining permission",
 		"group github:2002 team-ci [github:41, github:42] active",
 	)
+}
+
+// A rename of the routing variable while a dropped member's start waits for
+// manade's route change deletes the old name beside writing the new one, and
+// the old name's record outlives a restart, so the old variable, still routing
+// to the leaving profile, is deleted and the start still waits for it.
+func TestARenameMidDrainStillDeletesTheOldName(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterSave(st, base, t1)
+	next.Routes = map[Route]string{route("github:42"): "team-ci"}
+	first := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
+	renamedDoc := strings.Replace(narrowedTeamCI, `{"hosts": `, `{"pool": {"name": "manade", "runner_variable": "MANADE_POOL"}, "hosts": `, 1)
+	renamed := Route{Repository: id("github:42"), Name: "MANADE_POOL"}
+	doc := parse(t, renamedDoc, next.Inventory)
+	if doc.RunnerVariable != renamed.Name {
+		t.Fatalf("runner variable %q, want %q", doc.RunnerVariable, renamed.Name)
+	}
+	rename := afterSave(next, first, t2)
+	got := run(t, doc, &rename)
+	restarted := afterPass(rename, got, t2)
+	for _, step := range []struct {
+		name string
+		st   State
+	}{{"at the rename", rename}, {"after a restart", restarted}} {
+		res := run(t, doc, &step.st)
+		if v, ok := res.Routes[route("github:42")]; !ok || v != "" {
+			t.Errorf("%s: routes = %v, want the old name deleted", step.name, res.Routes)
+		}
+		if v := res.Routes[renamed]; v != "default" {
+			t.Errorf("%s: routes = %v, want the new name written to default", step.name, res.Routes)
+		}
+		if p, want := teamCI(t, res.Bindings, store.StateDraining), "group github:2002 team-ci [github:41 handoff, github:42 settings t-] draining permission"; line(p) != want {
+			t.Errorf("%s: %s, want %s", step.name, line(p), want)
+		}
+	}
 }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/config/configtest"
-	"github.com/cplieger/manade/internal/forge"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -57,9 +56,9 @@ func productStates(t *testing.T) map[string]State {
 			s.Inventory[id("github:41")] = config.RepositoryFacts{Unreachable: true}
 		}),
 		"variables manade wrote": pass(func(s *State) {
-			s.Routes = map[forge.ID]string{
-				id("github:12"): "default",
-				id("github:42"): "team-ci",
+			s.Routes = map[Route]string{
+				route("github:12"): "default",
+				route("github:42"): "team-ci",
 			}
 		}),
 		"a group replaced":  after(narrowedAccess),
