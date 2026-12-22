@@ -6,10 +6,10 @@ import (
 )
 
 // privilegeHosts are a closed host, an open one, one with an allow entry and
-// no internet, and a second closed one.
+// no internet, a second closed one, and one with IPv6 and block6 entries.
 const privilegeHosts = `"hosts": {"default": {}, "open": {"egress": {"open": true}},
 	"lab": {"egress": {"internet": false, "allow": [{"to": "10.0.5.0/24", "ports": ["5432", "8000-8100"]}]}},
-	"quiet": {}}`
+	"quiet": {}, "six": {"egress": {"ipv6": true, "block6": ["2001:db8:2::/48", "2001:db8:1::/48"]}}}`
 
 func privilegeOf(t *testing.T, hosts, entry string) Privilege {
 	t.Helper()
@@ -41,6 +41,10 @@ func TestAProfilesPrivilege(t *testing.T) {
 					"lab":     {Allow: []string{"tcp 10.0.5.0/24 5432,8000-8100"}},
 				},
 			},
+		},
+		"a host with IPv6 and block6 entries": {
+			`{"hosts": ["six"]}`,
+			Privilege{Postures: map[string]Posture{"six": {Internet: true, IPv6: true, Block6: []string{"2001:db8:1::/48", "2001:db8:2::/48"}}}},
 		},
 		"the host's socket, privileged and a mount on an open host": {
 			`{"privileged": true, "docker": "host-socket", "mounts": [{"volume": "cache", "target": "/cache"}, {"bind": "/srv/data", "target": "/data", "read_only": true}], "hosts": ["open"], "access": ["github:501"]}`,
@@ -99,6 +103,30 @@ func TestAPrivilegeChange(t *testing.T) {
 		from, to := privilegeOf(t, privilegeHosts, mount("/x /y", "/z")), privilegeOf(t, privilegeHosts, mount("/x", "/y /z"))
 		if !from.Changes(&to) {
 			t.Errorf("Changes = false for %+v to %+v, want another mount a change", from, to)
+		}
+	})
+	t.Run("a listed host's IPv6 and block6", func(t *testing.T) {
+		const entry = `{"hosts": ["six"]}`
+		six := func(egress string) string { return `"hosts": {"six": {"egress": {` + egress + `}}}` }
+		from := privilegeOf(t, six(`"ipv6": true, "block6": ["2001:db8:1::/48", "2001:db8:2::/48"]`), entry)
+		for name, c := range map[string]struct {
+			egress  string
+			changes bool
+		}{
+			"ipv6 turned off":         {``, true},
+			"a block6 entry removed":  {`"ipv6": true, "block6": ["2001:db8:1::/48"]`, true},
+			"a block6 entry added":    {`"ipv6": true, "block6": ["2001:db8:1::/48", "2001:db8:2::/48", "2001:db8:3::/48"]`, true},
+			"the entries reordered":   {`"ipv6": true, "block6": ["2001:db8:2::/48", "2001:db8:1::/48"]`, false},
+			"block6 entries replaced": {`"ipv6": true, "block6": ["2001:db8:1::/48", "2001:db8:4::/48"]`, true},
+		} {
+			to := privilegeOf(t, six(c.egress), entry)
+			if got := from.Changes(&to); got != c.changes {
+				t.Errorf("%s: Changes = %t, want %t: from %+v to %+v", name, got, c.changes, from, to)
+			}
+		}
+		v6, v4 := privilegeOf(t, six(`"ipv6": true`), entry), privilegeOf(t, six(``), entry)
+		if !v6.Changes(&v4) {
+			t.Errorf("Changes = false for %+v to %+v, want ipv6 alone a change", v6, v4)
 		}
 	})
 	t.Run("the allow entries reordered", func(t *testing.T) {

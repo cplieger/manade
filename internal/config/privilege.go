@@ -17,11 +17,13 @@ type Privilege struct {
 
 // Posture is what a runner on a host reaches (design §9.5 "A start requires
 // its host posture"); each allow entry is written "<protocol> <prefix>
-// <ports>", sorted.
+// <ports>" and each block6 entry as its prefix, each list sorted.
 type Posture struct {
 	Allow    []string `json:"allow,omitempty"`
+	Block6   []string `json:"block6,omitempty"`
 	Open     bool     `json:"open,omitzero"`
 	Internet bool     `json:"internet,omitzero"`
+	IPv6     bool     `json:"ipv6,omitzero"`
 }
 
 // Privilege answers the privilege of the profile named name, the zero
@@ -73,15 +75,20 @@ func (p *Privilege) Changes(q *Privilege) bool {
 func (p *Posture) elevated() bool { return p.Open || len(p.Allow) > 0 }
 
 func (p *Posture) equal(q *Posture) bool {
-	return p.Open == q.Open && p.Internet == q.Internet && slices.Equal(p.Allow, q.Allow)
+	return p.Open == q.Open && p.Internet == q.Internet && p.IPv6 == q.IPv6 &&
+		slices.Equal(p.Allow, q.Allow) && slices.Equal(p.Block6, q.Block6)
 }
 
 func (e *Egress) posture() Posture {
-	p := Posture{Open: e.Open, Internet: e.Internet}
+	p := Posture{Open: e.Open, Internet: e.Internet, IPv6: e.IPv6}
 	for _, a := range e.Allow {
 		p.Allow = append(p.Allow, a.text())
 	}
+	for _, b := range e.Block6 {
+		p.Block6 = append(p.Block6, b.String())
+	}
 	slices.Sort(p.Allow)
+	slices.Sort(p.Block6)
 	return p
 }
 
