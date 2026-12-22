@@ -61,15 +61,15 @@ func (g *GitHub) Set() bool { return g.AppKey != nil || !g.Token.IsZero() }
 // LoadControlPlane reads the control plane's environment.
 func LoadControlPlane() (*ControlPlane, error) {
 	cp := &ControlPlane{
-		DataDir: cmp.Or(envx.String("DATA_DIR"), "/data"),
-		OpsAddr: httpserver.ListenAddr(envx.String("OPS_LISTEN_ADDR"), defaultOpsAddr),
+		DataDir: cmp.Or(envx.String(envx.K("DATA_DIR")), "/data"),
+		OpsAddr: httpserver.ListenAddr(envx.String(envx.K("OPS_LISTEN_ADDR")), defaultOpsAddr),
 	}
 	// sealed refuses a key file in a directory others can enter, and the
 	// image's /data is 0755, so the key file gets a directory of its own,
 	// which sealed's Create makes at 0700.
-	cp.KeyPath = cmp.Or(envx.String("KEY_PATH"), filepath.Join(cp.DataDir, "keys", "key"))
+	cp.KeyPath = cmp.Or(envx.String(envx.K("KEY_PATH")), filepath.Join(cp.DataDir, "keys", "key"))
 	var ok bool
-	cp.LogLevel, ok = slogx.ParseLevel(envx.String("LOG_LEVEL"), slog.LevelInfo)
+	cp.LogLevel, ok = slogx.ParseLevel(envx.String(envx.K("LOG_LEVEL")), slog.LevelInfo)
 	cp.LogLevelInvalid = !ok
 	var errs []error
 	if !filepath.IsAbs(cp.DataDir) {
@@ -78,7 +78,7 @@ func LoadControlPlane() (*ControlPlane, error) {
 	if !filepath.IsAbs(cp.KeyPath) {
 		errs = append(errs, errors.New("config: KEY_PATH: want an absolute path"))
 	}
-	if raw := envx.String("GITHUB_PROXY"); raw != "" {
+	if raw := envx.String(envx.K("GITHUB_PROXY")); raw != "" {
 		if _, err := ParseProxy(raw); err != nil {
 			errs = append(errs, fmt.Errorf("config: GITHUB_PROXY: %w", err))
 		}
@@ -87,7 +87,7 @@ func LoadControlPlane() (*ControlPlane, error) {
 	if err := readCredential(&cp.GitHub); err != nil {
 		errs = append(errs, err)
 	}
-	if raw := envx.String("ALLOWED_HOSTS"); raw != "" {
+	if raw := envx.String(envx.K("ALLOWED_HOSTS")); raw != "" {
 		cp.AllowedHosts = httpserver.SplitHostSetting(raw)
 	}
 	var err error
@@ -139,9 +139,9 @@ func readCredential(gh *GitHub) error {
 		}
 		return v, true
 	}
-	clientID := envx.String("GITHUB_APP_CLIENT_ID")
-	pemKey, hasKey := secret("GITHUB_APP_PRIVATE_KEY")
-	token, hasToken := secret("GITHUB_TOKEN")
+	clientID := envx.String(envx.K("GITHUB_APP_CLIENT_ID"))
+	pemKey, hasKey := secret(envx.K("GITHUB_APP_PRIVATE_KEY"))
+	token, hasToken := secret(envx.K("GITHUB_TOKEN"))
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}

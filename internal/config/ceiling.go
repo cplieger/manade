@@ -38,10 +38,10 @@ type Ceiling struct {
 // error, since skipping it would widen reach.
 func readCeiling() (Ceiling, error) {
 	var c Ceiling
-	c.Open = c.toggle("MANADE_ALLOW_OPEN", false)
-	c.NoInternet = !c.toggle("MANADE_ALLOW_INTERNET", true)
-	c.IPv6 = c.toggle("MANADE_ALLOW_IPV6", false)
-	for _, e := range listEnv("MANADE_ALLOW_PRIVATE") {
+	c.Open = c.toggle(envx.K("MANADE_ALLOW_OPEN"), false)
+	c.NoInternet = !c.toggle(envx.K("MANADE_ALLOW_INTERNET"), true)
+	c.IPv6 = c.toggle(envx.K("MANADE_ALLOW_IPV6"), false)
+	for _, e := range listEnv(envx.K("MANADE_ALLOW_PRIVATE")) {
 		pfx, err := parsePrefix(e.raw)
 		if err != nil {
 			c.Warnings = append(c.Warnings, fmt.Sprintf("MANADE_ALLOW_PRIVATE: skipped entry %d, which is not an address or a masked prefix", e.pos))
@@ -50,7 +50,7 @@ func readCeiling() (Ceiling, error) {
 		c.Private = append(c.Private, pfx)
 	}
 	var errs []error
-	for _, e := range listEnv("MANADE_BLOCK6") {
+	for _, e := range listEnv(envx.K("MANADE_BLOCK6")) {
 		pfx, err := parsePrefix(e.raw)
 		if err == nil && !pfx.Addr().Is6() {
 			err = invalid("want an IPv6 prefix such as 2001:db8:1::/48")
@@ -75,7 +75,7 @@ func (c *Ceiling) toggle(key envx.Key, def bool) bool {
 	case "false":
 		return false
 	default:
-		c.Warnings = append(c.Warnings, string(key)+": the value is neither true nor false, so it reads false")
+		c.Warnings = append(c.Warnings, key.String()+": the value is neither true nor false, so it reads false")
 		return false
 	}
 }

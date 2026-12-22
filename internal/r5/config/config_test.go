@@ -260,6 +260,16 @@ func TestLoadLogLevelInvalid(t *testing.T) {
 	}
 }
 
+// unsetEnv unsets key for t, as a deployment that never set it: envx reads
+// a secret set to the empty string as a blank secret, not an absent one.
+func unsetEnv(t *testing.T, key string) {
+	t.Helper()
+	t.Setenv(key, "")
+	if err := os.Unsetenv(key); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLoadCredential(t *testing.T) {
 	keyFile := filepath.Join(t.TempDir(), "app.pem")
 	if err := os.WriteFile(keyFile, testPEM(), 0o600); err != nil {
@@ -267,7 +277,7 @@ func TestLoadCredential(t *testing.T) {
 	}
 	t.Run("appFromFile", func(t *testing.T) {
 		setEnv(t, validDoc)
-		t.Setenv("GITHUB_TOKEN", "")
+		unsetEnv(t, "GITHUB_TOKEN")
 		t.Setenv("GITHUB_APP_CLIENT_ID", "Iv1.abc")
 		t.Setenv("GITHUB_APP_PRIVATE_KEY_FILE", keyFile)
 		cfg, err := Load(t.Context())
@@ -294,7 +304,11 @@ func TestLoadCredential(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			setEnv(t, validDoc)
 			for k, v := range tc.env {
-				t.Setenv(k, v)
+				if v == "" {
+					unsetEnv(t, k)
+				} else {
+					t.Setenv(k, v)
+				}
 			}
 			_, err := Load(t.Context())
 			wantErr(t, err, tc.want)

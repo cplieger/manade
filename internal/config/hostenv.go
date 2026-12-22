@@ -58,7 +58,7 @@ type RegistryAuth struct {
 
 // hostCredentials are the control plane's secrets a host refuses to be given.
 var hostCredentials = []envx.Key{
-	"GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_PRIVATE_KEY_FILE", "GITHUB_TOKEN", "GITHUB_TOKEN_FILE",
+	envx.K("GITHUB_APP_PRIVATE_KEY"), envx.K("GITHUB_APP_PRIVATE_KEY_FILE"), envx.K("GITHUB_TOKEN"), envx.K("GITHUB_TOKEN_FILE"),
 }
 
 // LoadSelf reads a runner host's environment, joining every failure into
@@ -73,21 +73,21 @@ func LoadSelf() (*Self, error) {
 
 func readSelf() (*Self, []error) {
 	var errs []error
-	s := &Self{Name: cmp.Or(envx.String("MANADE_HOST"), defaultHost), NameSet: envx.String("MANADE_HOST") != ""}
+	s := &Self{Name: cmp.Or(envx.String(envx.K("MANADE_HOST")), defaultHost), NameSet: envx.String(envx.K("MANADE_HOST")) != ""}
 	var ok bool
-	s.LogLevel, ok = slogx.ParseLevel(envx.String("LOG_LEVEL"), slog.LevelInfo)
+	s.LogLevel, ok = slogx.ParseLevel(envx.String(envx.K("LOG_LEVEL")), slog.LevelInfo)
 	s.LogLevelInvalid = !ok
 	if err := CheckHostName(s.Name); err != nil {
 		errs = append(errs, fmt.Errorf("MANADE_HOST: %w", err))
 	}
 	var err error
-	if s.IPv6Echo, err = parseEcho(cmp.Or(envx.String("MANADE_IPV6_ECHO"), defaultIPv6Echo)); err != nil {
+	if s.IPv6Echo, err = parseEcho(cmp.Or(envx.String(envx.K("MANADE_IPV6_ECHO")), defaultIPv6Echo)); err != nil {
 		errs = append(errs, fmt.Errorf("MANADE_IPV6_ECHO: %w", err))
 	}
 	if s.RegistryAuth, err = readRegistryAuth(); err != nil {
 		errs = append(errs, err)
 	}
-	if s.ControlPlane, err = parseControlPlane(envx.String("MANADE_CONTROL_PLANE")); err != nil {
+	if s.ControlPlane, err = parseControlPlane(envx.String(envx.K("MANADE_CONTROL_PLANE"))); err != nil {
 		errs = append(errs, fmt.Errorf("MANADE_CONTROL_PLANE: %w", err))
 	}
 	if s.JoinToken, err = readJoinToken(); err != nil {
@@ -98,7 +98,7 @@ func readSelf() (*Self, []error) {
 	}
 	for _, key := range hostCredentials {
 		if envx.String(key) != "" {
-			errs = append(errs, fmt.Errorf("%s: a host is never given the control plane's GitHub credential; remove it from this host's environment", key))
+			errs = append(errs, fmt.Errorf("%s: a host is never given the control plane's GitHub credential; remove it from this host's environment", key.String()))
 		}
 	}
 	return s, errs
@@ -107,7 +107,7 @@ func readSelf() (*Self, []error) {
 // readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form; no error
 // quotes the value.
 func readJoinToken() (masked.Secret, error) {
-	v, err := envx.Secret("MANADE_JOIN_TOKEN")
+	v, err := envx.Secret(envx.K("MANADE_JOIN_TOKEN"))
 	if errors.As(err, new(*envx.MissingError)) {
 		return masked.Secret{}, nil
 	}
@@ -135,18 +135,18 @@ func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 // at each pull. The path must be absolute, because mount checks compare it as
 // written. No error quotes the value or the path.
 func readRegistryAuth() (RegistryAuth, error) {
-	file, ok, err := envx.SecretFilePath("MANADE_REGISTRY_AUTH")
+	file, ok, err := envx.SecretFilePath(envx.K("MANADE_REGISTRY_AUTH"))
 	switch {
 	case err != nil:
 		return RegistryAuth{}, err
-	case ok && envx.String("MANADE_REGISTRY_AUTH") != "":
+	case ok && envx.String(envx.K("MANADE_REGISTRY_AUTH")) != "":
 		return RegistryAuth{}, errors.New("set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE, not both")
 	case ok && !filepath.IsAbs(file):
 		return RegistryAuth{}, fmt.Errorf("MANADE_REGISTRY_AUTH_FILE: %w", invalid("want an absolute path"))
 	case ok:
 		return RegistryAuth{File: file}, nil
 	}
-	value, err := envx.Secret("MANADE_REGISTRY_AUTH")
+	value, err := envx.Secret(envx.K("MANADE_REGISTRY_AUTH"))
 	if errors.As(err, new(*envx.MissingError)) {
 		return RegistryAuth{}, nil
 	}

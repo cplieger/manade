@@ -85,12 +85,12 @@ func Load(ctx context.Context) (*Config, error) {
 func readEnv() (*Config, string, error) {
 	var errs []error
 	cfg := &Config{
-		PoolName:     cmp.Or(envx.String("POOL_NAME"), "manade"),
-		DockerSocket: cmp.Or(envx.String("DOCKER_SOCKET"), "/var/run/docker.sock"),
-		DiagDir:      envx.String("DIAG_DIR"),
+		PoolName:     cmp.Or(envx.String(envx.K("POOL_NAME")), "manade"),
+		DockerSocket: cmp.Or(envx.String(envx.K("DOCKER_SOCKET")), "/var/run/docker.sock"),
+		DiagDir:      envx.String(envx.K("DIAG_DIR")),
 		// An untrimmed " :9464" fails the bind on a host lookup the
 		// operator cannot see.
-		MetricsListenAddr: strings.TrimSpace(envx.String("METRICS_LISTEN_ADDR")),
+		MetricsListenAddr: strings.TrimSpace(envx.String(envx.K("METRICS_LISTEN_ADDR"))),
 		DiagRetention:     168 * time.Hour,
 	}
 	if !poolNameRe.MatchString(cfg.PoolName) {
@@ -99,7 +99,7 @@ func readEnv() (*Config, string, error) {
 	if _, err := parseHostPath(cfg.DockerSocket); err != nil {
 		errs = append(errs, fmt.Errorf("DOCKER_SOCKET: %w", err))
 	}
-	switch retention, set, err := envx.DurationStrict("DIAG_RETENTION"); {
+	switch retention, set, err := envx.DurationStrict(envx.K("DIAG_RETENTION")); {
 	case err != nil:
 		errs = append(errs, err)
 	case set && retention <= 0:
@@ -108,9 +108,9 @@ func readEnv() (*Config, string, error) {
 		cfg.DiagRetention = retention
 	}
 	var ok bool
-	cfg.LogLevel, ok = slogx.ParseLevel(envx.String("LOG_LEVEL"), slog.LevelInfo)
+	cfg.LogLevel, ok = slogx.ParseLevel(envx.String(envx.K("LOG_LEVEL")), slog.LevelInfo)
 	cfg.LogLevelInvalid = !ok
-	if raw := envx.String("GITHUB_PROXY"); raw != "" {
+	if raw := envx.String(envx.K("GITHUB_PROXY")); raw != "" {
 		proxy, err := parseProxy(raw)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("GITHUB_PROXY: %w", err))
@@ -118,7 +118,7 @@ func readEnv() (*Config, string, error) {
 		cfg.GitHub.Proxy = proxy
 	}
 	errs = append(errs, readCredential(&cfg.GitHub)...)
-	return cfg, cmp.Or(envx.String("CONFIG_FILE"), "/config/config.yaml"), errors.Join(errs...)
+	return cfg, cmp.Or(envx.String(envx.K("CONFIG_FILE")), "/config/config.yaml"), errors.Join(errs...)
 }
 
 // readCredential sets exactly one credential form. No error quotes a secret
@@ -136,9 +136,9 @@ func readCredential(gh *GitHub) []error {
 		}
 		return v, true
 	}
-	clientID := envx.String("GITHUB_APP_CLIENT_ID")
-	pemKey, hasKey := secret("GITHUB_APP_PRIVATE_KEY")
-	token, hasToken := secret("GITHUB_TOKEN")
+	clientID := envx.String(envx.K("GITHUB_APP_CLIENT_ID"))
+	pemKey, hasKey := secret(envx.K("GITHUB_APP_PRIVATE_KEY"))
+	token, hasToken := secret(envx.K("GITHUB_TOKEN"))
 	if len(errs) > 0 {
 		return errs
 	}

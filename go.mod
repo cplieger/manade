@@ -5,30 +5,30 @@ go 1.27.5
 require (
 	github.com/actions/scaleset v0.5.0
 	github.com/cplieger/bolttable v1.3.0-dev.3
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.82
-	github.com/cplieger/go/apptest v1.0.0-dev.19
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.94
+	github.com/cplieger/go/apptest v1.0.0-dev.20
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.14
-	github.com/cplieger/go/envx/v3 v3.0.0-dev.15
+	github.com/cplieger/go/envx/v3 v3.0.0-dev.17
 	github.com/cplieger/go/errcode v1.0.0-dev.9
-	github.com/cplieger/go/filesafe v1.3.0-dev.10
+	github.com/cplieger/go/filesafe v1.3.0-dev.16
 	github.com/cplieger/go/health/v2 v2.1.0-dev.14
-	github.com/cplieger/go/httpcache v1.2.0-dev.18
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.19
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.55
-	github.com/cplieger/go/httpwire v1.0.0-dev.70
+	github.com/cplieger/go/httpcache v1.2.0-dev.19
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.26
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.59
+	github.com/cplieger/go/httpwire v1.0.0-dev.86
 	github.com/cplieger/go/jsonx v1.2.0-dev.10
 	github.com/cplieger/go/keylock v1.2.0-dev.2
 	github.com/cplieger/go/masked v1.1.0-dev.3
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.5
-	github.com/cplieger/go/ownersock v1.1.0-dev.13
+	github.com/cplieger/go/ownersock v1.1.0-dev.14
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
-	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.25
-	github.com/cplieger/go/sealed/v2 v2.0.0-dev.12
+	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.26
+	github.com/cplieger/go/sealed/v2 v2.0.0-dev.14
 	github.com/cplieger/go/slogx v1.2.0-dev.6
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.33
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.36
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
 	github.com/cplieger/go/urlform v1.3.0-dev.2
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.65
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.76
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 	go.yaml.in/yaml/v4 v4.0.0
 )
@@ -37,7 +37,7 @@ require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.15 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.16 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/valyala/fastrand v1.1.0 // indirect
