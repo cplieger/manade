@@ -88,6 +88,32 @@ func TestTheAdminTableHoldsOnlyItsHostOnlyVerbs(t *testing.T) {
 	}
 }
 
+// A join token is shown once: its row is ShownOnce and not Keyed, so no
+// stored answer replays it, and its answer forbids caching.
+func TestAJoinTokenIsShownOnce(t *testing.T) {
+	i := slices.IndexFunc(Table().Endpoints, func(e httpwire.Endpoint) bool { return e.Name == "hosts.issue_token" })
+	if i < 0 {
+		t.Fatal("the admin table has no hosts.issue_token row")
+	}
+	if ep := Table().Endpoints[i]; !ep.ShownOnce || ep.Keyed {
+		t.Errorf("hosts.issue_token ShownOnce %v, Keyed %v; want shown once and not Keyed", ep.ShownOnce, ep.Keyed)
+	}
+	f := &fakeTokens{tok: enrol.JoinToken{Token: shownToken, ExpiresAt: time.Date(2026, 12, 6, 20, 0, 0, 0, time.UTC)}}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://admin/hosts/issue-token", strings.NewReader(`{"name":"nas-1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := ownersock.Client(serve(t, f, &bytes.Buffer{})).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if ct, cc := resp.Header.Get("Content-Type"), resp.Header.Get("Cache-Control"); resp.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "application/json") || cc != "no-store" {
+		t.Errorf("POST /hosts/issue-token = %d, Content-Type %q, Cache-Control %q; want 200 JSON with no-store", resp.StatusCode, ct, cc)
+	}
+}
+
 func TestAHostTokenOverTheSocket(t *testing.T) {
 	expires := time.Date(2026, 12, 6, 20, 0, 0, 0, time.UTC)
 	f := &fakeTokens{tok: enrol.JoinToken{Token: shownToken, ExpiresAt: expires}}

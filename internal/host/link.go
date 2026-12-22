@@ -653,7 +653,8 @@ func dialText(err error, cert *x509.Certificate, now time.Time) string {
 	}
 }
 
-// tlsParts parses id once for a dial; each of its errors is fixed text.
+// tlsParts parses id into its TLS parts. Each error is fixed text, since a
+// parse error can quote the identity's bytes.
 func (id *identity) tlsParts() (cert tls.Certificate, pub *ecdsa.PublicKey, ca *x509.Certificate, err error) {
 	k, err := x509.ParsePKCS8PrivateKey(id.Key)
 	if err != nil {

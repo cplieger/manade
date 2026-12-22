@@ -140,8 +140,9 @@ func TestControlPlaneCreatesItsKeyFileAtKeyPath(t *testing.T) {
 }
 
 // Without the key that sealed the pool CA's key (the key file deleted or
-// replaced by another key) the control plane makes no new key and no new CA: it binds the TLS host listener and holds its accept loop,
-// names KEY_PATH in its log, and stays healthy.
+// replaced by another key) the control plane binds the TLS host listener,
+// holds its accept loop, names KEY_PATH in its log and stays healthy, and
+// the key file and the pool CA's sealed row stay.
 func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "keys", "key")
 	kf, err := sealed.OpenKeyFile(t.Context(), other)
@@ -237,14 +238,25 @@ func TestControlPlaneUsesAKeyFileOthersCanRead(t *testing.T) {
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 	}
+	if lines := reachLines(out.String()); len(lines) != 0 {
+		t.Fatalf("the key file the control plane made warns of its reach before any change: %q", lines)
+	}
 	if err := os.Chmod(key, 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(key); err != nil || fi.Mode().Perm() != 0o644 {
+		t.Fatalf("the key file after the chmod = %v, %v; want mode 0644", fi, err)
 	}
 	out, stop = startControlPlane(t)
 	awaitHealthy(t, out)
 	logged := out.String()
-	if !strings.Contains(logged, "level=WARN msg=sealed.file.reachable file=key_file") || strings.Contains(logged, "holds its accept loop") {
-		t.Errorf("the log does not warn of the key file's reach, or holds the TLS listener:\n%s", logged)
+	lines := reachLines(logged)
+	if len(lines) != 1 || !strings.Contains(lines[0], "level=WARN") || !strings.Contains(lines[0], " file=key_file") ||
+		!strings.Contains(lines[0], `reach="file reachable by `) || (!strings.Contains(lines[0], "other bits") && !strings.Contains(lines[0], "everyone")) {
+		t.Errorf("the reach warnings = %q, want one for the key file naming others' reach", lines)
+	}
+	if strings.Contains(logged, "holds its accept loop") {
+		t.Errorf("the control plane holds the TLS listener for a key file others can read:\n%s", logged)
 	}
 	if strings.Contains(logged, dir) || strings.Contains(logged, "canary-key") {
 		t.Errorf("the log names the key file's path:\n%s", logged)
@@ -258,6 +270,17 @@ func TestControlPlaneUsesAKeyFileOthersCanRead(t *testing.T) {
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 	}
+}
+
+// reachLines answers the sealed.file.reachable lines of a log.
+func reachLines(logged string) []string {
+	var lines []string
+	for l := range strings.Lines(logged) {
+		if strings.Contains(l, " msg=sealed.file.reachable ") {
+			lines = append(lines, strings.TrimSuffix(l, "\n"))
+		}
+	}
+	return lines
 }
 
 // HOSTS_LISTEN_ADDR set empty opens no TLS listener.

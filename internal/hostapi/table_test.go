@@ -60,9 +60,8 @@ func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
 	}
 }
 
-// TestTheWireVersionMovesWithTheDocument records the upgrade token beside the
-// document's Wire-Version it was cut at, so a wire change fails here until
-// both are recorded again: raise WireVersion's major with the new hash.
+// TestTheWireVersionMovesWithTheDocument fails when the document's
+// Wire-Version moves: record the new hash and raise WireVersion's major.
 func TestTheWireVersionMovesWithTheDocument(t *testing.T) {
 	const major, wire = "manade-host/10", "980695a0284e8b0c"
 	if got := httpwire.WireVersion(hostapi.Document); hostapi.WireVersion != major || got != wire {

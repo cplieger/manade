@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -288,7 +289,7 @@ func TestLoadCredential(t *testing.T) {
 		}
 	})
 	noToken := []string{"GITHUB_TOKEN"}
-	missing := filepath.Join(t.TempDir(), "token")
+	missing := filepath.Join(t.TempDir(), "canary-token")
 	for _, tc := range []struct {
 		name  string
 		unset []string
@@ -304,7 +305,7 @@ func TestLoadCredential(t *testing.T) {
 		{name: "whitespaceTokenFile", unset: noToken, env: map[string]string{"GITHUB_TOKEN_FILE": " "}, want: "GITHUB_TOKEN_FILE: secret file path is blank", is: envx.ErrBlankSecretFilePath},
 		{name: "blankTokenFile", env: map[string]string{"GITHUB_TOKEN_FILE": ""}, want: "GITHUB_TOKEN_FILE", is: envx.ErrBlankSecretFilePath},
 		{name: "blankKeyFile", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY_FILE": ""}, want: "GITHUB_APP_PRIVATE_KEY_FILE", is: envx.ErrBlankSecretFilePath},
-		{name: "missingTokenFile", env: map[string]string{"GITHUB_TOKEN_FILE": missing}, want: "GITHUB_TOKEN_FILE: secret file could not be read"},
+		{name: "missingTokenFile", env: map[string]string{"GITHUB_TOKEN_FILE": missing}, want: "GITHUB_TOKEN_FILE: secret file could not be read", is: fs.ErrNotExist},
 		{name: "blankToken", env: map[string]string{"GITHUB_TOKEN": ""}, want: "GITHUB_TOKEN", is: envx.ErrBlankSecret},
 		{name: "blankKey", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY": ""}, want: "GITHUB_APP_PRIVATE_KEY", is: envx.ErrBlankSecret},
 	} {
@@ -324,7 +325,7 @@ func TestLoadCredential(t *testing.T) {
 			if err != nil && strings.Contains(err.Error(), "not-a-key") {
 				t.Errorf("err = %q echoes the key", err)
 			}
-			if err != nil && strings.Contains(err.Error(), missing) {
+			if err != nil && strings.Contains(err.Error(), "canary-token") {
 				t.Errorf("err = %q echoes the secret file path", err)
 			}
 		})

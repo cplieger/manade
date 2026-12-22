@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -23,8 +22,7 @@ func TestWrapNamesNoAddress(t *testing.T) {
 	addr := "10.0.0.9:7464"
 	refused := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 9), Port: 7464}, Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	overURL := &url.Error{Op: "Get", URL: "http://" + addr + "/canary?canary=1", Err: refused}
-	var d net.Dialer
-	_, missing := d.DialContext(t.Context(), "unix", filepath.Join(t.TempDir(), "canary.sock"))
+	missing := &net.OpError{Op: "dial", Net: "unix", Addr: &net.UnixAddr{Name: "/run/canary.sock", Net: "unix"}, Err: os.NewSyscallError("connect", syscall.ENOENT)}
 	named := x509.HostnameError{Certificate: &x509.Certificate{DNSNames: []string{"canary.lan"}}, Host: "canary.lan"}
 	own := Fixed("the host holds no identity")
 	foreign := errors.New("canary words of another package")
@@ -75,5 +73,26 @@ func TestWrapNamesNoAddress(t *testing.T) {
 	}
 	if Wrap("dialing", nil) != nil {
 		t.Error("Wrap of nil is not nil")
+	}
+}
+
+// flipError answers an alert's text at its first Error and a canary after,
+// as no real error does, so a second read of a remote error shows.
+type flipError struct{ reads int }
+
+func (f *flipError) Error() string {
+	f.reads++
+	if f.reads == 1 {
+		return tls.AlertError(42).Error()
+	}
+	return "canary 10.0.0.9"
+}
+
+// A peer's TLS alert renders as the text Wrap checked against crypto/tls's
+// alerts, read once.
+func TestWrapReadsARemoteErrorOnce(t *testing.T) {
+	err := &net.OpError{Op: "remote error", Err: &flipError{}}
+	if got := Wrap("dialing", err).Error(); got != "dialing: remote error: tls: bad certificate" {
+		t.Errorf("Wrap = %q, want the alert text it checked", got)
 	}
 }
