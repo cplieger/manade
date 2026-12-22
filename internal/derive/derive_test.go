@@ -158,9 +158,9 @@ func TestFourOwnersOfBothKindsAreBound(t *testing.T) {
 	}
 }
 
-// What the derive does not read leaves every binding as it was: the
-// account's kind, and a plan read that did not answer, which keeps the
-// strategy of the last one that did (§9.3).
+// What the derive does not read leaves every binding as it was: the account's
+// kind, and a plan read that did not answer, which keeps the strategy of the
+// last one that did.
 func TestAStateThatKeepsItsStrategiesKeepsItsBindings(t *testing.T) {
 	st, base := bound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -231,10 +231,10 @@ func TestAPlanChangeDrainsByRealisation(t *testing.T) {
 	})
 }
 
-// A repository moved to another owner is unreachable under its old account
-// and a new repository under its new one (D36, §9.6): a group writes it out
-// at once, a repository binding keeps its state for the realiser's cut, and
-// the new account's bindings serve it.
+// A repository moved to another owner is unreachable under its old account and
+// a new repository under its new one: a group writes it out at once, a
+// repository binding keeps its state for the realiser's cut, and the new
+// account's bindings serve it.
 func TestARepositoryMovedToAnotherOwnerIsUnreachableUnderTheOld(t *testing.T) {
 	st, base := bound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -331,7 +331,7 @@ func withRevision(rows []store.Binding, rev uint64) []store.Binding {
 }
 
 // A repository the runner policy blocks keeps its bindings and sessions and
-// loses only its variable (§9.3 pass step 4).
+// loses only its variable.
 func TestABlockedRepositoryKeepsItsBindings(t *testing.T) {
 	st, base := bound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -353,11 +353,11 @@ func TestABlockedRepositoryKeepsItsBindings(t *testing.T) {
 	})
 }
 
-// An inventory read applied whole that reads a repository unreachable keeps
-// its repository bindings in their state for §9.6's cut and writes it out of
-// every group at once, never as a leaving member (§9.5's unreachable member
-// row); a group the derive leaves with no member is cut at once (§9.6),
-// and one it keeps takes the members its key now calls for in place.
+// An inventory read applied whole that reads a repository unreachable keeps its
+// repository bindings in their state for their cut and writes it out of every
+// group at once, never as a leaving member; a group the derive leaves with no
+// member is cut at once, and one it keeps takes the members its key now calls
+// for in place.
 func TestAnUnreachableRepository(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -518,10 +518,10 @@ func TestAnUnreachableRepository(t *testing.T) {
 	})
 }
 
-// A repository turned public is cut at once (§9.8): the derive cuts its
-// repository bindings with cause repository_public, writes it out of every
-// group, and deletes its variable. The pass re-derives the committed
-// document, which a save would now refuse (§9.3).
+// A repository turned public is cut at once: the derive cuts its repository
+// bindings with cause repository_public, writes it out of every group, and
+// deletes its variable. The pass re-derives the committed document, which a
+// save would now refuse.
 func TestARepositoryTurnedPublic(t *testing.T) {
 	st, base := bound(t)
 	next := afterPass(st, base, t1)
@@ -678,9 +678,9 @@ func TestAWholeRestoreKeepsTheGroupsRecords(t *testing.T) {
 	}
 }
 
-// A row an earlier derive cut keeps its ID taken, so a key bound again
-// gets an ID of its own even where the cut row holds the first candidate:
-// the cut row never returns (§9.5 lifecycle).
+// A row an earlier derive cut keeps its ID taken, so a key bound again gets an
+// ID of its own even where the cut row holds the first candidate: the cut row
+// never returns.
 func TestAKeyBoundAgainSkipsACutRowsID(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterPass(st, base, t1)
@@ -736,12 +736,11 @@ func TestRoutes(t *testing.T) {
 	}
 }
 
-// A repository whose write_variable is off leaves its routing variable to
-// the user (§9.7, D37): the derive answers no route for it, neither a value
-// nor a delete, even where manade wrote one before the field went off or
-// once it is unserved after, and a settings drain of it starts at the
-// derive's time, since no route change of manade's comes first (§9.5's
-// settings time 2).
+// A repository whose write_variable is off leaves its routing variable to the
+// user: the derive answers no route for it, neither a value nor a delete, even
+// where manade wrote one before the field went off or once it is unserved
+// after, and a settings drain of it starts at the derive's time, since no route
+// change of manade's comes first.
 func TestAVariableTheUserOwns(t *testing.T) {
 	repos := fourOwnersServing("github:21", "github:31", "github:32", "github:41", "github:42")
 	repos["github:11"] = "alice-ci"

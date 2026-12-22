@@ -8,9 +8,9 @@ import (
 )
 
 // quiet_since is the pool's record of a drain's last held assignment, a
-// realiser fact no derive clears, so a restore or a regrant leaves a stale
-// one behind; the next departure's quiet day still runs a whole day from its
-// own start (§9.5 "A drain ends after a quiet day").
+// realiser fact no derive clears, so a restore or a regrant leaves a stale one
+// behind; the next departure's quiet day still runs a whole day from its own
+// start.
 func TestAStaleQuietDayNeverShortensTheNext(t *testing.T) {
 	stale, t3 := t1.Add(30*time.Minute), t0.Add(3*time.Hour)
 	noTeamCI := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),

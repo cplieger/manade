@@ -67,11 +67,10 @@ func productStates(t *testing.T) map[string]State {
 	}
 }
 
-// The derive of an account registry transaction reads the committed
-// document alone, with no previous one, and answers what the save's own
-// derive answered over the same product state (design §5.7,
-// the kit's gate). The save's derive reads the model the save validated
-// against the document it replaced and the facts it read.
+// The derive of an account registry transaction reads the committed document
+// alone, with no previous one, and answers what the save's own derive answered
+// over the same product state. The save's derive reads the model the save
+// validated against the document it replaced and the facts it read.
 func TestTheCommittedDocumentsDeriveAnswersTheSaves(t *testing.T) {
 	saves := map[string]struct{ prev, next string }{
 		"a first document":                         {"", fourOwners},

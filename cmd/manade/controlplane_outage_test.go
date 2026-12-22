@@ -47,7 +47,7 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			writeStoreFile(t, path, "manade", "later")
 		}},
 		{"format", "format", "written by another version of manade, or is not manade's file", func(t *testing.T, path string) {
-			writeStoreFile(t, path, "grelot", "")
+			writeStoreFile(t, path, "another-app", "")
 		}},
 		{"damaged", "damaged", "its file is damaged", func(t *testing.T, path string) {
 			if err := os.WriteFile(path, bytes.Repeat([]byte{0x5a}, 16<<10), 0o600); err != nil {

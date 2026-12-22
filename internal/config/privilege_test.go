@@ -21,8 +21,7 @@ func privilegeOf(t *testing.T, hosts, entry string) Privilege {
 }
 
 // A profile's privilege is its elevated fields with their values and the
-// posture of each host it lists (design §9.5 "A permission change replaces
-// the group", "A start requires its host posture").
+// posture of each host it lists.
 func TestAProfilesPrivilege(t *testing.T) {
 	cases := map[string]struct {
 		entry string
@@ -64,9 +63,8 @@ func TestAProfilesPrivilege(t *testing.T) {
 }
 
 // A change of the privilege is a change of an elevated field, of a listed
-// host's posture, or of which elevated hosts the profile lists; a closed
-// host added or removed and a runtime change are none (design §9.5 "A
-// permission change replaces the group").
+// host's posture, or of which elevated hosts the profile lists; a closed host
+// added or removed and a runtime change are none.
 func TestAPrivilegeChange(t *testing.T) {
 	const base = `{"allow_root": true, "capabilities": ["NET_ADMIN"], "hosts": ["default", "lab"], "access": ["github:501"]}`
 	from := privilegeOf(t, privilegeHosts, base)

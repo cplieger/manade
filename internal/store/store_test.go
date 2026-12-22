@@ -88,7 +88,7 @@ func readFile(t *testing.T, path string) []byte {
 	return b
 }
 
-// Each namespace holds the tables its first writer's batch declares (§5.3).
+// Each namespace holds the tables its first writer's batch declares.
 func TestOpenDeclaresItsNamespaces(t *testing.T) {
 	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 	defer mustClose(t, s)

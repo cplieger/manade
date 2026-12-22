@@ -6,18 +6,17 @@ import (
 	"strings"
 )
 
-// Privilege is what a profile's runners may do and reach beyond a confined
-// job: each elevated field it sets, with its value, in Grants' order, and
-// the posture of each host it lists (design §9.5 "A permission change
-// replaces the group").
+// Privilege is what a profile's runners may do and reach beyond a confined job:
+// each elevated field it sets, with its value, in Grants' order, and the
+// posture of each host it lists.
 type Privilege struct {
 	Postures map[string]Posture `json:"postures,omitempty"`
 	Grants   []string           `json:"grants,omitempty"`
 }
 
-// Posture is what a runner on a host reaches (design §9.5 "A start requires
-// its host posture"); each allow entry is written "<protocol> <prefix>
-// <ports>" and each block6 entry as its prefix, each list sorted.
+// Posture is what a runner on a host reaches; each allow entry is written
+// "<protocol> <prefix> <ports>" and each block6 entry as its prefix, each list
+// sorted.
 type Posture struct {
 	Allow    []string `json:"allow,omitempty"`
 	Block6   []string `json:"block6,omitempty"`

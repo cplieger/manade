@@ -148,9 +148,9 @@ func TestPlanProbe(t *testing.T) {
 			},
 		},
 		{
-			// With internet a job's direct query to a public original the
-			// host does not use is dropped (D2); the host's own stack may
-			// still reach it, so the output leg leaves it out.
+			// With internet a job's direct query to a public original the host does not
+			// use is dropped; the host's own stack may still reach it, so the output leg
+			// leaves it out.
 			name: "internet, a public original",
 			in: func() *ProbeInput {
 				in := probeInput(config.Egress{Internet: true}, addr("1.1.1.1"))

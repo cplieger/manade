@@ -11,10 +11,9 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-// teamToFree is the team organisation's plan change to the repository
-// strategy, read by the pass at t1 over the served four owners: team-ci's
-// group drains by realisation, each member a handoff to its new repository
-// binding (§9.6 "A plan change").
+// teamToFree is the team organisation's plan change to the repository strategy,
+// read by the pass at t1 over the served four owners: team-ci's group drains by
+// realisation, each member a handoff to its new repository binding.
 func teamToFree(t *testing.T) (State, Result) {
 	t.Helper()
 	st, base := servedBound(t)
@@ -27,10 +26,10 @@ func teamToFree(t *testing.T) (State, Result) {
 	return next, got
 }
 
-// A save during a plan change's overlap that stops granting a pair gives
-// that member its own settings start, by the one start rule, while the
-// members still granted keep their handoffs; the old binding never keeps a
-// withdrawn member's jobs for good (§9.5 "Each member's departure").
+// A save during a plan change's overlap that stops granting a pair gives that
+// member its own settings start, by the one start rule, while the members still
+// granted keep their handoffs; the old binding never keeps a withdrawn member's
+// jobs for good.
 func TestAWithdrawalDuringAPlanChangeGivesItsOwnCutoff(t *testing.T) {
 	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
 	for name, c := range map[string]struct {
@@ -97,10 +96,9 @@ func TestARegrantUnderTheOtherStrategyKeepsARecordedCutoff(t *testing.T) {
 }
 
 // A plan change while a predecessor's successor is still unproven cuts the
-// successor, which never served, and keeps the predecessor's staying member
-// a handoff to its new repository binding instead of giving it a settings
-// start: the repository stays served, so its jobs keep a serving set
-// (§9.5 "Each member's departure", §9.6 "A plan change").
+// successor, which never served, and keeps the predecessor's staying member a
+// handoff to its new repository binding instead of giving it a settings start:
+// the repository stays served, so its jobs keep a serving set.
 func TestAPlanChangeWithAnUnprovenSuccessor(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
@@ -116,8 +114,7 @@ func TestAPlanChangeWithAnUnprovenSuccessor(t *testing.T) {
 
 // A predecessor's staying member is finished once the replacement the
 // predecessor names is proven, and stays finished whatever a later derive
-// reads, so a plan change never puts it back on the older privilege
-// (§9.5 "Each member's departure").
+// reads, so a plan change never puts it back on the older privilege.
 func TestAFinishedHandoffStaysFinished(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
@@ -149,10 +146,10 @@ func TestAFinishedHandoffStaysFinished(t *testing.T) {
 	})
 }
 
-// A group binding whose session never opened never served, proven or not,
-// so the derive that stops desiring it or replaces it cuts it superseded,
-// whatever drops it, a plan change or a save, its intents kept on the row
-// for the realiser to resolve (§9.5 "Each member's departure").
+// A group binding whose session never opened never served, proven or not, so
+// the derive that stops desiring it or replaces it cuts it superseded, whatever
+// drops it, a plan change or a save, its intents kept on the row for the
+// realiser to resolve.
 func TestAGroupThatNeverServedIsCutWhenItIsDropped(t *testing.T) {
 	st, base := bound(t)
 	t.Run("proven, its session never opened", func(t *testing.T) {
@@ -272,9 +269,9 @@ func TestAWaitingMemberTakesALaterRead(t *testing.T) {
 
 // A member granted again and added in place to a successor that has served
 // stays a handoff on the predecessor until the successor serves it: the
-// successor's having served finishes only the members it records served on
-// its current objects, so no derive between the addition and that service
-// takes the member's one serving set away (§9.5 "Each member's departure").
+// successor's having served finishes only the members it records served on its
+// current objects, so no derive between the addition and that service takes the
+// member's one serving set away.
 func TestAMemberAddedToAServedSuccessorFinishesOnceItServesIt(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
@@ -298,12 +295,11 @@ func TestAMemberAddedToAServedSuccessorFinishesOnceItServesIt(t *testing.T) {
 	)
 }
 
-// A handoff finishes only on its replacement's record of serving the member
-// on that replacement's current objects: its scale set and, on a group
-// binding, its group, proven now. A read-back alone, or service recorded on
-// a group or scale set drift repair has created again since, finishes
-// nothing until the replacement serves the member on the current ones (§9.5
-// "Each member's departure").
+// A handoff finishes only on its replacement's record of serving the member on
+// that replacement's current objects: its scale set and, on a group binding,
+// its group, proven now. A read-back alone, or service recorded on a group or
+// scale set drift repair has created again since, finishes nothing until the
+// replacement serves the member on the current ones.
 func TestAHandoffFinishesOnlyOnItsReplacementsCurrentObjects(t *testing.T) {
 	for name, c := range map[string]struct {
 		redo     func(*store.Binding)
@@ -347,11 +343,10 @@ func TestAHandoffFinishesOnlyOnItsReplacementsCurrentObjects(t *testing.T) {
 }
 
 // finished is terminal: a loss of the replacement after the derive recorded
-// finished, its scale set or group created again or its proof redone,
-// leaves the member finished, while the same loss before the
-// replacement served it leaves it a handoff, for a group successor and for
-// the repository binding a plan change from Team to Free binds (§9.5 "Each
-// member's departure").
+// finished, its scale set or group created again or its proof redone, leaves
+// the member finished, while the same loss before the replacement served it
+// leaves it a handoff, for a group successor and for the repository binding a
+// plan change from Team to Free binds.
 func TestAFinishedHandoffOutlivesItsReplacementsLosses(t *testing.T) {
 	type replaced struct {
 		doc       string
@@ -445,10 +440,10 @@ func TestAFinishedHandoffOutlivesItsReplacementsLosses(t *testing.T) {
 	}
 }
 
-// A row holding a finished member is never restored: finished is terminal,
-// so a key desired again binds anew under a new ID behind that drain, its
-// name holder, and the drain goes on by its row (§9.5 "Why the rows
-// differ"), whichever strategy the key is bound under.
+// A row holding a finished member is never restored: finished is terminal, so a
+// key desired again binds anew under a new ID behind that drain, its name
+// holder, and the drain goes on by its row, whichever strategy the key is bound
+// under.
 func TestADrainHoldingAFinishedMemberIsNeverRestored(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -510,10 +505,9 @@ func TestADrainHoldingAFinishedMemberIsNeverRestored(t *testing.T) {
 
 // A finished member stays on its row whatever a later derive reads, its
 // repository's reach lost included: it is on no GitHub list and takes no job,
-// and the row it marks handed over is never restored. A key desired again
-// after the loss binds anew behind that row, its name holder, whether the
-// loss and the return come in two derives or in one (§9.5 "Each member's
-// departure", "Why the rows differ").
+// and the row it marks handed over is never restored. A key desired again after
+// the loss binds anew behind that row, its name holder, whether the loss and
+// the return come in two derives or in one.
 func TestAFinishedMemberOutlivesItsRepositorysReach(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -576,11 +570,10 @@ func TestAFinishedMemberOutlivesItsRepositorysReach(t *testing.T) {
 	})
 }
 
-// A row whose members have all finished stays on its row, draining, once
-// every one of their repositories is lost: the write-out keeps a finished
-// member, so the unreachable cut never takes the row, whether it drains by
-// realisation or as a permission predecessor (§9.5 "Each member's
-// departure", §9.6).
+// A row whose members have all finished stays on its row, draining, once every
+// one of their repositories is lost: the write-out keeps a finished member, so
+// the unreachable cut never takes the row, whether it drains by realisation or
+// as a permission predecessor.
 func TestARowOfFinishedMembersOutlivesEveryReach(t *testing.T) {
 	lose := func(t *testing.T, doc *config.Config, prev State, res Result, want string) {
 		t.Helper()
@@ -622,11 +615,11 @@ func TestARowOfFinishedMembersOutlivesEveryReach(t *testing.T) {
 	})
 }
 
-// A finished handoff takes no departure sequence, so a pending settings
-// member that the finished predicate finishes on a row the derive cuts or
-// leaves to its cut holds none, and a row left draining takes the class its
-// members give (§9.5 "A departure's sequence"). The replacement is injected
-// as stored state beside the pending row, not reached through a plan change.
+// A finished handoff takes no departure sequence, so a pending settings member
+// that the finished predicate finishes on a row the derive cuts or leaves to
+// its cut holds none, and a row left draining takes the class its members give.
+// The replacement is injected as stored state beside the pending row, not
+// reached through a plan change.
 func TestAFinishedMemberHoldsNoLeavingSequence(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
@@ -667,7 +660,7 @@ func TestAFinishedMemberHoldsNoLeavingSequence(t *testing.T) {
 // A permission predecessor keeps each member's departure sequence: a member
 // that left at the narrowing save keeps that save's, while a staying member
 // that a later save withdraws, leaving the key no active binding, begins its
-// own departure at that save (§9.5 "A departure's sequence").
+// own departure at that save.
 func TestAPredecessorKeepsEachMembersSequence(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
@@ -717,9 +710,9 @@ func member(t *testing.T, b *store.Binding, repo string) store.Member {
 }
 
 // A settings departure cancelled by a grant and withdrawn once more is a new
-// departure: it takes the sequence of the derive it began at, never the
-// first one's, so a late result of the first departure's route change
-// cannot stamp it (§9.5 "A departure's sequence").
+// departure: it takes the sequence of the derive it began at, never the first
+// one's, so a late result of the first departure's route change cannot stamp
+// it.
 func TestAWithdrawalAgainIsANewDeparture(t *testing.T) {
 	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:42")
 	served["github:41"] = "team-ci"
@@ -761,9 +754,9 @@ func TestAWithdrawalAgainIsANewDeparture(t *testing.T) {
 	}
 }
 
-// A draining repository binding whose repository its account no longer
-// reaches is left as it is for its cut (§9.6): its member keeps its
-// departure and the binding its class, never a settings start.
+// A draining repository binding whose repository its account no longer reaches
+// is left as it is for its cut: its member keeps its departure and the binding
+// its class, never a settings start.
 func TestADrainingRepositoryBindingIsLeftToItsCut(t *testing.T) {
 	for name, facts := range map[string]config.RepositoryFacts{
 		"unreachable": {Unreachable: true},
@@ -784,10 +777,10 @@ func TestADrainingRepositoryBindingIsLeftToItsCut(t *testing.T) {
 	}
 }
 
-// A group that has served stays served when drift repair takes its proof
-// back to pending: a save that narrows it freezes it as a predecessor and a
-// save that drops it drains it, since GitHub may hold its jobs, never a cut
-// with no drain (§9.5 "Each member's departure", served).
+// A group that has served stays served when drift repair takes its proof back
+// to pending: a save that narrows it freezes it as a predecessor and a save
+// that drops it drains it, since GitHub may hold its jobs, never a cut with no
+// drain.
 func TestAServedGroupStaysServedWhenItsProofIsRedone(t *testing.T) {
 	redone := func(t *testing.T) (State, Result) {
 		t.Helper()
@@ -818,10 +811,10 @@ func TestAServedGroupStaysServedWhenItsProofIsRedone(t *testing.T) {
 	})
 }
 
-// A repository binding that drains takes the class its member's departure
-// gives at each derive, and the store takes the switch: handed to a group
-// and then withdrawn from it, its member leaves by settings; granted again,
-// its recorded start keeps it leaving (§9.5 "Each member's departure").
+// A repository binding that drains takes the class its member's departure gives
+// at each derive, and the store takes the switch: handed to a group and then
+// withdrawn from it, its member leaves by settings; granted again, its recorded
+// start keeps it leaving.
 func TestARepositoryDrainTakesItsMembersClass(t *testing.T) {
 	st := fresh()
 	st.Accounts[teamOrg] = store.StrategyRepository

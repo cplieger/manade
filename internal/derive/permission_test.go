@@ -30,15 +30,14 @@ func teamCI(t *testing.T, rows []store.Binding, state store.BindingState) store.
 	return found[0]
 }
 
-// A save that drops a member from a group binding that has served freezes it
-// as a permission predecessor still listing the member, leaving by
-// settings, and binds a successor without it; the predecessor never returns
-// to active (design §5.7 Derive step 1, §9.5 "A permission change replaces
-// the group"). The leaving member's start is the settings time that applies:
-// left to the realiser while the read-back of manade's variable, whoever set
-// its value, names the leaving profile and the derive changes it. Widened
-// again at the frozen privilege, the dropped member is a handoff once more,
-// its cutoff cleared.
+// A save that drops a member from a group binding that has served freezes it as
+// a permission predecessor still listing the member, leaving by settings, and
+// binds a successor without it; the predecessor never returns to active. The
+// leaving member's start is the settings time that applies: left to the
+// realiser while the read-back of manade's variable, whoever set its value,
+// names the leaving profile and the derive changes it. Widened again at the
+// frozen privilege, the dropped member is a handoff once more, its cutoff
+// cleared.
 func TestNarrowingAGroupsAccessReplacesIt(t *testing.T) {
 	cases := map[string]struct {
 		routes map[forge.ID]string
@@ -113,10 +112,9 @@ func onHosts(profiles map[string]string, hosts string) map[string]string {
 	return with(out, "free-ci", `{"access": ["github:31", "github:32"], `+hosts+`}`)
 }
 
-// A change of a group profile's privilege over its binding's snapshot
-// replaces the group, while a repository binding takes it in place and a
-// change that grants nothing more keeps the group (design §9.5 "A
-// permission change replaces the group").
+// A change of a group profile's privilege over its binding's snapshot replaces
+// the group, while a repository binding takes it in place and a change that
+// grants nothing more keeps the group.
 func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
 	baseDoc := documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"]`))
@@ -189,12 +187,10 @@ func TestAPrivilegeChangeReplacesAGroup(t *testing.T) {
 }
 
 // A second save while a predecessor drains is resolved by what the key's
-// current successor has done: one that has served is frozen in turn, one
-// that has not is superseded, and every predecessor names the new successor
-// (design §9.5 "a second save"). A staying member the served successor
-// took over is finished on the predecessor and stays so, whatever a later
-// save does, the profile's deletion included (§9.5 "Each member's
-// departure").
+// current successor has done: one that has served is frozen in turn, one that
+// has not is superseded, and every predecessor names the new successor. A
+// staying member the served successor took over is finished on the predecessor
+// and stays so, whatever a later save does, the profile's deletion included.
 func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 	raised := document(fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42"),
 		with(fourOwnersProfiles, "team-ci", `{"access": ["github:41"], "allow_root": true}`))
@@ -299,12 +295,11 @@ func TestASecondSaveWhileAPredecessorDrains(t *testing.T) {
 	})
 }
 
-// A second save that drops another member while the first save's
-// predecessor still drains gives that member the settings row on each
-// predecessor of its key still handing it off, and a predecessor whose
-// successor took it over has it finished, so no predecessor keeps taking
-// the jobs of a member its key's access no longer grants (§9.5 "a second
-// save", the permission row: a dropped member's jobs as a leaving member).
+// A second save that drops another member while the first save's predecessor
+// still drains gives that member the settings row on each predecessor of its
+// key still handing it off, and a predecessor whose successor took it over has
+// it finished, so no predecessor keeps taking the jobs of a member its key's
+// access no longer grants.
 func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42", "github:43")
 	teamCIOn := func(access string) string {
@@ -347,10 +342,9 @@ func TestASecondNarrowingDrainsEveryPredecessorsDroppedMember(t *testing.T) {
 	})
 }
 
-// A member a save dropped whose leaving start waits for manade's route
-// change starts at the derive that turns its repository's write_variable
-// off, since no route change of manade's will record it (§9.5's settings
-// time 2, §9.7).
+// A member a save dropped whose leaving start waits for manade's route change
+// starts at the derive that turns its repository's write_variable off, since no
+// route change of manade's will record it.
 func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
@@ -371,11 +365,10 @@ func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	}
 }
 
-// A group binding draining by realisation whose key a save wants again at
-// a new privilege is frozen as a permission predecessor beside its
-// successor, never restored: its revision, snapshot and privilege are the
-// drain's, and the store takes the freeze (§9.5 "A permission change
-// replaces the group").
+// A group binding draining by realisation whose key a save wants again at a new
+// privilege is frozen as a permission predecessor beside its successor, never
+// restored: its revision, snapshot and privilege are the drain's, and the store
+// takes the freeze.
 func TestARealisationDrainWantedAtANewPrivilegeFreezes(t *testing.T) {
 	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
 	st := fresh()
@@ -414,12 +407,12 @@ func teamCIRows(rows []store.Binding) []store.Binding {
 	return slices.DeleteFunc(slices.Clone(rows), func(b store.Binding) bool { return b.Profile != "team-ci" })
 }
 
-// A save that defines a deleted group profile again, for fewer members or
-// at another privilege, freezes its draining binding. A member granted again
-// at the frozen privilege is a handoff, its cutoff cleared as a whole
-// restore's is; a member left out, or granted only at another privilege,
-// keeps its recorded cutoff, so no job it queued after that cutoff runs on
-// the frozen definition (§9.5 "Each member's departure").
+// A save that defines a deleted group profile again, for fewer members or at
+// another privilege, freezes its draining binding. A member granted again at
+// the frozen privilege is a handoff, its cutoff cleared as a whole restore's
+// is; a member left out, or granted only at another privilege, keeps its
+// recorded cutoff, so no job it queued after that cutoff runs on the frozen
+// definition.
 func TestARestoreKeepsEveryRecordedCutoff(t *testing.T) {
 	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
 	deleted := document(served, with(fourOwnersProfiles, "team-ci", ""))
@@ -450,11 +443,10 @@ func TestARestoreKeepsEveryRecordedCutoff(t *testing.T) {
 	}
 }
 
-// A save that gives a dropped member its access and default back before
-// manade rewrote its variable cancels the member's pending start: it never
-// left, so it is a handoff on the frozen predecessor, whose privilege it
-// holds again, until the successor, which takes it back in place, serves it
-// (§9.5 "Each member's departure").
+// A save that gives a dropped member its access and default back before manade
+// rewrote its variable cancels the member's pending start: it never left, so it
+// is a handoff on the frozen predecessor, whose privilege it holds again, until
+// the successor, which takes it back in place, serves it.
 func TestARestoredDefaultCancelsAPendingStart(t *testing.T) {
 	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41")
 	served["github:42"] = "team-ci"

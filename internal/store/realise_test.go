@@ -31,7 +31,7 @@ func groupBinding(t *testing.T, at time.Time) Binding {
 		ID: "b-7", Forge: forge.GitHub, Account: gh(t, "github:900100"), Profile: "build", Strategy: StrategyGroup,
 		State: StateActive, Since: at, Revision: 4,
 		Privilege:  json.RawMessage(`{"grants":["allow_root"],"postures":{"default":{"internet":true}}}`),
-		Credential: &CredentialRef{ID: "c-2", Generation: 3, InstallationID: 7701, Target: "https://github.com/escarcelle", AttachmentRevision: 2},
+		Credential: &CredentialRef{ID: "c-2", Generation: 3, InstallationID: 7701, Target: "https://github.com/example-org", AttachmentRevision: 2},
 		Members: []Member{
 			{Repository: gh(t, "github:31"), WrittenAt: at, ReadBackAt: at.Add(time.Second), ReadBackGroup: 12},
 			{Repository: gh(t, "github:32"), WrittenAt: at},
@@ -175,8 +175,8 @@ func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 	}
 }
 
-// The store refuses a row that breaks a binding's shape (§5.3, §9.5), so a
-// bad derive never reaches the file.
+// The store refuses a row that breaks a binding's shape, so a bad derive never
+// reaches the file.
 func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	const (
@@ -235,11 +235,11 @@ func TestWriteDeriveRefusesAMalformedBinding(t *testing.T) {
 	refusesEach(t, at, repoBinding, cases)
 }
 
-// Each member of a draining binding has one departure and an active
-// binding's none; a leaving time and a leaving sequence go only with a
-// settings departure, which always has its sequence, never one later than
-// its derive's; and a draining binding that is no permission predecessor
-// has its members' class (§9.5 "Each member's departure").
+// Each member of a draining binding has one departure and an active binding's
+// none; a leaving time and a leaving sequence go only with a settings
+// departure, which always has its sequence, never one later than its derive's;
+// and a draining binding that is no permission predecessor has its members'
+// class.
 func TestWriteDeriveRefusesAMalformedDeparture(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	const (
@@ -288,9 +288,9 @@ func TestADepartureSurvivesARestart(t *testing.T) {
 	}
 }
 
-// A permission change on a group binding freezes it beside its successor
-// (§9.5), and a second save does so again, so one key holds any number of
-// permission predecessors and at most one active binding.
+// A permission change on a group binding freezes it beside its successor, and a
+// second save does so again, so one key holds any number of permission
+// predecessors and at most one active binding.
 func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
@@ -396,13 +396,12 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 }
 
 // A derive keeps what a stored row records: a cut or deleted row is never
-// written again; a finished member stays on its row, finished; a recorded
-// start is kept, or cleared with its departure, but never moved; a leaving
-// sequence is the one its departure began with, a departure that begins at
-// this derive taking this derive's, so none takes another's (§9.5 "A
-// departure's sequence"); a permission predecessor stays one until it is
-// cut; and a draining row keeps its snapshot and privilege. A refusal leaves
-// the stored row as it was.
+// written again; a finished member stays on its row, finished; a recorded start
+// is kept, or cleared with its departure, but never moved; a leaving sequence
+// is the one its departure began with, a departure that begins at this derive
+// taking this derive's, so none takes another's; a permission predecessor stays
+// one until it is cut; and a draining row keeps its snapshot and privilege. A
+// refusal leaves the stored row as it was.
 func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	stored := func(t *testing.T, b Binding) *Store {
@@ -738,8 +737,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 	}
 }
 
-// Each of a group's ownership states round-trips (design §9.5 "A group's
-// ownership has three recorded states").
+// Each of a group's ownership states round-trips.
 func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	for _, o := range []Ownership{"", OwnershipProofPending, OwnershipAssociated, OwnershipProven} {
@@ -758,10 +756,9 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 	}
 }
 
-// A group's evidence holds together: a member's read-back names the group
-// that made it and one not read back names none, and a group proven now has
-// its group (§9.5 "Each member's departure"). The evidence is the
-// realiser's, so its write is the one refused.
+// A group's evidence holds together: a member's read-back names the group that
+// made it and one not read back names none, and a group proven now has its
+// group. The evidence is the realiser's, so its write is the one refused.
 func TestARealiserWriteRefusesIncoherentGroupEvidence(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	const readBack = "a group member's read-back without the group that made it"
@@ -774,10 +771,9 @@ func TestARealiserWriteRefusesIncoherentGroupEvidence(t *testing.T) {
 	})
 }
 
-// served is set at a binding's first usable session open on either
-// strategy, so a group proven whose session has not opened yet is a stored
-// state, and a repository binding serves too (§9.5 "A group's ownership has
-// three recorded states", §10.5).
+// served is set at a binding's first usable session open on either strategy, so
+// a group proven whose session has not opened yet is a stored state, and a
+// repository binding serves too.
 func TestServedFollowsTheSessionOpenNotTheProof(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	proven := groupBinding(t, at)
@@ -794,10 +790,9 @@ func TestServedFollowsTheSessionOpenNotTheProof(t *testing.T) {
 	}
 }
 
-// A member's served_on names the objects a usable session of its binding
-// served it through: only a binding that has served has one, always with a
-// scale set, and with a group exactly on a group binding (§9.5 "Each
-// member's departure").
+// A member's served_on names the objects a usable session of its binding served
+// it through: only a binding that has served has one, always with a scale set,
+// and with a group exactly on a group binding.
 func TestCheckDeriveRefusesIncoherentService(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	served := func(t *testing.T, at time.Time) Binding {
@@ -835,12 +830,11 @@ func TestCheckDeriveRefusesIncoherentService(t *testing.T) {
 	}
 }
 
-// The derive and the realiser write disjoint facts (design §9.5 "For the
-// realiser"): GitHub's objects, the binding's facts and read-back, and each
-// member's write, read-back and served_on are the realiser's alone, so a
-// derive writes them as stored and a new row or member carries none, and a
-// realiser write changes nothing else. A derive's write-out of a member that
-// is not finished drops its facts with it (§9.5's unreachable member row);
+// The derive and the realiser write disjoint facts: GitHub's objects, the
+// binding's facts and read-back, and each member's write, read-back and
+// served_on are the realiser's alone, so a derive writes them as stored and a
+// new row or member carries none, and a realiser write changes nothing else. A
+// derive's write-out of a member that is not finished drops its facts with it;
 // served, once set, is cleared by neither.
 func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 	const (
@@ -996,11 +990,10 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 	})
 }
 
-// A timed drain's quiet day runs 24 hours from the later of its current
-// start and quiet_since, the end of its last held assignment, so a stale
-// quiet_since never shortens it; a pending start, a member not leaving and
-// a binding whose end is untimed have none (§9.5 "A drain ends after a
-// quiet day").
+// A timed drain's quiet day runs 24 hours from the later of its current start
+// and quiet_since, the end of its last held assignment, so a stale quiet_since
+// never shortens it; a pending start, a member not leaving and a binding whose
+// end is untimed have none.
 func TestAQuietDayRunsFromTheLaterOfItsStartAndItsLastAssignment(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	freeze, leaving := at.Add(time.Hour), at.Add(time.Minute)
@@ -1048,9 +1041,9 @@ func TestAQuietDayRunsFromTheLaterOfItsStartAndItsLastAssignment(t *testing.T) {
 	}
 }
 
-// A group binding holds no member only once cut: the write-out that leaves
-// it with none cuts it (§9.6), so an active or draining one with none, which
-// would serve no repository and take a class from no member, is refused.
+// A group binding holds no member only once cut: the write-out that leaves it
+// with none cuts it, so an active or draining one with none, which would serve
+// no repository and take a class from no member, is refused.
 func TestAGroupBindingHoldsNoMemberOnlyOnceCut(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")

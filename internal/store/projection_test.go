@@ -181,12 +181,11 @@ var histories = map[string]history{
 	},
 }
 
-// A binding row may carry projections for its readers, but the derive
-// never reads them: over stored rows whose every projection is scrambled,
-// each member's handoff or settings departure, a binding's summary class
-// and a predecessor's replacement, the facts held fixed, a Commit writes the
-// rows an unscrambled store's Commit writes, byte for byte (§9.5 "Each
-// member's departure").
+// A binding row may carry projections for its readers, but the derive never
+// reads them: over stored rows whose every projection is scrambled, each
+// member's handoff or settings departure, a binding's summary class and a
+// predecessor's replacement, the facts held fixed, a Commit writes the rows an
+// unscrambled store's Commit writes, byte for byte.
 func TestADeriveReadsNoStoredProjection(t *testing.T) {
 	for name, h := range histories {
 		t.Run(name, func(t *testing.T) {
@@ -206,10 +205,9 @@ func TestADeriveReadsNoStoredProjection(t *testing.T) {
 	}
 }
 
-// A withdrawal, a whole restore and a withdrawal again through Commit on a
-// real store: the second departure takes the sequence of its own derive,
-// never the first one's, and the store's transition check accepts both
-// (§9.5 "A departure's sequence").
+// A withdrawal, a whole restore and a withdrawal again through Commit on a real
+// store: the second departure takes the sequence of its own derive, never the
+// first one's, and the store's transition check accepts both.
 func TestAWithdrawalAfterAWholeRestoreTakesANewSequence(t *testing.T) {
 	s, in := provenTeam(t)
 	seqOf41 := func() (store.Departure, uint64) {

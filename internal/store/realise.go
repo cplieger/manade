@@ -45,7 +45,7 @@ const (
 	StrategyGroup Strategy = "group"
 )
 
-// BindingState is a binding's place in its lifecycle (design §9.5).
+// BindingState is a binding's place in its lifecycle.
 type BindingState string
 
 // The binding states.
@@ -56,8 +56,8 @@ const (
 	StateDeleted  BindingState = "deleted"
 )
 
-// DrainClass is what caused a binding's drain, which decides the jobs it
-// takes and when it ends (design §9.5's class table).
+// DrainClass is what caused a binding's drain, which decides the jobs it takes
+// and when it ends.
 type DrainClass string
 
 // The drain classes.
@@ -127,11 +127,10 @@ type CredentialRef struct {
 
 // Member is one repository a binding serves.
 type Member struct {
-	// ServedOn names the objects through which a usable session of the
-	// binding served the member, written by the realiser alone and never by
-	// a derive. A handoff to this binding finishes only while they are the
-	// binding's current ones, so evidence of a group or scale set created
-	// again since finishes none (design §9.5 "Each member's departure").
+	// ServedOn names the objects through which a usable session of the binding
+	// served the member, written by the realiser alone and never by a derive. A
+	// handoff to this binding finishes only while they are the binding's current
+	// ones, so evidence of a group or scale set created again since finishes none.
 	ServedOn   *ServedOn `json:"served_on,omitempty"`
 	WrittenAt  time.Time `json:"written_at,omitzero"`
 	ReadBackAt time.Time `json:"read_back_at,omitzero"`
@@ -145,11 +144,10 @@ type Member struct {
 	// Departure is how the member leaves a binding that is not active;
 	// none on an active binding.
 	Departure Departure `json:"departure,omitempty"`
-	// LeavingSeq is a leaving member's derive sequence: that of the derive
-	// at which its current settings departure began, so a result of an
-	// earlier departure, cancelled and withdrawn again since, never lands
-	// on this one (design §9.5 "A departure's sequence"). Zero on any other
-	// member.
+	// LeavingSeq is a leaving member's derive sequence: that of the derive at
+	// which its current settings departure began, so a result of an earlier
+	// departure, cancelled and withdrawn again since, never lands on this one.
+	// Zero on any other member.
 	LeavingSeq uint64 `json:"leaving_seq,omitempty"`
 	// ReadBackGroup is, on a group binding, the REST ID of the runner group
 	// whose list read the member back.
@@ -163,11 +161,11 @@ type ServedOn struct {
 	ScaleSet int64 `json:"scale_set"`
 }
 
-// Departure is how a member leaves a binding that is not active (design
-// §9.5 "Each member's departure"). DepartureFinished, a recorded
-// LeavingSince and LeavingSeq are facts; a handoff and a pending settings
-// departure are projections for the row's readers, which each derive
-// recomputes from the document and the facts and never reads.
+// Departure is how a member leaves a binding that is not active.
+// DepartureFinished, a recorded LeavingSince and LeavingSeq are facts; a
+// handoff and a pending settings departure are projections for the row's
+// readers, which each derive recomputes from the document and the facts and
+// never reads.
 type Departure string
 
 // The departures.
@@ -188,11 +186,10 @@ const (
 // so after it no job queued before the drain's start still waits.
 const quietDay = 24 * time.Hour
 
-// QuietUntil answers when b's quiet day runs out (design §9.5 "A drain
-// ends after a quiet day"): 24 hours from the later of its start, Since or
-// any leaving member's LeavingSince, and QuietSince. Zero while a leaving
-// member's start is pending, and on a binding whose end is untimed: one
-// that is not draining, or a realisation drain.
+// QuietUntil answers when b's quiet day runs out: 24 hours from the later of
+// its start, Since or any leaving member's LeavingSince, and QuietSince. Zero
+// while a leaving member's start is pending, and on a binding whose end is
+// untimed: one that is not draining, or a realisation drain.
 func (b *Binding) QuietUntil() time.Time {
 	if b.State != StateDraining || b.DrainClass == DrainRealisation {
 		return time.Time{}
@@ -252,9 +249,8 @@ type GitHubObjects struct {
 	Served bool `json:"served,omitempty"`
 }
 
-// Ownership is how far a group binding's runner group is proven the
-// binding's own (design §9.5 "A group's ownership has three recorded
-// states"); empty before its create answered.
+// Ownership is how far a group binding's runner group is proven the binding's
+// own; empty before its create answered.
 type Ownership string
 
 // The ownership states. Only a proven binding opens a session, so only one
@@ -447,9 +443,9 @@ func activeByKey(rows map[string]*Binding) (map[string]string, error) {
 	return keys, nil
 }
 
-// writes is what one transition of a binding writes over its stored copy:
-// every field it does not name is held, so a field the store gains is
-// held until a transition names it (design §9.5 "Facts and projections").
+// writes is what one transition of a binding writes over its stored copy: every
+// field it does not name is held, so a field the store gains is held until a
+// transition names it.
 type writes struct {
 	name string
 	// identity is a create's: the row's ID, forge, account, profile,
@@ -581,11 +577,10 @@ func (w *writes) overlay(x, b *Binding) {
 	}
 }
 
-// checkMemberTransitions answers the first rule b's members break over
-// was's under w at the derive's sequence seq: a member added only by a
-// transition that adds, removed only by one that removes and never once
-// finished, and each member changed only in its departure, where w writes
-// departures, by the rules of §9.5 "A departure's sequence".
+// checkMemberTransitions answers the first rule b's members break over was's
+// under w at the derive's sequence seq: a member added only by a transition
+// that adds, removed only by one that removes and never once finished, and each
+// member changed only in its departure, where w writes departures.
 func checkMemberTransitions(was, b *Binding, w *writes, seq uint64) error {
 	stored := make(map[forge.ID]*Member, len(was.Members))
 	for k := range was.Members {
@@ -678,8 +673,7 @@ func fields(v any) (map[string]json.RawMessage, bool) {
 }
 
 // realiserFacts is what the realiser alone writes on a binding, from what
-// GitHub answered and the pool saw (design §9.5 "For the realiser"); no
-// derive writes any of it.
+// GitHub answered and the pool saw; no derive writes any of it.
 type realiserFacts struct {
 	Facts      map[string]string `json:"facts,omitempty"`
 	ReadBackAt time.Time         `json:"read_back_at"`
@@ -939,8 +933,8 @@ func checkIntents(g *GitHubObjects) error {
 	return nil
 }
 
-// checkLifecycle holds a binding's class to its state: one of the three on
-// a draining binding, none on any other (§9.5).
+// checkLifecycle holds a binding's class to its state: one of the three on a
+// draining binding, none on any other.
 func checkLifecycle(st BindingState, c DrainClass) error {
 	switch st {
 	case StateActive, StateCut, StateDeleted:

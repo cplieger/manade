@@ -161,7 +161,7 @@ func build(cfg *Config, data []byte, prev *Config, facts Facts) error {
 	return p.err()
 }
 
-// decode decodes data into v under the fleet's JSON input rule, answering a
+// decode decodes data into v under the shared JSON input rule, answering a
 // refusal as FieldErrors holding its one field.
 func decode(data []byte, v any) error {
 	lim := jsonx.DefaultLimits()

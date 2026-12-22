@@ -11,7 +11,7 @@ import (
 func leftover(t *testing.T, at time.Time) Leftover {
 	return Leftover{
 		ID: "l-1", Forge: forge.GitHub, Kind: LeftoverScaleSet, ObjectID: 3051, Name: "build",
-		Target: "https://github.com/escarcelle", Account: gh(t, "github:900100"), Binding: "b-7", Profile: "build",
+		Target: "https://github.com/example-org", Account: gh(t, "github:900100"), Binding: "b-7", Profile: "build",
 		Cause: LeftoverCreateAmbiguous, Since: at,
 	}
 }
@@ -72,10 +72,9 @@ func TestPutLeftoverRefusesAMalformedRow(t *testing.T) {
 	}
 }
 
-// A drain's pre-cutoff jobs are the ones queued before its start that the
-// last queue read saw, for the binding and for each leaving member, on every
-// drain class, each replaced whole by the next read and kept across a
-// restart (§9.7).
+// A drain's pre-cutoff jobs are the ones queued before its start that the last
+// queue read saw, for the binding and for each leaving member, on every drain
+// class, each replaced whole by the next read and kept across a restart.
 func TestDrainJobsAreReplacedWholeByEachRead(t *testing.T) {
 	path := testPath(t)
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
@@ -126,11 +125,11 @@ func TestDrainJobsAreReplacedWholeByEachRead(t *testing.T) {
 	}
 }
 
-// Each transition that ends a drain or a departure refuses the samples read
-// for it and keeps the stored ones as they were, while a sample of the drain
-// or departure that runs now is written: a restore and a new drain move the
+// Each transition that ends a drain or a departure refuses the samples read for
+// it and keeps the stored ones as they were, while a sample of the drain or
+// departure that runs now is written: a restore and a new drain move the
 // binding's since, and a re-grant and a new withdrawal give the member a new
-// sequence (§9.7, §9.5 "A departure's sequence").
+// sequence.
 func TestASampleOfAnEndedDrainIsRefusedAfterItsTransition(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	member := gh(t, "github:32")
@@ -212,10 +211,9 @@ func TestASampleOfAnEndedDrainIsRefusedAfterItsTransition(t *testing.T) {
 }
 
 // A drain-jobs sample is written only for the drain or the departure it was
-// read for: the binding's own carries its drain's since and a leaving
-// member's its leaving sequence, so a read taken before a restore or a
-// re-grant, and landing after the next drain or withdrawal began, is
-// refused (§9.7, §9.5 "A departure's sequence").
+// read for: the binding's own carries its drain's since and a leaving member's
+// its leaving sequence, so a read taken before a restore or a re-grant, and
+// landing after the next drain or withdrawal began, is refused.
 func TestDrainJobsOfAnotherDrainAreRefused(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	since, leaving, staying, absent := at.Add(time.Hour), gh(t, "github:32"), gh(t, "github:31"), gh(t, "github:33")

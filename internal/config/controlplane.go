@@ -18,8 +18,8 @@ import (
 )
 
 // defaultOpsAddr is OPS_LISTEN_ADDR's default, the port after the product's
-// 7463 and the hosts' 7464 that the fleet's port table, IANA and
-// Prometheus's default port allocations all leave free.
+// 7463 and the hosts' 7464 that the shared port table, IANA and Prometheus's
+// default port allocations all leave free.
 const defaultOpsAddr = ":7465"
 
 // defaultHostsAddr is HOSTS_LISTEN_ADDR's while it is unset.

@@ -37,9 +37,8 @@ type Repository struct {
 	ID forge.ID
 	// DefaultProfile is the value of the repository's routing variable.
 	DefaultProfile string
-	// WriteVariable reports whether manade writes the routing variable;
-	// off, the variable is the user's alone, never read, written or
-	// deleted (design §9.7, D37).
+	// WriteVariable reports whether manade writes the routing variable; off, the
+	// variable is the user's alone, never read, written or deleted.
 	WriteVariable bool
 }
 

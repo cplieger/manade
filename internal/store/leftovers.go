@@ -33,9 +33,9 @@ const (
 	LeftoverLeftOnGitHub LeftoverCause = "left_on_github"
 )
 
-// Leftover is one row of realise.leftovers: a GitHub object manade cannot
-// prove is its own or could not delete (design §9.5 "Leftovers"). No
-// live-ownership path reads it, and it outlives its binding and account.
+// Leftover is one row of realise.leftovers: a GitHub object manade cannot prove
+// is its own or could not delete. No live-ownership path reads it, and it
+// outlives its binding and account.
 type Leftover struct {
 	Since      time.Time         `json:"since"`
 	Facts      map[string]string `json:"facts,omitempty"`
@@ -101,9 +101,9 @@ func checkLeftover(l *Leftover) error {
 	return nil
 }
 
-// DrainJobs is one row of realise.drain_jobs: the jobs still queued before
-// a draining binding's start, or a leaving member's, that a queue read saw
-// (design §9.7). Each read replaces it whole.
+// DrainJobs is one row of realise.drain_jobs: the jobs still queued before a
+// draining binding's start, or a leaving member's, that a queue read saw. Each
+// read replaces it whole.
 type DrainJobs struct {
 	ReadAt time.Time `json:"read_at"`
 	// Since is the binding's own sample's drain start, the binding's Since.
@@ -126,11 +126,10 @@ func drainJobsKey(j *DrainJobs) []byte {
 	return k
 }
 
-// PutDrainJobs records j, replacing the row of its binding and member, in
-// a transaction that refuses it unless it is the current drain's: the
-// binding draining since j.Since, or j.Member leaving under j.LeavingSeq, so
-// a read taken before a restore or a re-grant never lands on the next drain
-// (design §9.5 "A departure's sequence").
+// PutDrainJobs records j, replacing the row of its binding and member, in a
+// transaction that refuses it unless it is the current drain's: the binding
+// draining since j.Since, or j.Member leaving under j.LeavingSeq, so a read
+// taken before a restore or a re-grant never lands on the next drain.
 func (s *Store) PutDrainJobs(ctx context.Context, j *DrainJobs) error {
 	if j.Binding == "" || j.ReadAt.IsZero() {
 		return errors.New("store: drain jobs need their binding and read time")

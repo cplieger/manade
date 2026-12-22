@@ -40,9 +40,8 @@ func committed(t *testing.T, s *store.Store) (store.Derived, []store.Binding) {
 	return d, rows
 }
 
-// TestADeriveCommitsInItsCallersTransaction pins §5.7 "Derive": the rows a
-// derive computes, and meta.derived, commit in the transaction that changed
-// its input, and answer what Run answers over the stored state.
+// The rows a derive computes, and meta.derived, commit in the transaction that
+// changed its input, and answer what Run answers over the stored state.
 func TestADeriveCommitsInItsCallersTransaction(t *testing.T) {
 	s := openStore(t)
 	in := fresh().Input
@@ -88,9 +87,8 @@ func TestADeriveCommitsInItsCallersTransaction(t *testing.T) {
 	}
 }
 
-// TestAFailingTransactionCommitsNoneOfItsDerive pins §5.7: a derive that
-// fails fails its transaction, and a transaction that fails after its derive
-// commits none of that derive.
+// A derive that fails fails its transaction, and a transaction that fails after
+// its derive commits none of that derive.
 func TestAFailingTransactionCommitsNoneOfItsDerive(t *testing.T) {
 	s := openStore(t)
 	in := fresh().Input
@@ -137,9 +135,8 @@ func TestAFailingTransactionCommitsNoneOfItsDerive(t *testing.T) {
 }
 
 // A save that narrows a group binding commits its frozen predecessor and its
-// successor whichever of the two sorts first (design §9.5 "A permission
-// change replaces the group"): here the stored binding's ID sorts after
-// every ID a derive mints.
+// successor whichever of the two sorts first: here the stored binding's ID
+// sorts after every ID a derive mints.
 func TestANarrowingCommitsWhicheverRowSortsFirst(t *testing.T) {
 	s := openStore(t)
 	st, base := servedBound(t)
@@ -173,10 +170,9 @@ func TestANarrowingCommitsWhicheverRowSortsFirst(t *testing.T) {
 	}
 }
 
-// A pass that reads a repository public commits its bindings cut, and the
-// pass that reads it private again commits a new binding beside the cut
-// one, which reads back cut under its own ID (design §9.8 "Public
-// repositories").
+// A pass that reads a repository public commits its bindings cut, and the pass
+// that reads it private again commits a new binding beside the cut one, which
+// reads back cut under its own ID.
 func TestAPublicCutCommitsAndAPrivatePassBindsAnew(t *testing.T) {
 	s := openStore(t)
 	st, base := bound(t)
@@ -242,9 +238,8 @@ func TestAPublicCutCommitsAndAPrivatePassBindsAnew(t *testing.T) {
 	}
 }
 
-// A permission predecessor whose every member a pass reads unreachable
-// commits cut, with no class and no replacement named, so the pass is not
-// refused (§9.6).
+// A permission predecessor whose every member a pass reads unreachable commits
+// cut, with no class and no replacement named, so the pass is not refused.
 func TestAPredecessorLeftWithNoMemberCommitsCut(t *testing.T) {
 	s := openStore(t)
 	st, base := servedBound(t)
@@ -287,8 +282,8 @@ func TestAPredecessorLeftWithNoMemberCommitsCut(t *testing.T) {
 
 // A permission predecessor's dropped member granted again and withdrawn once
 // more takes a new departure through the store: the second withdrawal's
-// sequence is that derive's, never the first's, so no late result of the
-// first departure stamps it (§9.5 "A departure's sequence").
+// sequence is that derive's, never the first's, so no late result of the first
+// departure stamps it.
 func TestAPermissionMemberWithdrawnAgainCommitsANewSequence(t *testing.T) {
 	s := openStore(t)
 	st, base := servedBound(t)
@@ -338,10 +333,10 @@ func TestAPermissionMemberWithdrawnAgainCommitsANewSequence(t *testing.T) {
 	}
 }
 
-// The realiser's record of a replacement's first open and an account
-// pass's derive in one transaction: the derive reads the facts the realiser
-// just wrote, latches each handed-off member finished, and the store takes
-// the latch (plan 4.5c).
+// The realiser's record of a replacement's first open and an account pass's
+// derive in one transaction: the derive reads the facts the realiser just
+// wrote, latches each handed-off member finished, and the store takes the
+// latch.
 func TestADeriveAfterTheRealisersWriteLatchesFinished(t *testing.T) {
 	s := openStore(t)
 	st, base := servedBound(t)

@@ -18,11 +18,10 @@ func rowOf(t *testing.T, rows []store.Binding, id string) store.Binding {
 	return rows[i]
 }
 
-// A repository that moves to another owner leaves its old account's
-// bindings only at that account's own read: the new owner's pass, applied
-// first, gives the new owner its bindings and leaves the old group whole,
-// until the old owner's own pass reads the repository gone (D36, lead 6800
-// (c)).
+// A repository that moves to another owner leaves its old account's bindings
+// only at that account's own read: the new owner's pass, applied first, gives
+// the new owner its bindings and leaves the old group whole, until the old
+// owner's own pass reads the repository gone.
 func TestAMoveLeavesTheOldAccountAtItsOwnRead(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -45,9 +44,9 @@ func TestAMoveLeavesTheOldAccountAtItsOwnRead(t *testing.T) {
 	}
 }
 
-// A group that drained while its account had no strategy, restored when
-// the strategy returns in the middle of a move, keeps the moving member its
-// own read still reaches: the restore freezes nothing (lead 6800 (c)).
+// A group that drained while its account had no strategy, restored when the
+// strategy returns in the middle of a move, keeps the moving member its own
+// read still reaches: the restore freezes nothing.
 func TestARestoreDuringAMoveKeepsTheMemberItsOwnReadReaches(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -117,10 +116,9 @@ func noTeamCIGroup(t *testing.T, rows []store.Binding) {
 	}
 }
 
-// A pass read before a move and applied after the new owner's sets the
-// resolved owner back, which chooses only where new bindings are desired:
-// the new owner's group keeps the repository its own read still reaches
-// (D36).
+// A pass read before a move and applied after the new owner's sets the resolved
+// owner back, which chooses only where new bindings are desired: the new
+// owner's group keeps the repository its own read still reaches.
 func TestAStalePassLeavesTheNewOwnersMember(t *testing.T) {
 	st, base := servedBound(t)
 	doc := parse(t, fourOwners, st.Inventory)
@@ -140,9 +138,8 @@ func TestAStalePassLeavesTheNewOwnersMember(t *testing.T) {
 	}
 }
 
-// A repository binding's public cut reads its own account's read, so a
-// resolved row that another account's read leaves private does not hide
-// it (§9.8, D36).
+// A repository binding's public cut reads its own account's read, so a resolved
+// row that another account's read leaves private does not hide it.
 func TestAPublicCutReadsTheAccountsOwnRead(t *testing.T) {
 	st, base := servedBound(t)
 	pass := afterPass(st, base, t1)

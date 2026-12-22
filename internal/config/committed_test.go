@@ -6,9 +6,9 @@ import (
 )
 
 // A derive reads the committed document after facts the save never saw: a
-// repository read public since, a host reporting a narrower ceiling. Its
-// model is the one the save validated (design §5.7: a catch-up computes the
-// same result from the new document and product state alone).
+// repository read public since, a host reporting a narrower ceiling. Its model
+// is the one the save validated: a catch-up computes the same result from the
+// new document and product state alone.
 func TestACommittedDocumentOutlivesLaterFacts(t *testing.T) {
 	t.Parallel()
 	committed := served(`"github:501": {"default_profile": "small", "write_variable": true}, "github:601": {"default_profile": "small", "write_variable": true}`, `"small": {}`)

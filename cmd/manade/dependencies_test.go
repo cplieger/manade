@@ -30,7 +30,7 @@ var allowedModules = []string{
 	"golang.org/x/tools", // wiregen/v3, which reads the wire types from source
 }
 
-// firstPartyPrefixes are the module owners the fleet publishes from; the
+// firstPartyPrefixes are the module owners the cplieger repos publish from; the
 // trailing slash keeps a lookalike host such as go.escarcelle.dev.evil out.
 var firstPartyPrefixes = []string{"github.com/cplieger/", "go.escarcelle.dev/"}
 

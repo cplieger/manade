@@ -1,6 +1,6 @@
-// Package derive computes what a settings document calls for from the
-// product state: the bindings that serve each account's repositories and
-// each repository's routing variable (design §5.7, §9.5).
+// Package derive computes what a settings document calls for from the product
+// state: the bindings that serve each account's repositories and each
+// repository's routing variable.
 //
 // Run is pure, and reads no previous document: everything a drain needs to
 // know of the past is on the product rows (the binding rows and the
@@ -37,9 +37,8 @@ type Input struct {
 	// as the accounts' applied reads resolve them. It chooses only the
 	// account under which a repository's new bindings are desired.
 	Inventory config.Inventory
-	// Reach holds, by account, the rows that account's own applied reads
-	// gave: a binding's member is reached only through its own account's
-	// (D36).
+	// Reach holds, by account, the rows that account's own applied reads gave: a
+	// binding's member is reached only through its own account's.
 	Reach map[forge.ID]config.Inventory
 	// Routes holds, by repository, the value the last read-back found of
 	// each routing variable manade owns ("" for none): one it wrote while the
@@ -58,12 +57,12 @@ type State struct {
 
 // Result is what a derive commits.
 type Result struct {
-	// Routes names each repository whose routing variable is manade's after
-	// the derive, with the value it is to hold: a served repository's
-	// default profile, or "" for a variable manade deletes. A repository of
-	// Input.Routes it does not name, one whose write_variable is off, is the
-	// user's from this derive: its transaction drops that route record, so
-	// no later derive deletes the user's variable (§9.7).
+	// Routes names each repository whose routing variable is manade's after the
+	// derive, with the value it is to hold: a served repository's default profile,
+	// or "" for a variable manade deletes. A repository of Input.Routes it does
+	// not name, one whose write_variable is off, is the user's from this derive:
+	// its transaction drops that route record, so no later derive deletes the
+	// user's variable.
 	Routes map[forge.ID]string
 	// Bindings are the active and draining rows after the derive and each
 	// row it cut, ordered by ID. A row cut or deleted before it is left as it
@@ -127,12 +126,11 @@ func Run(doc *config.Config, st *State) Result {
 	return Result{Routes: routes, Bindings: rows}
 }
 
-// Commit runs the derive of doc over in and the bindings tx holds, and
-// writes its rows with meta.derived at revision and the next sequence, in
-// tx: the transaction that changed one of its inputs (design §5.7 "Derive").
-// The caller keeps in tx the route record of only the repositories the
-// result's Routes names. An error leaves tx to fail, so nothing of the
-// derive commits.
+// Commit runs the derive of doc over in and the bindings tx holds, and writes
+// its rows with meta.derived at revision and the next sequence, in tx: the
+// transaction that changed one of its inputs. The caller keeps in tx the route
+// record of only the repositories the result's Routes names. An error leaves tx
+// to fail, so nothing of the derive commits.
 func Commit(tx *bolttable.Tx, doc *config.Config, revision uint64, in *Input) (Result, error) {
 	cur, rows, err := store.ReadDerive(tx.Read())
 	if err != nil {
@@ -168,14 +166,14 @@ type deriver struct {
 	taken map[string]bool
 }
 
-// desired answers each key the served repositories call for with its
-// members, sorted. A served repository is desired under its resolved owner,
-// when that account has a strategy and reaches it by its own reads, and
-// under the key of each binding of another account that holds it and still
-// reaches it by that account's own reads, when that binding is active or
-// its key is desired anyway (lead 6800 (c)): a move, or a read applied out
-// of order, takes it off that binding only at that account's own read,
-// never as a permission change, and restores no draining binding alone.
+// desired answers each key the served repositories call for with its members,
+// sorted. A served repository is desired under its resolved owner, when that
+// account has a strategy and reaches it by its own reads, and under the key of
+// each binding of another account that holds it and still reaches it by that
+// account's own reads, when that binding is active or its key is desired
+// anyway: a move, or a read applied out of order, takes it off that binding
+// only at that account's own read, never as a permission change, and restores
+// no draining binding alone.
 func (d *deriver) desired() map[key][]forge.ID {
 	want, served := d.owned()
 	d.hold(want, served)
@@ -240,7 +238,7 @@ func (d *deriver) hold(want map[key][]forge.ID, served map[forge.ID]bool) {
 
 // goneFrom reports a repository account does not reach by its own applied
 // reads: one they hold no row of, or read unreachable, public or another
-// owner's (D36).
+// owner's.
 func (d *deriver) goneFrom(repo, account forge.ID) bool {
 	f, ok := d.st.Reach[account][repo]
 	return !ok || f.Unreachable || f.Public || f.Account != account
@@ -260,14 +258,13 @@ func (d *deriver) privilege(profile string) json.RawMessage {
 	return b
 }
 
-// keep makes b, whose key the document calls for, active on members; a
-// draining b is restored whole, its departures cleared. A group binding
-// whose save drops a member or changes its privilege is not edited: it is
-// frozen as a permission predecessor beside a successor once it has served,
-// and superseded before then; either way keep answers the successor (§9.5
-// "A permission change replaces the group"). The successor is created
-// before the frozen row's write-out, so a predecessor that write-out cuts
-// is still its name-holder hint.
+// keep makes b, whose key the document calls for, active on members; a draining
+// b is restored whole, its departures cleared. A group binding whose save drops
+// a member or changes its privilege is not edited: it is frozen as a permission
+// predecessor beside a successor once it has served, and superseded before
+// then; either way keep answers the successor. The successor is created before
+// the frozen row's write-out, so a predecessor that write-out cuts is still its
+// name-holder hint.
 func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []store.Binding) (store.Binding, bool) {
 	if b.Strategy == store.StrategyGroup && d.replaces(b, members) {
 		if !b.GitHub.Served {
@@ -294,17 +291,17 @@ func (d *deriver) keep(b *store.Binding, k *key, members []forge.ID, rows []stor
 	return store.Binding{}, false
 }
 
-// causeSuperseded cuts a group binding that a save replaced or a derive
-// dropped before it ever served, so its intent and proof are resolved and
-// nothing drains (§9.5 "Each member's departure").
+// causeSuperseded cuts a group binding that a save replaced or a derive dropped
+// before it ever served, so its intent and proof are resolved and nothing
+// drains.
 const causeSuperseded = "superseded"
 
 func (d *deriver) cut(b *store.Binding, cause string) {
 	b.State, b.DrainClass, b.Cause, b.Since, b.ReplacedBy = store.StateCut, "", cause, d.st.At, ""
 }
 
-// causePublic cuts a repository binding whose repository turned public,
-// so no runner of the pool takes a public repository's job (§9.8).
+// causePublic cuts a repository binding whose repository turned public, so no
+// runner of the pool takes a public repository's job.
 const causePublic = "repository_public"
 
 // replaces reports whether keeping group binding b on members would drop a
@@ -325,22 +322,22 @@ func (d *deriver) freeze(b *store.Binding) {
 	b.State, b.DrainClass, b.Since = store.StateDraining, store.DrainPermission, d.st.At
 }
 
-// causeUnreachable cuts a group binding that the write-out of its gone
-// members leaves with no member, since it serves no repository (§9.6).
+// causeUnreachable cuts a group binding that the write-out of its gone members
+// leaves with no member, since it serves no repository.
 const causeUnreachable = "repository_unreachable"
 
-// reached answers b's members less each whose repository its account no
-// longer reaches, written out at once (§9.5's unreachable member row, §9.8),
-// except a finished one: it is on no GitHub list and stays on its row
-// whatever a later derive reads, so the row is never restored.
+// reached answers b's members less each whose repository its account no longer
+// reaches, written out at once, except a finished one: it is on no GitHub list
+// and stays on its row whatever a later derive reads, so the row is never
+// restored.
 func (d *deriver) reached(b *store.Binding) []store.Member {
 	return slices.DeleteFunc(b.Members, func(m store.Member) bool {
 		return m.Departure != store.DepartureFinished && d.goneFrom(m.Repository, b.Account)
 	})
 }
 
-// writeOut keeps the members of group binding b that reached keeps and
-// cuts it once none is left, reporting that cut (§5.7 Derive step 1, §9.6).
+// writeOut keeps the members of group binding b that reached keeps and cuts it
+// once none is left, reporting that cut.
 func (d *deriver) writeOut(b *store.Binding) bool {
 	if b.Members = d.reached(b); len(b.Members) > 0 {
 		return false
@@ -362,12 +359,11 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 	return out
 }
 
-// drop handles b, whose key the document no longer calls for: a group
-// binding is written out, and cut once it has no member (§9.6); a
-// repository binding whose repository its account reads public is cut
-// (§9.8), and one whose repository is otherwise gone keeps its state for
-// the realiser's cut (§9.6); an active group binding that has not served is
-// superseded; any other active binding drains.
+// drop handles b, whose key the document no longer calls for: a group binding
+// is written out, and cut once it has no member; a repository binding whose
+// repository its account reads public is cut, and one whose repository is
+// otherwise gone keeps its state for the realiser's cut; an active group
+// binding that has not served is superseded; any other active binding drains.
 func (d *deriver) drop(b *store.Binding) {
 	if b.Strategy == store.StrategyGroup && d.writeOut(b) {
 		return
@@ -388,13 +384,12 @@ func (d *deriver) drop(b *store.Binding) {
 	b.State, b.Since, b.Revision = store.StateDraining, d.st.At, d.st.Derived.Revision
 }
 
-// finish latches, before any row is kept, frozen or created, each handoff
-// of a draining binding (no recorded cutoff) its replacement served: the
-// key's active binding, else the account's active binding for the member's
-// pair, records the member served on its current scale set and, on a group
-// binding, its current group, proven now (servedNow). Nothing else finishes
-// a member, and a finished one stays so whatever a later derive reads
-// (§9.5 "Each member's departure").
+// finish latches, before any row is kept, frozen or created, each handoff of a
+// draining binding (no recorded cutoff) its replacement served: the key's
+// active binding, else the account's active binding for the member's pair,
+// records the member served on its current scale set and, on a group binding,
+// its current group, proven now (servedNow). Nothing else finishes a member,
+// and a finished one stays so whatever a later derive reads.
 func finish(rows []store.Binding) {
 	r := replacersOf(rows)
 	for i := range rows {
@@ -458,10 +453,9 @@ func servedNow(r *store.Binding, repo forge.ID) bool {
 }
 
 // departures gives each member of each draining binding its departure by
-// depart, except on a repository binding left to its cut (§9.6), and each
-// draining binding that is no permission predecessor its class from its
-// members' departures. It reads facts only (§9.5 "Each member's
-// departure").
+// depart, except on a repository binding left to its cut, and each draining
+// binding that is no permission predecessor its class from its members'
+// departures. It reads facts only.
 func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
 	granted := map[key]bool{}
 	for k, members := range want {
@@ -488,13 +482,12 @@ func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
 	}
 }
 
-// depart gives m its departure, the first rule that matches deciding
-// (§9.5's precedence table): finished stays finished; a recorded cutoff is
-// cleared, m a handoff, when again, the document granting m once more under
-// its permission predecessor's key at the frozen privilege, and kept, m
-// leaving, otherwise; m is a handoff while granted and leaving otherwise. A
-// leaving m keeps its sequence or takes seq, the derive's; any other has
-// none (§9.5 "A departure's sequence").
+// depart gives m its departure, the first rule that matches deciding: finished
+// stays finished; a recorded cutoff is cleared, m a handoff, when again, the
+// document granting m once more under its permission predecessor's key at the
+// frozen privilege, and kept, m leaving, otherwise; m is a handoff while
+// granted and leaving otherwise. A leaving m keeps its sequence or takes seq,
+// the derive's; any other has none.
 func depart(m *store.Member, again, granted bool, seq uint64) {
 	switch {
 	case m.Departure == store.DepartureFinished:
@@ -515,9 +508,8 @@ func depart(m *store.Member, again, granted bool, seq uint64) {
 	}
 }
 
-// leftToCut reports a repository binding whose repository its account no
-// longer reaches, which keeps its state and its members for the realiser's
-// cut (§9.6).
+// leftToCut reports a repository binding whose repository its account no longer
+// reaches, which keeps its state and its members for the realiser's cut.
 func (d *deriver) leftToCut(b *store.Binding) bool {
 	return b.Strategy == store.StrategyRepository && d.goneFrom(b.Members[0].Repository, b.Account)
 }
@@ -534,11 +526,11 @@ func (d *deriver) privilegeChanged(b *store.Binding) bool {
 }
 
 // starts records each leaving member's pending start by one rule whatever
-// drained it (§9.5 "The start rule"): none yet while manade's own variable
-// routes the repository to the profile it leaves and routes changes it, so
-// the realiser records the start at that change's read-back or its refusal
-// (times 1 and 3); the derive's time otherwise (time 2). A recorded start
-// is kept, and a binding left to its cut takes none.
+// drained it: none yet while manade's own variable routes the repository to the
+// profile it leaves and routes changes it, so the realiser records the start at
+// that change's read-back or its refusal (times 1 and 3); the derive's time
+// otherwise (time 2). A recorded start is kept, and a binding left to its cut
+// takes none.
 func (d *deriver) starts(rows []store.Binding, routes map[forge.ID]string) {
 	for i := range rows {
 		b := &rows[i]
@@ -586,7 +578,7 @@ func (d *deriver) create(k *key, members []forge.ID, rows []store.Binding) store
 
 // neverRestored reports a draining row no derive makes active again: a
 // permission predecessor, whose key is its successor's, and a row holding a
-// finished member, since finished is terminal (§9.5 "Why the rows differ").
+// finished member, since finished is terminal.
 func neverRestored(b *store.Binding) bool {
 	return b.DrainClass == store.DrainPermission ||
 		slices.ContainsFunc(b.Members, func(m store.Member) bool { return m.Departure == store.DepartureFinished })
@@ -605,8 +597,8 @@ func predecessors(rows []store.Binding, k *key) []*store.Binding {
 	return out
 }
 
-// replacements names each permission predecessor's current replacement,
-// its key's active row, none when the key has none (§9.5 "a second save").
+// replacements names each permission predecessor's current replacement, its
+// key's active row, none when the key has none.
 func replacements(rows []store.Binding) {
 	active := map[key]string{}
 	for i := range rows {
@@ -637,11 +629,11 @@ func newID(k *key, seq uint64, taken map[string]bool) string {
 	}
 }
 
-// routes answers each served repository's default profile, "" for one
-// the runner policy blocks or one turned public, and "" for each other
-// repository whose variable manade owns. A served repository whose
-// write_variable is off has no route at all, since manade never reads,
-// writes or deletes its variable (§9.7).
+// routes answers each served repository's default profile, "" for one the
+// runner policy blocks or one turned public, and "" for each other repository
+// whose variable manade owns. A served repository whose write_variable is off
+// has no route at all, since manade never reads, writes or deletes its
+// variable.
 func (d *deriver) routes() map[forge.ID]string {
 	out := make(map[forge.ID]string, len(d.st.Routes)+len(d.doc.Repositories))
 	for repo := range d.st.Routes {

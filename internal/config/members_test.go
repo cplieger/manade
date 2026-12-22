@@ -204,7 +204,7 @@ func TestAnExplicitFalseOrZeroIsKept(t *testing.T) {
 }
 
 // The first start writes every required member, at the values the settings
-// reference gives (design 13.3).
+// reference gives.
 func TestTheFirstStartHoldsEveryMember(t *testing.T) {
 	t.Parallel()
 	cfg, err := Parse([]byte(FirstStart), nil, Facts{})

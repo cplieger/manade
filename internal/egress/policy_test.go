@@ -267,9 +267,9 @@ func TestGenerateBlock6ComesFirst(t *testing.T) {
 	}
 }
 
-// D2: a job reaches port 53 only at the host's configured resolvers. The
-// forward chain drops job DNS to every other address of each family, after
-// the allow entries and with no accept behind it.
+// A job reaches port 53 only at the host's configured resolvers. The forward
+// chain drops job DNS to every other address of each family, after the allow
+// entries and with no accept behind it.
 func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
