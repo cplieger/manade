@@ -357,8 +357,8 @@ func TestHostRefusals(t *testing.T) {
 		row  row
 		path string
 	}{
-		"an allow entry inside the subnet in use": {func(h *config.Host) { *h = *section("172.18.3.4/32") }, rowSwap, "hosts[lan].egress.allow[0].to"},
-		"an allow entry containing it":            {func(h *config.Host) { *h = *section("172.16.0.0/12") }, rowSwap, "hosts[lan].egress.allow[0].to"},
+		"an allow entry inside the subnet in use": {func(h *config.Host) { *h = *section("172.18.3.4/32") }, rowPosture, "hosts[lan].egress.allow[0].to"},
+		"an allow entry containing it":            {func(h *config.Host) { *h = *section("172.16.0.0/12") }, rowPosture, "hosts[lan].egress.allow[0].to"},
 		"a subnet an on-link route shadows":       {func(h *config.Host) { h.Subnet = pfx("172.17.5.0/24") }, rowRestart, "hosts[lan].network.subnet"},
 		"ipv6 on a kernel with no IPv6 nat":       {func(h *config.Host) { h.Egress.IPv6 = true }, rowRestart, "hosts[lan].egress.ipv6"},
 	} {
@@ -387,13 +387,13 @@ func TestReload(t *testing.T) {
 	up := func(t *testing.T) (*upFixture, *hostNet) {
 		t.Helper()
 		f := newUpFixture(t)
-		return f, upNet(t, f, section())
+		return f, upNet(t, f, section("10.0.0.50/32"))
 	}
-	t.Run("new allow entries swap the rules and keep resolv.conf", func(t *testing.T) {
+	t.Run("an allow entry removed swaps the rules and keeps resolv.conf", func(t *testing.T) {
 		f, n := up(t)
-		h := section("10.0.0.50/32")
+		h := section()
 		if r := rowOf(n.section(), h); r != rowSwap {
-			t.Fatalf("setup: an allow entry is row %d", r)
+			t.Fatalf("setup: an allow entry removed is row %d", r)
 		}
 		if k, fatal := n.swap(t.Context(), h); k != nil || fatal != nil {
 			t.Fatalf("Swap = %v, %v", k, fatal)
@@ -401,8 +401,8 @@ func TestReload(t *testing.T) {
 		if readAt(t, f.root, "/etc/resolv.conf") != resolvRendered {
 			t.Errorf("resolv.conf = %q, want the host's resolver kept", readAt(t, f.root, "/etc/resolv.conf"))
 		}
-		if !slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
-			t.Error("the new allow entry was not loaded")
+		if slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
+			t.Error("the removed allow entry is still loaded")
 		}
 		if n.section() != h {
 			t.Error("the posture does not hold the swapped section")
@@ -412,11 +412,11 @@ func TestReload(t *testing.T) {
 		f, n := up(t)
 		before := f.kernel.chain("forward")
 		f.kernel.failOnce["nft -f -"] = errors.New("refused")
-		k, fatal := n.swap(t.Context(), section("10.0.0.50/32"))
+		k, fatal := n.swap(t.Context(), section())
 		if k == nil || fatal != nil {
 			t.Fatalf("Swap = %v, %v, want kept", k, fatal)
 		}
-		if !slices.Equal(f.kernel.chain("forward"), before) || len(n.section().Egress.Allow) != 0 {
+		if !slices.Equal(f.kernel.chain("forward"), before) || len(n.section().Egress.Allow) != 1 {
 			t.Error("a failed swap changed the rules or the section")
 		}
 	})

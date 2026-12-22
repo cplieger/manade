@@ -147,21 +147,22 @@ func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
 	}
 }
 
-// A section changing only allow keeps the running posture: its learned
-// addresses, domain list and resolver stay, and the swap loads the entry.
+// A section that only removes an allow entry keeps the running posture:
+// its learned addresses, domain list and resolver stay, and the swap
+// unloads the entry.
 func TestAnAllowSectionKeepsThePosture(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s, f, run := upSupervisor(t, sectionOf(1, closedHost, smallJSON))
+		s, f, run := upSupervisor(t, sectionOf(1, `{"egress": {"internet": false, "allow": [{"to": "10.0.0.50", "ports": [5432]}]}}`, smallJSON))
 		changing(t, s, run)
 		p := s.net.posture.Load()
 		learn(t.Context(), p.gh.learner, []resolver.Record{{Addr: netip.MustParseAddr("140.82.121.10"), TTL: time.Hour}})
 		fetches := strings.Count(strings.Join(f.events, " "), "domains")
-		ans := put(t, s, sectionOf(2, `{"egress": {"internet": false, "allow": [{"to": "10.0.0.50", "ports": [5432]}]}}`, smallJSON))
+		ans := put(t, s, sectionOf(2, closedHost, smallJSON))
 		synctest.Wait()
 		if ans.Applies != hostapi.SectionApplied || s.sectionStatus().Revision != 2 {
 			t.Errorf("answer %+v, section %+v", ans, s.sectionStatus())
 		}
-		if s.net.posture.Load() != p || len(s.net.section().Egress.Allow) != 1 {
+		if s.net.posture.Load() != p || len(s.net.section().Egress.Allow) != 0 {
 			t.Error("an allow change built a new posture")
 		}
 		if st := statusOf(t, s).GitHub; st == nil || st.Addresses != 1 {
@@ -170,8 +171,8 @@ func TestAnAllowSectionKeepsThePosture(t *testing.T) {
 		if got := strings.Count(strings.Join(f.events, " "), "domains"); got != fetches || f.dnsUDP.isClosed() {
 			t.Errorf("the swap read the domain list %d more times or closed the resolver", got-fetches)
 		}
-		if !slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
-			t.Error("the allow entry was not loaded")
+		if slices.ContainsFunc(f.kernel.chain("forward"), func(r string) bool { return strings.Contains(r, "ip daddr 10.0.0.50 tcp dport 5432 accept") }) {
+			t.Error("the removed allow entry is still loaded")
 		}
 	})
 }

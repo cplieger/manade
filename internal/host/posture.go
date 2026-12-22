@@ -76,10 +76,10 @@ func (n *hostNet) want(p *posture, h *config.Host) wanted {
 func (n *hostNet) ready(ctx context.Context, p *posture) error {
 	if p.gh != nil {
 		if err := p.gh.source.Start(ctx); err != nil {
-			return step("egress.internet", err)
+			return step("egress.internet", "GitHub's domain list could not be read", err)
 		}
 	}
-	return step("dns", netsetup.CheckName(ctx, p.host.Load(), n.seams.Lookup))
+	return step("dns", "GitHub's API name did not resolve through the section's resolvers", netsetup.CheckName(ctx, p.host.Load(), n.seams.Lookup))
 }
 
 // rulesGuard answers the running posture's guard.

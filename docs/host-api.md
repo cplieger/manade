@@ -69,8 +69,8 @@ A section, delivered with `POST /section/deliver`, holds `settings`: an object i
 | `applies` | Meaning |
 | --- | --- |
 | `applied` | The host runs it. Delivering the section the host runs answers this again. |
-| `pending_drain` | It changes the host's `open` or `internet` key, which applies once every runner has ended. `waiting` names them. |
+| `pending_drain` | It changes the host's `open` or `internet` key, or widens what a runner reaches (an `allow` entry added or changed, a `block6` entry removed), which applies once every runner has ended. `waiting` names them. |
 | `pending_restart` | It changes a key only a restart applies. The host restarts once every runner has ended. `waiting` names them. |
-| `failed` | It failed to apply. The host runs its old section and retries, and `detail` says why. |
+| `failed` | It failed to apply. The host runs its old section and retries, and `detail` names the step that failed. |
 
 A section the host refuses is `section_refused` and changes nothing.
