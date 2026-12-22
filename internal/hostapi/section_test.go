@@ -125,7 +125,7 @@ func TestDeliverSection(t *testing.T) {
 		// A deadline already passed: the refusal is still the host's, not a
 		// probe timeout.
 		b := &fakeBackend{err: ErrStarting, deadline: time.Nanosecond}
-		r, body := do(t, http.MethodPost, serve(t, b).URL+"/probe", "")
+		r, body := do(t, http.MethodPost, serve(t, b).URL+"/probe/run", "")
 		if e := errorOf(t, body); r.StatusCode != http.StatusServiceUnavailable || e.Code != codes.Starting {
 			t.Errorf("status %d, body %s", r.StatusCode, body)
 		}

@@ -593,7 +593,7 @@ func TestEventsStayOpenBetweenFramesOverHTTP2(t *testing.T) {
 func TestProbe(t *testing.T) {
 	t.Run("a report carries the instance ID", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{})
-		resp, body := do(t, http.MethodPost, srv.URL+"/probe", "")
+		resp, body := do(t, http.MethodPost, srv.URL+"/probe/run", "")
 		var rep ProbeReport
 		if err := json.Unmarshal(body, &rep); err != nil || resp.StatusCode != http.StatusOK || rep.InstanceID != "inst-1" || !rep.Proven {
 			t.Errorf("answer %d %s", resp.StatusCode, body)
@@ -604,7 +604,7 @@ func TestProbe(t *testing.T) {
 			<-ctx.Done()
 			return ProbeReport{}, ctx.Err()
 		}})
-		resp, body := do(t, http.MethodPost, srv.URL+"/probe", "")
+		resp, body := do(t, http.MethodPost, srv.URL+"/probe/run", "")
 		e := errorOf(t, body)
 		if resp.StatusCode != http.StatusGatewayTimeout || e.Code != codes.ProbeTimeout || !strings.Contains(e.Message, "50ms") {
 			t.Errorf("answer %d %+v", resp.StatusCode, e)
@@ -615,14 +615,14 @@ func TestProbe(t *testing.T) {
 			<-ctx.Done()
 			return ProbeReport{}, ErrProbeCancelled
 		}})
-		resp, body := do(t, http.MethodPost, srv.URL+"/probe", "")
+		resp, body := do(t, http.MethodPost, srv.URL+"/probe/run", "")
 		if e := errorOf(t, body); resp.StatusCode != http.StatusConflict || e.Code != codes.ProbeCancelled {
 			t.Errorf("answer %d %+v", resp.StatusCode, e)
 		}
 	})
 	t.Run("a backend failure is not a timeout", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{probe: func(context.Context) (ProbeReport, error) { return ProbeReport{}, errors.New("no daemon") }})
-		resp, body := do(t, http.MethodPost, srv.URL+"/probe", "")
+		resp, body := do(t, http.MethodPost, srv.URL+"/probe/run", "")
 		if resp.StatusCode != http.StatusInternalServerError || errorOf(t, body).Code != codeInternalError {
 			t.Errorf("answer %d %s", resp.StatusCode, body)
 		}
