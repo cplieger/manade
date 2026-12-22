@@ -116,7 +116,7 @@
   "paths": {
     "/hosts/issue-token": {
       "post": {
-        "description": "Answers a join token for the named host, shown only in this answer. The request is authenticated by the admin socket's peer check.",
+        "description": "Answers a join token for the named host, shown only in this answer. While an earlier token for the name is neither used, cancelled nor expired, a new one is refused with host_name_in_use. The request is authenticated by the admin socket's peer check.",
         "operationId": "hosts.issue_token",
         "parameters": [
           {
