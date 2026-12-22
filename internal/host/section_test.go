@@ -132,6 +132,19 @@ func changing(t *testing.T, s *supervisor, run context.Context) {
 	})
 }
 
+// awaitEnd waits for run to end, failing when it has not within ten
+// seconds: inside a synctest bubble they pass once every goroutine blocks,
+// so a run that never ends fails at once rather than at the suite's
+// timeout.
+func awaitEnd(t *testing.T, run context.Context) {
+	t.Helper()
+	select {
+	case <-run.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run did not end")
+	}
+}
+
 // running makes runner name a running container of the host.
 func running(s *supervisor, name string) {
 	s.runners.mu.Lock()
@@ -409,9 +422,9 @@ func TestEachRowApplies(t *testing.T) {
 		s, _, run := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 		changing(t, s, run)
 		if ans := deliver(t, s, sectionOf(2, openHost, smallJSON)); ans.Applies != hostapi.SectionPendingRestart {
-			t.Errorf("answer %+v", ans)
+			t.Fatalf("answer %+v", ans)
 		}
-		<-run.Done()
+		awaitEnd(t, run)
 		if !errors.Is(context.Cause(run), ErrRestart) {
 			t.Errorf("cause = %v", context.Cause(run))
 		}
@@ -421,9 +434,9 @@ func TestEachRowApplies(t *testing.T) {
 		changing(t, s, run)
 		ans := deliver(t, s, sectionOf(2, dnsHost, smallJSON))
 		if ans.Applies != hostapi.SectionPendingRestart {
-			t.Errorf("answer %+v", ans)
+			t.Fatalf("answer %+v", ans)
 		}
-		<-run.Done()
+		awaitEnd(t, run)
 		if !errors.Is(context.Cause(run), ErrRestart) || !closed(s.restarting) {
 			t.Errorf("cause %v, announced %v", context.Cause(run), closed(s.restarting))
 		}
@@ -454,7 +467,7 @@ func TestADrainWaitsForTheRunners(t *testing.T) {
 			running(s, "r1")
 			ans := deliver(t, s, sectionOf(2, tc.host, smallJSON))
 			if ans.Applies != tc.applies || !slices.Equal(ans.Waiting, []string{"r1"}) {
-				t.Errorf("answer %+v", ans)
+				t.Fatalf("answer %+v", ans)
 			}
 			if st := s.sectionStatus(); st.State != tc.state || !slices.Equal(st.Waiting, []string{"r1"}) || st.PendingRevision != 2 || st.Revision != 1 {
 				t.Errorf("section status = %+v", st)
@@ -471,7 +484,7 @@ func TestADrainWaitsForTheRunners(t *testing.T) {
 			}
 			exit(s, "r1")
 			if tc.applies == hostapi.SectionPendingRestart {
-				<-run.Done()
+				awaitEnd(t, run)
 				if !errors.Is(context.Cause(run), ErrRestart) {
 					t.Errorf("cause = %v", context.Cause(run))
 				}

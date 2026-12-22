@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/resolver"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -146,23 +147,38 @@ func TestAPostureSectionDrainsThenMatchesAFreshBoot(t *testing.T) {
 }
 
 // A section that turns open on or off, delivered with a runner running,
-// starts nothing until the runner ends, then restarts the host: open sets
-// the namespace's IPv6, which only a boot sets.
+// starts nothing until the runner ends, then restarts the host; the
+// restart's boot of the saved section leaves the namespace's IPv6 on for
+// open or for an IPv6 dial target, and turns it off for a confined host
+// with none.
 func TestAnOpenChangeRestarts(t *testing.T) {
-	for name, tc := range map[string]struct{ from, to string }{
-		"internet to open":     {lanHost, openHost},
-		"internet off to open": {closedHost, openHost},
-		"open to internet":     {openHost, lanHost},
-		"open to internet off": {openHost, closedHost},
+	const v6On, v6Off = "0\n0\n", "1\n1\n"
+	for name, tc := range map[string]struct {
+		from, to, dial, disableIPv6 string
+		keepsDial                   bool
+	}{
+		"internet to open":                        {from: lanHost, to: openHost, disableIPv6: v6On},
+		"internet off to open":                    {from: closedHost, to: openHost, disableIPv6: v6On},
+		"open to internet":                        {from: openHost, to: lanHost, disableIPv6: v6Off},
+		"open to internet off":                    {from: openHost, to: closedHost, disableIPv6: v6Off},
+		"open to internet off, dialing over IPv6": {from: openHost, to: closedHost, dial: "[2001:db8::2]:7464", disableIPv6: v6On, keepsDial: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				s, f, run := upSupervisor(t, sectionOf(1, tc.from, smallJSON))
+				platformOf := func(f *upFixture) *seams {
+					p := f.platform()
+					if tc.dial != "" {
+						p.Dials = func() (egress.Dials, bool) { return egress.Dials{Newest: tc.dial}, true }
+					}
+					return p
+				}
+				f := newUpFixture(t)
+				s, run := upOn(t, sectionOf(1, tc.from, smallJSON), platformOf(f))
 				changing(t, s, run)
 				running(s, "r1")
 				rules := f.kernel.save()
 				if ans := put(t, s, sectionOf(2, tc.to, smallJSON)); ans.Applies != hostapi.SectionPendingRestart || !slices.Equal(ans.Waiting, []string{"r1"}) {
-					t.Errorf("answer %+v", ans)
+					t.Fatalf("answer %+v", ans)
 				}
 				synctest.Wait()
 				if _, err := apiOf(s).LaunchRunner(t.Context(), request("r2", "small")); !heldFor(err, hostapi.ReasonRestartPending) {
@@ -172,12 +188,22 @@ func TestAnOpenChangeRestarts(t *testing.T) {
 					t.Fatal("the host changed its rules or restarted with r1 running")
 				}
 				exit(s, "r1")
-				<-run.Done()
+				awaitEnd(t, run)
 				if !errors.Is(context.Cause(run), ErrRestart) {
-					t.Errorf("cause = %v, want the restart", context.Cause(run))
+					t.Fatalf("cause = %v, want the restart", context.Cause(run))
 				}
-				if saved, _, _ := readSection(t.Context(), s.sectionPath); saved == nil || saved.Revision != 2 {
-					t.Errorf("saved %+v, want the section the restart boots on", saved)
+				saved, _, _ := readSection(t.Context(), s.sectionPath)
+				if saved == nil || saved.Revision != 2 {
+					t.Fatalf("saved %+v, want the section the restart boots on", saved)
+				}
+				next := newUpFixture(t)
+				upOn(t, saved, platformOf(next))
+				if got := readAt(t, next.root, disableAll) + readAt(t, next.root, disableDefault); got != tc.disableIPv6 {
+					t.Errorf("disable_ipv6 after the restart's boot = %q, want %q", got, tc.disableIPv6)
+				}
+				nd := slices.ContainsFunc(next.kernel.chain("output"), func(r string) bool { return strings.Contains(r, "nd-neighbor-solicit") })
+				if tc.keepsDial && !nd {
+					t.Error("the restart's boot accepts no neighbour discovery for the IPv6 dial target")
 				}
 			})
 		})
@@ -304,7 +330,7 @@ func TestAPostureRebuildThatFails(t *testing.T) {
 				return resolver.Domains{}, errors.New("403 rate limit exceeded")
 			}
 			put(t, s, sectionOf(2, closedHost, smallJSON))
-			<-run.Done()
+			awaitEnd(t, run)
 			if cause := context.Cause(run); cause == nil || !strings.Contains(cause.Error(), "old egress posture") || !errors.Is(cause, refused) {
 				t.Errorf("the run ended with %v, want the failed return to the old posture", cause)
 			}
