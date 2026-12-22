@@ -107,10 +107,7 @@ func readSelf() (*Self, []error) {
 // readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form; no error
 // quotes the value.
 func readJoinToken() (masked.Secret, error) {
-	v, err := envx.Secret(envx.K("MANADE_JOIN_TOKEN"))
-	if errors.As(err, new(*envx.MissingError)) {
-		return masked.Secret{}, nil
-	}
+	v, _, err := envx.OptionalSecret(envx.K("MANADE_JOIN_TOKEN"))
 	return v, err
 }
 
@@ -146,10 +143,7 @@ func readRegistryAuth() (RegistryAuth, error) {
 	case ok:
 		return RegistryAuth{File: file}, nil
 	}
-	value, err := envx.Secret(envx.K("MANADE_REGISTRY_AUTH"))
-	if errors.As(err, new(*envx.MissingError)) {
-		return RegistryAuth{}, nil
-	}
+	value, _, err := envx.OptionalSecret(envx.K("MANADE_REGISTRY_AUTH"))
 	return RegistryAuth{Value: value}, err
 }
 

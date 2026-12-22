@@ -129,15 +129,11 @@ func hostsAddr() (string, error) {
 func readCredential(gh *GitHub) error {
 	var errs []error
 	secret := func(key envx.Key) (masked.Secret, bool) {
-		v, err := envx.Secret(key)
-		if errors.As(err, new(*envx.MissingError)) {
-			return masked.Secret{}, false
-		}
+		v, ok, err := envx.OptionalSecret(key)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("config: %w", err))
-			return masked.Secret{}, false
 		}
-		return v, true
+		return v, ok
 	}
 	clientID := envx.String(envx.K("GITHUB_APP_CLIENT_ID"))
 	pemKey, hasKey := secret(envx.K("GITHUB_APP_PRIVATE_KEY"))
