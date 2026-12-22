@@ -320,13 +320,12 @@ func (d *deriver) groupMembers(b *store.Binding, members []forge.ID) []store.Mem
 	return out
 }
 
-// drop handles b, whose key the document no longer calls for. A group
-// binding is written out, and one left with no member is cut (§9.6); a repository binding whose repository its account reads
-// public is cut at once (§9.8); one whose repository is otherwise gone
-// keeps its state for the realiser's cut (§9.6); an active group binding
-// that has not served is superseded; any other active binding drains,
-// departures giving its members their departures and the binding its
-// class.
+// drop handles b, whose key the document no longer calls for: a group
+// binding is written out, and cut once it has no member (§9.6); a
+// repository binding whose repository its account reads public is cut
+// (§9.8), and one whose repository is otherwise gone keeps its state for
+// the realiser's cut (§9.6); an active group binding that has not served is
+// superseded; any other active binding drains.
 func (d *deriver) drop(b *store.Binding) {
 	if b.Strategy == store.StrategyGroup && d.writeOut(b) {
 		return
