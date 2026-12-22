@@ -28,7 +28,7 @@ const keyFileWait = 10 * time.Second
 func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logger) *sealed.KeyFile {
 	ctx, cancel := context.WithTimeout(ctx, keyFileWait)
 	defer cancel()
-	kf, err := sealed.OpenKeyFile(ctx, path)
+	kf, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(log))
 	if err != nil {
 		log.Error("The key file at KEY_PATH is refused, so nothing sealed opens until it is fixed and the control plane restarts", keyFileAttrs(err)...)
 		return nil

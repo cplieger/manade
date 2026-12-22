@@ -139,9 +139,8 @@ func TestControlPlaneCreatesItsKeyFileAtKeyPath(t *testing.T) {
 	}
 }
 
-// Without the key that sealed the pool CA's key (the key file deleted, made
-// unsafe, or replaced by another key) the control plane makes no new key
-// and no new CA: it binds the TLS host listener and holds its accept loop,
+// Without the key that sealed the pool CA's key (the key file deleted or
+// replaced by another key) the control plane makes no new key and no new CA: it binds the TLS host listener and holds its accept loop,
 // names KEY_PATH in its log, and stays healthy.
 func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "keys", "key")
@@ -158,11 +157,6 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 	}{
 		{"deleted", "no key file", func(t *testing.T, key string) {
 			if err := os.Remove(key); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"unsafe", "sealed: key file not private", func(t *testing.T, key string) {
-			if err := os.Chmod(key, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -222,6 +216,43 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 				t.Errorf("the pool CA's row after the held start: %v, %v; want it kept", holds, err)
 			}
 		})
+	}
+}
+
+// A key file others can read is used, with sealed's reach warning: the TLS
+// host listener serves under the pool CA it opens.
+func TestControlPlaneUsesAKeyFileOthersCanRead(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	if c := stop(); c != 0 {
+		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	}
+	if err := os.Chmod(filepath.Join(dir, "keys", "key"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, stop = startControlPlane(t)
+	awaitHealthy(t, out)
+	if !strings.Contains(out.String(), "sealed.file.reachable") || strings.Contains(out.String(), "holds its accept loop") {
+		t.Errorf("the log does not warn of the key file's reach, or holds the TLS listener:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), dir) {
+		t.Errorf("the log names the data directory's path:\n%s", out.String())
+	}
+	addr, ok := hostsAddr(t, out)
+	if !ok {
+		t.Fatalf("the running line names no TLS host listener; log:\n%s", out.String())
+	}
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second, Deadline: time.Now().Add(time.Second)}, "tcp", addr,
+		&tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true})
+	if err != nil {
+		t.Errorf("the TLS host listener refused a handshake under the pool CA: %v", err)
+	} else {
+		_ = conn.Close()
+	}
+	if c := stop(); c != 0 {
+		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 	}
 }
 
