@@ -139,10 +139,10 @@ func TestControlPlaneCreatesItsKeyFileAtKeyPath(t *testing.T) {
 	}
 }
 
-// Without the key that sealed the pool CA's key (the key file deleted, made
-// unsafe, or replaced by another key) the control plane makes no new key
-// and no new CA: it binds the TLS host listener and holds its accept loop,
-// names KEY_PATH in its log, and stays healthy.
+// Without the key that sealed the pool CA's key (the key file deleted or
+// replaced by another key) the control plane binds the TLS host listener,
+// holds its accept loop, names KEY_PATH in its log and stays healthy, and
+// the key file and the pool CA's sealed row stay.
 func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "keys", "key")
 	kf, err := sealed.OpenKeyFile(t.Context(), other)
@@ -158,11 +158,6 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 	}{
 		{"deleted", "no key file", func(t *testing.T, key string) {
 			if err := os.Remove(key); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"unsafe", "sealed: key file not private", func(t *testing.T, key string) {
-			if err := os.Chmod(key, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -223,6 +218,69 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A key file others can read is used, with sealed's reach warning: the TLS
+// host listener serves under the pool CA it opened before.
+func TestControlPlaneUsesAKeyFileOthersCanRead(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	key := filepath.Join(dir, "keys", "canary-key")
+	t.Setenv("KEY_PATH", key)
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	awaitHealthy(t, out)
+	addr, ok := hostsAddr(t, out)
+	if !ok {
+		t.Fatalf("the running line names no TLS host listener; log:\n%s", out.String())
+	}
+	ca := controlPlaneChain(t, addr)[1]
+	if c := stop(); c != 0 {
+		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	}
+	if lines := reachLines(out.String()); len(lines) != 0 {
+		t.Fatalf("the key file the control plane made warns of its reach before any change: %q", lines)
+	}
+	if err := os.Chmod(key, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(key); err != nil || fi.Mode().Perm() != 0o644 {
+		t.Fatalf("the key file after the chmod = %v, %v; want mode 0644", fi, err)
+	}
+	out, stop = startControlPlane(t)
+	awaitHealthy(t, out)
+	logged := out.String()
+	lines := reachLines(logged)
+	if len(lines) != 1 || !strings.Contains(lines[0], "level=WARN") || !strings.Contains(lines[0], " file=key_file") ||
+		!strings.Contains(lines[0], `reach="file reachable by `) || (!strings.Contains(lines[0], "other bits") && !strings.Contains(lines[0], "everyone")) {
+		t.Errorf("the reach warnings = %q, want one for the key file naming others' reach", lines)
+	}
+	if strings.Contains(logged, "holds its accept loop") {
+		t.Errorf("the control plane holds the TLS listener for a key file others can read:\n%s", logged)
+	}
+	if strings.Contains(logged, dir) || strings.Contains(logged, "canary-key") {
+		t.Errorf("the log names the key file's path:\n%s", logged)
+	}
+	if addr, ok = hostsAddr(t, out); !ok {
+		t.Fatalf("the running line names no TLS host listener; log:\n%s", logged)
+	}
+	if got := controlPlaneChain(t, addr)[1]; !bytes.Equal(got.Raw, ca.Raw) {
+		t.Error("the TLS host listener serves under another CA than the one it opened before")
+	}
+	if c := stop(); c != 0 {
+		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
+	}
+}
+
+// reachLines answers the sealed.file.reachable lines of a log.
+func reachLines(logged string) []string {
+	var lines []string
+	for l := range strings.Lines(logged) {
+		if strings.Contains(l, " msg=sealed.file.reachable ") {
+			lines = append(lines, strings.TrimSuffix(l, "\n"))
+		}
+	}
+	return lines
 }
 
 // HOSTS_LISTEN_ADDR set empty opens no TLS listener.

@@ -22,7 +22,7 @@ import (
 // different versions refuse at the upgrade, never at a start. Its major
 // moves with Document's Wire-Version, which
 // TestTheWireVersionMovesWithTheDocument records beside it.
-const WireVersion = "manade-host/9"
+const WireVersion = "manade-host/10"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -238,7 +238,7 @@ type Status struct {
 	Memory       MemoryStatus  `json:"memory"`
 	Data         DataStatus    `json:"data"`
 	Rules        RulesStatus   `json:"rules"`
-	// ProbeDeadline bounds a POST /probe: two runs of the host's
+	// ProbeDeadline bounds a POST /probe/run: two runs of the host's
 	// current probe plan, the one a request may wait out and its own.
 	ProbeDeadline Millis `json:"probe_deadline_ms"`
 }
@@ -557,7 +557,7 @@ type Event struct {
 	InstanceID string    `json:"instance_id"`
 }
 
-// ProbeReport is a POST /probe answer.
+// ProbeReport is a POST /probe/run answer.
 type ProbeReport struct {
 	StartedAt  time.Time `json:"started_at"`
 	EndedAt    time.Time `json:"ended_at"`

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"log/slog"
 	"maps"
 	"net/netip"
@@ -10,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/envx/v3"
 )
 
 // clearEnv unsets every variable LoadSelf reads, so the runner's own
@@ -99,7 +102,6 @@ func TestLoadSelf(t *testing.T) {
 		{"controlPlanePortZero", map[string]string{"MANADE_CONTROL_PLANE": "192.168.1.77:0"}, []string{cpWant}},
 		{"controlPlaneRelativeSocket", map[string]string{"MANADE_CONTROL_PLANE": "unix://hosts.sock"}, []string{cpWant}},
 		{"controlPlaneURL", map[string]string{"MANADE_CONTROL_PLANE": "https://192.168.1.77:7464"}, []string{cpWant}},
-		{"joinTokenBoth", map[string]string{"MANADE_JOIN_TOKEN": "manade-join-1.x", "MANADE_JOIN_TOKEN_FILE": "/run/secrets/token"}, []string{"MANADE_JOIN_TOKEN"}}, // gitleaks:allow
 		{"credentialGiven", map[string]string{"MANADE_HOST": "nas", "GITHUB_TOKEN": "test-token"}, []string{"GITHUB_TOKEN: a host is never given the control plane's GitHub credential"}},
 		{"keyFileGiven", map[string]string{"MANADE_HOST": "nas", "GITHUB_APP_PRIVATE_KEY_FILE": "/secrets/github-app.pem"}, []string{"GITHUB_APP_PRIVATE_KEY_FILE: a host is never given"}},
 	}
@@ -134,6 +136,10 @@ func TestLoadSelfJoinAndControlPlane(t *testing.T) {
 		self, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": path})
 		if err != nil || self.JoinToken.Reveal() != "manade-join-1.abc" {
 			t.Errorf("self = %+v, %v; want the file's token", self, err)
+		}
+		self, err = loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": path, "MANADE_JOIN_TOKEN": "manade-join-1.x"}) // gitleaks:allow
+		if err != nil || self.JoinToken.Reveal() != "manade-join-1.abc" {
+			t.Errorf("self = %+v, %v; want the file's token over the variable's", self, err)
 		}
 	})
 	t.Run("address", func(t *testing.T) {
@@ -273,4 +279,17 @@ func TestLoadSelfCeiling(t *testing.T) {
 			t.Errorf("self = %+v, %v", self, err)
 		}
 	})
+}
+
+func TestLoadSelfRefusesABlankSecret(t *testing.T) {
+	for _, key := range []string{"MANADE_JOIN_TOKEN", "MANADE_REGISTRY_AUTH"} {
+		for form, want := range map[string]error{key: envx.ErrBlankSecret, key + "_FILE": envx.ErrBlankSecretFilePath} {
+			t.Run(form, func(t *testing.T) {
+				_, err := loadSelf(t, map[string]string{form: ""})
+				if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
+					t.Errorf("LoadSelf = %v, want %v naming %s", err, want, form)
+				}
+			})
+		}
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/manade/internal/connerr"
 )
 
 // testIdentity answers an identity for name whose certificate expires at
@@ -133,6 +135,32 @@ func TestAnIdentityThatDoesNotHoldTogetherIsRefused(t *testing.T) {
 			}
 			if _, found, err := readIdentity(context.Background(), path); found || err == nil {
 				t.Error("a foreign file read as an identity")
+			}
+		})
+	}
+}
+
+func TestTLSPartsWordsEachFailure(t *testing.T) {
+	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
+	edKey, err := x509.MarshalPKCS8PrivateKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		mutate func(*identity)
+		want   string
+	}{
+		"a key that does not parse":         {func(i *identity) { i.Key = []byte{1} }, "the identity's key does not parse"},
+		"a key that is not ECDSA":           {func(i *identity) { i.Key = edKey }, "the identity's key is not ECDSA"},
+		"a certificate that does not parse": {func(i *identity) { i.Cert = []byte{1} }, "the identity's certificate does not parse"},
+		"a CA that does not parse":          {func(i *identity) { i.CA = []byte{1} }, "the identity's CA certificate does not parse"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := *id
+			tc.mutate(&bad)
+			_, _, _, err := bad.tlsParts()
+			if got := connerr.Wrap("dialing", err); got == nil || got.Error() != "dialing: "+tc.want {
+				t.Errorf("tlsParts through connerr.Wrap = %v, want %q", got, "dialing: "+tc.want)
 			}
 		})
 	}

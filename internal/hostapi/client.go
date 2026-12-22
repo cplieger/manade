@@ -116,7 +116,7 @@ func (c *Client) Probe(ctx context.Context, deadline time.Duration) (ProbeReport
 	}
 	pctx, cancel := context.WithTimeout(ctx, deadline+clientSlack)
 	defer cancel()
-	resp, err := c.send(pctx, c.stream, "probe", http.MethodPost, "/probe", nil)
+	resp, err := c.send(pctx, c.stream, "probe", http.MethodPost, "/probe/run", nil)
 	if err != nil {
 		if pctx.Err() != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 			return ProbeReport{}, fmt.Errorf("%w of %s", ErrProbeTimeout, deadline)

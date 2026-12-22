@@ -2,35 +2,30 @@ package connerr
 
 import (
 	"bufio"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"path/filepath"
+	"net/url"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 )
 
 // A connection's failure renders as its class, never the addresses, paths,
 // URLs or certificate names the error carries, and still unwraps to them.
 func TestWrapNamesNoAddress(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	_ = ln.Close()
-	var d net.Dialer
-	_, refused := d.DialContext(t.Context(), "tcp", addr)
-	_, missing := d.DialContext(t.Context(), "unix", filepath.Join(t.TempDir(), "canary.sock"))
-	resp, overURL := (&http.Client{}).Get("http://" + addr + "/canary?canary=1")
-	if resp != nil {
-		_ = resp.Body.Close()
-	}
+	addr := "10.0.0.9:7464"
+	refused := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 9), Port: 7464}, Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	overURL := &url.Error{Op: "Get", URL: "http://" + addr + "/canary?canary=1", Err: refused}
+	missing := &net.OpError{Op: "dial", Net: "unix", Addr: &net.UnixAddr{Name: "/run/canary.sock", Net: "unix"}, Err: os.NewSyscallError("connect", syscall.ENOENT)}
 	named := x509.HostnameError{Certificate: &x509.Certificate{DNSNames: []string{"canary.lan"}}, Host: "canary.lan"}
-	own := errors.New("the host holds no identity")
+	own := Fixed("the host holds no identity")
+	foreign := errors.New("canary words of another package")
 	answer, malformed := http.ReadResponse(bufio.NewReader(strings.NewReader("canary-line-10.0.0.9\r\n\r\n")), nil)
 	if answer != nil {
 		_ = answer.Body.Close()
@@ -39,17 +34,28 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		err  error
 		want string
 	}{
-		"a refused dial":      {err: refused, want: "dialing: the connection was refused"},
-		"a missing socket":    {err: missing, want: "dialing: no such file or directory"},
-		"a call's URL":        {err: overURL, want: "dialing: the connection was refused"},
-		"a certificate name":  {err: named, want: "dialing: the TLS handshake failed"},
-		"a cut answer":        {err: io.ErrUnexpectedEOF, want: "dialing: the connection was reset"},
-		"a closed connection": {err: net.ErrClosed, want: "dialing: the connection closed"},
-		"an error of its own": {err: own, want: "dialing: the host holds no identity"},
-		"a malformed answer":  {err: malformed, want: "dialing: malformed HTTP response"},
+		"a refused dial":               {err: refused, want: "dialing: the connection was refused"},
+		"a missing socket":             {err: missing, want: "dialing: no such file or directory"},
+		"a call's URL":                 {err: overURL, want: "dialing: the connection was refused"},
+		"a certificate name":           {err: named, want: "dialing: the TLS handshake failed"},
+		"a cut answer":                 {err: io.ErrUnexpectedEOF, want: "dialing: the connection was reset"},
+		"a closed connection":          {err: net.ErrClosed, want: "dialing: the connection closed"},
+		"an error of its own":          {err: fmt.Errorf("renewing: %w", own), want: "dialing: the host holds no identity"},
+		"a foreign error":              {err: foreign, want: "dialing: transport failure"},
+		"a malformed answer":           {err: malformed, want: "dialing: transport failure"},
+		"a step already classed":       {err: Wrap("the renewal", io.ErrUnexpectedEOF), want: "dialing: the renewal: the connection was reset"},
+		"a cause beside its own words": {err: errors.Join(own, io.ErrUnexpectedEOF), want: "dialing: the connection was reset"},
 		"a peer's TLS alert": {
-			err:  fmt.Errorf("tls: %w", &net.OpError{Op: "remote error", Err: errors.New("tls: bad certificate")}),
+			err:  fmt.Errorf("tls: %w", &net.OpError{Op: "remote error", Err: tls.AlertError(42)}),
 			want: "dialing: remote error: tls: bad certificate",
+		},
+		"an alert crypto/tls has no name for": {
+			err:  &net.OpError{Op: "remote error", Err: tls.AlertError(200)},
+			want: "dialing: remote error: tls: alert(200)",
+		},
+		"a remote error that is no alert": {
+			err:  &net.OpError{Op: "remote error", Err: errors.New("canary 10.0.0.9")},
+			want: "dialing: the TLS handshake failed",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -67,5 +73,26 @@ func TestWrapNamesNoAddress(t *testing.T) {
 	}
 	if Wrap("dialing", nil) != nil {
 		t.Error("Wrap of nil is not nil")
+	}
+}
+
+// flipError answers an alert's text at its first Error and a canary after,
+// as no real error does, so a second read of a remote error shows.
+type flipError struct{ reads int }
+
+func (f *flipError) Error() string {
+	f.reads++
+	if f.reads == 1 {
+		return tls.AlertError(42).Error()
+	}
+	return "canary 10.0.0.9"
+}
+
+// A peer's TLS alert renders as the text Wrap checked against crypto/tls's
+// alerts, read once.
+func TestWrapReadsARemoteErrorOnce(t *testing.T) {
+	err := &net.OpError{Op: "remote error", Err: &flipError{}}
+	if got := Wrap("dialing", err).Error(); got != "dialing: remote error: tls: bad certificate" {
+		t.Errorf("Wrap = %q, want the alert text it checked", got)
 	}
 }

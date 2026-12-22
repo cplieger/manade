@@ -132,7 +132,7 @@ func TestJobNetworkRecreated(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Minute)
 		defer cancel()
 		if _, err := h.api().Probe(ctx, 30*time.Minute); err != nil {
-			t.Fatalf("POST /probe with the job network removed: %v", err)
+			t.Fatalf("POST /probe/run with the job network removed: %v", err)
 		}
 		h.inner("network", "inspect", "manade")
 	})

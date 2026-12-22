@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/envx/v3"
 	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/masked"
 )
@@ -173,8 +175,7 @@ func setEnv(t *testing.T, doc string) string {
 		"GITHUB_PROXY", "DIAG_DIR", "DIAG_RETENTION", "DOCKER_SOCKET", "POOL_NAME", "METRICS_LISTEN_ADDR", "LOG_LEVEL",
 	}
 	for _, k := range keys {
-		t.Setenv(k, "")
-		_ = os.Unsetenv(k) // t.Setenv restores it
+		unsetEnv(t, k)
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
@@ -260,6 +261,15 @@ func TestLoadLogLevelInvalid(t *testing.T) {
 	}
 }
 
+// unsetEnv unsets key until t ends: t.Setenv first registers the restore.
+func unsetEnv(t *testing.T, key string) {
+	t.Helper()
+	t.Setenv(key, "")
+	if err := os.Unsetenv(key); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLoadCredential(t *testing.T) {
 	keyFile := filepath.Join(t.TempDir(), "app.pem")
 	if err := os.WriteFile(keyFile, testPEM(), 0o600); err != nil {
@@ -267,7 +277,7 @@ func TestLoadCredential(t *testing.T) {
 	}
 	t.Run("appFromFile", func(t *testing.T) {
 		setEnv(t, validDoc)
-		t.Setenv("GITHUB_TOKEN", "")
+		unsetEnv(t, "GITHUB_TOKEN")
 		t.Setenv("GITHUB_APP_CLIENT_ID", "Iv1.abc")
 		t.Setenv("GITHUB_APP_PRIVATE_KEY_FILE", keyFile)
 		cfg, err := Load(t.Context())
@@ -278,30 +288,44 @@ func TestLoadCredential(t *testing.T) {
 			t.Errorf("github = %+v, want the App key alone", cfg.GitHub)
 		}
 	})
+	noToken := []string{"GITHUB_TOKEN"}
+	missing := filepath.Join(t.TempDir(), "canary-token")
 	for _, tc := range []struct {
-		name string
-		env  map[string]string
-		want string
+		name  string
+		unset []string
+		env   map[string]string
+		want  string
+		is    error
 	}{
-		{"neither", map[string]string{"GITHUB_TOKEN": ""}, "set GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY, or GITHUB_TOKEN"},
-		{"both", map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY_FILE": keyFile}, "not both"},
-		{"clientIDOnly", map[string]string{"GITHUB_TOKEN": "", "GITHUB_APP_CLIENT_ID": "Iv1.abc"}, "set GITHUB_APP_CLIENT_ID with"},
-		{"keyOnly", map[string]string{"GITHUB_TOKEN": "", "GITHUB_APP_PRIVATE_KEY_FILE": keyFile}, "set GITHUB_APP_CLIENT_ID with"},
-		{"keyNotPEM", map[string]string{"GITHUB_TOKEN": "", "GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY": "not-a-key"}, "GITHUB_APP_PRIVATE_KEY: "},
-		{"whitespaceTokenFile", map[string]string{"GITHUB_TOKEN": "", "GITHUB_TOKEN_FILE": " "}, "GITHUB_TOKEN_FILE: secret file path is blank"},
-		{"missingTokenFile", map[string]string{"GITHUB_TOKEN_FILE": "/nonexistent/token"}, "GITHUB_TOKEN_FILE: secret file could not be read"},
+		{name: "neither", unset: noToken, want: "set GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY, or GITHUB_TOKEN"},
+		{name: "both", env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY_FILE": keyFile}, want: "not both"},
+		{name: "clientIDOnly", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc"}, want: "set GITHUB_APP_CLIENT_ID with"},
+		{name: "keyOnly", unset: noToken, env: map[string]string{"GITHUB_APP_PRIVATE_KEY_FILE": keyFile}, want: "set GITHUB_APP_CLIENT_ID with"},
+		{name: "keyNotPEM", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY": "not-a-key"}, want: "GITHUB_APP_PRIVATE_KEY: "},
+		{name: "whitespaceTokenFile", unset: noToken, env: map[string]string{"GITHUB_TOKEN_FILE": " "}, want: "GITHUB_TOKEN_FILE: secret file path is blank", is: envx.ErrBlankSecretFilePath},
+		{name: "blankTokenFile", env: map[string]string{"GITHUB_TOKEN_FILE": ""}, want: "GITHUB_TOKEN_FILE", is: envx.ErrBlankSecretFilePath},
+		{name: "blankKeyFile", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY_FILE": ""}, want: "GITHUB_APP_PRIVATE_KEY_FILE", is: envx.ErrBlankSecretFilePath},
+		{name: "missingTokenFile", env: map[string]string{"GITHUB_TOKEN_FILE": missing}, want: "GITHUB_TOKEN_FILE: secret file could not be read", is: fs.ErrNotExist},
+		{name: "blankToken", env: map[string]string{"GITHUB_TOKEN": ""}, want: "GITHUB_TOKEN", is: envx.ErrBlankSecret},
+		{name: "blankKey", unset: noToken, env: map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.abc", "GITHUB_APP_PRIVATE_KEY": ""}, want: "GITHUB_APP_PRIVATE_KEY", is: envx.ErrBlankSecret},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setEnv(t, validDoc)
+			for _, k := range tc.unset {
+				unsetEnv(t, k)
+			}
 			for k, v := range tc.env {
 				t.Setenv(k, v)
 			}
 			_, err := Load(t.Context())
 			wantErr(t, err, tc.want)
+			if tc.is != nil && !errors.Is(err, tc.is) {
+				t.Errorf("err = %v, want it to match %v", err, tc.is)
+			}
 			if err != nil && strings.Contains(err.Error(), "not-a-key") {
 				t.Errorf("err = %q echoes the key", err)
 			}
-			if err != nil && strings.Contains(err.Error(), "/nonexistent/token") {
+			if err != nil && strings.Contains(err.Error(), "canary-token") {
 				t.Errorf("err = %q echoes the secret file path", err)
 			}
 		})

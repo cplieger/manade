@@ -5,11 +5,14 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"log/slog"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/envx/v3"
 )
 
 func clearControlPlaneEnv(t *testing.T) {
@@ -283,5 +286,20 @@ func TestLoadControlPlaneProxyErrorHidesItsValue(t *testing.T) {
 	_, err := LoadControlPlane()
 	if err == nil || strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("LoadControlPlane() = %v, want a refusal that does not quote the value", err)
+	}
+}
+
+func TestLoadControlPlaneRefusesABlankSecret(t *testing.T) {
+	for _, key := range []string{"GITHUB_TOKEN", "GITHUB_APP_PRIVATE_KEY"} {
+		for form, want := range map[string]error{key: envx.ErrBlankSecret, key + "_FILE": envx.ErrBlankSecretFilePath} {
+			t.Run(form, func(t *testing.T) {
+				clearControlPlaneEnv(t)
+				t.Setenv(form, "")
+				_, err := LoadControlPlane()
+				if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
+					t.Errorf("LoadControlPlane() = %v, want %v naming %s", err, want, form)
+				}
+			})
+		}
 	}
 }

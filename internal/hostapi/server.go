@@ -197,7 +197,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("DELETE /runners/{name}", s.bounded(deleteBound, api))
 	mux.Handle("GET /runners/{name}/logs", s.bounded(callBound, api))
 	mux.Handle("POST /section/deliver", s.bounded(callBound, api))
-	mux.Handle("POST /probe", s.probeBounded(api))
+	mux.Handle("POST /probe/run", s.probeBounded(api))
 	mux.Handle("/", api)
 	return mux
 }

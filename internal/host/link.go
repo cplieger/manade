@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
@@ -283,11 +284,11 @@ func (l *link) dialTLS(ctx context.Context, addr string) (net.Conn, error) {
 	l.mu.Lock()
 	if l.id == nil {
 		l.mu.Unlock()
-		return nil, errors.New("the host holds no identity")
+		return nil, connerr.Fixed("the host holds no identity")
 	}
 	id := *l.id
 	l.mu.Unlock()
-	cert, ca, err := id.tlsParts()
+	cert, key, ca, err := id.tlsParts()
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +296,7 @@ func (l *link) dialTLS(ctx context.Context, addr string) (net.Conn, error) {
 	if err != nil || !l.renewDue() {
 		return conn, err
 	}
-	written, err := l.renew(ctx, conn, &id, ca)
+	written, err := l.renew(ctx, conn, &id, key, ca)
 	switch {
 	case err != nil:
 		_ = conn.Close()
@@ -328,7 +329,7 @@ func (l *link) handshake(ctx context.Context, addr string, cfg *tls.Config) (*tl
 // the identity file. An error is a connection that cannot be upgraded: an
 // unanswered renewal, or the control plane's refusal of the certificate
 // read in place of the answer. Any other failure leaves conn in order.
-func (l *link) renew(ctx context.Context, conn net.Conn, id *identity, ca *x509.Certificate) (bool, error) {
+func (l *link) renew(ctx context.Context, conn net.Conn, id *identity, key *ecdsa.PublicKey, ca *x509.Certificate) (bool, error) {
 	is, err := hostlink.Renew(ctx, conn)
 	if err != nil {
 		if _, ok := errors.AsType[*hostlink.RefusedError](err); ok {
@@ -338,10 +339,6 @@ func (l *link) renew(ctx context.Context, conn net.Conn, id *identity, ca *x509.
 		if hostlink.ClassifyDial(err) == hostlink.DialFailed {
 			l.renewFailed(err)
 		}
-		return false, err
-	}
-	key, err := id.publicKey()
-	if err != nil {
 		return false, err
 	}
 	c, err := hostlink.CheckIssued(is.Certificate, ca, key, id.Name, l.now())
@@ -656,31 +653,23 @@ func dialText(err error, cert *x509.Certificate, now time.Time) string {
 	}
 }
 
-// tlsParts answers id's certificate with its key, and its CA.
-func (id *identity) tlsParts() (cert tls.Certificate, ca *x509.Certificate, err error) {
+// tlsParts parses id into its TLS parts. Each error is fixed text, since a
+// parse error can quote the identity's bytes.
+func (id *identity) tlsParts() (cert tls.Certificate, pub *ecdsa.PublicKey, ca *x509.Certificate, err error) {
 	k, err := x509.ParsePKCS8PrivateKey(id.Key)
 	if err != nil {
-		return tls.Certificate{}, nil, err
-	}
-	leaf, err := x509.ParseCertificate(id.Cert)
-	if err != nil {
-		return tls.Certificate{}, nil, err
-	}
-	if ca, err = x509.ParseCertificate(id.CA); err != nil {
-		return tls.Certificate{}, nil, err
-	}
-	return tls.Certificate{Certificate: [][]byte{id.Cert}, PrivateKey: k, Leaf: leaf}, ca, nil
-}
-
-// publicKey answers id's key's public half.
-func (id *identity) publicKey() (*ecdsa.PublicKey, error) {
-	k, err := x509.ParsePKCS8PrivateKey(id.Key)
-	if err != nil {
-		return nil, err
+		return tls.Certificate{}, nil, nil, connerr.Fixed("the identity's key does not parse")
 	}
 	key, ok := k.(*ecdsa.PrivateKey)
 	if !ok {
-		return nil, errors.New("the identity's key is not ECDSA")
+		return tls.Certificate{}, nil, nil, connerr.Fixed("the identity's key is not ECDSA")
 	}
-	return &key.PublicKey, nil
+	leaf, err := x509.ParseCertificate(id.Cert)
+	if err != nil {
+		return tls.Certificate{}, nil, nil, connerr.Fixed("the identity's certificate does not parse")
+	}
+	if ca, err = x509.ParseCertificate(id.CA); err != nil {
+		return tls.Certificate{}, nil, nil, connerr.Fixed("the identity's CA certificate does not parse")
+	}
+	return tls.Certificate{Certificate: [][]byte{id.Cert}, PrivateKey: key, Leaf: leaf}, &key.PublicKey, ca, nil
 }

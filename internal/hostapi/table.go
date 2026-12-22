@@ -133,7 +133,7 @@ func Table() *httpwire.Table {
 				},
 			},
 			{
-				Name: "probe.run", Method: http.MethodPost, Path: "/probe", Access: channel,
+				Name: "probe.run", Method: http.MethodPost, Path: "/probe/run", Access: channel,
 				Summary: "Run the egress probe", Description: "Runs the egress probe after any run in progress ends." + byListener,
 				Response: reflect.TypeFor[ProbeReport](), Codes: withUp(codes.ProbeTimeout, codes.ProbeCancelled),
 			},
