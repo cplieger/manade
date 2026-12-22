@@ -325,7 +325,7 @@ func TestAProfileNameIsADNSLabel(t *testing.T) {
 			if refused == tt.ok {
 				t.Fatalf("profile %q: err = %v, want accepted %v", tt.name, err, tt.ok)
 			}
-			if !tt.ok && !strings.Contains(err.Error(), profileNameRule) {
+			if !tt.ok && !strings.Contains(refusalText(err), profileNameRule) {
 				t.Errorf("err = %v, want the rule %q", err, profileNameRule)
 			}
 		})

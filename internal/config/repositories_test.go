@@ -113,7 +113,7 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 		{"writeVariableWord", one(`"github:501": {"default_profile": "small", "write_variable": "yes"}`), "repositories[github:501].write_variable", "malformed", "want true or false"},
 		{"writeVariableList", one(`"github:501": {"default_profile": "small", "write_variable": [true]}`), "repositories[github:501].write_variable", "malformed", "want true or false"},
 		{"writeVariableQuoted", one(`"github:501": {"default_profile": "small", "write_variable": "true"}`), "repositories[github:501].write_variable", "malformed", "want true or false"},
-		{"defaultNamesNoProfile", one(`"github:501": {"default_profile": "medium", "write_variable": true}`), "repositories[github:501].default_profile", "enum", "names no profile; define it or choose another"},
+		{"defaultNamesNoProfile", one(`"github:501": {"default_profile": "medium", "write_variable": true}`), "repositories[github:501].default_profile", "default_profile_not_allowed", "names no profile; define it or choose another"},
 		{"defaultName", one(`"github:501": {"default_profile": "Big", "write_variable": true}`), "repositories[github:501].default_profile", "pattern", "want a lowercase DNS label"},
 		{
 			"defaultNotAllowed", served(`"github:501": {"default_profile": "build", "write_variable": true}`, `"small": {}, "build": {"access": ["github:601"]}`),
@@ -138,7 +138,7 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 		},
 		{
 			"elevatedHost", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "d": {"hosts": ["open"]}`),
-			"profiles[d].access", "access_all_elevated", "hosts[open] is open, so every profile it serves lists the repositories it serves",
+			"profiles[d].access", "access_all_elevated", "the host it lists at hosts[0] is open, so every profile it serves lists the repositories it serves",
 		},
 		{"decodeUnderAKey", one(`"583231": {"x": 1}`), "repositories", "unknown", "holds an unknown key"},
 	} {

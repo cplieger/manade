@@ -54,14 +54,14 @@ func (c *Config) checkDefault(s *Scope, p *problems) {
 	case pr.Usable(s.Key):
 		return
 	case pr.Deleting:
-		p.addf(at, "%s is being deleted; choose another default profile", profilePath(pr.Name))
+		p.addf(at, "names a profile that is being deleted; choose another default profile")
 		return
 	}
 	if slices.ContainsFunc(c.Profiles, func(o Profile) bool { return o.Usable(s.Key) }) {
-		p.addf(at, "%s is this scope's default profile but may not serve it; choose another", profilePath(pr.Name))
+		p.addf(at, "names a profile that may not serve this scope; choose another")
 		return
 	}
-	p.addf(s.path, "%s is the only profile this scope may use: turn the scope off, or let it use another profile", profilePath(pr.Name))
+	p.addf(s.path, "no profile may serve this scope, its default profile included: turn the scope off, or let a profile serve it")
 }
 
 // checkDeleting refuses a profile prev holds as being deleted that c holds
@@ -163,12 +163,12 @@ func checkSubnet(h *Host, at func(string) string, p *problems) {
 	}
 	for _, r := range h.DNS {
 		if s.Contains(r) {
-			p.addf(at("network.subnet"), "contains a resolver of %s: the job network would capture the host's own lookups", at("dns"))
+			p.addf(at("network.subnet"), "contains one of this host's dns resolvers: the job network would capture the host's own lookups")
 		}
 	}
 	for i, a := range h.Egress.Allow {
 		if a.To.IsValid() && s.Overlaps(a.To) {
-			p.addf(at("network.subnet"), "overlaps %s: jobs could not reach that destination", at("egress.allow["+strconv.Itoa(i)+"]"))
+			p.addf(at("network.subnet"), "overlaps this host's egress.allow[%d]: jobs could not reach that destination", i)
 		}
 	}
 }
@@ -193,31 +193,38 @@ func checkAllow(h *Host, to netip.Prefix, c *Ceiling, at string, p *problems) {
 
 func (c *Config) checkProfile(pr *Profile, p *problems) {
 	at := func(key string) string { return profilePath(pr.Name) + "." + key }
-	for _, name := range pr.Hosts {
+	for i, name := range pr.Hosts {
 		h, ok := c.Host(name)
 		if !ok {
 			p.refuse(at("hosts"), errcode.FieldEnum, "names no host; define it under hosts or list another")
 			continue
 		}
-		checkFits(pr, h, at, p)
+		on := listedHost(i)
+		checkFits(pr, h, on, at, p)
 		if h.Egress.Open {
 			continue
 		}
-		checkConfined(pr, h, at, p)
-		checkMounts(c.Self, pr, h, c.Protected(h), at, p)
+		checkConfined(pr, on, at, p)
+		checkMounts(c.Self, pr, on, c.Protected(h), at, p)
 		if !h.Egress.Internet {
-			checkRegistry(pr, h, at, p)
+			checkRegistry(pr, h, on, at, p)
 		}
 	}
 }
 
+// listedHost words the host a profile lists at position i of its hosts, as
+// a refusal of that profile names it: by position, never by its name.
+func listedHost(i int) string {
+	return "the host it lists at hosts[" + strconv.Itoa(i) + "]"
+}
+
 // checkFits refuses a profile one runner of which is larger than host h's
 // budget: its jobs could never be placed there. A host with no budget set
-// refuses nothing.
-func checkFits(pr *Profile, h *Host, at func(string) string, p *problems) {
+// refuses nothing. on words h.
+func checkFits(pr *Profile, h *Host, on string, at func(string) string, p *problems) {
 	c := h.Capacity
 	refuse := func(key string) {
-		p.refuse(at(key), errcode.FieldRange, "never fits %s.capacity.%s; raise it or list another host", HostPath(h.Name), key)
+		p.refuse(at(key), errcode.FieldRange, "never fits the capacity.%s of %s; raise that capacity or list another host", key, on)
 	}
 	if c.MilliCPUs > 0 && pr.MilliCPUs > c.MilliCPUs {
 		refuse("cpus")
@@ -241,11 +248,11 @@ func (h *Host) elevated() string {
 	return "has allow entries"
 }
 
-// checkConfined refuses on a host that is not open what lets a job change
-// the host's network stack or leave its container.
-func checkConfined(pr *Profile, h *Host, at func(string) string, p *problems) {
+// checkConfined refuses what lets a job change the host's network stack or
+// leave its container, on a host that is not open, which on words.
+func checkConfined(pr *Profile, on string, at func(string) string, p *problems) {
 	refuse := func(key, what string) {
-		p.addf(at(key), "%s is refused on %s, whose egress is not open; give the profile an open host", what, HostPath(h.Name))
+		p.addf(at(key), "%s is refused on %s, whose egress is not open; give the profile an open host", what, on)
 	}
 	if pr.Privileged {
 		refuse("privileged", "privileged: true")
@@ -257,14 +264,14 @@ func checkConfined(pr *Profile, h *Host, at func(string) string, p *problems) {
 		return c == "NET_ADMIN" || slices.Contains(dockerDefaultCapabilities, c)
 	})
 	if len(extra) > 0 {
-		refuse("capabilities", strings.Join(extra, ", ")+", outside Docker's default set and NET_ADMIN,")
+		refuse("capabilities", "a capability outside Docker's default set and NET_ADMIN")
 	}
 }
 
-// checkRegistry refuses an image an internet: false host could not pull:
-// one on Docker Hub, or on an IP address no allow entry covers. A registry
-// given by name is the host's to resolve and check.
-func checkRegistry(pr *Profile, h *Host, at func(string) string, p *problems) {
+// checkRegistry refuses an image an internet: false host h, which on words,
+// could not pull: one on Docker Hub, or on an IP address no allow entry
+// covers. A registry given by name is the host's to resolve and check.
+func checkRegistry(pr *Profile, h *Host, on string, at func(string) string, p *problems) {
 	if pr.Image == "" {
 		return
 	}
@@ -273,11 +280,9 @@ func checkRegistry(pr *Profile, h *Host, at func(string) string, p *problems) {
 	addr = addr.Unmap()
 	switch {
 	case name == "":
-		p.addf(at("image"), "is on Docker Hub, which %s cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover",
-			HostPath(h.Name))
+		p.addf(at("image"), "is on Docker Hub, which %s cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover", on)
 	case err == nil && !h.Egress.AllowsTCP(addr, port):
-		p.addf(at("image"), "is on a registry no allow entry of %s covers on its TCP port, and the host has egress.internet: false",
-			HostPath(h.Name))
+		p.addf(at("image"), "is on a registry no allow entry of %s covers on its TCP port, and that host has egress.internet: false", on)
 	}
 }
 

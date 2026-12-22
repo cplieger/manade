@@ -53,12 +53,12 @@ func TestPoolStateRefusals(t *testing.T) {
 		{"retiringRepeated", twoScopes(`"small"`, `"build"`, `"retiring": ["acme/web", "ACME/web"]`, ""), "profiles[small].retiring[1]: repeats an earlier scope"},
 		{"retiringEmpty", twoScopes(`"small"`, `"build"`, `"retiring": [""]`, ""), "profiles[small].retiring[0]: want a scope key"},
 		{"defaultMissing", twoScopes(`"medium"`, `"build"`, "", ""), "scopes[0].default_profile: names no profile; define it or choose another"},
-		{"defaultDeleting", twoScopes(`"small"`, `"build"`, "", `"deleting": true`), "scopes[1].default_profile: profiles[build] is being deleted; choose another default profile"},
-		{"defaultRetiring", twoScopes(`"small"`, `"small"`, `"retiring": ["acme/web"]`, ""), "scopes[1].default_profile: profiles[small] is this scope's default profile but may not serve it; choose another"},
-		{"defaultNotAllowed", twoScopes(`"small"`, `"small"`, `"scopes": ["acme/app"]`, ""), "scopes[1].default_profile: profiles[small] is this scope's default profile but may not serve it"},
-		{"onlyUsable", twoScopes(`"small"`, `"build"`, `"scopes": ["acme/app"]`, `"retiring": ["acme/web"]`), "scopes[1]: profiles[build] is the only profile this scope may use: turn the scope off, or let it use another profile"},
-		{"orgDefaultNotAllowed", org(`"small": {"scopes": ["acme/app"]}, "build": {}`), "scopes[1].default_profile: profiles[small] is this scope's default profile but may not serve it; choose another"},
-		{"orgOnlyUsable", org(`"small": {"retiring": ["acme"]}, "build": {"scopes": ["acme/app"]}`), "scopes[1]: profiles[small] is the only profile this scope may use: turn the scope off, or let it use another profile"},
+		{"defaultDeleting", twoScopes(`"small"`, `"build"`, "", `"deleting": true`), "scopes[1].default_profile: names a profile that is being deleted; choose another default profile"},
+		{"defaultRetiring", twoScopes(`"small"`, `"small"`, `"retiring": ["acme/web"]`, ""), "scopes[1].default_profile: names a profile that may not serve this scope; choose another"},
+		{"defaultNotAllowed", twoScopes(`"small"`, `"small"`, `"scopes": ["acme/app"]`, ""), "scopes[1].default_profile: names a profile that may not serve this scope"},
+		{"onlyUsable", twoScopes(`"small"`, `"build"`, `"scopes": ["acme/app"]`, `"retiring": ["acme/web"]`), "scopes[1]: no profile may serve this scope, its default profile included: turn the scope off, or let a profile serve it"},
+		{"orgDefaultNotAllowed", org(`"small": {"scopes": ["acme/app"]}, "build": {}`), "scopes[1].default_profile: names a profile that may not serve this scope; choose another"},
+		{"orgOnlyUsable", org(`"small": {"retiring": ["acme"]}, "build": {"scopes": ["acme/app"]}`), "scopes[1]: no profile may serve this scope, its default profile included: turn the scope off, or let a profile serve it"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

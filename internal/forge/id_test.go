@@ -3,6 +3,7 @@ package forge
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +23,19 @@ func TestParseIDRefusesAnotherForgeAsUnknown(t *testing.T) {
 	for _, s := range []string{"gitlab:12", "forgejo:1", "GitHub:1"} {
 		if _, err := ParseID(s); !errors.Is(err, ErrUnknown) {
 			t.Errorf("ParseID(%q) = %v, want ErrUnknown", s, err)
+		}
+	}
+}
+
+// A refusal names the rule, never the text read.
+func TestParseIDNamesNoInput(t *testing.T) {
+	for _, s := range []string{"Canary7x", ":Canary7x", "gitlab:Canary7x", "github:Canary7x", "github:-7"} {
+		_, err := ParseID(s)
+		if err == nil {
+			t.Fatalf("ParseID(%q) accepted it", s)
+		}
+		if text := strings.ToLower(err.Error()); strings.Contains(text, "canary7x") || strings.Contains(text, "-7") {
+			t.Errorf("ParseID(%q) = %q, which repeats the input", s, err)
 		}
 	}
 }

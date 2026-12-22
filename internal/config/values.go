@@ -320,7 +320,7 @@ func (p *problems) add(path string, err error) {
 	}
 	pe, ok := errors.AsType[*problemError](err)
 	if !ok {
-		pe = &problemError{text: err.Error(), code: errcode.FieldMalformed}
+		pe = &problemError{text: "is not a valid value", code: errcode.FieldMalformed}
 	}
 	p.errs = append(p.errs, FieldError{Path: path, Code: pe.code, Range: pe.rng, Message: pe.text})
 }

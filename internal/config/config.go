@@ -84,14 +84,13 @@ func (c *Config) Repository(id forge.ID) (*Repository, bool) {
 	return nil, false
 }
 
-// FieldError is one refusal: an errcode.Field's Path, Code and Range, and
-// its operator wording, Message, for the start log, the host's log and the
-// admin CLI. Path is in errcode.Field's grammar, such as
-// "hosts[nas].egress.allow[0].to", or documentPath for the document itself.
+// FieldError is one refusal: the errcode.Field an API client reads, its Path
+// such as "hosts[nas].egress.allow[0].to" or documentPath for the document
+// itself, and Message, its operator wording for the start log, the host's log
+// and the admin CLI. Message names settings and positions only, never a value,
+// key or name the operator chose, so it may reach a log.
 type FieldError struct {
-	Range   *errcode.Range
-	Path    string
-	Code    errcode.Code
+	errcode.Field
 	Message string
 }
 
@@ -99,18 +98,26 @@ type FieldError struct {
 // member every document has.
 const documentPath = "settings"
 
-// FieldErrors is every refusal of one document, in the order found.
+// FieldErrors is every refusal of one document, in the order found. Its text
+// is a count, as errcode.FieldErrors' is, since a path can hold a key the
+// operator chose.
 type FieldErrors []FieldError
 
 func (fe FieldErrors) Error() string {
-	lines := make([]string, len(fe))
-	for i, e := range fe {
-		lines[i] = e.Path + ": " + e.Message
-		if e.Path == documentPath {
-			lines[i] = e.Message
-		}
+	if len(fe) == 1 {
+		return "config: 1 field refused"
 	}
-	return "config: " + strings.Join(lines, "\n")
+	return "config: " + strconv.Itoa(len(fe)) + " fields refused"
+}
+
+// Unwrap answers the refused fields as the errcode.FieldErrors a save
+// answers, so errors.As finds them under the operator's wording.
+func (fe FieldErrors) Unwrap() error {
+	fields := make(errcode.FieldErrors, len(fe))
+	for i, e := range fe {
+		fields[i] = e.Field
+	}
+	return fields
 }
 
 // Facts is the product state a document is checked against.

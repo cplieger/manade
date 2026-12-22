@@ -48,8 +48,8 @@ func protectedName(self *Self, prot string) string {
 }
 
 // checkMounts refuses a bind source equal to, under or an ancestor of one
-// of protected, compared as written.
-func checkMounts(self *Self, pr *Profile, h *Host, protected []string, at func(string) string, p *problems) {
+// of protected, the paths of the host on words, compared as written.
+func checkMounts(self *Self, pr *Profile, on string, protected []string, at func(string) string, p *problems) {
 	for i, m := range pr.Mounts {
 		if !m.Bind || m.Source == "" {
 			continue
@@ -57,7 +57,7 @@ func checkMounts(self *Self, pr *Profile, h *Host, protected []string, at func(s
 		for _, prot := range protected {
 			if pathinside.Root(prot).Contains(m.Source) || pathinside.Root(m.Source).Contains(prot) {
 				p.addf(at("mounts["+strconv.Itoa(i)+"].bind"), "reaches %s, which %s protects; mount another path, or give the profile an open host",
-					protectedName(self, prot), HostPath(h.Name))
+					protectedName(self, prot), on)
 				break
 			}
 		}
@@ -79,23 +79,26 @@ func (c *Config) checkNesting(p *problems) {
 		all := c.BindSources(h.Name)
 		for k := range all {
 			if !all[k].Mount.ReadOnly {
-				checkAncestor(&all[k], all, h.Name, reported, p)
+				checkAncestor(&all[k], all, reported, p)
 			}
 		}
 	}
 }
 
-// checkAncestor reports writable source a once per source of all it is a
-// strict ancestor of.
-func checkAncestor(a *BindSource, all []BindSource, host string, reported map[[2]string]bool, p *problems) {
+// checkAncestor reports writable source a once per source of all, the bind
+// sources on one host, it is a strict ancestor of.
+func checkAncestor(a *BindSource, all []BindSource, reported map[[2]string]bool, p *problems) {
 	for _, b := range all {
 		key := [2]string{a.at(), b.at()}
 		if a.Mount.Source == b.Mount.Source || reported[key] || !pathinside.Root(a.Mount.Source).Contains(b.Mount.Source) {
 			continue
 		}
 		reported[key] = true
-		p.addf(a.at(), "is writable to jobs and an ancestor of the source of %s, on %s; mount it read-only, or mount the two apart",
-			b.at(), HostPath(host))
+		other := "a bind source of another profile on a host both list"
+		if b.Profile == a.Profile {
+			other = "the source of this profile's mounts[" + strconv.Itoa(b.Index) + "]"
+		}
+		p.addf(a.at(), "is writable to jobs and an ancestor of %s; mount it read-only, or mount the two apart", other)
 	}
 }
 

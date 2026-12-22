@@ -104,18 +104,35 @@ func mustBuild(t *testing.T, cfg *Config, y string) *Config {
 	return cfg
 }
 
-// wantErr asserts err holds every substring.
+// wantErr asserts err's refusals, as refusalText words them, hold every
+// substring.
 func wantErr(t *testing.T, err error, subs ...string) {
 	t.Helper()
 	checkFields(t, err)
 	if err == nil {
 		t.Fatalf("err = nil, want %q", subs)
 	}
+	text := refusalText(err)
 	for _, s := range subs {
-		if !strings.Contains(err.Error(), s) {
-			t.Errorf("err = %q, want it to contain %q", err, s)
+		if !strings.Contains(text, s) {
+			t.Errorf("refusals = %q, want them to contain %q", text, s)
 		}
 	}
+}
+
+// refusalText answers err's refusals as the operator reads them, one
+// "path: wording" line each, or err's text when it holds none: the error's
+// own text is a count.
+func refusalText(err error) string {
+	fe, ok := errors.AsType[FieldErrors](err)
+	if !ok {
+		return err.Error()
+	}
+	lines := make([]string, len(fe))
+	for i, e := range fe {
+		lines[i] = e.Path + ": " + e.Message
+	}
+	return strings.Join(lines, "\n")
 }
 
 // paths answers the field paths err refuses, in order, or nil for none.

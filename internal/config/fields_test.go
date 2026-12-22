@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func checkFields(t *testing.T, err error) {
 		return
 	}
 	for _, e := range fe {
-		if f := (errcode.Field{Path: e.Path, Code: e.Code, Range: e.Range}); !f.Valid() {
+		if !e.Valid() {
 			t.Errorf("refusal %+v is not a valid errcode.Field", e)
 		}
 	}
@@ -33,6 +34,26 @@ func onlyRefusal(t *testing.T, err error) FieldError {
 		t.Fatalf("err = %v, want one refusal", err)
 	}
 	return fe[0]
+}
+
+// A refusal is the errcode.FieldErrors a save answers: errors.As finds each
+// refused field, in order, under the operator's wording.
+func TestARefusalUnwrapsToItsFields(t *testing.T) {
+	t.Parallel()
+	err := build(&Config{}, []byte(`{"history": {"runs": "401d"}, "hosts": {"nas": {"dns": ["nope"]}}}`), nil, Facts{})
+	fe, ok := errors.AsType[FieldErrors](err)
+	if !ok || len(fe) < 2 {
+		t.Fatalf("err = %v, want two refusals or more", err)
+	}
+	fields, ok := errors.AsType[errcode.FieldErrors](err)
+	if !ok || len(fields) != len(fe) {
+		t.Fatalf("errors.As found %v, want the %d refused fields", fields, len(fe))
+	}
+	for i, e := range fe {
+		if !reflect.DeepEqual(fields[i], e.Field) {
+			t.Errorf("field %d = %+v, want %+v", i, fields[i], e.Field)
+		}
+	}
 }
 
 // Each refusal carries errcode's code for its class, and a range refusal the

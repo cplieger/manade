@@ -1,8 +1,11 @@
 package config
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // canary marks an operator value: no refusal or warning may carry it.
@@ -53,6 +56,80 @@ func TestNoSettingRefusalEchoesItsValue(t *testing.T) {
 			noCanary(t, "the refusal", err.Error())
 		})
 	}
+}
+
+// A refusal's wording names settings and positions only. A host's or a
+// profile's name, and a value the operator chose, never appear in a Message,
+// whichever rule words it, and the error's own text is a count, though a path
+// keeps its key.
+func TestNoRefusalWordingNamesAChosenName(t *testing.T) {
+	t.Parallel()
+	const name = "canary7x"
+	host := func(body string) string {
+		return `"hosts": {"` + name + `": {"capacity": {"cpus": 16, "memory": "64GiB"}` + body + `}}`
+	}
+	on := func(body string) string { return jsonProfile(`"hosts": ["` + name + `"]` + body) }
+	twoScopes := `"scopes": [{"repo": "acme/app", "default_profile": "p"}, {"repo": "acme/web", "default_profile": "` + name + `"}]`
+	for _, tc := range []struct {
+		name, doc string
+		values    []string
+	}{
+		{"fits", object(jsonScopes, `"hosts": {"`+name+`": {"capacity": {"cpus": 1, "memory": "64GiB"}}}`, on(`, "cpus": 2`)), nil},
+		{"privileged", object(jsonScopes, host(""), on(`, "privileged": true`)), nil},
+		{"capability", object(jsonScopes, host(""), on(`, "capabilities": ["SYS_ADMIN"]`)), []string{"SYS_ADMIN"}},
+		{"docker hub", object(jsonScopes, host(`, "egress": {"internet": false}`), on(`, "image": "alpine:3"`)), nil},
+		{"registry address", object(jsonScopes, host(`, "egress": {"internet": false}`), on(`, "image": "10.0.0.5:5000/runner"`)), nil},
+		{"protected mount", object(jsonScopes, host(""), on(`, "mounts": [{"bind": "/run/manade", "target": "/x"}]`)), nil},
+		{"subnet resolver", object(jsonScopes, host(`, "dns": ["10.20.0.53"], "network": {"subnet": "10.20.0.0/24"}`), jsonProfile("")), nil},
+		{"subnet allow", object(jsonScopes, host(`, "network": {"subnet": "10.20.5.0/24"}, "egress": {"allow": [{"to": "10.20.0.0/16", "ports": [22]}]}`), jsonProfile("")), nil},
+		{"elevated host", object(jsonScopes, host(`, "egress": {"allow": [{"to": "10.0.0.5", "ports": [22]}]}`), on("")), nil},
+		{"error text", object(jsonScopes, host(`, "dns": ["nope"]`), jsonProfile("")), nil},
+		{
+			"error text of one refusal", object(jsonScopes,
+				`"hosts": {"default": {}, "`+name+`": {"dns": ["nope"]}}`, jsonProfile("")), nil,
+		},
+		{
+			"nested mounts", object(jsonScopes, jsonHost,
+				`"profiles": {"p": {}, "`+name+`": {"hosts": ["default"], "mounts": [{"bind": "/srv", "target": "/s"}, {"bind": "/srv/data", "target": "/d"}]}}`), nil,
+		},
+		{
+			"nested across profiles", object(jsonScopes, jsonHost,
+				`"profiles": {"p": {"hosts": ["default"], "mounts": [{"bind": "/srv/data", "target": "/d"}]}, "`+name+`": {"hosts": ["default"], "mounts": [{"bind": "/srv", "target": "/s"}]}}`), nil,
+		},
+		{"scope default deleting", object(`"scopes": [{"repo": "acme/app", "default_profile": "`+name+`"}]`, jsonHost, `"profiles": {"p": {}, "`+name+`": {"deleting": true}}`), nil},
+		{"scope default retiring", object(twoScopes, jsonHost, `"profiles": {"p": {}, "`+name+`": {"retiring": ["acme/web"]}}`), nil},
+		{"scope only usable", object(twoScopes, jsonHost, `"profiles": {"p": {"scopes": ["acme/app"]}, "`+name+`": {"retiring": ["acme/web"]}}`), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := parseFixture([]byte(tc.doc), nil, Facts{})
+			fe, ok := errors.AsType[FieldErrors](err)
+			if !ok || len(fe) == 0 {
+				t.Fatalf("err = %v, want refusals", err)
+			}
+			noCanary(t, "the error's text", err.Error())
+			for _, e := range fe {
+				noCanary(t, "the wording at "+e.Path, e.Message)
+				for _, v := range tc.values {
+					if strings.Contains(e.Message, v) {
+						t.Errorf("the wording at %s repeats %s: %s", e.Path, v, e.Message)
+					}
+				}
+			}
+		})
+	}
+}
+
+// An error that is not a worded refusal is recorded by its class, never by
+// its text.
+func TestAnUnwordedErrorIsNotRepeated(t *testing.T) {
+	t.Parallel()
+	var p problems
+	p.add("history.runs", errors.New(canary))
+	if len(p.errs) != 1 || p.errs[0].Code != errcode.FieldMalformed {
+		t.Fatalf("refusals = %+v, want one malformed refusal", p.errs)
+	}
+	noCanary(t, "the wording", p.errs[0].Message)
 }
 
 func TestNoHostEnvironmentRefusalEchoesItsValue(t *testing.T) {

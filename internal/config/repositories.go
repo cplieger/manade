@@ -153,9 +153,9 @@ func (c *Config) checkAccess(p *problems) {
 			p.refuse(at, codeAccessAllElevated, "an elevated profile must list the repositories it serves (it sets %s)", strings.Join(g, ", "))
 			continue
 		}
-		for _, name := range pr.Hosts {
+		for i, name := range pr.Hosts {
 			if h, ok := c.Host(name); ok && h.elevated() != "" {
-				p.refuse(at, codeAccessAllElevated, "required: %s %s, so every profile it serves lists the repositories it serves", HostPath(name), h.elevated())
+				p.refuse(at, codeAccessAllElevated, "required: %s %s, so every profile it serves lists the repositories it serves", listedHost(i), h.elevated())
 			}
 		}
 	}
@@ -182,7 +182,7 @@ func (c *Config) checkServed(prev *Config, inv Inventory, p *problems) {
 		case prev.retires(r):
 			p.refuse(at+".default_profile", codeDefaultRetiring, "its default profile can no longer serve it; name its new default profile in the same save")
 		case !ok:
-			p.refuse(at+".default_profile", errcode.FieldEnum, "names no profile; define it or choose another")
+			p.refuse(at+".default_profile", codeDefaultNotAllowed, "names no profile; define it or choose another")
 		default:
 			p.refuse(at+".default_profile", codeDefaultNotAllowed, "names a profile that may not serve this repository; choose another default profile, or add the repository to that profile's access")
 		}

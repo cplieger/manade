@@ -132,7 +132,7 @@ func TestAHostAddressNamingAHostIsRefused(t *testing.T) {
 	if !errors.As(err, &fe) || len(fe) != 1 || fe[0].Path != "pool.host_address" || fe[0].Message != "want ip:port: hosts dial an IP address" {
 		t.Fatalf("err = %v, want one pool.host_address refusal", err)
 	}
-	if strings.Contains(err.Error(), "cp.example") {
+	if strings.Contains(refusalText(err), "cp.example") {
 		t.Errorf("err = %q quotes the value", err)
 	}
 	cfg, err := sectionFixture(nasSelf(), []byte(`{"hosts": {"nas": {}}, "pool": {"host_address": "[fd00::7]:7464"}}`))

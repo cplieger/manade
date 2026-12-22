@@ -4,7 +4,6 @@ package forge
 
 import (
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -18,6 +17,13 @@ const GitHub Kind = "github"
 // ErrUnknown is an identity naming a forge this build has no adapter for:
 // the API's forge_unknown.
 var ErrUnknown = errors.New("forge_unknown")
+
+// ParseID's refusals name the rule broken, never the text read, which can be
+// an operator's or a client's.
+var (
+	errNotIdentity = errors.New("forge: an identity is <forge>:<id>")
+	errNotGitHubID = errors.New("forge: a GitHub ID is a positive decimal number")
+)
 
 // Known reports whether this build has an adapter for k.
 func Known(k Kind) bool { return k == GitHub }
@@ -35,14 +41,14 @@ type ID struct {
 func ParseID(s string) (ID, error) {
 	kind, native, ok := strings.Cut(s, ":")
 	if !ok || kind == "" {
-		return ID{}, fmt.Errorf("forge: identity %q is not <forge>:<id>", s)
+		return ID{}, errNotIdentity
 	}
 	if !Known(Kind(kind)) {
-		return ID{}, fmt.Errorf("%w: identity %q", ErrUnknown, s)
+		return ID{}, ErrUnknown
 	}
 	n, err := strconv.ParseInt(native, 10, 64)
 	if err != nil || n <= 0 || strconv.FormatInt(n, 10) != native {
-		return ID{}, fmt.Errorf("forge: identity %q: a GitHub ID is a positive decimal number", s)
+		return ID{}, errNotGitHubID
 	}
 	return ID{Forge: GitHub, Native: native}, nil
 }
