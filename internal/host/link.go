@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
@@ -283,7 +284,7 @@ func (l *link) dialTLS(ctx context.Context, addr string) (net.Conn, error) {
 	l.mu.Lock()
 	if l.id == nil {
 		l.mu.Unlock()
-		return nil, errors.New("the host holds no identity")
+		return nil, connerr.Fixed("the host holds no identity")
 	}
 	id := *l.id
 	l.mu.Unlock()

@@ -90,7 +90,7 @@ func CheckName(ctx context.Context, h *config.Host, lookup Lookup) error {
 		return nil
 	}
 	if err == nil {
-		err = errors.New("no address")
+		err = connerr.Fixed("no address")
 	}
 	return fmt.Errorf("netsetup: %s did not resolve through the host's resolver, which forwards to %s.dns: %w; list resolvers the host can reach on port 53",
 		egress.GitHubAPI, config.HostPath(h.Name), connerr.Wrap("the lookup", err))
@@ -107,7 +107,7 @@ func CheckUpstreams(ctx context.Context, h *config.Host, lookup Lookup) error {
 		wg.Go(func() {
 			addrs, err := lookup(ctx, a, egress.GitHubAPI)
 			if err == nil && len(addrs) == 0 {
-				err = errors.New("no address")
+				err = connerr.Fixed("no address")
 			}
 			if err != nil {
 				errs[i] = connerr.Wrap(at, err)

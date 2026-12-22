@@ -30,7 +30,8 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	named := x509.HostnameError{Certificate: &x509.Certificate{DNSNames: []string{"canary.lan"}}, Host: "canary.lan"}
-	own := errors.New("the host holds no identity")
+	own := Fixed("the host holds no identity")
+	foreign := errors.New("canary words of another package")
 	answer, malformed := http.ReadResponse(bufio.NewReader(strings.NewReader("canary-line-10.0.0.9\r\n\r\n")), nil)
 	if answer != nil {
 		_ = answer.Body.Close()
@@ -45,8 +46,9 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		"a certificate name":  {err: named, want: "dialing: the TLS handshake failed"},
 		"a cut answer":        {err: io.ErrUnexpectedEOF, want: "dialing: the connection was reset"},
 		"a closed connection": {err: net.ErrClosed, want: "dialing: the connection closed"},
-		"an error of its own": {err: own, want: "dialing: the host holds no identity"},
-		"a malformed answer":  {err: malformed, want: "dialing: malformed HTTP response"},
+		"an error of its own": {err: fmt.Errorf("renewing: %w", own), want: "dialing: the host holds no identity"},
+		"a foreign error":     {err: foreign, want: "dialing: transport failure"},
+		"a malformed answer":  {err: malformed, want: "dialing: transport failure"},
 		"a peer's TLS alert": {
 			err:  fmt.Errorf("tls: %w", &net.OpError{Op: "remote error", Err: errors.New("tls: bad certificate")}),
 			want: "dialing: remote error: tls: bad certificate",

@@ -22,6 +22,12 @@ func Wrap(prefix string, err error) error {
 	return &classed{prefix: prefix, err: err}
 }
 
+// Fixed is a failure manade words itself, in fixed text that carries no
+// setting or peer value, which Wrap renders as it is.
+type Fixed string
+
+func (f Fixed) Error() string { return string(f) }
+
 type classed struct {
 	err    error
 	prefix string
@@ -41,10 +47,13 @@ var causeTexts = map[httpclient.Cause]string{
 	httpclient.CauseTooLarge: "an answer was too large",
 }
 
-// class names err: a peer's TLS alert, a cause httpclient knows, a system error's own text, a
-// closed connection, or what httpclient.LogSafeError renders, which classes
-// a peer's quoted bytes.
+// class names err: manade's own Fixed words, a peer's TLS alert, a cause
+// httpclient knows, a system error's own text, a closed connection, or what
+// httpclient.LogSafeError renders from the error's types alone.
 func class(err error) string {
+	if f, ok := errors.AsType[Fixed](err); ok {
+		return string(f)
+	}
 	// A peer's TLS alert is one of crypto/tls's fixed alert names, which
 	// tells a refused certificate from any other handshake failure.
 	if oe, ok := errors.AsType[*net.OpError](err); ok && oe.Op == "remote error" && oe.Err != nil {

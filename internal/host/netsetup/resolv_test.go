@@ -62,7 +62,7 @@ func TestCheckName(t *testing.T) {
 		err  error
 		want string
 	}{
-		"a failed lookup": {err: errors.New("i/o timeout"), want: "i/o timeout"},
+		"a failed lookup": {err: &net.DNSError{Err: "i/o timeout", Name: "api.github.com", Server: "192.0.2.53:53", IsTimeout: true}, want: "the name did not resolve"},
 		"no address":      {want: "no address"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -116,7 +116,7 @@ func TestCheckUpstreams(t *testing.T) {
 			if s.String() == "8.8.8.8" {
 				return nil, nil
 			}
-			return nil, errors.New("i/o timeout")
+			return nil, &net.DNSError{Err: "i/o timeout", Name: "api.github.com", Server: "192.0.2.53:53", IsTimeout: true}
 		}
 	}
 	t.Run("one resolver answering is enough", func(t *testing.T) {
@@ -126,7 +126,7 @@ func TestCheckUpstreams(t *testing.T) {
 	})
 	t.Run("none answering names each", func(t *testing.T) {
 		err := CheckUpstreams(t.Context(), section(), answering())
-		for _, want := range []string{"api.github.com", "hosts[lan].dns[0]: i/o timeout", "hosts[lan].dns[1]: no address"} {
+		for _, want := range []string{"api.github.com", "hosts[lan].dns[0]: the name did not resolve", "hosts[lan].dns[1]: no address"} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("CheckUpstreams = %v, want it to name %q", err, want)
 			}
