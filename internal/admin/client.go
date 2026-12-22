@@ -33,7 +33,7 @@ func CreateHostToken(ctx context.Context, path string, q *HostTokenRequest) (Joi
 	if err != nil {
 		return JoinToken{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://admin/hosts/tokens", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://admin/hosts/issue-token", bytes.NewReader(body))
 	if err != nil {
 		return JoinToken{}, err
 	}

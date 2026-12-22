@@ -83,7 +83,7 @@ func TestTheAdminTableHoldsOnlyItsHostOnlyVerbs(t *testing.T) {
 	for _, e := range Table().Endpoints {
 		names = append(names, e.Name)
 	}
-	if want := []string{"hosts.token"}; !slices.Equal(names, want) {
+	if want := []string{"hosts.issue_token"}; !slices.Equal(names, want) {
 		t.Errorf("the admin table's rows = %v, want %v", names, want)
 	}
 }

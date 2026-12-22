@@ -52,11 +52,12 @@ func Table() *httpwire.Table {
 		},
 		Endpoints: []httpwire.Endpoint{
 			{
-				Name: "hosts.token", Method: http.MethodPost, Path: "/hosts/tokens", Access: bySocket,
-				Summary:     "Create a host's join token",
+				Name: "hosts.issue_token", Method: http.MethodPost, Path: "/hosts/issue-token", Access: bySocket,
+				Summary:     "Issue a host's join token",
 				Description: "Answers a join token for the named host, shown only in this answer." + bySocketDoc,
 				Request:     reflect.TypeFor[HostTokenRequest](), Response: reflect.TypeFor[JoinToken](),
-				Codes: []errcode.Code{codes.JoinTokenRefused, codes.HostAddressUnusable, codes.HostNameInUse, codes.HostListenerDown},
+				Codes:     []errcode.Code{codes.JoinTokenRefused, codes.HostAddressUnusable, codes.HostNameInUse, codes.HostListenerDown},
+				ShownOnce: true,
 			},
 		},
 	}
