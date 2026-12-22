@@ -291,17 +291,17 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 		name, host, path, words string
 		prepare                 func(t *testing.T, f *upFixture, p *seams)
 	}{
-		{"IPv6 forwarding", ipv6Host, "hosts[lan].egress.ipv6", "IPv6 forwarding did not turn on in the host's namespace", func(t *testing.T, f *upFixture, _ *seams) {
+		{"IPv6 forwarding", ipv6Host, "hosts[lan].egress.ipv6", "IPv6 forwarding could not be turned on in the host's namespace", func(t *testing.T, f *upFixture, _ *seams) {
 			withIPv6(t, f)
 			if err := os.Remove(f.root.Path(forwarding6)); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"the job IPv6 prefix", ipv6Host, "hosts[lan].egress.ipv6", "the job network's IPv6 prefix could not be made", func(t *testing.T, f *upFixture, p *seams) {
+		{"the job IPv6 prefix", ipv6Host, "hosts[lan].egress.ipv6", "the job network's IPv6 prefix could not be prepared", func(t *testing.T, f *upFixture, p *seams) {
 			withIPv6(t, f)
 			p.Random = iotest.ErrReader(errors.New("no entropy"))
 		}},
-		{"bridge-nf-call-ip6tables", ipv6Host, "hosts[lan].egress.ipv6", "egress.ipv6 needs " + platform.BridgeNFCall6 + " at 1 in the host's namespace", func(t *testing.T, f *upFixture, _ *seams) {
+		{"bridge-nf-call-ip6tables", ipv6Host, "hosts[lan].egress.ipv6", platform.BridgeNFCall6 + " could not be set to 1 in the host's namespace", func(t *testing.T, f *upFixture, _ *seams) {
 			withIPv6(t, f)
 			if err := os.MkdirAll(f.root.Path(platform.BridgeNFCall6), 0o755); err != nil {
 				t.Fatal(err)
@@ -316,7 +316,7 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 		{"GitHub's API name through the resolvers", dnsHost, "hosts[lan].dns", "GitHub's API name did not resolve through the section's resolvers", func(_ *testing.T, _ *upFixture, p *seams) {
 			failingFirst(p, false)
 		}},
-		{"the job network", `{"network": {"subnet": "172.20.0.0/16"}}`, "hosts[lan].network.subnet", "the job network could not be created", func(_ *testing.T, f *upFixture, p *seams) {
+		{"the job network", `{"network": {"subnet": "172.20.0.0/16"}}`, "hosts[lan].network.subnet", "the job network could not be prepared", func(_ *testing.T, f *upFixture, p *seams) {
 			var dials atomic.Int32
 			p.Dial = func(context.Context) (jobNetworks, error) {
 				if dials.Add(1) == 1 {

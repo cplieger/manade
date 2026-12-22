@@ -296,15 +296,16 @@ func TestAPostureRebuildThatFails(t *testing.T) {
 			var wg sync.WaitGroup
 			wg.Go(func() { held <- s.net.hold(run) })
 			wg.Go(func() { s.changes(run, s.cancelRun) })
+			refused := errors.New("refused")
 			s.net.seams.FetchDomains = func(context.Context) (resolver.Domains, error) {
 				f.kernel.mu.Lock()
-				f.kernel.fail["nft -f -"] = errors.New("refused")
+				f.kernel.fail["nft -f -"] = refused
 				f.kernel.mu.Unlock()
 				return resolver.Domains{}, errors.New("403 rate limit exceeded")
 			}
 			put(t, s, sectionOf(2, closedHost, smallJSON))
 			<-run.Done()
-			if cause := context.Cause(run); cause == nil || !strings.Contains(cause.Error(), "old egress posture") || !strings.Contains(cause.Error(), "refused") {
+			if cause := context.Cause(run); cause == nil || !strings.Contains(cause.Error(), "old egress posture") || !errors.Is(cause, refused) {
 				t.Errorf("the run ended with %v, want the failed return to the old posture", cause)
 			}
 			// The run's end, not the hold, stops the daemon: hold answers nil

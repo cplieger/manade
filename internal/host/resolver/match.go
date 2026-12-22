@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/egress"
 )
 
@@ -28,17 +29,17 @@ var bootstrap = Domains{Full: []string{egress.GitHubAPI}}
 // check refuses an empty list and any entry that is not a DNS name.
 func (d Domains) check() error {
 	if len(d.Full)+len(d.Wildcard) == 0 {
-		return errors.New("the domain list is empty")
+		return connerr.Fixed("the domain list is empty")
 	}
 	var errs []error
 	for i, n := range d.Full {
 		if !isName(n) {
-			errs = append(errs, fmt.Errorf("full domains[%d] is not a DNS name", i))
+			errs = append(errs, connerr.Fixed(fmt.Sprintf("full domains[%d] is not a DNS name", i)))
 		}
 	}
 	for i, n := range d.Wildcard {
 		if !isName(strings.TrimPrefix(n, "*.")) {
-			errs = append(errs, fmt.Errorf("wildcard domains[%d] is not a DNS name or *. and one", i))
+			errs = append(errs, connerr.Fixed(fmt.Sprintf("wildcard domains[%d] is not a DNS name or *. and one", i)))
 		}
 	}
 	return errors.Join(errs...)

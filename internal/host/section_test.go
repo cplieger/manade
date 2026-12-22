@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -599,7 +601,7 @@ func TestAFailedRebuildIsRetried(t *testing.T) {
 		fail.Store(true)
 		s.net.seams.FetchDomains = func(context.Context) (resolver.Domains, error) {
 			if fail.Load() {
-				return resolver.Domains{}, errors.New("canary 10.0.0.50: 403 rate limit exceeded")
+				return resolver.Domains{}, fmt.Errorf("canary 10.0.0.50: %w", os.NewSyscallError("connect", syscall.ECONNREFUSED))
 			}
 			return metaDomains, nil
 		}
@@ -611,7 +613,7 @@ func TestAFailedRebuildIsRetried(t *testing.T) {
 	t.Run("failed, it names why and when it tries again", func(t *testing.T) {
 		s, _, _ := failing(t)
 		st := s.sectionStatus()
-		if st.Failure != domainsFailed || st.RetryAt.Sub(st.FailedAt) != time.Minute || st.Revision != 1 || st.PendingRevision != 2 {
+		if st.Failure != domainsFailed+": there is no saved copy, and the read failed: the connection was refused" || st.RetryAt.Sub(st.FailedAt) != time.Minute || st.Revision != 1 || st.PendingRevision != 2 {
 			t.Errorf("section status = %+v", st)
 		}
 		if p := s.runners.profileStatus(); p[0].Ready || p[0].Reason != hostapi.ReasonEgressChangeFailed || !strings.Contains(p[0].Detail, domainsFailed) || strings.Contains(p[0].Detail, "canary") {

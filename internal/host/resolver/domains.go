@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/actions"
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/manade/internal/connerr"
 )
 
 // domainsRefresh is how often a host reads the list again.
@@ -91,7 +92,8 @@ func (s *Source) List() List { return s.cur.Load().list }
 
 // Start reads the list, through the host's resolver, which must be serving
 // with this Source's Matcher; when the read fails it loads the saved copy.
-// It fails only when neither gives a list.
+// It fails only when neither gives a list, in fixed words and the read's
+// class (connerr.Wrap).
 func (s *Source) Start(ctx context.Context) error {
 	err := s.refresh(ctx)
 	if err == nil {
@@ -102,11 +104,11 @@ func (s *Source) Start(ctx context.Context) error {
 		return nil
 	}
 	l, found, lerr := s.load(ctx)
-	if lerr != nil || !found {
-		if lerr == nil {
-			lerr = errors.New("no saved copy at " + s.path)
-		}
-		return fmt.Errorf("an internet: false host needs GitHub's domain list: %w; %w", err, lerr)
+	switch {
+	case lerr != nil:
+		return connerr.Wrap("the saved copy did not load, and the read failed", err)
+	case !found:
+		return connerr.Wrap("there is no saved copy, and the read failed", err)
 	}
 	s.cur.Store(&current{m: newMatcher(l.Domains), list: l})
 	s.log.Warn("GitHub's domain list was not read; using the saved copy", "err", err, "read_at", l.At)
@@ -126,7 +128,7 @@ func (s *Source) refresh(ctx context.Context) error {
 		return fmt.Errorf("reading GitHub's meta: %w", err)
 	}
 	if err = d.check(); err != nil {
-		return fmt.Errorf("GitHub's meta domains.actions_inbound: %w", err)
+		return connerr.Wrap("GitHub's meta domains.actions_inbound", err)
 	}
 	l := List{At: time.Now(), Source: SourceRead, Domains: d}
 	s.cur.Store(&current{m: newMatcher(d), list: l})
@@ -150,10 +152,10 @@ func (s *Source) load(ctx context.Context) (List, bool, error) {
 	}
 	var sl savedList
 	if err := json.Unmarshal(b, &sl); err != nil {
-		return List{}, false, fmt.Errorf("the saved copy %s: %w", s.path, err)
+		return List{}, false, fmt.Errorf("the saved copy: %w", err)
 	}
 	if err := sl.check(); err != nil {
-		return List{}, false, fmt.Errorf("the saved copy %s: %w", s.path, err)
+		return List{}, false, fmt.Errorf("the saved copy: %w", err)
 	}
 	return List{At: sl.At, Source: SourceSaved, Domains: sl.Domains}, true, nil
 }

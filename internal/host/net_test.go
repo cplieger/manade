@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 	"testing/synctest"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/platform"
@@ -208,9 +210,9 @@ func TestUp(t *testing.T) {
 	})
 	t.Run("a failed lookup starts no daemon and names the field", func(t *testing.T) {
 		f := newUpFixture(t)
-		f.lookupErr = errors.New("i/o timeout")
+		f.lookupErr = &net.DNSError{Err: "i/o timeout", Name: "api.github.com", Server: "10.0.0.53:53", IsTimeout: true}
 		_, err := bringUp(t.Context(), section(), f.platform(), guardHooks{})
-		if se, ok := errors.AsType[*stepError](err); !ok || se.at != "dns" || strings.Contains(err.Error(), "hosts[") || slices.Contains(f.events, "daemon") || !f.dnsUDP.isClosed() {
+		if se, ok := errors.AsType[*stepError](err); !ok || se.at != "dns" || err.Error() != "GitHub's API name did not resolve through the section's resolvers: the lookup: the name did not resolve" || slices.Contains(f.events, "daemon") || !f.dnsUDP.isClosed() {
 			t.Errorf("Up = %v, events %q, resolver closed %v, want the refusal before any daemon with the resolver stopped", err, f.events, f.dnsUDP.isClosed())
 		}
 	})
@@ -471,8 +473,9 @@ func openSection() *config.Host {
 	return h
 }
 
-// A failure renders its step's words and its own cause's errno, nothing of
-// the cause's text, and nothing of an error joined beside the step.
+// A failure renders its step's words and its own cause's fixed words or
+// errno, nothing of the cause's text and nothing of an error joined beside
+// the step; an error no step names renders as the section's.
 func TestFailureText(t *testing.T) {
 	canary := errors.New("canary 10.0.0.50 /srv/canary")
 	for name, tc := range map[string]struct {
@@ -481,9 +484,10 @@ func TestFailureText(t *testing.T) {
 	}{
 		"a step":                   {step("dns", "the check failed", canary), "the check failed"},
 		"a step's errno":           {step("egress.ipv6", "the setting failed", &os.PathError{Op: "open", Path: "/srv/canary", Err: syscall.ENOENT}), "the setting failed: no such file or directory"},
+		"a step's classed cause":   {step("dns", "the check failed", fmt.Errorf("canary 10.0.0.50: %w", connerr.Wrap("the lookup", connerr.Fixed("no address")))), "the check failed: the lookup: no address"},
 		"a cleanup's errno beside": {errors.Join(step("dns", "the check failed", canary), syscall.EBUSY), "the check failed"},
-		"a failed swap":            {errors.Join(errors.New("loading the egress rules"), canary), egressFailed},
-		"a failed swap's errno":    {&os.PathError{Op: "open", Path: "/srv/canary", Err: syscall.EACCES}, egressFailed + ": permission denied"},
+		"no step":                  {errors.Join(errors.New("canary"), canary), "the section did not apply"},
+		"no step, with an errno":   {&os.PathError{Op: "open", Path: "/srv/canary", Err: syscall.EACCES}, "the section did not apply: permission denied"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := failureText(tc.err); got != tc.want {

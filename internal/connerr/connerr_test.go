@@ -16,6 +16,28 @@ import (
 	"testing"
 )
 
+// Text answers the words Wrap and Fixed made, else the errno's, else
+// nothing: never another error's own text.
+func TestText(t *testing.T) {
+	canary := errors.New("canary 10.0.0.9 /run/canary.sock")
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"a classed failure": {fmt.Errorf("canary 10.0.0.9: %w", Wrap("the lookup", Fixed("no address"))), "the lookup: no address"},
+		"words of its own":  {fmt.Errorf("canary 10.0.0.9: %w", Fixed("there is no saved copy")), "there is no saved copy"},
+		"an errno":          {&os.PathError{Op: "open", Path: "/run/canary.sock", Err: syscall.ENOENT}, "no such file or directory"},
+		"another error":     {canary, ""},
+		"nil":               {nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := Text(tc.err); got != tc.want {
+				t.Errorf("Text = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // A connection's failure renders as its class, never the addresses, paths,
 // URLs or certificate names the error carries, and still unwraps to them.
 func TestWrapNamesNoAddress(t *testing.T) {

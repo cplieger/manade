@@ -17,8 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/egress"
 	"github.com/cplieger/manade/internal/host/netsetup"
@@ -95,20 +95,21 @@ func (p *seams) readOriginal() (egress.Resolvers, error) {
 	return p.original.v, p.original.err
 }
 
-// stepError is a boot step after the facts check that failed on what the
-// section's field at, under hosts[<name>], decides: the section's failure,
-// where any other boot failure is the host's own. words is the failure
-// as failureText shows it.
+// stepError is a step of a section's apply that failed on what the
+// section's field at, under hosts[<name>], decides: at a boot after the
+// facts check, the section's failure, where any other boot failure is the
+// host's own. words is the failure as failureText shows it.
 type stepError struct {
 	err   error
 	at    string
 	words string
 }
 
-// Error is the step's words and its cause's errno text, never the cause's
-// own text, which can quote the section's addresses, names and paths.
+// Error is the step's words and its cause's connerr.Text, never the
+// cause's own text, which can quote the section's addresses, names and
+// paths.
 func (e *stepError) Error() string {
-	if r := slogx.Reason(e.err); r != "" {
+	if r := connerr.Text(e.err); r != "" {
 		return e.words + ": " + r
 	}
 	return e.words
@@ -123,18 +124,21 @@ func step(at, words string, err error) error {
 }
 
 // failureText is a failed apply's text on the section's status and answer,
-// the held starts and the log: its step's, or for a failed swap the
-// rules', words and errno, never the error's own text.
+// the held starts and the log: its step's words and cause, or
+// sectionFailed's for an error no step names, never the error's own text.
 func failureText(err error) string {
 	if se, ok := errors.AsType[*stepError](err); ok {
 		return se.Error()
 	}
-	return (&stepError{words: egressFailed, err: err}).Error()
+	return (&stepError{words: sectionFailed, err: err}).Error()
 }
 
-// egressFailed words a failure of the rules the guard holds: their load,
-// their read-back or the namespace's IPv6 setting.
-const egressFailed = "the egress rules did not apply"
+// egressFailed words a failed load or read-back of the guard's rules;
+// sectionFailed any other failure of an apply.
+const (
+	egressFailed  = "the egress rules did not apply"
+	sectionFailed = "the section did not apply"
+)
 
 // hostNet is a host whose namespace, rules and daemon are up.
 type hostNet struct {
@@ -233,7 +237,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 	pst := n.newPosture(h)
 	n.posture.Store(pst)
 	if err := pst.guard.bring(ctx); err != nil {
-		return nil, step("egress", egressFailed, err)
+		return nil, err
 	}
 	if err := n.serveDNS(ctx); err != nil {
 		return nil, err
@@ -251,7 +255,7 @@ func (n *hostNet) checkAndStart(ctx context.Context, p *posture) error {
 	}
 	if p.guard.want.BridgeNF6 {
 		if err := netsetup.SetBridgeNF6(n.rules.Root); err != nil {
-			return step("egress.ipv6", "egress.ipv6 needs "+platform.BridgeNFCall6+" at 1 in the host's namespace", err)
+			return step("egress.ipv6", platform.BridgeNFCall6+" could not be set to 1 in the host's namespace", err)
 		}
 	}
 	return n.startDaemon(ctx, n.seams)
@@ -372,10 +376,10 @@ func (n *hostNet) namespace(ctx context.Context, h *config.Host, f *netFacts, pl
 	}
 	n.Own64, n.Addr6 = plan.own64, f.addrs6[0]
 	if err = netsetup.EnableIPv6Forwarding(p.Root); err != nil {
-		return step("egress.ipv6", "IPv6 forwarding did not turn on in the host's namespace", err)
+		return step("egress.ipv6", "IPv6 forwarding could not be turned on in the host's namespace", err)
 	}
 	n.Job6, err = netsetup.JobPrefix6(ctx, p.Root.Path(stateDir+"/job-ipv6"), f.routes.OnLink, p.Random)
-	return step("egress.ipv6", "the job network's IPv6 prefix could not be made", err)
+	return step("egress.ipv6", "the job network's IPv6 prefix could not be prepared", err)
 }
 
 // staleDaemonFiles are what a daemon that did not stop cleanly leaves in
@@ -416,7 +420,7 @@ func (n *hostNet) startDaemon(ctx context.Context, p *seams) error {
 	err = c.EnsureNetwork(ctx, jobNetworkSpec(n.Subnet, n.Job6))
 	c.Close()
 	if err != nil {
-		return fail(step("network.subnet", "the job network could not be created", err))
+		return fail(step("network.subnet", "the job network could not be prepared", err))
 	}
 	return nil
 }
