@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 
@@ -468,4 +469,26 @@ func openSection() *config.Host {
 	h := section()
 	h.Egress.Open = true
 	return h
+}
+
+// A failure renders its step's words and its own cause's errno, nothing of
+// the cause's text, and nothing of an error joined beside the step.
+func TestFailureText(t *testing.T) {
+	canary := errors.New("canary 10.0.0.50 /srv/canary")
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"a step":                   {step("dns", "the check failed", canary), "the check failed"},
+		"a step's errno":           {step("egress.ipv6", "the setting failed", &os.PathError{Op: "open", Path: "/srv/canary", Err: syscall.ENOENT}), "the setting failed: no such file or directory"},
+		"a cleanup's errno beside": {errors.Join(step("dns", "the check failed", canary), syscall.EBUSY), "the check failed"},
+		"a failed swap":            {errors.Join(errors.New("loading the egress rules"), canary), egressFailed},
+		"a failed swap's errno":    {&os.PathError{Op: "open", Path: "/srv/canary", Err: syscall.EACCES}, egressFailed + ": permission denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := failureText(tc.err); got != tc.want {
+				t.Errorf("failureText = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
