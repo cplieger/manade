@@ -371,6 +371,45 @@ func TestALeavingMemberWhoseVariableTurnsOff(t *testing.T) {
 	}
 }
 
+// A group binding draining by realisation whose key a save wants again at
+// a new privilege is frozen as a permission predecessor beside its
+// successor, never restored: its revision, snapshot and privilege are the
+// drain's, and the store takes the freeze (§9.5 "A permission change
+// replaces the group").
+func TestARealisationDrainWantedAtANewPrivilegeFreezes(t *testing.T) {
+	served := fourOwnersServing("github:11", "github:21", "github:31", "github:32", "github:41", "github:42")
+	st := fresh()
+	doc := parse(t, documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"]`)), st.Inventory)
+	first := run(t, doc, &st)
+	first.Bindings = serving(first.Bindings)
+	free := afterPass(st, first, t1)
+	free.Accounts[teamOrg] = store.StrategyRepository
+	moved := run(t, doc, &free)
+	drain := teamCI(t, moved.Bindings, store.StateDraining)
+	if want := "group github:2002 team-ci [github:41 handoff, github:42 handoff] draining realisation"; line(drain) != want {
+		t.Fatalf("%s, want %s", line(drain), want)
+	}
+	next := afterSave(free, moved, t2)
+	next.Accounts[teamOrg] = store.StrategyGroup
+	raised := parse(t, documentOn(postureHosts, served, onHosts(fourOwnersProfiles, `"hosts": ["default", "edge"], "allow_root": true`)), next.Inventory)
+	got := run(t, raised, &next).Bindings
+	i := slices.IndexFunc(got, func(b store.Binding) bool { return b.ID == drain.ID })
+	if i < 0 {
+		t.Fatalf("%s is gone from %v", drain.ID, lines(got))
+	}
+	frozen := got[i]
+	if want := "group github:2002 team-ci [github:41 handoff, github:42 handoff] draining permission"; line(frozen) != want {
+		t.Fatalf("%s, want %s", line(frozen), want)
+	}
+	if !frozen.Since.Equal(t2) || frozen.Revision != drain.Revision || !bytes.Equal(frozen.Snapshot, drain.Snapshot) || !bytes.Equal(frozen.Privilege, drain.Privilege) {
+		t.Errorf("frozen since %v at revision %d, want since t2 with the drain's revision %d, snapshot and privilege", frozen.Since, frozen.Revision, drain.Revision)
+	}
+	j := slices.IndexFunc(got, func(b store.Binding) bool { return b.ID == frozen.ReplacedBy })
+	if j < 0 || line(got[j]) != "group github:2002 team-ci [github:41, github:42] active" || bytes.Equal(got[j].Privilege, drain.Privilege) {
+		t.Errorf("replaced by %q in %v, want a new active team-ci group at the raised privilege", frozen.ReplacedBy, lines(got))
+	}
+}
+
 func teamCIRows(rows []store.Binding) []store.Binding {
 	return slices.DeleteFunc(slices.Clone(rows), func(b store.Binding) bool { return b.Profile != "team-ci" })
 }

@@ -584,19 +584,18 @@ func TestAFinishedMemberOutlivesItsRepositorysReach(t *testing.T) {
 func TestARowOfFinishedMembersOutlivesEveryReach(t *testing.T) {
 	lose := func(t *testing.T, doc *config.Config, prev State, res Result, want string) {
 		t.Helper()
-		if b := teamCI(t, res.Bindings, store.StateDraining); line(b) != want {
-			t.Fatalf("%s, want %s", line(b), want)
+		row := teamCI(t, res.Bindings, store.StateDraining)
+		if line(row) != want {
+			t.Fatalf("%s, want %s", line(row), want)
 		}
 		lost := afterPass(prev, res, t2)
 		for _, r := range []string{"github:41", "github:42"} {
 			lost.Inventory[id(r)] = config.RepositoryFacts{Unreachable: true}
 		}
 		got := run(t, doc, &lost)
-		i := slices.IndexFunc(got.Bindings, func(b store.Binding) bool {
-			return b.Profile == "team-ci" && b.Strategy == store.StrategyGroup && b.State == store.StateDraining
-		})
+		i := slices.IndexFunc(got.Bindings, func(b store.Binding) bool { return b.ID == row.ID })
 		if i < 0 || line(got.Bindings[i]) != want {
-			t.Errorf("team-ci's draining group gone or changed in %v, want %s", lines(got.Bindings), want)
+			t.Errorf("%s gone or changed in %v, want %s", row.ID, lines(got.Bindings), want)
 		}
 	}
 	t.Run("a realisation drain", func(t *testing.T) {
@@ -817,4 +816,38 @@ func TestAServedGroupStaysServedWhenItsProofIsRedone(t *testing.T) {
 			"group github:2002 team-ci [github:41 settings t1, github:42 settings t1] draining settings",
 		)
 	})
+}
+
+// A repository binding that drains takes the class its member's departure
+// gives at each derive, and the store takes the switch: handed to a group
+// and then withdrawn from it, its member leaves by settings; granted again,
+// its recorded start keeps it leaving (§9.5 "Each member's departure").
+func TestARepositoryDrainTakesItsMembersClass(t *testing.T) {
+	st := fresh()
+	st.Accounts[teamOrg] = store.StrategyRepository
+	first := run(t, parse(t, fourOwners, st.Inventory), &st)
+	first.Bindings = serving(first.Bindings)
+	grouped := afterPass(st, first, t1)
+	grouped.Accounts[teamOrg] = store.StrategyGroup
+	handed := run(t, parse(t, fourOwners, grouped.Inventory), &grouped)
+	r := byKey(t, handed.Bindings, teamOrg, "team-ci", "github:42")
+	if want := "repository github:2002 team-ci [github:42 handoff] draining realisation"; line(r) != want {
+		t.Fatalf("%s, want %s", line(r), want)
+	}
+	of := func(rows []store.Binding) string {
+		i := slices.IndexFunc(rows, func(b store.Binding) bool { return b.ID == r.ID })
+		if i < 0 {
+			t.Fatalf("%s is gone from %v", r.ID, lines(rows))
+		}
+		return line(rows[i])
+	}
+	withdrawn := afterSave(grouped, handed, t2)
+	narrowed := run(t, parse(t, narrowedTeamCI, withdrawn.Inventory), &withdrawn)
+	if got, want := of(narrowed.Bindings), "repository github:2002 team-ci [github:42 settings t2] draining settings"; got != want {
+		t.Fatalf("withdrawn: %s, want %s", got, want)
+	}
+	again := afterSave(withdrawn, narrowed, t2)
+	if got, want := of(run(t, parse(t, fourOwners, again.Inventory), &again).Bindings), "repository github:2002 team-ci [github:42 settings t2] draining settings"; got != want {
+		t.Errorf("granted again: %s, want %s", got, want)
+	}
 }

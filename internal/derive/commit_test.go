@@ -338,6 +338,47 @@ func TestAPermissionMemberWithdrawnAgainCommitsANewSequence(t *testing.T) {
 	}
 }
 
+// The realiser's record of a replacement's first open and an account
+// pass's derive in one transaction: the derive reads the facts the realiser
+// just wrote, latches each handed-off member finished, and the store takes
+// the latch (plan 4.5c).
+func TestADeriveAfterTheRealisersWriteLatchesFinished(t *testing.T) {
+	s := openStore(t)
+	st, base := servedBound(t)
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		return firstDerive(tx, st.Derived, base.Bindings)
+	}); err != nil {
+		t.Fatalf("the first derive: %v", err)
+	}
+	doc := parse(t, fourOwners, st.Inventory)
+	free := afterPass(st, base, t1)
+	free.Accounts[teamOrg] = store.StrategyRepository
+	var moved Result
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		var err error
+		moved, err = Commit(tx, doc, free.Derived.Revision, &free.Input)
+		return err
+	}); err != nil {
+		t.Fatalf("the account pass that hands team-ci over: %v", err)
+	}
+	drain := teamCI(t, moved.Bindings, store.StateDraining)
+	pass := afterPass(free, moved, t2)
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		if err := store.WriteRealised(tx, serving(moved.Bindings)); err != nil {
+			return err
+		}
+		_, err := Commit(tx, doc, pass.Derived.Revision, &pass.Input)
+		return err
+	}); err != nil {
+		t.Fatalf("the realiser's write and the derive in one transaction: %v", err)
+	}
+	_, rows := committed(t, s)
+	i := slices.IndexFunc(rows, func(b store.Binding) bool { return b.ID == drain.ID })
+	if want := "group github:2002 team-ci [github:41 finished, github:42 finished] draining realisation"; i < 0 || line(rows[i]) != want {
+		t.Errorf("stored %v, want %s as %s", lines(rows), drain.ID, want)
+	}
+}
+
 // firstDerive writes rows as the first derive and then the realiser's
 // records on them, as boot's first derive and the realiser give: the
 // derive writes no realiser fact (store.WriteRealised's), so it writes
