@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -34,11 +35,11 @@ type Input struct {
 	// plan read has given a strategy yet.
 	Accounts map[forge.ID]store.Strategy
 	// Inventory holds each repository's resolved row: its owner and state
-	// as the accounts' applied reads resolve them. It chooses only the
-	// account under which a repository's new bindings are desired.
+	// as the accounts' applied reads resolve them.
 	Inventory config.Inventory
-	// Reach holds, by account, the rows that account's own applied reads gave: a
-	// binding's member is reached only through its own account's.
+	// Reach holds, by account, the rows that account's last whole applied read
+	// gave, for every account that holds a live binding: a binding's member is
+	// reached only through its own account's.
 	Reach map[forge.ID]config.Inventory
 	// Routes holds, by repository, the value the last read-back found of
 	// each routing variable manade owns ("" for none): one it wrote while the
@@ -136,6 +137,11 @@ func Commit(tx *bolttable.Tx, doc *config.Config, revision uint64, in *Input) (R
 	if err != nil {
 		return Result{}, err
 	}
+	for i := range rows {
+		if _, read := in.Reach[rows[i].Account]; !read && (rows[i].State == store.StateActive || rows[i].State == store.StateDraining) {
+			return Result{}, errUnread
+		}
+	}
 	st := State{Input: *in, Bindings: rows, Derived: store.Derived{Revision: revision, Sequence: cur.Sequence + 1}}
 	res := Run(doc, &st)
 	if err := store.WriteDerive(tx, st.Derived, res.Bindings); err != nil {
@@ -143,6 +149,10 @@ func Commit(tx *bolttable.Tx, doc *config.Config, revision uint64, in *Input) (R
 	}
 	return res, nil
 }
+
+// errUnread refuses a derive that would judge an account's bindings with no
+// read of that account: no read is no evidence that a repository is gone.
+var errUnread = errors.New("derive: an account that holds bindings has no applied read")
 
 // liveRows copies the active and draining rows, active first, so a key
 // desired again reclaims its active row before a draining one.
@@ -167,13 +177,8 @@ type deriver struct {
 }
 
 // desired answers each key the served repositories call for with its members,
-// sorted. A served repository is desired under its resolved owner, when that
-// account has a strategy and reaches it by its own reads, and under the key of
-// each binding of another account that holds it and still reaches it by that
-// account's own reads, when that binding is active or its key is desired
-// anyway: a move, or a read applied out of order, takes it off that binding
-// only at that account's own read, never as a permission change, and restores
-// no draining binding alone.
+// sorted: under each repository's resolved owner, and under the bindings of
+// other accounts that hold it.
 func (d *deriver) desired() map[key][]forge.ID {
 	want, served := d.owned()
 	d.hold(want, served)
@@ -211,25 +216,34 @@ func (d *deriver) owned() (want map[key][]forge.ID, served map[forge.ID]bool) {
 	return want, served
 }
 
-// hold adds to want, under its binding's key, each served member that a
-// binding holds for an account other than its repository's resolved owner
-// and still reaches by that account's own reads, when the binding is active
-// or want holds its key already.
+// hold adds to want, under its binding's key, each served member a binding
+// holds, other than a finished one, for an account other than its
+// repository's resolved owner and still reaches by that account's own reads,
+// so a move or a read applied out of order takes it off that binding only at
+// that account's own read, never as a permission change. An active binding
+// holds at once; a draining one only under a key the owners or the active
+// bindings desire, so no drain is restored by its held members alone.
 func (d *deriver) hold(want map[key][]forge.ID, served map[forge.ID]bool) {
-	owned := make(map[key]bool, len(want))
+	d.holdBy(want, served, func(b *store.Binding) bool { return b.State == store.StateActive })
+	desired := make(map[key]bool, len(want))
 	for k := range want {
-		owned[k] = true
+		desired[k] = true
 	}
+	d.holdBy(want, served, func(b *store.Binding) bool { return b.State == store.StateDraining && desired[keyOf(b)] })
+}
+
+// holdBy adds to want the members hold names of each binding live admits.
+func (d *deriver) holdBy(want map[key][]forge.ID, served map[forge.ID]bool, live func(*store.Binding) bool) {
 	for i := range d.st.Bindings {
 		b := &d.st.Bindings[i]
 		pr, ok := d.doc.Profile(b.Profile)
-		live := b.State == store.StateActive || b.State == store.StateDraining && owned[keyOf(b)]
-		if !live || d.st.Accounts[b.Account] != b.Strategy || !ok {
+		if !live(b) || d.st.Accounts[b.Account] != b.Strategy || !ok {
 			continue
 		}
 		for j := range b.Members {
-			r := b.Members[j].Repository
-			if served[r] && pr.Includes(r) && d.st.Inventory[r].Account != b.Account && !d.goneFrom(r, b.Account) {
+			m := &b.Members[j]
+			r := m.Repository
+			if m.Departure != store.DepartureFinished && served[r] && pr.Includes(r) && d.st.Inventory[r].Account != b.Account && !d.goneFrom(r, b.Account) {
 				want[keyOf(b)] = append(want[keyOf(b)], r)
 			}
 		}

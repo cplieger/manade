@@ -630,7 +630,7 @@ func TestWriteDeriveRefusesTwoRowsOfOneBinding(t *testing.T) {
 			refused(t, CheckDerive(nil, 1, rows), "a second row of one binding")
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
-			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, rows), "a second row of one binding")
+			refused(t, deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, rows), "a second row of one binding")
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
 				t.Errorf("after the refusal: %+v, %+v, %v", d, got, err)
 			}
@@ -691,16 +691,17 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		fixture func(*testing.T, time.Time) Binding
+		rule    string
 		mutate  func(*Binding)
 	}{
-		"an ID beside no profile":  {repoBinding, func(b *Binding) { b.ID, b.Profile = needle, "" }},
-		"a forge":                  {repoBinding, func(b *Binding) { b.Forge = needle }},
-		"a strategy":               {repoBinding, func(b *Binding) { b.Strategy = needle }},
-		"a state":                  {repoBinding, func(b *Binding) { b.State = needle }},
-		"a drain class":            {repoBinding, func(b *Binding) { b.State, b.DrainClass = StateDraining, needle }},
-		"a class on an active row": {repoBinding, func(b *Binding) { b.DrainClass = needle }},
-		"an ownership":             {groupBinding, func(b *Binding) { b.GitHub.Ownership = needle }},
-		"a departure":              {frozenBinding, func(b *Binding) { b.Members[1].Departure = needle }},
+		"an ID beside no profile":  {repoBinding, "no profile", func(b *Binding) { b.ID, b.Profile = needle, "" }},
+		"a forge":                  {repoBinding, "an unknown forge", func(b *Binding) { b.Forge = needle }},
+		"a strategy":               {repoBinding, "an unknown strategy", func(b *Binding) { b.Strategy = needle }},
+		"a state":                  {repoBinding, "an unknown state", func(b *Binding) { b.State = needle }},
+		"a drain class":            {repoBinding, "an unknown drain class", func(b *Binding) { b.State, b.DrainClass = StateDraining, needle }},
+		"a class on an active row": {repoBinding, "a drain class on a binding that is not draining", func(b *Binding) { b.DrainClass = needle }},
+		"an ownership":             {groupBinding, "an unknown ownership", func(b *Binding) { b.GitHub.Ownership = needle }},
+		"a departure":              {frozenBinding, "an unknown departure", func(b *Binding) { b.Members[1].Departure = needle }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
@@ -708,7 +709,9 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 			b := c.fixture(t, at)
 			b.ID = needle
 			c.mutate(&b)
-			echoesNothing(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}))
+			err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b})
+			echoesNothing(t, err)
+			refused(t, err, c.rule)
 		})
 	}
 	t.Run("a stored ID whose key moves", func(t *testing.T) {
@@ -720,7 +723,9 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 			t.Fatalf("first commit: %v", err)
 		}
 		b.Profile = "build"
-		echoesNothing(t, commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{b}))
+		err := commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{b})
+		echoesNothing(t, err)
+		refused(t, err, "a stored binding keeps its key")
 	})
 	for name, mutate := range map[string]func(*Leftover){
 		"a leftover's ID beside no object ID": func(l *Leftover) { l.ID, l.ObjectID = needle, 0 },
@@ -912,7 +917,6 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 			map[string]string{"derive": derivesRealised, "realiser": realisesDerived},
 		},
 	}
-	// other is the rule a writer's refusal of the other writer's fact names.
 	other := map[string]string{"derive": derivesRealised, "realiser": realisesDerived}
 	write := func(writer string) func(context.Context, *Store, Binding) error {
 		if writer == "derive" {

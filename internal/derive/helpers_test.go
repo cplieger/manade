@@ -115,18 +115,21 @@ func run(t *testing.T, doc *config.Config, st *State) Result {
 	return res
 }
 
-// withReach is in with each account's reach read from its resolved rows
-// when in gives none, so a fixture whose accounts' reads agree sets
-// Inventory alone.
+// withReach is in with each connected account's reach read from its resolved
+// rows when in gives none, so a fixture whose accounts' reads agree sets
+// Inventory alone: an account whose rows all read unreachable read them too.
 func withReach(in Input) Input {
 	if in.Reach == nil {
 		in.Reach = reachOf(in.Inventory)
+		for account := range in.Accounts {
+			if in.Reach[account] == nil {
+				in.Reach[account] = config.Inventory{}
+			}
+		}
 	}
 	return in
 }
 
-// reachOf is each account's reach as the resolved rows inv gives it: an
-// account reaches the rows it owns.
 func reachOf(inv config.Inventory) map[forge.ID]config.Inventory {
 	out := map[forge.ID]config.Inventory{}
 	for repo, f := range inv {

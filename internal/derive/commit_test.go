@@ -401,3 +401,33 @@ func firstDerive(tx *bolttable.Tx, d store.Derived, rows []store.Binding) error 
 	}
 	return store.WriteRealised(tx, rows)
 }
+
+// A Commit whose input holds no applied read for an account that holds a live
+// binding is refused and writes nothing: no read is no evidence that any of
+// that account's repositories is gone.
+func TestACommitRefusesAnAccountWithNoRead(t *testing.T) {
+	s := openStore(t)
+	in := fresh().Input
+	doc := parse(t, fourOwners, in.Inventory)
+	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		_, err := commitAt(tx, doc, 4, &in)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	beforeD, before := committed(t, s)
+	later := in
+	later.At = t1
+	later.Reach = reachOf(in.Inventory)
+	delete(later.Reach, teamOrg)
+	err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
+		_, err := Commit(tx, doc, 4, &later)
+		return err
+	})
+	if !errors.Is(err, errUnread) {
+		t.Fatalf("a Commit with no read for the team organisation = %v, want errUnread", err)
+	}
+	if d, rows := committed(t, s); d != beforeD || !slices.Equal(lines(rows), lines(before)) {
+		t.Errorf("after the refusal: %+v %v, want %+v %v", d, lines(rows), beforeD, lines(before))
+	}
+}

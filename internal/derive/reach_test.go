@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/forge"
 	"github.com/cplieger/manade/internal/store"
 )
 
-// rowOf answers the row of ID id in rows.
 func rowOf(t *testing.T, rows []store.Binding, id string) store.Binding {
 	t.Helper()
 	i := slices.IndexFunc(rows, func(b store.Binding) bool { return b.ID == id })
@@ -82,8 +82,8 @@ func TestADrainingGroupIsNotRestoredByAMovingMember(t *testing.T) {
 	back.Inventory[id("github:41")] = config.RepositoryFacts{Account: bob}
 	back.Reach[bob][id("github:41")] = config.RepositoryFacts{Account: bob}
 	got := run(t, parse(t, narrowedTeamCI, back.Inventory), &back).Bindings
-	if b := rowOf(t, got, group.ID); b.State != store.StateDraining || b.DrainClass != store.DrainSettings {
-		t.Errorf("%s, want it still draining by settings", line(b))
+	if b := rowOf(t, got, group.ID); line(b) != "group github:2002 team-ci [github:41 settings t1, github:42 settings t1] draining settings" {
+		t.Errorf("%s, want both members still leaving by settings", line(b))
 	}
 	noTeamCIGroup(t, got)
 }
@@ -99,8 +99,8 @@ func TestAStrategyChangeDuringAMoveDrainsTheOldGroup(t *testing.T) {
 	next.Inventory[id("github:41")] = config.RepositoryFacts{Account: bob}
 	next.Reach[bob][id("github:41")] = config.RepositoryFacts{Account: bob}
 	got := run(t, parse(t, fourOwners, st.Inventory), &next).Bindings
-	if b := rowOf(t, got, group.ID); b.State != store.StateDraining || b.DrainClass == store.DrainPermission {
-		t.Errorf("%s, want it draining, not frozen", line(b))
+	if b := rowOf(t, got, group.ID); line(b) != "group github:2002 team-ci [github:41 settings t1, github:42 handoff] draining realisation" {
+		t.Errorf("%s, want github:41 leaving and github:42 handed off, not frozen", line(b))
 	}
 	noTeamCIGroup(t, got)
 }
@@ -139,16 +139,104 @@ func TestAStalePassLeavesTheNewOwnersMember(t *testing.T) {
 }
 
 // A repository binding's public cut reads its own account's read, so a resolved
-// row that another account's read leaves private does not hide it.
+// row that another account's read leaves private does not hide it: the free
+// organisation reads github:31 public, then bob's read, applied after, gives
+// it private and bob's.
 func TestAPublicCutReadsTheAccountsOwnRead(t *testing.T) {
 	st, base := servedBound(t)
 	pass := afterPass(st, base, t1)
 	pass.Reach = reachOf(st.Inventory)
 	pass.Reach[freeOrg][id("github:31")] = config.RepositoryFacts{Account: freeOrg, Public: true}
+	pass.Reach[bob][id("github:31")] = config.RepositoryFacts{Account: bob}
+	pass.Inventory[id("github:31")] = config.RepositoryFacts{Account: bob}
 	got := run(t, parse(t, fourOwners, st.Inventory), &pass)
 	for _, profile := range []string{"default", "free-ci"} {
 		if b := byKey(t, got.Bindings, freeOrg, profile, "github:31"); line(b) != "repository github:2001 "+profile+" [github:31] cut repository_public" {
 			t.Errorf("%s, want cut repository_public", line(b))
 		}
+	}
+}
+
+// moved is st after a pass at t1 in which bob's read gives each of repos, while
+// the team organisation's own read still reaches them.
+func moved(st State, base Result, repos ...string) State {
+	next := afterPass(st, base, t1)
+	next.Reach = reachOf(st.Inventory)
+	for _, r := range repos {
+		next.Inventory[id(r)] = config.RepositoryFacts{Account: bob}
+		next.Reach[bob][id(r)] = config.RepositoryFacts{Account: bob}
+	}
+	return next
+}
+
+// A permission predecessor's member that its account's own read still reaches
+// is held under the key its active successor holds by another member, though
+// no repository's resolved owner desires that key: a drain joins a key an
+// active binding desires.
+func TestADrainJoinsAKeyAnActiveBindingHolds(t *testing.T) {
+	st, base := servedBound(t)
+	active := teamCI(t, base.Bindings, store.StateActive)
+	active.Members = []store.Member{{Repository: id("github:42")}}
+	pred := active
+	pred.ID, pred.State, pred.DrainClass = "predecessor", store.StateDraining, store.DrainPermission
+	pred.Members = []store.Member{{Repository: id("github:41"), Departure: store.DepartureSettings, LeavingSince: t0}}
+	next := moved(st, base, "github:41", "github:42")
+	next.Bindings = []store.Binding{active, pred}
+	d := deriver{doc: parse(t, fourOwners, st.Inventory), st: &next}
+	if got, want := d.desired()[keyOf(&active)], []forge.ID{id("github:41"), id("github:42")}; !slices.Equal(got, want) {
+		t.Errorf("team-ci desires %v, want %v", got, want)
+	}
+}
+
+// A finished member of a draining group supplies no hold, though its account's
+// own read still reaches it and the group's key is desired anyway: it is on no
+// GitHub list, so it never joins that key's binding again.
+func TestAFinishedMemberSuppliesNoHold(t *testing.T) {
+	st, base := servedBound(t)
+	group := teamCI(t, base.Bindings, store.StateActive)
+	group.State, group.DrainClass = store.StateDraining, store.DrainSettings
+	group.Members = []store.Member{
+		{Repository: id("github:41"), Departure: store.DepartureFinished},
+		{Repository: id("github:42"), Departure: store.DepartureSettings, LeavingSince: t0},
+	}
+	next := moved(st, base, "github:41")
+	next.Bindings = []store.Binding{group}
+	d := deriver{doc: parse(t, fourOwners, st.Inventory), st: &next}
+	if got, want := d.desired()[keyOf(&group)], []forge.ID{id("github:42")}; !slices.Equal(got, want) {
+		t.Errorf("team-ci desires %v, want %v", got, want)
+	}
+}
+
+// A member is reached only through its account's own row of it: a row that
+// account's read gives another owner is gone, and a resolved row with no owner
+// leaves the member to the read that still reaches it.
+func TestAMemberIsReachedOnlyByItsAccountsOwnRow(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		edit       func(*State)
+	}{
+		{"a row its read gives another owner", "group github:2002 team-ci [github:42] active", func(s *State) {
+			s.Reach[teamOrg][id("github:41")] = config.RepositoryFacts{Account: bob}
+		}},
+		{"a resolved row with no owner", "group github:2002 team-ci [github:41, github:42] active", func(s *State) {
+			s.Inventory[id("github:41")] = config.RepositoryFacts{}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, base := servedBound(t)
+			group := teamCI(t, base.Bindings, store.StateActive)
+			next := afterPass(st, base, t1)
+			next.Reach = reachOf(st.Inventory)
+			tc.edit(&next)
+			got := run(t, parse(t, fourOwners, st.Inventory), &next).Bindings
+			if b := rowOf(t, got, group.ID); line(b) != tc.want {
+				t.Errorf("%s, want %s", line(b), tc.want)
+			}
+			for _, b := range got {
+				if b.Account.IsZero() {
+					t.Errorf("%s, want no binding for no account", line(b))
+				}
+			}
+		})
 	}
 }

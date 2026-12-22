@@ -39,14 +39,23 @@ func commitDerive(t *testing.T, s *store.Store, doc string, revision uint64, in 
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	// Each account reaches the rows it owns: the accounts' reads agree.
+	// With no reach given, each connected account reaches the rows it owns:
+	// the accounts' reads agree.
 	reached := *in
-	reached.Reach = map[forge.ID]config.Inventory{}
-	for repo, f := range in.Inventory {
-		if reached.Reach[f.Account] == nil {
-			reached.Reach[f.Account] = config.Inventory{}
+	if reached.Reach == nil {
+		reached.Reach = map[forge.ID]config.Inventory{}
+		for account := range in.Accounts {
+			reached.Reach[account] = config.Inventory{}
 		}
-		reached.Reach[f.Account][repo] = f
+		for repo, f := range in.Inventory {
+			if f.Account.IsZero() {
+				continue
+			}
+			if reached.Reach[f.Account] == nil {
+				reached.Reach[f.Account] = config.Inventory{}
+			}
+			reached.Reach[f.Account][repo] = f
+		}
 	}
 	var res derive.Result
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
