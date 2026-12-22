@@ -106,11 +106,50 @@ func fresh() State {
 // WriteDerive would over a store holding them.
 func run(t *testing.T, doc *config.Config, st *State) Result {
 	t.Helper()
-	res := Run(doc, st)
+	in := *st
+	in.Input = withReach(in.Input)
+	res := Run(doc, &in)
 	if err := store.CheckDerive(st.Bindings, st.Derived.Sequence, res.Bindings); err != nil {
 		t.Fatalf("the store refuses the derive's rows: %v\n  %s", err, strings.Join(lines(res.Bindings), "\n  "))
 	}
 	return res
+}
+
+// withReach is in with each account's reach read from its resolved rows
+// when in gives none, so a fixture whose accounts' reads agree sets
+// Inventory alone.
+func withReach(in Input) Input {
+	if in.Reach == nil {
+		in.Reach = reachOf(in.Inventory)
+	}
+	return in
+}
+
+// reachOf is each account's reach as the resolved rows inv gives it: an
+// account reaches the rows it owns.
+func reachOf(inv config.Inventory) map[forge.ID]config.Inventory {
+	out := map[forge.ID]config.Inventory{}
+	for repo, f := range inv {
+		if f.Account.IsZero() {
+			continue
+		}
+		if out[f.Account] == nil {
+			out[f.Account] = config.Inventory{}
+		}
+		out[f.Account][repo] = f
+	}
+	return out
+}
+
+func cloneReach(reach map[forge.ID]config.Inventory) map[forge.ID]config.Inventory {
+	if reach == nil {
+		return nil
+	}
+	out := make(map[forge.ID]config.Inventory, len(reach))
+	for account, inv := range reach {
+		out[account] = maps.Clone(inv)
+	}
+	return out
 }
 
 // afterSave is the state the derive of a save at at reads once result was
@@ -133,7 +172,7 @@ func afterPass(prev State, result Result, at time.Time) State {
 	})
 	return State{
 		At: at, Derived: store.Derived{Revision: prev.Derived.Revision, Sequence: prev.Derived.Sequence + 1},
-		Accounts: maps.Clone(prev.Accounts), Inventory: maps.Clone(prev.Inventory), Routes: routes,
+		Accounts: maps.Clone(prev.Accounts), Inventory: maps.Clone(prev.Inventory), Reach: cloneReach(prev.Reach), Routes: routes,
 		Bindings: written(prev.Bindings, result.Bindings),
 	}
 }

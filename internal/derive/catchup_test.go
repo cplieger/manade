@@ -118,5 +118,6 @@ func parseAfter(t *testing.T, doc string, prev *config.Config, facts config.Fact
 // clone copies st's maps, so one derive cannot hand the next a changed state.
 func clone(st State) State {
 	st.Accounts, st.Inventory, st.Routes = maps.Clone(st.Accounts), maps.Clone(st.Inventory), maps.Clone(st.Routes)
+	st.Reach = cloneReach(st.Reach)
 	return st
 }

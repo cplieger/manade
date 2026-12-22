@@ -51,7 +51,7 @@ func TestADeriveCommitsInItsCallersTransaction(t *testing.T) {
 	var first Result
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
 		var err error
-		first, err = Commit(tx, doc, 3, &in)
+		first, err = commitAt(tx, doc, 3, &in)
 		return err
 	}); err != nil {
 		t.Fatalf("a save's derive: %v", err)
@@ -74,7 +74,7 @@ func TestADeriveCommitsInItsCallersTransaction(t *testing.T) {
 	var second Result
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
 		var err error
-		second, err = Commit(tx, doc, 3, &next)
+		second, err = commitAt(tx, doc, 3, &next)
 		return err
 	}); err != nil {
 		t.Fatalf("an account pass's derive: %v", err)
@@ -96,7 +96,7 @@ func TestAFailingTransactionCommitsNoneOfItsDerive(t *testing.T) {
 	in := fresh().Input
 	doc := parse(t, fourOwners, in.Inventory)
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
-		_, err := Commit(tx, doc, 4, &in)
+		_, err := commitAt(tx, doc, 4, &in)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -109,10 +109,10 @@ func TestAFailingTransactionCommitsNoneOfItsDerive(t *testing.T) {
 
 	t.Run("a derive out of turn", func(t *testing.T) {
 		err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
-			if _, err := Commit(tx, narrowed, 5, &later); err != nil {
+			if _, err := commitAt(tx, narrowed, 5, &later); err != nil {
 				return err
 			}
-			_, err := Commit(tx, doc, 4, &later)
+			_, err := commitAt(tx, doc, 4, &later)
 			return err
 		})
 		if !errors.Is(err, store.ErrDeriveOutOfTurn) {
@@ -122,7 +122,7 @@ func TestAFailingTransactionCommitsNoneOfItsDerive(t *testing.T) {
 	t.Run("the caller failing after its derive", func(t *testing.T) {
 		refused := errors.New("the save's tag is stale")
 		err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
-			if _, err := Commit(tx, narrowed, 5, &later); err != nil {
+			if _, err := commitAt(tx, narrowed, 5, &later); err != nil {
 				return err
 			}
 			return refused
@@ -159,7 +159,7 @@ func TestANarrowingCommitsWhicheverRowSortsFirst(t *testing.T) {
 	var got Result
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
 		var err error
-		got, err = Commit(tx, doc, next.Derived.Revision, &next.Input)
+		got, err = commitAt(tx, doc, next.Derived.Revision, &next.Input)
 		return err
 	}); err != nil {
 		t.Fatalf("the narrowing save's derive: %v", err)
@@ -194,7 +194,7 @@ func TestAPublicCutCommitsAndAPrivatePassBindsAnew(t *testing.T) {
 		var res Result
 		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
 			var err error
-			res, err = Commit(tx, doc, in.Derived.Revision, &in.Input)
+			res, err = commitAt(tx, doc, in.Derived.Revision, &in.Input)
 			return err
 		}); err != nil {
 			t.Fatalf("the pass's derive: %v", err)
@@ -258,7 +258,7 @@ func TestAPredecessorLeftWithNoMemberCommitsCut(t *testing.T) {
 		var res Result
 		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
 			var err error
-			res, err = Commit(tx, doc, in.Derived.Revision, &in.Input)
+			res, err = commitAt(tx, doc, in.Derived.Revision, &in.Input)
 			return err
 		}); err != nil {
 			t.Fatalf("the derive: %v", err)
@@ -302,7 +302,7 @@ func TestAPermissionMemberWithdrawnAgainCommitsANewSequence(t *testing.T) {
 		var res Result
 		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
 			var err error
-			res, err = Commit(tx, parse(t, doc, in.Inventory), in.Derived.Revision, &in.Input)
+			res, err = commitAt(tx, parse(t, doc, in.Inventory), in.Derived.Revision, &in.Input)
 			return err
 		}); err != nil {
 			t.Fatalf("the derive at sequence %d: %v", in.Derived.Sequence, err)
@@ -356,7 +356,7 @@ func TestADeriveAfterTheRealisersWriteLatchesFinished(t *testing.T) {
 	var moved Result
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
 		var err error
-		moved, err = Commit(tx, doc, free.Derived.Revision, &free.Input)
+		moved, err = commitAt(tx, doc, free.Derived.Revision, &free.Input)
 		return err
 	}); err != nil {
 		t.Fatalf("the account pass that hands team-ci over: %v", err)
@@ -367,7 +367,7 @@ func TestADeriveAfterTheRealisersWriteLatchesFinished(t *testing.T) {
 		if err := store.WriteRealised(tx, serving(moved.Bindings)); err != nil {
 			return err
 		}
-		_, err := Commit(tx, doc, pass.Derived.Revision, &pass.Input)
+		_, err := commitAt(tx, doc, pass.Derived.Revision, &pass.Input)
 		return err
 	}); err != nil {
 		t.Fatalf("the realiser's write and the derive in one transaction: %v", err)
@@ -377,6 +377,13 @@ func TestADeriveAfterTheRealisersWriteLatchesFinished(t *testing.T) {
 	if want := "group github:2002 team-ci [github:41 finished, github:42 finished] draining realisation"; i < 0 || line(rows[i]) != want {
 		t.Errorf("stored %v, want %s as %s", lines(rows), drain.ID, want)
 	}
+}
+
+// commitAt is Commit over in as run reads it: each account's reach read
+// from the resolved rows when in gives none.
+func commitAt(tx *bolttable.Tx, doc *config.Config, revision uint64, in *Input) (Result, error) {
+	r := withReach(*in)
+	return Commit(tx, doc, revision, &r)
 }
 
 // firstDerive writes rows as the first derive and then the realiser's

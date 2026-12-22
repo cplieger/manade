@@ -33,8 +33,14 @@ type Input struct {
 	// Accounts holds each connected account's strategy, empty for one no
 	// plan read has given a strategy yet.
 	Accounts map[forge.ID]store.Strategy
-	// Inventory holds the repositories the accounts' passes read.
+	// Inventory holds each repository's resolved row: its owner and state
+	// as the accounts' applied reads resolve them. It chooses only the
+	// account under which a repository's new bindings are desired.
 	Inventory config.Inventory
+	// Reach holds, by account, the rows that account's own applied reads
+	// gave: a binding's member is reached only through its own account's
+	// (D36).
+	Reach map[forge.ID]config.Inventory
 	// Routes holds, by repository, the value the last read-back found of
 	// each routing variable manade owns ("" for none): one it wrote while the
 	// repository's write_variable is on, or one it still deletes.
@@ -163,17 +169,33 @@ type deriver struct {
 }
 
 // desired answers each key the served repositories call for with its
-// members, sorted. A repository no account reaches, a public one, and one
-// whose account has no strategy call for none.
+// members, sorted. A served repository is desired under its resolved owner,
+// when that account has a strategy and reaches it by its own reads, and
+// under the key of each binding of another account that holds it and still
+// reaches it by that account's own reads, when that binding is active or
+// its key is desired anyway (lead 6800 (c)): a move, or a read applied out
+// of order, takes it off that binding only at that account's own read,
+// never as a permission change, and restores no draining binding alone.
 func (d *deriver) desired() map[key][]forge.ID {
-	want := map[key][]forge.ID{}
+	want, served := d.owned()
+	d.hold(want, served)
+	for k, members := range want {
+		slices.SortFunc(members, func(a, b forge.ID) int { return cmp.Compare(a.String(), b.String()) })
+		want[k] = slices.Compact(members)
+	}
+	return want
+}
+
+// owned answers each key the served repositories call for under their
+// resolved owner, and the served repositories.
+func (d *deriver) owned() (want map[key][]forge.ID, served map[forge.ID]bool) {
+	want = map[key][]forge.ID{}
+	served = make(map[forge.ID]bool, len(d.doc.Repositories))
 	for _, r := range d.doc.Repositories {
-		if d.gone(r.ID) {
-			continue
-		}
+		served[r.ID] = true
 		account := d.st.Inventory[r.ID].Account
 		s := d.st.Accounts[account]
-		if s == "" {
+		if s == "" || d.goneFrom(r.ID, account) {
 			continue
 		}
 		for i := range d.doc.Profiles {
@@ -188,20 +210,40 @@ func (d *deriver) desired() map[key][]forge.ID {
 			want[k] = append(want[k], r.ID)
 		}
 	}
-	return want
+	return want, served
 }
 
-// gone reports a repository no binding may serve: one no account reaches,
-// or one turned public.
-func (d *deriver) gone(repo forge.ID) bool {
-	f, ok := d.st.Inventory[repo]
-	return !ok || f.Unreachable || f.Public || f.Account.IsZero()
+// hold adds to want, under its binding's key, each served member that a
+// binding holds for an account other than its repository's resolved owner
+// and still reaches by that account's own reads, when the binding is active
+// or want holds its key already.
+func (d *deriver) hold(want map[key][]forge.ID, served map[forge.ID]bool) {
+	owned := make(map[key]bool, len(want))
+	for k := range want {
+		owned[k] = true
+	}
+	for i := range d.st.Bindings {
+		b := &d.st.Bindings[i]
+		pr, ok := d.doc.Profile(b.Profile)
+		live := b.State == store.StateActive || b.State == store.StateDraining && owned[keyOf(b)]
+		if !live || d.st.Accounts[b.Account] != b.Strategy || !ok {
+			continue
+		}
+		for j := range b.Members {
+			r := b.Members[j].Repository
+			if served[r] && pr.Includes(r) && d.st.Inventory[r].Account != b.Account && !d.goneFrom(r, b.Account) {
+				want[keyOf(b)] = append(want[keyOf(b)], r)
+			}
+		}
+	}
 }
 
-// goneFrom reports a repository account no longer reaches: gone, or held
-// by another account, which a move to another owner reads as (D36).
+// goneFrom reports a repository account does not reach by its own applied
+// reads: one they hold no row of, or read unreachable, public or another
+// owner's (D36).
 func (d *deriver) goneFrom(repo, account forge.ID) bool {
-	return d.gone(repo) || d.st.Inventory[repo].Account != account
+	f, ok := d.st.Reach[account][repo]
+	return !ok || f.Unreachable || f.Public || f.Account != account
 }
 
 func (d *deriver) definition(profile string) json.RawMessage {
@@ -331,7 +373,7 @@ func (d *deriver) drop(b *store.Binding) {
 		return
 	}
 	if b.Strategy == store.StrategyRepository {
-		if f, ok := d.st.Inventory[b.Members[0].Repository]; ok && f.Public && f.Account == b.Account {
+		if f := d.st.Reach[b.Account][b.Members[0].Repository]; f.Public && f.Account == b.Account {
 			d.cut(b, causePublic)
 			return
 		}

@@ -39,9 +39,18 @@ func commitDerive(t *testing.T, s *store.Store, doc string, revision uint64, in 
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
+	// Each account reaches the rows it owns: the accounts' reads agree.
+	reached := *in
+	reached.Reach = map[forge.ID]config.Inventory{}
+	for repo, f := range in.Inventory {
+		if reached.Reach[f.Account] == nil {
+			reached.Reach[f.Account] = config.Inventory{}
+		}
+		reached.Reach[f.Account][repo] = f
+	}
 	var res derive.Result
 	if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
-		res, err = derive.Commit(tx, cfg, revision, in)
+		res, err = derive.Commit(tx, cfg, revision, &reached)
 		return err
 	}); err != nil {
 		t.Fatalf("derive at revision %d: %v", revision, err)
