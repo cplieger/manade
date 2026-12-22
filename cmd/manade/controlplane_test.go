@@ -80,13 +80,13 @@ func (b *syncBuffer) listeners() (ops, hosts string) {
 }
 
 // namesNoConfiguredValue fails the test when the log names the data
-// directory or an address a listener bound: no log names a value the
-// operator configured.
+// directory, a listener address as configured or an address a listener
+// bound: no log names a value the operator configured.
 func namesNoConfiguredValue(t *testing.T, out *syncBuffer) {
 	t.Helper()
 	log := out.String()
 	ops, hosts := out.listeners()
-	for _, v := range []string{filepath.Clean(os.Getenv("DATA_DIR")), ops, hosts} {
+	for _, v := range []string{filepath.Clean(os.Getenv("DATA_DIR")), os.Getenv("OPS_LISTEN_ADDR"), os.Getenv("HOSTS_LISTEN_ADDR"), ops, hosts} {
 		if v != "" && v != "." && v != string(filepath.Separator) && strings.Contains(log, v) {
 			t.Errorf("the log names the configured value %q:\n%s", v, log)
 		}
@@ -95,7 +95,8 @@ func namesNoConfiguredValue(t *testing.T, out *syncBuffer) {
 
 // startControlPlane runs the control plane, its ops listener on a free
 // loopback port, until the test ends, waiting for its running line, which
-// names no configured value; stop ends it and answers its exit code.
+// names no configured value; stop ends it, checks its shutdown lines name
+// none either, and answers its exit code.
 func startControlPlane(t *testing.T) (out *syncBuffer, stop func() int) {
 	t.Helper()
 	t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
@@ -109,7 +110,9 @@ func startControlPlane(t *testing.T) (out *syncBuffer, stop func() int) {
 	namesNoConfiguredValue(t, out)
 	return out, func() int {
 		cancel()
-		return <-code
+		c := <-code
+		namesNoConfiguredValue(t, out)
+		return c
 	}
 }
 
@@ -628,6 +631,7 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		out := &syncBuffer{}
+		recordListeners(t, out)
 		code := make(chan int, 1)
 		go func() { code <- serveControlPlane(ctx, out) }()
 		waitFor(t, "the control plane to start", out, "The control plane is running")
@@ -637,6 +641,7 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 			if c != 1 || !strings.Contains(out.String(), "test: the ops listener failed") {
 				t.Errorf("serveControlPlane = %d, want 1 naming the failure; log:\n%s", c, out.String())
 			}
+			namesNoConfiguredValue(t, out)
 		case <-time.After(10 * time.Second):
 			t.Fatalf("the control plane kept running with its ops listener stopped; log:\n%s", out.String())
 		}

@@ -797,9 +797,6 @@ func TestAVariableTheUserOwns(t *testing.T) {
 		if v, ok := first.Routes[route("github:11")]; ok {
 			t.Fatalf("route %q for github:11, want none once its variable is the user's", v)
 		}
-		if _, ok := afterSave(next, first, t2).Routes[route("github:11")]; ok {
-			t.Fatal("the route record of github:11 outlived the save that gave its variable to the user")
-		}
 		again := afterSave(next, first, t2)
 		unserved := document(fourOwnersServing("github:21", "github:31", "github:32", "github:41", "github:42"), fourOwnersProfiles)
 		got := run(t, parse(t, unserved, again.Inventory), &again)

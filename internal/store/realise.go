@@ -842,8 +842,8 @@ func checkMember(b *Binding, m *Member, seq uint64) error {
 	return checkLeaving(m, seq)
 }
 
-// checkReadBack holds a member's read-back to the group that made it: a
-// group binding's member read back names that group and one not read back
+// checkReadBack holds a member's read-back group to its binding's strategy:
+// a group binding's member read back names a group and one not read back
 // names none; a repository binding's member names no group.
 func checkReadBack(b *Binding, m *Member) error {
 	switch {

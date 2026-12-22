@@ -296,9 +296,9 @@ func TestAMemberAddedToAServedSuccessorFinishesOnceItServesIt(t *testing.T) {
 
 // A handoff finishes only on its replacement's record of serving the member on
 // that replacement's current objects: its scale set and, on a group binding,
-// its group, proven now. A read-back alone, or service recorded on a group or
-// scale set drift repair has created again since, finishes nothing until the
-// replacement serves the member on the current ones.
+// its group, proven now. A read-back alone, service recorded on a group or
+// scale set drift repair has created again since, or a proof redone since,
+// finishes nothing until the replacement serves the member on the current ones.
 func TestAHandoffFinishesOnlyOnItsReplacementsCurrentObjects(t *testing.T) {
 	for name, c := range map[string]struct {
 		redo     func(*store.Binding)

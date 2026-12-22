@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -109,7 +110,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, tls: tln, log: log})
 	stopOps()
 	if err := <-opsDone; err != nil {
-		log.Error("The control plane's ops listener stopped on a failure", "error", err)
+		log.Error("The control plane's ops listener stopped on a failure", "error", listenerFailure(err))
 		code = 1
 	}
 	return code
@@ -253,16 +254,34 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	wg.Wait()
 	code := 0
 	if hostsErr != nil {
-		r.log.Error("The control plane's hosts listener stopped on a failure", "error", hostsErr)
+		r.log.Error("The control plane's hosts listener stopped on a failure", "error", listenerFailure(hostsErr))
 		code = 1
 	}
 	if tlsErr != nil {
-		r.log.Error("The control plane's TLS host listener stopped on a failure", "error", tlsErr)
+		r.log.Error("The control plane's TLS host listener stopped on a failure", "error", listenerFailure(tlsErr))
 		code = 1
 	}
 	if adminErr != nil {
-		r.log.Error("The control plane's admin socket stopped on a failure", "error", adminErr)
+		r.log.Error("The control plane's admin socket stopped on a failure", "error", listenerFailure(adminErr))
 		code = 1
 	}
 	return code
+}
+
+// listenerFailure answers a listener's stop error without the address its
+// net.OpError names, which the operator configured: that operation and the
+// class of its cause, the closed-listener error or its errno, in place of the
+// whole text. An error holding no net.OpError names no address.
+func listenerFailure(err error) error {
+	op, ok := errors.AsType[*net.OpError](err)
+	if !ok {
+		return err
+	}
+	switch errno, isErrno := errors.AsType[syscall.Errno](op.Err); {
+	case errors.Is(op.Err, net.ErrClosed):
+		return fmt.Errorf("%s: %w", op.Op, net.ErrClosed)
+	case isErrno:
+		return fmt.Errorf("%s: %w", op.Op, errno)
+	}
+	return errors.New(op.Op + " failed")
 }

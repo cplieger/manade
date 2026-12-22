@@ -597,12 +597,27 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{back}), writtenAgain)
 		}
 	})
+	t.Run("a deleted binding written again", func(t *testing.T) {
+		deleted := groupBinding(t, at)
+		deleted.State, deleted.Cause = StateDeleted, "superseded"
+		s := stored(t, deleted)
+		again := deleted
+		again.Cause = "repository_unreachable"
+		refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{again}), writtenAgain)
+	})
 	t.Run("a pending start a later derive records under its departure's sequence", func(t *testing.T) {
 		pending := frozenBinding(t, at)
 		pending.Members[1].LeavingSince = time.Time{}
 		s := stored(t, pending)
 		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{frozenBinding(t, at)}); err != nil {
-			t.Errorf("refused the start recorded with the sequence its departure began with: %v", err)
+			t.Fatalf("refused the start recorded with the sequence its departure began with: %v", err)
+		}
+		_, rows, err := s.Bindings(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 || rows[0].Members[1].LeavingSince != at.Add(time.Minute) || rows[0].Members[1].LeavingSeq != 1 {
+			t.Errorf("stored %+v, want the start recorded at %v under sequence 1", rows, at.Add(time.Minute))
 		}
 	})
 	refusesEach(t, at, groupBinding, map[string]refusal{
