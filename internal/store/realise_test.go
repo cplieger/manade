@@ -304,9 +304,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	successor.ID, successor.NameHolder = "b-9", "b-7"
 	successor.GitHub.GroupIntent.Predecessor = "b-8"
 	rows := []Binding{predecessor("b-7"), predecessor("b-8"), successor}
-	if err := CheckDerive(nil, 1, rows); err == nil || !strings.Contains(err.Error(), "a derive creates only an active binding") {
-		t.Errorf("CheckDerive of predecessors no derive froze = %v, want the create refused", err)
-	}
+	refused(t, CheckDerive(nil, 1, rows), "a derive creates only an active binding")
 	seed(t, s, Derived{Revision: 6, Sequence: 1}, rows...)
 	if err := CheckDerive(rows, 2, rows); err != nil {
 		t.Fatalf("CheckDerive of the stored rows written again: %v", err)
@@ -314,9 +312,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	second := groupBinding(t, at)
 	second.ID = "b-10"
 	refused(t, CheckDerive(rows, 2, []Binding{asStored(nil, second)}), "a key holds two active bindings")
-	if err := commit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{second}); err == nil {
-		t.Fatal("committed a second active binding of the key")
-	}
+	refused(t, commit(t.Context(), s, Derived{Revision: 7, Sequence: 2}, []Binding{second}), "a key holds two active bindings")
 	if d, after, err := s.Bindings(t.Context()); err != nil || d != (Derived{Revision: 6, Sequence: 1}) || !reflect.DeepEqual(after, rows) {
 		t.Errorf("after the refusal: %+v, %+v, %v", d, after, err)
 	}
@@ -381,9 +377,7 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, stored); err != nil {
 				t.Fatalf("first commit: %v", err)
 			}
-			if err := commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, rows); err == nil {
-				t.Fatal("committed two rows that swapped their keys")
-			}
+			refused(t, commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, rows), "a stored binding keeps its key")
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{Revision: 1, Sequence: 1}) || !reflect.DeepEqual(got, stored) {
 				t.Errorf("after the refusal: %+v, %+v, %v; want the first commit", d, got, err)
 			}
@@ -397,9 +391,7 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 		}
 		moved := a
 		moved.Profile = "build"
-		if err := commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{moved}); err == nil {
-			t.Fatal("committed a stored binding under another profile")
-		}
+		refused(t, commit(t.Context(), s, Derived{Revision: 2, Sequence: 2}, []Binding{moved}), "a stored binding keeps its key")
 	})
 }
 
@@ -446,6 +438,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		otherSequence  = "a leaving sequence of another departure"
 		replacement    = "a permission predecessor names a replacement other than its key's active binding"
 		deletes        = "a derive deletes no binding"
+		writtenAgain   = "a cut binding written again"
 	)
 	// frozen is a freeze as a derive writes it over an active group binding:
 	// a permission predecessor since the derive, its first member a handoff,
@@ -579,9 +572,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		cut := groupBinding(t, at)
 		cut.State, cut.Cause = StateCut, "superseded"
 		s := stored(t, cut)
-		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{groupBinding(t, at)}); err == nil {
-			t.Fatal("committed a cut binding active again")
-		}
+		refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{groupBinding(t, at)}), writtenAgain)
 	})
 	t.Run("a cut binding written again", func(t *testing.T) {
 		cut := groupBinding(t, at)
@@ -589,9 +580,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		s := stored(t, cut)
 		again := cut
 		again.Cause = "repository_unreachable"
-		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{again}); err == nil {
-			t.Fatal("committed a cut binding written again")
-		}
+		refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{again}), writtenAgain)
 	})
 	t.Run("a deleted binding cut", func(t *testing.T) {
 		deleted := groupBinding(t, at)
@@ -599,18 +588,14 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		s := stored(t, deleted)
 		cut := deleted
 		cut.State, cut.Cause = StateCut, "superseded"
-		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{cut}); err == nil {
-			t.Fatal("committed a deleted binding cut")
-		}
+		refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{cut}), writtenAgain)
 	})
 	t.Run("a deleted binding returns", func(t *testing.T) {
 		deleted := groupBinding(t, at)
 		deleted.State = StateDeleted
 		s := stored(t, deleted)
 		for _, back := range []Binding{groupBinding(t, at), frozenBinding(t, at)} {
-			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{back}); err == nil {
-				t.Fatalf("committed a deleted binding %s again", back.State)
-			}
+			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{back}), writtenAgain)
 		}
 	})
 	t.Run("a pending start a later derive records under its departure's sequence", func(t *testing.T) {
@@ -640,14 +625,13 @@ func TestWriteDeriveRefusesTwoRowsOfOneBinding(t *testing.T) {
 		"active, its key's sibling, cut": {groupBinding(t, at), sibling, cut},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := CheckDerive(nil, 1, rows); err == nil {
-				t.Error("CheckDerive accepted the rows")
+			for i := range rows {
+				rows[i] = asStored(nil, rows[i]) // new rows, as a derive writes them
 			}
+			refused(t, CheckDerive(nil, 1, rows), "a second row of one binding")
 			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 			defer mustClose(t, s)
-			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, rows); err == nil {
-				t.Fatal("committed")
-			}
+			refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, rows), "a second row of one binding")
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
 				t.Errorf("after the refusal: %+v, %+v, %v", d, got, err)
 			}
@@ -859,6 +843,10 @@ func TestCheckDeriveRefusesIncoherentService(t *testing.T) {
 // is not finished drops its facts with it (§9.5's unreachable member row);
 // served, once set, is cleared by neither.
 func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
+	const (
+		derivesRealised = "a derive changes a realiser fact"
+		realisesDerived = "a realiser write changes a derive fact"
+	)
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	stored := func() Binding {
 		b := groupBinding(t, at)
@@ -913,12 +901,25 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 			b.Members[0].Departure = DepartureHandoff
 		},
 	}
-	neither := map[string]func(*Binding){
-		"served cleared": func(b *Binding) { b.GitHub.Served = false; b.Members[0].ServedOn = nil },
-		"a new member carrying a realiser fact": func(b *Binding) {
-			b.Members = append(b.Members, Member{Repository: gh(t, "github:33"), WrittenAt: at})
+	// neither holds the changes no writer makes, each with the rule each
+	// writer's refusal names.
+	neither := map[string]struct {
+		mutate func(*Binding)
+		rule   map[string]string
+	}{
+		"served cleared": {
+			func(b *Binding) { b.GitHub.Served = false; b.Members[0].ServedOn = nil },
+			map[string]string{"derive": derivesRealised, "realiser": "served cleared"},
+		},
+		"a new member carrying a realiser fact": {
+			func(b *Binding) {
+				b.Members = append(b.Members, Member{Repository: gh(t, "github:33"), WrittenAt: at})
+			},
+			map[string]string{"derive": derivesRealised, "realiser": realisesDerived},
 		},
 	}
+	// other is the rule a writer's refusal of the other writer's fact names.
+	other := map[string]string{"derive": derivesRealised, "realiser": realisesDerived}
 	write := func(writer string) func(context.Context, *Store, Binding) error {
 		if writer == "derive" {
 			return func(ctx context.Context, s *Store, b Binding) error {
@@ -930,18 +931,29 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 		}
 	}
 	for _, writer := range []string{"derive", "realiser"} {
-		for kind, cases := range map[string]map[string]func(*Binding){"realiser": realiser, "derive": derive, "neither": neither} {
+		for kind, cases := range map[string]map[string]func(*Binding){"realiser": realiser, "derive": derive} {
 			for name, mutate := range cases {
 				t.Run(writer+" writes "+name, func(t *testing.T) {
 					s := seeded(t)
 					b := stored()
 					mutate(&b)
 					err := write(writer)(t.Context(), s, b)
-					if (err == nil) != (writer == kind) {
-						t.Errorf("write: %v, want accepted %v", err, writer == kind)
+					if writer == kind {
+						if err != nil {
+							t.Errorf("write: %v", err)
+						}
+						return
 					}
+					refused(t, err, other[writer])
 				})
 			}
+		}
+		for name, c := range neither {
+			t.Run(writer+" writes "+name, func(t *testing.T) {
+				b := stored()
+				c.mutate(&b)
+				refused(t, write(writer)(t.Context(), seeded(t), b), c.rule[writer])
+			})
 		}
 		t.Run(writer+" writes the row as stored", func(t *testing.T) {
 			if err := write(writer)(t.Context(), seeded(t), stored()); err != nil {
@@ -952,8 +964,10 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 			unserved := stored()
 			unserved.GitHub.Served, unserved.Members[0].ServedOn = false, nil
 			err := write(writer)(t.Context(), seededWith(t, unserved), stored())
-			if (err == nil) != (writer == "realiser") {
-				t.Errorf("write: %v, want accepted %v", err, writer == "realiser")
+			if writer == "derive" {
+				refused(t, err, derivesRealised)
+			} else if err != nil {
+				t.Errorf("write: %v", err)
 			}
 		})
 	}
@@ -961,32 +975,24 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 		s := seeded(t)
 		a, b := stored(), stored()
 		a.ReadBackAt, b.ReadBackAt = at.Add(time.Hour), at.Add(2*time.Hour)
-		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{a, b}) }); err == nil {
-			t.Error("committed")
-		}
+		refused(t, s.Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{a, b}) }), "a second row of one binding")
 	})
 	t.Run("a new row carrying a realiser fact", func(t *testing.T) {
 		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
 		defer mustClose(t, s)
 		b := repoBinding(t, at)
-		if err := deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}); err == nil {
-			t.Error("committed a new row with its scale set")
-		}
+		refused(t, deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}), derivesRealised)
 	})
 	t.Run("a realiser write of no stored binding", func(t *testing.T) {
 		s := seeded(t)
 		b := stored()
 		b.ID = "b-9"
-		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{b}) }); err == nil {
-			t.Error("committed")
-		}
+		refused(t, s.Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{b}) }), "no stored binding")
 	})
 	t.Run("a malformed realiser write", func(t *testing.T) {
 		b := stored()
 		b.Members[0].ServedOn.ScaleSet = 0
-		if err := seeded(t).Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{b}) }); err == nil {
-			t.Error("committed")
-		}
+		refused(t, seeded(t).Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{b}) }), "a member served through no scale set")
 	})
 }
 
