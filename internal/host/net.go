@@ -152,8 +152,8 @@ type hostNet struct {
 	hooks   guardHooks
 	// resolver serves for the host's life.
 	resolver *dnsServer
-	// posture is what the section's open and internet keys decide; a change
-	// of either replaces it whole through hold.
+	// posture is the running section's; a rebuild replaces it whole through
+	// hold.
 	posture  atomic.Pointer[posture]
 	rebuilds chan *rebuild
 	// dial is what the exception sets hold.

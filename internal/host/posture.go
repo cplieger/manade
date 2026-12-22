@@ -13,11 +13,11 @@ import (
 )
 
 // posture is the egress state a section's open and internet keys, and the
-// reach its allow and block6 entries grant, decide:
-// the rules the guard holds, an internet: false host's domain list and
-// learned addresses, and an ipv6 host's learned /64. Bring-up builds one;
-// a change of either key builds the next one the same way, never by
-// converting this one.
+// reach its allow and block6 entries grant, decide: the rules the guard
+// holds, an internet: false host's domain list and learned addresses, and
+// an ipv6 host's learned /64. Bring-up builds one, and a rebuild builds the
+// next one the same way, none of this one's learned state carried over
+// (rowOf decides which change takes which).
 type posture struct {
 	guard *guard
 	// gh is what the host's resolver learns into, nil unless internet is

@@ -68,9 +68,9 @@ const (
 	// ended, then the posture rebuilt with a boot's functions.
 	rowPosture
 	// rowRestart is a change of dns or network.subnet, which fix the job
-	// network and every running job's resolvers, of open or egress.ipv6,
-	// which set the namespace's IPv6 as only a boot does, or a dial address
-	// the namespace has no family for: the drain, then a restart.
+	// network and every running job's resolvers; of open or egress.ipv6,
+	// from which a boot decides whether the namespace keeps IPv6; or a dial
+	// address the namespace has no family for: the drain, then a restart.
 	rowRestart
 )
 
@@ -467,7 +467,7 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 		s.pending = &pendingSection{next: next, row: r}
 		reason, why := hostapi.ReasonEgressChangePending, "the host rebuilds its egress for a change of internet, or one that widens what a runner reaches,"
 		if r == rowRestart {
-			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.open, egress.ipv6, network.subnet or a dial address its namespace has no route for"
+			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.open, egress.ipv6, network.subnet or a dial address in an address family its namespace lacks"
 		}
 		s.runners.holdEgress(reason, why+" once every runner on it has exited or been removed")
 		s.log.Warn("The host takes no start until its runners have ended, then applies the new section", "hash", next.hash, "reason", reason)
