@@ -9,8 +9,8 @@ import (
 )
 
 // Every path a refusal names reaches the host API as an errcode.Field, so it
-// must be in that grammar even where a host's name holds "-" or a profile's
-// holds ".": a path outside it makes the section's refusal unanswerable.
+// must be in that grammar even where a host's or a profile's name holds "-":
+// a path outside it makes the section's refusal unanswerable.
 func TestRefusalPathsAreFieldPaths(t *testing.T) {
 	t.Parallel()
 	const scopesP = `"scopes": [{"repo": "acme/app", "default_profile": "p-v1"}]`

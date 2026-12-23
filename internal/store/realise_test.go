@@ -437,7 +437,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		otherSequence  = "a leaving sequence of another departure"
 		replacement    = "a permission predecessor names a replacement other than its key's active binding"
 		deletes        = "a derive deletes no binding"
-		writtenAgain   = "a cut binding written again"
+		writtenAgain   = "a cut or deleted binding written again"
 	)
 	// frozen is a freeze as a derive writes it over an active group binding:
 	// a permission predecessor since the derive, its first member a handoff,
@@ -604,6 +604,9 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		again := deleted
 		again.Cause = "repository_unreachable"
 		refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{again}), writtenAgain)
+		if _, got, err := s.Bindings(t.Context()); err != nil || !reflect.DeepEqual(got, []Binding{deleted}) {
+			t.Errorf("after the refusal: %+v, %v", got, err)
+		}
 	})
 	t.Run("a pending start a later derive records under its departure's sequence", func(t *testing.T) {
 		pending := frozenBinding(t, at)
@@ -613,11 +616,13 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 			t.Fatalf("refused the start recorded with the sequence its departure began with: %v", err)
 		}
 		_, rows, err := s.Bindings(t.Context())
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("stored %+v, %v, want one row", rows, err)
 		}
-		if len(rows) != 1 || rows[0].Members[1].LeavingSince != at.Add(time.Minute) || rows[0].Members[1].LeavingSeq != 1 {
-			t.Errorf("stored %+v, want the start recorded at %v under sequence 1", rows, at.Add(time.Minute))
+		leaving := pending.Members[1].Repository
+		i := slices.IndexFunc(rows[0].Members, func(m Member) bool { return m.Repository == leaving })
+		if i < 0 || !rows[0].Members[i].LeavingSince.Equal(at.Add(time.Minute)) || rows[0].Members[i].LeavingSeq != 1 {
+			t.Errorf("stored %+v, want the start recorded at %v under sequence 1", rows[0].Members, at.Add(time.Minute))
 		}
 	})
 	refusesEach(t, at, groupBinding, map[string]refusal{

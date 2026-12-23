@@ -268,20 +268,23 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	return code
 }
 
-// listenerFailure answers a listener's stop error without the address its
-// net.OpError names, which the operator configured: that operation and the
-// class of its cause, the closed-listener error or its errno, in place of the
-// whole text. An error holding no net.OpError names no address.
+// listenerFailure answers a listener's stop error in fixed words, since its
+// text can name an address or a socket path the operator configured: the
+// failed operation, a net.OpError's when it holds one, else an os.PathError's,
+// else serve, and the class of its cause, the closed-listener error or an
+// errno, else failed.
 func listenerFailure(err error) error {
-	op, ok := errors.AsType[*net.OpError](err)
-	if !ok {
-		return err
+	op, cause := "serve", err
+	if oe, ok := errors.AsType[*net.OpError](err); ok {
+		op, cause = oe.Op, oe.Err
+	} else if pe, ok := errors.AsType[*os.PathError](err); ok {
+		op, cause = pe.Op, pe.Err
 	}
-	switch errno, isErrno := errors.AsType[syscall.Errno](op.Err); {
-	case errors.Is(op.Err, net.ErrClosed):
-		return fmt.Errorf("%s: %w", op.Op, net.ErrClosed)
+	switch errno, isErrno := errors.AsType[syscall.Errno](cause); {
+	case errors.Is(cause, net.ErrClosed):
+		return fmt.Errorf("%s: %w", op, net.ErrClosed)
 	case isErrno:
-		return fmt.Errorf("%s: %w", op.Op, errno)
+		return fmt.Errorf("%s: %w", op, errno)
 	}
-	return errors.New(op.Op + " failed")
+	return errors.New(op + " failed")
 }

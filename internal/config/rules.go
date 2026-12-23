@@ -58,10 +58,10 @@ func (c *Config) checkDefault(s *Scope, p *problems) {
 		return
 	}
 	if slices.ContainsFunc(c.Profiles, func(o Profile) bool { return o.Usable(s.Key) }) {
-		p.addf(at, "names a profile that may not serve this scope; choose another")
+		p.addf(at, "names a profile that takes no new jobs of this scope; choose another")
 		return
 	}
-	p.addf(s.path, "no profile may serve this scope, its default profile included: turn the scope off, or let a profile serve it")
+	p.addf(s.path, "no profile takes new jobs of this scope, its default profile included: turn the scope off, or let a profile take them")
 }
 
 // checkDeleting refuses a profile prev holds as being deleted that c holds
@@ -224,7 +224,7 @@ func (c *Config) listedHost(i int) string {
 
 // checkFits refuses a profile one runner of which is larger than host h's
 // budget: its jobs could never be placed there. A host with no budget set
-// refuses nothing. on words h.
+// refuses nothing. on is how a refusal names h.
 func checkFits(pr *Profile, h *Host, on string, at func(string) string, p *problems) {
 	c := h.Capacity
 	refuse := func(key string) {
@@ -253,10 +253,11 @@ func (h *Host) elevated() string {
 }
 
 // checkConfined refuses what lets a job change the host's network stack or
-// leave its container, on a host that is not open, which on words.
+// leave its container, on a host that is not open; on is how a refusal names
+// that host.
 func checkConfined(pr *Profile, on string, at func(string) string, p *problems) {
 	refuse := func(key, what string) {
-		p.addf(at(key), "%s is refused on %s, whose egress is not open; give the profile an open host", what, on)
+		p.addf(at(key), "%s is refused on %s, whose egress is not open; take it out, or give the profile an open host", what, on)
 	}
 	if pr.Privileged {
 		refuse("privileged", "privileged: true")
@@ -272,9 +273,10 @@ func checkConfined(pr *Profile, on string, at func(string) string, p *problems) 
 	}
 }
 
-// checkRegistry refuses an image an internet: false host h, which on words,
-// could not pull: one on Docker Hub, or on an IP address no allow entry
-// covers. A registry given by name is the host's to resolve and check.
+// checkRegistry refuses an image an internet: false host h could not pull:
+// one on Docker Hub, or on an IP address no allow entry covers. A registry
+// given by name is the host's to resolve and check. on is how a refusal
+// names h.
 func checkRegistry(pr *Profile, h *Host, on string, at func(string) string, p *problems) {
 	if pr.Image == "" {
 		return

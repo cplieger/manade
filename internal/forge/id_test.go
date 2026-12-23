@@ -27,15 +27,19 @@ func TestParseIDRefusesAnotherForgeAsUnknown(t *testing.T) {
 	}
 }
 
-// A refusal names the rule, never the text read.
+// A refusal names the rule, never the text read: neither a forge's name nor
+// a native ID.
 func TestParseIDNamesNoInput(t *testing.T) {
-	for _, s := range []string{"Canary7x", ":Canary7x", "gitlab:Canary7x", "github:Canary7x", "github:-7"} {
+	for _, s := range []string{"Canary7x", ":Canary7x", "Forge7q:Canary7x", "github:Canary7x", "github:-7"} {
 		_, err := ParseID(s)
 		if err == nil {
 			t.Fatalf("ParseID(%q) accepted it", s)
 		}
-		if text := strings.ToLower(err.Error()); strings.Contains(text, "canary7x") || strings.Contains(text, "-7") {
-			t.Errorf("ParseID(%q) = %q, which repeats the input", s, err)
+		text := strings.ToLower(err.Error())
+		for _, v := range []string{"canary7x", "forge7q", "-7"} {
+			if strings.Contains(text, v) {
+				t.Errorf("ParseID(%q) = %q, which repeats %q", s, err, v)
+			}
 		}
 	}
 }

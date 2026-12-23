@@ -48,7 +48,8 @@ func protectedName(self *Self, prot string) string {
 }
 
 // checkMounts refuses a bind source equal to, under or an ancestor of one
-// of protected, the paths of the host on words, compared as written.
+// of protected, the paths a host keeps from its jobs, compared as written. on
+// is how a refusal names that host.
 func checkMounts(self *Self, pr *Profile, on string, protected []string, at func(string) string, p *problems) {
 	for i, m := range pr.Mounts {
 		if !m.Bind || m.Source == "" {

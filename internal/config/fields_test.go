@@ -40,19 +40,14 @@ func onlyRefusal(t *testing.T, err error) FieldError {
 // refused field, in order, under the operator's wording.
 func TestARefusalUnwrapsToItsFields(t *testing.T) {
 	t.Parallel()
-	err := build(&Config{}, []byte(`{"history": {"runs": "401d"}, "hosts": {"nas": {"dns": ["nope"]}}}`), nil, Facts{})
-	fe, ok := errors.AsType[FieldErrors](err)
-	if !ok || len(fe) < 2 {
-		t.Fatalf("err = %v, want two refusals or more", err)
+	err := buildFixture(&Config{}, []byte(object(jsonScopes, `"history": {"runs": "401d"}`,
+		`"hosts": {"nas": {"dns": ["nope"]}}`, jsonProfile(`"hosts": ["nas"]`))), nil, Facts{})
+	want := errcode.FieldErrors{
+		{Path: "history.runs", Code: errcode.FieldRange, Range: &errcode.Range{Min: new(int64(7)), Max: new(int64(400)), Of: errcode.RangeValue}},
+		{Path: "hosts[nas].dns[0]", Code: errcode.FieldMalformed},
 	}
-	fields, ok := errors.AsType[errcode.FieldErrors](err)
-	if !ok || len(fields) != len(fe) {
-		t.Fatalf("errors.As found %v, want the %d refused fields", fields, len(fe))
-	}
-	for i, e := range fe {
-		if !reflect.DeepEqual(fields[i], e.Field) {
-			t.Errorf("field %d = %+v, want %+v", i, fields[i], e.Field)
-		}
+	if fields, ok := errors.AsType[errcode.FieldErrors](err); !ok || !reflect.DeepEqual(fields, want) {
+		t.Errorf("errors.As found %+v, want %+v", fields, want)
 	}
 }
 

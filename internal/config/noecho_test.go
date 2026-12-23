@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,10 +51,14 @@ func TestNoSettingRefusalEchoesItsValue(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			_, err := parseFixture([]byte(d), nil, Facts{})
-			if err == nil {
-				t.Fatalf("Parse accepted the fixture")
+			fe, ok := errors.AsType[FieldErrors](err)
+			if !ok || len(fe) == 0 {
+				t.Fatalf("err = %v, want refusals", err)
 			}
-			noCanary(t, "the refusal", err.Error())
+			for _, e := range fe {
+				noCanary(t, "the path", e.Path)
+				noCanary(t, "the wording at "+e.Path, e.Message)
+			}
 		})
 	}
 }
@@ -61,7 +66,7 @@ func TestNoSettingRefusalEchoesItsValue(t *testing.T) {
 // A refusal's wording names settings and positions only. A host's or a
 // profile's name, and a value the operator chose, never appear in a Message,
 // whichever rule words it, and the error's own text is a count, though a path
-// keeps its key.
+// keeps its key. Each case's refusal sits at its path with its code.
 func TestNoRefusalWordingNamesAChosenName(t *testing.T) {
 	t.Parallel()
 	const name = "canary7x"
@@ -70,35 +75,42 @@ func TestNoRefusalWordingNamesAChosenName(t *testing.T) {
 	}
 	on := func(body string) string { return jsonProfile(`"hosts": ["` + name + `"]` + body) }
 	twoScopes := `"scopes": [{"repo": "acme/app", "default_profile": "p"}, {"repo": "acme/web", "default_profile": "` + name + `"}]`
+	onHost := `{"hosts": ["` + name + `h"]`
+	acrossProfiles := `"profiles": {"p": ` + onHost + `}, "` + name + `b": ` + onHost + `, "mounts": [{"bind": "/srv/data", "target": "/d"}]}, "` +
+		name + `": ` + onHost + `, "mounts": [{"bind": "/srv", "target": "/s"}]}}`
+	hostP := "hosts[" + name + "]"
 	for _, tc := range []struct {
 		name, doc string
 		values    []string
+		at        string
+		code      errcode.Code
 	}{
-		{"fits", object(jsonScopes, `"hosts": {"`+name+`": {"capacity": {"cpus": 1, "memory": "64GiB"}}}`, on(`, "cpus": 2`)), nil},
-		{"privileged", object(jsonScopes, host(""), on(`, "privileged": true`)), nil},
-		{"capability", object(jsonScopes, host(""), on(`, "capabilities": ["SYS_ADMIN"]`)), []string{"SYS_ADMIN"}},
-		{"docker hub", object(jsonScopes, host(`, "egress": {"internet": false}`), on(`, "image": "alpine:3"`)), nil},
-		{"registry address", object(jsonScopes, host(`, "egress": {"internet": false}`), on(`, "image": "10.0.0.5:5000/runner"`)), nil},
-		{"protected mount", object(jsonScopes, host(""), on(`, "mounts": [{"bind": "/run/manade", "target": "/x"}]`)), nil},
-		{"subnet resolver", object(jsonScopes, host(`, "dns": ["10.20.0.53"], "network": {"subnet": "10.20.0.0/24"}`), jsonProfile("")), nil},
-		{"subnet allow", object(jsonScopes, host(`, "network": {"subnet": "10.20.5.0/24"}, "egress": {"allow": [{"to": "10.20.0.0/16", "ports": [22]}]}`), jsonProfile("")), nil},
-		{"elevated host", object(jsonScopes, host(`, "egress": {"allow": [{"to": "10.0.0.5", "ports": [22]}]}`), on("")), nil},
-		{"error text", object(jsonScopes, host(`, "dns": ["nope"]`), jsonProfile("")), nil},
+		{"fits", object(jsonScopes, `"hosts": {"`+name+`": {"capacity": {"cpus": 1, "memory": "64GiB"}}}`, on(`, "cpus": 2`)), nil, "profiles[p].cpus", errcode.FieldRange},
+		{"privileged", object(jsonScopes, host(""), on(`, "privileged": true`)), nil, "profiles[p].privileged", errcode.FieldMalformed},
+		{"capability", object(jsonScopes, host(""), on(`, "capabilities": ["SYS_ADMIN"]`)), []string{"SYS_ADMIN"}, "profiles[p].capabilities", errcode.FieldMalformed},
+		{"docker hub", object(jsonScopes, host(`, "egress": {"internet": false}`), on(`, "image": "alpine:3"`)), nil, "profiles[p].image", errcode.FieldMalformed},
+		{"registry address", object(jsonScopes, host(`, "egress": {"internet": false}`), on(`, "image": "10.0.0.5:5000/runner"`)), nil, "profiles[p].image", errcode.FieldMalformed},
+		{"protected mount", object(jsonScopes, host(""), on(`, "mounts": [{"bind": "/run/manade", "target": "/x"}]`)), nil, "profiles[p].mounts[0].bind", errcode.FieldMalformed},
+		{"subnet resolver", object(jsonScopes, host(`, "dns": ["10.20.0.53"], "network": {"subnet": "10.20.0.0/24"}`), jsonProfile("")), nil, hostP + ".network.subnet", errcode.FieldMalformed},
+		{"subnet allow", object(jsonScopes, host(`, "network": {"subnet": "10.20.5.0/24"}, "egress": {"allow": [{"to": "10.20.0.0/16", "ports": [22]}]}`), jsonProfile("")), nil, hostP + ".network.subnet", errcode.FieldMalformed},
+		{"elevated host", object(jsonScopes, host(`, "egress": {"allow": [{"to": "10.0.0.5", "ports": [22]}]}`), on("")), nil, "profiles[p].access", codeAccessAllElevated},
+		{"error text", object(jsonScopes, host(`, "dns": ["nope"]`), jsonProfile("")), nil, hostP + ".dns[0]", errcode.FieldMalformed},
 		{
 			"error text of one refusal", object(jsonScopes,
-				`"hosts": {"default": {}, "`+name+`": {"dns": ["nope"]}}`, jsonProfile("")), nil,
+				`"hosts": {"default": {}, "`+name+`": {"dns": ["nope"]}}`, jsonProfile("")), nil, hostP + ".dns[0]", errcode.FieldMalformed,
 		},
 		{
 			"nested mounts", object(jsonScopes, jsonHost,
 				`"profiles": {"p": {}, "`+name+`": {"hosts": ["default"], "mounts": [{"bind": "/srv", "target": "/s"}, {"bind": "/srv/data", "target": "/d"}]}}`), nil,
+			"profiles[" + name + "].mounts[0].bind", errcode.FieldMalformed,
 		},
 		{
-			"nested across profiles", object(jsonScopes, jsonHost,
-				`"profiles": {"p": {"hosts": ["default"], "mounts": [{"bind": "/srv/data", "target": "/d"}]}, "`+name+`": {"hosts": ["default"], "mounts": [{"bind": "/srv", "target": "/s"}]}}`), nil,
+			"nested across profiles", object(jsonScopes, `"hosts": {"`+name+`h": {"capacity": {"cpus": 16, "memory": "64GiB"}}}`, acrossProfiles), nil,
+			"profiles[" + name + "].mounts[0].bind", errcode.FieldMalformed,
 		},
-		{"scope default deleting", object(`"scopes": [{"repo": "acme/app", "default_profile": "`+name+`"}]`, jsonHost, `"profiles": {"p": {}, "`+name+`": {"deleting": true}}`), nil},
-		{"scope default retiring", object(twoScopes, jsonHost, `"profiles": {"p": {}, "`+name+`": {"retiring": ["acme/web"]}}`), nil},
-		{"scope only usable", object(twoScopes, jsonHost, `"profiles": {"p": {"scopes": ["acme/app"]}, "`+name+`": {"retiring": ["acme/web"]}}`), nil},
+		{"scope default deleting", object(`"scopes": [{"repo": "acme/app", "default_profile": "`+name+`"}]`, jsonHost, `"profiles": {"p": {}, "`+name+`": {"deleting": true}}`), nil, "scopes[0].default_profile", errcode.FieldMalformed},
+		{"scope default retiring", object(twoScopes, jsonHost, `"profiles": {"p": {}, "`+name+`": {"retiring": ["acme/web"]}}`), nil, "scopes[1].default_profile", errcode.FieldMalformed},
+		{"scope only usable", object(twoScopes, jsonHost, `"profiles": {"p": {"scopes": ["acme/app"]}, "`+name+`": {"retiring": ["acme/web"]}}`), nil, "scopes[1]", errcode.FieldMalformed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -107,7 +119,13 @@ func TestNoRefusalWordingNamesAChosenName(t *testing.T) {
 			if !ok || len(fe) == 0 {
 				t.Fatalf("err = %v, want refusals", err)
 			}
+			if tc.name == "error text of one refusal" && len(fe) != 1 {
+				t.Fatalf("refusals:\n%s\nwant one", refusalText(err))
+			}
 			noCanary(t, "the error's text", err.Error())
+			if !slices.ContainsFunc(fe, func(e FieldError) bool { return e.Path == tc.at && e.Code == tc.code }) {
+				t.Errorf("refusals:\n%s\nwant one at %s with code %s", refusalText(err), tc.at, tc.code)
+			}
 			for _, e := range fe {
 				noCanary(t, "the wording at "+e.Path, e.Message)
 				for _, v := range tc.values {

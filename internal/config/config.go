@@ -86,9 +86,9 @@ func (c *Config) Repository(id forge.ID) (*Repository, bool) {
 
 // FieldError is one refusal: the errcode.Field an API client reads, its Path
 // such as "hosts[nas].egress.allow[0].to" or documentPath for the document
-// itself, and Message, its operator wording for the start log, the host's log
-// and the admin CLI. Message names settings and positions only, never a value,
-// key or name the operator chose, so it may reach a log.
+// itself, and Message, its wording for the operator. Message names settings
+// and positions only, never a value, key or name the operator chose, so it
+// may reach a log.
 type FieldError struct {
 	errcode.Field
 	Message string

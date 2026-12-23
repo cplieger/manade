@@ -495,7 +495,7 @@ func refusedTransition(was, b *Binding) error {
 	case !bytes.Equal(was.key(), b.key()):
 		return errors.New("a stored binding keeps its key")
 	case was.State == StateCut || was.State == StateDeleted:
-		return errors.New("a cut binding written again")
+		return errors.New("a cut or deleted binding written again")
 	case b.State == StateDeleted:
 		return errors.New("a derive deletes no binding")
 	case b.State != StateCut && was.DrainClass == DrainPermission && b.DrainClass != DrainPermission:

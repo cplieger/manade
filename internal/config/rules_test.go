@@ -134,7 +134,7 @@ func TestProfileMustFitItsHosts(t *testing.T) {
 
 func TestConfinedHostRefusals(t *testing.T) {
 	t.Parallel()
-	const remedy = "is refused on the host it lists at hosts[0], whose egress is not open; give the profile an open host"
+	const remedy = "is refused on the host it lists at hosts[0], whose egress is not open; take it out, or give the profile an open host"
 	for _, tc := range []struct{ name, body, want string }{
 		{"privileged", ", privileged: true", "profiles[p].privileged: privileged: true " + remedy},
 		{"hostSocket", ", docker: host-socket", "profiles[p].docker: docker: host-socket " + remedy},

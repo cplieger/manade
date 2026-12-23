@@ -81,7 +81,7 @@ func (b *syncBuffer) listeners() (ops, hosts string) {
 
 // namesNoConfiguredValue fails the test when the log names the data
 // directory, a listener address as configured or an address a listener
-// bound: no log names a value the operator configured.
+// bound.
 func namesNoConfiguredValue(t *testing.T, out *syncBuffer) {
 	t.Helper()
 	log := out.String()
@@ -638,8 +638,8 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 		close(fail)
 		select {
 		case c := <-code:
-			if c != 1 || !strings.Contains(out.String(), "test: the ops listener failed") {
-				t.Errorf("serveControlPlane = %d, want 1 naming the failure; log:\n%s", c, out.String())
+			if c != 1 || !strings.Contains(out.String(), `error="serve failed"`) {
+				t.Errorf("serveControlPlane = %d, want 1 naming the failure's class; log:\n%s", c, out.String())
 			}
 			namesNoConfiguredValue(t, out)
 		case <-time.After(10 * time.Second):
