@@ -260,7 +260,11 @@ func checkConfined(pr *Profile, on string, at func(string) string, p *problems) 
 		p.addf(at(key), "%s is refused on %s, whose egress is not open; %s, or give the profile an open host", what, on, instead)
 	}
 	if pr.Privileged {
-		refuse("privileged", "privileged: true", "set privileged: false")
+		instead := "set privileged: false"
+		if pr.RunnerImage == ShippedDocker {
+			instead = "choose another runner image, since runner_image: docker needs it"
+		}
+		refuse("privileged", "privileged: true", instead)
 	}
 	if pr.Docker == DockerHostSocket {
 		refuse("docker", "docker: host-socket", "set docker: none")

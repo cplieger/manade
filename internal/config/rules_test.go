@@ -141,7 +141,7 @@ func TestConfinedHostRefusals(t *testing.T) {
 		{"hostSocket", ", docker: host-socket", "profiles[p].docker: docker: host-socket " + refused + "set docker: none" + open},
 		{"sysAdmin", ", capabilities: [NET_ADMIN, SYS_ADMIN, SYS_PTRACE]", "profiles[p].capabilities: a capability outside Docker's default set and NET_ADMIN " + refused + "take it out" + open},
 		{"netBroadcast", ", capabilities: [NET_BROADCAST]", "profiles[p].capabilities: a capability outside Docker's default set and NET_ADMIN"},
-		{"dockerImage", ", runner_image: docker, allow_privilege_escalation: true, privileged: true", "profiles[p].privileged: privileged: true " + refused + "set privileged: false" + open},
+		{"dockerImage", ", runner_image: docker, allow_privilege_escalation: true, privileged: true", "profiles[p].privileged: privileged: true " + refused + "choose another runner image, since runner_image: docker needs it" + open},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
