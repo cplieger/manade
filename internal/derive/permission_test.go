@@ -466,6 +466,28 @@ func TestARestoredDefaultCancelsAPendingStart(t *testing.T) {
 	)
 }
 
+// A save that changes only the case of the routing variable's name renames
+// nothing, since GitHub matches a variable's name in any case: the
+// repository keeps one route, written to its default, and no delete.
+func TestACaseOnlyRenameKeepsOneRoute(t *testing.T) {
+	st, base := servedBound(t)
+	next := afterSave(st, base, t1)
+	next.Routes = map[Route]string{route("github:42"): "team-ci"}
+	first := run(t, parse(t, narrowedTeamCI, next.Inventory), &next)
+	doc := parse(t, strings.Replace(narrowedTeamCI, `{"hosts": `, `{"pool": {"name": "manade", "runner_variable": "Manade_Runner"}, "hosts": `, 1), next.Inventory)
+	rename := afterSave(next, first, t2)
+	res := run(t, doc, &rename)
+	var named []Route
+	for rt := range res.Routes {
+		if rt.Repository == id("github:42") {
+			named = append(named, rt)
+		}
+	}
+	if len(named) != 1 || res.Routes[route("github:42")] != "default" {
+		t.Errorf("routes = %v, want github:42's one route written to default", res.Routes)
+	}
+}
+
 // A rename of the routing variable while a dropped member's start waits for
 // manade's route change deletes the old name beside writing the new one, and
 // the old name's record outlives a restart, so the old variable, still routing

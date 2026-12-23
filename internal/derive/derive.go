@@ -49,7 +49,9 @@ type Input struct {
 }
 
 // Route names one routing variable manade owns: a repository's variable of one
-// name, so a renamed name stays a pending delete beside the new one.
+// name, so a renamed name stays a pending delete beside the new one. The name
+// is in upper case, as the settings model and GitHub hold it, so one variable
+// is one route whatever case a document writes it in.
 type Route struct {
 	Repository forge.ID
 	Name       string

@@ -37,7 +37,8 @@ type Config struct {
 	// PoolName is the GitHub session owner and the runner names' prefix.
 	PoolName string
 	// RunnerVariable names the repository or organization variable that
-	// routes a scope's jobs to its default profile.
+	// routes a scope's jobs to its default profile, in upper case: GitHub
+	// holds a variable's name so and matches it in any case.
 	RunnerVariable string
 	Scopes         []Scope
 	// Repositories are the served repositories, sorted by identity.

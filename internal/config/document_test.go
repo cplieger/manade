@@ -47,13 +47,16 @@ func TestParseHistorySettings(t *testing.T) {
 	}
 }
 
+// GitHub holds a variable's name in upper case and matches it in any case,
+// so the model holds the name as GitHub does, whatever case the document
+// writes it in.
 func TestParseRunnerVariable(t *testing.T) {
 	cfg, err := parseFixture([]byte(object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"runner_variable": "_CI_size2"}`)), nil, Facts{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.RunnerVariable != "_CI_size2" {
-		t.Errorf("pool.runner_variable = %q, want _CI_size2", cfg.RunnerVariable)
+	if cfg.RunnerVariable != "_CI_SIZE2" {
+		t.Errorf("pool.runner_variable = %q, want _CI_SIZE2", cfg.RunnerVariable)
 	}
 }
 
@@ -209,6 +212,7 @@ func TestBuildRefusals(t *testing.T) {
 		{"runnerVariableDigitFirst", withMember(`"pool": {"runner_variable": "2RUNNER"}`), []string{"pool.runner_variable: want letters, digits or underscores"}},
 		{"runnerVariableDash", withMember(`"pool": {"runner_variable": "MANADE-RUNNER"}`), []string{"pool.runner_variable: want letters, digits or underscores"}},
 		{"runnerVariableGitHub", withMember(`"pool": {"runner_variable": "github_runner"}`), []string{"pool.runner_variable: want letters, digits or underscores"}},
+		{"runnerVariableNotASCII", withMember(`"pool": {"runner_variable": "runner\u0131"}`), []string{"pool.runner_variable: want letters, digits or underscores"}},
 		{"hostAddressName", withMember(`"pool": {"host_address": "cp.example:7464"}`), []string{"pool.host_address: want ip:port"}},
 		{"hostAddressWildcard4", withMember(`"pool": {"host_address": "0.0.0.0:7464"}`), []string{"pool.host_address: want the control plane's own IP"}},
 		{"hostAddressWildcard6", withMember(`"pool": {"host_address": "[::]:7464"}`), []string{"pool.host_address: want the control plane's own IP"}},

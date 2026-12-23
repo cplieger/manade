@@ -125,11 +125,12 @@ func (d *document) apply(cfg *Config, p *problems) {
 	if present(p, "pool.name", cfg.PoolName) && !IsPoolName(cfg.PoolName) {
 		p.add("pool.name", mismatch("want 1 to 14 lowercase letters, digits or dashes, starting with a letter"))
 	}
-	cfg.RunnerVariable = d.Pool.RunnerVariable
-	if present(p, "pool.runner_variable", cfg.RunnerVariable) &&
-		(!variableRe.MatchString(cfg.RunnerVariable) || strings.HasPrefix(urlform.FoldHostASCII(cfg.RunnerVariable), "github_")) {
+	variable := d.Pool.RunnerVariable
+	if present(p, "pool.runner_variable", variable) &&
+		(!variableRe.MatchString(variable) || strings.HasPrefix(strings.ToUpper(variable), "GITHUB_")) {
 		p.add("pool.runner_variable", mismatch("want letters, digits or underscores, not starting with a digit or GITHUB_"))
 	}
+	cfg.RunnerVariable = strings.ToUpper(variable)
 	if a := d.Pool.HostAddress; a != "" {
 		p.add("pool.host_address", CheckDialAddress(a))
 		cfg.HostAddress = a
