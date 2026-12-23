@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // A member the document leaves unset reads as unset, and a scope as its
@@ -318,34 +320,94 @@ func TestHostNames(t *testing.T) {
 
 // A key its table refuses is refused at the table, and nothing under it is
 // checked: no path names that entry, so a refusal under it would name a
-// setting the table does not hold.
+// setting the table does not hold. A host's section takes only that host's
+// name under hosts. The table's minimum counts the keys it takes.
 func TestARefusedTableKeyIsRefusedAtItsTable(t *testing.T) {
 	t.Parallel()
+	const (
+		anotherHost = "a section holds only this host's settings, named by its MANADE_HOST"
+		hostRule    = "want a lowercase DNS label: letters, digits and dashes, at most 63, not starting or ending with a dash"
+		profileRule = "want a lowercase DNS label: letters, digits and dashes, at most 32, not starting or ending with a dash"
+	)
+	const host, profile = `"default": {}`, `"p": {}`
 	for _, tc := range []struct {
-		name, doc, table, says string
-		section                bool
+		name, doc    string
+		section, raw bool
+		want         []fieldRefusal
 	}{
-		{"host", `{"hosts": {"` + canary + `_h": {"dns": ["x"]}}}`, hostsTable, hostNameRule, false},
-		{"profile", `{"profiles": {"` + canary + `_p": {}}}`, profilesTable, profileNameRule, false},
-		{"repository", `{"repositories": {"` + canary + `": {}}}`, repositoriesTable, repositoryIdentityRule, false},
-		{"section profile", `{"hosts": {"nas": {}}, "profiles": {"` + canary + `_p": {"hosts": []}}}`, profilesTable, profileNameRule, true},
+		{
+			"host", object(`"hosts": {`+host+`, "`+canary+`_h": {"dns": ["x"]}}`, `"profiles": {`+profile+`}`),
+			false, false,
+			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule}},
+		},
+		{
+			"profile", object(`"hosts": {`+host+`}`, `"profiles": {`+profile+`, "`+canary+`_p": {"cpus": "x"}}`),
+			false, false,
+			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule}},
+		},
+		{
+			"the only profile", object(`"hosts": {`+host+`}`, `"profiles": {"`+canary+`_p": {}}`),
+			false, false,
+			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule}, {profilesTable, errcode.FieldRange, "define at least one profile"}},
+		},
+		{
+			"repository", object(`"hosts": {`+host+`}`, `"profiles": {`+profile+`}`, `"repositories": {"`+canary+`": {"default_profile": "x_"}}`),
+			false, false,
+			[]fieldRefusal{{repositoriesTable, errcode.FieldPattern, "want a repository identity such as github:583231"}},
+		},
+		{
+			"section profile", `{"hosts": {"nas": {}}, "profiles": {"` + canary + `_p": {"hosts": []}}}`,
+			true, false,
+			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule}},
+		},
+		{
+			"section host", `{"hosts": {"nas": {}, "lan": {"dns": ["x"]}}}`,
+			true, false,
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+		},
+		{
+			"host above a value of another kind", `{"hosts": {"` + canary + `_h": {"dns": [5]}}}`,
+			false, true,
+			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule}},
+		},
+		{
+			"section host above a value of another kind", `{"hosts": {"` + canary + `_h": {"dns": [5]}}}`,
+			true, true,
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+		},
+		{
+			"section's other host above a value of another kind", `{"hosts": {"nas": {}, "lan": {"dns": [5]}}}`,
+			true, true,
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+		},
+		{
+			"section's other host above an unknown key", `{"hosts": {"nas": {}, "lan": {"` + canary + `": 1}}}`,
+			true, true,
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+		},
+		{
+			"section with no own host", `{"hosts": {}}`,
+			true, false,
+			[]fieldRefusal{{"hosts[nas]", errcode.FieldRequired, "required"}},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := build(&Config{}, []byte(tc.doc), nil, Facts{})
-			if tc.section {
+			var err error
+			switch {
+			case tc.section && tc.raw:
 				_, err = ParseSection(nasSelf(), []byte(tc.doc))
+			case tc.section:
+				_, err = sectionFixture(nasSelf(), []byte(tc.doc))
+			case tc.raw:
+				err = build(&Config{}, []byte(tc.doc), nil, Facts{})
+			default:
+				err = buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
 			}
-			fe, _ := errors.AsType[FieldErrors](err)
-			if !slices.ContainsFunc(fe, func(e FieldError) bool { return e.Path == tc.table && e.Message == tc.says }) {
-				t.Errorf("refusals = %q, want the key refused at %s", refusalText(err), tc.table)
+			for _, e := range paths(t, err) {
+				noCanary(t, "the path", e)
 			}
-			for _, e := range fe {
-				noCanary(t, "the path", e.Path)
-				if strings.HasPrefix(e.Path, tc.table+".") {
-					t.Errorf("refusal at %s names a setting the table does not hold", e.Path)
-				}
-			}
+			wantRefusals(t, err, tc.want...)
 		})
 	}
 }

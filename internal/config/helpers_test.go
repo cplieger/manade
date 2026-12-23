@@ -3,9 +3,11 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/manade/internal/config/configtest"
 	"go.yaml.in/yaml/v4"
 )
@@ -117,6 +119,26 @@ func wantErr(t *testing.T, err error, subs ...string) {
 		if !strings.Contains(text, s) {
 			t.Errorf("refusals = %q, want them to contain %q", text, s)
 		}
+	}
+}
+
+type fieldRefusal struct {
+	path    string
+	code    errcode.Code
+	message string
+}
+
+// wantRefusals asserts err refuses exactly want, in the order found.
+func wantRefusals(t *testing.T, err error, want ...fieldRefusal) {
+	t.Helper()
+	checkFields(t, err)
+	fe, _ := errors.AsType[FieldErrors](err)
+	got := make([]fieldRefusal, len(fe))
+	for i, e := range fe {
+		got[i] = fieldRefusal{e.Path, e.Code, e.Message}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("refusals = %+v (err %v), want %+v", got, err, want)
 	}
 }
 

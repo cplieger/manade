@@ -40,15 +40,9 @@ const (
 	repositoriesTable = "repositories"
 )
 
-// HostPath is the field path of the host named name, the name an element
-// as in "hosts[nas]"; a name that is not a valid one is not repeated, so the
-// path names the table alone.
-func HostPath(name string) string {
-	if !hostNameRe.MatchString(name) {
-		return hostsTable
-	}
-	return hostsTable + "[" + name + "]"
-}
+// HostPath is the field path of the host named name, a name its table
+// takes, as in "hosts[nas]".
+func HostPath(name string) string { return hostsTable + "[" + name + "]" }
 
 const schemeHTTPS = "https"
 

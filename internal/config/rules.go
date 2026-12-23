@@ -21,8 +21,9 @@ var dockerHubNames = []string{"docker.io", "index.docker.io", "registry-1.docker
 const registryPort = 443
 
 // check runs the rules that join a host's section to the profiles it
-// serves, and each host's ceiling where one is known. Every field is parsed
-// by then.
+// serves, each profile's own cross-field rules, and each host's ceiling
+// where one is known. It runs on a model every setting of which passed its
+// own rule.
 func (c *Config) check(p *problems) {
 	cp := c.controlPlaneAddrs()
 	for i := range c.Hosts {
@@ -193,6 +194,7 @@ func checkAllow(h *Host, to netip.Prefix, c *Ceiling, at string, p *problems) {
 
 func (c *Config) checkProfile(pr *Profile, p *problems) {
 	at := func(key string) string { return profilePath(pr.Name) + "." + key }
+	ownRules(pr, at, p)
 	for i, name := range pr.Hosts {
 		h, ok := c.Host(name)
 		if !ok {

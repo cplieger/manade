@@ -3,6 +3,8 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // oneHost builds scopes, one host h whose section adds lines (each indented
@@ -281,5 +283,91 @@ func TestJSONDocument(t *testing.T) {
 	}
 	if len(cfg.Hosts) != 3 || len(cfg.Profiles) != 4 || len(cfg.Scopes) != 2 {
 		t.Errorf("hosts %d, profiles %d, scopes %d; want 3, 4 and 2", len(cfg.Hosts), len(cfg.Profiles), len(cfg.Scopes))
+	}
+}
+
+// A rule between settings reads only settings that stand: the rules run on
+// a document every setting of which its own rule took, so a refused or
+// missing setting is refused once, at its own path, and no rule derives a
+// second refusal from it.
+func TestARuleBetweenSettingsReadsNoRefusedSetting(t *testing.T) {
+	t.Parallel()
+	const host = `"hosts": {"default": {}}`
+	const (
+		notBool     = "want true or false"
+		profileRule = "want a lowercase DNS label: letters, digits and dashes, at most 32, not starting or ending with a dash"
+	)
+	for _, tc := range []struct {
+		name, doc string
+		section   bool
+		want      []fieldRefusal
+	}{
+		{
+			"a repository's default naming a refused profile",
+			object(host, `"profiles": {"p": {}, "`+canary+`_P": {}}`, `"repositories": {"github:501": {"default_profile": "`+canary+`_P", "write_variable": false}}`),
+			false,
+			[]fieldRefusal{
+				{"repositories[github:501].default_profile", errcode.FieldPattern, profileRule},
+				{profilesTable, errcode.FieldPattern, profileRule},
+			},
+		},
+		{
+			"a missing docker", object(host, jsonProfile(`"docker": null`)),
+			false,
+			[]fieldRefusal{{"profiles[p].docker", errcode.FieldRequired, "required"}},
+		},
+		{
+			"a refused read_only under a writable bind's ancestor",
+			object(host, jsonProfile(`"mounts": [{"bind": "/srv", "target": "/s", "read_only": "no"}, {"bind": "/srv/data", "target": "/d", "read_only": true}]`)),
+			false,
+			[]fieldRefusal{{"profiles[p].mounts[0].read_only", errcode.FieldMalformed, notBool}},
+		},
+		{
+			"the profile's own rules over a refused setting",
+			object(host, jsonProfile(`"runner_image": "docker", "privileged": "no"`)),
+			false,
+			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, notBool}},
+		},
+		{
+			"a section's capacity", `{"hosts": {"nas": {"capacity": {"cpus": "lots", "memory": "4GiB"}}}}`,
+			true,
+			[]fieldRefusal{{"hosts[nas].capacity", errcode.FieldUnknown, "refused: capacity is the pool's setting, never part of a host's section"}},
+		},
+		{
+			"a section's accepting", `{"hosts": {"nas": {"accepting": "no"}}}`,
+			true,
+			[]fieldRefusal{{"hosts[nas].accepting", errcode.FieldUnknown, "refused: a drain is the pool's setting, never part of a host's section"}},
+		},
+		{
+			"a section profile's own rules over a refused setting", `{"hosts": {"nas": {}}, "profiles": {"p": {"runner_image": "docker", "privileged": "no"}}}`,
+			true,
+			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, notBool}},
+		},
+		{
+			"memory plus swap beside a refused setting",
+			object(`"hosts": {"default": {"capacity": {"cpus": 16, "memory": "8388607TiB"}}}`, `"history": {"runs": "oops"}`, jsonProfile(`"memory": "8388607TiB", "swap": "1TiB"`)),
+			false,
+			[]fieldRefusal{{"history.runs", errcode.FieldMalformed, "want whole days from 7d to 400d"}},
+		},
+		{
+			"a section profile's own rules once every setting stands", `{"hosts": {"nas": {}}, "profiles": {"p": {"runner_image": "docker"}}}`,
+			true,
+			[]fieldRefusal{
+				{"profiles[p].allow_privilege_escalation", errcode.FieldMalformed, "runner_image: docker needs allow_privilege_escalation: true, because dockerd starts through sudo"},
+				{"profiles[p].privileged", errcode.FieldMalformed, "runner_image: docker needs privileged: true, because a job's own daemon needs it, so it runs only on an open host"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
+			if tc.section {
+				_, err = sectionFixture(nasSelf(), []byte(tc.doc))
+			}
+			for _, e := range paths(t, err) {
+				noCanary(t, "the path", e)
+			}
+			wantRefusals(t, err, tc.want...)
+		})
 	}
 }

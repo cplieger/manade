@@ -1,9 +1,7 @@
 package config
 
 import (
-	"maps"
 	"net/netip"
-	"slices"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -22,14 +20,15 @@ type docSection struct {
 
 // ParseSection validates settings, the section the control plane delivered
 // to host self, with the parser every write path runs, against self's
-// ceiling. A section names hosts[<self.Name>] alone, the profiles that host
+// ceiling. self.Name is a name CheckHostName takes, as readSelf checks of
+// MANADE_HOST. A section names hosts[<self.Name>] alone, the profiles that host
 // serves with no host list, images.refresh and pool.host_address; capacity,
 // a drain, a profile's host order and the pool's state are the pool's, never
 // a host's. It answers the model holding that one host, each profile listing
 // it, or FieldErrors.
 func ParseSection(self *Self, settings []byte) (*Config, error) {
 	var d docSection
-	if err := decode(settings, &d); err != nil {
+	if err := decode(settings, &d, sectionKeys(self.Name)); err != nil {
 		return nil, err
 	}
 	var p problems
@@ -44,27 +43,37 @@ func ParseSection(self *Self, settings []byte) (*Config, error) {
 		p.add("pool.host_address", CheckDialAddress(a))
 		cfg.HostAddress = a
 	}
-	if len(cfg.Hosts) == 1 {
-		cfg.check(&p)
+	if err := p.err(); err != nil {
+		return nil, err
 	}
+	cfg.check(&p)
 	if err := p.err(); err != nil {
 		return nil, err
 	}
 	return cfg, nil
 }
 
-// host parses the section's one host, name, refusing any other.
-func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host, bool) {
-	for _, other := range slices.Sorted(maps.Keys(d.Hosts)) {
-		if other != name {
-			p.refuse(HostPath(other), errcode.FieldUnknown, "a section holds only this host's settings, named by its MANADE_HOST")
+const sectionHostRule = "a section holds only this host's settings, named by its MANADE_HOST"
+
+// sectionKeys is the key rule of host self's section: its hosts map takes
+// self's name alone, and its other maps keep the document's rules.
+func sectionKeys(self string) keyRule {
+	return func(table, key string) error {
+		if table == hostsTable && key != self {
+			return &problemError{text: sectionHostRule, code: errcode.FieldUnknown}
 		}
+		return documentKeys(table, key)
 	}
-	dh, ok := d.Hosts[name]
-	if !ok {
+}
+
+// host parses the section's one host, name, the one hosts key its section
+// takes.
+func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host, bool) {
+	if len(entries(p, sectionKeys(name), hostsTable, d.Hosts)) == 0 {
 		p.required(HostPath(name))
 		return Host{}, false
 	}
+	dh := d.Hosts[name]
 	path := HostPath(name)
 	if dh.Capacity != nil {
 		p.refuse(path+".capacity", errcode.FieldUnknown, "refused: capacity is the pool's setting, never part of a host's section")
@@ -72,6 +81,9 @@ func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host
 	if dh.Accepting != "" {
 		p.refuse(path+".accepting", errcode.FieldUnknown, "refused: a drain is the pool's setting, never part of a host's section")
 	}
+	// The pool's settings are refused above; cleared, the host parse reads
+	// neither.
+	dh.Capacity, dh.Accepting = nil, ""
 	h := dh.parse(name, path, refresh, p)
 	h.Accepting = true
 	return h, true
@@ -81,7 +93,7 @@ func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host
 // what is the pool's: their host order and state.
 func (d *docSection) profiles(host string, p *problems) []Profile {
 	out := make([]Profile, 0, len(d.Profiles))
-	for _, name := range entries(p, profilesTable, d.Profiles) {
+	for _, name := range entries(p, sectionKeys(host), profilesTable, d.Profiles) {
 		dp := d.Profiles[name]
 		at := profilePath(name) + "."
 		if dp.Hosts != nil {

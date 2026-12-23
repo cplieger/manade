@@ -59,7 +59,7 @@ type RepositoryFacts struct {
 
 // Includes reports whether the profile may serve the repository id.
 func (p *Profile) Includes(id forge.ID) bool {
-	return p.Access == nil || slices.Contains(p.Access, id)
+	return p.AccessAll || slices.Contains(p.Access, id)
 }
 
 // repositoryPath is the field path of the repositories entry of id, the
@@ -93,7 +93,7 @@ func identity(p *problems, path, raw string) (forge.ID, bool) {
 
 func (d *document) repositories(p *problems) []Repository {
 	out := make([]Repository, 0, len(d.Repositories))
-	for _, key := range entries(p, repositoriesTable, d.Repositories) {
+	for _, key := range entries(p, documentKeys, repositoriesTable, d.Repositories) {
 		id, _ := forge.ParseID(key)
 		path := repositoryPath(id)
 		dr := d.Repositories[key]
@@ -109,14 +109,14 @@ func (d *document) repositories(p *problems) []Repository {
 }
 
 // access parses a profile's access: all, or a list of repository
-// identities, none twice.
-func access(p *problems, path string, raw any) []forge.ID {
+// identities, none twice. An access left out or refused grants nothing.
+func access(p *problems, path string, raw any) (ids []forge.ID, all bool) {
 	switch v := raw.(type) {
 	case nil:
-		return nil
+		return nil, false
 	case string:
 		if v == "all" {
-			return nil
+			return nil, true
 		}
 	case []any:
 		out, seen := []forge.ID{}, make(map[forge.ID]bool, len(v))
@@ -136,10 +136,10 @@ func access(p *problems, path string, raw any) []forge.ID {
 				out, seen[id] = append(out, id), true
 			}
 		}
-		return out
+		return out, false
 	}
 	p.refuse(path, errcode.FieldUnion, "want all or a list of repository identities")
-	return nil
+	return nil, false
 }
 
 // checkAccess refuses an elevated profile, or one an elevated host serves,
@@ -148,7 +148,7 @@ func access(p *problems, path string, raw any) []forge.ID {
 func (c *Config) checkAccess(p *problems) {
 	for i := range c.Profiles {
 		pr := &c.Profiles[i]
-		if pr.Access != nil {
+		if !pr.AccessAll {
 			continue
 		}
 		at := profilePath(pr.Name) + ".access"

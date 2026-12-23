@@ -476,10 +476,11 @@ func (g *generation) profileIndex(name string) int {
 func sameSpec(a, b *config.Profile) bool {
 	x, y := *a, *b
 	for _, p := range []*config.Profile{&x, &y} {
-		p.Scopes, p.Access, p.Hosts, p.Retiring, p.Deleting = nil, nil, nil, nil, false
+		p.Scopes, p.Access, p.AccessAll, p.Hosts, p.Retiring, p.Deleting = nil, nil, false, nil, nil, false
 		p.MaxRunners, p.MaxLifetime, p.IdleTimeout = 0, 0, 0
 		// Definition holds most of the fields above as written (all but
-		// Access), so the comparison reads the typed fields alone.
+		// Access and AccessAll), so the comparison reads the typed fields
+		// alone.
 		p.Definition = nil
 	}
 	return reflect.DeepEqual(x, y)

@@ -228,7 +228,7 @@ func TestTheFirstStartHoldsEveryMember(t *testing.T) {
 		"times":          p.MaxLifetime == 2*time.Hour && p.IdleTimeout == 10*time.Minute,
 		"notElevated":    len(p.Grants()) == 0,
 		"hosts":          slices.Equal(p.Hosts, []string{"default"}),
-		"accessAll":      p.Access == nil,
+		"accessAll":      p.AccessAll && p.Access == nil,
 		"noRepository":   len(cfg.Repositories) == 0,
 	}
 	for name, ok := range checks {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/manade/internal/forge"
 )
 
@@ -79,7 +80,7 @@ func TestServedRepositoriesAndAccessAcrossAccounts(t *testing.T) {
 		t.Errorf("repositories = %+v, want %+v", cfg.Repositories, want)
 	}
 	small, build := profile(t, cfg, "small"), profile(t, cfg, "build")
-	if small.Access != nil || !small.Includes(id("github:502")) {
+	if !small.AccessAll || small.Access != nil || !small.Includes(id("github:502")) {
 		t.Errorf("small access = %v, want every served repository", small.Access)
 	}
 	if !slices.Equal(build.Access, []forge.ID{id("github:501"), id("github:601"), id("github:602")}) {
@@ -89,7 +90,7 @@ func TestServedRepositoriesAndAccessAcrossAccounts(t *testing.T) {
 		t.Error("build includes github:502 or not github:501")
 	}
 	all := profile(t, mustBuildJSON(t, &Config{}, served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {"access": "all"}`)), "small")
-	if all.Access != nil {
+	if !all.AccessAll || all.Access != nil {
 		t.Errorf("access all = %v, want every served repository", all.Access)
 	}
 	empty := profile(t, mustBuildJSON(t, &Config{}, served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "none": {"access": []}`)), "none")
@@ -316,6 +317,41 @@ func TestASectionNamesNoRepository(t *testing.T) {
 		t.Parallel()
 		if _, err := sectionFixture(self, []byte(`{"hosts": {"nas": {}}, "profiles": {"p": {"allow_root": true}}}`)); err != nil {
 			t.Errorf("an elevated profile in a section: %v", err)
+		}
+	})
+}
+
+// A refused or missing access setting grants nothing: no rule reads it as
+// every repository, so an elevated profile whose access does not stand is
+// refused at its access alone, never as a profile serving every repository.
+func TestARefusedOrMissingAccessGrantsNothing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, access string
+		want         fieldRefusal
+	}{
+		{"missing", `null`, fieldRefusal{"profiles[p].access", errcode.FieldRequired, "required"}},
+		{"refused", `5`, fieldRefusal{"profiles[p].access", errcode.FieldUnion, "want all or a list of repository identities"}},
+		{"all", `"all"`, fieldRefusal{"profiles[p].access", codeAccessAllElevated, "an elevated profile must list the repositories it serves (it sets allow_root)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := object(`"hosts": {"default": {}}`, jsonProfile(`"allow_root": true, "access": `+tc.access))
+			cfg, err := parseFixture([]byte(d), nil, Facts{})
+			if cfg != nil {
+				t.Errorf("cfg = %+v, want no model from a refused save", cfg)
+			}
+			wantRefusals(t, err, tc.want)
+		})
+	}
+	t.Run("a section's profile", func(t *testing.T) {
+		t.Parallel()
+		cfg, err := sectionFixture(nasSelf(), []byte(`{"hosts": {"nas": {}}, "profiles": {"p": {}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pr := profile(t, cfg, "p"); pr.AccessAll || pr.Includes(id("github:501")) {
+			t.Errorf("a section's profile includes github:501 (all %v), want it to serve none: its access is the pool's", pr.AccessAll)
 		}
 	})
 }

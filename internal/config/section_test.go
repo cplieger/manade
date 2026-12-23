@@ -68,7 +68,7 @@ func TestParseSectionRefusals(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, doc, path string }{
 		{"noOwnHost", `{"hosts": {}}`, "hosts[nas]"},
-		{"anotherHost", `{"hosts": {"nas": {}, "lan": {}}}`, "hosts[lan]"},
+		{"anotherHost", `{"hosts": {"nas": {}, "lan": {}}}`, hostsTable},
 		{"capacity", `{"hosts": {"nas": {"capacity": {"cpus": 2, "memory": "4GiB"}}}}`, "hosts[nas].capacity"},
 		{"accepting", `{"hosts": {"nas": {"accepting": false}}}`, "hosts[nas].accepting"},
 		{"profileHosts", `{"hosts": {"nas": {}}, "profiles": {"p": {"hosts": ["nas"]}}}`, "profiles[p].hosts"},
@@ -101,7 +101,7 @@ func TestParseSectionMatchesTheDocument(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, host, profile string }{
 		{"privilegedOnAClosedHost", `{}`, `"privileged": true`},
-		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8"}]}}`, `"cpus": 1`},
+		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8", "ports": [53]}]}}`, `"cpus": 1`},
 		{"dockerHubOffTheInternet", `{"egress": {"internet": false}}`, `"image": "library/ubuntu:24.04"`},
 		{"aProtectedMount", `{}`, `"mounts": [{"bind": "/run/manade/x", "target": "/m"}]`},
 		{"aBadSize", `{}`, `"memory": "lots"`},

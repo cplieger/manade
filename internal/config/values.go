@@ -171,9 +171,10 @@ func parsePositiveSize(raw string) (int64, error) {
 // notScalar for an object or a list.
 type scalar string
 
-// notScalar is a NUL, which no field takes, so field refuses it at its own
-// path beside the document's other refusals: an error from UnmarshalJSONFrom
-// would end the decode, which answers one refusal.
+// notScalar is a NUL, which no setting takes: it leaves an object or a list
+// to the setting's parser, which refuses it at its own path beside the
+// document's other refusals. An error from UnmarshalJSONFrom would fail the
+// decode instead, which answers only its first error.
 const notScalar scalar = "\x00"
 
 // UnmarshalJSONFrom takes a string, a number or a boolean.

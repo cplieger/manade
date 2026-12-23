@@ -142,13 +142,12 @@ func (d *document) apply(cfg *Config, p *problems) {
 	cfg.Repositories = d.repositories(p)
 	cfg.Hosts = d.hosts(refresh, p)
 	cfg.Profiles = d.profiles(p)
-	cfg.check(p)
 }
 
 // hosts parses the hosts map, sorted by name.
 func (d *document) hosts(refresh time.Duration, p *problems) []Host {
 	out := make([]Host, 0, len(d.Hosts))
-	for _, name := range entries(p, hostsTable, d.Hosts) {
+	for _, name := range entries(p, documentKeys, hostsTable, d.Hosts) {
 		path := HostPath(name)
 		dh := d.Hosts[name]
 		present(p, path+".accepting", string(dh.Accepting))

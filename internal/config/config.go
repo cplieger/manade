@@ -154,15 +154,21 @@ func Committed(data []byte) (*Config, error) {
 // build validates settings document data into cfg, which holds the
 // environment's settings. prev is the model data replaces, or nil for a
 // first document; the rules on a profile being deleted and on a retiring
-// default profile read it.
+// default profile read it. The rules between settings run once every
+// setting has passed its own rule, so none reads a setting that was
+// refused or left out.
 func build(cfg *Config, data []byte, prev *Config, facts Facts) error {
 	var d document
-	if err := decode(data, &d); err != nil {
+	if err := decode(data, &d, documentKeys); err != nil {
 		return err
 	}
 	var p problems
 	cfg.ceilings = facts.Ceilings
 	d.apply(cfg, &p)
+	if err := p.err(); err != nil {
+		return err
+	}
+	cfg.check(&p)
 	cfg.checkAccess(&p)
 	cfg.checkServed(prev, facts.Inventory, &p)
 	if prev != nil {
@@ -172,12 +178,13 @@ func build(cfg *Config, data []byte, prev *Config, facts Facts) error {
 }
 
 // decode decodes data into v under the shared JSON input rule, answering a
-// refusal as FieldErrors holding its one field.
-func decode(data []byte, v any) error {
+// refusal as FieldErrors holding its one field, whose path follows keys, the
+// parse's key rule.
+func decode(data []byte, v any, keys keyRule) error {
 	lim := jsonx.DefaultLimits()
 	lim.RefuseUnknownFields = true
 	if err := jsonx.Unmarshal(data, v, lim); err != nil {
-		return FieldErrors{decodeError(reflect.TypeOf(v), data, err)}
+		return FieldErrors{decodeError(reflect.TypeOf(v), keys, data, err)}
 	}
 	return nil
 }
@@ -185,15 +192,15 @@ func decode(data []byte, v any) error {
 // decodeError answers a document of type schema that did not decode as its
 // one refusal, the first the decoder reports. The decoder's own text quotes
 // the input, so only its class is kept.
-func decodeError(schema reflect.Type, data []byte, err error) FieldError {
+func decodeError(schema reflect.Type, keys keyRule, data []byte, err error) FieldError {
 	if le, ok := errors.AsType[*jsonx.LimitError](err); ok {
 		return limitRefusal(le)
 	}
 	if oe, ok := errors.AsType[*jsonx.OffsetError](err); ok {
-		return offsetRefusal(schema, data, oe)
+		return offsetRefusal(schema, keys, data, oe)
 	}
 	if te, ok := errors.AsType[*jsonv1.UnmarshalTypeError](err); ok && te.Type != nil {
-		return typeRefusal(schema, data, te)
+		return typeRefusal(schema, keys, data, te)
 	}
 	return FieldError{Path: documentPath, Code: errcode.FieldMalformed, Message: "want one JSON object"}
 }
@@ -212,7 +219,7 @@ func limitRefusal(le *jsonx.LimitError) FieldError {
 
 // offsetRefusal answers a refusal at a byte of data. An unknown or repeated
 // member is reported at the object holding it.
-func offsetRefusal(schema reflect.Type, data []byte, oe *jsonx.OffsetError) FieldError {
+func offsetRefusal(schema reflect.Type, keys keyRule, data []byte, oe *jsonx.OffsetError) FieldError {
 	ptr, in := pointerAt(data, oe.Offset)
 	code, msg := errcode.FieldMalformed, "want one JSON object: the document is not valid JSON"
 	switch {
@@ -225,7 +232,7 @@ func offsetRefusal(schema reflect.Type, data []byte, oe *jsonx.OffsetError) Fiel
 	case errors.Is(oe, jsonx.ErrTrailingData):
 		ptr, msg = "", "want one JSON object"
 	}
-	path, refused := pointerPath(schema, ptr, in)
+	path, refused := pointerPath(schema, keys, ptr, in)
 	switch {
 	case refused != nil:
 		return refusalOf(cmp.Or(path, documentPath), refused)
@@ -239,10 +246,10 @@ func offsetRefusal(schema reflect.Type, data []byte, oe *jsonx.OffsetError) Fiel
 // decodes through encoding/json's Decoder, whose te.Offset counts from the
 // value it decodes, after the whitespace before the document, and ends after
 // a scalar or just after a container's opening token.
-func typeRefusal(schema reflect.Type, data []byte, te *jsonv1.UnmarshalTypeError) FieldError {
+func typeRefusal(schema reflect.Type, keys keyRule, data []byte, te *jsonv1.UnmarshalTypeError) FieldError {
 	lead := len(data) - len(bytes.TrimLeft(data, " \t\r\n"))
 	ptr, in := pointerAt(data, lead+int(te.Offset)-1)
-	path, refused := pointerPath(schema, ptr, in)
+	path, refused := pointerPath(schema, keys, ptr, in)
 	if refused != nil {
 		return refusalOf(cmp.Or(path, documentPath), refused)
 	}
@@ -260,11 +267,13 @@ func typeRefusal(schema reflect.Type, data []byte, te *jsonv1.UnmarshalTypeError
 	return FieldError{Path: cmp.Or(path, documentPath), Code: errcode.FieldMalformed, Message: msg}
 }
 
-// pointerAt answers the pointer to the token of data that holds byte at, and
-// the kind of each container its tokens are read in, '{' or '[' by depth.
-// Where data cannot be read up to at, the token that fails is named by the
-// member whose value it is, or else by its container: the document reads no
-// further, so no position after the last token read is its own.
+// pointerAt answers the pointer to the token of data that holds byte at, an
+// offset the decoder reported within a token (one between tokens reads the
+// next token), and the kind of each container its tokens are read in, '{' or
+// '[' by depth. Where data cannot be read up to at, the token that fails is
+// named by the member whose value it is, or else by its container: the
+// document reads no further, so no position after the last token read is its
+// own.
 func pointerAt(data []byte, at int) (jsontext.Pointer, []jsontext.Kind) {
 	dec := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 	var err error
@@ -289,15 +298,15 @@ func pointerAt(data []byte, at int) (jsontext.Pointer, []jsontext.Kind) {
 // tokens are read in containers of the kinds in, as a field path from the
 // schema's own member names and list indices. It ends at the first token the
 // schema does not model, so a key the operator chose under a value of
-// another shape never reaches it. Where the pointer passes a key its table
+// another shape never reaches it. Where the pointer passes a key keys
 // refuses, or a container of another kind than its member's, it also answers
 // that refusal, the document's own at the path: the decoder's under it names
 // no setting.
-func pointerPath(schema reflect.Type, ptr jsontext.Pointer, in []jsontext.Kind) (string, error) {
+func pointerPath(schema reflect.Type, keys keyRule, ptr jsontext.Pointer, in []jsontext.Kind) (string, error) {
 	var b strings.Builder
 	t, member := schema, ""
 	for tok := range ptr.Tokens() {
-		next, name, err := pathStep(t, member, tok, in[0], &b)
+		next, name, err := pathStep(t, keys, member, tok, in[0], &b)
 		if next == nil || err != nil {
 			return b.String(), err
 		}
@@ -309,7 +318,7 @@ func pointerPath(schema reflect.Type, ptr jsontext.Pointer, in []jsontext.Kind) 
 // pathStep writes tok, read in a container of kind in, onto b and answers the
 // type and member name it reaches. A nil type ends the path: t models
 // nothing under tok, or tok's refusal is the answer.
-func pathStep(t reflect.Type, member, tok string, in jsontext.Kind, b *strings.Builder) (reflect.Type, string, error) {
+func pathStep(t reflect.Type, keys keyRule, member, tok string, in jsontext.Kind, b *strings.Builder) (reflect.Type, string, error) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -327,7 +336,7 @@ func pathStep(t reflect.Type, member, tok string, in jsontext.Kind, b *strings.B
 	case (t.Kind() == reflect.Map || t.Kind() == reflect.Struct) && in != '{':
 		return nil, "", invalid("want an object")
 	case t.Kind() == reflect.Map:
-		return entryStep(t, member, tok, b)
+		return entryStep(t, keys, member, tok, b)
 	case t.Kind() == reflect.Struct:
 		return memberStep(t, tok, b)
 	}
@@ -335,13 +344,12 @@ func pathStep(t reflect.Type, member, tok string, in jsontext.Kind, b *strings.B
 }
 
 // entryStep is pathStep for a key of map t, the document's member named
-// member: a table's entry, or the key's refusal.
-func entryStep(t reflect.Type, member, tok string, b *strings.Builder) (reflect.Type, string, error) {
-	check, isTable := tableKeys[member]
-	if !isTable {
+// member: a table's entry, or the key's refusal under keys.
+func entryStep(t reflect.Type, keys keyRule, member, tok string, b *strings.Builder) (reflect.Type, string, error) {
+	if _, isTable := tableKeys[member]; !isTable {
 		return nil, "", nil
 	}
-	if err := check(tok); err != nil {
+	if err := keys(member, tok); err != nil {
 		return nil, "", err
 	}
 	b.WriteString("[" + tok + "]")
@@ -389,13 +397,22 @@ var tableKeys = map[string]func(string) error{
 	hostsTable: CheckHostName, profilesTable: checkProfileName, repositoriesTable: checkRepositoryKey,
 }
 
-// entries answers the keys of the document's table m that its rule takes,
+// keyRule answers the refusal of key in the table named table, one of
+// tableKeys', or nil when the table takes it: the rule of one parse, which
+// the parser and the decode's refusal path share.
+type keyRule func(table, key string) error
+
+// documentKeys is the settings document's key rule: each table's in
+// tableKeys.
+func documentKeys(table, key string) error { return tableKeys[table](key) }
+
+// entries answers the keys of the document's table m that keys takes,
 // sorted, refusing each other key at the table. Nothing under a refused key
 // is checked: no path names its entry, so a refusal under it would name a
 // setting the table does not hold.
-func entries[V any](p *problems, table string, m map[string]V) []string {
+func entries[V any](p *problems, keys keyRule, table string, m map[string]V) []string {
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(m)), func(key string) bool {
-		err := tableKeys[table](key)
+		err := keys(table, key)
 		p.add(table, err)
 		return err != nil
 	})

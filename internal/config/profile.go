@@ -158,8 +158,10 @@ type Profile struct {
 	// Scopes holds scope keys as written; nil means every scope. A key
 	// that names no configured scope serves nothing.
 	Scopes []string
-	// Access lists the repositories the profile may serve; nil means every
-	// served repository.
+	// Access lists the repositories the profile may serve beside AccessAll,
+	// which marks one that may serve every served repository (access: all).
+	// A profile with neither serves none, as a host's section holds, whose
+	// access is the pool's.
 	Access []forge.ID
 	// Definition is the profile's document entry without its access: what a
 	// document holding it as the entry reads back as this profile.
@@ -183,6 +185,7 @@ type Profile struct {
 	IdleTimeout              time.Duration
 	MaxRunners               int
 	AllowPrivilegeEscalation bool
+	AccessAll                bool
 	DockerDefaultCaps        bool
 	AllowRoot                bool
 	Privileged               bool
@@ -288,11 +291,12 @@ func (p *Profile) grants() []grant {
 func profilePath(name string) string { return profilesTable + "[" + name + "]" }
 
 func (d *document) profiles(p *problems) []Profile {
-	if len(d.Profiles) == 0 {
+	names := entries(p, documentKeys, profilesTable, d.Profiles)
+	if len(names) == 0 {
 		p.refuseRange("profiles", atLeastOne(errcode.RangeItems), "define at least one profile")
 	}
-	out := make([]Profile, 0, len(d.Profiles))
-	for _, name := range entries(p, profilesTable, d.Profiles) {
+	out := make([]Profile, 0, len(names))
+	for _, name := range names {
 		dp := d.Profiles[name]
 		at := profilePath(name) + "."
 		if dp.Hosts == nil {
@@ -327,13 +331,12 @@ func (fp *docProfile) parse(name string, p *problems) Profile {
 	if fp.Scopes != nil {
 		pr.Scopes = append([]string{}, *fp.Scopes...)
 	}
-	pr.Access = access(p, at("access"), fp.Access)
+	pr.Access, pr.AccessAll = access(p, at("access"), fp.Access)
 	if fp.Hosts != nil {
 		pr.Hosts = fp.hosts(at("hosts"), p)
 	}
 	pr.Deleting = field(p, at("deleting"), fp.Deleting, parseBool)
 	pr.Retiring = retiring(p, at("retiring"), fp.Retiring)
-	ownRules(&pr, at, p)
 	pr.Definition = fp.definition()
 	return pr
 }
@@ -408,10 +411,6 @@ func (fp *docProfile) resources(pr *Profile, at func(string) string, p *problems
 	pr.MilliCPUs = need(p, at("cpus"), fp.CPUs, parseCPUs)
 	pr.Memory = need(p, at("memory"), fp.Memory, parseMemory)
 	pr.Swap = need(p, at("swap"), fp.Swap, parseSize)
-	// Docker's MemorySwap is memory plus swap; a wrapped sum sends no swap cap.
-	if pr.Swap > 0 && pr.Memory > math.MaxInt64-pr.Swap {
-		p.add(at("swap"), outside("memory plus swap is too large", nil))
-	}
 	pr.PIDs = need(p, at("pids"), fp.PIDs, positive(1<<22))
 	pr.Disk = field(p, at("disk"), fp.Disk, parsePositiveSize)
 	pr.ShmSize = field(p, at("shm_size"), fp.ShmSize, parsePositiveSize)
@@ -515,9 +514,13 @@ func (fp *docProfile) hosts(path string, p *problems) []string {
 	return out
 }
 
-// ownRules are the profile's own cross-field checks: escalation and the
-// shipped docker image.
+// ownRules are the profile's own cross-field checks: memory plus swap,
+// escalation and the shipped docker image.
 func ownRules(pr *Profile, at func(string) string, p *problems) {
+	// Docker's MemorySwap is memory plus swap; a wrapped sum sends no swap cap.
+	if pr.Swap > 0 && pr.Memory > math.MaxInt64-pr.Swap {
+		p.add(at("swap"), outside("memory plus swap is too large", nil))
+	}
 	// sudo cannot change its uid and gid with SETUID and SETGID dropped.
 	if pr.AllowPrivilegeEscalation && !pr.Privileged &&
 		(!slices.Contains(pr.Capabilities, "SETUID") || !slices.Contains(pr.Capabilities, "SETGID")) {

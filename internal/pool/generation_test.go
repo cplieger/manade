@@ -52,6 +52,7 @@ func TestAnIdleRunnerIsReplacedOnlyWhenItsProfileChanged(t *testing.T) {
 		{name: "resized", edit: func(p *config.Profile) { p.MilliCPUs = 1000 }, retired: true},
 		{name: "maxRunnersOnly", edit: func(p *config.Profile) { p.MaxRunners = 5 }},
 		{name: "accessOnly", edit: func(p *config.Profile) { p.Access = []forge.ID{{Forge: forge.GitHub, Native: "501"}} }},
+		{name: "accessAllOnly", edit: func(p *config.Profile) { p.AccessAll = !p.AccessAll }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
