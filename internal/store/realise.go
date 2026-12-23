@@ -406,21 +406,20 @@ func CheckDerive(stored []Binding, seq uint64, rows []Binding) error {
 	for i := range rows {
 		after[rows[i].ID] = &rows[i]
 	}
-	return checkKeys(after, rows)
+	return checkKeys(after)
 }
 
-// checkKeys answers the first key rule rows break once written over the
-// stored rows, after: no key held by two active bindings, and each of rows
-// that is a permission predecessor naming its key's active binding, none
-// when the key has none.
-func checkKeys(after map[string]*Binding, rows []Binding) error {
+// checkKeys answers the first key rule the rows after a write break: no key
+// held by two active bindings, and each permission predecessor, written or
+// only stored, naming its key's active binding, none when the key has none.
+func checkKeys(after map[string]*Binding) error {
 	active, err := activeByKey(after)
 	if err != nil {
 		return err
 	}
-	for i := range rows {
-		if p := &rows[i]; p.DrainClass == DrainPermission && p.ReplacedBy != active[string(p.key())] {
-			return fmt.Errorf("store: binding %d: a permission predecessor names a replacement other than its key's active binding", i)
+	for _, p := range after {
+		if p.DrainClass == DrainPermission && p.ReplacedBy != active[string(p.key())] {
+			return errors.New("store: a permission predecessor names a replacement other than its key's active binding")
 		}
 	}
 	return nil
@@ -743,8 +742,37 @@ func WriteRealised(tx *bolttable.Tx, rows []Binding) error {
 		if err := checkBinding(&rows[i], cur.Sequence); err != nil {
 			return fmt.Errorf("store: realised %d: %w", i, err)
 		}
+		if err := checkAttested(was, &rows[i]); err != nil {
+			return fmt.Errorf("store: realised %d: %w", i, err)
+		}
 		if err := bindings.Put(tx, []byte(rows[i].ID), &rows[i]); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// checkAttested holds each served_on b records and was does not to b's
+// current objects: its scale set and, on a group binding, its group, proven,
+// with the member read back on that group, so no service is attested on
+// objects the binding no longer holds or before its member is in the group.
+// A served_on already stored stays when the objects change. b's members are
+// was's, as onlyRealised checked.
+func checkAttested(was, b *Binding) error {
+	g := &b.GitHub
+	for j := range b.Members {
+		m := &b.Members[j]
+		if m.ServedOn == nil || was.Members[j].ServedOn != nil && *was.Members[j].ServedOn == *m.ServedOn {
+			continue
+		}
+		switch on := m.ServedOn; {
+		case g.ScaleSet == nil || on.ScaleSet != g.ScaleSet.ID:
+			return fmt.Errorf("member %d: a service attested on another scale set than the binding's", j)
+		case b.Strategy != StrategyGroup:
+		case g.Group == nil || on.Group != g.Group.RESTID || g.Ownership != OwnershipProven:
+			return fmt.Errorf("member %d: a service attested on a group not proven the binding's", j)
+		case m.ReadBackGroup != on.Group:
+			return fmt.Errorf("member %d: a service attested before the member reads back in its group", j)
 		}
 	}
 	return nil

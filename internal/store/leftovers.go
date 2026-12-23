@@ -128,8 +128,9 @@ func drainJobsKey(j *DrainJobs) []byte {
 
 // PutDrainJobs records j, replacing the row of its binding and member, in a
 // transaction that refuses it unless it is the current drain's: the binding
-// draining since j.Since, or j.Member leaving under j.LeavingSeq, so a read
-// taken before a restore or a re-grant never lands on the next drain.
+// draining since j.Since, or j.Member leaving under j.LeavingSeq from a
+// recorded cutoff, and read at or after that drain's start, so a read taken
+// before a restore, a re-grant or the cutoff never lands on the drain.
 func (s *Store) PutDrainJobs(ctx context.Context, j *DrainJobs) error {
 	if j.Binding == "" || j.ReadAt.IsZero() {
 		return errors.New("store: drain jobs need their binding and read time")
@@ -151,10 +152,15 @@ func (b *Binding) drains(j *DrainJobs) bool {
 		return false
 	}
 	if j.Member == nil {
-		return j.LeavingSeq == 0 && j.Since.Equal(b.Since)
+		return j.LeavingSeq == 0 && j.Since.Equal(b.Since) && !j.ReadAt.Before(b.Since)
 	}
 	i := slices.IndexFunc(b.Members, func(m Member) bool { return m.Repository == *j.Member })
-	return i >= 0 && j.Since.IsZero() && b.Members[i].Departure == DepartureSettings && b.Members[i].LeavingSeq == j.LeavingSeq
+	if i < 0 {
+		return false
+	}
+	m := &b.Members[i]
+	return j.Since.IsZero() && m.Departure == DepartureSettings && m.LeavingSeq == j.LeavingSeq &&
+		!m.LeavingSince.IsZero() && !j.ReadAt.Before(m.LeavingSince)
 }
 
 // DrainJobs answers the drain jobs of the binding id: its own row first,

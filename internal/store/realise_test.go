@@ -567,6 +567,15 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 		next.ReplacedBy = other.ID
 		refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{next, other}), replacement)
 	})
+	t.Run("a successor cut while its stored predecessor still names it", func(t *testing.T) {
+		pred, succ := frozenBinding(t, at), groupBinding(t, at)
+		succ.ID, pred.ReplacedBy = "b-8", "b-8"
+		s := stored(t, pred)
+		seed(t, s, Derived{Revision: 1, Sequence: 1}, succ)
+		next := succ
+		next.State, next.Cause, next.Since = StateCut, "superseded", at.Add(2*time.Hour)
+		refused(t, commit(t.Context(), s, Derived{Revision: 1, Sequence: 2}, []Binding{next}), replacement)
+	})
 	t.Run("a cut binding returns", func(t *testing.T) {
 		cut := groupBinding(t, at)
 		cut.State, cut.Cause = StateCut, "superseded"
@@ -796,6 +805,56 @@ func TestARealiserWriteRefusesIncoherentGroupEvidence(t *testing.T) {
 	})
 }
 
+// A service the realiser attests anew is on the binding's current objects:
+// its scale set and its group, proven, with the member read back in that
+// group. A service already stored stays when the objects change, which the
+// writers' test checks.
+func TestARealiserAttestsServiceOnTheCurrentObjectsOnly(t *testing.T) {
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	stored := func() Binding {
+		b := groupBinding(t, at)
+		b.GitHub.Ownership, b.GitHub.Served = OwnershipProven, true
+		b.GitHub.ScaleSet = &ScaleSetRef{ID: 5, Name: "build"}
+		b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 5}
+		return b
+	}
+	readBack := func(b *Binding, group int64) {
+		b.Members[1].ReadBackAt, b.Members[1].ReadBackGroup = at.Add(time.Hour), group
+	}
+	const notProven = "a service attested on a group not proven the binding's"
+	const early = "a service attested before the member reads back in its group"
+	for name, c := range map[string]refusal{
+		"on the current objects": {"", func(b *Binding) { readBack(b, 12); b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} }},
+		"on another scale set": {"a service attested on another scale set than the binding's", func(b *Binding) {
+			readBack(b, 12)
+			b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 6}
+		}},
+		"on another group": {notProven, func(b *Binding) { readBack(b, 12); b.Members[1].ServedOn = &ServedOn{Group: 13, ScaleSet: 5} }},
+		"on a group no longer proven": {notProven, func(b *Binding) {
+			readBack(b, 12)
+			b.GitHub.Ownership, b.Members[1].ServedOn = OwnershipAssociated, &ServedOn{Group: 12, ScaleSet: 5}
+		}},
+		"before the member reads back":    {early, func(b *Binding) { b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} }},
+		"on a read-back in another group": {early, func(b *Binding) { readBack(b, 13); b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := mustOpen(t, testPath(t))
+			defer mustClose(t, s)
+			seed(t, s, Derived{Revision: 1, Sequence: 1}, stored())
+			b := stored()
+			c.mutate(&b)
+			err := s.Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{b}) })
+			if c.rule == "" {
+				if err != nil {
+					t.Errorf("write: %v", err)
+				}
+				return
+			}
+			refused(t, err, c.rule)
+		})
+	}
+}
+
 // served is set at a binding's first usable session open on either strategy, so
 // a group proven whose session has not opened yet is a stored state, and a
 // repository binding serves too.
@@ -906,8 +965,13 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 		"the quiet day":              func(b *Binding) { b.QuietSince = at.Add(time.Hour) },
 		"a member's quiet day":       func(b *Binding) { b.Members[1].QuietSince = at.Add(time.Hour) },
 		"a served_on cleared":        func(b *Binding) { b.Members[0].ServedOn = nil },
-		"a served_on moved":          func(b *Binding) { b.Members[0].ServedOn = &ServedOn{Group: 12, ScaleSet: 6} },
-		"a served_on written":        func(b *Binding) { b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5} },
+		"a served_on moved": func(b *Binding) {
+			b.GitHub.ScaleSet, b.Members[0].ServedOn = &ScaleSetRef{ID: 6, Name: "build"}, &ServedOn{Group: 12, ScaleSet: 6}
+		},
+		"a served_on written": func(b *Binding) {
+			b.Members[1].ReadBackAt, b.Members[1].ReadBackGroup = at.Add(time.Hour), 12
+			b.Members[1].ServedOn = &ServedOn{Group: 12, ScaleSet: 5}
+		},
 	}
 	derive := map[string]func(*Binding){
 		"the state":                   func(b *Binding) { b.State, b.Cause = StateCut, "superseded" },

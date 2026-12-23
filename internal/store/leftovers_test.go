@@ -213,28 +213,36 @@ func TestASampleOfAnEndedDrainIsRefusedAfterItsTransition(t *testing.T) {
 // A drain-jobs sample is written only for the drain or the departure it was
 // read for: the binding's own carries its drain's since and a leaving member's
 // its leaving sequence, so a read taken before a restore or a re-grant, and
-// landing after the next drain or withdrawal began, is refused.
+// landing after the next drain or withdrawal began, is refused. A sample read
+// before its drain started, or for a member whose cutoff is not recorded yet,
+// describes no job of that drain and is refused too.
 func TestDrainJobsOfAnotherDrainAreRefused(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	since, leaving, staying, absent := at.Add(time.Hour), gh(t, "github:32"), gh(t, "github:31"), gh(t, "github:33")
+	read := since.Add(time.Hour)
 	active := groupBinding(t, at)
 	active.ID = "b-8"
+	pending := frozenBinding(t, at)
+	pending.ID, pending.Members[1].LeavingSince = "b-6", time.Time{}
 	for name, j := range map[string]DrainJobs{
-		"the binding's sample of another drain":     {Binding: "b-7", Since: at, ReadAt: at},
-		"the binding's sample with no since":        {Binding: "b-7", ReadAt: at},
-		"the binding's sample of an active row":     {Binding: "b-8", Since: at, ReadAt: at},
-		"the sample of no stored binding":           {Binding: "b-9", Since: since, ReadAt: at},
-		"a member's sample of another departure":    {Binding: "b-7", Member: &leaving, LeavingSeq: 2, ReadAt: at},
-		"a member's sample with no sequence":        {Binding: "b-7", Member: &leaving, ReadAt: at},
-		"a member's sample of a member not leaving": {Binding: "b-7", Member: &staying, ReadAt: at},
-		"a member's sample with a since":            {Binding: "b-7", Member: &leaving, LeavingSeq: 1, Since: since, ReadAt: at},
-		"the binding's sample with a sequence":      {Binding: "b-7", Since: since, LeavingSeq: 1, ReadAt: at},
-		"a member's sample of no member":            {Binding: "b-7", Member: &absent, LeavingSeq: 1, ReadAt: at},
+		"the binding's sample of another drain":         {Binding: "b-7", Since: at, ReadAt: read},
+		"the binding's sample with no since":            {Binding: "b-7", ReadAt: read},
+		"the binding's sample of an active row":         {Binding: "b-8", Since: at, ReadAt: read},
+		"the sample of no stored binding":               {Binding: "b-9", Since: since, ReadAt: read},
+		"a member's sample of another departure":        {Binding: "b-7", Member: &leaving, LeavingSeq: 2, ReadAt: read},
+		"a member's sample with no sequence":            {Binding: "b-7", Member: &leaving, ReadAt: read},
+		"a member's sample of a member not leaving":     {Binding: "b-7", Member: &staying, ReadAt: read},
+		"a member's sample with a since":                {Binding: "b-7", Member: &leaving, LeavingSeq: 1, Since: since, ReadAt: read},
+		"the binding's sample with a sequence":          {Binding: "b-7", Since: since, LeavingSeq: 1, ReadAt: read},
+		"a member's sample of no member":                {Binding: "b-7", Member: &absent, LeavingSeq: 1, ReadAt: read},
+		"the binding's sample read before its drain":    {Binding: "b-7", Since: since, ReadAt: since.Add(-time.Second)},
+		"a member's sample read before its cutoff":      {Binding: "b-7", Member: &leaving, LeavingSeq: 1, ReadAt: at},
+		"a member's sample while its cutoff is pending": {Binding: "b-6", Member: &leaving, LeavingSeq: 1, ReadAt: read},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
-			seed(t, s, Derived{Revision: 1, Sequence: 1}, frozenBinding(t, at), active)
+			seed(t, s, Derived{Revision: 1, Sequence: 1}, frozenBinding(t, at), active, pending)
 			if err := s.PutDrainJobs(t.Context(), &j); err == nil {
 				t.Fatal("wrote the sample")
 			}

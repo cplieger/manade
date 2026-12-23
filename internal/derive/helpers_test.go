@@ -198,12 +198,13 @@ func written(stored, rows []store.Binding) []store.Binding {
 }
 
 // asDeleted is rows with the row of id deleted, as the realiser leaves a
-// binding whose objects it deleted: the row stays, so its ID stays taken.
+// binding whose objects it deleted after its cut: the row stays, so its ID
+// stays taken, with no drain class and no replacement, as its cut left it.
 func asDeleted(rows []store.Binding, id string) []store.Binding {
 	out := slices.Clone(rows)
 	for i := range out {
 		if out[i].ID == id {
-			out[i].State = store.StateDeleted
+			out[i].State, out[i].DrainClass, out[i].ReplacedBy = store.StateDeleted, "", ""
 		}
 	}
 	return out
