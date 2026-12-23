@@ -28,7 +28,7 @@ require (
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.37
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
 	github.com/cplieger/go/urlform v1.3.0-dev.2
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.77
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.80
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 	go.yaml.in/yaml/v4 v4.0.0
 )
