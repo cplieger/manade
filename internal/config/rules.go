@@ -196,10 +196,10 @@ func (c *Config) checkProfile(pr *Profile, p *problems) {
 	for i, name := range pr.Hosts {
 		h, ok := c.Host(name)
 		if !ok {
-			p.refuse(at("hosts"), errcode.FieldEnum, "names no host; define it under hosts or list another")
+			p.refuse(at("hosts["+strconv.Itoa(i)+"]"), errcode.FieldEnum, "names no host; define it under hosts or list another")
 			continue
 		}
-		on := listedHost(i)
+		on := c.listedHost(i)
 		checkFits(pr, h, on, at, p)
 		if h.Egress.Open {
 			continue
@@ -213,8 +213,12 @@ func (c *Config) checkProfile(pr *Profile, p *problems) {
 }
 
 // listedHost words the host a profile lists at position i of its hosts, as
-// a refusal of that profile names it: by position, never by its name.
-func listedHost(i int) string {
+// a refusal of that profile names it: by position, never by its name. A
+// host's section lists that host alone and no host list, so it is this host.
+func (c *Config) listedHost(i int) string {
+	if c.Self != nil {
+		return "this host"
+	}
 	return "the host it lists at hosts[" + strconv.Itoa(i) + "]"
 }
 

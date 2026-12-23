@@ -76,25 +76,30 @@ func (c *Config) checkNesting(p *problems) {
 		if h.Egress.Open {
 			continue
 		}
+		both := "a host both list"
+		if c.Self != nil {
+			both = "this host"
+		}
 		all := c.BindSources(h.Name)
 		for k := range all {
 			if !all[k].Mount.ReadOnly {
-				checkAncestor(&all[k], all, reported, p)
+				checkAncestor(&all[k], all, both, reported, p)
 			}
 		}
 	}
 }
 
 // checkAncestor reports writable source a once per source of all, the bind
-// sources on one host, it is a strict ancestor of.
-func checkAncestor(a *BindSource, all []BindSource, reported map[[2]string]bool, p *problems) {
+// sources on one host, it is a strict ancestor of: a pair two hosts share is
+// reported once. both words that host for a source of another profile.
+func checkAncestor(a *BindSource, all []BindSource, both string, reported map[[2]string]bool, p *problems) {
 	for _, b := range all {
 		key := [2]string{a.at(), b.at()}
 		if a.Mount.Source == b.Mount.Source || reported[key] || !pathinside.Root(a.Mount.Source).Contains(b.Mount.Source) {
 			continue
 		}
 		reported[key] = true
-		other := "a bind source of another profile on a host both list"
+		other := "the source of another profile's mounts[" + strconv.Itoa(b.Index) + "] on " + both
 		if b.Profile == a.Profile {
 			other = "the source of this profile's mounts[" + strconv.Itoa(b.Index) + "]"
 		}

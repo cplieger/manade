@@ -349,8 +349,10 @@ func (fp *docProfile) definition() jsontext.Value {
 	return b
 }
 
-// retiring parses the scope keys a profile is leaving, none twice.
+// retiring parses the scope keys a profile is leaving, none twice. A list
+// holding a refused entry answers none, as hosts does.
 func retiring(p *problems, path string, keys []string) []string {
+	n := len(p.errs)
 	var out []string
 	seen := make(map[string]bool, len(keys))
 	for i, k := range keys {
@@ -362,6 +364,9 @@ func retiring(p *problems, path string, keys []string) []string {
 		default:
 			out, seen[lk] = append(out, k), true
 		}
+	}
+	if len(p.errs) > n {
+		return nil
 	}
 	return out
 }
@@ -485,8 +490,10 @@ func (fp *docProfile) mounts(pr *Profile, at func(string) string, p *problems) {
 }
 
 // hosts parses the profile's host list, which names at least one host and
-// none twice.
+// none twice. A list holding a refused entry answers none, so a rule that
+// words a host by its position counts the list as written.
 func (fp *docProfile) hosts(path string, p *problems) []string {
+	n := len(p.errs)
 	if len(*fp.Hosts) == 0 {
 		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one host")
 	}
@@ -502,6 +509,9 @@ func (fp *docProfile) hosts(path string, p *problems) []string {
 		default:
 			out, seen[name] = append(out, name), true
 		}
+	}
+	if len(p.errs) > n {
+		return nil
 	}
 	return out
 }

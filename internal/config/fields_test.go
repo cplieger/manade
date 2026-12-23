@@ -83,7 +83,7 @@ func TestEachRefusalIsAnErrcodeField(t *testing.T) {
 			&errcode.Range{Max: new(int64(512)), Of: errcode.RangeCharacters},
 		},
 		{"vocabulary", `{"profiles": {"p": {"runtime": "kata"}}}`, "profiles[p].runtime", errcode.FieldEnum, nil},
-		{"namesNoHost", `{"profiles": {"p": {"hosts": ["nas"]}}}`, "profiles[p].hosts", errcode.FieldEnum, nil},
+		{"namesNoHost", `{"profiles": {"p": {"hosts": ["nas"]}}}`, "profiles[p].hosts[0]", errcode.FieldEnum, nil},
 		{"repeat", `{"profiles": {"p": {"hosts": ["default", "default"]}}}`, "profiles[p].hosts[1]", errcode.FieldDuplicate, nil},
 		{"poolName", `{"pool": {"name": "Pool"}}`, "pool.name", errcode.FieldPattern, nil},
 		{"profileName", `{"profiles": {"p": {}, "a.b": {}}}`, "profiles", errcode.FieldPattern, nil},

@@ -92,12 +92,12 @@ func TestProfileHostsMustExist(t *testing.T) {
 	t.Run("named", func(t *testing.T) {
 		t.Parallel()
 		doc := scopes + "hosts:\n  h: {capacity: {cpus: 1, memory: 1GiB}}\nprofiles:\n  p: {hosts: [h, nas]}\n"
-		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].hosts: names no host; define it under hosts or list another")
+		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].hosts[1]: names no host; define it under hosts or list another")
 	})
 	t.Run("defaultLeftOut", func(t *testing.T) {
 		t.Parallel()
 		doc := scopes + "hosts:\n  h: {capacity: {cpus: 1, memory: 1GiB}}\nprofiles:\n  p: {}\n"
-		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].hosts: names no host; define it under hosts or list another")
+		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].hosts[0]: names no host; define it under hosts or list another")
 	})
 }
 

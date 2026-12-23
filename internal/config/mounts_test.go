@@ -38,7 +38,7 @@ func TestProtectedPaths(t *testing.T) {
 				t.Parallel()
 				mount := "{bind: " + tc.source + ", target: /m, read_only: true}"
 				err := buildDoc(onHost(), mountDoc("", mount))
-				wantErr(t, err, `profiles[p].mounts[0].bind: reaches `, `which the host it lists at hosts[0] protects; mount another path, or give the profile an open host`)
+				wantErr(t, err, `profiles[p].mounts[0].bind: reaches `, `which this host protects; mount another path, or give the profile an open host`)
 			})
 		}
 	}
@@ -53,7 +53,7 @@ func TestProtectedSocket(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			err := buildDoc(self(), mountDoc("", "{bind: "+source+", target: /m, read_only: true}"))
-			wantErr(t, err, "profiles[p].mounts[0].bind: reaches MANADE_CONTROL_PLANE, which the host it lists at hosts[0] protects")
+			wantErr(t, err, "profiles[p].mounts[0].bind: reaches MANADE_CONTROL_PLANE, which this host protects")
 		})
 	}
 	t.Run("aSibling", func(t *testing.T) {
@@ -127,7 +127,7 @@ profiles:
 		t.Parallel()
 		doc := twoProfiles("h", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d, read_only: true}")
 		wantErr(t, buildDoc(&Config{}, doc),
-			`profiles[p].mounts[0].bind: is writable to jobs and an ancestor of a bind source of another profile on a host both list`)
+			`profiles[p].mounts[0].bind: is writable to jobs and an ancestor of the source of another profile's mounts[0] on a host both list`)
 	})
 	for _, tc := range []struct{ name, hostsQ, p, q string }{
 		{"otherHost", "g", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d}"},

@@ -155,7 +155,7 @@ func (c *Config) checkAccess(p *problems) {
 		}
 		for i, name := range pr.Hosts {
 			if h, ok := c.Host(name); ok && h.elevated() != "" {
-				p.refuse(at, codeAccessAllElevated, "required: %s %s, so every profile it serves lists the repositories it serves", listedHost(i), h.elevated())
+				p.refuse(at, codeAccessAllElevated, "required: %s %s, so every profile it serves lists the repositories it serves", c.listedHost(i), h.elevated())
 			}
 		}
 	}

@@ -58,7 +58,7 @@ type Host struct {
 	// pick one.
 	Subnet netip.Prefix
 	Name   string
-	// DNS is never empty.
+	// DNS is never empty in an accepted model.
 	DNS          []netip.Addr
 	Egress       Egress
 	Capacity     Capacity
@@ -148,7 +148,10 @@ func parseRefresh(p *problems, path, raw string) time.Duration {
 	return d
 }
 
+// parseDNS parses a host's resolvers, at least one. A list holding a
+// refused entry answers none, as a profile's hosts does.
 func parseDNS(p *problems, path string, raws []string) []netip.Addr {
+	n := len(p.errs)
 	if len(raws) == 0 {
 		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one resolver")
 	}
@@ -160,6 +163,9 @@ func parseDNS(p *problems, path string, raws []string) []netip.Addr {
 			continue
 		}
 		out = append(out, a.Unmap())
+	}
+	if len(p.errs) > n {
+		return nil
 	}
 	return out
 }
