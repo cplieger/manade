@@ -21,7 +21,7 @@ func writeStoreFile(t *testing.T, path, name, revision string) {
 	ns := bolttable.Must(s.Namespace("realise", bolttable.NamespaceOptions{ID: "realise"}))
 	bolttable.Must(bolttable.DefineTable(ns, 0x0e, "bindings", bolttable.BytesKey{},
 		bolttable.JSON[struct{ ID string }](bolttable.JSONOptions{Revision: revision}), bolttable.TableOptions{ID: "realise.bindings"}))
-	db, err := bolttable.Create(t.Context(), path, s, bolttable.Options{Name: "product", Build: "v9.0.0"}, nil)
+	db, err := bolttable.Create(t.Context(), path, s, bolttable.Options{Name: "product"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			if after := snapshotPath(t, path); !bytes.Equal(after, before) {
 				t.Errorf("the outage changed the file: %d bytes, was %d", len(after), len(before))
 			}
-			lock, err := bolttable.TryLockPath(path)
+			lock, err := bolttable.TryLockPath(path, nil)
 			if err != nil {
 				t.Fatalf("the stop left the store's lock held: %v", err)
 			}

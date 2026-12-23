@@ -243,7 +243,7 @@ func checkFits(pr *Profile, h *Host, on string, at func(string) string, p *probl
 
 // elevated answers why jobs on h reach more than the internet, or "".
 func (h *Host) elevated() string {
-	switch posture := h.Egress.posture(); {
+	switch posture := h.Egress.Posture(); {
 	case !posture.elevated():
 		return ""
 	case h.Egress.Open:

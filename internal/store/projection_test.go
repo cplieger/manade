@@ -124,7 +124,7 @@ var (
 // team-ci, and the input of its next derive, an hour later.
 func provenTeam(t *testing.T) (*store.Store, derive.Input) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Build: "v1.0.0-test", Log: slog.New(slog.DiscardHandler)})
+	s, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}

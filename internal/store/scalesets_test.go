@@ -12,7 +12,7 @@ import (
 func TestScaleSetRecordsReplaceAndPersist(t *testing.T) {
 	path := testPath(t)
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
+	s := mustOpen(t, path)
 	if err := s.RecordScaleSets(t.Context(), []ScaleSet{
 		{Scope: "acme/web", Profile: "small", ID: 3, EnsuredAt: at},
 		{Scope: "acme/app", Profile: "small", ID: 1, EnsuredAt: at},
@@ -24,7 +24,7 @@ func TestScaleSetRecordsReplaceAndPersist(t *testing.T) {
 		t.Fatalf("record again: %v", err)
 	}
 	mustClose(t, s)
-	s = mustOpen(t, path, "v1.0.0-dev.1")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	got, err := s.ScaleSets(t.Context())
 	if err != nil {
@@ -46,7 +46,7 @@ func TestScaleSetRecordsReplaceAndPersist(t *testing.T) {
 func TestDroppingAScaleSetRecordJournalsIt(t *testing.T) {
 	path := testPath(t)
 	at := time.Date(2026, 11, 17, 3, 0, 0, 0, time.UTC)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
+	s := mustOpen(t, path)
 	if err := s.RecordScaleSets(t.Context(), []ScaleSet{
 		{Scope: "acme/app", Profile: "small", ID: 1, EnsuredAt: at},
 		{Scope: "acme/web", Profile: "small", ID: 4, EnsuredAt: at},
@@ -60,7 +60,7 @@ func TestDroppingAScaleSetRecordJournalsIt(t *testing.T) {
 		t.Fatalf("drop of a moved record: %v", err)
 	}
 	mustClose(t, s)
-	s = mustOpen(t, path, "v1.0.0-dev.1")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	got, err := s.ScaleSets(t.Context())
 	if err != nil {

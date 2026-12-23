@@ -39,8 +39,6 @@ var withFaults = func(o bolttable.Options) bolttable.Options { return o }
 type Options struct {
 	// Log is slog.Default() when nil.
 	Log *slog.Logger
-	// Build is the running build, recorded in the file at its creation.
-	Build string
 }
 
 // Store is the file's one handle.
@@ -58,11 +56,12 @@ type Store struct {
 // opens nothing. Another holder of the lock fails it with an error matching
 // bolttable.ErrLocked.
 func New(path string, o Options) (*Store, error) {
-	lock, err := bolttable.TryLockPath(path)
+	log := cmp.Or(o.Log, slog.Default())
+	lock, err := bolttable.TryLockPath(path, log)
 	if err != nil {
 		return nil, fmt.Errorf("store: %w", err)
 	}
-	opts := withFaults(bolttable.Options{Logger: cmp.Or(o.Log, slog.Default()), Name: part, Build: o.Build, Lock: lock})
+	opts := withFaults(bolttable.Options{Logger: log, Name: part, Lock: lock})
 	return &Store{opts: opts, lock: lock, path: path, dir: filepath.Dir(path)}, nil
 }
 

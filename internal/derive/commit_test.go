@@ -16,7 +16,7 @@ import (
 
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Build: "v1.0.0-test"})
+	s, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

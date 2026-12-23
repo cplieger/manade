@@ -11,7 +11,7 @@ const postureHosts = `"hosts": {"default": {}, "open": {"egress": {"open": true}
 
 func postureOf(t *testing.T, hosts, host string) Posture {
 	t.Helper()
-	cfg, err := Parse([]byte(object(jsonScopes, hosts, jsonProfile(""))), nil, nil)
+	cfg, err := parseFixture([]byte(object(jsonScopes, hosts, jsonProfile(""))), nil, Facts{})
 	if err != nil {
 		t.Fatalf("parse %s: %v", hosts, err)
 	}

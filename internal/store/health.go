@@ -2,13 +2,12 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"syscall"
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/manade/internal/host/platform"
 )
 
@@ -51,18 +50,9 @@ func (s *Store) WriteFailures() uint64 { return s.writes().Failures }
 func (s *Store) Size() (int64, error) {
 	fi, err := os.Stat(s.path)
 	if err != nil {
-		return 0, pathless("the file's size cannot be read", err)
+		return 0, fmt.Errorf("store: the file's size cannot be read: %w", filesafe.ReduceOSError(err))
 	}
 	return fi.Size(), nil
-}
-
-// pathless answers err as what failed and the errno err holds, if any, so
-// errors.Is still finds fs.ErrNotExist and its kin, with no path in it.
-func pathless(what string, err error) error {
-	if errno, ok := errors.AsType[syscall.Errno](err); ok {
-		return fmt.Errorf("store: %s: %w", what, errno)
-	}
-	return errors.New("store: " + what)
 }
 
 // VolumeFree answers the bytes free to the control plane on the

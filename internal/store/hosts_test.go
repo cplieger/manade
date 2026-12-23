@@ -10,7 +10,7 @@ import (
 // first, and neither names another host's, even one whose name extends
 // it; each leaves at its cutoff.
 func TestHostEventsAndProbesByHost(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	update(t, s, func(h *HistoryTx) error {
 		for i, host := range []string{"nas", "nas2", "nas", "nas"} {

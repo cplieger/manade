@@ -74,13 +74,13 @@ func repoBinding(t *testing.T, at time.Time) Binding {
 func TestADerivedRevisionAndItsBindingsSurviveARestart(t *testing.T) {
 	path := testPath(t)
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
+	s := mustOpen(t, path)
 	rows := []Binding{groupBinding(t, at), repoBinding(t, at)}
 	if err := commit(t.Context(), s, Derived{Revision: 4, Sequence: 1}, rows); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	mustClose(t, s)
-	s = mustOpen(t, path, "v1.0.0-dev.2")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	d, got, err := s.Bindings(t.Context())
 	if err != nil {
@@ -96,7 +96,7 @@ func TestADerivedRevisionAndItsBindingsSurviveARestart(t *testing.T) {
 }
 
 func TestAFreshStoreHasDerivedNothing(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	d, got, err := s.Bindings(t.Context())
 	if err != nil || d != (Derived{}) || len(got) != 0 {
@@ -109,7 +109,7 @@ func TestAFreshStoreHasDerivedNothing(t *testing.T) {
 // revision, is refused and leaves every row as it was.
 func TestEachDeriveTakesTheNextSequence(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	ctx := t.Context()
 	if err := commit(ctx, s, Derived{Revision: 4, Sequence: 1}, []Binding{repoBinding(t, at)}); err != nil {
@@ -161,7 +161,7 @@ func TestADrainCarriesOneOfItsClasses(t *testing.T) {
 		DrainPermission:  {groupBinding, frozenNow},
 	} {
 		t.Run(string(c), func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			seed(t, s, Derived{Revision: 5, Sequence: 1}, drain.active(t, at))
 			if err := commit(t.Context(), s, Derived{Revision: 5, Sequence: 2}, []Binding{drain.drained(t, at)}); err != nil {
@@ -274,13 +274,13 @@ func TestWriteDeriveRefusesAMalformedDeparture(t *testing.T) {
 func TestADepartureSurvivesARestart(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	path := testPath(t)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
+	s := mustOpen(t, path)
 	b := frozenBinding(t, at)
 	b.Members = append(b.Members, Member{Repository: gh(t, "github:33"), Departure: DepartureSettings, LeavingSeq: 1},
 		Member{Repository: gh(t, "github:34"), Departure: DepartureFinished})
 	seed(t, s, Derived{Revision: 1, Sequence: 1}, b)
 	mustClose(t, s)
-	s = mustOpen(t, path, "v1.0.0-dev.1")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	_, got, err := s.Bindings(t.Context())
 	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Members, b.Members) {
@@ -293,7 +293,7 @@ func TestADepartureSurvivesARestart(t *testing.T) {
 // predecessors and at most one active binding.
 func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	predecessor := func(id string) Binding {
 		b := frozenBinding(t, at)
@@ -329,7 +329,7 @@ func TestAKeyHoldsOneActiveBindingBesidePermissionPredecessors(t *testing.T) {
 // predecessor's.
 func TestASuccessorMaySortBeforeItsPredecessor(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	first := groupBinding(t, at)
 	first.ID = "b-z"
@@ -371,7 +371,7 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 		"in reverse ID order": swapped(b, a),
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			stored := []Binding{a, b}
 			if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, stored); err != nil {
@@ -384,7 +384,7 @@ func TestWriteDeriveRefusesAStoredBindingsKeyChange(t *testing.T) {
 		})
 	}
 	t.Run("a profile change", func(t *testing.T) {
-		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		s := mustOpen(t, testPath(t))
 		defer mustClose(t, s)
 		if err := commit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{a}); err != nil {
 			t.Fatalf("first commit: %v", err)
@@ -406,7 +406,7 @@ func TestWriteDeriveRefusesAStoredBindingsFactChange(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	stored := func(t *testing.T, b Binding) *Store {
 		t.Helper()
-		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		s := mustOpen(t, testPath(t))
 		t.Cleanup(func() { mustClose(t, s) })
 		seed(t, s, Derived{Revision: 1, Sequence: 1}, b)
 		return s
@@ -648,7 +648,7 @@ func TestWriteDeriveRefusesTwoRowsOfOneBinding(t *testing.T) {
 				rows[i] = asStored(nil, rows[i]) // new rows, as a derive writes them
 			}
 			refused(t, CheckDerive(nil, 1, rows), "a second row of one binding")
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			refused(t, deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, rows), "a second row of one binding")
 			if d, got, err := s.Bindings(t.Context()); err != nil || d != (Derived{}) || len(got) != 0 {
@@ -680,7 +680,7 @@ func refusesEach(t *testing.T, at time.Time, fixture func(*testing.T, time.Time)
 	t.Helper()
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			first := fixture(t, at)
 			seed(t, s, Derived{Revision: 1, Sequence: 1}, first)
@@ -724,7 +724,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 		"a departure":              {frozenBinding, "an unknown departure", func(b *Binding) { b.Members[1].Departure = needle }},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			b := c.fixture(t, at)
 			b.ID = needle
@@ -735,7 +735,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 		})
 	}
 	t.Run("a stored ID whose key moves", func(t *testing.T) {
-		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		s := mustOpen(t, testPath(t))
 		defer mustClose(t, s)
 		b := repoBinding(t, at)
 		b.ID = needle
@@ -753,7 +753,7 @@ func TestAStoreRefusalEchoesNoValueOfTheRow(t *testing.T) {
 		"a leftover's cause":                  func(l *Leftover) { l.ID, l.Cause = needle, needle },
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			l := leftover(t, at)
 			mutate(&l)
@@ -767,7 +767,7 @@ func TestAGroupKeepsItsOwnershipState(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	for _, o := range []Ownership{"", OwnershipProofPending, OwnershipAssociated, OwnershipProven} {
 		t.Run(string(o), func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			b := groupBinding(t, at)
 			b.GitHub.Ownership = o
@@ -877,7 +877,7 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 	}
 	seededWith := func(t *testing.T, b Binding) *Store {
 		t.Helper()
-		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		s := mustOpen(t, testPath(t))
 		t.Cleanup(func() { mustClose(t, s) })
 		if err := s.Update(t.Context(), func(tx *bolttable.Tx) error {
 			if err := derived.Put(tx, derivedKey, &Derived{Revision: 1, Sequence: 1}); err != nil {
@@ -996,7 +996,7 @@ func TestEachWriterRefusesTheOthersFacts(t *testing.T) {
 		refused(t, s.Update(t.Context(), func(tx *bolttable.Tx) error { return WriteRealised(tx, []Binding{a, b}) }), "a second row of one binding")
 	})
 	t.Run("a new row carrying a realiser fact", func(t *testing.T) {
-		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		s := mustOpen(t, testPath(t))
 		defer mustClose(t, s)
 		b := repoBinding(t, at)
 		refused(t, deriveCommit(t.Context(), s, Derived{Revision: 1, Sequence: 1}, []Binding{b}), derivesRealised)
@@ -1070,7 +1070,7 @@ func TestAQuietDayRunsFromTheLaterOfItsStartAndItsLastAssignment(t *testing.T) {
 // no repository and take a class from no member, is refused.
 func TestAGroupBindingHoldsNoMemberOnlyOnceCut(t *testing.T) {
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	seed(t, s, Derived{Revision: 1, Sequence: 1}, groupBinding(t, at))
 	b := groupBinding(t, at)

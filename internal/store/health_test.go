@@ -36,7 +36,7 @@ func failCommits(t *testing.T, lease time.Duration) *atomic.Bool {
 
 func TestWriteHealth(t *testing.T) {
 	failing := failCommits(t, 0)
-	s := mustOpen(t, testPath(t), "v1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	route := &Route{Scope: "acme/app", Variable: "MANADE_RUNNER", Value: "small"}
 	if !s.Healthy() || s.WriteFailures() != 0 {
@@ -67,7 +67,7 @@ func TestWriteHealth(t *testing.T) {
 // Every write counts: each failed commit adds one failure.
 func TestEveryWriteIsRecorded(t *testing.T) {
 	failing := failCommits(t, time.Hour)
-	s := mustOpen(t, testPath(t), "v1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	set := ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
 	if err := s.RecordScaleSets(t.Context(), []ScaleSet{set}); err != nil {
@@ -94,7 +94,7 @@ func TestEveryWriteIsRecorded(t *testing.T) {
 
 func TestAFailedWriteInsideTheLeaseIsHealthy(t *testing.T) {
 	failing := failCommits(t, time.Hour)
-	s := mustOpen(t, testPath(t), "v1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	failing.Store(true)
 	if err := s.RecordScaleSets(t.Context(), []ScaleSet{{Scope: "acme/app", Profile: "small", ID: 1}}); err == nil {
@@ -107,7 +107,7 @@ func TestAFailedWriteInsideTheLeaseIsHealthy(t *testing.T) {
 
 func TestSizeAndVolumeFree(t *testing.T) {
 	path := testPath(t)
-	s := mustOpen(t, path, "v1")
+	s := mustOpen(t, path)
 	defer mustClose(t, s)
 	fi, err := os.Stat(path)
 	if err != nil {

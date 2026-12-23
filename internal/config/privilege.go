@@ -1,10 +1,6 @@
 package config
 
-import (
-	"slices"
-	"strconv"
-	"strings"
-)
+import "slices"
 
 // Privilege is what a profile's runners may do and reach beyond a confined job:
 // each elevated field it sets, with its value, in Grants' order, and the
@@ -12,17 +8,6 @@ import (
 type Privilege struct {
 	Postures map[string]Posture `json:"postures,omitempty"`
 	Grants   []string           `json:"grants,omitempty"`
-}
-
-// Posture is what a runner on a host reaches; each allow entry is written
-// "<protocol> <prefix> <ports>" and each block6 entry as its prefix, each list
-// sorted.
-type Posture struct {
-	Allow    []string `json:"allow,omitempty"`
-	Block6   []string `json:"block6,omitempty"`
-	Open     bool     `json:"open,omitzero"`
-	Internet bool     `json:"internet,omitzero"`
-	IPv6     bool     `json:"ipv6,omitzero"`
 }
 
 // Privilege answers the privilege of the profile named name, the zero
@@ -45,7 +30,7 @@ func (c *Config) Privilege(name string) Privilege {
 			if pv.Postures == nil {
 				pv.Postures = map[string]Posture{}
 			}
-			pv.Postures[hn] = h.Egress.posture()
+			pv.Postures[hn] = h.Egress.Posture()
 		}
 	}
 	return pv
@@ -76,30 +61,4 @@ func (p *Posture) elevated() bool { return p.Open || len(p.Allow) > 0 }
 func (p *Posture) equal(q *Posture) bool {
 	return p.Open == q.Open && p.Internet == q.Internet && p.IPv6 == q.IPv6 &&
 		slices.Equal(p.Allow, q.Allow) && slices.Equal(p.Block6, q.Block6)
-}
-
-func (e *Egress) posture() Posture {
-	p := Posture{Open: e.Open, Internet: e.Internet, IPv6: e.IPv6}
-	for _, a := range e.Allow {
-		p.Allow = append(p.Allow, a.text())
-	}
-	for _, b := range e.Block6 {
-		p.Block6 = append(p.Block6, b.String())
-	}
-	slices.Sort(p.Allow)
-	slices.Sort(p.Block6)
-	return p
-}
-
-func (a *Allow) text() string {
-	protocol := map[Protocol]string{ProtocolTCP: "tcp", ProtocolUDP: "udp", ProtocolBoth: "both"}[a.Protocol]
-	ports := make([]string, 0, len(a.Ports))
-	for _, r := range a.Ports {
-		s := strconv.Itoa(int(r.First))
-		if r.Last != r.First {
-			s += "-" + strconv.Itoa(int(r.Last))
-		}
-		ports = append(ports, s)
-	}
-	return protocol + " " + a.To.String() + " " + strings.Join(ports, ",")
 }

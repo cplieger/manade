@@ -33,7 +33,7 @@ func agedIDs(t *testing.T, s *Store, from time.Time) []uint64 {
 // until it has an exit, and ordered by its end, or its first message while
 // open.
 func TestRunIndexes(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	update(t, s, func(h *HistoryTx) error {
 		for _, r := range []Run{
@@ -82,7 +82,7 @@ func TestRunIndexes(t *testing.T) {
 // Deleting runs by age takes their evidence with them and leaves younger
 // runs and their evidence.
 func TestDeleteRunsBeforeTakesTheirEvidence(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	update(t, s, func(h *HistoryTx) error {
 		for _, r := range []Run{{ID: 1, SeenAt: t0.Add(-48 * time.Hour), EndedAt: t0.Add(-25 * time.Hour)}, {ID: 2, SeenAt: t0.Add(-48 * time.Hour), EndedAt: t0}} {
@@ -122,7 +122,7 @@ func TestTrimJournal(t *testing.T) {
 		{name: "byCount", keep: 1, want: []string{"d"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			if err := s.live.Update(t.Context(), func(tx *bolttable.Tx) error {
 				for i, subject := range []string{"a", "b", "c", "d"} {
@@ -149,7 +149,7 @@ func TestTrimJournal(t *testing.T) {
 // A time-ordered key orders instants across the whole time range, so a run
 // whose clock read before 1970 still sorts before a later one.
 func TestRunsOrderAcrossTheEpoch(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	epoch := time.Unix(0, 0).UTC()
 	update(t, s, func(h *HistoryTx) error {

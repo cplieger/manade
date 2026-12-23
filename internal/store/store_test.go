@@ -22,18 +22,18 @@ func testPath(t *testing.T) string {
 
 // open locks and opens the file at path as build, answering the open's
 // error with the store still locked.
-func open(t *testing.T, path, build string) (*Store, error) {
+func open(t *testing.T, path string) (*Store, error) {
 	t.Helper()
-	s, err := New(path, Options{Build: build, Log: slog.New(slog.DiscardHandler)})
+	s, err := New(path, Options{Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	return s, s.Open()
 }
 
-func mustOpen(t *testing.T, path, build string) *Store {
+func mustOpen(t *testing.T, path string) *Store {
 	t.Helper()
-	s, err := open(t, path, build)
+	s, err := open(t, path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -70,7 +70,7 @@ func journalRows(t *testing.T, s *Store) []entry {
 
 func lockFree(t *testing.T, path string) {
 	t.Helper()
-	lock, err := bolttable.TryLockPath(path)
+	lock, err := bolttable.TryLockPath(path, nil)
 	if err != nil {
 		t.Fatalf("the store left the file's lock held: %v", err)
 	}
@@ -90,7 +90,7 @@ func readFile(t *testing.T, path string) []byte {
 
 // Each namespace holds the tables its first writer's batch declares.
 func TestOpenDeclaresItsNamespaces(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	got := map[string][]string{}
 	for _, tb := range schema.Tables() {
@@ -139,7 +139,7 @@ const digestsGolden = "testdata/digests.golden"
 // A namespace's digest decides whether a stored file still opens, so it
 // changes only on purpose: a changed line here is a format change.
 func TestNamespaceDigestsArePinned(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	var b strings.Builder
 	view(t, s, func(r *bolttable.ReadTx) error {
@@ -166,8 +166,8 @@ func TestNamespaceDigestsArePinned(t *testing.T) {
 
 func TestNewRefusesASecondHolder(t *testing.T) {
 	path := testPath(t)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
-	_, err := New(path, Options{Build: "v1.0.0-dev.2"})
+	s := mustOpen(t, path)
+	_, err := New(path, Options{})
 	if !errors.Is(err, bolttable.ErrLocked) {
 		t.Errorf("a second New = %v, want ErrLocked", err)
 	}
@@ -176,20 +176,20 @@ func TestNewRefusesASecondHolder(t *testing.T) {
 	}
 	mustClose(t, s)
 	lockFree(t, path)
-	mustClose(t, mustOpen(t, path, "v1.0.0-dev.2"))
+	mustClose(t, mustOpen(t, path))
 }
 
 // The first open of an absent file creates it, and a later open of another
 // build reads what the first wrote.
 func TestOpenCreatesAnAbsentFileAndReopensIt(t *testing.T) {
 	path := testPath(t)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
+	s := mustOpen(t, path)
 	update(t, s, func(h *HistoryTx) error { return h.PutHostSeen("voyager", &HostSeen{State: "serving"}) })
 	mustClose(t, s)
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("the created file = %v, %v; want mode 0600", fi, err)
 	}
-	s = mustOpen(t, path, "v1.0.0-dev.2")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	var seen HostSeen
 	var found bool
@@ -211,7 +211,7 @@ func TestOpenRefusesAFileOfAnotherContractUnchanged(t *testing.T) {
 	ns := bolttable.Must(other.Namespace("realise", bolttable.NamespaceOptions{ID: "realise"}))
 	bolttable.Must(bolttable.DefineTable(ns, prefixBindings, "bindings", bolttable.BytesKey{},
 		bolttable.JSON[Binding](bolttable.JSONOptions{Revision: "later"}), bolttable.TableOptions{ID: "realise.bindings"}))
-	db, err := bolttable.Create(t.Context(), path, other, bolttable.Options{Name: "product", Build: "v2.0.0"}, nil)
+	db, err := bolttable.Create(t.Context(), path, other, bolttable.Options{Name: "product"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestOpenRefusesAFileOfAnotherContractUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := readFile(t, path)
-	s, err := open(t, path, "v1.0.0-dev.9")
+	s, err := open(t, path)
 	if err == nil {
 		t.Fatal("Open succeeded")
 	}
@@ -229,7 +229,7 @@ func TestOpenRefusesAFileOfAnotherContractUnchanged(t *testing.T) {
 	if !bytes.Equal(readFile(t, path), before) {
 		t.Error("the refused open changed the file")
 	}
-	if _, err := bolttable.TryLockPath(path); !errors.Is(err, bolttable.ErrLocked) {
+	if _, err := bolttable.TryLockPath(path, nil); !errors.Is(err, bolttable.ErrLocked) {
 		t.Errorf("the refused store let its lock go before Close: %v", err)
 	}
 	mustClose(t, s)
@@ -243,7 +243,7 @@ func TestAStoreThatDidNotOpenAnswersErrClosed(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := open(t, path, "v1.0.0-dev.1")
+	s, err := open(t, path)
 	if err == nil {
 		t.Fatal("an empty file opened")
 	}

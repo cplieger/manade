@@ -21,7 +21,7 @@ func leftover(t *testing.T, at time.Time) Leftover {
 func TestALeftoverOutlivesARestartAndItsBinding(t *testing.T) {
 	path := testPath(t)
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
+	s := mustOpen(t, path)
 	repo := Leftover{
 		ID: "l-2", Forge: forge.GitHub, Kind: LeftoverGroup, ObjectID: 12, Name: "manade-build-q3z7k2m4pa",
 		Target: "https://github.com/cplieger/app", Repository: new(gh(t, "github:11")), Account: gh(t, "github:583231"),
@@ -36,7 +36,7 @@ func TestALeftoverOutlivesARestartAndItsBinding(t *testing.T) {
 	cut.State, cut.Members, cut.Cause, cut.GitHub = StateCut, nil, "repository_unreachable", GitHubObjects{}
 	seed(t, s, Derived{Revision: 1, Sequence: 1}, cut)
 	mustClose(t, s)
-	s = mustOpen(t, path, "v1.0.0-dev.2")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	got, err := s.Leftovers(t.Context())
 	if err != nil || !reflect.DeepEqual(got, []Leftover{leftover(t, at), repo}) {
@@ -58,7 +58,7 @@ func TestPutLeftoverRefusesAMalformedRow(t *testing.T) {
 		"no time":                     func(l *Leftover) { l.Since = time.Time{} },
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			l := leftover(t, at)
 			mutate(&l)
@@ -78,7 +78,7 @@ func TestPutLeftoverRefusesAMalformedRow(t *testing.T) {
 func TestDrainJobsAreReplacedWholeByEachRead(t *testing.T) {
 	path := testPath(t)
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
+	s := mustOpen(t, path)
 	since, read := at.Add(time.Hour), at.Add(2*time.Hour)
 	realisation := frozenBinding(t, at)
 	realisation.ID, realisation.DrainClass = "b-2", DrainRealisation
@@ -100,7 +100,7 @@ func TestDrainJobsAreReplacedWholeByEachRead(t *testing.T) {
 		}
 	}
 	mustClose(t, s)
-	s = mustOpen(t, path, "v1.0.0-dev.2")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	for id, want := range map[string][]DrainJobs{
 		"b-7": {
@@ -141,7 +141,7 @@ func TestASampleOfAnEndedDrainIsRefusedAfterItsTransition(t *testing.T) {
 	}
 	// open seeds b-7 active and answers the derive and take steps over it.
 	open := func(t *testing.T) (derive func(uint64, Binding), take func([]DrainJobs, []DrainJobs)) {
-		s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+		s := mustOpen(t, testPath(t))
 		t.Cleanup(func() { mustClose(t, s) })
 		seed(t, s, Derived{Revision: 1, Sequence: 1}, groupBinding(t, at))
 		var stored []DrainJobs
@@ -232,7 +232,7 @@ func TestDrainJobsOfAnotherDrainAreRefused(t *testing.T) {
 		"a member's sample of no member":            {Binding: "b-7", Member: &absent, LeavingSeq: 1, ReadAt: at},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
+			s := mustOpen(t, testPath(t))
 			defer mustClose(t, s)
 			seed(t, s, Derived{Revision: 1, Sequence: 1}, frozenBinding(t, at), active)
 			if err := s.PutDrainJobs(t.Context(), &j); err == nil {

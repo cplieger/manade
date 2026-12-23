@@ -131,7 +131,7 @@ type cpRun struct {
 // log names the store's path, which DATA_DIR configures; the store's
 // errors name none either.
 func servePool(ctx context.Context, r *cpRun) int {
-	st, err := store.New(filepath.Join(r.cfg.DataDir, store.File), store.Options{Log: r.log, Build: version})
+	st, err := store.New(filepath.Join(r.cfg.DataDir, store.File), store.Options{Log: r.log})
 	if err != nil {
 		r.log.Error("The control plane could not take its store's lock", "error", err)
 		return 1

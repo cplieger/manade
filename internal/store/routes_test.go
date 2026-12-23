@@ -11,7 +11,7 @@ import (
 func TestRouteRecordsReplaceAndPersist(t *testing.T) {
 	path := testPath(t)
 	at := time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)
-	s := mustOpen(t, path, "v1.0.0-dev.1")
+	s := mustOpen(t, path)
 	for _, rt := range []Route{
 		{Scope: "acme/web", Variable: "MANADE_RUNNER", Value: "small", WrittenAt: at},
 		{Scope: "acme/app", Variable: "MANADE_RUNNER", Value: "small", WrittenAt: at},
@@ -22,7 +22,7 @@ func TestRouteRecordsReplaceAndPersist(t *testing.T) {
 		}
 	}
 	mustClose(t, s)
-	s = mustOpen(t, path, "v1.0.0-dev.1")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	got, err := s.Routes(t.Context())
 	if err != nil {
