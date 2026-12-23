@@ -180,8 +180,8 @@ func decode(data []byte, v any) error {
 }
 
 // decodeError answers a document of type schema that did not decode as its
-// one refusal: a decode stops at the first value it cannot read. The
-// decoder's own text quotes the input, so only its class is kept.
+// one refusal, the first the decoder reports. The decoder's own text quotes
+// the input, so only its class is kept.
 func decodeError(schema reflect.Type, data []byte, err error) FieldError {
 	if le, ok := errors.AsType[*jsonx.LimitError](err); ok {
 		return limitRefusal(le)
@@ -210,16 +210,16 @@ func limitRefusal(le *jsonx.LimitError) FieldError {
 // offsetRefusal answers a refusal at a byte of data. An unknown or repeated
 // member is reported at the object holding it.
 func offsetRefusal(schema reflect.Type, data []byte, oe *jsonx.OffsetError) FieldError {
-	ptr, inObject := pointerAt(data, oe.Offset)
+	ptr, in, inObject := pointerAt(data, oe.Offset)
 	holder := ptr
 	if inObject {
 		holder = ptr.Parent()
 	}
 	at := func(p jsontext.Pointer, code errcode.Code, msg string) FieldError {
-		return FieldError{Path: cmp.Or(pointerPath(schema, p), documentPath), Code: code, Message: msg}
+		return FieldError{Path: cmp.Or(pointerPath(schema, p, in), documentPath), Code: code, Message: msg}
 	}
 	switch {
-	case errors.Is(oe, jsonx.ErrUnknownField) && pointerPath(schema, holder) == "":
+	case errors.Is(oe, jsonx.ErrUnknownField) && pointerPath(schema, holder, in) == "":
 		return at(holder, errcode.FieldUnknown, "the document holds an unknown key")
 	case errors.Is(oe, jsonx.ErrUnknownField):
 		return at(holder, errcode.FieldUnknown, "holds an unknown key")
@@ -234,8 +234,11 @@ func offsetRefusal(schema reflect.Type, data []byte, oe *jsonx.OffsetError) Fiel
 }
 
 // typeRefusal answers a value of another kind than its field's.
+// encoding/json counts te.Offset from the value it decodes, which starts
+// after the whitespace before the document.
 func typeRefusal(schema reflect.Type, data []byte, te *jsonv1.UnmarshalTypeError) FieldError {
-	ptr, _ := pointerAt(data, int(te.Offset))
+	lead := len(data) - len(bytes.TrimLeft(data, " \t\r\n"))
+	ptr, in, _ := pointerAt(data, lead+int(te.Offset))
 	t := te.Type
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -247,70 +250,79 @@ func typeRefusal(schema reflect.Type, data []byte, te *jsonv1.UnmarshalTypeError
 	case reflect.Slice:
 		msg = "want a list"
 	}
-	return FieldError{Path: cmp.Or(pointerPath(schema, ptr), documentPath), Code: errcode.FieldMalformed, Message: msg}
+	return FieldError{Path: cmp.Or(pointerPath(schema, ptr, in), documentPath), Code: errcode.FieldMalformed, Message: msg}
 }
 
-// pointerAt answers the pointer to what data holds at byte off, and whether
+// pointerAt answers the pointer to what data holds at byte off, the kind of
+// each container its tokens are read in, '{' or '[' by depth, and whether
 // its last token is a member name of an object, so the object holding that
 // member is its parent.
-func pointerAt(data []byte, off int) (jsontext.Pointer, bool) {
+func pointerAt(data []byte, off int) (jsontext.Pointer, []jsontext.Kind, bool) {
 	dec := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 	for dec.InputOffset() < int64(off) {
 		if _, err := dec.ReadToken(); err != nil {
 			break
 		}
 	}
+	in := make([]jsontext.Kind, dec.StackDepth())
+	for i := range in {
+		in[i], _ = dec.StackIndex(i + 1)
+	}
 	kind, n := dec.StackIndex(dec.StackDepth())
-	return dec.StackPointer(), kind == '{' && n > 0
+	return dec.StackPointer(), in, kind == '{' && n > 0
 }
 
-// pointerPath answers a JSON pointer into a document of type schema as a
-// field path, from the schema's own member names and list indices. It ends
-// at the first token the schema does not model there, so a key the operator
-// chose under a value of another shape never reaches it. A table's key goes
-// through its entry path, which ends the path at the table for a key that is
-// not a name.
-func pointerPath(schema reflect.Type, ptr jsontext.Pointer) string {
+// pointerPath answers a JSON pointer into a document of type schema, whose
+// tokens are read in containers of the kinds in, as a field path from the
+// schema's own member names and list indices. It ends at the first token the
+// schema does not model there, in a container of that kind, so a key the
+// operator chose under a value of another shape never reaches it. A table's
+// key goes through its entry path, which ends the path at the table for a key
+// that is not a name.
+func pointerPath(schema reflect.Type, ptr jsontext.Pointer, in []jsontext.Kind) string {
 	var b strings.Builder
 	t, member := schema, ""
 	for tok := range ptr.Tokens() {
 		var ok bool
-		if t, member, ok = pathStep(t, member, tok, &b); !ok {
+		if t, member, ok = pathStep(t, member, tok, in[0], &b); !ok {
 			break
 		}
+		in = in[1:]
 	}
 	return b.String()
 }
 
-// pathStep writes token tok of a pointer, read in a value of type t that is
-// the member named member or no member, onto b. It answers the type and the
-// member name tok reaches, or false where t does not model tok.
-func pathStep(t reflect.Type, member, tok string, b *strings.Builder) (reflect.Type, string, bool) {
+// pathStep writes token tok of a pointer, read in a container of kind in that
+// is a value of type t, the member named member or no member, onto b. It
+// answers the type and the member name tok reaches, or false where t does not
+// model tok: a list's index is read in a list and a table's key in an object,
+// and no member is named as an index.
+func pathStep(t reflect.Type, member, tok string, in jsontext.Kind, b *strings.Builder) (reflect.Type, string, bool) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	entry, isTable := entryPaths[member]
-	switch _, err := strconv.Atoi(tok); {
-	case t.Kind() == reflect.Map && isTable:
+	switch {
+	case t.Kind() == reflect.Map && isTable && in == '{':
 		at := entry(tok)
 		if at == member {
 			return nil, "", false
 		}
 		b.WriteString(strings.TrimPrefix(at, member))
 		return t.Elem(), "", true
-	case t.Kind() == reflect.Slice && t != rawValue && err == nil:
+	case t.Kind() == reflect.Slice && t != rawValue && in == '[':
 		b.WriteString("[" + tok + "]")
 		return t.Elem(), "", true
 	case t.Kind() == reflect.Struct:
-		f, ok := jsonMember(t, tok)
+		name, f, ok := jsonMember(t, tok)
 		if !ok {
 			return nil, "", false
 		}
 		if b.Len() > 0 {
 			b.WriteByte('.')
 		}
-		b.WriteString(tok)
-		return f.Type, tok, true
+		b.WriteString(name)
+		return f.Type, name, true
 	}
 	return nil, "", false
 }
@@ -318,15 +330,23 @@ func pathStep(t reflect.Type, member, tok string, b *strings.Builder) (reflect.T
 // rawValue is a member the document keeps as raw JSON: its path ends there.
 var rawValue = reflect.TypeFor[jsontext.Value]()
 
-// jsonMember answers the field of struct t that JSON member name decodes
-// into.
-func jsonMember(t reflect.Type, name string) (reflect.StructField, bool) {
+// jsonMember answers the declared name and the field of struct t that JSON
+// member name decodes into: the member of that exact name, else one equal to
+// it under case folding, as encoding/json matches them.
+func jsonMember(t reflect.Type, name string) (string, reflect.StructField, bool) {
+	var folded reflect.StructField
+	declared := ""
 	for f := range t.Fields() {
-		if tag, _, _ := strings.Cut(f.Tag.Get("json"), ","); f.IsExported() && tag == name {
-			return f, true
+		tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		switch {
+		case !f.IsExported():
+		case tag == name:
+			return tag, f, true
+		case declared == "" && strings.EqualFold(tag, name):
+			declared, folded = tag, f
 		}
 	}
-	return reflect.StructField{}, false
+	return declared, folded, declared != ""
 }
 
 // entryPaths gives each of the document's maps the field path of its entry
