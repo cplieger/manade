@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -126,20 +127,45 @@ type fieldRefusal struct {
 	path    string
 	code    errcode.Code
 	message string
+	rng     *errcode.Range
 }
 
-// wantRefusals asserts err refuses exactly want, in the order found.
+func (f fieldRefusal) String() string {
+	s := f.path + " " + string(f.code) + " " + strconv.Quote(f.message)
+	if f.rng != nil {
+		s += " " + rangeText(*f.rng)
+	}
+	return s
+}
+
+// wantRefusals asserts err refuses exactly want, in the order found, each
+// range compared by its bounds.
 func wantRefusals(t *testing.T, err error, want ...fieldRefusal) {
 	t.Helper()
 	checkFields(t, err)
 	fe, _ := errors.AsType[FieldErrors](err)
 	got := make([]fieldRefusal, len(fe))
 	for i, e := range fe {
-		got[i] = fieldRefusal{e.Path, e.Code, e.Message}
+		got[i] = fieldRefusal{e.Path, e.Code, e.Message, e.Range}
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("refusals = %+v (err %v), want %+v", got, err, want)
+	same := func(a, b fieldRefusal) bool {
+		return a.path == b.path && a.code == b.code && a.message == b.message &&
+			(a.rng == nil) == (b.rng == nil) && (a.rng == nil || sameRange(*a.rng, *b.rng))
 	}
+	if !slices.EqualFunc(got, want, same) {
+		t.Errorf("refusals = %v (err %v), want %v", got, err, want)
+	}
+}
+
+// parseRefusal parses JSON document d through Parse, asserting a refusal
+// answers no model, and answers the refusal.
+func parseRefusal(t *testing.T, d []byte) error {
+	t.Helper()
+	cfg, err := parseFixture(d, nil, Facts{})
+	if err != nil && cfg != nil {
+		t.Errorf("Parse answered a model beside its refusal %v", err)
+	}
+	return err
 }
 
 // refusalText answers err's refusals as the operator reads them, one

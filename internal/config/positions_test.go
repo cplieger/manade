@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// A refusal that words a list position words the document's own. A list
-// holding a refused entry holds nothing for the rules that read it, so no
-// rule counts positions on a shorter list than the operator wrote.
+// A refusal that words a list position words the document's own. The rules
+// between settings run only once every setting stands, so no rule counts
+// positions on a list a refused entry left shorter than the operator wrote.
 func TestARefusalWordsTheDocumentsPosition(t *testing.T) {
 	t.Parallel()
 	const small = `"nas": {"capacity": {"cpus": 1, "memory": "64GiB"}}`
@@ -64,8 +64,7 @@ func TestASectionWordsItsHostAsThisHost(t *testing.T) {
 	t.Parallel()
 	for name, section := range map[string]string{
 		"privileged": `{"hosts": {"nas": {}}, "profiles": {"p": {"privileged": true}}}`,
-		"nested": `{"hosts": {"nas": {}}, "profiles": {"p": {"mounts": [{"bind": "/srv", "target": "/s"}]},` +
-			` "q": {"mounts": [{"bind": "/srv/data", "target": "/d"}]}}}`,
+		"mounts":     `{"hosts": {"nas": {}}, "profiles": {"p": {"mounts": [{"bind": "/run/manade", "target": "/m"}]}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

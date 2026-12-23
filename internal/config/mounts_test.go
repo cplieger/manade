@@ -4,6 +4,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/errcode"
+)
+
+const (
+	holdsSource = "is writable to jobs and holds another bind source on the same host; mount it read-only, or mount the sources apart"
+	underSource = "lies under a bind source jobs may write on the same host; mount that source read-only, or mount the sources apart"
 )
 
 // The protected paths of a host that is not open, checked on the host itself
@@ -119,15 +126,40 @@ profiles:
 	}
 	t.Run("oneProfile", func(t *testing.T) {
 		t.Parallel()
-		doc := oneHost("", ", mounts: [{bind: /srv/data/a, target: /a, read_only: true}, {bind: /srv/data, target: /d}]")
-		wantErr(t, buildDoc(&Config{}, doc),
-			`profiles[p].mounts[1].bind: is writable to jobs and an ancestor of the source of this profile's mounts[0]; mount it read-only, or mount the two apart`)
+		y := oneHost("", ", mounts: [{bind: /srv/data/a, target: /a, read_only: true}, {bind: /srv/data, target: /d}]")
+		wantRefusals(t, parseRefusal(t, doc(y)),
+			fieldRefusal{"profiles[p].mounts[1].bind", errcode.FieldMalformed, holdsSource, nil},
+			fieldRefusal{"profiles[p].mounts[0].bind", errcode.FieldMalformed, underSource, nil})
 	})
 	t.Run("twoProfiles", func(t *testing.T) {
 		t.Parallel()
-		doc := twoProfiles("h", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d, read_only: true}")
-		wantErr(t, buildDoc(&Config{}, doc),
-			`profiles[p].mounts[0].bind: is writable to jobs and an ancestor of the source of another profile's mounts[0] on a host both list`)
+		y := twoProfiles("h", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d, read_only: true}")
+		wantRefusals(t, parseRefusal(t, doc(y)),
+			fieldRefusal{"profiles[p].mounts[0].bind", errcode.FieldMalformed, holdsSource, nil},
+			fieldRefusal{"profiles[q].mounts[0].bind", errcode.FieldMalformed, underSource, nil})
+	})
+	t.Run("underOneAndHoldingAnother", func(t *testing.T) {
+		t.Parallel()
+		y := oneHost("", ", mounts: [{bind: /srv, target: /s}, {bind: /srv/data, target: /d}, {bind: /srv/data/x, target: /x, read_only: true}]")
+		wantRefusals(t, parseRefusal(t, doc(y)),
+			fieldRefusal{"profiles[p].mounts[0].bind", errcode.FieldMalformed, holdsSource, nil},
+			fieldRefusal{"profiles[p].mounts[1].bind", errcode.FieldMalformed, underSource, nil},
+			fieldRefusal{"profiles[p].mounts[2].bind", errcode.FieldMalformed, underSource, nil},
+			fieldRefusal{"profiles[p].mounts[1].bind", errcode.FieldMalformed, holdsSource, nil})
+	})
+	t.Run("twoOtherProfilesAtOneIndex", func(t *testing.T) {
+		t.Parallel()
+		y := scopes + `hosts:
+  h: {capacity: {cpus: 2, memory: 4GiB}}
+profiles:
+  p: {hosts: [h], access: ['github:501'], mounts: [{bind: /srv, target: /s}]}
+  q: {hosts: [h], access: ['github:501'], mounts: [{bind: /srv/q, target: /q, read_only: true}]}
+  r: {hosts: [h], access: ['github:501'], mounts: [{bind: /srv/r, target: /r, read_only: true}]}
+`
+		wantRefusals(t, parseRefusal(t, doc(y)),
+			fieldRefusal{"profiles[p].mounts[0].bind", errcode.FieldMalformed, holdsSource, nil},
+			fieldRefusal{"profiles[q].mounts[0].bind", errcode.FieldMalformed, underSource, nil},
+			fieldRefusal{"profiles[r].mounts[0].bind", errcode.FieldMalformed, underSource, nil})
 	})
 	for _, tc := range []struct{ name, hostsQ, p, q string }{
 		{"otherHost", "g", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d}"},
@@ -149,19 +181,17 @@ profiles:
 			t.Fatalf("err = %v", err)
 		}
 	})
-	t.Run("reportedOnce", func(t *testing.T) {
+	t.Run("reportedOnceOnTwoHosts", func(t *testing.T) {
 		t.Parallel()
-		doc := scopes + `hosts:
+		y := scopes + `hosts:
   h: {capacity: {cpus: 2, memory: 4GiB}}
   g: {capacity: {cpus: 2, memory: 4GiB}}
 profiles:
   p: {hosts: [h, g], access: ['github:501'], mounts: [{bind: /srv, target: /s}, {bind: /srv/data, target: /d}]}
 `
-		err := buildDoc(&Config{}, doc)
-		wantErr(t, err, "is writable to jobs")
-		if n := strings.Count(refusalText(err), "is writable to jobs"); n != 1 {
-			t.Errorf("err = %v, want the pair once, got %d", err, n)
-		}
+		wantRefusals(t, parseRefusal(t, doc(y)),
+			fieldRefusal{"profiles[p].mounts[0].bind", errcode.FieldMalformed, holdsSource, nil},
+			fieldRefusal{"profiles[p].mounts[1].bind", errcode.FieldMalformed, underSource, nil})
 	})
 }
 

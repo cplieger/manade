@@ -330,9 +330,9 @@ func TestARefusedOrMissingAccessGrantsNothing(t *testing.T) {
 		name, access string
 		want         fieldRefusal
 	}{
-		{"missing", `null`, fieldRefusal{"profiles[p].access", errcode.FieldRequired, "required"}},
-		{"refused", `5`, fieldRefusal{"profiles[p].access", errcode.FieldUnion, "want all or a list of repository identities"}},
-		{"all", `"all"`, fieldRefusal{"profiles[p].access", codeAccessAllElevated, "an elevated profile must list the repositories it serves (it sets allow_root)"}},
+		{"missing", `null`, fieldRefusal{"profiles[p].access", errcode.FieldRequired, "required", nil}},
+		{"refused", `5`, fieldRefusal{"profiles[p].access", errcode.FieldUnion, "want all or a list of repository identities", nil}},
+		{"all", `"all"`, fieldRefusal{"profiles[p].access", codeAccessAllElevated, "an elevated profile must list the repositories it serves (it sets allow_root)", nil}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

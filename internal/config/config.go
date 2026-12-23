@@ -406,13 +406,21 @@ type keyRule func(table, key string) error
 func documentKeys(table, key string) error { return tableKeys[table](key) }
 
 // entries answers the keys of the document's table m that keys takes,
-// sorted, refusing each other key at the table. Nothing under a refused key
-// is checked: no path names its entry, so a refusal under it would name a
-// setting the table does not hold.
+// sorted, refusing the others at the table, each distinct refusal once: the
+// path names no key, so two keys one rule refuses are one refusal. Nothing
+// under a refused key is checked: no path names its entry, so a refusal under
+// it would name a setting the table does not hold.
 func entries[V any](p *problems, keys keyRule, table string, m map[string]V) []string {
+	var refused FieldErrors
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(m)), func(key string) bool {
 		err := keys(table, key)
-		p.add(table, err)
-		return err != nil
+		if err == nil {
+			return false
+		}
+		if r := refusalOf(table, err); !slices.Contains(refused, r) {
+			refused = append(refused, r)
+			p.errs = append(p.errs, r)
+		}
+		return true
 	})
 }

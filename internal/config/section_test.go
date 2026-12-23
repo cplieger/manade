@@ -77,23 +77,23 @@ func TestParseSectionRefusals(t *testing.T) {
 		name, doc string
 		want      fieldRefusal
 	}{
-		{"noOwnHost", `{"hosts": {}}`, fieldRefusal{"hosts[nas]", errcode.FieldRequired, "required"}},
-		{"capacity", `{"hosts": {"nas": {"capacity": {"cpus": 2, "memory": "4GiB"}}}}`, fieldRefusal{"hosts[nas].capacity", errcode.FieldUnknown, "refused: capacity is the pool's setting, never part of a host's section"}},
-		{"accepting", `{"hosts": {"nas": {"accepting": false}}}`, fieldRefusal{"hosts[nas].accepting", errcode.FieldUnknown, "refused: a drain is the pool's setting, never part of a host's section"}},
-		{"profileHosts", `{"hosts": {"nas": {}}, "profiles": {"p": {"hosts": ["nas"]}}}`, fieldRefusal{"profiles[p].hosts", errcode.FieldUnknown, "refused: the profile's hosts are the pool's; a section lists only the profiles this host serves"}},
-		{"profileDeleting", `{"hosts": {"nas": {}}, "profiles": {"p": {"deleting": true}}}`, fieldRefusal{"profiles[p].deleting", errcode.FieldUnknown, poolState}},
-		{"profileRetiring", `{"hosts": {"nas": {}}, "profiles": {"p": {"retiring": ["acme/app"]}}}`, fieldRefusal{"profiles[p].retiring", errcode.FieldUnknown, poolState}},
-		{"profileAccess", `{"hosts": {"nas": {}}, "profiles": {"p": {"access": "all"}}}`, fieldRefusal{"profiles[p].access", errcode.FieldUnknown, "refused: the profile's access is the pool's; a section names no repository"}},
-		{"scopes", `{"hosts": {"nas": {}}, "scopes": []}`, fieldRefusal{documentPath, errcode.FieldUnknown, "the document holds an unknown key"}},
-		{"queue", `{"hosts": {"nas": {}}, "queue": {}}`, fieldRefusal{documentPath, errcode.FieldUnknown, "the document holds an unknown key"}},
-		{"addressNoPort", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
-		{"addressNoHost", `{"hosts": {"nas": {}}, "pool": {"host_address": ":7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
-		{"addressPortZero", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77:0"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
-		{"addressName", `{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
-		{"addressWildcard4", `{"hosts": {"nas": {}}, "pool": {"host_address": "0.0.0.0:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, wildcard}},
-		{"addressWildcard6", `{"hosts": {"nas": {}}, "pool": {"host_address": "[::]:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, wildcard}},
-		{"addressSocket", `{"hosts": {"nas": {}}, "pool": {"host_address": "unix:///run/manade/hosts.sock"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
-		{"notAnObject", `[]`, fieldRefusal{documentPath, errcode.FieldMalformed, "want an object"}},
+		{"noOwnHost", `{"hosts": {}}`, fieldRefusal{"hosts[nas]", errcode.FieldRequired, "required", nil}},
+		{"capacity", `{"hosts": {"nas": {"capacity": {"cpus": 2, "memory": "4GiB"}}}}`, fieldRefusal{"hosts[nas].capacity", errcode.FieldUnknown, "refused: capacity is the pool's setting, never part of a host's section", nil}},
+		{"accepting", `{"hosts": {"nas": {"accepting": false}}}`, fieldRefusal{"hosts[nas].accepting", errcode.FieldUnknown, "refused: a drain is the pool's setting, never part of a host's section", nil}},
+		{"profileHosts", `{"hosts": {"nas": {}}, "profiles": {"p": {"hosts": ["nas"]}}}`, fieldRefusal{"profiles[p].hosts", errcode.FieldUnknown, "refused: the profile's hosts are the pool's; a section lists only the profiles this host serves", nil}},
+		{"profileDeleting", `{"hosts": {"nas": {}}, "profiles": {"p": {"deleting": true}}}`, fieldRefusal{"profiles[p].deleting", errcode.FieldUnknown, poolState, nil}},
+		{"profileRetiring", `{"hosts": {"nas": {}}, "profiles": {"p": {"retiring": ["acme/app"]}}}`, fieldRefusal{"profiles[p].retiring", errcode.FieldUnknown, poolState, nil}},
+		{"profileAccess", `{"hosts": {"nas": {}}, "profiles": {"p": {"access": "all"}}}`, fieldRefusal{"profiles[p].access", errcode.FieldUnknown, "refused: the profile's access is the pool's; a section names no repository", nil}},
+		{"scopes", `{"hosts": {"nas": {}}, "scopes": []}`, fieldRefusal{documentPath, errcode.FieldUnknown, "the document holds an unknown key", nil}},
+		{"queue", `{"hosts": {"nas": {}}, "queue": {}}`, fieldRefusal{documentPath, errcode.FieldUnknown, "the document holds an unknown key", nil}},
+		{"addressNoPort", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress, nil}},
+		{"addressNoHost", `{"hosts": {"nas": {}}, "pool": {"host_address": ":7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress, nil}},
+		{"addressPortZero", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77:0"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress, nil}},
+		{"addressName", `{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress, nil}},
+		{"addressWildcard4", `{"hosts": {"nas": {}}, "pool": {"host_address": "0.0.0.0:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, wildcard, nil}},
+		{"addressWildcard6", `{"hosts": {"nas": {}}, "pool": {"host_address": "[::]:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, wildcard, nil}},
+		{"addressSocket", `{"hosts": {"nas": {}}, "pool": {"host_address": "unix:///run/manade/hosts.sock"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress, nil}},
+		{"notAnObject", `[]`, fieldRefusal{documentPath, errcode.FieldMalformed, "want an object", nil}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -114,22 +114,22 @@ func TestParseSectionMatchesTheDocument(t *testing.T) {
 	}{
 		{
 			"privilegedOnAClosedHost", `{}`, `"privileged": true`,
-			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, "privileged: true is refused on this host, whose egress is not open; set privileged: false, or give the profile an open host"}},
-			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, "privileged: true is refused on the host it lists at hosts[0], whose egress is not open; set privileged: false, or give the profile an open host"}},
+			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, "privileged: true is refused on this host, whose egress is not open; set privileged: false, or give the profile an open host", nil}},
+			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, "privileged: true is refused on the host it lists at hosts[0], whose egress is not open; set privileged: false, or give the profile an open host", nil}},
 		},
-		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8", "ports": [53]}]}}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].egress.allow[0].to", errcode.FieldMalformed, "is not private: allow names destinations inside 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12 or 192.168.0.0/16, and egress.internet governs public ones"}}, nil},
+		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8", "ports": [53]}]}}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].egress.allow[0].to", errcode.FieldMalformed, "is not private: allow names destinations inside 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12 or 192.168.0.0/16, and egress.internet governs public ones", nil}}, nil},
 		{
 			"dockerHubOffTheInternet", `{"egress": {"internet": false}}`, `"image": "library/ubuntu:24.04"`,
-			[]fieldRefusal{{"profiles[p].image", errcode.FieldMalformed, "is on Docker Hub, which this host cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover"}},
-			[]fieldRefusal{{"profiles[p].image", errcode.FieldMalformed, "is on Docker Hub, which the host it lists at hosts[0] cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover"}},
+			[]fieldRefusal{{"profiles[p].image", errcode.FieldMalformed, "is on Docker Hub, which this host cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover", nil}},
+			[]fieldRefusal{{"profiles[p].image", errcode.FieldMalformed, "is on Docker Hub, which the host it lists at hosts[0] cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover", nil}},
 		},
 		{
 			"aProtectedMount", `{}`, `"mounts": [{"bind": "/run/manade/x", "target": "/m"}]`,
-			[]fieldRefusal{{"profiles[p].mounts[0].bind", errcode.FieldMalformed, "reaches /run/manade, which this host protects; mount another path, or give the profile an open host"}},
-			[]fieldRefusal{{"profiles[p].mounts[0].bind", errcode.FieldMalformed, "reaches /run/manade, which the host it lists at hosts[0] protects; mount another path, or give the profile an open host"}},
+			[]fieldRefusal{{"profiles[p].mounts[0].bind", errcode.FieldMalformed, "reaches /run/manade, which this host protects; mount another path, or give the profile an open host", nil}},
+			[]fieldRefusal{{"profiles[p].mounts[0].bind", errcode.FieldMalformed, "reaches /run/manade, which the host it lists at hosts[0] protects; mount another path, or give the profile an open host", nil}},
 		},
-		{"aBadSize", `{}`, `"memory": "lots"`, []fieldRefusal{{"profiles[p].memory", errcode.FieldMalformed, "want a whole number with a unit (B, KiB, MiB, GiB or TiB)"}}, nil},
-		{"ipv6ResolverWithoutIPv6", `{"dns": ["2606:4700:4700::1111"]}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].dns[0]", errcode.FieldMalformed, "lies outside MANADE_ALLOW_PRIVATE; list it there on this host's machine"}, {"hosts[nas].dns[0]", errcode.FieldMalformed, "is IPv6, which needs egress.ipv6: true: without it the host turns IPv6 off in its own network"}}, nil},
+		{"aBadSize", `{}`, `"memory": "lots"`, []fieldRefusal{{"profiles[p].memory", errcode.FieldMalformed, "want a whole number with a unit (B, KiB, MiB, GiB or TiB)", nil}}, nil},
+		{"ipv6ResolverWithoutIPv6", `{"dns": ["2606:4700:4700::1111"]}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].dns[0]", errcode.FieldMalformed, "lies outside MANADE_ALLOW_PRIVATE; list it there on this host's machine", nil}, {"hosts[nas].dns[0]", errcode.FieldMalformed, "is IPv6, which needs egress.ipv6: true: without it the host turns IPv6 off in its own network", nil}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

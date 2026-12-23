@@ -67,44 +67,34 @@ func checkMounts(self *Self, pr *Profile, on string, protected []string, at func
 
 // checkNesting refuses, on each host that is not open, a bind source jobs
 // may write that is a strict ancestor of another source on that host, in one
-// profile or two: a job could rename or replace the directory another
-// runner binds. Equal sources pass, and so does a writable source under
-// another, since a job cannot rename its own mount's root.
+// profile or two, and refuses that other source too: a job could rename or
+// replace the directory the other runner binds. Each source is refused at
+// its own path, once in each role, however many sources and hosts it
+// shares: a refusal's wording cannot name the other source, whose profile's
+// name is the operator's. Equal sources pass, and so does a writable source under another, since a
+// job cannot rename its own mount's root.
 func (c *Config) checkNesting(p *problems) {
-	reported := map[[2]string]bool{}
-	for i := range c.Hosts {
-		h := &c.Hosts[i]
-		if h.Egress.Open {
-			continue
-		}
-		both := "a host both list"
-		if c.Self != nil {
-			both = "this host"
-		}
-		all := c.BindSources(h.Name)
-		for k := range all {
-			if !all[k].Mount.ReadOnly {
-				checkAncestor(&all[k], all, both, reported, p)
-			}
+	holds, under := map[string]bool{}, map[string]bool{}
+	refuse := func(seen map[string]bool, at, wording string) {
+		if !seen[at] {
+			seen[at] = true
+			p.addf(at, "%s", wording)
 		}
 	}
-}
-
-// checkAncestor reports writable source a once per source of all, the bind
-// sources on one host, it is a strict ancestor of: a pair two hosts share is
-// reported once. both words that host for a source of another profile.
-func checkAncestor(a *BindSource, all []BindSource, both string, reported map[[2]string]bool, p *problems) {
-	for _, b := range all {
-		key := [2]string{a.at(), b.at()}
-		if a.Mount.Source == b.Mount.Source || reported[key] || !pathinside.Root(a.Mount.Source).Contains(b.Mount.Source) {
+	for i := range c.Hosts {
+		if c.Hosts[i].Egress.Open {
 			continue
 		}
-		reported[key] = true
-		other := "the source of another profile's mounts[" + strconv.Itoa(b.Index) + "] on " + both
-		if b.Profile == a.Profile {
-			other = "the source of this profile's mounts[" + strconv.Itoa(b.Index) + "]"
+		all := c.BindSources(c.Hosts[i].Name)
+		for _, a := range all {
+			for _, b := range all {
+				if a.Mount.ReadOnly || a.Mount.Source == b.Mount.Source || !pathinside.Root(a.Mount.Source).Contains(b.Mount.Source) {
+					continue
+				}
+				refuse(holds, a.at(), "is writable to jobs and holds another bind source on the same host; mount it read-only, or mount the sources apart")
+				refuse(under, b.at(), "lies under a bind source jobs may write on the same host; mount that source read-only, or mount the sources apart")
+			}
 		}
-		p.addf(a.at(), "is writable to jobs and an ancestor of %s; mount it read-only, or mount the two apart", other)
 	}
 }
 

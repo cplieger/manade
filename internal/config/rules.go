@@ -162,10 +162,8 @@ func checkSubnet(h *Host, at func(string) string, p *problems) {
 	if !s.IsValid() {
 		return
 	}
-	for _, r := range h.DNS {
-		if s.Contains(r) {
-			p.addf(at("network.subnet"), "contains one of this host's dns resolvers: the job network would capture the host's own lookups")
-		}
+	if slices.ContainsFunc(h.DNS, s.Contains) {
+		p.addf(at("network.subnet"), "contains one of this host's dns resolvers: the job network would capture the host's own lookups")
 	}
 	for i, a := range h.Egress.Allow {
 		if s.Overlaps(a.To) {

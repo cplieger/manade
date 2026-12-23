@@ -338,57 +338,57 @@ func TestARefusedTableKeyIsRefusedAtItsTable(t *testing.T) {
 		{
 			"host", object(`"hosts": {`+host+`, "`+canary+`_h": {"dns": ["x"]}}`, `"profiles": {`+profile+`}`),
 			false, false,
-			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule}},
+			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule, nil}},
 		},
 		{
 			"profile", object(`"hosts": {`+host+`}`, `"profiles": {`+profile+`, "`+canary+`_p": {"cpus": "x"}}`),
 			false, false,
-			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule}},
+			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule, nil}},
 		},
 		{
 			"the only profile", object(`"hosts": {`+host+`}`, `"profiles": {"`+canary+`_p": {}}`),
 			false, false,
-			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule}, {profilesTable, errcode.FieldRange, "define at least one profile"}},
+			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule, nil}, {profilesTable, errcode.FieldRange, "define at least one profile", &errcode.Range{Min: new(int64(1)), Of: errcode.RangeItems}}},
 		},
 		{
 			"repository", object(`"hosts": {`+host+`}`, `"profiles": {`+profile+`}`, `"repositories": {"`+canary+`": {"default_profile": "x_"}}`),
 			false, false,
-			[]fieldRefusal{{repositoriesTable, errcode.FieldPattern, "want a repository identity such as github:583231"}},
+			[]fieldRefusal{{repositoriesTable, errcode.FieldPattern, "want a repository identity such as github:583231", nil}},
 		},
 		{
 			"section profile", `{"hosts": {"nas": {}}, "profiles": {"` + canary + `_p": {"hosts": []}}}`,
 			true, false,
-			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule}},
+			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule, nil}},
 		},
 		{
 			"section host", `{"hosts": {"nas": {}, "lan": {"dns": ["x"]}}}`,
 			true, false,
-			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost, nil}},
 		},
 		{
 			"host above a value of another kind", `{"hosts": {"` + canary + `_h": {"dns": [5]}}}`,
 			false, true,
-			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule}},
+			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule, nil}},
 		},
 		{
 			"section host above a value of another kind", `{"hosts": {"` + canary + `_h": {"dns": [5]}}}`,
 			true, true,
-			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost, nil}},
 		},
 		{
 			"section's other host above a value of another kind", `{"hosts": {"nas": {}, "lan": {"dns": [5]}}}`,
 			true, true,
-			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost, nil}},
 		},
 		{
 			"section's other host above an unknown key", `{"hosts": {"nas": {}, "lan": {"` + canary + `": 1}}}`,
 			true, true,
-			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost, nil}},
 		},
 		{
 			"section with no own host", `{"hosts": {}}`,
 			true, false,
-			[]fieldRefusal{{"hosts[nas]", errcode.FieldRequired, "required"}},
+			[]fieldRefusal{{"hosts[nas]", errcode.FieldRequired, "required", nil}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -429,23 +429,31 @@ func TestEachDistinctRefusalIsAnsweredOnce(t *testing.T) {
 		{
 			"two host keys one rule refuses", object(`"hosts": {"default": {}, "`+canary+`_h": {}, "`+canary+`_i": {}}`, `"profiles": {"p": {}}`),
 			false,
-			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule}},
+			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule, nil}},
 		},
 		{
 			"a section's two other hosts", `{"hosts": {"nas": {}, "lan": {}, "lab": {}}}`,
 			true,
-			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost, nil}},
 		},
 		{
 			"a subnet holding two of the host's resolvers",
 			object(`"hosts": {"default": {"dns": ["10.20.0.53", "10.20.0.54"], "network": {"subnet": "10.20.0.0/24"}}}`, `"profiles": {"p": {}}`),
 			false,
-			[]fieldRefusal{{"hosts[default].network.subnet", errcode.FieldMalformed, "contains one of this host's dns resolvers: the job network would capture the host's own lookups"}},
+			[]fieldRefusal{{"hosts[default].network.subnet", errcode.FieldMalformed, "contains one of this host's dns resolvers: the job network would capture the host's own lookups", nil}},
+		},
+		{
+			"two repository keys refused two ways", object(`"hosts": {"default": {}}`, `"profiles": {"p": {}}`, `"repositories": {"gitlab:3": {}, "gitlab:4": {}, "`+canary+`": {}}`),
+			false,
+			[]fieldRefusal{
+				{repositoriesTable, errcode.FieldPattern, "want a repository identity such as github:583231", nil},
+				{repositoriesTable, "forge_unknown", "names a forge this build does not serve", nil},
+			},
 		},
 		{
 			"two refusals at one table that differ", object(`"hosts": {"default": {}}`, `"profiles": {"`+canary+`_p": {}, "`+canary+`_q": {}}`),
 			false,
-			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule}, {profilesTable, errcode.FieldRange, "define at least one profile"}},
+			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule, nil}, {profilesTable, errcode.FieldRange, "define at least one profile", &errcode.Range{Min: new(int64(1)), Of: errcode.RangeItems}}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -454,7 +462,7 @@ func TestEachDistinctRefusalIsAnsweredOnce(t *testing.T) {
 			if tc.section {
 				_, err = sectionFixture(nasSelf(), []byte(tc.doc))
 			} else {
-				err = buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
+				err = parseRefusal(t, []byte(tc.doc))
 			}
 			for _, e := range paths(t, err) {
 				noCanary(t, "the path", e)
