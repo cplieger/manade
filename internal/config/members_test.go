@@ -289,7 +289,7 @@ func TestOpenEgressNeedsInternetOnAndIPv6Off(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			d := edited(t, open, tt.path, tt.value, false)
-			if got := paths(t, build(&Config{}, d, nil, Facts{})); !slices.Contains(got, fieldPath(tt.path)) {
+			if got := paths(t, parseInto(&Config{}, d, nil, Facts{})); !slices.Contains(got, fieldPath(tt.path)) {
 				t.Errorf("refused %v, want %s", got, fieldPath(tt.path))
 			}
 		})

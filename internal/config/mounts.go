@@ -71,28 +71,37 @@ func checkMounts(self *Self, pr *Profile, on string, protected []string, at func
 // replace the directory the other runner binds. Each source is refused at
 // its own path, once in each role, however many sources and hosts it
 // shares: a refusal's wording cannot name the other source, whose profile's
-// name is the operator's. Equal sources pass, and so does a writable source under another, since a
-// job cannot rename its own mount's root.
+// name is the operator's. Equal sources pass, and so does any source under a
+// read-only one: the enclosing source's write mode decides, since a job
+// cannot rename its own mount's root.
 func (c *Config) checkNesting(p *problems) {
 	holds, under := map[string]bool{}, map[string]bool{}
+	for i := range c.Hosts {
+		if !c.Hosts[i].Egress.Open {
+			checkNested(c.BindSources(c.Hosts[i].Name), holds, under, p)
+		}
+	}
+}
+
+// checkNested refuses each writable source of all, the bind sources on one
+// host, that strictly holds another, and each source it holds, a source at
+// most once in each role across hosts: holds and under record the paths
+// refused in each.
+func checkNested(all []BindSource, holds, under map[string]bool, p *problems) {
 	refuse := func(seen map[string]bool, at, wording string) {
 		if !seen[at] {
 			seen[at] = true
 			p.addf(at, "%s", wording)
 		}
 	}
-	for i := range c.Hosts {
-		if c.Hosts[i].Egress.Open {
+	for _, a := range all {
+		if a.Mount.ReadOnly {
 			continue
 		}
-		all := c.BindSources(c.Hosts[i].Name)
-		for _, a := range all {
-			for _, b := range all {
-				if a.Mount.ReadOnly || a.Mount.Source == b.Mount.Source || !pathinside.Root(a.Mount.Source).Contains(b.Mount.Source) {
-					continue
-				}
-				refuse(holds, a.at(), "is writable to jobs and holds another bind source on the same host; mount it read-only, or mount the sources apart")
-				refuse(under, b.at(), "lies under a bind source jobs may write on the same host; mount that source read-only, or mount the sources apart")
+		for _, b := range all {
+			if a.Mount.Source != b.Mount.Source && pathinside.Root(a.Mount.Source).Contains(b.Mount.Source) {
+				refuse(holds, a.at(), "is writable to jobs and holds another bind source on a host whose egress is not open; mount it read-only, or mount the sources apart")
+				refuse(under, b.at(), "lies under a bind source jobs may write on a host whose egress is not open; mount each source above it read-only, or mount it apart")
 			}
 		}
 	}

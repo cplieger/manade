@@ -98,7 +98,7 @@ func TestEachRefusalIsAnErrcodeField(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := parseRefusal(t, []byte(tc.doc))
+			err := buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
 			checkFields(t, err)
 			fe, _ := errors.AsType[FieldErrors](err)
 			var got *FieldError

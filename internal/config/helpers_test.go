@@ -39,7 +39,7 @@ func doc(y string) []byte {
 	return b
 }
 
-// buildDoc builds fixture y into cfg with no previous model.
+// buildDoc parses fixture y into cfg with no previous model.
 func buildDoc(cfg *Config, y string) error { return buildFixture(cfg, doc(y), nil, Facts{}) }
 
 // complete answers fixture d completed with FirstStart's members, so a
@@ -52,8 +52,23 @@ func complete(d []byte, section bool) []byte {
 	return configtest.Document(FirstStart, d)
 }
 
+// buildFixture parses fixture d, completed, into cfg as parseInto does.
 func buildFixture(cfg *Config, d []byte, prev *Config, facts Facts) error {
-	return build(cfg, complete(d, false), prev, facts)
+	return parseInto(cfg, complete(d, false), prev, facts)
+}
+
+// parseInto parses document d through Parse into cfg, a zero Config, and
+// answers its refusal. A refusal that answers a model beside it panics.
+func parseInto(cfg *Config, d []byte, prev *Config, facts Facts) error {
+	got, err := Parse(d, prev, facts)
+	if err != nil {
+		if got != nil {
+			panic("Parse answered a model beside its refusal")
+		}
+		return err
+	}
+	*cfg = *got
+	return nil
 }
 
 func parseFixture(d []byte, prev *Config, facts Facts) (*Config, error) {
@@ -63,7 +78,11 @@ func parseFixture(d []byte, prev *Config, facts Facts) (*Config, error) {
 func committedFixture(d []byte) (*Config, error) { return Committed(complete(d, false)) }
 
 func sectionFixture(self *Self, d []byte) (*Config, error) {
-	return ParseSection(self, complete(d, true))
+	cfg, err := ParseSection(self, complete(d, true))
+	if err != nil && cfg != nil {
+		panic("ParseSection answered a model beside its refusal")
+	}
+	return cfg, err
 }
 
 // withProfile builds header plus one profile "p" whose body is the flow
@@ -155,17 +174,6 @@ func wantRefusals(t *testing.T, err error, want ...fieldRefusal) {
 	if !slices.EqualFunc(got, want, same) {
 		t.Errorf("refusals = %v (err %v), want %v", got, err, want)
 	}
-}
-
-// parseRefusal parses JSON document d through Parse, asserting a refusal
-// answers no model, and answers the refusal.
-func parseRefusal(t *testing.T, d []byte) error {
-	t.Helper()
-	cfg, err := parseFixture(d, nil, Facts{})
-	if err != nil && cfg != nil {
-		t.Errorf("Parse answered a model beside its refusal %v", err)
-	}
-	return err
 }
 
 // refusalText answers err's refusals as the operator reads them, one

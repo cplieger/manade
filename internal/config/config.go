@@ -152,9 +152,9 @@ func Committed(data []byte) (*Config, error) {
 }
 
 // build validates settings document data into cfg, which holds the
-// environment's settings. prev is the model data replaces, or nil for a
-// first document; the rules on a profile being deleted and on a retiring
-// default profile read it. The rules between settings run once every
+// environment's settings. prev is the model a parse answered for the
+// document data replaces, or nil for a first document; the rules on a
+// profile being deleted and on a retiring default profile read it. The rules between settings run once every
 // setting has passed its own rule.
 func build(cfg *Config, data []byte, prev *Config, facts Facts) error {
 	var d document
@@ -406,10 +406,10 @@ type keyRule func(table, key string) error
 func documentKeys(table, key string) error { return tableKeys[table](key) }
 
 // entries answers the keys of the document's table m that keys takes,
-// sorted, refusing the others at the table, each distinct refusal once: the
-// path names no key, so two keys one rule refuses are one refusal. Nothing
-// under a refused key is checked: no path names its entry, so a refusal under
-// it would name a setting the table does not hold.
+// sorted, refusing the others at the table. Every refusal of a key shares
+// the table's path, which names no key, so two equal refusals are answered
+// once. Phase one parses nothing under a refused key: no path names its
+// entry, so a refusal under it would name a setting the table does not hold.
 func entries[V any](p *problems, keys keyRule, table string, m map[string]V) []string {
 	var refused FieldErrors
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(m)), func(key string) bool {

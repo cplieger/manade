@@ -7,10 +7,9 @@ import (
 	"testing"
 )
 
-// A refusal that words a list position words the document's own. The rules
-// between settings run only once every setting stands, so no rule counts
-// positions on a list a refused entry left shorter than the operator wrote.
-func TestARefusalWordsTheDocumentsPosition(t *testing.T) {
+// The rules between settings run only once every setting stands, so no
+// rule counts positions on a list a refused entry left shorter.
+func TestARefusalKeepsTheDocumentsPosition(t *testing.T) {
 	t.Parallel()
 	const small = `"nas": {"capacity": {"cpus": 1, "memory": "64GiB"}}`
 	const big = `"big": {"capacity": {"cpus": 16, "memory": "64GiB"}}`

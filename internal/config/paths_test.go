@@ -20,15 +20,15 @@ func TestRefusalPathsAreFieldPaths(t *testing.T) {
 		err  func() error
 	}{
 		{"document", func() error {
-			return build(&Config{}, []byte(object(scopesP,
+			return parseInto(&Config{}, []byte(object(scopesP,
 				`"hosts": {"nas-1": {"capacity": {"cpus": 0}, "dns": ["127.0.0.1"], "egress": {"allow": [{"to": "nope"}]}}}`,
 				`"profiles": {"p-v1": {"memory": "1MiB", "user": "root", "tmpfs": [{"path": "rel"}]}}`)), nil, Facts{})
 		}},
 		{"decodeInHost", func() error {
-			return build(&Config{}, []byte(`{"hosts": {"nas-1": {"x": 1}}}`), nil, Facts{})
+			return parseInto(&Config{}, []byte(`{"hosts": {"nas-1": {"x": 1}}}`), nil, Facts{})
 		}},
 		{"decodeInProfile", func() error {
-			return build(&Config{}, []byte(`{"profiles": {"p-v1": {"tmpfs": [{"path": "/t", "y": 1}]}}}`), nil, Facts{})
+			return parseInto(&Config{}, []byte(`{"profiles": {"p-v1": {"tmpfs": [{"path": "/t", "y": 1}]}}}`), nil, Facts{})
 		}},
 		{"section", func() error {
 			_, err := ParseSection(&Self{Name: "nas-1"}, []byte(`{"hosts": {"nas-1": {"capacity": {"cpus": 1}, "accepting": "no", "dns": ["127.0.0.1"]}, "lan-2": {}},

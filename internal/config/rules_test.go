@@ -317,7 +317,7 @@ func TestARuleBetweenSettingsReadsNoRefusedSetting(t *testing.T) {
 			[]fieldRefusal{{"profiles[p].docker", errcode.FieldRequired, "required", nil}},
 		},
 		{
-			"a refused read_only under a writable bind's ancestor",
+			"a refused read_only on the enclosing bind",
 			object(host, jsonProfile(`"mounts": [{"bind": "/srv", "target": "/s", "read_only": "no"}, {"bind": "/srv/data", "target": "/d", "read_only": true}]`)),
 			false,
 			[]fieldRefusal{{"profiles[p].mounts[0].read_only", errcode.FieldMalformed, notBool, nil}},

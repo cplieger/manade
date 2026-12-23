@@ -400,7 +400,7 @@ func TestARefusedTableKeyIsRefusedAtItsTable(t *testing.T) {
 			case tc.section:
 				_, err = sectionFixture(nasSelf(), []byte(tc.doc))
 			case tc.raw:
-				err = build(&Config{}, []byte(tc.doc), nil, Facts{})
+				err = parseInto(&Config{}, []byte(tc.doc), nil, Facts{})
 			default:
 				err = buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
 			}
@@ -443,7 +443,7 @@ func TestEachDistinctRefusalIsAnsweredOnce(t *testing.T) {
 			[]fieldRefusal{{"hosts[default].network.subnet", errcode.FieldMalformed, "contains one of this host's dns resolvers: the job network would capture the host's own lookups", nil}},
 		},
 		{
-			"two repository keys refused two ways", object(`"hosts": {"default": {}}`, `"profiles": {"p": {}}`, `"repositories": {"gitlab:3": {}, "gitlab:4": {}, "`+canary+`": {}}`),
+			"three repository keys refused two ways", object(`"hosts": {"default": {}}`, `"profiles": {"p": {}}`, `"repositories": {"gitlab:3": {}, "gitlab:4": {}, "`+canary+`": {}}`),
 			false,
 			[]fieldRefusal{
 				{repositoriesTable, errcode.FieldPattern, "want a repository identity such as github:583231", nil},
@@ -462,7 +462,7 @@ func TestEachDistinctRefusalIsAnsweredOnce(t *testing.T) {
 			if tc.section {
 				_, err = sectionFixture(nasSelf(), []byte(tc.doc))
 			} else {
-				err = parseRefusal(t, []byte(tc.doc))
+				err = buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
 			}
 			for _, e := range paths(t, err) {
 				noCanary(t, "the path", e)

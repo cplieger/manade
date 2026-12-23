@@ -26,7 +26,7 @@ func TestADecodeRefusalPathHoldsNoChosenKey(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := build(&Config{}, []byte(tc.doc), nil, Facts{})
+			err := parseInto(&Config{}, []byte(tc.doc), nil, Facts{})
 			fe, ok := errors.AsType[FieldErrors](err)
 			if !ok || len(fe) != 1 {
 				t.Fatalf("err = %v, want one refusal", err)
@@ -47,7 +47,7 @@ func TestADecodeRefusalPathHoldsNoChosenKey(t *testing.T) {
 func TestADecodeRefusalPathFollowsTheDecode(t *testing.T) {
 	t.Parallel()
 	parsers := map[string]func([]byte) error{
-		"document": func(d []byte) error { return build(&Config{}, d, nil, Facts{}) },
+		"document": func(d []byte) error { return parseInto(&Config{}, d, nil, Facts{}) },
 		"section": func(d []byte) error {
 			_, err := ParseSection(nasSelf(), d)
 			return err
