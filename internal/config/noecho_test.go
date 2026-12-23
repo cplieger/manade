@@ -19,41 +19,44 @@ func noCanary(t *testing.T, what, text string) {
 	}
 }
 
+// No refusal of a setting carries the value it refuses. Each case's refusal
+// sits at the setting it names, so the case reaches its rule, and no path or
+// wording holds the canary.
 func TestNoSettingRefusalEchoesItsValue(t *testing.T) {
 	t.Parallel()
-	for name, d := range map[string]string{
-		"pool name":         object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"name": "`+canary+`"}`),
-		"runner variable":   object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"runner_variable": "`+canary+`-x"}`),
-		"host address":      object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"host_address": "`+canary+`:7464"}`),
-		"history":           object(jsonScopes, jsonHost, jsonProfile(""), `"history": {"runs": "`+canary+`"}`),
-		"refresh":           object(jsonScopes, jsonHost, jsonProfile(""), `"images": {"refresh": "`+canary+`"}`),
-		"image":             object(jsonScopes, jsonHost, jsonProfile(`"image": "https://u:`+canary+`@reg.example/app"`)),
-		"image port":        object(jsonScopes, jsonHost, jsonProfile(`"image": "reg.example:99999/`+canary+`"`)),
-		"user":              object(jsonScopes, jsonHost, jsonProfile(`"user": "`+canary+`"`)),
-		"max lifetime":      object(jsonScopes, jsonHost, jsonProfile(`"max_lifetime": "`+canary+`"`)),
-		"memory":            object(jsonScopes, jsonHost, jsonProfile(`"memory": "`+canary+`"`)),
-		"default profile":   object(`"scopes": [{"repo": "acme/app", "default_profile": "`+canary+`"}]`, jsonHost, jsonProfile("")),
-		"missing profile":   object(`"scopes": [{"repo": "acme/app", "default_profile": "q`+strings.ToLower(canary)+`"}]`, jsonHost, jsonProfile("")),
-		"repo":              object(`"scopes": [{"repo": "`+canary+`", "default_profile": "p"}]`, jsonHost, jsonProfile("")),
-		"repeated scope":    object(`"scopes": [{"repo": "acme/`+canary+`", "default_profile": "p"}, {"repo": "acme/`+canary+`", "default_profile": "p"}]`, jsonHost, jsonProfile("")),
-		"host key":          object(jsonScopes, `"hosts": {"`+canary+`_h": {}}`, jsonProfile("")),
-		"profile key":       object(jsonScopes, jsonHost, `"profiles": {"`+canary+`_p": {}}`),
-		"profile host":      object(jsonScopes, jsonHost, jsonProfile(`"hosts": ["`+strings.ToLower(canary)+`"]`)),
-		"dns":               object(jsonScopes, `"hosts": {"default": {"dns": ["`+canary+`"]}}`, jsonProfile("")),
-		"allow port":        object(jsonScopes, `"hosts": {"default": {"egress": {"allow": [{"to": "10.0.0.1", "ports": ["`+canary+`"]}]}}}`, jsonProfile("")),
-		"allow to":          object(jsonScopes, `"hosts": {"default": {"egress": {"allow": [{"to": "`+canary+`", "ports": [80]}]}}}`, jsonProfile("")),
-		"protected mount":   object(jsonScopes, jsonHost, jsonProfile(`"mounts": [{"source": "/run/manade/`+canary+`", "target": "/x"}]`)),
-		"mount volume":      object(jsonScopes, jsonHost, jsonProfile(`"mounts": [{"volume": "`+canary+`/x", "target": "/x"}]`)),
-		"subnet":            object(jsonScopes, `"hosts": {"default": {"network": {"subnet": "`+canary+`"}}}`, jsonProfile("")),
-		"unknown member":    object(jsonScopes, jsonHost, jsonProfile(""), `"`+canary+`": 1`),
-		"registry on a hub": object(jsonScopes, `"hosts": {"default": {"egress": {"internet": false}}}`, jsonProfile(`"image": "`+strings.ToLower(canary)+`/app"`)),
+	for name, c := range map[string]struct{ doc, at string }{
+		"pool name":         {object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"name": "`+canary+`"}`), "pool.name"},
+		"runner variable":   {object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"runner_variable": "`+canary+`-x"}`), "pool.runner_variable"},
+		"host address":      {object(jsonScopes, jsonHost, jsonProfile(""), `"pool": {"host_address": "`+canary+`:7464"}`), "pool.host_address"},
+		"history":           {object(jsonScopes, jsonHost, jsonProfile(""), `"history": {"runs": "`+canary+`"}`), "history.runs"},
+		"refresh":           {object(jsonScopes, jsonHost, jsonProfile(""), `"images": {"refresh": "`+canary+`"}`), "images.refresh"},
+		"image":             {object(jsonScopes, jsonHost, jsonProfile(`"image": "https://u:`+canary+`@reg.example/app"`)), "profiles[p].image"},
+		"image port":        {object(jsonScopes, jsonHost, jsonProfile(`"image": "reg.example:99999/`+canary+`"`)), "profiles[p].image"},
+		"user":              {object(jsonScopes, jsonHost, jsonProfile(`"user": "`+canary+`"`)), "profiles[p].user"},
+		"max lifetime":      {object(jsonScopes, jsonHost, jsonProfile(`"max_lifetime": "`+canary+`"`)), "profiles[p].max_lifetime"},
+		"memory":            {object(jsonScopes, jsonHost, jsonProfile(`"memory": "`+canary+`"`)), "profiles[p].memory"},
+		"default profile":   {object(`"scopes": [{"repo": "acme/app", "default_profile": "`+canary+`"}]`, jsonHost, jsonProfile("")), "scopes[0].default_profile"},
+		"missing profile":   {object(`"scopes": [{"repo": "acme/app", "default_profile": "q`+strings.ToLower(canary)+`"}]`, jsonHost, jsonProfile("")), "scopes[0].default_profile"},
+		"repo":              {object(`"scopes": [{"repo": "`+canary+`", "default_profile": "p"}]`, jsonHost, jsonProfile("")), "scopes[0].repo"},
+		"repeated scope":    {object(`"scopes": [{"repo": "acme/`+canary+`", "default_profile": "p"}, {"repo": "acme/`+canary+`", "default_profile": "p"}]`, jsonHost, jsonProfile("")), "scopes[1]"},
+		"host key":          {object(jsonScopes, `"hosts": {"`+canary+`_h": {}}`, jsonProfile("")), "hosts"},
+		"profile key":       {object(jsonScopes, jsonHost, `"profiles": {"`+canary+`_p": {}}`), "profiles"},
+		"profile host":      {object(jsonScopes, jsonHost, jsonProfile(`"hosts": ["`+strings.ToLower(canary)+`"]`)), "profiles[p].hosts[0]"},
+		"dns":               {object(jsonScopes, `"hosts": {"default": {"dns": ["`+canary+`"]}}`, jsonProfile("")), "hosts[default].dns[0]"},
+		"allow port":        {object(jsonScopes, `"hosts": {"default": {"egress": {"allow": [{"to": "10.0.0.1", "ports": ["`+canary+`"]}]}}}`, jsonProfile("")), "hosts[default].egress.allow[0].ports[0]"},
+		"allow to":          {object(jsonScopes, `"hosts": {"default": {"egress": {"allow": [{"to": "`+canary+`", "ports": [80]}]}}}`, jsonProfile("")), "hosts[default].egress.allow[0].to"},
+		"protected mount":   {object(jsonScopes, jsonHost, jsonProfile(`"mounts": [{"bind": "/run/manade/`+canary+`", "target": "/x"}]`)), "profiles[p].mounts[0].bind"},
+		"mount volume":      {object(jsonScopes, jsonHost, jsonProfile(`"mounts": [{"volume": "`+canary+`/x", "target": "/x"}]`)), "profiles[p].mounts[0].volume"},
+		"subnet":            {object(jsonScopes, `"hosts": {"default": {"network": {"subnet": "`+canary+`"}}}`, jsonProfile("")), "hosts[default].network.subnet"},
+		"unknown member":    {object(jsonScopes, jsonHost, jsonProfile(""), `"`+canary+`": 1`), "settings"},
+		"registry on a hub": {object(jsonScopes, `"hosts": {"default": {"egress": {"internet": false}}}`, jsonProfile(`"image": "`+strings.ToLower(canary)+`/app"`)), "profiles[p].image"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, err := parseFixture([]byte(d), nil, Facts{})
+			_, err := parseFixture([]byte(c.doc), nil, Facts{})
 			fe, ok := errors.AsType[FieldErrors](err)
-			if !ok || len(fe) == 0 {
-				t.Fatalf("err = %v, want refusals", err)
+			if !ok || !slices.ContainsFunc(fe, func(e FieldError) bool { return e.Path == c.at }) {
+				t.Fatalf("err = %v, want a refusal at %s", err, c.at)
 			}
 			for _, e := range fe {
 				noCanary(t, "the path", e.Path)

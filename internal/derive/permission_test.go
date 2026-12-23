@@ -490,8 +490,9 @@ func TestACaseOnlyRenameKeepsOneRoute(t *testing.T) {
 
 // A rename of the routing variable while a dropped member's start waits for
 // manade's route change deletes the old name beside writing the new one, and
-// the old name's record outlives a restart, so the old variable, still routing
-// to the leaving profile, is deleted and the start still waits for it.
+// the next pass, given the route records this derive leaves, deletes it again,
+// so the old variable, still routing to the leaving profile, is deleted and the
+// start still waits for it.
 func TestARenameMidDrainStillDeletesTheOldName(t *testing.T) {
 	st, base := servedBound(t)
 	next := afterSave(st, base, t1)
@@ -505,11 +506,11 @@ func TestARenameMidDrainStillDeletesTheOldName(t *testing.T) {
 	}
 	rename := afterSave(next, first, t2)
 	got := run(t, doc, &rename)
-	restarted := afterPass(rename, got, t2)
+	nextPass := afterPass(rename, got, t2)
 	for _, step := range []struct {
 		name string
 		st   State
-	}{{"at the rename", rename}, {"after a restart", restarted}} {
+	}{{"at the rename", rename}, {"at the next pass", nextPass}} {
 		res := run(t, doc, &step.st)
 		if v, ok := res.Routes[route("github:42")]; !ok || v != "" {
 			t.Errorf("%s: routes = %v, want the old name deleted", step.name, res.Routes)

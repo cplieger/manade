@@ -20,8 +20,8 @@ func testPath(t *testing.T) string {
 	return filepath.Join(t.TempDir(), File)
 }
 
-// open locks and opens the file at path as build, answering the open's
-// error with the store still locked.
+// open locks and opens the file at path, answering the open's error with
+// the store still locked.
 func open(t *testing.T, path string) (*Store, error) {
 	t.Helper()
 	s, err := New(path, Options{Log: slog.New(slog.DiscardHandler)})
@@ -179,12 +179,12 @@ func TestNewRefusesASecondHolder(t *testing.T) {
 	mustClose(t, mustOpen(t, path))
 }
 
-// The first open of an absent file creates it, and a later open of another
-// build reads what the first wrote.
+// The first open of an absent file creates it with mode 0600, and a later
+// open of the file reads what the first wrote.
 func TestOpenCreatesAnAbsentFileAndReopensIt(t *testing.T) {
 	path := testPath(t)
 	s := mustOpen(t, path)
-	update(t, s, func(h *HistoryTx) error { return h.PutHostSeen("voyager", &HostSeen{State: "serving"}) })
+	update(t, s, func(h *HistoryTx) error { return h.PutHostSeen("nas", &HostSeen{State: "serving"}) })
 	mustClose(t, s)
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("the created file = %v, %v; want mode 0600", fi, err)
@@ -194,11 +194,11 @@ func TestOpenCreatesAnAbsentFileAndReopensIt(t *testing.T) {
 	var seen HostSeen
 	var found bool
 	view(t, s, func(r *bolttable.ReadTx) (err error) {
-		seen, found, err = hostSeen.Get(r, []byte("voyager"))
+		seen, found, err = hostSeen.Get(r, []byte("nas"))
 		return err
 	})
 	if !found || seen.State != "serving" {
-		t.Errorf("voyager after a reopen = %+v, %v; want the first build's row", seen, found)
+		t.Errorf("nas after a reopen = %+v, %v; want the row the first open wrote", seen, found)
 	}
 }
 

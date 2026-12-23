@@ -8,9 +8,10 @@ import (
 	"github.com/cplieger/go/errcode"
 )
 
-// Every path a refusal names reaches the host API as an errcode.Field, so it
-// must be in that grammar even where a host's or a profile's name holds "-":
-// a path outside it makes the section's refusal unanswerable.
+// Every path a refusal names is in errcode.Field's grammar, even where a
+// host's or a profile's name holds "-": the settings API answers each refusal
+// as an errcode.Field, and so does a host's section check, so a path outside
+// that grammar leaves the refusal unanswerable.
 func TestRefusalPathsAreFieldPaths(t *testing.T) {
 	t.Parallel()
 	const scopesP = `"scopes": [{"repo": "acme/app", "default_profile": "p-v1"}]`
