@@ -172,8 +172,8 @@ func parsePositiveSize(raw string) (int64, error) {
 type scalar string
 
 // notScalar is a NUL, which no field takes, so field refuses it at its own
-// path: an error returned from UnmarshalJSONFrom reaches the decoder's
-// caller with no path at all.
+// path beside the document's other refusals: an error from UnmarshalJSONFrom
+// would end the decode, which answers one refusal.
 const notScalar scalar = "\x00"
 
 // UnmarshalJSONFrom takes a string, a number or a boolean.
@@ -315,14 +315,18 @@ type problems struct{ errs FieldErrors }
 
 // add records err, a parser's refusal, at path.
 func (p *problems) add(path string, err error) {
-	if err == nil {
-		return
+	if err != nil {
+		p.errs = append(p.errs, refusalOf(path, err))
 	}
+}
+
+// refusalOf answers err, a parser's refusal, as the refusal at path.
+func refusalOf(path string, err error) FieldError {
 	pe, ok := errors.AsType[*problemError](err)
 	if !ok {
 		pe = &problemError{text: "is not a valid value", code: errcode.FieldMalformed}
 	}
-	p.errs = append(p.errs, FieldError{Path: path, Code: pe.code, Range: pe.rng, Message: pe.text})
+	return FieldError{Path: path, Code: pe.code, Range: pe.rng, Message: pe.text}
 }
 
 // required refuses a member left out or sent as null. A save replaces its

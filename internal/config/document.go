@@ -2,7 +2,6 @@ package config
 
 import (
 	"cmp"
-	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -149,11 +148,8 @@ func (d *document) apply(cfg *Config, p *problems) {
 // hosts parses the hosts map, sorted by name.
 func (d *document) hosts(refresh time.Duration, p *problems) []Host {
 	out := make([]Host, 0, len(d.Hosts))
-	for _, name := range slices.Sorted(maps.Keys(d.Hosts)) {
+	for _, name := range entries(p, hostsTable, d.Hosts) {
 		path := HostPath(name)
-		if err := CheckHostName(name); err != nil {
-			p.add(path, err)
-		}
 		dh := d.Hosts[name]
 		present(p, path+".accepting", string(dh.Accepting))
 		out = append(out, dh.parse(name, path, refresh, p))
@@ -192,9 +188,7 @@ func (ds *docScope) parse(path string, p *problems) (Scope, bool) {
 	}
 	s.InstallationID = field(p, path+".installation_id", ds.InstallationID, positive(1<<53-1))
 	s.DefaultProfile = cmp.Or(ds.DefaultProfile, defaultProfile)
-	if !profileNameRe.MatchString(s.DefaultProfile) {
-		p.add(path+".default_profile", mismatch(profileNameRule))
-	}
+	p.add(path+".default_profile", checkProfileName(s.DefaultProfile))
 	s.Stopping = oneOf(p, path+".state", cmp.Or(ds.State, scopeServed), []string{scopeServed, scopeStopping}) == scopeStopping
 	return s, len(p.errs) == before
 }

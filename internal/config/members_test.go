@@ -321,7 +321,7 @@ func TestAProfileNameIsADNSLabel(t *testing.T) {
 		t.Run(strings.NewReplacer(".", "dot", "_", "underscore").Replace(tt.name), func(t *testing.T) {
 			d := strings.ReplaceAll(fullDocument, `"p"`, strconv.Quote(tt.name))
 			_, err := Parse([]byte(d), nil, Facts{})
-			refused := slices.Contains(paths(t, err), profilePath(tt.name))
+			refused := slices.Contains(paths(t, err), profilesTable)
 			if refused == tt.ok {
 				t.Fatalf("profile %q: err = %v, want accepted %v", tt.name, err, tt.ok)
 			}

@@ -81,7 +81,7 @@ func (d *docSection) host(name string, refresh time.Duration, p *problems) (Host
 // what is the pool's: their host order and state.
 func (d *docSection) profiles(host string, p *problems) []Profile {
 	out := make([]Profile, 0, len(d.Profiles))
-	for _, name := range slices.Sorted(maps.Keys(d.Profiles)) {
+	for _, name := range entries(p, profilesTable, d.Profiles) {
 		dp := d.Profiles[name]
 		at := profilePath(name) + "."
 		if dp.Hosts != nil {

@@ -3,7 +3,6 @@ package config
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -129,6 +128,14 @@ var (
 const maxImageRef = 512
 
 const profileNameRule = "want a lowercase DNS label: letters, digits and dashes, at most 32, not starting or ending with a dash"
+
+// checkProfileName refuses a name no profiles key may have.
+func checkProfileName(name string) error {
+	if !profileNameRe.MatchString(name) {
+		return mismatch(profileNameRule)
+	}
+	return nil
+}
 
 // defaultProfile is a scope's default profile when it names none.
 const defaultProfile = "default"
@@ -277,21 +284,15 @@ func (p *Profile) grants() []grant {
 }
 
 // profilePath is the field path of the profile named name, the name an
-// element as in "profiles[build]"; a name that is not a valid one is not
-// repeated, so the path names the table alone.
-func profilePath(name string) string {
-	if !profileNameRe.MatchString(name) {
-		return profilesTable
-	}
-	return profilesTable + "[" + name + "]"
-}
+// element as in "profiles[build]".
+func profilePath(name string) string { return profilesTable + "[" + name + "]" }
 
 func (d *document) profiles(p *problems) []Profile {
 	if len(d.Profiles) == 0 {
 		p.refuseRange("profiles", atLeastOne(errcode.RangeItems), "define at least one profile")
 	}
 	out := make([]Profile, 0, len(d.Profiles))
-	for _, name := range slices.Sorted(maps.Keys(d.Profiles)) {
+	for _, name := range entries(p, profilesTable, d.Profiles) {
 		dp := d.Profiles[name]
 		at := profilePath(name) + "."
 		if dp.Hosts == nil {
@@ -305,11 +306,9 @@ func (d *document) profiles(p *problems) []Profile {
 	return out
 }
 
+// parse parses the profile named name, a name its table takes.
 func (fp *docProfile) parse(name string, p *problems) Profile {
 	path := profilePath(name)
-	if !profileNameRe.MatchString(name) {
-		p.add(path, mismatch(profileNameRule))
-	}
 	at := func(key string) string { return path + "." + key }
 	pr := Profile{Name: name}
 	fp.image(&pr, at, p)

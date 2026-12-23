@@ -33,11 +33,9 @@ func TestADecodeRefusalPathHoldsNoChosenKey(t *testing.T) {
 }
 
 // A decoder refusal's path is where the decode stopped, as the decoder read
-// the document: a member written in another case, which the decoder takes,
-// by its declared name; a position counted in the whole document, whitespace
-// before the value included; and no list position under an object or key
-// under a list, which would name a position the document does not hold.
-// The document and a host's section decode alike.
+// the document, in the document and in a host's section alike. Where the
+// path passes a key its table refuses, or a value of another kind than its
+// setting's, the refusal is that one.
 func TestADecodeRefusalPathFollowsTheDecode(t *testing.T) {
 	t.Parallel()
 	parsers := map[string]func([]byte) error{
@@ -47,13 +45,22 @@ func TestADecodeRefusalPathFollowsTheDecode(t *testing.T) {
 			return err
 		},
 	}
+	const malformed = "want one JSON object: the document is not valid JSON"
 	for _, tc := range []struct{ name, doc, path, msg string }{
 		{"a member in another case above a value of another kind", `{"hosts": {"nas": {"DNS": 5}}}`, "hosts[nas].dns", "want a list"},
 		{"a table in another case above an unknown key", `{"Hosts": {"nas": {"` + canary + `": 1}}}`, "hosts[nas]", "holds an unknown key"},
 		{"members in another case in a list entry", `{"profiles": {"p": {"Mounts": [{"Bind": 5}]}}}`, "profiles[p].mounts[0].bind", "want a string"},
 		{"whitespace before the document", "\n \t\r" + `{"hosts": {"nas": {"dns": ["1.1.1.1", 5]}}}`, "hosts[nas].dns[1]", "want a string"},
-		{"a list given as an object", `{"profiles": {"p": {"mounts": {"123456": {"` + canary + `": 1}}}}}`, "profiles[p].mounts", "holds an unknown key"},
-		{"a table given as a list", `{"hosts": [{"` + canary + `": 1}]}`, "hosts", "holds an unknown key"},
+		{"a list given as an object", `{"profiles": {"p": {"mounts": {"123456": {"` + canary + `": 1}}}}}`, "profiles[p].mounts", "want a list"},
+		{"a table given as a list", `{"hosts": [{"` + canary + `": 1}]}`, "hosts", "want an object"},
+		{"a syntax error after a list's first entry", `{"hosts": {"nas": {"dns": ["1.1.1.1", truX]}}}`, "hosts[nas].dns", malformed},
+		{"a list cut short after its first entry", `{"hosts": {"nas": {"dns": ["1.1.1.1"`, "hosts[nas].dns", malformed},
+		{"a syntax error after a member's value", `{"hosts": {"nas": {"dns": [], ` + canary + `}}}`, "hosts[nas]", malformed},
+		{"a member with no value", `{"hosts": {"nas": {"dns": truX}}}`, "hosts[nas].dns", malformed},
+		{"invalid text first in a list", `{"hosts": {"nas": {"dns": ["\ud800"]}}}`, "hosts[nas].dns[0]", "want valid Unicode text"},
+		{"invalid text in a list of any kind", `{"profiles": {"p": {"capabilities": ["NET_ADMIN", "\ud800"]}}}`, "profiles[p].capabilities[1]", "want valid Unicode text"},
+		{"a refused host key above a value of another kind", `{"hosts": {"` + canary + `_h": {"dns": [5]}}}`, "hosts", hostNameRule},
+		{"a refused profile key above an unknown key", `{"profiles": {"` + canary + `_p": {"` + canary + `": 1}}}`, "profiles", profileNameRule},
 	} {
 		for input, parse := range parsers {
 			t.Run(input+"/"+tc.name, func(t *testing.T) {

@@ -316,8 +316,42 @@ func TestHostNames(t *testing.T) {
 	}
 }
 
-// A value the document cannot decode is refused at its path: a decode stops
-// at its first refusal.
+// A key its table refuses is refused at the table, and nothing under it is
+// checked: no path names that entry, so a refusal under it would name a
+// setting the table does not hold.
+func TestARefusedTableKeyIsRefusedAtItsTable(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, doc, table, says string
+		section                bool
+	}{
+		{"host", `{"hosts": {"` + canary + `_h": {"dns": ["x"]}}}`, hostsTable, hostNameRule, false},
+		{"profile", `{"profiles": {"` + canary + `_p": {}}}`, profilesTable, profileNameRule, false},
+		{"repository", `{"repositories": {"` + canary + `": {}}}`, repositoriesTable, repositoryIdentityRule, false},
+		{"section profile", `{"hosts": {"nas": {}}, "profiles": {"` + canary + `_p": {"hosts": []}}}`, profilesTable, profileNameRule, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := build(&Config{}, []byte(tc.doc), nil, Facts{})
+			if tc.section {
+				_, err = ParseSection(nasSelf(), []byte(tc.doc))
+			}
+			fe, _ := errors.AsType[FieldErrors](err)
+			if !slices.ContainsFunc(fe, func(e FieldError) bool { return e.Path == tc.table && e.Message == tc.says }) {
+				t.Errorf("refusals = %q, want the key refused at %s", refusalText(err), tc.table)
+			}
+			for _, e := range fe {
+				noCanary(t, "the path", e.Path)
+				if strings.HasPrefix(e.Path, tc.table+".") {
+					t.Errorf("refusal at %s names a setting the table does not hold", e.Path)
+				}
+			}
+		})
+	}
+}
+
+// A value the document cannot decode is refused at its path, as the one
+// refusal the decode answers.
 func TestDecodeRefusals(t *testing.T) {
 	for _, tc := range []struct{ name, doc, path, want string }{
 		{"notObject", `[1]`, documentPath, "want an object"},
@@ -331,6 +365,7 @@ func TestDecodeRefusals(t *testing.T) {
 		{"listForObject", `{"hosts": []}`, "hosts", "want an object"},
 		{"stringForList", `{"hosts": {"nas": {"dns": "1.1.1.1"}}}`, "hosts[nas].dns", "want a list"},
 		{"numberForString", `{"profiles": {"p": {"image": 7}}}`, "profiles[p].image", "want a string"},
+		{"refusedRepositoryKey", `{"repositories": {"nope": {"default_profile": 5}}}`, "repositories", repositoryIdentityRule},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})

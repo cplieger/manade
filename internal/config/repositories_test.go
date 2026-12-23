@@ -140,7 +140,7 @@ func TestRepositoryAndAccessRefusals(t *testing.T) {
 			"elevatedHost", served(`"github:501": {"default_profile": "small", "write_variable": true}`, `"small": {}, "d": {"hosts": ["open"]}`),
 			"profiles[d].access", "access_all_elevated", "the host it lists at hosts[0] is open, so every profile it serves lists the repositories it serves",
 		},
-		{"decodeUnderAKey", one(`"583231": {"x": 1}`), "repositories", "unknown", "holds an unknown key"},
+		{"decodeUnderAKey", one(`"583231": {"x": 1}`), "repositories", "pattern", repositoryIdentityRule},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

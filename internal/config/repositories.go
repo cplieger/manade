@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,44 +62,48 @@ func (p *Profile) Includes(id forge.ID) bool {
 	return p.Access == nil || slices.Contains(p.Access, id)
 }
 
-// repositoryPath is the field path of the repositories entry keyed key, the
-// identity an element as in "repositories[github:583231]"; a key that is not
-// an identity is not repeated, so the path names the table alone.
-func repositoryPath(key string) string {
-	if id, err := forge.ParseID(key); err == nil {
-		return repositoriesTable + "[" + id.String() + "]"
+// repositoryPath is the field path of the repositories entry of id, the
+// identity an element as in "repositories[github:583231]".
+func repositoryPath(id forge.ID) string { return repositoriesTable + "[" + id.String() + "]" }
+
+// parseIdentity parses one repository identity.
+func parseIdentity(raw string) (forge.ID, error) {
+	id, err := forge.ParseID(raw)
+	switch {
+	case errors.Is(err, forge.ErrUnknown):
+		return id, &problemError{text: "names a forge this build does not serve", code: codeForgeUnknown}
+	case err != nil:
+		return id, mismatch(repositoryIdentityRule)
 	}
-	return repositoriesTable
+	return id, nil
+}
+
+// checkRepositoryKey refuses a key no repositories key may have.
+func checkRepositoryKey(key string) error {
+	_, err := parseIdentity(key)
+	return err
 }
 
 // identity parses one repository identity at path.
 func identity(p *problems, path, raw string) (forge.ID, bool) {
-	id, err := forge.ParseID(raw)
-	switch {
-	case errors.Is(err, forge.ErrUnknown):
-		p.refuse(path, codeForgeUnknown, "names a forge this build does not serve")
-	case err != nil:
-		p.add(path, mismatch(repositoryIdentityRule))
-	}
+	id, err := parseIdentity(raw)
+	p.add(path, err)
 	return id, err == nil
 }
 
 func (d *document) repositories(p *problems) []Repository {
 	out := make([]Repository, 0, len(d.Repositories))
-	for _, key := range slices.Sorted(maps.Keys(d.Repositories)) {
-		path := repositoryPath(key)
-		id, ok := identity(p, path, key)
+	for _, key := range entries(p, repositoriesTable, d.Repositories) {
+		id, _ := forge.ParseID(key)
+		path := repositoryPath(id)
 		dr := d.Repositories[key]
-		switch {
-		case dr.DefaultProfile == "":
+		if dr.DefaultProfile == "" {
 			p.refuse(path+".default_profile", errcode.FieldRequired, "required: the profile this repository's jobs run on")
-		case !profileNameRe.MatchString(dr.DefaultProfile):
-			p.add(path+".default_profile", mismatch(profileNameRule))
+		} else {
+			p.add(path+".default_profile", checkProfileName(dr.DefaultProfile))
 		}
 		write := need(p, path+".write_variable", dr.WriteVariable, parseBool)
-		if ok {
-			out = append(out, Repository{ID: id, DefaultProfile: dr.DefaultProfile, WriteVariable: write})
-		}
+		out = append(out, Repository{ID: id, DefaultProfile: dr.DefaultProfile, WriteVariable: write})
 	}
 	return out
 }
@@ -168,7 +171,7 @@ func (c *Config) checkAccess(p *problems) {
 // one it names afresh.
 func (c *Config) checkServed(prev *Config, inv Inventory, p *problems) {
 	for _, r := range c.Repositories {
-		at := repositoryPath(r.ID.String())
+		at := repositoryPath(r.ID)
 		if f, ok := inv[r.ID]; ok && f.Public && !f.Unreachable {
 			p.refuse(at, codeRepositoryPublic, "the inventory reads this repository as public, and the pool serves private repositories only; take its entry out")
 		}
@@ -211,7 +214,7 @@ func (c *Config) Notices(inv Inventory) []FieldError {
 	var out []FieldError
 	for _, r := range c.Repositories {
 		if f, ok := inv[r.ID]; !ok || f.Unreachable {
-			out = append(out, FieldError{Path: repositoryPath(r.ID.String()), Code: codeRepositoryUnreachable, Message: "no connected account reaches this repository: it is served once an account that holds it is added"})
+			out = append(out, FieldError{Path: repositoryPath(r.ID), Code: codeRepositoryUnreachable, Message: "no connected account reaches this repository: it is served once an account that holds it is added"})
 		}
 	}
 	for i := range c.Profiles {
