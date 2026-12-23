@@ -478,9 +478,9 @@ func servedNow(r *store.Binding, repo forge.ID) bool {
 }
 
 // departures gives each member of each draining binding its departure by
-// depart, except on a repository binding left to its cut, and each draining
-// binding that is no permission predecessor its class from its members'
-// departures. It reads facts only.
+// depart, or by held on a repository binding left to its cut, and each
+// draining binding that is no permission predecessor its class from its
+// members' departures. It reads facts only.
 func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
 	granted := map[key]bool{}
 	for k, members := range want {
@@ -493,17 +493,33 @@ func (d *deriver) departures(rows []store.Binding, want map[key][]forge.ID) {
 		if b.State != store.StateDraining {
 			continue
 		}
-		if !d.leftToCut(b) {
-			regrant := b.DrainClass == store.DrainPermission && !d.privilegeChanged(b)
-			for j := range b.Members {
-				m := &b.Members[j]
-				again := regrant && slices.Contains(want[keyOf(b)], m.Repository)
-				depart(m, again, granted[key{account: b.Account, repository: m.Repository, profile: b.Profile}], d.st.Derived.Sequence)
+		regrant := b.DrainClass == store.DrainPermission && !d.privilegeChanged(b)
+		left := d.leftToCut(b)
+		for j := range b.Members {
+			m := &b.Members[j]
+			if left {
+				held(m)
+				continue
 			}
+			again := regrant && slices.Contains(want[keyOf(b)], m.Repository)
+			depart(m, again, granted[key{account: b.Account, repository: m.Repository, profile: b.Profile}], d.st.Derived.Sequence)
 		}
 		if b.DrainClass != store.DrainPermission {
 			b.DrainClass = store.ClassOf(b.Members)
 		}
+	}
+}
+
+// held gives m, a member of a row left to its cut, the departure its facts
+// hold: finished stays finished, a member with a leaving sequence is leaving
+// and any other is a handoff, so no stored projection reaches its class.
+func held(m *store.Member) {
+	switch {
+	case m.Departure == store.DepartureFinished:
+	case m.LeavingSeq != 0:
+		m.Departure = store.DepartureSettings
+	default:
+		m.Departure = store.DepartureHandoff
 	}
 }
 

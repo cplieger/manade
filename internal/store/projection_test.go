@@ -157,7 +157,9 @@ type history func(t *testing.T, s *store.Store, in *derive.Input) (string, uint6
 // handoff and a pending settings departure beside its unproven successor
 // (narrowed), then a realisation drain of handoffs (the plan change), or
 // the successor proven; a realisation drain with no predecessor; a settings
-// drain with a recorded and a pending start; and that drain restored whole.
+// drain with a recorded and a pending start, and its repository binding
+// left to its cut once its repository is out of its account's reach; and
+// that drain restored whole.
 var histories = map[string]history{
 	"a plan change's overlap": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
 		commitDerive(t, s, narrowedTeam, 2, in)
@@ -181,6 +183,16 @@ var histories = map[string]history{
 	"a profile deleted": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
 		commitDerive(t, s, noTeam, 2, in)
 		in.At = in.At.Add(time.Hour)
+		return noTeam, 2
+	},
+	"a repository binding left to its cut": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
+		org := ghID(t, "github:2002")
+		in.Accounts[org] = store.StrategyRepository
+		commitDerive(t, s, wideTeam, 1, in)
+		in.At = in.At.Add(time.Hour)
+		commitDerive(t, s, noTeam, 2, in)
+		in.At = in.At.Add(time.Hour)
+		in.Reach = map[forge.ID]config.Inventory{org: {ghID(t, "github:41"): in.Inventory[ghID(t, "github:41")]}}
 		return noTeam, 2
 	},
 	"a whole restore": func(t *testing.T, s *store.Store, in *derive.Input) (string, uint64) {
