@@ -168,7 +168,7 @@ func checkSubnet(h *Host, at func(string) string, p *problems) {
 		}
 	}
 	for i, a := range h.Egress.Allow {
-		if a.To.IsValid() && s.Overlaps(a.To) {
+		if s.Overlaps(a.To) {
 			p.addf(at("network.subnet"), "overlaps this host's egress.allow[%d]: jobs could not reach that destination", i)
 		}
 	}
@@ -178,7 +178,6 @@ func checkSubnet(h *Host, at func(string) string, p *problems) {
 // unless c is nil.
 func checkAllow(h *Host, to netip.Prefix, c *Ceiling, at string, p *problems) {
 	switch {
-	case !to.IsValid():
 	case to.Addr().Is4() && !within(to, PrivateRanges) && c != nil && c.NoInternet:
 		p.addf(at, "is public, and MANADE_ALLOW_INTERNET=false on this host's machine refuses every public allow entry")
 	case to.Addr().Is4() && !within(to, PrivateRanges):

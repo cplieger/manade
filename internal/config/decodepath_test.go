@@ -72,7 +72,7 @@ func TestADecodeRefusalPathFollowsTheDecode(t *testing.T) {
 		{"a member with no value", `{"hosts": {"nas": {"dns": truX}}}`, "hosts[nas].dns", bad, malformed},
 		{"invalid text first in a list", `{"hosts": {"nas": {"dns": ["\ud800"]}}}`, "hosts[nas].dns[0]", bad, "want valid Unicode text"},
 		{"invalid text in a list of any kind", `{"profiles": {"p": {"capabilities": ["NET_ADMIN", "\ud800"]}}}`, "profiles[p].capabilities[1]", bad, "want valid Unicode text"},
-		{"a refused profile key above an unknown key", `{"profiles": {"` + canary + `_p": {"` + canary + `": 1}}}`, "profiles", errcode.FieldPattern, profileNameRule},
+		{"a refused profile key above an unknown key", `{"profiles": {"` + canary + `_p": {"` + canary + `": 1}}}`, "profiles", errcode.FieldPattern, "want a lowercase DNS label: letters, digits and dashes, at most 32, not starting or ending with a dash"},
 	} {
 		for input, parse := range parsers {
 			t.Run(input+"/"+tc.name, func(t *testing.T) {

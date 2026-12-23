@@ -412,6 +412,58 @@ func TestARefusedTableKeyIsRefusedAtItsTable(t *testing.T) {
 	}
 }
 
+// One rule refusing two keys of a table, or one setting twice, answers one
+// refusal; refusals at one path that differ in code or wording stay apart.
+func TestEachDistinctRefusalIsAnsweredOnce(t *testing.T) {
+	t.Parallel()
+	const (
+		anotherHost = "a section holds only this host's settings, named by its MANADE_HOST"
+		hostRule    = "want a lowercase DNS label: letters, digits and dashes, at most 63, not starting or ending with a dash"
+		profileRule = "want a lowercase DNS label: letters, digits and dashes, at most 32, not starting or ending with a dash"
+	)
+	for _, tc := range []struct {
+		name, doc string
+		section   bool
+		want      []fieldRefusal
+	}{
+		{
+			"two host keys one rule refuses", object(`"hosts": {"default": {}, "`+canary+`_h": {}, "`+canary+`_i": {}}`, `"profiles": {"p": {}}`),
+			false,
+			[]fieldRefusal{{hostsTable, errcode.FieldPattern, hostRule}},
+		},
+		{
+			"a section's two other hosts", `{"hosts": {"nas": {}, "lan": {}, "lab": {}}}`,
+			true,
+			[]fieldRefusal{{hostsTable, errcode.FieldUnknown, anotherHost}},
+		},
+		{
+			"a subnet holding two of the host's resolvers",
+			object(`"hosts": {"default": {"dns": ["10.20.0.53", "10.20.0.54"], "network": {"subnet": "10.20.0.0/24"}}}`, `"profiles": {"p": {}}`),
+			false,
+			[]fieldRefusal{{"hosts[default].network.subnet", errcode.FieldMalformed, "contains one of this host's dns resolvers: the job network would capture the host's own lookups"}},
+		},
+		{
+			"two refusals at one table that differ", object(`"hosts": {"default": {}}`, `"profiles": {"`+canary+`_p": {}, "`+canary+`_q": {}}`),
+			false,
+			[]fieldRefusal{{profilesTable, errcode.FieldPattern, profileRule}, {profilesTable, errcode.FieldRange, "define at least one profile"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var err error
+			if tc.section {
+				_, err = sectionFixture(nasSelf(), []byte(tc.doc))
+			} else {
+				err = buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
+			}
+			for _, e := range paths(t, err) {
+				noCanary(t, "the path", e)
+			}
+			wantRefusals(t, err, tc.want...)
+		})
+	}
+}
+
 // A value the document cannot decode is refused at its path, as the one
 // refusal the decode answers.
 func TestDecodeRefusals(t *testing.T) {

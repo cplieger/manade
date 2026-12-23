@@ -52,7 +52,7 @@ func protectedName(self *Self, prot string) string {
 // is how a refusal names that host.
 func checkMounts(self *Self, pr *Profile, on string, protected []string, at func(string) string, p *problems) {
 	for i, m := range pr.Mounts {
-		if !m.Bind || m.Source == "" {
+		if !m.Bind {
 			continue
 		}
 		for _, prot := range protected {
@@ -129,7 +129,7 @@ func (c *Config) BindSources(host string) []BindSource {
 			continue
 		}
 		for k, m := range pr.Mounts {
-			if m.Bind && m.Source != "" {
+			if m.Bind {
 				out = append(out, BindSource{Profile: pr.Name, Mount: m, Index: k})
 			}
 		}

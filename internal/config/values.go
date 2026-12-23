@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -352,9 +353,27 @@ func (p *problems) refuseRange(path string, r *errcode.Range, format string, arg
 	p.errs = append(p.errs, FieldError{Path: path, Code: errcode.FieldRange, Range: r, Message: fmt.Sprintf(format, args...)})
 }
 
+// err answers the refusals in the order found, each distinct one once: one
+// rule refusing two keys of a table, or one setting twice, is one refusal.
 func (p *problems) err() error {
-	if len(p.errs) == 0 {
+	var out FieldErrors
+	seen := make(map[refusalKey][]*errcode.Range, len(p.errs))
+	for _, e := range p.errs {
+		k := refusalKey{e.Path, e.Message, e.Code}
+		if slices.ContainsFunc(seen[k], func(r *errcode.Range) bool { return reflect.DeepEqual(r, e.Range) }) {
+			continue
+		}
+		seen[k] = append(seen[k], e.Range)
+		out = append(out, e)
+	}
+	if len(out) == 0 {
 		return nil
 	}
-	return p.errs
+	return out
+}
+
+// refusalKey is a refusal less its range.
+type refusalKey struct {
+	path, message string
+	code          errcode.Code
 }

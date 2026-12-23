@@ -163,8 +163,8 @@ type Profile struct {
 	// A profile with neither serves none, as a host's section holds, whose
 	// access is the pool's.
 	Access []forge.ID
-	// Definition is the profile's document entry without its access: what a
-	// document holding it as the entry reads back as this profile.
+	// Definition is the profile's document entry as written, without its
+	// access.
 	Definition jsontext.Value
 	// Hosts lists the hosts that may serve the profile, in order of
 	// preference.
@@ -351,10 +351,8 @@ func (fp *docProfile) definition() jsontext.Value {
 	return b
 }
 
-// retiring parses the scope keys a profile is leaving, none twice. A list
-// holding a refused entry answers none, as hosts does.
+// retiring parses the scope keys a profile is leaving, none twice.
 func retiring(p *problems, path string, keys []string) []string {
-	n := len(p.errs)
 	var out []string
 	seen := make(map[string]bool, len(keys))
 	for i, k := range keys {
@@ -366,9 +364,6 @@ func retiring(p *problems, path string, keys []string) []string {
 		default:
 			out, seen[lk] = append(out, k), true
 		}
-	}
-	if len(p.errs) > n {
-		return nil
 	}
 	return out
 }
@@ -488,10 +483,8 @@ func (fp *docProfile) mounts(pr *Profile, at func(string) string, p *problems) {
 }
 
 // hosts parses the profile's host list, which names at least one host and
-// none twice. A list holding a refused entry answers none, so a rule that
-// words a host by its position counts the list as written.
+// none twice.
 func (fp *docProfile) hosts(path string, p *problems) []string {
-	n := len(p.errs)
 	if len(*fp.Hosts) == 0 {
 		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one host")
 	}
@@ -507,9 +500,6 @@ func (fp *docProfile) hosts(path string, p *problems) []string {
 		default:
 			out, seen[name] = append(out, name), true
 		}
-	}
-	if len(p.errs) > n {
-		return nil
 	}
 	return out
 }

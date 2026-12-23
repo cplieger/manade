@@ -109,7 +109,7 @@ func (d *document) repositories(p *problems) []Repository {
 }
 
 // access parses a profile's access: all, or a list of repository
-// identities, none twice. An access left out or refused grants nothing.
+// identities, none twice. An access left out grants nothing.
 func access(p *problems, path string, raw any) (ids []forge.ID, all bool) {
 	switch v := raw.(type) {
 	case nil:
@@ -181,7 +181,7 @@ func (c *Config) checkServed(prev *Config, inv Inventory, p *problems) {
 		}
 		pr, ok := c.Profile(r.DefaultProfile)
 		switch {
-		case r.DefaultProfile == "" || ok && pr.Includes(r.ID):
+		case ok && pr.Includes(r.ID):
 		case prev.retires(r):
 			p.refuse(at+".default_profile", codeDefaultRetiring, "its default profile can no longer serve it; name its new default profile in the same save")
 		case !ok:

@@ -142,10 +142,8 @@ func parseRefresh(p *problems, path, raw string) time.Duration {
 	return d
 }
 
-// parseDNS parses a host's resolvers, at least one. A list holding a
-// refused entry answers none, as a profile's hosts does.
+// parseDNS parses a host's resolvers, at least one.
 func parseDNS(p *problems, path string, raws []string) []netip.Addr {
-	n := len(p.errs)
 	if len(raws) == 0 {
 		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one resolver")
 	}
@@ -157,9 +155,6 @@ func parseDNS(p *problems, path string, raws []string) []netip.Addr {
 			continue
 		}
 		out = append(out, a.Unmap())
-	}
-	if len(p.errs) > n {
-		return nil
 	}
 	return out
 }

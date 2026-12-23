@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // nasSelf is the environment of host nas, whose ceiling lists 10.0.0.0/8.
@@ -66,31 +68,37 @@ func TestParseSectionWithNoProfile(t *testing.T) {
 
 func TestParseSectionRefusals(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, doc, path string }{
-		{"noOwnHost", `{"hosts": {}}`, "hosts[nas]"},
-		{"anotherHost", `{"hosts": {"nas": {}, "lan": {}}}`, hostsTable},
-		{"capacity", `{"hosts": {"nas": {"capacity": {"cpus": 2, "memory": "4GiB"}}}}`, "hosts[nas].capacity"},
-		{"accepting", `{"hosts": {"nas": {"accepting": false}}}`, "hosts[nas].accepting"},
-		{"profileHosts", `{"hosts": {"nas": {}}, "profiles": {"p": {"hosts": ["nas"]}}}`, "profiles[p].hosts"},
-		{"profileDeleting", `{"hosts": {"nas": {}}, "profiles": {"p": {"deleting": true}}}`, "profiles[p].deleting"},
-		{"profileRetiring", `{"hosts": {"nas": {}}, "profiles": {"p": {"retiring": ["acme/app"]}}}`, "profiles[p].retiring"},
-		{"scopes", `{"hosts": {"nas": {}}, "scopes": []}`, documentPath},
-		{"queue", `{"hosts": {"nas": {}}, "queue": {}}`, documentPath},
-		{"addressNoPort", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77"}}`, "pool.host_address"},
-		{"addressNoHost", `{"hosts": {"nas": {}}, "pool": {"host_address": ":7464"}}`, "pool.host_address"},
-		{"addressPortZero", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77:0"}}`, "pool.host_address"},
-		{"addressName", `{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`, "pool.host_address"},
-		{"addressWildcard4", `{"hosts": {"nas": {}}, "pool": {"host_address": "0.0.0.0:7464"}}`, "pool.host_address"},
-		{"addressWildcard6", `{"hosts": {"nas": {}}, "pool": {"host_address": "[::]:7464"}}`, "pool.host_address"},
-		{"addressSocket", `{"hosts": {"nas": {}}, "pool": {"host_address": "unix:///run/manade/hosts.sock"}}`, "pool.host_address"},
-		{"notAnObject", `[]`, documentPath},
+	const (
+		poolState   = "refused: the pool's state, never part of a host's section"
+		dialAddress = "want ip:port: hosts dial an IP address"
+		wildcard    = "want the control plane's own IP, not a wildcard address"
+	)
+	for _, tc := range []struct {
+		name, doc string
+		want      fieldRefusal
+	}{
+		{"noOwnHost", `{"hosts": {}}`, fieldRefusal{"hosts[nas]", errcode.FieldRequired, "required"}},
+		{"capacity", `{"hosts": {"nas": {"capacity": {"cpus": 2, "memory": "4GiB"}}}}`, fieldRefusal{"hosts[nas].capacity", errcode.FieldUnknown, "refused: capacity is the pool's setting, never part of a host's section"}},
+		{"accepting", `{"hosts": {"nas": {"accepting": false}}}`, fieldRefusal{"hosts[nas].accepting", errcode.FieldUnknown, "refused: a drain is the pool's setting, never part of a host's section"}},
+		{"profileHosts", `{"hosts": {"nas": {}}, "profiles": {"p": {"hosts": ["nas"]}}}`, fieldRefusal{"profiles[p].hosts", errcode.FieldUnknown, "refused: the profile's hosts are the pool's; a section lists only the profiles this host serves"}},
+		{"profileDeleting", `{"hosts": {"nas": {}}, "profiles": {"p": {"deleting": true}}}`, fieldRefusal{"profiles[p].deleting", errcode.FieldUnknown, poolState}},
+		{"profileRetiring", `{"hosts": {"nas": {}}, "profiles": {"p": {"retiring": ["acme/app"]}}}`, fieldRefusal{"profiles[p].retiring", errcode.FieldUnknown, poolState}},
+		{"profileAccess", `{"hosts": {"nas": {}}, "profiles": {"p": {"access": "all"}}}`, fieldRefusal{"profiles[p].access", errcode.FieldUnknown, "refused: the profile's access is the pool's; a section names no repository"}},
+		{"scopes", `{"hosts": {"nas": {}}, "scopes": []}`, fieldRefusal{documentPath, errcode.FieldUnknown, "the document holds an unknown key"}},
+		{"queue", `{"hosts": {"nas": {}}, "queue": {}}`, fieldRefusal{documentPath, errcode.FieldUnknown, "the document holds an unknown key"}},
+		{"addressNoPort", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
+		{"addressNoHost", `{"hosts": {"nas": {}}, "pool": {"host_address": ":7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
+		{"addressPortZero", `{"hosts": {"nas": {}}, "pool": {"host_address": "192.168.1.77:0"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
+		{"addressName", `{"hosts": {"nas": {}}, "pool": {"host_address": "cp.example:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
+		{"addressWildcard4", `{"hosts": {"nas": {}}, "pool": {"host_address": "0.0.0.0:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, wildcard}},
+		{"addressWildcard6", `{"hosts": {"nas": {}}, "pool": {"host_address": "[::]:7464"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, wildcard}},
+		{"addressSocket", `{"hosts": {"nas": {}}, "pool": {"host_address": "unix:///run/manade/hosts.sock"}}`, fieldRefusal{"pool.host_address", errcode.FieldMalformed, dialAddress}},
+		{"notAnObject", `[]`, fieldRefusal{documentPath, errcode.FieldMalformed, "want an object"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, err := sectionFixture(nasSelf(), []byte(tc.doc))
-			if got := paths(t, err); !slices.Contains(got, tc.path) {
-				t.Errorf("paths = %q, want %q among them", got, tc.path)
-			}
+			wantRefusals(t, err, tc.want)
 		})
 	}
 }
@@ -99,13 +107,16 @@ func TestParseSectionRefusals(t *testing.T) {
 // profile, at the same paths: both run the one parser.
 func TestParseSectionMatchesTheDocument(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, host, profile string }{
-		{"privilegedOnAClosedHost", `{}`, `"privileged": true`},
-		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8", "ports": [53]}]}}`, `"cpus": 1`},
-		{"dockerHubOffTheInternet", `{"egress": {"internet": false}}`, `"image": "library/ubuntu:24.04"`},
-		{"aProtectedMount", `{}`, `"mounts": [{"bind": "/run/manade/x", "target": "/m"}]`},
-		{"aBadSize", `{}`, `"memory": "lots"`},
-		{"ipv6ResolverWithoutIPv6", `{"dns": ["2606:4700:4700::1111"]}`, `"cpus": 1`},
+	for _, tc := range []struct {
+		name, host, profile string
+		want                []fieldRefusal
+	}{
+		{"privilegedOnAClosedHost", `{}`, `"privileged": true`, []fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, "privileged: true is refused on this host, whose egress is not open; set privileged: false, or give the profile an open host"}}},
+		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8", "ports": [53]}]}}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].egress.allow[0].to", errcode.FieldMalformed, "is not private: allow names destinations inside 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12 or 192.168.0.0/16, and egress.internet governs public ones"}}},
+		{"dockerHubOffTheInternet", `{"egress": {"internet": false}}`, `"image": "library/ubuntu:24.04"`, []fieldRefusal{{"profiles[p].image", errcode.FieldMalformed, "is on Docker Hub, which this host cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover"}}},
+		{"aProtectedMount", `{}`, `"mounts": [{"bind": "/run/manade/x", "target": "/m"}]`, []fieldRefusal{{"profiles[p].mounts[0].bind", errcode.FieldMalformed, "reaches /run/manade, which this host protects; mount another path, or give the profile an open host"}}},
+		{"aBadSize", `{}`, `"memory": "lots"`, []fieldRefusal{{"profiles[p].memory", errcode.FieldMalformed, "want a whole number with a unit (B, KiB, MiB, GiB or TiB)"}}},
+		{"ipv6ResolverWithoutIPv6", `{"dns": ["2606:4700:4700::1111"]}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].dns[0]", errcode.FieldMalformed, "lies outside MANADE_ALLOW_PRIVATE; list it there on this host's machine"}, {"hosts[nas].dns[0]", errcode.FieldMalformed, "is IPv6, which needs egress.ipv6: true: without it the host turns IPv6 off in its own network"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -114,13 +125,8 @@ func TestParseSectionMatchesTheDocument(t *testing.T) {
 			self := nasSelf()
 			_, serr := sectionFixture(self, []byte(section))
 			derr := buildFixture(&Config{Self: self}, []byte(document), nil, Facts{Ceilings: map[string]*Ceiling{"nas": &self.Ceiling}})
-			got, want := paths(t, serr), paths(t, derr)
-			if len(want) == 0 {
-				t.Fatal("setup: the document is accepted")
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("section paths = %q, document paths = %q", got, want)
-			}
+			wantRefusals(t, serr, tc.want...)
+			wantRefusals(t, derr, tc.want...)
 		})
 	}
 }

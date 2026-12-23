@@ -360,9 +360,11 @@ func TestARuleBetweenSettingsReadsNoRefusedSetting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
+			var err error
 			if tc.section {
 				_, err = sectionFixture(nasSelf(), []byte(tc.doc))
+			} else {
+				err = buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
 			}
 			for _, e := range paths(t, err) {
 				noCanary(t, "the path", e)
