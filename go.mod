@@ -5,15 +5,15 @@ go 1.27.5
 require (
 	github.com/actions/scaleset v0.5.0
 	github.com/cplieger/bolttable v1.3.0-dev.3
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.100
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.101
 	github.com/cplieger/go/apptest v1.0.0-dev.21
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.14
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.20
 	github.com/cplieger/go/errcode v1.0.0-dev.9
-	github.com/cplieger/go/filesafe v1.3.0-dev.17
+	github.com/cplieger/go/filesafe v1.3.0-dev.18
 	github.com/cplieger/go/health/v2 v2.1.0-dev.14
-	github.com/cplieger/go/httpcache v1.2.0-dev.19
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.26
+	github.com/cplieger/go/httpcache v1.2.0-dev.20
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.28
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.60
 	github.com/cplieger/go/httpwire v1.0.0-dev.87
 	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2
@@ -23,7 +23,7 @@ require (
 	github.com/cplieger/go/ownersock v1.1.0-dev.14
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.26
-	github.com/cplieger/go/sealed/v2 v2.0.0-dev.14
+	github.com/cplieger/go/sealed/v2 v2.0.0-dev.16
 	github.com/cplieger/go/slogx v1.2.0-dev.6
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.37
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
