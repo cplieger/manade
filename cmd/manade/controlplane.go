@@ -293,6 +293,4 @@ func listenerFailure(err error) error {
 	return errors.New(op + " failed")
 }
 
-// listenerOps are the operations a listener and its socket file perform, the
-// only ones its stop log names.
 var listenerOps = []string{"accept", "chmod", "chown", "close", "listen", "read", "remove", "write"}

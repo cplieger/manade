@@ -293,11 +293,8 @@ func pointerPath(schema reflect.Type, ptr jsontext.Pointer, in []jsontext.Kind) 
 	return b.String()
 }
 
-// pathStep writes token tok of a pointer, read in a container of kind in that
-// is a value of type t, the member named member or no member, onto b. It
-// answers the type and the member name tok reaches, or false where t does not
-// model tok: a list's index is read in a list and a table's key in an object,
-// and no member is named as an index.
+// pathStep writes tok onto b and answers the type and member name it reaches,
+// or false where t does not model tok in a container of kind in.
 func pathStep(t reflect.Type, member, tok string, in jsontext.Kind, b *strings.Builder) (reflect.Type, string, bool) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
