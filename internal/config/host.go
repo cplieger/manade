@@ -142,7 +142,6 @@ func parseRefresh(p *problems, path, raw string) time.Duration {
 	return d
 }
 
-// parseDNS parses a host's resolvers, at least one.
 func parseDNS(p *problems, path string, raws []string) []netip.Addr {
 	if len(raws) == 0 {
 		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one resolver")

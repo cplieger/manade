@@ -357,7 +357,7 @@ func (p *problems) refuseRange(path string, r *errcode.Range, format string, arg
 // rule refusing two keys of a table, or one setting twice, is one refusal.
 func (p *problems) err() error {
 	var out FieldErrors
-	seen := make(map[refusalKey][]*errcode.Range, len(p.errs))
+	seen := map[refusalKey][]*errcode.Range{}
 	for _, e := range p.errs {
 		k := refusalKey{e.Path, e.Message, e.Code}
 		if slices.ContainsFunc(seen[k], func(r *errcode.Range) bool { return reflect.DeepEqual(r, e.Range) }) {
@@ -372,7 +372,6 @@ func (p *problems) err() error {
 	return out
 }
 
-// refusalKey is a refusal less its range.
 type refusalKey struct {
 	path, message string
 	code          errcode.Code

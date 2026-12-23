@@ -104,19 +104,32 @@ func TestParseSectionRefusals(t *testing.T) {
 }
 
 // A section refuses what the settings document refuses for the same host and
-// profile, at the same paths: both run the one parser.
+// profile, at the same paths: both run the one parser. The document names the
+// host by its place in the profile's hosts, the section as this host.
 func TestParseSectionMatchesTheDocument(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, host, profile string
-		want                []fieldRefusal
+		want, document      []fieldRefusal
 	}{
-		{"privilegedOnAClosedHost", `{}`, `"privileged": true`, []fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, "privileged: true is refused on this host, whose egress is not open; set privileged: false, or give the profile an open host"}}},
-		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8", "ports": [53]}]}}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].egress.allow[0].to", errcode.FieldMalformed, "is not private: allow names destinations inside 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12 or 192.168.0.0/16, and egress.internet governs public ones"}}},
-		{"dockerHubOffTheInternet", `{"egress": {"internet": false}}`, `"image": "library/ubuntu:24.04"`, []fieldRefusal{{"profiles[p].image", errcode.FieldMalformed, "is on Docker Hub, which this host cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover"}}},
-		{"aProtectedMount", `{}`, `"mounts": [{"bind": "/run/manade/x", "target": "/m"}]`, []fieldRefusal{{"profiles[p].mounts[0].bind", errcode.FieldMalformed, "reaches /run/manade, which this host protects; mount another path, or give the profile an open host"}}},
-		{"aBadSize", `{}`, `"memory": "lots"`, []fieldRefusal{{"profiles[p].memory", errcode.FieldMalformed, "want a whole number with a unit (B, KiB, MiB, GiB or TiB)"}}},
-		{"ipv6ResolverWithoutIPv6", `{"dns": ["2606:4700:4700::1111"]}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].dns[0]", errcode.FieldMalformed, "lies outside MANADE_ALLOW_PRIVATE; list it there on this host's machine"}, {"hosts[nas].dns[0]", errcode.FieldMalformed, "is IPv6, which needs egress.ipv6: true: without it the host turns IPv6 off in its own network"}}},
+		{
+			"privilegedOnAClosedHost", `{}`, `"privileged": true`,
+			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, "privileged: true is refused on this host, whose egress is not open; set privileged: false, or give the profile an open host"}},
+			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, "privileged: true is refused on the host it lists at hosts[0], whose egress is not open; set privileged: false, or give the profile an open host"}},
+		},
+		{"allowOutsidePrivate", `{"egress": {"allow": [{"to": "8.8.8.8", "ports": [53]}]}}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].egress.allow[0].to", errcode.FieldMalformed, "is not private: allow names destinations inside 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12 or 192.168.0.0/16, and egress.internet governs public ones"}}, nil},
+		{
+			"dockerHubOffTheInternet", `{"egress": {"internet": false}}`, `"image": "library/ubuntu:24.04"`,
+			[]fieldRefusal{{"profiles[p].image", errcode.FieldMalformed, "is on Docker Hub, which this host cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover"}},
+			[]fieldRefusal{{"profiles[p].image", errcode.FieldMalformed, "is on Docker Hub, which the host it lists at hosts[0] cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover"}},
+		},
+		{
+			"aProtectedMount", `{}`, `"mounts": [{"bind": "/run/manade/x", "target": "/m"}]`,
+			[]fieldRefusal{{"profiles[p].mounts[0].bind", errcode.FieldMalformed, "reaches /run/manade, which this host protects; mount another path, or give the profile an open host"}},
+			[]fieldRefusal{{"profiles[p].mounts[0].bind", errcode.FieldMalformed, "reaches /run/manade, which the host it lists at hosts[0] protects; mount another path, or give the profile an open host"}},
+		},
+		{"aBadSize", `{}`, `"memory": "lots"`, []fieldRefusal{{"profiles[p].memory", errcode.FieldMalformed, "want a whole number with a unit (B, KiB, MiB, GiB or TiB)"}}, nil},
+		{"ipv6ResolverWithoutIPv6", `{"dns": ["2606:4700:4700::1111"]}`, `"cpus": 1`, []fieldRefusal{{"hosts[nas].dns[0]", errcode.FieldMalformed, "lies outside MANADE_ALLOW_PRIVATE; list it there on this host's machine"}, {"hosts[nas].dns[0]", errcode.FieldMalformed, "is IPv6, which needs egress.ipv6: true: without it the host turns IPv6 off in its own network"}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -124,9 +137,12 @@ func TestParseSectionMatchesTheDocument(t *testing.T) {
 			document := `{"scopes": [{"repo": "acme/app", "default_profile": "p"}], "hosts": {"nas": ` + tc.host + `}, "profiles": {"p": {"hosts": ["nas"], "access": ["github:501"], ` + tc.profile + `}}}`
 			self := nasSelf()
 			_, serr := sectionFixture(self, []byte(section))
-			derr := buildFixture(&Config{Self: self}, []byte(document), nil, Facts{Ceilings: map[string]*Ceiling{"nas": &self.Ceiling}})
+			_, derr := parseFixture([]byte(document), nil, Facts{Ceilings: map[string]*Ceiling{"nas": &self.Ceiling}})
 			wantRefusals(t, serr, tc.want...)
-			wantRefusals(t, derr, tc.want...)
+			if tc.document == nil {
+				tc.document = tc.want
+			}
+			wantRefusals(t, derr, tc.document...)
 		})
 	}
 }

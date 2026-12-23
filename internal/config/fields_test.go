@@ -82,6 +82,10 @@ func TestEachRefusalIsAnErrcodeField(t *testing.T) {
 		{"repeat", `{"profiles": {"p": {"hosts": ["default", "default"]}}}`, "profiles[p].hosts[1]", errcode.FieldDuplicate, nil},
 		{"poolName", `{"pool": {"name": "Pool"}}`, "pool.name", errcode.FieldPattern, nil},
 		{"profileName", `{"profiles": {"p": {}, "a.b": {}}}`, "profiles", errcode.FieldPattern, nil},
+		{
+			"noProfileLeft", `{"profiles": {"a.b": {}}}`, "profiles", errcode.FieldRange,
+			&errcode.Range{Min: new(int64(1)), Of: errcode.RangeItems},
+		},
 		{"refusedMember", `{"hosts": {"default": {"registry_auth": "x"}}}`, "hosts[default].registry_auth", errcode.FieldUnknown, nil},
 		{"oneOfTwo", `{"profiles": {"p": {"image": "ghcr.io/a/b", "runner_image": "base"}}}`, "profiles[p].image", errcode.FieldUnion, nil},
 		{

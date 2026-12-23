@@ -155,7 +155,7 @@ func Committed(data []byte) (*Config, error) {
 // environment's settings. prev is the model data replaces, or nil for a
 // first document; the rules on a profile being deleted and on a retiring
 // default profile read it. The rules between settings run once every
-// setting has passed its own rule, so none reads a refused setting.
+// setting has passed its own rule.
 func build(cfg *Config, data []byte, prev *Config, facts Facts) error {
 	var d document
 	if err := decode(data, &d, documentKeys); err != nil {
