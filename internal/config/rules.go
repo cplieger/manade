@@ -256,20 +256,20 @@ func (h *Host) elevated() string {
 // leave its container, on a host that is not open; on is how a refusal names
 // that host.
 func checkConfined(pr *Profile, on string, at func(string) string, p *problems) {
-	refuse := func(key, what string) {
-		p.addf(at(key), "%s is refused on %s, whose egress is not open; take it out, or give the profile an open host", what, on)
+	refuse := func(key, what, instead string) {
+		p.addf(at(key), "%s is refused on %s, whose egress is not open; %s, or give the profile an open host", what, on, instead)
 	}
 	if pr.Privileged {
-		refuse("privileged", "privileged: true")
+		refuse("privileged", "privileged: true", "set privileged: false")
 	}
 	if pr.Docker == DockerHostSocket {
-		refuse("docker", "docker: host-socket")
+		refuse("docker", "docker: host-socket", "set docker: none")
 	}
 	extra := slices.DeleteFunc(slices.Clone(pr.Capabilities), func(c string) bool {
 		return c == "NET_ADMIN" || slices.Contains(dockerDefaultCapabilities, c)
 	})
 	if len(extra) > 0 {
-		refuse("capabilities", "a capability outside Docker's default set and NET_ADMIN")
+		refuse("capabilities", "a capability outside Docker's default set and NET_ADMIN", "take it out")
 	}
 }
 

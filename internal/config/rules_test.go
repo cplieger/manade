@@ -134,13 +134,14 @@ func TestProfileMustFitItsHosts(t *testing.T) {
 
 func TestConfinedHostRefusals(t *testing.T) {
 	t.Parallel()
-	const remedy = "is refused on the host it lists at hosts[0], whose egress is not open; take it out, or give the profile an open host"
+	const refused = "is refused on the host it lists at hosts[0], whose egress is not open; "
+	const open = ", or give the profile an open host"
 	for _, tc := range []struct{ name, body, want string }{
-		{"privileged", ", privileged: true", "profiles[p].privileged: privileged: true " + remedy},
-		{"hostSocket", ", docker: host-socket", "profiles[p].docker: docker: host-socket " + remedy},
-		{"sysAdmin", ", capabilities: [NET_ADMIN, SYS_ADMIN, SYS_PTRACE]", "profiles[p].capabilities: a capability outside Docker's default set and NET_ADMIN " + remedy},
+		{"privileged", ", privileged: true", "profiles[p].privileged: privileged: true " + refused + "set privileged: false" + open},
+		{"hostSocket", ", docker: host-socket", "profiles[p].docker: docker: host-socket " + refused + "set docker: none" + open},
+		{"sysAdmin", ", capabilities: [NET_ADMIN, SYS_ADMIN, SYS_PTRACE]", "profiles[p].capabilities: a capability outside Docker's default set and NET_ADMIN " + refused + "take it out" + open},
 		{"netBroadcast", ", capabilities: [NET_BROADCAST]", "profiles[p].capabilities: a capability outside Docker's default set and NET_ADMIN"},
-		{"dockerImage", ", runner_image: docker, allow_privilege_escalation: true, privileged: true", "profiles[p].privileged: privileged: true " + remedy},
+		{"dockerImage", ", runner_image: docker, allow_privilege_escalation: true, privileged: true", "profiles[p].privileged: privileged: true " + refused + "set privileged: false" + open},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
