@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 
@@ -270,15 +271,18 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 
 // listenerFailure answers a listener's stop error in fixed words, since its
 // text can name an address or a socket path the operator configured: the
-// failed operation, a net.OpError's when it holds one, else an os.PathError's,
-// else serve, and the class of its cause, the closed-listener error or an
-// errno, else failed.
+// operation a net.OpError or else an os.PathError names, when it is one of
+// listenerOps, else serve, and the class of its cause, the closed-listener
+// error or an errno, else failed.
 func listenerFailure(err error) error {
-	op, cause := "serve", err
+	op, cause := "", err
 	if oe, ok := errors.AsType[*net.OpError](err); ok {
 		op, cause = oe.Op, oe.Err
 	} else if pe, ok := errors.AsType[*os.PathError](err); ok {
 		op, cause = pe.Op, pe.Err
+	}
+	if !slices.Contains(listenerOps, op) {
+		op = "serve"
 	}
 	switch errno, isErrno := errors.AsType[syscall.Errno](cause); {
 	case errors.Is(cause, net.ErrClosed):
@@ -288,3 +292,7 @@ func listenerFailure(err error) error {
 	}
 	return errors.New(op + " failed")
 }
+
+// listenerOps are the operations a listener and its socket file perform, the
+// only ones its stop log names.
+var listenerOps = []string{"accept", "chmod", "chown", "close", "listen", "read", "remove", "write"}
