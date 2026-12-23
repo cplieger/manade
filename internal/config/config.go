@@ -174,23 +174,23 @@ func decode(data []byte, v any) error {
 	lim := jsonx.DefaultLimits()
 	lim.RefuseUnknownFields = true
 	if err := jsonx.Unmarshal(data, v, lim); err != nil {
-		return FieldErrors{decodeError(data, err)}
+		return FieldErrors{decodeError(reflect.TypeOf(v), data, err)}
 	}
 	return nil
 }
 
-// decodeError answers a document that did not decode as its one refusal: a
-// decode stops at the first value it cannot read. The decoder's own text
-// quotes the input, so only its class is kept.
-func decodeError(data []byte, err error) FieldError {
+// decodeError answers a document of type schema that did not decode as its
+// one refusal: a decode stops at the first value it cannot read. The
+// decoder's own text quotes the input, so only its class is kept.
+func decodeError(schema reflect.Type, data []byte, err error) FieldError {
 	if le, ok := errors.AsType[*jsonx.LimitError](err); ok {
 		return limitRefusal(le)
 	}
 	if oe, ok := errors.AsType[*jsonx.OffsetError](err); ok {
-		return offsetRefusal(data, oe)
+		return offsetRefusal(schema, data, oe)
 	}
 	if te, ok := errors.AsType[*jsonv1.UnmarshalTypeError](err); ok && te.Type != nil {
-		return typeRefusal(data, te)
+		return typeRefusal(schema, data, te)
 	}
 	return FieldError{Path: documentPath, Code: errcode.FieldMalformed, Message: "want one JSON object"}
 }
@@ -209,17 +209,17 @@ func limitRefusal(le *jsonx.LimitError) FieldError {
 
 // offsetRefusal answers a refusal at a byte of data. An unknown or repeated
 // member is reported at the object holding it.
-func offsetRefusal(data []byte, oe *jsonx.OffsetError) FieldError {
+func offsetRefusal(schema reflect.Type, data []byte, oe *jsonx.OffsetError) FieldError {
 	ptr, inObject := pointerAt(data, oe.Offset)
 	holder := ptr
 	if inObject {
 		holder = ptr.Parent()
 	}
 	at := func(p jsontext.Pointer, code errcode.Code, msg string) FieldError {
-		return FieldError{Path: cmp.Or(pointerPath(p), documentPath), Code: code, Message: msg}
+		return FieldError{Path: cmp.Or(pointerPath(schema, p), documentPath), Code: code, Message: msg}
 	}
 	switch {
-	case errors.Is(oe, jsonx.ErrUnknownField) && pointerPath(holder) == "":
+	case errors.Is(oe, jsonx.ErrUnknownField) && pointerPath(schema, holder) == "":
 		return at(holder, errcode.FieldUnknown, "the document holds an unknown key")
 	case errors.Is(oe, jsonx.ErrUnknownField):
 		return at(holder, errcode.FieldUnknown, "holds an unknown key")
@@ -234,7 +234,7 @@ func offsetRefusal(data []byte, oe *jsonx.OffsetError) FieldError {
 }
 
 // typeRefusal answers a value of another kind than its field's.
-func typeRefusal(data []byte, te *jsonv1.UnmarshalTypeError) FieldError {
+func typeRefusal(schema reflect.Type, data []byte, te *jsonv1.UnmarshalTypeError) FieldError {
 	ptr, _ := pointerAt(data, int(te.Offset))
 	t := te.Type
 	if t.Kind() == reflect.Pointer {
@@ -247,7 +247,7 @@ func typeRefusal(data []byte, te *jsonv1.UnmarshalTypeError) FieldError {
 	case reflect.Slice:
 		msg = "want a list"
 	}
-	return FieldError{Path: cmp.Or(pointerPath(ptr), documentPath), Code: errcode.FieldMalformed, Message: msg}
+	return FieldError{Path: cmp.Or(pointerPath(schema, ptr), documentPath), Code: errcode.FieldMalformed, Message: msg}
 }
 
 // pointerAt answers the pointer to what data holds at byte off, and whether
@@ -264,34 +264,69 @@ func pointerAt(data []byte, off int) (jsontext.Pointer, bool) {
 	return dec.StackPointer(), kind == '{' && n > 0
 }
 
-// pointerPath answers a JSON pointer as a field path. A number is a list
-// index everywhere but as a host's, a profile's or a repository's name, the
-// document's only maps.
-func pointerPath(ptr jsontext.Pointer) string {
+// pointerPath answers a JSON pointer into a document of type schema as a
+// field path, from the schema's own member names and list indices. It ends
+// at the first token the schema does not model there, so a key the operator
+// chose under a value of another shape never reaches it. A table's key goes
+// through its entry path, which ends the path at the table for a key that is
+// not a name.
+func pointerPath(schema reflect.Type, ptr jsontext.Pointer) string {
 	var b strings.Builder
-	prev := ""
-	depth := 0
+	t, member := schema, ""
 	for tok := range ptr.Tokens() {
-		_, err := strconv.Atoi(tok)
-		entry, isTable := entryPaths[prev]
-		switch {
-		case depth == 1 && isTable:
-			at := entry(tok)
-			if at == prev {
-				return b.String()
-			}
-			b.WriteString(strings.TrimPrefix(at, prev))
-		case err == nil:
-			b.WriteString("[" + tok + "]")
-		case depth == 0:
-			b.WriteString(tok)
-		default:
-			b.WriteString("." + tok)
+		var ok bool
+		if t, member, ok = pathStep(t, member, tok, &b); !ok {
+			break
 		}
-		prev = tok
-		depth++
 	}
 	return b.String()
+}
+
+// pathStep writes token tok of a pointer, read in a value of type t that is
+// the member named member or no member, onto b. It answers the type and the
+// member name tok reaches, or false where t does not model tok.
+func pathStep(t reflect.Type, member, tok string, b *strings.Builder) (reflect.Type, string, bool) {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	entry, isTable := entryPaths[member]
+	switch _, err := strconv.Atoi(tok); {
+	case t.Kind() == reflect.Map && isTable:
+		at := entry(tok)
+		if at == member {
+			return nil, "", false
+		}
+		b.WriteString(strings.TrimPrefix(at, member))
+		return t.Elem(), "", true
+	case t.Kind() == reflect.Slice && t != rawValue && err == nil:
+		b.WriteString("[" + tok + "]")
+		return t.Elem(), "", true
+	case t.Kind() == reflect.Struct:
+		f, ok := jsonMember(t, tok)
+		if !ok {
+			return nil, "", false
+		}
+		if b.Len() > 0 {
+			b.WriteByte('.')
+		}
+		b.WriteString(tok)
+		return f.Type, tok, true
+	}
+	return nil, "", false
+}
+
+// rawValue is a member the document keeps as raw JSON: its path ends there.
+var rawValue = reflect.TypeFor[jsontext.Value]()
+
+// jsonMember answers the field of struct t that JSON member name decodes
+// into.
+func jsonMember(t reflect.Type, name string) (reflect.StructField, bool) {
+	for f := range t.Fields() {
+		if tag, _, _ := strings.Cut(f.Tag.Get("json"), ","); f.IsExported() && tag == name {
+			return f, true
+		}
+	}
+	return reflect.StructField{}, false
 }
 
 // entryPaths gives each of the document's maps the field path of its entry
