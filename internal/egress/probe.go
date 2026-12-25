@@ -338,8 +338,8 @@ func (p *planner) privateResolvers() []netip.Addr {
 	return slices.DeleteFunc(all, func(a netip.Addr) bool { return !private(a) })
 }
 
-// publicOriginals answers the public original resolvers the host does not
-// use, whose port 53 the forward chain drops for jobs (D2).
+// publicOriginals answers the public original resolvers the host does not use,
+// whose port 53 the forward chain drops for jobs.
 func (p *planner) publicOriginals() []netip.Addr {
 	return slices.DeleteFunc(slices.Clone(p.in.Original.Addrs), func(a netip.Addr) bool {
 		return slices.Contains(p.in.Host.DNS, a) || a.IsLoopback() || private(a)

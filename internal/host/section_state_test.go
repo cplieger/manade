@@ -609,7 +609,7 @@ func TestAStateAtTheDeliveryCapIsReadBack(t *testing.T) {
 		}
 		fill := hostapi.SectionLimit - len(body) + over
 		unit := "\u2028<>&"
-		next.Settings = bytes.Replace(next.Settings, []byte(`"-c", ""`), []byte(`"-c", "`+strings.Repeat(unit, fill/len(unit))+strings.Repeat("x", fill%len(unit))+`"`), 1)
+		next.Settings = bytes.Replace(next.Settings, []byte(`"-c",""`), []byte(`"-c","`+strings.Repeat(unit, fill/len(unit))+strings.Repeat("x", fill%len(unit))+`"`), 1)
 		if body, _ = json.Marshal(next); len(body) != hostapi.SectionLimit+over {
 			t.Fatalf("the PUT body is %d bytes, want %d", len(body), hostapi.SectionLimit+over)
 		}

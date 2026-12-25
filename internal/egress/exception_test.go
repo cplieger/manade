@@ -217,7 +217,7 @@ func TestGenerateSocketHostHasNoException(t *testing.T) {
 
 func TestGenerateRefusesABadControlPlane(t *testing.T) {
 	t.Parallel()
-	host := &config.Host{Name: "remote", DNS: config.DefaultDNS, Egress: config.Egress{Internet: true}}
+	host := &config.Host{Name: "remote", DNS: config.PublicResolvers, Egress: config.Egress{Internet: true}}
 	for _, tc := range []struct {
 		name string
 		in   Input

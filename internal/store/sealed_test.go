@@ -8,7 +8,7 @@ import (
 // A store with no sealed value is the only one a new key file may be
 // created beside: the pool CA's key is its one sealed value today.
 func TestHoldsSealedValue(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	holds, err := s.HoldsSealedValue(t.Context())
 	if err != nil || holds {

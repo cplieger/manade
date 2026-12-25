@@ -34,7 +34,7 @@ func openStore(t *testing.T) *store.Store {
 // newStore answers an open store the test closes itself.
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Build: "test", Log: slog.New(slog.DiscardHandler)})
+	st, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}

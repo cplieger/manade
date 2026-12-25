@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/config/configtest"
 )
 
 func pfx(s string) netip.Prefix { return netip.MustParsePrefix(s) }
@@ -59,7 +60,7 @@ func scenarios() []scenario {
 	return []scenario{
 		{name: "internet", in: Input{Host: &config.Host{
 			Name: "default",
-			DNS:  config.DefaultDNS,
+			DNS:  config.PublicResolvers,
 			Egress: config.Egress{Internet: true, Allow: []config.Allow{
 				{To: pfx("10.0.0.50/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
 				{To: pfx("192.168.2.0/24"), Protocol: config.ProtocolBoth, Ports: ports([2]uint16{8000, 8100}, [2]uint16{9000, 9000})},
@@ -73,11 +74,11 @@ func scenarios() []scenario {
 		{name: "ipv6", in: Input{Host: v6Host(true), Job6: job6, State: learned}},
 		{name: "ipv6-unlearned", in: Input{Host: v6Host(true), Job6: job6}},
 		{name: "ipv6-internet-off", in: Input{Host: v6Host(false), Job6: job6, State: off6State}},
-		{name: "open", in: Input{Host: &config.Host{Name: "open", DNS: config.DefaultDNS, Egress: config.Egress{Open: true, Internet: true}}}},
+		{name: "open", in: Input{Host: &config.Host{Name: "open", DNS: config.PublicResolvers, Egress: config.Egress{Open: true, Internet: true}}}},
 		{name: "block6", in: block6Input()},
 		{name: "enrolled", in: enrolledInput()},
 		{name: "enrolled-ipv6-target", in: Input{
-			Host: &config.Host{Name: "offline", DNS: config.DefaultDNS},
+			Host: &config.Host{Name: "offline", DNS: config.PublicResolvers},
 			ControlPlane: &ControlPlane{
 				Newest:   Target{Addrs: []netip.Addr{addr("2001:db8:7::77")}, Port: 7464},
 				LastGood: Target{Addrs: []netip.Addr{addr("2001:db8:7::77")}, Port: 7464},
@@ -107,7 +108,7 @@ func enrolledInput() Input {
 	return Input{
 		Host: &config.Host{
 			Name: "remote",
-			DNS:  config.DefaultDNS,
+			DNS:  config.PublicResolvers,
 			Egress: config.Egress{Internet: true, Allow: []config.Allow{
 				{To: pfx("192.168.1.0/24"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{7464, 7464})},
 			}},
@@ -173,7 +174,7 @@ func TestGenerateLearnedTimeoutCeiling(t *testing.T) {
 	t.Parallel()
 	// A DNS TTL may reach 2^31-1 s (RFC 2181 section 8).
 	in := Input{
-		Host: &config.Host{Name: "offline", DNS: config.DefaultDNS},
+		Host: &config.Host{Name: "offline", DNS: config.PublicResolvers},
 		State: State{GitHub: []Learned{
 			{Addr: addr("140.82.112.3"), Left: 2147483 * time.Second},
 			{Addr: addr("140.82.112.4"), Left: 2147483*time.Second + time.Millisecond},
@@ -196,7 +197,7 @@ func TestGenerateLearnedLeavesBlockedOut(t *testing.T) {
 	t.Parallel()
 	const hour = time.Hour
 	in := Input{
-		Host: &config.Host{Name: "offline", DNS: config.DefaultDNS, Egress: config.Egress{
+		Host: &config.Host{Name: "offline", DNS: config.PublicResolvers, Egress: config.Egress{
 			IPv6: true, Block6: []netip.Prefix{pfx("2a01:e0a:1::/48")},
 		}},
 		Job6:  pfx("fdc6:6d61:6e61:6465::/64"),
@@ -266,9 +267,9 @@ func TestGenerateBlock6ComesFirst(t *testing.T) {
 	}
 }
 
-// D2: a job reaches port 53 only at the host's configured resolvers. The
-// forward chain drops job DNS to every other address of each family, after
-// the allow entries and with no accept behind it.
+// A job reaches port 53 only at the host's configured resolvers. The forward
+// chain drops job DNS to every other address of each family, after the allow
+// entries and with no accept behind it.
 func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -364,7 +365,7 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			self := &config.Self{Name: "nas", Ceiling: tc.ceiling}
-			cfg, err := config.ParseSection(self, []byte(`{"hosts": {"nas": `+tc.host+`}}`))
+			cfg, err := config.ParseSection(self, configtest.Section(config.FirstStart, []byte(`{"hosts": {"nas": `+tc.host+`}}`)))
 			if err != nil {
 				t.Fatal(err)
 			}

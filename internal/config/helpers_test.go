@@ -3,9 +3,13 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/manade/internal/config/configtest"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -35,8 +39,51 @@ func doc(y string) []byte {
 	return b
 }
 
-// buildDoc builds fixture y into cfg with no previous model.
-func buildDoc(cfg *Config, y string) error { return build(cfg, doc(y), nil, nil) }
+// buildDoc parses fixture y into cfg with no previous model.
+func buildDoc(cfg *Config, y string) error { return buildFixture(cfg, doc(y), nil, Facts{}) }
+
+// complete answers fixture d completed with FirstStart's members, so a
+// fixture names only what it tests; members_test.go tests the refusals on
+// documents it does not complete.
+func complete(d []byte, section bool) []byte {
+	if section {
+		return configtest.Section(FirstStart, d)
+	}
+	return configtest.Document(FirstStart, d)
+}
+
+// buildFixture parses fixture d, completed, into cfg as parseInto does.
+func buildFixture(cfg *Config, d []byte, prev *Config, facts Facts) error {
+	return parseInto(cfg, complete(d, false), prev, facts)
+}
+
+// parseInto parses document d through Parse into cfg, a zero Config, and
+// answers its refusal. A refusal that answers a model beside it panics.
+func parseInto(cfg *Config, d []byte, prev *Config, facts Facts) error {
+	got, err := Parse(d, prev, facts)
+	if err != nil {
+		if got != nil {
+			panic("Parse answered a model beside its refusal")
+		}
+		return err
+	}
+	*cfg = *got
+	return nil
+}
+
+func parseFixture(d []byte, prev *Config, facts Facts) (*Config, error) {
+	return Parse(complete(d, false), prev, facts)
+}
+
+func committedFixture(d []byte) (*Config, error) { return Committed(complete(d, false)) }
+
+func sectionFixture(self *Self, d []byte) (*Config, error) {
+	cfg, err := ParseSection(self, complete(d, true))
+	if err != nil && cfg != nil {
+		panic("ParseSection answered a model beside its refusal")
+	}
+	return cfg, err
+}
 
 // withProfile builds header plus one profile "p" whose body is the flow
 // mapping's contents.
@@ -65,7 +112,7 @@ func jsonProfile(body string) string { return `"profiles": {"p": {` + body + `}}
 // mustBuildJSON builds JSON document d into cfg with no previous model.
 func mustBuildJSON(t *testing.T, cfg *Config, d string) *Config {
 	t.Helper()
-	if err := build(cfg, []byte(d), nil, nil); err != nil {
+	if err := buildFixture(cfg, []byte(d), nil, Facts{}); err != nil {
 		t.Fatalf("build: %v", err)
 	}
 	return cfg
@@ -79,22 +126,75 @@ func mustBuild(t *testing.T, cfg *Config, y string) *Config {
 	return cfg
 }
 
-// wantErr asserts err holds every substring.
+// wantErr asserts err's refusals, as refusalText words them, hold every
+// substring.
 func wantErr(t *testing.T, err error, subs ...string) {
 	t.Helper()
+	checkFields(t, err)
 	if err == nil {
 		t.Fatalf("err = nil, want %q", subs)
 	}
+	text := refusalText(err)
 	for _, s := range subs {
-		if !strings.Contains(err.Error(), s) {
-			t.Errorf("err = %q, want it to contain %q", err, s)
+		if !strings.Contains(text, s) {
+			t.Errorf("refusals = %q, want them to contain %q", text, s)
 		}
 	}
+}
+
+type fieldRefusal struct {
+	path    string
+	code    errcode.Code
+	message string
+	rng     *errcode.Range
+}
+
+func (f fieldRefusal) String() string {
+	s := f.path + " " + string(f.code) + " " + strconv.Quote(f.message)
+	if f.rng != nil {
+		s += " " + rangeText(*f.rng)
+	}
+	return s
+}
+
+// wantRefusals asserts err refuses exactly want, in the order found, each
+// range compared by its bounds.
+func wantRefusals(t *testing.T, err error, want ...fieldRefusal) {
+	t.Helper()
+	checkFields(t, err)
+	fe, _ := errors.AsType[FieldErrors](err)
+	got := make([]fieldRefusal, len(fe))
+	for i, e := range fe {
+		got[i] = fieldRefusal{e.Path, e.Code, e.Message, e.Range}
+	}
+	same := func(a, b fieldRefusal) bool {
+		return a.path == b.path && a.code == b.code && a.message == b.message &&
+			(a.rng == nil) == (b.rng == nil) && (a.rng == nil || sameRange(*a.rng, *b.rng))
+	}
+	if !slices.EqualFunc(got, want, same) {
+		t.Errorf("refusals = %v (err %v), want %v", got, err, want)
+	}
+}
+
+// refusalText answers err's refusals as the operator reads them, one
+// "path: wording" line each, or err's text when it holds none: the error's
+// own text is a count.
+func refusalText(err error) string {
+	fe, ok := errors.AsType[FieldErrors](err)
+	if !ok {
+		return err.Error()
+	}
+	lines := make([]string, len(fe))
+	for i, e := range fe {
+		lines[i] = e.Path + ": " + e.Message
+	}
+	return strings.Join(lines, "\n")
 }
 
 // paths answers the field paths err refuses, in order, or nil for none.
 func paths(t *testing.T, err error) []string {
 	t.Helper()
+	checkFields(t, err)
 	if err == nil {
 		return nil
 	}

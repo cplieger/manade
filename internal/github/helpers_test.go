@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/config/configtest"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -59,7 +60,7 @@ func load(t *testing.T, app bool, layout string) (*config.Config, *config.GitHub
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := config.Parse(data, nil, nil)
+	cfg, err := config.Parse(configtest.Document(config.FirstStart, data), nil, config.Facts{})
 	if err != nil {
 		t.Fatalf("config.Parse: %v", err)
 	}

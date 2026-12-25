@@ -45,7 +45,7 @@ var testActor = store.Actor{Kind: "test"}
 func newTLSControlPlane(t *testing.T) *tlsControlPlane {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	st, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Build: "test", Log: log})
+	st, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Log: log})
 	if err != nil {
 		t.Fatal(err)
 	}

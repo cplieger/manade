@@ -66,7 +66,7 @@ func TestConflicts(t *testing.T) {
 	}
 	t.Run("an allow entry containing the subnet", func(t *testing.T) {
 		if got := Conflicts(pfx("172.18.0.0/16"), section("172.16.0.0/12")); len(got) != 1 || got[0].Path != "hosts[lan].egress.allow[0].to" {
-			t.Errorf("Conflicts = %q, want the containing entry", got)
+			t.Errorf("Conflicts = %+v, want the containing entry", got)
 		}
 	})
 }

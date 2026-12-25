@@ -53,6 +53,8 @@ var outageReasons = []outageReason{
 	{httpserver.OutageFormat, "the store cannot open: its file was written by another version of manade, or is not manade's file"},
 	{httpserver.OutageNewer, "the store cannot open: its file was written by a newer version of manade"},
 	{httpserver.OutageUnreadable, "the store cannot open: its file cannot be read"},
+	{httpserver.OutageUnwritable, "the store cannot open: its file cannot be written; free space on its disk"},
+	{httpserver.OutageUpgradeBlocked, "the store cannot open: its file needs an upgrade step or a fix that this version of manade cannot apply"},
 }
 
 // beginDrain makes /healthz and /readyz answer 503 for good; call it when

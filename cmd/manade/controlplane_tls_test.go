@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -23,17 +22,12 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-var hostsListenRe = regexp.MustCompile(`msg="The control plane is running" .*\bhosts_listen=(\S+)`)
-
-// hostsAddr answers the TLS host listener's address the running line
-// names, false when it names none.
+// hostsAddr answers the address the TLS host listener bound, false when
+// the start opened none.
 func hostsAddr(t *testing.T, out *syncBuffer) (string, bool) {
 	t.Helper()
-	m := hostsListenRe.FindStringSubmatch(out.String())
-	if m == nil {
-		return "", false
-	}
-	return m[1], true
+	_, hosts := out.listeners()
+	return hosts, hosts != ""
 }
 
 // controlPlaneChain completes a TLS handshake with the host listener at
@@ -94,7 +88,10 @@ func TestControlPlaneServesItsHostsOverTLS(t *testing.T) {
 	out, stop := startControlPlane(t)
 	addr, ok := hostsAddr(t, out)
 	if !ok {
-		t.Fatalf("the running line names no TLS host listener; log:\n%s", out.String())
+		t.Fatalf("the control plane bound no TLS host listener; log:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "hosts_tls=true") {
+		t.Errorf("the running line does not read hosts_tls=true; log:\n%s", out.String())
 	}
 	first := controlPlaneChain(t, addr)
 	if code := enrolStatus(t, addr); code != http.StatusBadRequest {
@@ -194,7 +191,7 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 			}
 			addr, ok := hostsAddr(t, out)
 			if !ok {
-				t.Fatalf("the running line names no TLS host listener; log:\n%s", out.String())
+				t.Fatalf("the control plane bound no TLS host listener; log:\n%s", out.String())
 			}
 			conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second, Deadline: time.Now().Add(time.Second)}, "tcp", addr,
 				&tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true})
@@ -290,8 +287,8 @@ func TestControlPlaneOpensNoTLSListenerWhenItsAddressIsEmpty(t *testing.T) {
 	t.Setenv("HOSTS_LISTEN_ADDR", "")
 	out, stop := startControlPlane(t)
 	awaitHealthy(t, out)
-	if addr, ok := hostsAddr(t, out); ok {
-		t.Errorf("the running line names a TLS host listener at %s with HOSTS_LISTEN_ADDR empty", addr)
+	if addr, ok := hostsAddr(t, out); ok || !strings.Contains(out.String(), "hosts_tls=false") {
+		t.Errorf("the control plane bound a TLS host listener at %q with HOSTS_LISTEN_ADDR empty; log:\n%s", addr, out.String())
 	}
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())

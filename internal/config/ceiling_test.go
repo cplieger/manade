@@ -146,12 +146,12 @@ var ceilingCases = []ceilingCase{
 
 // sectionFor is host nas's section holding host part host and profile p.
 func sectionFor(host string) string {
-	return `{"hosts": {"nas": ` + host + `}, "profiles": {"p": {"scopes": ["acme/app"]}}}`
+	return `{"hosts": {"nas": ` + host + `}, "profiles": {"p": {}}}`
 }
 
 // documentFor is the settings document holding the same host and profile.
 func documentFor(host string) string {
-	return `{"scopes": [{"repo": "acme/app", "default_profile": "p"}], "hosts": {"nas": ` + host + `}, "profiles": {"p": {"hosts": ["nas"], "scopes": ["acme/app"]}}}`
+	return `{"scopes": [{"repo": "acme/app", "default_profile": "p"}], "hosts": {"nas": ` + host + `}, "profiles": {"p": {"hosts": ["nas"], "access": ["github:501"]}}}`
 }
 
 // The host's own check of a section it was sent: each ceiling variable's
@@ -163,7 +163,7 @@ func TestParseSectionCeiling(t *testing.T) {
 			t.Parallel()
 			self := nasSelf()
 			self.Ceiling = tc.ceiling
-			_, err := ParseSection(self, []byte(sectionFor(tc.host)))
+			_, err := sectionFixture(self, []byte(sectionFor(tc.host)))
 			checkRefusal(t, err, tc)
 		})
 	}
@@ -178,11 +178,11 @@ func TestBuildChecksTheReportedCeiling(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			reported := map[string]*Ceiling{"nas": &tc.ceiling}
-			err := build(&Config{}, []byte(documentFor(tc.host)), nil, reported)
+			err := buildFixture(&Config{}, []byte(documentFor(tc.host)), nil, Facts{Ceilings: reported})
 			checkRefusal(t, err, tc)
 			self := nasSelf()
 			self.Ceiling = tc.ceiling
-			_, serr := ParseSection(self, []byte(sectionFor(tc.host)))
+			_, serr := sectionFixture(self, []byte(sectionFor(tc.host)))
 			if got, want := paths(t, err), paths(t, serr); !slices.Equal(got, want) {
 				t.Errorf("save paths = %q, the host's = %q", got, want)
 			}
@@ -198,10 +198,10 @@ func TestBuildWithNoReportedCeiling(t *testing.T) {
 		`{"egress": {"open": true}}`,
 		`{"egress": {"ipv6": true, "allow": [{"to": "fd00::5", "ports": [53]}]}, "dns": ["192.168.1.53"]}`,
 	} {
-		if err := build(&Config{}, []byte(documentFor(host)), nil, nil); err != nil {
+		if err := buildFixture(&Config{}, []byte(documentFor(host)), nil, Facts{}); err != nil {
 			t.Errorf("host %s: %v, want it accepted", host, err)
 		}
-		if err := build(&Config{}, []byte(documentFor(host)), nil, map[string]*Ceiling{"lan": {}}); err != nil {
+		if err := buildFixture(&Config{}, []byte(documentFor(host)), nil, Facts{Ceilings: map[string]*Ceiling{"lan": {}}}); err != nil {
 			t.Errorf("host %s under another host's ceiling: %v, want it accepted", host, err)
 		}
 	}
@@ -214,8 +214,8 @@ func TestParseSectionRefusesTheRegistryAuthFile(t *testing.T) {
 	self := nasSelf()
 	self.RegistryAuth = RegistryAuth{File: "/run/secrets/registry"}
 	for _, source := range []string{"/run/secrets/registry", "/run/secrets", "/run"} {
-		section := `{"hosts": {"nas": {}}, "profiles": {"p": {"scopes": ["acme/app"], "mounts": [{"bind": "` + source + `", "target": "/m"}]}}}`
-		_, err := ParseSection(self, []byte(section))
+		section := `{"hosts": {"nas": {}}, "profiles": {"p": {"mounts": [{"bind": "` + source + `", "target": "/m"}]}}}`
+		_, err := sectionFixture(self, []byte(section))
 		if got := paths(t, err); !slices.Contains(got, "profiles[p].mounts[0].bind") {
 			t.Errorf("mount of %s: paths = %q, want profiles[p].mounts[0].bind", source, got)
 		}

@@ -114,7 +114,7 @@ func newKeyFile(t *testing.T) *sealed.KeyFile {
 
 func openStore(t *testing.T, path string) *store.Store {
 	t.Helper()
-	st, err := store.New(path, store.Options{Build: "test", Log: slog.New(slog.DiscardHandler)})
+	st, err := store.New(path, store.Options{Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}

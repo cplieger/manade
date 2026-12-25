@@ -446,9 +446,9 @@ func destinations(in *Input, v6, global6 bool) []rule {
 }
 
 // jobDNS drops job port 53 to every address of each family but the host's
-// configured resolvers (D2): a job's lookups go through the daemon's resolver
-// to them, and a direct query elsewhere would bypass the host's choice.
-// They follow the allow accepts, so an allow entry naming port 53 stands.
+// configured resolvers: a job's lookups go through the daemon's resolver to
+// them, and a direct query elsewhere would bypass the host's choice. They
+// follow the allow accepts, so an allow entry naming port 53 stands.
 func jobDNS(dns []netip.Addr, v6 bool) []rule {
 	dns53 := []config.PortRange{{First: 53, Last: 53}}
 	var rs []rule

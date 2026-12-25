@@ -1,9 +1,9 @@
 package config
 
 import (
-	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"math"
 	"net/netip"
@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/pathinside"
 )
 
@@ -31,15 +32,46 @@ var (
 	daysRe = regexp.MustCompile(`^(\d{1,3})d$`)
 )
 
-// problemError is a problem without its field path, which problems.add records.
-type problemError string
+// problemError is a problem without its field path, which problems.add
+// records: its wording and the errcode field it words.
+type problemError struct {
+	rng  *errcode.Range
+	text string
+	code errcode.Code
+}
 
-func (e problemError) Error() string { return string(e) }
+func (e *problemError) Error() string { return e.text }
 
 // invalid refuses a value by its grammar alone: no operator value appears
 // in an error, a log or a status.
 func invalid(what string) error {
-	return problemError(what)
+	return &problemError{text: what, code: errcode.FieldMalformed}
+}
+
+// mismatch refuses a value its field's pattern does not match.
+func mismatch(what string) error {
+	return &problemError{text: what, code: errcode.FieldPattern}
+}
+
+// notOneOf refuses a value outside its field's vocabulary.
+func notOneOf(what string) error {
+	return &problemError{text: what, code: errcode.FieldEnum}
+}
+
+// outside refuses a value past a bound, r the bounds when the field counts
+// in one of errcode's units.
+func outside(what string, r *errcode.Range) error {
+	return &problemError{text: what, code: errcode.FieldRange, rng: r}
+}
+
+// values is a range of a field's value from lo to hi.
+func values(lo, hi int64) *errcode.Range {
+	return &errcode.Range{Min: &lo, Max: &hi, Of: errcode.RangeValue}
+}
+
+// atLeastOne is a range of at least one of unit.
+func atLeastOne(unit errcode.RangeUnit) *errcode.Range {
+	return &errcode.Range{Min: new(int64(1)), Of: unit}
 }
 
 // parseSize parses an IEC size such as "4GiB". "0" alone is zero, for swap.
@@ -54,7 +86,7 @@ func parseSize(raw string) (int64, error) {
 	n, err := strconv.ParseInt(m[1], 10, 64)
 	unit := byteUnits[m[2]]
 	if err != nil || n > math.MaxInt64/unit {
-		return 0, invalid("size is too large")
+		return 0, outside("size is too large", nil)
 	}
 	return n * unit, nil
 }
@@ -71,7 +103,7 @@ func parseCPUs(raw string) (int64, error) {
 	if v := whole*1000 + milli; v > 0 {
 		return v, nil
 	}
-	return 0, invalid("want more than 0 CPUs")
+	return 0, outside("want more than 0 CPUs", nil)
 }
 
 func parseDuration(raw string) (time.Duration, error) {
@@ -88,13 +120,14 @@ const day = 24 * time.Hour
 // days answers a parser of whole days from lo to hi, written "<n>d".
 func days(lo, hi int64) func(string) (time.Duration, error) {
 	return func(raw string) (time.Duration, error) {
+		want := fmt.Sprintf("want whole days from %dd to %dd", lo, hi)
 		m := daysRe.FindStringSubmatch(raw)
-		var n int64
-		if m != nil {
-			n, _ = strconv.ParseInt(m[1], 10, 64)
+		if m == nil {
+			return 0, invalid(want)
 		}
-		if m == nil || n < lo || n > hi {
-			return 0, invalid(fmt.Sprintf("want whole days from %dd to %dd", lo, hi))
+		n, _ := strconv.ParseInt(m[1], 10, 64)
+		if n < lo || n > hi {
+			return 0, outside(want, values(lo, hi))
 		}
 		return time.Duration(n) * day, nil
 	}
@@ -113,9 +146,13 @@ func parseBool(raw string) (bool, error) {
 // positive answers a parser of whole numbers from 1 to hi.
 func positive(hi int64) func(string) (int64, error) {
 	return func(raw string) (int64, error) {
+		want := fmt.Sprintf("want a whole number from 1 to %d", hi)
 		n, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || n < 1 || n > hi {
-			return 0, invalid(fmt.Sprintf("want a whole number from 1 to %d", hi))
+		switch {
+		case err != nil && !errors.Is(err, strconv.ErrRange):
+			return 0, invalid(want)
+		case err != nil || n < 1 || n > hi:
+			return 0, outside(want, values(1, hi))
 		}
 		return n, nil
 	}
@@ -124,17 +161,23 @@ func positive(hi int64) func(string) (int64, error) {
 func parsePositiveSize(raw string) (int64, error) {
 	n, err := parseSize(raw)
 	if err == nil && n == 0 {
-		return 0, invalid("want more than 0")
+		return 0, outside("want more than 0", atLeastOne(errcode.RangeBytes))
 	}
 	return n, err
 }
 
 // scalar is a document value a section parser reads as text: a string, a
-// number or a boolean as written, or "" for null or an absent key.
+// number or a boolean as written, "" for null or an absent key, or
+// notScalar for an object or a list.
 type scalar string
 
-// UnmarshalJSONFrom takes a string, a number or a boolean; json.Unmarshal
-// reports its refusal at the value's path.
+// notScalar is a NUL, which no setting takes: it leaves an object or a list
+// to the setting's parser, which refuses it at its own path beside the
+// document's other refusals. An error from UnmarshalJSONFrom would fail the
+// decode instead, which answers only its first error.
+const notScalar scalar = "\x00"
+
+// UnmarshalJSONFrom takes a string, a number or a boolean.
 func (s *scalar) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	v, err := dec.ReadValue()
 	if err != nil {
@@ -151,21 +194,74 @@ func (s *scalar) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 		*s = scalar(v)
 	case 'n':
 	default:
-		return problemError("want a string, a number, true or false")
+		*s = notScalar
 	}
 	return nil
 }
 
-// field parses raw, or def when raw is empty, recording a failure under path.
-// With both empty it answers T's zero value: the field is unset.
-func field[T any](p *problems, path string, raw scalar, def string, parse func(string) (T, error)) T {
+// boolean is a member the design writes as a JSON boolean: true or false
+// as written, "" for null or an absent key, or notBoolean for any other
+// value, the same word as a string included, so parseBool refuses it at
+// its own path.
+type boolean string
+
+// notBoolean is a SOH, which parseBool refuses.
+const notBoolean boolean = "\x01"
+
+// UnmarshalJSONFrom takes a JSON boolean.
+func (b *boolean) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	v, err := dec.ReadValue()
+	if err != nil {
+		return err
+	}
+	switch v.Kind() {
+	case 't', 'f':
+		*b = boolean(v)
+	case 'n':
+	default:
+		*b = notBoolean
+	}
+	return nil
+}
+
+// MarshalJSONTo writes b as the JSON boolean it was read as, so a profile
+// definition reads back as the same profile; notBoolean, which only a
+// refused document holds, is written as null.
+func (b boolean) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if v, err := parseBool(string(b)); err == nil {
+		return enc.WriteToken(jsontext.Bool(v))
+	}
+	return enc.WriteToken(jsontext.Null)
+}
+
+// field parses raw, recording a failure under path. An empty raw answers
+// T's zero value: the member is unset.
+func field[T any, R ~string](p *problems, path string, raw R, parse func(string) (T, error)) T {
 	var v T
-	if r := cmp.Or(string(raw), def); r != "" {
+	switch raw {
+	case "":
+	case R(notScalar):
+		p.add(path, invalid("want a string, a number, true or false"))
+	default:
 		var err error
-		v, err = parse(r)
+		v, err = parse(string(raw))
 		p.add(path, err)
 	}
 	return v
+}
+
+// present refuses an empty raw as required, reporting whether it is set.
+func present(p *problems, path, raw string) bool {
+	if raw == "" {
+		p.required(path)
+	}
+	return raw != ""
+}
+
+// need parses raw as field does, refusing it as required when empty.
+func need[T any, R ~string](p *problems, path string, raw R, parse func(string) (T, error)) T {
+	present(p, path, string(raw))
+	return field(p, path, raw, parse)
 }
 
 // parseHostPath accepts an absolute path written in its canonical form, the
@@ -218,16 +314,45 @@ func parsePrefix(raw string) (netip.Prefix, error) {
 // problems collects every validation failure at its field path.
 type problems struct{ errs FieldErrors }
 
+// add records err, a parser's refusal, at path.
 func (p *problems) add(path string, err error) {
 	if err != nil {
-		p.errs = append(p.errs, FieldError{Path: path, Message: err.Error()})
+		p.errs = append(p.errs, refusalOf(path, err))
 	}
 }
 
-func (p *problems) addf(path, format string, args ...any) {
-	p.add(path, problemError(fmt.Sprintf(format, args...)))
+// refusalOf answers err, a parser's refusal, as the refusal at path.
+func refusalOf(path string, err error) FieldError {
+	pe, ok := errors.AsType[*problemError](err)
+	if !ok {
+		pe = &problemError{text: "is not a valid value", code: errcode.FieldMalformed}
+	}
+	return FieldError{Path: path, Code: pe.code, Range: pe.rng, Message: pe.text}
 }
 
+// required refuses a member left out or sent as null. A save replaces its
+// section whole, so filling such a member in would reset what it held.
+func (p *problems) required(path string) {
+	p.refuse(path, errcode.FieldRequired, "required")
+}
+
+// addf records a refusal at path worded by format, coded malformed: a rule
+// no code names.
+func (p *problems) addf(path, format string, args ...any) {
+	p.refuse(path, errcode.FieldMalformed, format, args...)
+}
+
+// refuse records a refusal coded code at path.
+func (p *problems) refuse(path string, code errcode.Code, format string, args ...any) {
+	p.errs = append(p.errs, FieldError{Path: path, Code: code, Message: fmt.Sprintf(format, args...)})
+}
+
+// refuseRange records a range refusal at path with its bounds.
+func (p *problems) refuseRange(path string, r *errcode.Range, format string, args ...any) {
+	p.errs = append(p.errs, FieldError{Path: path, Code: errcode.FieldRange, Range: r, Message: fmt.Sprintf(format, args...)})
+}
+
+// err answers the refusals in the order found, or nil when there is none.
 func (p *problems) err() error {
 	if len(p.errs) == 0 {
 		return nil

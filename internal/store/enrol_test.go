@@ -8,7 +8,7 @@ import (
 
 func TestEnrolRecordsSurviveAReopen(t *testing.T) {
 	path := testPath(t)
-	s := mustOpen(t, path, "v1")
+	s := mustOpen(t, path)
 	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
 	hash := bytes.Repeat([]byte{7}, 32)
 	j := Join{CreatedAt: at, ExpiresAt: at.Add(24 * time.Hour), Name: "nas"}
@@ -32,7 +32,7 @@ func TestEnrolRecordsSurviveAReopen(t *testing.T) {
 		t.Fatalf("UpdateEnrol: %v", err)
 	}
 	mustClose(t, s)
-	s = mustOpen(t, path, "v1")
+	s = mustOpen(t, path)
 	defer mustClose(t, s)
 	err = s.ViewEnrol(t.Context(), func(tx *EnrolView) error {
 		c, found, err := tx.CA()

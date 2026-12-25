@@ -8,6 +8,8 @@ import (
 	"go/types"
 	"slices"
 	"testing"
+
+	"github.com/cplieger/bolttable/v2"
 )
 
 // prefixesOf answers the value of every constant prefixes.go declares.
@@ -45,17 +47,24 @@ func TestSchemaPrefixesArePrefixesGo(t *testing.T) {
 	if len(slices.Compact(slices.Clone(want))) != len(want) {
 		t.Errorf("prefixes.go repeats a prefix: %v", consts)
 	}
-	if got := schema.Prefixes(); !slices.Equal(got, want) {
-		t.Errorf("schema.Prefixes() = %x, want prefixes.go's %x", got, want)
+	var got []byte
+	for _, tb := range schema.Tables() {
+		got = append(got, tb.Prefix)
 	}
-	for name, p := range map[string]byte{
-		"prefixMeta": meta.Prefix(), "prefixScaleSets": scaleSets.Prefix(), "prefixRoutes": routes.Prefix(),
-		"prefixJournal": journal.Prefix(), "prefixRuns": runs.Prefix(), "prefixBlobs": blobs.Prefix(),
-		"prefixExits": exits.Prefix(), "prefixHostEvents": hostEvents.Prefix(), "prefixProbes": probes.Prefix(),
-		"prefixHostSeen": hostSeen.Prefix(), "prefixCA": poolCA.Prefix(), "prefixJoins": joins.Prefix(), "prefixPins": pins.Prefix(),
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("the schema's prefixes = %x, want prefixes.go's %x", got, want)
+	}
+	for name, tb := range map[string]bolttable.TableRef{
+		"prefixDerived": derived, "prefixScaleSets": scaleSets, "prefixRoutes": routes,
+		"prefixJournal": journal, "prefixRuns": runs, "prefixBlobs": blobs,
+		"prefixExits": exits, "prefixHostEvents": hostEvents, "prefixProbes": probes,
+		"prefixHostSeen": hostSeen, "prefixCA": poolCA, "prefixJoins": joins, "prefixPins": pins,
+		"prefixBindings": bindings, "prefixLeftovers": leftovers, "prefixDrainJobs": drainJobs,
 	} {
-		if c, ok := consts[name]; !ok || c != p {
-			t.Errorf("%s = %#x (declared %v), and its table's Prefix() = %#x", name, c, ok, p)
+		info, _ := schema.Table(tb)
+		if c, ok := consts[name]; !ok || c != info.Prefix {
+			t.Errorf("%s = %#x (declared %v), and its table's prefix = %#x", name, c, ok, info.Prefix)
 		}
 	}
 }

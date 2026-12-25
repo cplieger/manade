@@ -3,13 +3,15 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // oneHost builds scopes, one host h whose section adds lines (each indented
 // four spaces) and one profile p on h whose flow mapping holds body.
 func oneHost(lines, body string) string {
 	return scopes + "hosts:\n  h:\n    capacity: {cpus: 4, memory: 8GiB}\n" + lines +
-		"profiles:\n  p: {hosts: [h], scopes: [acme/app]" + body + "}\n"
+		"profiles:\n  p: {hosts: [h], access: ['github:501']" + body + "}\n"
 }
 
 func TestHostEgressRules(t *testing.T) {
@@ -18,10 +20,9 @@ func TestHostEgressRules(t *testing.T) {
 		name, lines string
 		want        []string
 	}{
-		{"openBesideInternet", "    egress: {open: true, internet: true}\n", []string{"hosts[h].egress.internet: refused beside egress.open: true"}},
 		{"openBesideInternetOff", "    egress: {open: true, internet: false}\n", []string{"hosts[h].egress.internet: refused beside egress.open: true"}},
 		{"openBesideAllow", "    egress: {open: true, allow: [{to: 10.0.0.5, ports: [22]}]}\n", []string{"hosts[h].egress.allow: refused beside egress.open: true"}},
-		{"openBesideIPv6", "    egress: {open: true, ipv6: false}\n", []string{"hosts[h].egress.ipv6: refused beside egress.open: true"}},
+		{"openBesideIPv6", "    egress: {open: true, ipv6: true}\n", []string{"hosts[h].egress.ipv6: refused beside egress.open: true"}},
 		{"openBesideBlock6", "    egress: {open: true, block6: [\"2001:db8:1::/48\"]}\n", []string{"hosts[h].egress.block6: refused beside egress.open: true", "hosts[h].egress.block6: needs egress.ipv6: true"}},
 		{"block6WithoutIPv6", "    egress: {block6: [\"2001:db8:1::/48\"]}\n", []string{"hosts[h].egress.block6: needs egress.ipv6: true"}},
 		{"allowIPv6WithoutIPv6", "    egress: {allow: [{to: \"fd00::5\", ports: [22]}]}\n", []string{"hosts[h].egress.allow[0].to: is IPv6, which needs egress.ipv6: true"}},
@@ -29,9 +30,9 @@ func TestHostEgressRules(t *testing.T) {
 		{"allowStraddlesPrivate", "    egress: {allow: [{to: 172.0.0.0/8, ports: [22]}]}\n", []string{"hosts[h].egress.allow[0].to: is not private"}},
 		{"allowIPv6LinkLocal", "    egress: {ipv6: true, allow: [{to: \"fe80::1\", ports: [22]}]}\n", []string{"hosts[h].egress.allow[0].to: lies outside fc00::/7 or 2000::/3"}},
 		{"allowIPv4Mapped", "    egress: {ipv6: true, allow: [{to: \"::ffff:10.0.0.5\", ports: [22]}]}\n", []string{"hosts[h].egress.allow[0].to: lies outside"}},
-		{"subnetContainsResolver", "    dns: [1.1.1.1, 10.20.0.53]\n    network: {subnet: 10.20.0.0/24}\n", []string{"hosts[h].network.subnet: contains a resolver of hosts[h].dns"}},
-		{"subnetOverlapsAllow", "    network: {subnet: 10.20.5.0/24}\n    egress: {allow: [{to: 10.20.0.0/16, ports: [22]}]}\n", []string{"hosts[h].network.subnet: overlaps hosts[h].egress.allow[0]"}},
-		{"subnetInsideAllow", "    network: {subnet: 10.20.0.0/16}\n    egress: {allow: [{to: 10.20.5.7, ports: [22]}]}\n", []string{"hosts[h].network.subnet: overlaps hosts[h].egress.allow[0]"}},
+		{"subnetContainsResolver", "    dns: [1.1.1.1, 10.20.0.53]\n    network: {subnet: 10.20.0.0/24}\n", []string{"hosts[h].network.subnet: contains one of this host's dns resolvers"}},
+		{"subnetOverlapsAllow", "    network: {subnet: 10.20.5.0/24}\n    egress: {allow: [{to: 10.20.0.0/16, ports: [22]}]}\n", []string{"hosts[h].network.subnet: overlaps this host's egress.allow[0]"}},
+		{"subnetInsideAllow", "    network: {subnet: 10.20.0.0/16}\n    egress: {allow: [{to: 10.20.5.7, ports: [22]}]}\n", []string{"hosts[h].network.subnet: overlaps this host's egress.allow[0]"}},
 		{"dnsIPv6WithoutIPv6", "    dns: [1.1.1.1, \"2606:4700:4700::1111\"]\n", []string{"hosts[h].dns[1]: is IPv6, which needs egress.ipv6: true"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,7 +62,7 @@ func TestHostEgressAccepted(t *testing.T) {
 	}
 }
 
-func TestElevatedHostNeedsScopes(t *testing.T) {
+func TestElevatedHostNeedsAccess(t *testing.T) {
 	t.Parallel()
 	const doc = scopes + `hosts:
   default: {capacity: {cpus: 4, memory: 8GiB}}
@@ -75,14 +76,14 @@ profiles:
   plain: {}
   integration: {hosts: [default, lan]}
   build: {hosts: [dev]}
-  scoped: {hosts: [lan, dev], scopes: [acme/app]}
+  listed: {hosts: [lan, dev], access: ['github:501']}
 `
 	err := buildDoc(&Config{}, doc)
 	wantErr(t, err,
-		"profiles[integration].scopes: required: hosts[lan] has allow entries",
-		"profiles[build].scopes: required: hosts[dev] is open")
-	for _, ok := range []string{"profiles[plain]", "profiles[scoped]"} {
-		if err != nil && strings.Contains(err.Error(), ok+".") {
+		"profiles[integration].access: required: the host it lists at hosts[1] has allow entries, so every profile it serves lists the repositories it serves",
+		"profiles[build].access: required: the host it lists at hosts[0] is open")
+	for _, ok := range []string{"profiles[plain]", "profiles[listed]"} {
+		if err != nil && strings.Contains(refusalText(err), ok+".") {
 			t.Errorf("err = %v, want nothing on %s", err, ok)
 		}
 	}
@@ -93,20 +94,20 @@ func TestProfileHostsMustExist(t *testing.T) {
 	t.Run("named", func(t *testing.T) {
 		t.Parallel()
 		doc := scopes + "hosts:\n  h: {capacity: {cpus: 1, memory: 1GiB}}\nprofiles:\n  p: {hosts: [h, nas]}\n"
-		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].hosts: names no host; define it under hosts or list another")
+		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].hosts[1]: names no host; define it under hosts or list another")
 	})
 	t.Run("defaultLeftOut", func(t *testing.T) {
 		t.Parallel()
 		doc := scopes + "hosts:\n  h: {capacity: {cpus: 1, memory: 1GiB}}\nprofiles:\n  p: {}\n"
-		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].hosts: names no host; define it under hosts or list another")
+		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].hosts[0]: names no host; define it under hosts or list another")
 	})
 }
 
 func TestProfileMustFitItsHosts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, body, want string }{
-		{"cpus", ", cpus: 5", "profiles[p].cpus: never fits hosts[h].capacity.cpus; raise it or list another host"},
-		{"memory", ", memory: 9GiB", "profiles[p].memory: never fits hosts[h].capacity.memory"},
+		{"cpus", ", cpus: 5", "profiles[p].cpus: never fits the capacity.cpus of the host it lists at hosts[0]; raise that capacity or list another host"},
+		{"memory", ", memory: 9GiB", "profiles[p].memory: never fits the capacity.memory of the host it lists at hosts[0]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -116,7 +117,7 @@ func TestProfileMustFitItsHosts(t *testing.T) {
 	t.Run("disk", func(t *testing.T) {
 		t.Parallel()
 		d := scopes + "hosts:\n  h: {capacity: {cpus: 4, memory: 8GiB, disk: 10GiB}}\nprofiles:\n  p: {hosts: [h], memory: 1GiB, disk: 11GiB}\n"
-		wantErr(t, buildDoc(&Config{}, d), "profiles[p].disk: never fits hosts[h].capacity.disk")
+		wantErr(t, buildDoc(&Config{}, d), "profiles[p].disk: never fits the capacity.disk of the host it lists at hosts[0]")
 	})
 	t.Run("equalFits", func(t *testing.T) {
 		t.Parallel()
@@ -129,19 +130,20 @@ func TestProfileMustFitItsHosts(t *testing.T) {
 	t.Run("eachHostOfTheProfile", func(t *testing.T) {
 		t.Parallel()
 		d := scopes + "hosts:\n  big: {capacity: {cpus: 8, memory: 16GiB}}\n  nas: {capacity: {cpus: 2, memory: 4GiB}}\nprofiles:\n  p: {hosts: [nas, big], cpus: 4, memory: 2GiB}\n"
-		wantErr(t, buildDoc(&Config{}, d), "profiles[p].cpus: never fits hosts[nas].capacity.cpus")
+		wantErr(t, buildDoc(&Config{}, d), "profiles[p].cpus: never fits the capacity.cpus of the host it lists at hosts[0]")
 	})
 }
 
 func TestConfinedHostRefusals(t *testing.T) {
 	t.Parallel()
-	const remedy = "is refused on hosts[h], whose egress is not open; give the profile an open host"
+	const refused = "is refused on the host it lists at hosts[0], whose egress is not open; "
+	const open = ", or give the profile an open host"
 	for _, tc := range []struct{ name, body, want string }{
-		{"privileged", ", privileged: true", "profiles[p].privileged: privileged: true " + remedy},
-		{"hostSocket", ", docker: host-socket", "profiles[p].docker: docker: host-socket " + remedy},
-		{"sysAdmin", ", capabilities: [NET_ADMIN, SYS_ADMIN, SYS_PTRACE]", "profiles[p].capabilities: SYS_ADMIN, SYS_PTRACE, outside Docker's default set and NET_ADMIN, " + remedy},
-		{"netBroadcast", ", capabilities: [NET_BROADCAST]", "profiles[p].capabilities: NET_BROADCAST,"},
-		{"dockerImage", ", runner_image: docker, allow_privilege_escalation: true, privileged: true", "profiles[p].privileged: privileged: true " + remedy},
+		{"privileged", ", privileged: true", "profiles[p].privileged: privileged: true " + refused + "set privileged: false" + open},
+		{"hostSocket", ", docker: host-socket", "profiles[p].docker: docker: host-socket " + refused + "set docker: none" + open},
+		{"sysAdmin", ", capabilities: [NET_ADMIN, SYS_ADMIN, SYS_PTRACE]", "profiles[p].capabilities: a capability outside Docker's default set and NET_ADMIN " + refused + "take it out" + open},
+		{"netBroadcast", ", capabilities: [NET_BROADCAST]", "profiles[p].capabilities: a capability outside Docker's default set and NET_ADMIN"},
+		{"dockerImage", ", runner_image: docker, allow_privilege_escalation: true, privileged: true", "profiles[p].privileged: privileged: true " + refused + "choose another runner image, since runner_image: docker needs it" + open},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -168,9 +170,9 @@ func TestConfinedHostRefusals(t *testing.T) {
   dev: {capacity: {cpus: 2, memory: 4GiB}, egress: {open: true}}
   h: {capacity: {cpus: 2, memory: 4GiB}}
 profiles:
-  p: {hosts: [dev, h], scopes: [acme/app], privileged: true}
+  p: {hosts: [dev, h], access: ['github:501'], privileged: true}
 `
-		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].privileged: privileged: true "+remedy)
+		wantErr(t, buildDoc(&Config{}, doc), "profiles[p].privileged: privileged: true is refused on the host it lists at hosts[1], whose egress is not open")
 	})
 }
 
@@ -180,18 +182,18 @@ func TestInternetOffRegistry(t *testing.T) {
 	allow := func(entry string) string { return "    egress: {internet: false, allow: [" + entry + "]}\n" }
 	const off6 = "    egress: {internet: false, ipv6: true}\n"
 	for _, tc := range []struct{ name, lines, image, want string }{
-		{"hubShortName", off, "alpine:3.22", "profiles[p].image: is on Docker Hub, which hosts[h] cannot reach with egress.internet: false"},
+		{"hubShortName", off, "alpine:3.22", "profiles[p].image: is on Docker Hub, which the host it lists at hosts[0] cannot reach with egress.internet: false"},
 		{"hubOrgName", off, "acme/runner:1", "is on Docker Hub"},
 		{"hubDockerIO", off, "docker.io/library/alpine", "is on Docker Hub"},
 		{"hubIndex", off, "index.docker.io/acme/runner", "is on Docker Hub"},
 		{"hubRegistry1", off, "registry-1.docker.io/acme/runner", "is on Docker Hub"},
-		{"ipNoAllow", off, "10.0.0.5:5000/runner", "profiles[p].image: is on a registry no allow entry of hosts[h] covers on its TCP port"},
+		{"ipNoAllow", off, "10.0.0.5:5000/runner", "profiles[p].image: is on a registry no allow entry of the host it lists at hosts[0] covers on its TCP port"},
 		{"ipOtherPort", allow("{to: 10.0.0.0/24, ports: [443]}"), "10.0.0.5:5000/runner", "covers on its TCP port"},
 		{"ipUDPOnly", allow("{to: 10.0.0.0/24, ports: [5000], protocol: udp}"), "10.0.0.5:5000/runner", "covers on its TCP port"},
 		{"ipBelowRange", allow("{to: 10.0.0.0/24, ports: [\"6000-7000\"]}"), "10.0.0.5:5000/runner", "covers on its TCP port"},
 		{"ipOtherAddress", allow("{to: 10.0.1.0/24, ports: [443]}"), "10.0.0.5/runner", "covers on its TCP port"},
-		{"ipv6NoAllow", off6, "[fd00::5]:5000/runner", "profiles[p].image: is on a registry no allow entry of hosts[h] covers on its TCP port"},
-		{"mappedNoAllow", off, "[::ffff:a00:5]:5000/runner", "is on a registry no allow entry of hosts[h] covers on its TCP port"},
+		{"ipv6NoAllow", off6, "[fd00::5]:5000/runner", "profiles[p].image: is on a registry no allow entry of the host it lists at hosts[0] covers on its TCP port"},
+		{"mappedNoAllow", off, "[::ffff:a00:5]:5000/runner", "is on a registry no allow entry of the host it lists at hosts[0] covers on its TCP port"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -272,14 +274,102 @@ func TestJSONDocument(t *testing.T) {
     "small": {"cpus": 1, "memory": "1536MiB", "hosts": ["nas", "default"]},
     "medium": {"cpus": 2, "memory": "2GiB", "hosts": ["nas", "default"]},
     "large": {"cpus": 4, "memory": "8GiB"},
-    "integration": {"hosts": ["lan"], "scopes": ["acme/infra"]}
+    "integration": {"hosts": ["lan"], "access": ["github:501"]}
   }
 }`
 	cfg := &Config{}
-	if err := build(cfg, []byte(d), nil, nil); err != nil {
+	if err := buildFixture(cfg, []byte(d), nil, Facts{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Hosts) != 3 || len(cfg.Profiles) != 4 || len(cfg.Scopes) != 2 {
 		t.Errorf("hosts %d, profiles %d, scopes %d; want 3, 4 and 2", len(cfg.Hosts), len(cfg.Profiles), len(cfg.Scopes))
+	}
+}
+
+// A rule between settings reads only settings that stand: the rules run on
+// a document every setting of which its own rule took, so a refused or
+// missing setting is refused once, at its own path, and no rule derives a
+// second refusal from it.
+func TestARuleBetweenSettingsReadsNoRefusedSetting(t *testing.T) {
+	t.Parallel()
+	const host = `"hosts": {"default": {}}`
+	const (
+		notBool     = "want true or false"
+		profileRule = "want a lowercase DNS label: letters, digits and dashes, at most 32, not starting or ending with a dash"
+	)
+	for _, tc := range []struct {
+		name, doc string
+		section   bool
+		want      []fieldRefusal
+	}{
+		{
+			"a repository's default naming a refused profile",
+			object(host, `"profiles": {"p": {}, "`+canary+`_P": {}}`, `"repositories": {"github:501": {"default_profile": "`+canary+`_P", "write_variable": false}}`),
+			false,
+			[]fieldRefusal{
+				{"repositories[github:501].default_profile", errcode.FieldPattern, profileRule, nil},
+				{profilesTable, errcode.FieldPattern, profileRule, nil},
+			},
+		},
+		{
+			"a missing docker", object(host, jsonProfile(`"docker": null`)),
+			false,
+			[]fieldRefusal{{"profiles[p].docker", errcode.FieldRequired, "required", nil}},
+		},
+		{
+			"a refused read_only on the enclosing bind",
+			object(host, jsonProfile(`"mounts": [{"bind": "/srv", "target": "/s", "read_only": "no"}, {"bind": "/srv/data", "target": "/d", "read_only": true}]`)),
+			false,
+			[]fieldRefusal{{"profiles[p].mounts[0].read_only", errcode.FieldMalformed, notBool, nil}},
+		},
+		{
+			"the profile's own rules over a refused setting",
+			object(host, jsonProfile(`"runner_image": "docker", "privileged": "no"`)),
+			false,
+			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, notBool, nil}},
+		},
+		{
+			"a section's capacity", `{"hosts": {"nas": {"capacity": {"cpus": "lots", "memory": "4GiB"}}}}`,
+			true,
+			[]fieldRefusal{{"hosts[nas].capacity", errcode.FieldUnknown, "refused: capacity is the pool's setting, never part of a host's section", nil}},
+		},
+		{
+			"a section's accepting", `{"hosts": {"nas": {"accepting": "no"}}}`,
+			true,
+			[]fieldRefusal{{"hosts[nas].accepting", errcode.FieldUnknown, "refused: a drain is the pool's setting, never part of a host's section", nil}},
+		},
+		{
+			"a section profile's own rules over a refused setting", `{"hosts": {"nas": {}}, "profiles": {"p": {"runner_image": "docker", "privileged": "no"}}}`,
+			true,
+			[]fieldRefusal{{"profiles[p].privileged", errcode.FieldMalformed, notBool, nil}},
+		},
+		{
+			"memory plus swap beside a refused setting",
+			object(`"hosts": {"default": {"capacity": {"cpus": 16, "memory": "8388607TiB"}}}`, `"history": {"runs": "oops"}`, jsonProfile(`"memory": "8388607TiB", "swap": "1TiB"`)),
+			false,
+			[]fieldRefusal{{"history.runs", errcode.FieldMalformed, "want whole days from 7d to 400d", nil}},
+		},
+		{
+			"a section profile's own rules once every setting stands", `{"hosts": {"nas": {}}, "profiles": {"p": {"runner_image": "docker"}}}`,
+			true,
+			[]fieldRefusal{
+				{"profiles[p].allow_privilege_escalation", errcode.FieldMalformed, "runner_image: docker needs allow_privilege_escalation: true, because dockerd starts through sudo", nil},
+				{"profiles[p].privileged", errcode.FieldMalformed, "runner_image: docker needs privileged: true, because a job's own daemon needs it, so it runs only on an open host", nil},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var err error
+			if tc.section {
+				_, err = sectionFixture(nasSelf(), []byte(tc.doc))
+			} else {
+				err = buildFixture(&Config{}, []byte(tc.doc), nil, Facts{})
+			}
+			for _, e := range paths(t, err) {
+				noCanary(t, "the path", e)
+			}
+			wantRefusals(t, err, tc.want...)
+		})
 	}
 }

@@ -48,16 +48,17 @@ func protectedName(self *Self, prot string) string {
 }
 
 // checkMounts refuses a bind source equal to, under or an ancestor of one
-// of protected, compared as written.
-func checkMounts(self *Self, pr *Profile, h *Host, protected []string, at func(string) string, p *problems) {
+// of protected, the paths a host keeps from its jobs, compared as written. on
+// is how a refusal names that host.
+func checkMounts(self *Self, pr *Profile, on string, protected []string, at func(string) string, p *problems) {
 	for i, m := range pr.Mounts {
-		if !m.Bind || m.Source == "" {
+		if !m.Bind {
 			continue
 		}
 		for _, prot := range protected {
 			if pathinside.Root(prot).Contains(m.Source) || pathinside.Root(m.Source).Contains(prot) {
 				p.addf(at("mounts["+strconv.Itoa(i)+"].bind"), "reaches %s, which %s protects; mount another path, or give the profile an open host",
-					protectedName(self, prot), HostPath(h.Name))
+					protectedName(self, prot), on)
 				break
 			}
 		}
@@ -66,36 +67,43 @@ func checkMounts(self *Self, pr *Profile, h *Host, protected []string, at func(s
 
 // checkNesting refuses, on each host that is not open, a bind source jobs
 // may write that is a strict ancestor of another source on that host, in one
-// profile or two: a job could rename or replace the directory another
-// runner binds. Equal sources pass, and so does a writable source under
-// another, since a job cannot rename its own mount's root.
+// profile or two, and refuses that other source too: a job could rename or
+// replace the directory the other runner binds. Each source is refused at
+// its own path, once in each role, however many sources and hosts it
+// shares: a refusal's wording cannot name the other source, whose profile's
+// name is the operator's. Equal sources pass, and so does any source under a
+// read-only one: the enclosing source's write mode decides, since a job
+// cannot rename its own mount's root.
 func (c *Config) checkNesting(p *problems) {
-	reported := map[[2]string]bool{}
+	holds, under := map[string]bool{}, map[string]bool{}
 	for i := range c.Hosts {
-		h := &c.Hosts[i]
-		if h.Egress.Open {
-			continue
-		}
-		all := c.BindSources(h.Name)
-		for k := range all {
-			if !all[k].Mount.ReadOnly {
-				checkAncestor(&all[k], all, h.Name, reported, p)
-			}
+		if !c.Hosts[i].Egress.Open {
+			checkNested(c.BindSources(c.Hosts[i].Name), holds, under, p)
 		}
 	}
 }
 
-// checkAncestor reports writable source a once per source of all it is a
-// strict ancestor of.
-func checkAncestor(a *BindSource, all []BindSource, host string, reported map[[2]string]bool, p *problems) {
-	for _, b := range all {
-		key := [2]string{a.at(), b.at()}
-		if a.Mount.Source == b.Mount.Source || reported[key] || !pathinside.Root(a.Mount.Source).Contains(b.Mount.Source) {
+// checkNested refuses each writable source of all, the bind sources on one
+// host, that strictly holds another, and each source it holds, a source at
+// most once in each role across hosts: holds and under record the paths
+// refused in each.
+func checkNested(all []BindSource, holds, under map[string]bool, p *problems) {
+	refuse := func(seen map[string]bool, at, wording string) {
+		if !seen[at] {
+			seen[at] = true
+			p.addf(at, "%s", wording)
+		}
+	}
+	for _, a := range all {
+		if a.Mount.ReadOnly {
 			continue
 		}
-		reported[key] = true
-		p.addf(a.at(), "is writable to jobs and an ancestor of the source of %s, on %s; mount it read-only, or mount the two apart",
-			b.at(), HostPath(host))
+		for _, b := range all {
+			if a.Mount.Source != b.Mount.Source && pathinside.Root(a.Mount.Source).Contains(b.Mount.Source) {
+				refuse(holds, a.at(), "is writable to jobs and holds another bind source on a host whose egress is not open; mount it read-only, or mount the sources apart")
+				refuse(under, b.at(), "lies under a bind source jobs may write on a host whose egress is not open; mount each source above it read-only, or mount it apart")
+			}
+		}
 	}
 }
 
@@ -120,7 +128,7 @@ func (c *Config) BindSources(host string) []BindSource {
 			continue
 		}
 		for k, m := range pr.Mounts {
-			if m.Bind && m.Source != "" {
+			if m.Bind {
 				out = append(out, BindSource{Profile: pr.Name, Mount: m, Index: k})
 			}
 		}

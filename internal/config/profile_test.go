@@ -25,7 +25,7 @@ func TestProfileDefaults(t *testing.T) {
 	if p.Docker != "none" || p.Runtime != "runc" {
 		t.Errorf("docker %q, runtime %q", p.Docker, p.Runtime)
 	}
-	if g := p.Grants(); g != nil || p.Scopes != nil || !p.Allowed("acme/web") {
+	if g := p.Grants(); len(g) != 0 || p.Scopes != nil || !p.Allowed("acme/web") {
 		t.Errorf("grants %q, scopes %q: want none and every scope", g, p.Scopes)
 	}
 	if p.Disk != 0 || p.ShmSize != 0 || p.MaxRunners != 0 || p.User != "" {
@@ -38,7 +38,7 @@ func TestProfileValidForms(t *testing.T) {
 	cfg := mustBuild(t, &Config{}, withProfile(`cpus: 0.5, memory: 6MiB, swap: 1GiB, pids: 1, disk: 20GiB,
     shm_size: 256MiB, max_lifetime: 30m, idle_timeout: 1m, max_runners: 3, user: "1001:1001",
     image: "ghcr.io/acme/runner:2.330.0@sha256:`+hex64+`", command: [/opt/runner/run.sh, --once],
-    tmpfs: [{path: /scratch, size: 1GiB}], scopes: [ACME/App, acme/gone],
+    tmpfs: [{path: /scratch, size: 1GiB}], scopes: [ACME/App, acme/gone], access: ['github:501'],
     capabilities: [NET_RAW, NET_ADMIN, NET_RAW]`))
 	p := profile(t, cfg, "p")
 	if p.MilliCPUs != 500 || p.Memory != 6<<20 || p.Swap != 1<<30 || p.PIDs != 1 || p.Disk != 20<<30 || p.ShmSize != 256<<20 {
@@ -66,7 +66,7 @@ func TestProfileValidForms(t *testing.T) {
 
 func TestProfileEmptyScopesServeNothing(t *testing.T) {
 	t.Parallel()
-	p := profile(t, mustBuild(t, &Config{}, strings.TrimPrefix(withOpenProfile("privileged: true, scopes: []"), scopes)), "p")
+	p := profile(t, mustBuild(t, &Config{}, strings.TrimPrefix(withOpenProfile("privileged: true, access: [], scopes: []"), scopes)), "p")
 	if p.Scopes == nil || p.Allowed("acme/app") || p.Allowed("acme") {
 		t.Errorf("scopes = %#v: want an empty list that allows no scope", p.Scopes)
 	}
@@ -135,10 +135,10 @@ func TestProfileInvalidForms(t *testing.T) {
 		{"runtimeUnknown", "runtime: kata", "profiles[p].runtime: want one of runc"},
 		{"privilegedYes", "privileged: yes", "profiles[p].privileged: want true or false"},
 		{"allowRootTitle", `allow_root: "True"`, "profiles[p].allow_root: want true or false"},
-		{"capUnknown", "capabilities: [NET_ADMIN, CAP_SYS_ADMIN], scopes: [acme/app]", "profiles[p].capabilities[1]: want a Linux capability name"},
-		{"capAll", "capabilities: [ALL], scopes: [acme/app]", "profiles[p].capabilities[0]"},
-		{"capWord", "capabilities: all, scopes: [acme/app]", "profiles[p].capabilities: want docker-default or a list"},
-		{"capNumber", "capabilities: [7], scopes: [acme/app]", "profiles[p].capabilities[0]"},
+		{"capUnknown", "capabilities: [NET_ADMIN, CAP_SYS_ADMIN], access: ['github:501']", "profiles[p].capabilities[1]: want a Linux capability name"},
+		{"capAll", "capabilities: [ALL], access: ['github:501']", "profiles[p].capabilities[0]"},
+		{"capWord", "capabilities: all, access: ['github:501']", "profiles[p].capabilities: want docker-default or a list"},
+		{"capNumber", "capabilities: [7], access: ['github:501']", "profiles[p].capabilities[0]"},
 		{"tmpfsNoSize", "tmpfs: [{path: /scratch}]", "profiles[p].tmpfs[0].size"},
 		{"tmpfsRelative", "tmpfs: [{path: scratch, size: 1GiB}]", "profiles[p].tmpfs[0].path"},
 		{"unknownKey", "allow_public: true", "profiles[p]: holds an unknown key"},
@@ -152,7 +152,7 @@ func TestProfileInvalidForms(t *testing.T) {
 	t.Run("name", func(t *testing.T) {
 		t.Parallel()
 		err := buildDoc(&Config{}, header+"profiles:\n  Large: {}\n")
-		wantErr(t, err, `profiles: want a name of 1 to 32`)
+		wantErr(t, err, `profiles: want a lowercase DNS label`)
 	})
 	t.Run("swapOverflow", func(t *testing.T) {
 		t.Parallel()
@@ -161,7 +161,7 @@ func TestProfileInvalidForms(t *testing.T) {
 	})
 }
 
-func TestProfileElevatedNeedsScopes(t *testing.T) {
+func TestProfileElevatedNeedsAccess(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		grant, body string
@@ -177,8 +177,8 @@ func TestProfileElevatedNeedsScopes(t *testing.T) {
 		t.Run(tc.grant, func(t *testing.T) {
 			t.Parallel()
 			err := buildDoc(&Config{}, tc.doc(tc.body))
-			wantErr(t, err, "profiles[p].scopes: an elevated profile must list its scopes", tc.grant)
-			p := profile(t, mustBuild(t, &Config{}, tc.doc(tc.body+", scopes: [acme/app]")), "p")
+			wantErr(t, err, "profiles[p].access: an elevated profile must list the repositories it serves", tc.grant)
+			p := profile(t, mustBuild(t, &Config{}, tc.doc(tc.body+", access: ['github:501']")), "p")
 			if !slices.Contains(p.Grants(), tc.grant) {
 				t.Errorf("grants = %q, want %s", p.Grants(), tc.grant)
 			}
@@ -197,7 +197,7 @@ func TestProfilePrivilegeEscalation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := buildDoc(&Config{}, withOpenProfile(tc.body+", scopes: [acme/app]"))
+			err := buildDoc(&Config{}, withOpenProfile(tc.body+", access: ['github:501']"))
 			if tc.want == "" {
 				if err != nil {
 					t.Fatalf("err = %v", err)
@@ -207,7 +207,7 @@ func TestProfilePrivilegeEscalation(t *testing.T) {
 			wantErr(t, err, "profiles[p].allow_privilege_escalation: "+tc.want)
 		})
 	}
-	p := profile(t, mustBuild(t, &Config{}, withProfile("capabilities: docker-default, scopes: [acme/app]")), "p")
+	p := profile(t, mustBuild(t, &Config{}, withProfile("capabilities: docker-default, access: ['github:501']")), "p")
 	if !p.DockerDefaultCaps || len(p.Capabilities) != 14 || !slices.IsSorted(p.Capabilities) {
 		t.Errorf("docker-default = %v %q, want Docker's 14 defaults, sorted", p.DockerDefaultCaps, p.Capabilities)
 	}
@@ -215,7 +215,7 @@ func TestProfilePrivilegeEscalation(t *testing.T) {
 
 func TestProfileShippedDockerImage(t *testing.T) {
 	t.Parallel()
-	const privileged = "runner_image: docker, allow_privilege_escalation: true, privileged: true, scopes: [acme/app]"
+	const privileged = "runner_image: docker, allow_privilege_escalation: true, privileged: true, access: ['github:501']"
 	p := profile(t, mustBuild(t, &Config{}, withOpenProfile(privileged)), "p")
 	if !slices.Equal(p.Command, []string{"/usr/local/bin/manade-dockerd-run"}) {
 		t.Errorf("command = %q, want the wrapper", p.Command)
@@ -227,7 +227,7 @@ func TestProfileShippedDockerImage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := buildDoc(&Config{}, withOpenProfile(tc.body+", scopes: [acme/app]"))
+			err := buildDoc(&Config{}, withOpenProfile(tc.body+", access: ['github:501']"))
 			wantErr(t, err, tc.want)
 		})
 	}
@@ -235,7 +235,7 @@ func TestProfileShippedDockerImage(t *testing.T) {
 
 func TestProfileMounts(t *testing.T) {
 	t.Parallel()
-	ok := withProfile("mounts: [{volume: cache, target: /cache}, {bind: /srv/data, target: /data, read_only: true}], scopes: [acme/app]")
+	ok := withProfile("mounts: [{volume: cache, target: /cache}, {bind: /srv/data, target: /data, read_only: true}], access: ['github:501']")
 	p := profile(t, mustBuild(t, &Config{}, ok), "p")
 	want := []Mount{{Source: "cache", Target: "/cache"}, {Source: "/srv/data", Target: "/data", Bind: true, ReadOnly: true}}
 	if !slices.Equal(p.Mounts, want) {
@@ -252,7 +252,7 @@ func TestProfileMounts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := buildDoc(&Config{}, withProfile("mounts: ["+tc.mount+"], scopes: [acme/app]"))
+			err := buildDoc(&Config{}, withProfile("mounts: ["+tc.mount+"], access: ['github:501']"))
 			wantErr(t, err, tc.want)
 		})
 	}

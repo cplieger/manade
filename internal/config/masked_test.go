@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/masked/maskedtest"
+	"github.com/cplieger/manade/internal/forge"
 )
 
 // The environment's and a section's types hold every credential masked.
@@ -31,8 +32,10 @@ func TestNoSecretInClear(t *testing.T) {
 		field(reflect.TypeFor[Config](), "HostAddress", "PoolName", "RunnerVariable", "ceilings"),
 		field(reflect.TypeFor[Scope](), "DefaultProfile", "Key", "Owner", "Repo", "RunnerGroup", "path"),
 		field(reflect.TypeFor[Host](), "Name"),
-		field(reflect.TypeFor[Profile](), "Capabilities", "Command", "Docker", "Hosts", "Image", "Name",
+		field(reflect.TypeFor[Profile](), "Capabilities", "Command", "Definition", "Docker", "Hosts", "Image", "Name",
 			"Retiring", "RunnerImage", "Runtime", "Scopes", "User"),
+		field(reflect.TypeFor[Repository](), "DefaultProfile"),
+		field(reflect.TypeFor[forge.ID](), "Forge", "Native"),
 		field(reflect.TypeFor[Mount](), "Source", "Target"),
 		field(reflect.TypeFor[Tmpfs](), "Path"),
 	} {

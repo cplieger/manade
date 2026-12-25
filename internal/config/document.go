@@ -2,19 +2,20 @@ package config
 
 import (
 	"cmp"
-	"maps"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/urlform"
 )
 
 // document is the settings document's shape, JSON with the field names the
-// YAML settings file used. A number, a boolean, a size or a duration decodes
-// as a scalar, so the section parsers read it with its own path in the error.
+// YAML settings file used. A number, a size or a duration decodes as a
+// scalar and a boolean member as a boolean, so the section parsers read each
+// with its own path in the error.
 type document struct {
 	Hosts    map[string]docHost    `json:"hosts"`
 	Profiles map[string]docProfile `json:"profiles"`
@@ -30,8 +31,9 @@ type document struct {
 		Runs     scalar `json:"runs"`
 		Evidence scalar `json:"evidence"`
 	} `json:"history"`
-	Images docImages  `json:"images"`
-	Scopes []docScope `json:"scopes"`
+	Repositories map[string]docRepository `json:"repositories"`
+	Images       docImages                `json:"images"`
+	Scopes       []docScope               `json:"scopes"`
 }
 
 type docScope struct {
@@ -96,42 +98,59 @@ var (
 	variableRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
+// FirstStart is the document a first start saves: every member a save must
+// send, at the values the settings reference gives, the local host and the
+// default profile serving every served repository.
+const FirstStart = `{
+	"pool": {"name": "manade", "runner_variable": "MANADE_RUNNER"},
+	"queue": {"head_reserve_after": "2m"},
+	"history": {"runs": "90d", "evidence": "7d"},
+	"images": {"refresh": "1h"},
+	"hosts": {"default": {"accepting": true, "dns": ["1.1.1.1", "8.8.8.8"],
+		"egress": {"internet": true, "open": false, "ipv6": false}}},
+	"profiles": {"default": {"runner_image": "base", "docker": "none", "runtime": "runc",
+		"cpus": 2, "memory": "4GiB", "swap": 0, "pids": 4096, "max_lifetime": "2h", "idle_timeout": "10m",
+		"allow_privilege_escalation": false, "allow_root": false, "privileged": false,
+		"hosts": ["default"], "access": "all"}}
+}`
+
 // IsPoolName reports whether name is spelled as a pool name, which is also
 // the owner a pool opens its GitHub sessions under.
 func IsPoolName(name string) bool { return poolNameRe.MatchString(name) }
 
 func (d *document) apply(cfg *Config, p *problems) {
-	cfg.HeadReserveAfter = field(p, "queue.head_reserve_after", d.Queue.HeadReserveAfter, "2m", parseDuration)
-	cfg.PoolName = cmp.Or(d.Pool.Name, "manade")
-	if !IsPoolName(cfg.PoolName) {
-		p.add("pool.name", invalid("want 1 to 14 lowercase letters, digits or dashes, starting with a letter"))
+	cfg.HeadReserveAfter = need(p, "queue.head_reserve_after", d.Queue.HeadReserveAfter, parseDuration)
+	cfg.PoolName = d.Pool.Name
+	if present(p, "pool.name", cfg.PoolName) && !IsPoolName(cfg.PoolName) {
+		p.add("pool.name", mismatch("want 1 to 14 lowercase letters, digits or dashes, starting with a letter"))
 	}
-	cfg.RunnerVariable = cmp.Or(d.Pool.RunnerVariable, "MANADE_RUNNER")
-	if !variableRe.MatchString(cfg.RunnerVariable) || strings.HasPrefix(urlform.FoldHostASCII(cfg.RunnerVariable), "github_") {
-		p.add("pool.runner_variable", invalid("want letters, digits or underscores, not starting with a digit or GITHUB_"))
+	variable := d.Pool.RunnerVariable
+	if present(p, "pool.runner_variable", variable) &&
+		(!variableRe.MatchString(variable) || strings.HasPrefix(strings.ToUpper(variable), "GITHUB_")) {
+		p.add("pool.runner_variable", mismatch("want letters, digits or underscores, not starting with a digit or GITHUB_"))
 	}
+	cfg.RunnerVariable = strings.ToUpper(variable)
 	if a := d.Pool.HostAddress; a != "" {
 		p.add("pool.host_address", CheckDialAddress(a))
 		cfg.HostAddress = a
 	}
-	cfg.History.Runs = field(p, "history.runs", d.History.Runs, "90d", days(7, 400))
-	cfg.History.Evidence = field(p, "history.evidence", d.History.Evidence, "7d", days(1, 30))
-	refresh := parseRefresh(p, "images.refresh", cmp.Or(string(d.Images.Refresh), "1h"))
+	cfg.History.Runs = need(p, "history.runs", d.History.Runs, days(7, 400))
+	cfg.History.Evidence = need(p, "history.evidence", d.History.Evidence, days(1, 30))
+	present(p, "images.refresh", string(d.Images.Refresh))
+	refresh := parseRefresh(p, "images.refresh", string(d.Images.Refresh))
 	cfg.Scopes = d.scopes(p)
+	cfg.Repositories = d.repositories(p)
 	cfg.Hosts = d.hosts(refresh, p)
 	cfg.Profiles = d.profiles(p)
-	cfg.check(p)
 }
 
 // hosts parses the hosts map, sorted by name.
 func (d *document) hosts(refresh time.Duration, p *problems) []Host {
 	out := make([]Host, 0, len(d.Hosts))
-	for _, name := range slices.Sorted(maps.Keys(d.Hosts)) {
+	for _, name := range entries(p, documentKeys, hostsTable, d.Hosts) {
 		path := HostPath(name)
-		if err := CheckHostName(name); err != nil {
-			p.add(path, err)
-		}
 		dh := d.Hosts[name]
+		present(p, path+".accepting", string(dh.Accepting))
 		out = append(out, dh.parse(name, path, refresh, p))
 	}
 	return out
@@ -147,7 +166,7 @@ func (d *document) scopes(p *problems) []Scope {
 			continue
 		}
 		if lk := urlform.FoldHostASCII(s.Key); seen[lk] {
-			p.addf(path, "repeats an earlier scope")
+			p.refuse(path, errcode.FieldDuplicate, "repeats an earlier scope")
 		} else {
 			seen[lk] = true
 			out = append(out, s)
@@ -166,12 +185,10 @@ func (ds *docScope) parse(path string, p *problems) (Scope, bool) {
 	if s.Kind != ScopeRepo {
 		s.RunnerGroup = cmp.Or(ds.RunnerGroup, "Default")
 	}
-	s.InstallationID = field(p, path+".installation_id", ds.InstallationID, "", positive(1<<53))
+	s.InstallationID = field(p, path+".installation_id", ds.InstallationID, positive(1<<53-1))
 	s.DefaultProfile = cmp.Or(ds.DefaultProfile, defaultProfile)
-	if !profileNameRe.MatchString(s.DefaultProfile) {
-		p.add(path+".default_profile", invalid(profileNameRule))
-	}
-	s.Stopping = oneOf(p, path+".state", ds.State, scopeServed, []string{scopeServed, scopeStopping}) == scopeStopping
+	p.add(path+".default_profile", checkProfileName(s.DefaultProfile))
+	s.Stopping = oneOf(p, path+".state", cmp.Or(ds.State, scopeServed), []string{scopeServed, scopeStopping}) == scopeStopping
 	return s, len(p.errs) == before
 }
 
@@ -180,7 +197,7 @@ func (ds *docScope) target(path string, p *problems) Scope {
 	named := slices.DeleteFunc([]string{ds.Repo, ds.Org, ds.Enterprise}, func(v string) bool { return v == "" })
 	switch {
 	case len(named) != 1:
-		p.addf(path, "set exactly one of repo, org or enterprise")
+		p.refuse(path, errcode.FieldUnion, "set exactly one of repo, org or enterprise")
 		return Scope{}
 	case ds.Repo != "":
 		owner, repo, _ := strings.Cut(ds.Repo, "/")

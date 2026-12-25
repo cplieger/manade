@@ -124,7 +124,7 @@ func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 	} else if CheckDialAddress(raw) == nil {
 		return ControlPlaneAddr{Addr: raw}, nil
 	}
-	return ControlPlaneAddr{}, problemError("want ip:port or unix://path, not a host name")
+	return ControlPlaneAddr{}, invalid("want ip:port or unix://path, not a host name")
 }
 
 // readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE.

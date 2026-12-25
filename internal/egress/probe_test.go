@@ -31,7 +31,7 @@ func planned(p *Plan) []want {
 // gateway 172.19.0.1, whose original resolv.conf named 10.0.0.53.
 func probeInput(e config.Egress, dns ...netip.Addr) *ProbeInput {
 	if len(dns) == 0 {
-		dns = config.DefaultDNS
+		dns = config.PublicResolvers
 	}
 	in := &ProbeInput{
 		Host:           &config.Host{Name: "default", DNS: dns, Egress: e},
@@ -148,9 +148,9 @@ func TestPlanProbe(t *testing.T) {
 			},
 		},
 		{
-			// With internet a job's direct query to a public original the
-			// host does not use is dropped (D2); the host's own stack may
-			// still reach it, so the output leg leaves it out.
+			// With internet a job's direct query to a public original the host does not
+			// use is dropped; the host's own stack may still reach it, so the output leg
+			// leaves it out.
 			name: "internet, a public original",
 			in: func() *ProbeInput {
 				in := probeInput(config.Egress{Internet: true}, addr("1.1.1.1"))

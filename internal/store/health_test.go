@@ -3,12 +3,16 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/bolttabletest"
 )
 
 // failCommits has the stores the test opens fail every commit while the
@@ -16,21 +20,23 @@ import (
 func failCommits(t *testing.T, lease time.Duration) *atomic.Bool {
 	t.Helper()
 	var failing atomic.Bool
-	oldFault, oldLease := commitFault, writeLease
-	commitFault = func(context.Context) error {
-		if failing.Load() {
-			return errors.New("test: the disk is full")
-		}
-		return nil
+	oldFaults, oldLease := withFaults, writeLease
+	withFaults = func(o bolttable.Options) bolttable.Options {
+		return bolttabletest.WithFaults(o, bolttabletest.Faults{Commit: func(context.Context) error {
+			if failing.Load() {
+				return errors.New("test: the disk is full")
+			}
+			return nil
+		}})
 	}
 	writeLease = lease
-	t.Cleanup(func() { commitFault, writeLease = oldFault, oldLease })
+	t.Cleanup(func() { withFaults, writeLease = oldFaults, oldLease })
 	return &failing
 }
 
 func TestWriteHealth(t *testing.T) {
 	failing := failCommits(t, 0)
-	s := mustOpen(t, testPath(t), "v1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	route := &Route{Scope: "acme/app", Variable: "MANADE_RUNNER", Value: "small"}
 	if !s.Healthy() || s.WriteFailures() != 0 {
@@ -61,7 +67,7 @@ func TestWriteHealth(t *testing.T) {
 // Every write counts: each failed commit adds one failure.
 func TestEveryWriteIsRecorded(t *testing.T) {
 	failing := failCommits(t, time.Hour)
-	s := mustOpen(t, testPath(t), "v1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	set := ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
 	if err := s.RecordScaleSets(t.Context(), []ScaleSet{set}); err != nil {
@@ -88,7 +94,7 @@ func TestEveryWriteIsRecorded(t *testing.T) {
 
 func TestAFailedWriteInsideTheLeaseIsHealthy(t *testing.T) {
 	failing := failCommits(t, time.Hour)
-	s := mustOpen(t, testPath(t), "v1")
+	s := mustOpen(t, testPath(t))
 	defer mustClose(t, s)
 	failing.Store(true)
 	if err := s.RecordScaleSets(t.Context(), []ScaleSet{{Scope: "acme/app", Profile: "small", ID: 1}}); err == nil {
@@ -101,7 +107,7 @@ func TestAFailedWriteInsideTheLeaseIsHealthy(t *testing.T) {
 
 func TestSizeAndVolumeFree(t *testing.T) {
 	path := testPath(t)
-	s := mustOpen(t, path, "v1")
+	s := mustOpen(t, path)
 	defer mustClose(t, s)
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -112,5 +118,20 @@ func TestSizeAndVolumeFree(t *testing.T) {
 	}
 	if got, err := s.VolumeFree(); err != nil || got == 0 {
 		t.Errorf("VolumeFree = %d, %v; want the test directory's free space", got, err)
+	}
+}
+
+// A size read that fails names what failed and the operating system's
+// reason, never the file's path, which the operator configured.
+func TestSizeNamesNoPath(t *testing.T) {
+	path := testPath(t)
+	s, err := New(path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mustClose(t, s)
+	_, err = s.Size()
+	if !errors.Is(err, fs.ErrNotExist) || strings.Contains(err.Error(), filepath.Dir(path)) {
+		t.Errorf("Size of an absent file = %v, want a not-exist error naming no path", err)
 	}
 }

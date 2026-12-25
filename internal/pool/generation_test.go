@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/config/configtest"
+	"github.com/cplieger/manade/internal/forge"
 	"github.com/cplieger/manade/internal/github"
 )
 
@@ -43,12 +45,14 @@ func TestAGenerationChangeKeepsABusyRunnerAndItsJob(t *testing.T) {
 func TestAnIdleRunnerIsReplacedOnlyWhenItsProfileChanged(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		edit    func(cpu *int64, runners *int)
+		edit    func(p *config.Profile)
 		name    string
 		retired bool
 	}{
-		{name: "resized", edit: func(cpu *int64, _ *int) { *cpu = 1000 }, retired: true},
-		{name: "maxRunnersOnly", edit: func(_ *int64, runners *int) { *runners = 5 }},
+		{name: "resized", edit: func(p *config.Profile) { p.MilliCPUs = 1000 }, retired: true},
+		{name: "maxRunnersOnly", edit: func(p *config.Profile) { p.MaxRunners = 5 }},
+		{name: "accessOnly", edit: func(p *config.Profile) { p.Access = []forge.ID{{Forge: forge.GitHub, Native: "501"}} }},
+		{name: "accessAllOnly", edit: func(p *config.Profile) { p.AccessAll = !p.AccessAll }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -57,7 +61,7 @@ func TestAnIdleRunnerIsReplacedOnlyWhenItsProfileChanged(t *testing.T) {
 			r.pass()
 			old := r.hosts[0].running()[0]
 			cfg := cloneConfig(r.cfg)
-			tc.edit(&cfg.Profiles[0].MilliCPUs, &cfg.Profiles[0].MaxRunners)
+			tc.edit(&cfg.Profiles[0])
 			r.apply(cfg)
 			r.pass()
 			got := r.hosts[0].running()
@@ -201,4 +205,43 @@ func TestRunKeepsSessionsAcrossARevisionAndClosesThemAtShutdown(t *testing.T) {
 			t.Errorf("sessions open %d after the shutdown, want 0", open)
 		}
 	})
+}
+
+// A runner's spec is its profile's runtime alone, read from parsed
+// documents as a save gives them: a profile that changes only where and how
+// often it is served, or its lifetimes, builds the same runner, and one
+// whose runtime changed does not.
+func TestASpecIsTheProfilesRuntimeAlone(t *testing.T) {
+	t.Parallel()
+	parse := func(entry string) *config.Profile {
+		t.Helper()
+		doc := `{"hosts": {"default": {}, "nas": {}}, "profiles": {"p": ` + entry + `}}`
+		cfg, err := config.Parse(configtest.Document(config.FirstStart, []byte(doc)), nil, config.Facts{})
+		if err != nil {
+			t.Fatalf("parse %s: %v", doc, err)
+		}
+		p, ok := cfg.Profile("p")
+		if !ok {
+			t.Fatalf("parse %s: no profile p", doc)
+		}
+		return p
+	}
+	base := parse(`{"hosts": ["default"], "max_runners": 2}`)
+	for name, c := range map[string]struct {
+		entry string
+		same  bool
+	}{
+		"hosts":       {`{"hosts": ["nas", "default"], "max_runners": 2}`, true},
+		"max runners": {`{"hosts": ["default"], "max_runners": 5}`, true},
+		"lifetimes":   {`{"hosts": ["default"], "max_runners": 2, "max_lifetime": "3h", "idle_timeout": "20m"}`, true},
+		"access":      {`{"hosts": ["default"], "max_runners": 2, "access": []}`, true},
+		"cpus":        {`{"hosts": ["default"], "max_runners": 2, "cpus": 3}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := sameSpec(base, parse(c.entry)); got != c.same {
+				t.Errorf("sameSpec = %v, want %v", got, c.same)
+			}
+		})
+	}
 }

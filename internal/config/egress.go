@@ -2,10 +2,13 @@ package config
 
 import (
 	"encoding/json/jsontext"
+	"errors"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/cplieger/go/errcode"
 )
 
 // Protocol is an allow entry's transport.
@@ -24,12 +27,9 @@ type Egress struct {
 	Block6   []netip.Prefix
 	Internet bool
 	// Open holds only with Internet true, IPv6 false and no Allow or
-	// Block6: checkEgress refuses those keys beside it.
+	// Block6: checkEgress refuses anything else beside it.
 	Open bool
 	IPv6 bool
-	// The keys the document wrote, which the rules refuse beside open
-	// whatever their value.
-	internetSet, ipv6Set bool
 }
 
 // Allow is one private destination jobs may reach.
@@ -53,9 +53,9 @@ type PortRange struct {
 }
 
 type docEgress struct {
-	Internet scalar     `json:"internet"`
-	Open     scalar     `json:"open"`
-	IPv6     scalar     `json:"ipv6"`
+	Internet boolean    `json:"internet"`
+	Open     boolean    `json:"open"`
+	IPv6     boolean    `json:"ipv6"`
 	Allow    []docAllow `json:"allow"`
 	Block6   []string   `json:"block6"`
 	// IPv6Echo is refused by name, so the refusal names MANADE_IPV6_ECHO.
@@ -71,14 +71,12 @@ type docAllow struct {
 func (de *docEgress) parse(path string, p *problems) Egress {
 	at := func(key string) string { return path + "." + key }
 	e := Egress{
-		Internet:    field(p, at("internet"), de.Internet, "true", parseBool),
-		Open:        field(p, at("open"), de.Open, "false", parseBool),
-		IPv6:        field(p, at("ipv6"), de.IPv6, "false", parseBool),
-		internetSet: de.Internet != "",
-		ipv6Set:     de.IPv6 != "",
+		Internet: need(p, at("internet"), de.Internet, parseBool),
+		Open:     need(p, at("open"), de.Open, parseBool),
+		IPv6:     need(p, at("ipv6"), de.IPv6, parseBool),
 	}
 	if de.IPv6Echo != nil {
-		p.addf(at("ipv6_echo"), "refused: set MANADE_IPV6_ECHO on the host's machine instead")
+		p.refuse(at("ipv6_echo"), errcode.FieldUnknown, "refused: set MANADE_IPV6_ECHO on the host's machine instead")
 	}
 	for i := range de.Allow {
 		e.Allow = append(e.Allow, de.Allow[i].parse(at("allow["+strconv.Itoa(i)+"]"), p))
@@ -97,21 +95,23 @@ func (de *docEgress) parse(path string, p *problems) Egress {
 func (da *docAllow) parse(path string, p *problems) Allow {
 	a := Allow{Protocol: ProtocolTCP}
 	if da.To == "" {
-		p.addf(path+".to", "required: an address or prefix")
+		p.refuse(path+".to", errcode.FieldRequired, "required: an address or prefix")
 	} else {
-		a.To = field(p, path+".to", scalar(da.To), "", parsePrefix)
+		a.To = field(p, path+".to", scalar(da.To), parsePrefix)
 	}
 	switch da.Protocol {
-	case "", "tcp":
+	case "":
+		p.required(path + ".protocol")
+	case "tcp":
 	case "udp":
 		a.Protocol = ProtocolUDP
 	case "both":
 		a.Protocol = ProtocolBoth
 	default:
-		p.add(path+".protocol", invalid("want tcp, udp or both"))
+		p.add(path+".protocol", notOneOf("want tcp, udp or both"))
 	}
 	if len(da.Ports) == 0 {
-		p.addf(path+".ports", "required: list the ports, such as [5432] or [8000-8100]")
+		p.refuse(path+".ports", errcode.FieldRequired, "required: list the ports, such as [5432] or [8000-8100]")
 	}
 	for i, raw := range da.Ports {
 		r, err := parsePortRange(string(raw))
@@ -122,8 +122,13 @@ func (da *docAllow) parse(path string, p *problems) Allow {
 }
 
 func parsePortRange(raw string) (PortRange, error) {
+	const want = "want a port from 1 to 65535 or a range such as 8000-8100"
+	inRange := true
 	port := func(s string) (uint16, bool) {
 		n, err := strconv.ParseUint(s, 10, 16)
+		if errors.Is(err, strconv.ErrRange) || err == nil && n == 0 {
+			inRange = false
+		}
 		return uint16(n), err == nil && n > 0
 	}
 	lo, hi, isRange := strings.Cut(raw, "-")
@@ -132,8 +137,11 @@ func parsePortRange(raw string) (PortRange, error) {
 	if isRange {
 		last, ok2 = port(hi)
 	}
-	if !ok1 || !ok2 || last < first {
-		return PortRange{}, invalid("want a port from 1 to 65535 or a range such as 8000-8100")
+	switch {
+	case !inRange:
+		return PortRange{}, outside(want, values(1, 65535))
+	case !ok1 || !ok2 || last < first:
+		return PortRange{}, invalid(want)
 	}
 	return PortRange{First: first, Last: last}, nil
 }

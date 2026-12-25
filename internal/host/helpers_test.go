@@ -53,7 +53,7 @@ func (n *hostNet) section() *config.Host { return n.posture.Load().host.Load() }
 // section is an internet host named "lan" with the default resolvers and
 // the given allow entries.
 func section(allow ...string) *config.Host {
-	h := &config.Host{Name: "lan", DNS: config.DefaultDNS, Egress: config.Egress{Internet: true}}
+	h := &config.Host{Name: "lan", DNS: config.PublicResolvers, Egress: config.Egress{Internet: true}}
 	for _, a := range allow {
 		h.Egress.Allow = append(h.Egress.Allow, config.Allow{
 			To: pfx(a), Protocol: config.ProtocolTCP, Ports: []config.PortRange{{First: 5432, Last: 5432}},

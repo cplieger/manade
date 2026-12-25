@@ -1,8 +1,8 @@
 package config
 
 import (
-	"cmp"
-	"maps"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"math"
 	"regexp"
 	"slices"
@@ -10,11 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/manade/internal/forge"
 )
 
 type docProfile struct {
 	Capabilities             any        `json:"capabilities"`
+	Access                   any        `json:"access"`
 	Scopes                   *[]string  `json:"scopes"`
 	Hosts                    *[]string  `json:"hosts"`
 	RunnerImage              string     `json:"runner_image"`
@@ -29,12 +32,12 @@ type docProfile struct {
 	MaxLifetime              scalar     `json:"max_lifetime"`
 	IdleTimeout              scalar     `json:"idle_timeout"`
 	MaxRunners               scalar     `json:"max_runners"`
-	AllowPrivilegeEscalation scalar     `json:"allow_privilege_escalation"`
-	AllowRoot                scalar     `json:"allow_root"`
+	AllowPrivilegeEscalation boolean    `json:"allow_privilege_escalation"`
+	AllowRoot                boolean    `json:"allow_root"`
 	Docker                   string     `json:"docker"`
 	Runtime                  string     `json:"runtime"`
-	Privileged               scalar     `json:"privileged"`
-	Deleting                 scalar     `json:"deleting"`
+	Privileged               boolean    `json:"privileged"`
+	Deleting                 boolean    `json:"deleting"`
 	Command                  []string   `json:"command"`
 	Retiring                 []string   `json:"retiring"`
 	Tmpfs                    []docTmpfs `json:"tmpfs"`
@@ -47,10 +50,10 @@ type docTmpfs struct {
 }
 
 type docMount struct {
-	Volume   string `json:"volume"`
-	Bind     string `json:"bind"`
-	Target   string `json:"target"`
-	ReadOnly scalar `json:"read_only"`
+	Volume   string  `json:"volume"`
+	Bind     string  `json:"bind"`
+	Target   string  `json:"target"`
+	ReadOnly boolean `json:"read_only"`
 }
 
 // The vocabularies. A value outside one refuses the config.
@@ -106,10 +109,10 @@ func parseMemory(raw string) (int64, error) {
 }
 
 var (
-	// Profile names become scale set names, runs-on labels, Docker label
-	// values and runner name prefixes: lowercase, because GitHub matches
-	// labels without case, and short enough to leave a runner name room.
-	profileNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+	// A profile name is a path argument, scale set name, runs-on label,
+	// Docker label value and runner name prefix: a DNS label is never a dot
+	// segment, and 32 leaves a runner name room.
+	profileNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
 	// imageRefRe is the Docker reference grammar (distribution/reference),
 	// with sha256 the one digest algorithm.
 	imageRefRe = regexp.MustCompile(`^(?:(?:(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9])(?:\.(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]))*|\[[a-fA-F0-9:]+\])(?::[0-9]+)?/)?` +
@@ -121,7 +124,18 @@ var (
 	volumeRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,254}$`)
 )
 
-const profileNameRule = "want a name of 1 to 32 lowercase letters, digits, dots, underscores or dashes"
+// maxImageRef is the longest image reference a profile takes.
+const maxImageRef = 512
+
+const profileNameRule = "want a lowercase DNS label: letters, digits and dashes, at most 32, not starting or ending with a dash"
+
+// checkProfileName refuses a name no profiles key may have.
+func checkProfileName(name string) error {
+	if !profileNameRe.MatchString(name) {
+		return mismatch(profileNameRule)
+	}
+	return nil
+}
 
 // defaultProfile is a scope's default profile when it names none.
 const defaultProfile = "default"
@@ -144,6 +158,14 @@ type Profile struct {
 	// Scopes holds scope keys as written; nil means every scope. A key
 	// that names no configured scope serves nothing.
 	Scopes []string
+	// Access lists the repositories the profile may serve beside AccessAll,
+	// which marks one that may serve every served repository (access: all).
+	// A profile with neither serves none, as a host's section holds, whose
+	// access is the pool's.
+	Access []forge.ID
+	// Definition is the profile's document entry as decoded and encoded
+	// again, without its access.
+	Definition jsontext.Value
 	// Hosts lists the hosts that may serve the profile, in order of
 	// preference.
 	Hosts []string
@@ -163,13 +185,15 @@ type Profile struct {
 	IdleTimeout              time.Duration
 	MaxRunners               int
 	AllowPrivilegeEscalation bool
+	AccessAll                bool
 	DockerDefaultCaps        bool
 	AllowRoot                bool
 	Privileged               bool
 	Deleting                 bool
 }
 
-// DefaultMaxLifetime is a profile's max_lifetime when the document sets none.
+// DefaultMaxLifetime is the first start's max_lifetime (FirstStart), and the
+// lifetime the pool gives a runner of a profile the settings no longer hold.
 const DefaultMaxLifetime = 2 * time.Hour
 
 // maxLifetimeCap is GitHub's limit on a job on a self-hosted runner
@@ -219,87 +243,125 @@ func (p *Profile) Serves(key string) bool {
 // Grants names each elevated field the profile sets away from its default,
 // in the order of the elevated-access table.
 func (p *Profile) Grants() []string {
-	var g []string
-	add := func(on bool, name string) {
+	grants := p.grants()
+	names := make([]string, 0, len(grants))
+	for _, g := range grants {
+		names = append(names, g.name)
+	}
+	return names
+}
+
+// grant is one elevated field set away from its default, with its value
+// where it has one beside being set.
+type grant struct {
+	name, value string
+}
+
+func (p *Profile) grants() []grant {
+	var g []grant
+	add := func(on bool, name, value string) {
 		if on {
-			g = append(g, name)
+			g = append(g, grant{name, value})
 		}
 	}
-	add(p.AllowPrivilegeEscalation, "allow_privilege_escalation")
-	add(len(p.Capabilities) > 0, "capabilities")
-	add(p.AllowRoot, "allow_root")
-	add(p.Docker != dockerNone, "docker")
-	add(p.Privileged, "privileged")
-	add(len(p.Mounts) > 0, "mounts")
+	mounts := make([]string, 0, len(p.Mounts))
+	for _, m := range p.Mounts {
+		kind, mode := "volume", "rw"
+		if m.Bind {
+			kind = "bind"
+		}
+		if m.ReadOnly {
+			mode = "ro"
+		}
+		// Paths may hold spaces and ";", so each is quoted: two mount
+		// sets encode alike only when they are alike.
+		mounts = append(mounts, kind+" "+strconv.Quote(m.Source)+" "+strconv.Quote(m.Target)+" "+mode)
+	}
+	add(p.AllowPrivilegeEscalation, "allow_privilege_escalation", "")
+	add(len(p.Capabilities) > 0, "capabilities", strings.Join(p.Capabilities, ","))
+	add(p.AllowRoot, "allow_root", "")
+	add(p.Docker != dockerNone, "docker", p.Docker)
+	add(p.Privileged, "privileged", "")
+	add(len(p.Mounts) > 0, "mounts", strings.Join(mounts, ";"))
 	return g
 }
 
 // profilePath is the field path of the profile named name, the name an
-// element as in "profiles[p.v1]"; a name that is not a valid one is not
-// repeated, so the path names the table alone.
-func profilePath(name string) string {
-	if !profileNameRe.MatchString(name) {
-		return profilesTable
-	}
-	return profilesTable + "[" + name + "]"
-}
+// element as in "profiles[build]".
+func profilePath(name string) string { return profilesTable + "[" + name + "]" }
 
 func (d *document) profiles(p *problems) []Profile {
-	if len(d.Profiles) == 0 {
-		p.addf("profiles", "define at least one profile")
+	names := entries(p, documentKeys, profilesTable, d.Profiles)
+	if len(names) == 0 {
+		p.refuseRange("profiles", atLeastOne(errcode.RangeItems), "define at least one profile")
 	}
-	out := make([]Profile, 0, len(d.Profiles))
-	for _, name := range slices.Sorted(maps.Keys(d.Profiles)) {
+	out := make([]Profile, 0, len(names))
+	for _, name := range names {
 		dp := d.Profiles[name]
+		at := profilePath(name) + "."
+		if dp.Hosts == nil {
+			p.required(at + "hosts")
+		}
+		if dp.Access == nil {
+			p.required(at + "access")
+		}
 		out = append(out, dp.parse(name, p))
 	}
 	return out
 }
 
+// parse parses the profile named name, a name its table takes.
 func (fp *docProfile) parse(name string, p *problems) Profile {
 	path := profilePath(name)
-	if !profileNameRe.MatchString(name) {
-		p.addf(path, profileNameRule)
-	}
 	at := func(key string) string { return path + "." + key }
 	pr := Profile{Name: name}
 	fp.image(&pr, at, p)
 	pr.User = fp.User
 	if fp.User != "" && !userRe.MatchString(fp.User) {
-		p.add(at("user"), invalid("want a numeric non-root uid:gid such as 1001:1001"))
+		p.add(at("user"), mismatch("want a numeric non-root uid:gid such as 1001:1001"))
 	}
 	fp.resources(&pr, at, p)
-	pr.Docker = oneOf(p, at("docker"), fp.Docker, dockerNone, dockerModes)
-	pr.Runtime = oneOf(p, at("runtime"), fp.Runtime, runtimeRunc, runtimes)
-	pr.AllowPrivilegeEscalation = field(p, at("allow_privilege_escalation"), fp.AllowPrivilegeEscalation, "", parseBool)
-	pr.AllowRoot = field(p, at("allow_root"), fp.AllowRoot, "", parseBool)
-	pr.Privileged = field(p, at("privileged"), fp.Privileged, "", parseBool)
+	pr.Docker = oneOf(p, at("docker"), fp.Docker, dockerModes)
+	pr.Runtime = oneOf(p, at("runtime"), fp.Runtime, runtimes)
+	pr.AllowPrivilegeEscalation = need(p, at("allow_privilege_escalation"), fp.AllowPrivilegeEscalation, parseBool)
+	pr.AllowRoot = need(p, at("allow_root"), fp.AllowRoot, parseBool)
+	pr.Privileged = need(p, at("privileged"), fp.Privileged, parseBool)
 	pr.Capabilities, pr.DockerDefaultCaps = capabilities(p, at("capabilities"), fp.Capabilities)
 	fp.mounts(&pr, at, p)
 	if fp.Scopes != nil {
 		pr.Scopes = append([]string{}, *fp.Scopes...)
 	}
-	pr.Hosts = []string{defaultHost}
+	pr.Access, pr.AccessAll = access(p, at("access"), fp.Access)
 	if fp.Hosts != nil {
 		pr.Hosts = fp.hosts(at("hosts"), p)
 	}
-	pr.Deleting = field(p, at("deleting"), fp.Deleting, "", parseBool)
+	pr.Deleting = field(p, at("deleting"), fp.Deleting, parseBool)
 	pr.Retiring = retiring(p, at("retiring"), fp.Retiring)
-	ownRules(&pr, at, p)
+	pr.Definition = fp.definition()
 	return pr
 }
 
-// retiring parses the scope keys a profile is leaving, none twice.
+func (fp *docProfile) definition() jsontext.Value {
+	entry := *fp
+	entry.Access = nil
+	b, err := json.Marshal(&entry, json.OmitZeroStructFields(true))
+	if err != nil {
+		panic("config: a decoded profile entry does not encode: " + err.Error())
+	}
+	return b
+}
+
 func retiring(p *problems, path string, keys []string) []string {
 	var out []string
+	seen := make(map[string]bool, len(keys))
 	for i, k := range keys {
-		switch {
+		switch lk := urlform.FoldHostASCII(k); {
 		case k == "":
 			p.addf(path+"["+strconv.Itoa(i)+"]", "want a scope key")
-		case slices.ContainsFunc(out, func(s string) bool { return urlform.EqualASCIIFold(s, k) }):
-			p.addf(path+"["+strconv.Itoa(i)+"]", "repeats an earlier scope")
+		case seen[lk]:
+			p.refuse(path+"["+strconv.Itoa(i)+"]", errcode.FieldDuplicate, "repeats an earlier scope")
 		default:
-			out = append(out, k)
+			out, seen[lk] = append(out, k), true
 		}
 	}
 	return out
@@ -308,16 +370,19 @@ func retiring(p *problems, path string, keys []string) []string {
 func (fp *docProfile) image(pr *Profile, at func(string) string, p *problems) {
 	switch {
 	case fp.Image != "" && fp.RunnerImage != "":
-		p.addf(at("image"), "set image or runner_image, not both")
+		p.refuse(at("image"), errcode.FieldUnion, "set image or runner_image, not both")
 	case fp.Image != "":
-		if len(fp.Image) > 512 || !imageRefRe.MatchString(fp.Image) {
-			p.add(at("image"), invalid("want an image reference"))
-		} else if _, port := Registry(fp.Image); port == 0 {
-			p.add(at("image"), invalid("want a registry port from 1 to 65535"))
+		switch _, port := Registry(fp.Image); {
+		case len(fp.Image) > maxImageRef:
+			p.refuseRange(at("image"), &errcode.Range{Max: new(int64(maxImageRef)), Of: errcode.RangeCharacters}, "want an image reference of at most %d characters", maxImageRef)
+		case !imageRefRe.MatchString(fp.Image):
+			p.add(at("image"), mismatch("want an image reference"))
+		case port == 0:
+			p.add(at("image"), outside("want a registry port from 1 to 65535", values(1, 65535)))
 		}
 		pr.Image = fp.Image
 	default:
-		pr.RunnerImage = oneOf(p, at("runner_image"), fp.RunnerImage, "base", shippedImages)
+		pr.RunnerImage = oneOf(p, at("runner_image"), fp.RunnerImage, shippedImages)
 	}
 	pr.Command = fp.Command
 	if fp.Command == nil {
@@ -330,37 +395,33 @@ func (fp *docProfile) image(pr *Profile, at func(string) string, p *problems) {
 	// The argv reaches Docker as a JSON list and no shell, so only the
 	// program's path has a shape to hold.
 	if len(fp.Command) == 0 {
-		p.addf(at("command"), "want the runner's path and its arguments")
+		p.refuseRange(at("command"), atLeastOne(errcode.RangeItems), "want the runner's path and its arguments")
 	} else if _, err := parseHostPath(fp.Command[0]); err != nil {
 		p.add(at("command[0]"), err)
 	}
 }
 
 func (fp *docProfile) resources(pr *Profile, at func(string) string, p *problems) {
-	pr.MilliCPUs = field(p, at("cpus"), fp.CPUs, "2", parseCPUs)
-	pr.Memory = field(p, at("memory"), fp.Memory, "4GiB", parseMemory)
-	pr.Swap = field(p, at("swap"), fp.Swap, "0", parseSize)
-	// Docker's MemorySwap is memory plus swap; a wrapped sum sends no swap cap.
-	if pr.Swap > 0 && pr.Memory > math.MaxInt64-pr.Swap {
-		p.addf(at("swap"), "memory plus swap is too large")
-	}
-	pr.PIDs = field(p, at("pids"), fp.PIDs, "4096", positive(1<<22))
-	pr.Disk = field(p, at("disk"), fp.Disk, "", parsePositiveSize)
-	pr.ShmSize = field(p, at("shm_size"), fp.ShmSize, "", parsePositiveSize)
-	pr.MaxLifetime = field(p, at("max_lifetime"), fp.MaxLifetime, DefaultMaxLifetime.String(), parseDuration)
+	pr.MilliCPUs = need(p, at("cpus"), fp.CPUs, parseCPUs)
+	pr.Memory = need(p, at("memory"), fp.Memory, parseMemory)
+	pr.Swap = need(p, at("swap"), fp.Swap, parseSize)
+	pr.PIDs = need(p, at("pids"), fp.PIDs, positive(1<<22))
+	pr.Disk = field(p, at("disk"), fp.Disk, parsePositiveSize)
+	pr.ShmSize = field(p, at("shm_size"), fp.ShmSize, parsePositiveSize)
+	pr.MaxLifetime = need(p, at("max_lifetime"), fp.MaxLifetime, parseDuration)
 	if pr.MaxLifetime > maxLifetimeCap {
-		p.addf(at("max_lifetime"), "want at most 120h (5 days), GitHub's limit on a job on a self-hosted runner")
+		p.refuse(at("max_lifetime"), errcode.FieldRange, "want at most 120h (5 days), GitHub's limit on a job on a self-hosted runner")
 	}
-	pr.IdleTimeout = field(p, at("idle_timeout"), fp.IdleTimeout, "10m", parseDuration)
-	pr.MaxRunners = int(field(p, at("max_runners"), fp.MaxRunners, "", positive(10000)))
+	pr.IdleTimeout = need(p, at("idle_timeout"), fp.IdleTimeout, parseDuration)
+	pr.MaxRunners = int(field(p, at("max_runners"), fp.MaxRunners, positive(10000)))
 }
 
-func oneOf(p *problems, path, raw, def string, vocab []string) string {
-	v := cmp.Or(raw, def)
-	if !slices.Contains(vocab, v) {
-		p.add(path, invalid("want one of "+strings.Join(vocab, ", ")))
+// oneOf answers raw, a required member, refusing a value outside vocab.
+func oneOf(p *problems, path, raw string, vocab []string) string {
+	if present(p, path, raw) && !slices.Contains(vocab, raw) {
+		p.add(path, notOneOf("want one of "+strings.Join(vocab, ", ")))
 	}
-	return v
+	return raw
 }
 
 func capabilities(p *problems, path string, raw any) (caps []string, dockerDefault bool) {
@@ -375,14 +436,14 @@ func capabilities(p *problems, path string, raw any) (caps []string, dockerDefau
 		for i, item := range v {
 			name, ok := item.(string)
 			if !ok || !slices.Contains(linuxCapabilities, name) {
-				p.addf(path+"["+strconv.Itoa(i)+"]", "want a Linux capability name such as NET_ADMIN, without CAP_")
+				p.refuse(path+"["+strconv.Itoa(i)+"]", errcode.FieldEnum, "want a Linux capability name such as NET_ADMIN, without CAP_")
 			}
 			caps = append(caps, name)
 		}
 		slices.Sort(caps)
 		return slices.Compact(caps), false
 	}
-	p.addf(path, "want docker-default or a list of capability names")
+	p.refuse(path, errcode.FieldUnion, "want docker-default or a list of capability names")
 	return nil, false
 }
 
@@ -396,13 +457,13 @@ func (fp *docProfile) mounts(pr *Profile, at func(string) string, p *problems) {
 	}
 	for i, fm := range fp.Mounts {
 		mp := at("mounts[" + strconv.Itoa(i) + "]")
-		m := Mount{Target: absPath(mp+".target", fm.Target), ReadOnly: field(p, mp+".read_only", fm.ReadOnly, "", parseBool)}
+		m := Mount{Target: absPath(mp+".target", fm.Target), ReadOnly: need(p, mp+".read_only", fm.ReadOnly, parseBool)}
 		switch {
 		case (fm.Volume == "") == (fm.Bind == ""):
-			p.addf(mp, "set exactly one of volume or bind")
+			p.refuse(mp, errcode.FieldUnion, "set exactly one of volume or bind")
 		case fm.Volume != "":
 			if !volumeRe.MatchString(fm.Volume) {
-				p.add(mp+".volume", invalid("want a volume name"))
+				p.add(mp+".volume", mismatch("want a volume name"))
 			}
 			m.Source = fm.Volume
 		default:
@@ -420,32 +481,32 @@ func (fp *docProfile) mounts(pr *Profile, at func(string) string, p *problems) {
 	}
 }
 
-// hosts parses the profile's host list, which names at least one host and
-// none twice.
 func (fp *docProfile) hosts(path string, p *problems) []string {
 	if len(*fp.Hosts) == 0 {
-		p.addf(path, "list at least one host, or leave hosts out for %s", defaultHost)
+		p.refuseRange(path, atLeastOne(errcode.RangeItems), "list at least one host")
 	}
 	var out []string
+	seen := make(map[string]bool, len(*fp.Hosts))
 	for i, name := range *fp.Hosts {
 		at := path + "[" + strconv.Itoa(i) + "]"
 		switch {
 		case CheckHostName(name) != nil:
 			p.add(at, CheckHostName(name))
-		case slices.Contains(out, name):
-			p.addf(at, "repeats an earlier host")
+		case seen[name]:
+			p.refuse(at, errcode.FieldDuplicate, "repeats an earlier host")
 		default:
-			out = append(out, name)
+			out, seen[name] = append(out, name), true
 		}
 	}
 	return out
 }
 
-// ownRules are the profile's own cross-field checks: the elevated-access table
-// and the shipped docker image.
+// ownRules are the profile's own cross-field checks: memory plus swap,
+// escalation and the shipped docker image.
 func ownRules(pr *Profile, at func(string) string, p *problems) {
-	if g := pr.Grants(); len(g) > 0 && pr.Scopes == nil {
-		p.addf(at("scopes"), "an elevated profile must list its scopes (it sets %s)", strings.Join(g, ", "))
+	// Docker's MemorySwap is memory plus swap; a wrapped sum sends no swap cap.
+	if pr.Swap > 0 && pr.Memory > math.MaxInt64-pr.Swap {
+		p.add(at("swap"), outside("memory plus swap is too large", nil))
 	}
 	// sudo cannot change its uid and gid with SETUID and SETGID dropped.
 	if pr.AllowPrivilegeEscalation && !pr.Privileged &&
