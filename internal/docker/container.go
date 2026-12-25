@@ -362,7 +362,9 @@ type Container struct {
 	NetworkSettings struct {
 		Networks map[string]Endpoint
 	}
-	ID    string `json:"Id"`
+	ID string `json:"Id"`
+	// Name begins with a slash.
+	Name  string
 	State struct {
 		StartedAt  time.Time
 		FinishedAt time.Time
