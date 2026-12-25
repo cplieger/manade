@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/actions/scaleset v0.5.0
 	github.com/cplieger/bolttable v1.3.0-dev.3
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.102
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.104
 	github.com/cplieger/go/apptest v1.0.0-dev.24
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.15
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.22
@@ -36,6 +36,8 @@ require (
 require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
+	github.com/cplieger/go/core v1.0.0-dev.1 // indirect
+	github.com/cplieger/go/outbound v1.0.0-dev.1 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.1 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.18 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
