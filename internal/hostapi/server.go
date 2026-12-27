@@ -336,9 +336,9 @@ func (s *Server) runners(ctx context.Context, _ httpwire.Call[none, none, none, 
 	return RunnerList{InstanceID: s.instanceID, Runners: list}, nil
 }
 
-func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) error {
-	name := r.PathValue("name")
-	diag, err := s.backend.DeleteRunner(r.Context(), name, r.URL.Query().Get("diag") == "true")
+func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request, c httpwire.Call[runnerParams, deleteQuery, none, none]) error {
+	name := string(c.Params.Name)
+	diag, err := s.backend.DeleteRunner(r.Context(), name, c.Query.Diag)
 	if err != nil {
 		codes.Catalog.WriteError(w, r, s.refusal(r.Context(), err))
 		return nil
@@ -355,17 +355,12 @@ func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) logs(w http.ResponseWriter, r *http.Request) error {
-	name := r.PathValue("name")
+func (s *Server) logs(w http.ResponseWriter, r *http.Request, c httpwire.Call[runnerParams, logsQuery, none, none]) error {
 	tail := logTailDefault
-	if raw := r.URL.Query().Get("tail"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil {
-			return fmt.Errorf("a tail the table admitted does not parse: %w", err)
-		}
-		tail = n
+	if c.Query.Tail != nil {
+		tail = int(*c.Query.Tail)
 	}
-	b, err := s.backend.Logs(r.Context(), name, tail)
+	b, err := s.backend.Logs(r.Context(), string(c.Params.Name), tail)
 	if err != nil {
 		codes.Catalog.WriteError(w, r, s.refusal(r.Context(), err))
 		return nil
