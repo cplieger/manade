@@ -71,6 +71,8 @@ func TestTheHostsNamingRule(t *testing.T) {
 		"an identity under another name":      {self: selfWith(t, "lan", "", ""), id: id, want: "lan", problemHas: []string{"MANADE_HOST", "enrolled"}},
 		"a rename":                            {self: selfWith(t, "lan", lanToken, ""), id: id, want: "lan", join: "lan"},
 		"a rename's token for a third name":   {self: selfWith(t, "lan", nasToken, ""), id: id, want: "lan", problemHas: []string{"MANADE_HOST", "a third"}},
+		"a token file that is gone":           {self: &config.Self{Name: "default", JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}, want: "default", problemHas: []string{"MANADE_JOIN_TOKEN_FILE"}},
+		"an identity and no token file":       {self: &config.Self{Name: "default", JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}, id: id, want: "nas", connect: true},
 		"an identity given a socket":          {self: selfWith(t, "", "", "unix:///run/manade/hosts.sock"), id: id, want: "nas", problemHas: []string{"MANADE_CONTROL_PLANE", "socket"}},
 	} {
 		t.Run(strings.ReplaceAll(name, "'", ""), func(t *testing.T) {

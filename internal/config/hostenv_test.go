@@ -142,6 +142,18 @@ func TestLoadSelfJoinAndControlPlane(t *testing.T) {
 			t.Errorf("self = %+v, %v; want the file's token over the variable's", self, err)
 		}
 	})
+	t.Run("tokenFileGoneOrEmpty", func(t *testing.T) {
+		empty := filepath.Join(t.TempDir(), "empty")
+		if err := os.WriteFile(empty, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{empty + ".gone", empty, t.TempDir()} {
+			self, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": path})
+			if err != nil || self.JoinToken.Reveal() != "" || self.JoinTokenFile != path || !strings.Contains(self.JoinTokenProblem, "MANADE_JOIN_TOKEN_FILE") {
+				t.Errorf("self = %+v, %v; want the start to go on and the problem kept", self, err)
+			}
+		}
+	})
 	t.Run("tokenFileByARelativePath", func(t *testing.T) {
 		_, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": "secrets/join"})
 		wantErr(t, err, "MANADE_JOIN_TOKEN_FILE: want an absolute path")

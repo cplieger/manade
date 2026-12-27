@@ -60,6 +60,9 @@ type decision struct {
 // decide applies the MANADE_HOST rule to self and id, nil for no identity.
 func decide(self *config.Self, id *identity) decision {
 	tok, problem := tokenOf(self)
+	if id != nil && self.JoinTokenProblem != "" {
+		problem = ""
+	}
 	if tok != nil && id != nil && tok.Spent() == [32]byte(id.Token) {
 		tok = nil
 	}
@@ -120,7 +123,7 @@ func nameOf(id *identity) string {
 func tokenOf(self *config.Self) (tok *hostlink.Token, problem string) {
 	raw := self.JoinToken.Reveal()
 	if raw == "" {
-		return nil, ""
+		return nil, self.JoinTokenProblem
 	}
 	parsed, err := hostlink.ParseToken(raw)
 	if err != nil {
@@ -173,6 +176,9 @@ func newLink(ctx context.Context, self *config.Self, path string, log *slog.Logg
 	if found {
 		l.id = &id
 		l.armFrom(&id)
+		if self.JoinTokenProblem != "" {
+			l.log.Warn("The join token could not be read. This host has joined and needs none, so the setting can go", "problem", self.JoinTokenProblem)
+		}
 	}
 	l.d = decide(self, l.id)
 	if l.d.problem != "" {
