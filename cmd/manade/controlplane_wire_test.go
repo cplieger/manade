@@ -113,3 +113,25 @@ func TestGitHubSideFollowsTheCredential(t *testing.T) {
 		t.Errorf("githubSide(token) = %+v, %v; want every part", gh, err)
 	}
 }
+
+// Every host of the settings has the section the pool delivers it, under the
+// hash the host will report for it.
+func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
+	s, err := poolSettings(firstBoot, 3, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Revision != 3 || len(s.Config.Hosts) == 0 || len(s.Sections) != len(s.Config.Hosts) {
+		t.Fatalf("revision %d with %d hosts and %d sections", s.Revision, len(s.Config.Hosts), len(s.Sections))
+	}
+	for i := range s.Config.Hosts {
+		name := s.Config.Hosts[i].Name
+		sec := s.Sections[name]
+		if hash, err := sec.Body.Hash(); err != nil || hash != sec.Hash || sec.Body.Revision != 3 {
+			t.Errorf("section of %s = %+v; its settings hash to %s, %v", name, sec, hash, err)
+		}
+		if _, err := config.ParseSection(&config.Self{Name: name}, sec.Body.Settings); err != nil {
+			t.Errorf("%s refuses its section: %v", name, err)
+		}
+	}
+}

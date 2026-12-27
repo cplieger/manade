@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/egress"
+	"github.com/cplieger/manade/internal/host/netsetup"
 	"github.com/cplieger/manade/internal/host/platform"
 	"github.com/cplieger/manade/internal/host/resolver"
 )
@@ -496,5 +497,31 @@ func TestFailureText(t *testing.T) {
 				t.Errorf("failureText = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// Every lookup of the running host, a library's among them, asks the
+// forwarder once the host has written its resolv.conf.
+func TestTheHostsLookupsAskItsForwarder(t *testing.T) {
+	old := net.DefaultResolver
+	t.Cleanup(func() { net.DefaultResolver = old })
+	_ = systemSeams(&config.Self{Name: "lan"}, slog.New(slog.DiscardHandler))
+	root := platform.Root(t.TempDir())
+	if err := os.Mkdir(root.Path("/etc"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := netsetup.WriteResolvConf(root, netsetup.ResolvConf()); err != nil {
+		t.Fatal(err)
+	}
+	if net.DefaultResolver.Dial == nil {
+		t.Fatal("the process's lookups follow Go's own copy of resolv.conf")
+	}
+	c, err := net.DefaultResolver.Dial(t.Context(), "udp", "127.0.0.9:53")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if got := c.RemoteAddr().String(); got != "127.0.0.1:53" {
+		t.Errorf("a lookup asks %s, want the host's forwarder", got)
 	}
 }

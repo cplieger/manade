@@ -66,29 +66,36 @@ func TestAHostServesOnceItHasItsSection(t *testing.T) {
 }
 
 // A refusal can have been the network's or GitHub's fault, so the section is
-// sent again, and what the log says of it, it says once.
+// sent again. The log tells the refusal once, whether the host refused the
+// delivery or took the section and refused it at its boot.
 func TestARefusedSectionIsSentAgainAfterAWhile(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, oneHost())
-	refusal := &hostapi.SectionRefusedError{Errors: []hostapi.SectionProblem{{Path: "hosts[default].dns", Message: "no resolver answers"}}}
-	r.hosts[0].set(func(f *fakeHost) { f.section, f.refused, f.delivery = "", sectionHash(1), refusal })
-	sent := func() int { return len(r.hosts[0].deliveries()) }
-	r.pass() // what this control plane has not sent itself it sends at once
-	r.pass()
-	if n := sent(); n != 1 {
-		t.Fatalf("%d deliveries, want 1", n)
-	}
-	r.now = r.now.Add(refusedAgain - time.Second)
-	r.pass()
-	if n := sent(); n != 1 {
-		t.Errorf("%d deliveries before the wait is over, want 1", n)
-	}
-	r.now = r.now.Add(time.Second)
-	r.pass()
-	if n := sent(); n != 2 {
-		t.Errorf("%d deliveries once the wait is over, want 2", n)
-	}
-	if n := strings.Count(r.log.String(), "refuses its settings"); n != 1 {
-		t.Errorf("the log tells the refusal %d times, want once", n)
+	for name, answer := range map[string]error{
+		"refused as it was delivered": &hostapi.SectionRefusedError{Errors: []hostapi.SectionProblem{{Path: "hosts[default].dns", Message: "no resolver answers"}}},
+		"refused at the boot":         nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t, oneHost())
+			refuse := func(f *fakeHost) { f.section, f.refused, f.delivery = "", sectionHash(1), answer }
+			sentAfter := func(d time.Duration) int {
+				r.now = r.now.Add(d)
+				r.hosts[0].set(refuse)
+				r.pass()
+				return len(r.hosts[0].deliveries())
+			}
+			// What this control plane has not sent itself it sends at once.
+			for i, tc := range []struct {
+				after time.Duration
+				want  int
+			}{{0, 1}, {0, 1}, {refusedAgain - time.Second, 1}, {time.Second, 2}} {
+				if n := sentAfter(tc.after); n != tc.want {
+					t.Errorf("pass %d: %d deliveries, want %d", i+1, n, tc.want)
+				}
+			}
+			if n := strings.Count(r.log.String(), "refuses its settings"); n != 1 {
+				t.Errorf("the log tells the refusal %d times, want once", n)
+			}
+		})
 	}
 }
