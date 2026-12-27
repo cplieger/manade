@@ -646,6 +646,12 @@
       "Runner": {
         "additionalProperties": true,
         "properties": {
+          "blocked_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "exit_code": {
             "maximum": 2147483647,
             "minimum": -2147483648,

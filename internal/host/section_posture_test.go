@@ -218,7 +218,7 @@ func TestAnAllowSectionKeepsThePosture(t *testing.T) {
 		s, f, run := upSupervisor(t, sectionOf(1, `{"egress": {"internet": false, "allow": [{"to": "10.0.0.50", "ports": [5432]}]}}`, smallJSON))
 		changing(t, s, run)
 		p := s.net.posture.Load()
-		if s.net.learning().Only {
+		if s.net.learning().Only != nil {
 			t.Error("with an allow entry the resolver answers listed names alone")
 		}
 		learn(t.Context(), p.gh.learner, []resolver.Record{{Addr: netip.MustParseAddr("140.82.121.10"), TTL: time.Hour}})
@@ -234,7 +234,7 @@ func TestAnAllowSectionKeepsThePosture(t *testing.T) {
 		if st := statusOf(t, s).GitHub; st == nil || st.Addresses != 1 {
 			t.Errorf("GitHub = %+v, want the learned address kept", st)
 		}
-		if !s.net.learning().Only {
+		if s.net.learning().Only == nil {
 			t.Error("with the last allow entry gone the resolver still asks for every name")
 		}
 		if got := strings.Count(strings.Join(f.events, " "), "domains"); got != fetches || f.dnsUDP.isClosed() {

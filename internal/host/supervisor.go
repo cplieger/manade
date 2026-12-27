@@ -566,6 +566,8 @@ func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, ms [
 	s.runners = newRunners(ctx, &runnersConfig{
 		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, DataFree: dataFree, Cgroups: runnerCgroups,
 	})
+	refused := s.runners.refused
+	s.net.onRefused.Store(&refused)
 	if err := s.runners.load(ctx); err != nil {
 		return err
 	}

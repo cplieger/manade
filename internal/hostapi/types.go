@@ -22,7 +22,7 @@ import (
 // different versions refuse at the upgrade, never at a start. Its major
 // moves with Document's Wire-Version, which
 // TestTheWireVersionMovesWithTheDocument records beside it.
-const WireVersion = "manade-host/10"
+const WireVersion = "manade-host/11"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -508,6 +508,13 @@ type Runner struct {
 	// RemovedBy names who removed the runner's container and why, so its
 	// exit is never read as the runner's own error.
 	RemovedBy string `json:"removed_by,omitempty"`
+	// BlockedNames are the last 20 names that jobs on this host asked for
+	// until this runner ended and that the host, which has no internet,
+	// answered as ones that do not exist, the newest last. Docker asks for
+	// all of a host's jobs, so a name may be another runner's. A name that
+	// is no host name shows as "(unreadable name)". A restart of the host
+	// forgets them.
+	BlockedNames []string `json:"blocked_names,omitempty"`
 	// Orphans are containers of this runner's name that outlived its
 	// failed entry; its DELETE removes them.
 	Orphans   []string `json:"orphans,omitempty"`
@@ -515,6 +522,15 @@ type Runner struct {
 	RunnerID  RunnerID `json:"runner_id"`
 	OOMKilled bool     `json:"oom_killed"`
 }
+
+const (
+	// MaxBlocked bounds a runner's BlockedNames.
+	MaxBlocked = 20
+	// UnreadableName stands for a name with other characters than letters,
+	// digits, hyphens, underscores and dots: a job chose its bytes, and a
+	// person reads it.
+	UnreadableName = "(unreadable name)"
+)
 
 // Usage is what a runner used over its container's life.
 type Usage struct {

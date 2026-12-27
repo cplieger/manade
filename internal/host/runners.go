@@ -119,10 +119,12 @@ type runnerSet struct {
 	// held for a change pending or failed.
 	egress *egressHold
 	meter  *meter
-	log    *slog.Logger
-	work   sync.WaitGroup
-	gen    uint64
-	mu     sync.Mutex
+	// blocked are the names refused while each runner had not ended.
+	blocked map[string][]string
+	log     *slog.Logger
+	work    sync.WaitGroup
+	gen     uint64
+	mu      sync.Mutex
 	// refreshMu serialises refreshes, so a swap's view of wrote is its own.
 	refreshMu sync.Mutex
 }
@@ -194,7 +196,7 @@ func newRunners(ctx context.Context, cfg *runnersConfig) *runnerSet {
 		daemon: cfg.Daemon, images: cfg.Images, served: cfg.Served, log: cfg.Log, dataFree: cfg.DataFree,
 		records: map[string]*record{}, ctrs: map[string]*hostapi.Container{},
 		last: map[string]hostapi.Runner{}, subs: map[chan hostapi.Runner]struct{}{},
-		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log),
+		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log), blocked: map[string][]string{},
 	}
 }
 
@@ -819,7 +821,29 @@ func (r *runnerSet) listed(name string) (hostapi.Runner, bool) {
 	if rr := r.records[name]; rr != nil {
 		rec = &rr.rec
 	}
-	return hostapi.State(r.ctrs[name], rec)
+	run, ok := hostapi.State(r.ctrs[name], rec)
+	run.BlockedNames = slices.Clone(r.blocked[name])
+	return run, ok
+}
+
+// refused notes a name the host's resolver did not look up for every runner
+// that has not ended: Docker asks for all of a host's jobs, so whose it was
+// is not known.
+func (r *runnerSet) refused(name string) {
+	if name == "" || strings.ContainsFunc(name, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.'
+	}) {
+		name = hostapi.UnreadableName
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range r.names() {
+		if !r.busy(n) {
+			continue
+		}
+		held := append(slices.DeleteFunc(r.blocked[n], func(h string) bool { return h == name }), name)
+		r.blocked[n] = held[max(0, len(held)-hostapi.MaxBlocked):]
+	}
 }
 
 // changed publishes runner name when its listed state moved since the last
@@ -832,6 +856,7 @@ func (r *runnerSet) changed(name string) {
 	}
 	if !ok {
 		delete(r.last, name)
+		delete(r.blocked, name)
 		return
 	}
 	if prev, seen := r.last[name]; seen && sameState(&prev, &run) {
