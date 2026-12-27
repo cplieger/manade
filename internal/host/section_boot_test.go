@@ -219,7 +219,7 @@ func TestAFirstSectionOnAKernelItCannotRunOn(t *testing.T) {
 
 // A section accepted for a restart that its boot then refuses: the host
 // boots on the section it ran before, saved again, reports the refusal,
-// refuses the same settings delivered again, and accepts other ones.
+// takes the same settings delivered again for another try, and other ones.
 func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 	f := newUpFixture(t)
 	f.kernel = newFakeNFT(true)
@@ -260,16 +260,12 @@ func TestABootRefusalRunsTheSectionBefore(t *testing.T) {
 		}
 	})
 	finishUp(t, r)
-	t.Run("the same settings delivered again are refused", func(t *testing.T) {
-		_, err := apiOf(r).DeliverSection(t.Context(), sectionOf(3, ipv6Host, smallJSON))
-		if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].egress.ipv6"}) {
-			t.Errorf("refused at %q", got)
+	t.Run("the same settings delivered again are tried again", func(t *testing.T) {
+		if ans := put(t, r, sectionOf(3, ipv6Host, smallJSON)); ans.Applies != hostapi.SectionPendingRestart {
+			t.Errorf("PUT = %+v, want a restart", ans)
 		}
-		if st := r.sectionStatus(); st.PendingHash != "" || st.Hash != hashOf(t, before) {
-			t.Errorf("section status = %+v, want nothing pending", st)
-		}
-		if !noFallback(stateOf(t, r)) {
-			t.Error("a refused section saved a fallback")
+		if st := r.sectionStatus(); st.Refused != nil || st.Hash != hashOf(t, before) {
+			t.Errorf("section status = %+v, want the refusal gone", st)
 		}
 	})
 	t.Run("another section is accepted", func(t *testing.T) {
@@ -358,10 +354,7 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 				t.Errorf("the refusal's message = %q, want the step's words %q and nothing of its error", m, tc.words)
 			}
 			finishUp(t, s)
-			_, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, tc.host, smallJSON))
-			if got := refusedAt(t, err); !slices.Equal(got, []string{tc.path}) {
-				t.Errorf("the same settings again refused at %q", got)
-			}
+			put(t, s, sectionOf(3, tc.host, smallJSON)) // the same settings again: another try, no refusal
 			if ans := put(t, s, sectionOf(4, lanHost, smallJSON, largeJSON)); ans.Applies != hostapi.SectionApplied {
 				t.Errorf("a corrected PUT = %+v", ans)
 			}
@@ -394,7 +387,7 @@ func TestABootStepFailureOfABootedSectionEndsTheRun(t *testing.T) {
 
 // A failed boot that turned IPv6 off restarts the host into a fresh
 // namespace to boot a section before that keeps IPv6 on, the refusal saved
-// across that restart only: the next restart judges the settings afresh.
+// across that restart only, and the settings delivered again are tried again.
 func TestABootThatLostIPv6Restarts(t *testing.T) {
 	f := newUpFixture(t)
 	withIPv6(t, f)
@@ -421,26 +414,17 @@ func TestABootThatLostIPv6Restarts(t *testing.T) {
 	r.bootSaved(t.Context())
 	bootUp(t, r)
 	finishUp(t, r)
-	t.Run("the restart boots it and refuses the same settings", func(t *testing.T) {
+	t.Run("the restart boots it and tries the same settings again", func(t *testing.T) {
 		if r.running.hash != hashOf(t, before) || r.net.Addr6 != netip.MustParseAddr("fd00:c8::2") {
 			t.Errorf("booted revision %d with IPv6 address %v", r.running.raw.Revision, r.net.Addr6)
 		}
-		_, err := apiOf(r).DeliverSection(t.Context(), sectionOf(3, dnsHost, smallJSON))
-		if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].dns"}) {
-			t.Errorf("refused at %q", got)
+		if st := r.sectionStatus(); st.Refused == nil || st.Refused.Errors[0].Path != "hosts[lan].dns" {
+			t.Errorf("section status = %+v, want the refusal told", st)
 		}
 		if stateOf(t, r).Refused != nil {
 			t.Error("the saved refusal outlived the restart it was saved for")
 		}
-	})
-	t.Run("a later restart takes the same settings again", func(t *testing.T) {
-		h := newUpFixture(t)
-		withIPv6(t, h)
-		q := restarted(r, rebootable(h))
-		q.bootSaved(t.Context())
-		bootUp(t, q)
-		finishUp(t, q)
-		if ans := put(t, q, sectionOf(4, dnsHost, smallJSON)); ans.Applies != hostapi.SectionPendingRestart {
+		if ans := put(t, r, sectionOf(3, dnsHost, smallJSON)); ans.Applies != hostapi.SectionPendingRestart {
 			t.Errorf("PUT = %+v, want a restart", ans)
 		}
 	})
@@ -543,15 +527,11 @@ func TestAFirstSectionsBootStepFailureWaits(t *testing.T) {
 	if st := r.sectionStatus(); st.State != hostapi.SectionWaiting || st.Refused == nil || st.Refused.Errors[0].Path != "hosts[lan].dns" {
 		t.Fatalf("after the restart, section status = %+v; want waiting with the refusal", st)
 	}
-	_, err := apiOf(r).DeliverSection(t.Context(), sectionOf(2, dnsHost, smallJSON))
-	if got := refusedAt(t, err); !slices.Equal(got, []string{"hosts[lan].dns"}) {
-		t.Errorf("the same settings refused at %q", got)
+	if ans := put(t, r, sectionOf(2, dnsHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
+		t.Errorf("the same settings again = %+v, want another try", ans)
 	}
-	if ans := put(t, r, sectionOf(3, lanHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
-		t.Errorf("a corrected PUT = %+v", ans)
-	}
-	if got := r.awaitSection(t.Context()); got == nil || got.raw.Revision != 3 {
-		t.Errorf("boots on %+v, want revision 3", got)
+	if got := r.awaitSection(t.Context()); got == nil || got.raw.Revision != 2 {
+		t.Errorf("boots on %+v, want revision 2", got)
 	}
 }
 

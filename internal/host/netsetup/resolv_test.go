@@ -44,6 +44,29 @@ func TestResolvConfWrittenInPlace(t *testing.T) {
 	}
 }
 
+// From the write of resolv.conf on, a lookup asks the host's forwarder,
+// whatever resolver Go still remembers.
+func TestAfterTheWriteALookupAsksTheForwarder(t *testing.T) {
+	rewritten.Store(false)
+	asked := func() string {
+		c, err := Resolver().Dial(t.Context(), "udp", "127.0.0.9:53")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		return c.RemoteAddr().String()
+	}
+	if got := asked(); got != "127.0.0.9:53" {
+		t.Errorf("before the write a lookup asks %s, want the container's resolver", got)
+	}
+	if err := WriteResolvConf(tree(t, map[string]string{resolvConf: "nameserver 127.0.0.9\n"}), ResolvConf()); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked(); got != "127.0.0.1:53" {
+		t.Errorf("after the write a lookup asks %s, want the host's forwarder", got)
+	}
+}
+
 func TestCheckName(t *testing.T) {
 	t.Run("asks the host's forwarder", func(t *testing.T) {
 		var asked []string

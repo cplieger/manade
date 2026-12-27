@@ -6,18 +6,12 @@ import (
 	"slices"
 )
 
-// The keys that stay with the pool and never reach a host: ParseSection
-// refuses them.
-var (
-	poolHostKeys    = []string{"capacity", "accepting"}
-	poolProfileKeys = []string{"hosts", "deleting", "retiring"}
-)
-
 type members = map[string]jsontext.Value
 
 // Sections answers, by host name, the settings of the section each host of cfg
 // applies, cut from data, the settings document cfg was parsed from: the
-// host's own part, the profiles it serves, images and pool.host_address.
+// host's own part, the profiles it serves, images and pool.host_address. The
+// keys that are the pool's alone stay out: ParseSection refuses them.
 func Sections(data []byte, cfg *Config) (map[string]jsontext.Value, error) {
 	var d struct {
 		Hosts    map[string]members `json:"hosts"`
@@ -29,10 +23,13 @@ func Sections(data []byte, cfg *Config) (map[string]jsontext.Value, error) {
 		return nil, FieldErrors{decodeError(err)}
 	}
 	for _, h := range d.Hosts {
-		drop(h, poolHostKeys)
+		delete(h, "capacity")
+		delete(h, "accepting")
 	}
 	for _, p := range d.Profiles {
-		drop(p, poolProfileKeys)
+		delete(p, "hosts")
+		delete(p, "deleting")
+		delete(p, "retiring")
 	}
 	out := make(map[string]jsontext.Value, len(cfg.Hosts))
 	for i := range cfg.Hosts {
@@ -57,10 +54,4 @@ func Sections(data []byte, cfg *Config) (map[string]jsontext.Value, error) {
 		out[name] = b
 	}
 	return out, nil
-}
-
-func drop(m members, keys []string) {
-	for _, k := range keys {
-		delete(m, k)
-	}
 }

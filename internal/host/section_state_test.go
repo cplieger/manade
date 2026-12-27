@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -265,9 +264,6 @@ func TestABootRefusalWhoseSaveFails(t *testing.T) {
 					if tc.fallback != 0 {
 						return
 					}
-					if _, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts[lan].dns"}) {
-						t.Errorf("the refused settings delivered again = %v", err)
-					}
 					if ans := put(t, s, sectionOf(4, lanHost, smallJSON)); ans.Applies != hostapi.SectionApplied {
 						t.Errorf("a corrected PUT = %+v", ans)
 					}
@@ -277,7 +273,7 @@ func TestABootRefusalWhoseSaveFails(t *testing.T) {
 	}
 }
 
-// A refusal carried across a restart holds for that start even when the
+// A refusal carried across a restart is told in that start even when the
 // host cannot take it out of the file, and a retry takes it out.
 func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 	for _, ph := range savePhases {
@@ -300,9 +296,6 @@ func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 			}
 			if b := fileOf(t, s.sectionPath); !bytes.Equal(b, before) {
 				t.Errorf("saved %s, want %s", b, before)
-			}
-			if _, err := apiOf(s).DeliverSection(t.Context(), sectionOf(3, dnsHost, smallJSON)); !slices.Equal(refusedAt(t, err), []string{"hosts[lan].dns"}) {
-				t.Errorf("the refused settings delivered again = %v", err)
 			}
 			restore()
 			retried(t, s)
