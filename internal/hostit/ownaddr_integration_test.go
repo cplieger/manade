@@ -32,9 +32,7 @@ import (
 // for a machine behind a router, until stop.
 func echoEndpoint(t *testing.T) (at netip.AddrPort, cert string, stop func()) {
 	t.Helper()
-	network := "manadetest-own-" + randHex(t)
-	docker(t, "network", "create", "--subnet", "198.51.100.0/24", network)
-	t.Cleanup(func() { docker(t, "network", "rm", network) })
+	dockerNetwork(t, "--subnet", "198.51.100.0/24")
 	addr := netip.MustParseAddr("198.51.100.1")
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

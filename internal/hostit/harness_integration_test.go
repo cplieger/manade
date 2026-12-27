@@ -360,6 +360,19 @@ func docker(t *testing.T, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// dockerNetwork makes a Docker network on this machine, gone when t ends.
+func dockerNetwork(t *testing.T, args ...string) string {
+	t.Helper()
+	name := "manadetest-net-" + randHex(t)
+	docker(t, append(append([]string{"network", "create"}, args...), name)...)
+	t.Cleanup(func() {
+		if out, err := exec.Command("docker", "network", "rm", name).CombinedOutput(); err != nil {
+			t.Errorf("removing network %s: %v: %s", name, err, out)
+		}
+	})
+	return name
+}
+
 func randHex(t *testing.T) string {
 	t.Helper()
 	b := make([]byte, 4)

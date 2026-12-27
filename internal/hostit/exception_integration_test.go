@@ -7,7 +7,6 @@ import (
 	"encoding/json/v2"
 	"net"
 	"net/netip"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -149,13 +148,7 @@ func TestTheControlPlaneIsTheSupervisorsAlone(t *testing.T) {
 // routed, never masqueraded: a 4.4 kernel's ip6tables has no MASQUERADE.
 func v6Network(t *testing.T) (name string, gw netip.Addr) {
 	t.Helper()
-	name = "manadetest-v6-" + randHex(t)
-	docker(t, "network", "create", "--ipv6", "--subnet", "fd4d:4e00:6e7::/64", "-o", "com.docker.network.bridge.gateway_mode_ipv6=routed", name)
-	t.Cleanup(func() {
-		if out, err := exec.Command("docker", "network", "rm", name).CombinedOutput(); err != nil {
-			t.Errorf("removing network %s: %v: %s", name, err, out)
-		}
-	})
+	name = dockerNetwork(t, "--ipv6", "--subnet", "fd4d:4e00:6e7::/64", "-o", "com.docker.network.bridge.gateway_mode_ipv6=routed")
 	for f := range strings.FieldsSeq(docker(t, "network", "inspect", name, "-f", "{{range .IPAM.Config}}{{.Gateway}} {{end}}")) {
 		if a, err := netip.ParseAddr(f); err == nil && a.Is6() {
 			return name, a
