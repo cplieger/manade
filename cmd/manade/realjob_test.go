@@ -1,0 +1,227 @@
+//go:build realjob
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/masked/maskedtest"
+	"github.com/cplieger/manade/internal/admin"
+	"github.com/cplieger/manade/internal/jobspec"
+)
+
+// The test's port for its machines and how long it waits for the jobs.
+const (
+	realPort = "7465"
+	realWait = 20 * time.Minute
+	// realGateway is where the machines reach the control plane, and the
+	// address the two jobs must not reach.
+	realGateway = "172.17.0.1"
+)
+
+// realSettings are two machines that differ in one word, the internet, each
+// with one kind of job named after it, for one repository.
+const realSettings = `{
+	"pool": {"host_address": %[1]q},
+	"scopes": [{"repo": %[2]q, "default_profile": "manade-closed"}],
+	"hosts": {"closed": {}, "open": {"egress": {"internet": true}}},
+	"profiles": {
+		"manade-closed": {"hosts": ["closed"], "scopes": [%[2]q], "runner_image": "base", "cpus": 1, "memory": "2GiB"},
+		"manade-open": {"hosts": ["open"], "scopes": [%[2]q], "runner_image": "base", "cpus": 1, "memory": "2GiB"}
+	}
+}`
+
+// Two real jobs of a private repository wait at GitHub, "closed" and "open",
+// in the same workflow run as this test. manade takes them, each on a machine
+// of its own that joined over TLS, and leaves no runner at GitHub and no
+// container behind. The jobs check for themselves what they reach.
+func TestARealJobRunsAndLeavesNothing(t *testing.T) {
+	gh := realGitHub{repo: need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), key: need(t, "MANADE_TEST_TOKEN")}
+	before := gh.runners(t) // a key that has run out ends the test here, with its sentence
+	if gw := dockerRun(t, "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"); gw != realGateway {
+		t.Fatalf("Docker's bridge has the address %s, and the jobs try %s", gw, realGateway)
+	}
+
+	old := firstBoot
+	firstBoot = fmt.Sprintf(realSettings, realGateway+":"+realPort, gh.repo)
+	t.Cleanup(func() { firstBoot = old })
+	t.Setenv("DATA_DIR", t.TempDir())
+	useSocket(t)
+	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
+	t.Setenv("GITHUB_TOKEN", gh.key)
+	out, stop := startControlPlane(t)
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the control plane's log:\n%s", out.String())
+		}
+	})
+	hosts := []string{realHost(t, "closed"), realHost(t, "open")}
+
+	gh.await(t, "closed", "open")
+	gone := func() string {
+		var left []string
+		for _, h := range hosts {
+			left = append(left, strings.Fields(dockerRun(t, "exec", h, "docker", "ps", "-aq", "--filter", "label="+jobspec.LabelRunner))...)
+		}
+		for _, r := range gh.runners(t) {
+			if !slices.Contains(before, r) { // one from before is a run's that was cut off
+				left = append(left, r)
+			}
+		}
+		return strings.Join(left, ", ")
+	}
+	left := gone()
+	for deadline := time.Now().Add(3 * time.Minute); left != "" && time.Now().Before(deadline); left = gone() {
+		time.Sleep(10 * time.Second)
+	}
+	if left != "" {
+		t.Errorf("left behind: %s", left)
+	}
+	var v struct{ Value string }
+	if gh.get(t, "/actions/variables/MANADE_RUNNER", &v); v.Value != "manade-closed" {
+		t.Errorf("the repository's variable MANADE_RUNNER = %q, want its default kind of job", v.Value)
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("the control plane ended with %d, want 0", code)
+	}
+	if maskedtest.Leak(out.String(), gh.key) {
+		t.Error("the control plane's log shows the key")
+	}
+}
+
+func need(t *testing.T, name string) string {
+	t.Helper()
+	v := os.Getenv(name)
+	if v == "" {
+		t.Fatalf("%s is not set: this test runs in the workflow of a private repository, with a key for it", name)
+	}
+	return v
+}
+
+func dockerRun(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := exec.CommandContext(t.Context(), "docker", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker %s: %v: %s", args[0], err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// realHost starts a machine named name from the published image, joining with
+// a code, and answers its container.
+func realHost(t *testing.T, name string) string {
+	t.Helper()
+	tok, err := admin.CreateHostToken(t.Context(), adminSocket, &admin.HostTokenRequest{Name: name})
+	if err != nil {
+		t.Fatalf("a join code for %s: %v", name, err)
+	}
+	ctr := "manade-real-" + name
+	t.Cleanup(func() {
+		if t.Failed() {
+			out, _ := exec.Command("docker", "logs", "--tail", "200", ctr).CombinedOutput()
+			t.Logf("%s's log:\n%s", ctr, out)
+		}
+		if out, err := exec.Command("docker", "rm", "-f", "-v", ctr).CombinedOutput(); err != nil {
+			t.Errorf("removing %s: %v: %s", ctr, err, out)
+		}
+	})
+	dockerRun(t, "run", "-d", "--name", ctr, "--privileged", "--cgroupns=private", "-e", "MANADE_JOIN_TOKEN="+tok.Token,
+		"-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
+	return ctr
+}
+
+// realGitHub reads the repository's workflow run and runners with the test's
+// key.
+type realGitHub struct{ repo, run, key string }
+
+func (g *realGitHub) get(t *testing.T, path string, v any) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+g.repo+path, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+g.key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GitHub: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	switch {
+	case err != nil:
+		t.Fatalf("GitHub: %v", err)
+	case resp.StatusCode == http.StatusUnauthorized:
+		t.Fatal("GitHub refuses the key in MANADE_TEST_TOKEN: it has run out or was taken back, so the repository needs a new one")
+	case resp.StatusCode != http.StatusOK:
+		t.Fatalf("GitHub answers %s to %s: %.300s", resp.Status, path, body)
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// runners answers the names of the repository's runners.
+func (g *realGitHub) runners(t *testing.T) []string {
+	t.Helper()
+	var l struct {
+		Runners []struct{ Name string } `json:"runners"`
+	}
+	g.get(t, "/actions/runners?per_page=100", &l)
+	names := make([]string, len(l.Runners))
+	for i, r := range l.Runners {
+		names[i] = r.Name
+	}
+	return names
+}
+
+// await waits until every job named has ended, and fails for one that did not
+// succeed or that no runner of manade's kind for it took.
+func (g *realGitHub) await(t *testing.T, names ...string) {
+	t.Helper()
+	last, runner := map[string]string{}, map[string]string{}
+	for deadline := time.Now().Add(realWait); time.Now().Before(deadline); time.Sleep(15 * time.Second) {
+		var l struct {
+			Jobs []struct {
+				Name, Status, Conclusion string
+				Runner                   string `json:"runner_name"`
+			} `json:"jobs"`
+		}
+		g.get(t, "/actions/runs/"+g.run+"/jobs?per_page=100", &l)
+		for _, j := range l.Jobs {
+			if s := j.Status + " " + j.Conclusion; last[j.Name] != s {
+				last[j.Name] = s
+				t.Logf("%s: %s %s", j.Name, s, j.Runner)
+			}
+			runner[j.Name] = j.Runner
+		}
+		done := 0
+		for _, n := range names {
+			if strings.HasPrefix(last[n], "completed") {
+				done++
+			}
+		}
+		if done == len(names) {
+			break
+		}
+	}
+	for _, n := range names {
+		if last[n] != "completed success" {
+			t.Errorf("job %s: %q, want it to succeed", n, last[n])
+		}
+		if want := "manade-manade-" + n + "-"; !strings.HasPrefix(runner[n], want) {
+			t.Errorf("job %s ran on %q, want a runner %s...", n, runner[n], want)
+		}
+	}
+}
