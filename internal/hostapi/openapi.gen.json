@@ -3332,7 +3332,9 @@
               "data_full",
               "egress_change_pending",
               "egress_change_failed",
-              "restart_pending"
+              "restart_pending",
+              "own_address_unknown",
+              "stopping"
             ]
           }
         }

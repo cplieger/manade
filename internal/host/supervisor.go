@@ -263,18 +263,14 @@ func (s *supervisor) run(ctx, rctx context.Context, cancel context.CancelCauseFu
 		s.log.Warn("The saved OOM kill total was not read, so the total counts from this start", "error", err)
 	}
 	if s.net, err = s.boot(rctx); err != nil {
-		if rctx.Err() != nil && ended(ctx, rctx) == nil {
-			s.log.Warn("The host was told to stop while it was starting", "error", err)
-			return nil
-		}
-		return err
+		return s.cutShort(ctx, rctx, err)
 	}
 	if s.net == nil {
 		return ended(ctx, rctx)
 	}
 	s.dialNet.Store(s.net)
 	s.dialsChanged()
-	err = s.serve(rctx, cancel, cg, ms)
+	err = s.cutShort(ctx, rctx, s.serve(rctx, cancel, cg, ms))
 	if err == nil {
 		err = ended(ctx, rctx)
 	}
@@ -284,6 +280,16 @@ func (s *supervisor) run(ctx, rctx context.Context, cancel context.CancelCauseFu
 	s.net.dialMu.Lock()
 	defer s.net.dialMu.Unlock()
 	return errors.Join(err, s.net.stop())
+}
+
+// cutShort is err, or nil for one that a stop caused on a host not up yet:
+// it cuts whatever the start is doing.
+func (s *supervisor) cutShort(ctx, rctx context.Context, err error) error {
+	if err == nil || s.phase.Load() == phaseUp || rctx.Err() == nil || ended(ctx, rctx) != nil {
+		return err
+	}
+	s.log.Info("The host was told to stop while it was starting", "cut", err)
+	return nil
 }
 
 // ended answers why rctx, a run under ctx, ended: nil when ctx did, or when
@@ -312,27 +318,16 @@ func (s *supervisor) finish(rctx context.Context, cancel context.CancelCauseFunc
 	s.log.Info("The host was told to stop. It takes no new job and stops once the running ones have ended", "runners", waiting, "at_most", finishWait)
 	t := time.NewTimer(finishWait)
 	defer t.Stop()
-	for {
-		select {
-		case <-idle:
-		case <-t.C:
-			s.log.Warn("Jobs still run after the longest wait, and end with the host", "waited", finishWait, "runners", s.runners.unfinished())
-			return
-		case <-rctx.Done():
-			return
-		}
-		if !sleep(rctx, finishGrace) {
-			return
-		}
-		// A start whose container no list has shown yet holds nothing up.
-		s.runners.sync(rctx)
-		if rctx.Err() != nil {
-			return
-		}
-		if idle, waiting = s.runners.finish(); len(waiting) == 0 {
-			s.log.Info("No job runs any more, so the host stops")
-			return
-		}
+	select {
+	case <-idle:
+	case <-t.C:
+		s.log.Warn("Jobs still run after the longest wait, and end with the host", "waited", finishWait, "runners", s.runners.unfinished())
+		return
+	case <-rctx.Done():
+		return
+	}
+	if len(waiting) == 0 || sleep(rctx, finishGrace) {
+		s.log.Info("No job runs any more, so the host stops")
 	}
 }
 

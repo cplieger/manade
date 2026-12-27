@@ -227,17 +227,22 @@ func (r *runnerSet) holdEgress(reason hostapi.Reason, detail string) <-chan stru
 		h.reason, h.detail = reason, detail
 		return h.idle
 	}
+	r.egress = r.newHold(reason, detail)
+	return r.egress.idle
+}
+
+// newHold is a hold that waits for every runner busy now; r.mu is held.
+func (r *runnerSet) newHold(reason hostapi.Reason, detail string) *egressHold {
 	h := &egressHold{waiting: map[string]struct{}{}, idle: make(chan struct{}), reason: reason, detail: detail}
 	for _, name := range r.names() {
 		if r.busy(name) {
 			h.waiting[name] = struct{}{}
 		}
 	}
-	r.egress = h
 	if len(h.waiting) == 0 {
 		close(h.idle)
 	}
-	return h.idle
+	return h
 }
 
 // finish takes no start from now on and answers a channel closed once every
@@ -245,17 +250,8 @@ func (r *runnerSet) holdEgress(reason hostapi.Reason, detail string) <-chan stru
 func (r *runnerSet) finish() (idle <-chan struct{}, waiting []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	h := &egressHold{waiting: map[string]struct{}{}, idle: make(chan struct{}), reason: hostapi.ReasonStopping, detail: "the host was told to stop"}
-	for _, name := range r.names() {
-		if r.busy(name) {
-			h.waiting[name] = struct{}{}
-		}
-	}
-	r.finishing = h
-	if len(h.waiting) == 0 {
-		close(h.idle)
-	}
-	return h.idle, slices.Sorted(maps.Keys(h.waiting))
+	r.finishing = r.newHold(hostapi.ReasonStopping, "the host was told to stop")
+	return r.finishing.idle, slices.Sorted(maps.Keys(r.finishing.waiting))
 }
 
 // unfinished names the runners finish still waits for.
@@ -1148,10 +1144,7 @@ func (r *runnerSet) build(ctx context.Context, rr *record, spec *jobspec.Host, r
 	for res := r.daemon.Start(ctx, id); ; res = r.daemon.Start(ctx, id) {
 		switch res.Outcome {
 		case docker.Done:
-			// The container may have exited already; a failed read is the
-			// next list's.
-			_, _, _ = r.inspect(ctx, id)
-			r.setState(rr, hostapi.RecordStarted, "")
+			r.started(ctx, rr, id)
 			return
 		case docker.Failed:
 			r.failed(ctx, rr, res, "start")
@@ -1163,6 +1156,17 @@ func (r *runnerSet) build(ctx context.Context, rr *record, spec *jobspec.Host, r
 			}
 		}
 	}
+}
+
+// started records rr's start once a read has shown container id, which may
+// have exited already: until then only this work says that a job runs.
+func (r *runnerSet) started(ctx context.Context, rr *record, id string) {
+	for {
+		if _, _, err := r.inspect(ctx, id); err == nil || !sleep(ctx, pendingRetry) {
+			break
+		}
+	}
+	r.setState(rr, hostapi.RecordStarted, "")
 }
 
 // awaitStart waits pendingRetry after a start whose fate is unknown, then

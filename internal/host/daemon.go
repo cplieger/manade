@@ -25,7 +25,7 @@ const (
 )
 
 // shutdownTimeout is dockerd's wait for its containers on SIGTERM; with
-// stopWait it fits the compose files' 30-second stop grace.
+// stopWait it fits what a start file's stop grace leaves after finishWait.
 const shutdownTimeout = 15
 
 // stopWait is how long Stop waits for dockerd after its SIGTERM; a var so a
