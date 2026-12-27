@@ -6,7 +6,7 @@ The API names no forge, no account and no repository. A start carries the runner
 
 ## The version and the channel
 
-The API's version is `manade-host/10`; its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/10`. It names itself in these headers:
+The API's version is `manade-host/10`. Its major moves with every wire change to the host table, which the generated document's Wire-Version tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/10`. It names itself in these headers:
 
 | Header | Value |
 | --- | --- |

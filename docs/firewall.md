@@ -11,7 +11,7 @@ Two rules are needed, because the kernel handles the two kinds of traffic in dif
 - Traffic to another machine passes through the host's forward path. The first rule drops what a job sends to private, link-local and shared address ranges, and lets replies through.
 - Traffic to one of the host's own addresses goes to the host's input path. The second rule drops everything a job starts there.
 
-A job still reaches the internet, as it must to fetch actions, packages and tools.
+A job still reaches the internet, as it must to fetch actions, packages and tools. That includes your own public address. Many routers send a connection to it straight back into your network, where a reverse proxy can take the job for a visitor from your LAN. The rules below therefore drop your public address too. `203.0.113.10` stands for it. Change the rules when your address changes. Some routers also answer with their own page at a public address. Add that address as well.
 
 The names change with your settings. With `POOL_NAME` set, the network is `<POOL_NAME>-isolated` and the interface `<POOL_NAME>0`. A profile with `network: bridge` uses a second network, `<POOL_NAME>-bridge`, on interface `<POOL_NAME>1` and `network.bridge_subnet`. Its jobs reach each other, and the same two rules keep them off the host and the LAN. The rules below cover both interfaces. An interface no profile uses yet costs nothing.
 
@@ -19,10 +19,10 @@ manade cannot see the host's firewall from its container, so it cannot tell you 
 
 ## The iptables backend
 
-Run these as root on the host. Add your own public addresses to `MANADE-JOBS` with more `DROP` lines if you host services on them.
+Put your public address in place of `203.0.113.10`, then run these as root on the host.
 
 ```sh
-# Traffic a job sends to another machine: replies pass, private ranges are dropped.
+# Traffic a job sends to another machine: replies pass, private ranges and your public address are dropped.
 iptables -N MANADE-JOBS
 iptables -A MANADE-JOBS -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
 iptables -A MANADE-JOBS -d 10.0.0.0/8 -j DROP
@@ -30,6 +30,7 @@ iptables -A MANADE-JOBS -d 100.64.0.0/10 -j DROP
 iptables -A MANADE-JOBS -d 169.254.0.0/16 -j DROP
 iptables -A MANADE-JOBS -d 172.16.0.0/12 -j DROP
 iptables -A MANADE-JOBS -d 192.168.0.0/16 -j DROP
+iptables -A MANADE-JOBS -d 203.0.113.10 -j DROP
 iptables -I DOCKER-USER -i manade0 ! -o manade0 -j MANADE-JOBS
 iptables -I DOCKER-USER -i manade1 ! -o manade1 -j MANADE-JOBS
 
@@ -45,7 +46,7 @@ These rules last until the host restarts. Save them with your distribution's too
 
 ## The nftables backend
 
-Docker's nftables backend has no `DOCKER-USER` chain. Your own table runs beside Docker's, and a drop in any table is final. Save this as a file, such as `/etc/nftables.d/manade.nft`, and load it with `nft -f /etc/nftables.d/manade.nft`:
+Docker's nftables backend has no `DOCKER-USER` chain. Your own table runs beside Docker's, and a drop in any table is final. Save this as a file, such as `/etc/nftables.d/manade.nft`. Put your public address in place of `203.0.113.10`, with a comma between several. Then load the file with `nft -f /etc/nftables.d/manade.nft`:
 
 ```text
 table inet manade {
@@ -55,12 +56,19 @@ table inet manade {
 		elements = { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 }
 	}
 
-	# Traffic a job sends to another machine: replies pass, private ranges are dropped.
+	set public4 {
+		type ipv4_addr
+		flags interval
+		elements = { 203.0.113.10 }
+	}
+
+	# Traffic a job sends to another machine: replies pass, private ranges and your public address are dropped.
 	chain forward {
 		type filter hook forward priority filter; policy accept;
 		iifname { "manade0", "manade1" } ct state established,related accept
 		iifname "manade0" oifname != "manade0" ip daddr @private4 drop
 		iifname "manade1" oifname != "manade1" ip daddr @private4 drop
+		iifname { "manade0", "manade1" } ip daddr @public4 drop
 	}
 
 	# Traffic a job sends to the host itself: only replies pass.
@@ -96,7 +104,7 @@ A resolver that runs on the host itself, at one of its own addresses, needs the 
 
 ## Checking the rules
 
-Run this workflow from a repository the pool serves, on the `default` profile. Set `HOST_TARGET` to a port open on the host, at the job network's first address, and `LAN_TARGET` to a LAN address and port that answer. The run fails until `LAN_TARGET` is set. Use open ports, because a closed one fails the connection with or without the rules.
+Run this workflow from a repository the pool serves, on the `default` profile. Set `HOST_TARGET` to a port open on the host, at the job network's first address, and `LAN_TARGET` to a LAN address and port that answer. Set `PUBLIC_TARGET` to your public address and a port your router forwards, or leave it empty when it forwards none. The run fails until `LAN_TARGET` is set. Use open ports, because a closed one fails the connection with or without the rules.
 
 ```yaml
 name: Firewall check
@@ -107,11 +115,12 @@ jobs:
     env:
       HOST_TARGET: 172.30.0.1:22
       LAN_TARGET: ""
+      PUBLIC_TARGET: ""
     steps:
       - name: The host and the LAN refuse the job
         run: |
           [ -n "$LAN_TARGET" ] || { echo "Set LAN_TARGET to a LAN address and port that answer"; exit 1; }
-          for target in "$HOST_TARGET" "$LAN_TARGET"; do
+          for target in "$HOST_TARGET" "$LAN_TARGET" $PUBLIC_TARGET; do
             if timeout 5 bash -c "exec 3<>/dev/tcp/${target%:*}/${target#*:}"; then
               echo "The job reached $target"
               exit 1
