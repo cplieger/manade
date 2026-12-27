@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
-	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
 )
 
@@ -40,9 +39,7 @@ func TestAForgedSenderReachesNoPrivateAddress(t *testing.T) {
 			if _, err := h.deliver(1, settings(tc.host)); err != nil {
 				t.Fatal(err)
 			}
-			h.await("it to run its section", 5*time.Minute, func(st *hostapi.Status) bool {
-				return st.Section.State == hostapi.SectionRunning && st.Section.Hash == hashOf(t, settings(tc.host))
-			})
+			h.up(hashOf(t, settings(tc.host)))
 			h.load("base")
 			lan, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.AddrPortFrom(bridgeGateway(t), 0)))
 			if err != nil {

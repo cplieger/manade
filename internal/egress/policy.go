@@ -123,14 +123,17 @@ type Input struct {
 	// Job6 is the job network's IPv6 /64, inside fc00::/7; required when
 	// the host's egress has IPv6, ignored otherwise.
 	Job6 netip.Prefix
-	// Block6 is the host's MANADE_BLOCK6: IPv6 prefixes dropped ahead of
-	// every accept the section controls, so no allow entry or resolver
-	// reopens them.
-	Block6 []netip.Prefix
+	// Block is the host's MANADE_BLOCK: prefixes dropped ahead of every
+	// accept the section controls, so no allow entry or resolver reopens
+	// them.
+	Block []netip.Prefix
 	// ControlPlane is an enrolled host's dial targets, nil on a socket host,
 	// which has no exception.
 	ControlPlane *ControlPlane
 	State        State
+	// OwnNamed says the machine's owner has named its public addresses in
+	// Block and the host learns none, so nothing waits for State.Self64.
+	OwnNamed bool
 	// KeepIPv6 says a host with ipv6 off keeps IPv6 in its namespace for a
 	// dial target, so its output chain accepts neighbour discovery ahead of
 	// the IPv6 drop; it needs ControlPlane.
@@ -145,6 +148,10 @@ type State struct {
 	// Own64 is the /64 of the host container's own IPv6 address when that
 	// address is global, or the zero Prefix.
 	Own64 netip.Prefix
+	// Own4 are the public IPv4 addresses the machine was seen behind. A
+	// router sends a job's connection to one back into the network at home,
+	// where it passes for a neighbour's.
+	Own4 []netip.Addr
 	// GitHub holds the addresses learned for GitHub's names; they are
 	// loaded only on an internet: false host, and only those Learnable
 	// passes.
@@ -334,18 +341,23 @@ func (in *Input) checkControlPlane() []error {
 func (rs *Ruleset) build(in *Input) {
 	e := &in.Host.Egress
 	v6 := rs.ipv6
-	// Job IPv6 to the internet waits for the machine's /64; the host's own
+	// Job IPv6 to the internet waits for the machine's /64, unless its owner
+	// has named it; the host's own
 	// does not, since the learner asks the echo endpoint over it.
-	jobs := slices.Concat(destinations(in, v6, e.Internet && in.State.Self64.IsValid()), jobDNS(in.Host.DNS, v6))
+	jobs := slices.Concat(destinations(in, v6, e.Internet && (in.OwnNamed || in.State.Self64.IsValid())), jobDNS(in.Host.DNS, v6))
 	own := destinations(in, v6, e.Internet)
 	var block []rule
-	if v6 && len(in.Block6) > 0 {
-		block = []rule{{daddr: outermost(in.Block6), action: drop}}
+	block4, block6 := splitPrefixes(in.Block)
+	if len(block4) > 0 {
+		block = append(block, rule{daddr: outermost(block4), action: drop})
+	}
+	if v6 && len(block6) > 0 {
+		block = append(block, rule{daddr: outermost(block6), action: drop})
 	}
 	cp := in.exceptions(v6)
 	rs.chains = []chain{
 		{hook: hookPrerouting, rules: prerouting(in, v6)},
-		{hook: hookForward, rules: counted(forward(cp.drops, block, jobs, v6), v6)},
+		{hook: hookForward, rules: counted(forward(in.State.own4(), slices.Concat(cp.drops, block, jobs), v6), v6)},
 		{hook: hookOutput, rules: counted(output(&outputIn{dns: in.Host.DNS, marked: cp.accepts, block: block, dest: own, v6: v6, nd: v6 || in.KeepIPv6}), v6)},
 		{hook: hookInput, rules: counted(input(v6), v6)},
 	}
@@ -515,21 +527,47 @@ func prerouting(in *Input, v6 bool) []rule {
 	return append(rs, rule{iif: jobBridges, saddr: outermost(append([]netip.Prefix{in.Job6}, linkScope6...)), notSaddr: true, action: drop})
 }
 
-// forward is the forward chain: the exception sets' drops cp and block,
-// the MANADE_BLOCK6 drops, come ahead of the allow accepts that open dest.
+// own4 is Own4 as single addresses, sorted.
+func (st *State) own4() []netip.Prefix {
+	own := make([]netip.Prefix, 0, len(st.Own4))
+	for _, a := range st.Own4 {
+		own = append(own, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return outermost(own)
+}
+
+// splitPrefixes splits ps by family.
+func splitPrefixes(ps []netip.Prefix) (v4, v6 []netip.Prefix) {
+	for _, p := range ps {
+		if p.Addr().Is4() {
+			v4 = append(v4, p)
+		} else {
+			v6 = append(v6, p)
+		}
+	}
+	return v4, v6
+}
+
+// forward is the forward chain. The refusal of own, the machine's public
+// addresses, comes ahead of the established accept, so one learned while a
+// job runs ends what the job already has open there. Then come dest: the
+// exception sets' drops and the MANADE_BLOCK drops, ahead of the allow
+// accepts and the rest of what jobs share with the host.
 // What a job may not reach outside is rejected, so its connection ends at
 // once and not when the job's patience does.
-func forward(cp, block, dest []rule, v6 bool) []rule {
+func forward(own []netip.Prefix, dest []rule, v6 bool) []rule {
 	rs := []rule{{iif: jobBridges, oif: jobBridges, action: drop}}
 	if !v6 {
 		rs = append(rs, rule{family: ipv6, action: drop})
 	}
+	if len(own) > 0 {
+		rs = append(rs, rule{iif: jobBridges, daddr: own, action: reject})
+	}
 	// A job's own ICMP errors pass only where any packet of a job does: which
 	// addresses one of them is related to differs between kernels.
 	rs = append(rs, rule{ct: ctOwn, action: accept}, rule{iif: iface{name: jobBridges.name, glob: true, not: true}, ct: ctRelated, action: accept})
-	all := slices.Concat(cp, block, dest)
-	for i := range all {
-		r := all[i]
+	for i := range dest {
+		r := dest[i]
 		r.iif = jobBridges
 		if r.action == drop {
 			r.action = reject
@@ -545,7 +583,7 @@ type outputIn struct {
 	// marked are the exception sets' marked accepts, ahead of the IPv6 drop
 	// so an IPv6 dial target stays reachable on a host without ipv6.
 	marked []rule
-	// block are the MANADE_BLOCK6 drops, ahead of the resolver accepts and
+	// block are the MANADE_BLOCK drops, ahead of the resolver accepts and
 	// dest's allow accepts.
 	block, dest []rule
 	v6          bool

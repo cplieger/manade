@@ -223,7 +223,7 @@ func (m *Manager) ForStart(name string) (Start, bool) {
 	if p == nil || !p.ready() {
 		return Start{}, false
 	}
-	if r := p.ref; !r.pinned && time.Since(r.checked) >= startCheck {
+	if r := p.ref; !r.pinned && !r.busy && time.Since(r.checked) >= startCheck {
 		r.due = true
 		m.kick()
 	}

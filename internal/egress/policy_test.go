@@ -67,7 +67,7 @@ func scenarios() []scenario {
 				{To: pfx("10.0.0.50/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
 				{To: pfx("192.168.2.0/24"), Protocol: config.ProtocolBoth, Ports: ports([2]uint16{8000, 8100}, [2]uint16{9000, 9000})},
 			}},
-		}}},
+		}, State: State{Own4: []netip.Addr{addr("198.51.100.8"), addr("198.51.100.7")}}}},
 		{name: "internet-off", in: Input{Job4: job4, Host: &config.Host{
 			Name:   "offline",
 			DNS:    []netip.Addr{addr("192.168.1.53"), addr("1.1.1.1"), addr("192.168.1.53")},
@@ -91,10 +91,10 @@ func scenarios() []scenario {
 			State:    offState,
 		}},
 		{name: "enrolled-ipv6", in: Input{
-			Job4:   job4,
-			Host:   v6Host(true),
-			Job6:   job6,
-			Block6: []netip.Prefix{pfx("2001:db8:9::/48")},
+			Job4:  job4,
+			Host:  v6Host(true),
+			Job6:  job6,
+			Block: []netip.Prefix{pfx("2001:db8:9::/48")},
 			ControlPlane: &ControlPlane{
 				Newest:   Target{Addrs: []netip.Addr{addr("203.0.113.10"), addr("2001:db8:7::10")}, Port: 7464},
 				LastGood: Target{Addrs: []netip.Addr{addr("203.0.113.10")}, Port: 7464},
@@ -126,7 +126,7 @@ func enrolledInput() Input {
 }
 
 // block6Input is a host whose MANADE_ALLOW_PRIVATE is 2001:db8:1::/48 and
-// MANADE_BLOCK6 2001:db8:1:5::/64, with an allow entry for the /48 and a
+// MANADE_BLOCK 2001:db8:1:5::/64, with an allow entry for the /48 and a
 // resolver inside it.
 func block6Input() Input {
 	return Input{
@@ -139,9 +139,9 @@ func block6Input() Input {
 				Allow: []config.Allow{{To: pfx("2001:db8:1::/48"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{443, 443})}},
 			},
 		},
-		Job6:   pfx("fdc6:6d61:6e61:6465::/64"),
-		Block6: []netip.Prefix{pfx("2001:db8:1:5::/64")},
-		State:  State{Self64: pfx("2a01:e0a:1259:2710::/64"), Own64: pfx("2a01:e0a:1259:2711::/64")},
+		Job6:  pfx("fdc6:6d61:6e61:6465::/64"),
+		Block: []netip.Prefix{pfx("2001:db8:1:5::/64"), pfx("212.27.38.253/32")},
+		State: State{Self64: pfx("2a01:e0a:1259:2710::/64"), Own64: pfx("2a01:e0a:1259:2711::/64")},
 	}
 }
 
@@ -240,7 +240,7 @@ func TestGenerateLearnedLeavesBlockedOut(t *testing.T) {
 	}
 }
 
-// A MANADE_BLOCK6 drop comes ahead of the allow accepts in the forward and
+// A MANADE_BLOCK drop comes ahead of the allow accepts in the forward and
 // output chains and ahead of the resolver accepts in the output chain, so an
 // allow entry for the /48 that holds it leaves the /64 unreached.
 func TestGenerateBlock6ComesFirst(t *testing.T) {
@@ -344,7 +344,7 @@ func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
 }
 
 // Every section a ceiling accepts renders rules in which the host's own
-// /64, its learned /64 and each MANADE_BLOCK6 prefix are dropped before any
+// /64, its learned /64 and each MANADE_BLOCK prefix are dropped before any
 // accept reaches them: the ceiling lists none of them.
 func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 	t.Parallel()
@@ -355,19 +355,19 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 	}{
 		{
 			"ula", `{"egress": {"ipv6": true, "allow": [{"to": "fd00::5", "ports": [53], "protocol": "udp"}]}, "dns": ["fd00::53"]}`,
-			config.Ceiling{IPv6: true, Private: []netip.Prefix{pfx("fd00::/8")}, Block6: []netip.Prefix{pfx("2001:db8:3::/48")}},
+			config.Ceiling{IPv6: true, Private: []netip.Prefix{pfx("fd00::/8")}, Block: []netip.Prefix{pfx("2001:db8:3::/48")}},
 		},
 		{
 			"aCoveringAllow", `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}, "dns": ["2001:db8:1:7::53"]}`,
-			config.Ceiling{IPv6: true, Private: []netip.Prefix{pfx("2001:db8:1::/48")}, Block6: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
+			config.Ceiling{IPv6: true, Private: []netip.Prefix{pfx("2001:db8:1::/48")}, Block: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
 		},
 		{
 			"block6LeavingOutTheHosts", `{"egress": {"ipv6": true, "block6": ["2001:db8:9::/48"]}}`,
-			config.Ceiling{IPv6: true, Block6: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
+			config.Ceiling{IPv6: true, Block: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
 		},
 		{
 			"pinned", `{"egress": {"internet": false, "ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}}`,
-			config.Ceiling{NoInternet: true, IPv6: true, Private: []netip.Prefix{pfx("2001:db8:1::/48")}, Block6: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
+			config.Ceiling{NoInternet: true, IPv6: true, Private: []netip.Prefix{pfx("2001:db8:1::/48")}, Block: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -377,12 +377,12 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			in := Input{Job4: job4, Host: &cfg.Hosts[0], Job6: pfx("fdc6:6d61:6e61:6465::/64"), Block6: tc.ceiling.Block6, State: State{Own64: own64, Self64: self64}}
+			in := Input{Job4: job4, Host: &cfg.Hosts[0], Job6: pfx("fdc6:6d61:6e61:6465::/64"), Block: tc.ceiling.Block, State: State{Own64: own64, Self64: self64}}
 			rs, err := Generate(&in)
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, kept := range slices.Concat([]netip.Prefix{own64, self64}, tc.ceiling.Block6) {
+			for _, kept := range slices.Concat([]netip.Prefix{own64, self64}, tc.ceiling.Block) {
 				for _, c := range rs.chains {
 					if c.hook == hookForward || c.hook == hookOutput {
 						checkDroppedFirst(t, c, kept)
@@ -409,6 +409,47 @@ func TestGenerateRejectsOnlyWhatJobsSendOut(t *testing.T) {
 					t.Errorf("%s, chain %s, rule %d rejects: %v, want %v", sc.name, c.hook, i, !want, want)
 				}
 			}
+		}
+	}
+}
+
+// An address learned while a job runs ends what the job has open there.
+func TestGenerateRefusesTheMachinesOwnAddressFirst(t *testing.T) {
+	t.Parallel()
+	in := scenarioInput(t, "internet")
+	rs, err := Generate(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fwd := chainOf(t, rs, hookForward)
+	own := index(fwd, func(r *rule) bool {
+		return r.nft() == `iifname "manade*" ip daddr { 198.51.100.7, 198.51.100.8 } reject with icmpx admin-prohibited`
+	})
+	if open := index(fwd, func(r *rule) bool { return r.action == accept }); own < 0 || open < own {
+		t.Errorf("the machine's own addresses are refused at %d, the first accept is at %d", own, open)
+	}
+	for _, r := range chainOf(t, rs, hookOutput) {
+		if strings.Contains(r.nft(), "198.51.100.7") {
+			t.Errorf("the host itself is kept from its address: %s", r.nft())
+		}
+	}
+}
+
+// Whoever names the machine's addresses by hand waits for nothing learned.
+func TestGenerateOpensIPv6WhereTheOwnAddressesAreNamed(t *testing.T) {
+	t.Parallel()
+	for named, want := range map[bool]bool{false: false, true: true} {
+		in := scenarioInput(t, "ipv6-unlearned")
+		in.OwnNamed = named
+		rs, err := Generate(&in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := index(chainOf(t, rs, hookForward), func(r *rule) bool {
+			return r.nft() == `iifname "manade*" ip6 daddr != 2000::/3 reject with icmpx admin-prohibited`
+		}) >= 0
+		if got != want {
+			t.Errorf("addresses named %v: jobs reach the internet over IPv6: %v, want %v", named, got, want)
 		}
 	}
 }

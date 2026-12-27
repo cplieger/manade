@@ -554,7 +554,7 @@ func TestUnprovenRuns(t *testing.T) {
 	t.Run("an ipv6 host with no /64 is unproven", func(t *testing.T) {
 		pt := newProbeTest(t)
 		host := pt.r.cfg.Host
-		pt.r.cfg.Host = func() Host { h := host(); h.No64 = "the echo failed"; return h }
+		pt.r.cfg.Host = func() Host { h := host(); h.Unlearned = "the echo failed"; return h }
 		rep, _ := pt.r.Run(t.Context())
 		if rep.Proven || !strings.Contains(rep.Unproven, "the echo failed") {
 			t.Errorf("report = %+v", rep)

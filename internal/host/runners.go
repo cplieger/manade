@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -121,6 +122,7 @@ type runnerSet struct {
 	meter  *meter
 	// blocked are the names refused while each runner had not ended.
 	blocked map[string][]string
+	hold    func() (hostapi.Reason, string)
 	log     *slog.Logger
 	work    sync.WaitGroup
 	gen     uint64
@@ -186,6 +188,9 @@ type runnersConfig struct {
 	DataFree func() (uint64, error)
 	// Cgroups are the runners' own cgroups, their usage's source.
 	Cgroups usageCgroups
+	// Hold answers why the host's network lets no runner start yet, "" when
+	// it does.
+	Hold func() (hostapi.Reason, string)
 }
 
 // newRunners answers an empty record whose runners' work runs under ctx,
@@ -196,7 +201,7 @@ func newRunners(ctx context.Context, cfg *runnersConfig) *runnerSet {
 		daemon: cfg.Daemon, images: cfg.Images, served: cfg.Served, log: cfg.Log, dataFree: cfg.DataFree,
 		records: map[string]*record{}, ctrs: map[string]*hostapi.Container{},
 		last: map[string]hostapi.Runner{}, subs: map[chan hostapi.Runner]struct{}{},
-		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log), blocked: map[string][]string{},
+		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log), blocked: map[string][]string{}, hold: cfg.Hold,
 	}
 }
 
@@ -766,7 +771,8 @@ func (r *runnerSet) anyRunning() bool {
 }
 
 // held answers why the host takes no start now, "" for none: a change of
-// egress posture, starts held for space, or both; r.mu is held.
+// egress posture, what its network waits for, starts held for space, or
+// several; r.mu is held.
 func (r *runnerSet) held() (reason hostapi.Reason, detail string) {
 	var why []string
 	if h := r.egress; h != nil {
@@ -775,6 +781,10 @@ func (r *runnerSet) held() (reason hostapi.Reason, detail string) {
 			reason = hostapi.ReasonEgressChangeFailed
 		}
 		why = append(why, r.egressDetail())
+	}
+	if hr, hd := r.hold(); hr != "" {
+		reason = cmp.Or(reason, hr)
+		why = append(why, hd)
 	}
 	if r.space != nil {
 		if reason == "" {

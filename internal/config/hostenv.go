@@ -16,9 +16,12 @@ import (
 	"github.com/cplieger/go/slogx"
 )
 
-// defaultIPv6Echo is the endpoint a host learns the machine's /64 from when
-// MANADE_IPV6_ECHO is unset.
-const defaultIPv6Echo = "https://cloudflare.com/cdn-cgi/trace"
+// defaultAddressEcho is the endpoint a host learns the machine's public
+// addresses from when MANADE_ADDRESS_ECHO is unset; noAddressEcho asks none.
+const (
+	defaultAddressEcho = "https://cloudflare.com/cdn-cgi/trace"
+	noAddressEcho      = "none"
+)
 
 // Self is a host's own environment.
 type Self struct {
@@ -35,9 +38,10 @@ type Self struct {
 	JoinTokenProblem string
 	// ControlPlane is MANADE_CONTROL_PLANE, zero when unset.
 	ControlPlane ControlPlaneAddr
-	// IPv6Echo is where the host learns the machine's /64: host-side, since
-	// the drop of the machine's own IPv6 LAN rests on what it answers.
-	IPv6Echo string
+	// AddressEcho is where the host learns the machine's public IPv4 address
+	// and IPv6 /64, empty for nowhere: host-side, since the drop of the
+	// machine's own network rests on what it answers.
+	AddressEcho string
 	// RegistryAuth is the Docker client config the image manager pulls with.
 	RegistryAuth RegistryAuth
 	// Ceiling bounds every section the host accepts.
@@ -89,8 +93,8 @@ func readSelf() (*Self, []error) {
 		errs = append(errs, fmt.Errorf("MANADE_HOST: %w", err))
 	}
 	var err error
-	if s.IPv6Echo, err = parseEcho(cmp.Or(envx.String(envx.K("MANADE_IPV6_ECHO")), defaultIPv6Echo)); err != nil {
-		errs = append(errs, fmt.Errorf("MANADE_IPV6_ECHO: %w", err))
+	if s.AddressEcho, err = parseEcho(cmp.Or(envx.String(envx.K("MANADE_ADDRESS_ECHO")), defaultAddressEcho)); err != nil {
+		errs = append(errs, fmt.Errorf("MANADE_ADDRESS_ECHO: %w", err))
 	}
 	if s.RegistryAuth, err = readRegistryAuth(); err != nil {
 		errs = append(errs, err)
@@ -103,6 +107,11 @@ func readSelf() (*Self, []error) {
 	}
 	if s.Ceiling, err = readCeiling(); err != nil {
 		errs = append(errs, err)
+	}
+	if s.AddressEcho == "" {
+		if err := s.Ceiling.checkNamed(); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	for _, key := range hostCredentials {
 		if envx.String(key) != "" {
@@ -184,9 +193,12 @@ func openLinked(path string) (fs.File, error) {
 }
 
 func parseEcho(raw string) (string, error) {
+	if raw == noAddressEcho {
+		return "", nil
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != schemeHTTPS || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
-		return "", invalid("want an https:// URL")
+		return "", invalid("want an https:// URL, or none")
 	}
 	return raw, nil
 }

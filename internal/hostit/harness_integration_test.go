@@ -23,6 +23,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -253,6 +254,9 @@ func (h *host) load(name string) {
 		h.t.Fatal(err)
 	}
 	loadErr := load.Run()
+	// A load can end before it has read all: with nobody at the pipe, save
+	// would wait for ever.
+	_, _ = io.Copy(io.Discard, pipe)
 	if err := save.Wait(); err != nil || loadErr != nil {
 		h.t.Fatalf("loading %s into host %s: save %v: %s; load %v: %s", name, h.ctr, err, saveErr.Bytes(), loadErr, loadOut.Bytes())
 	}
@@ -354,6 +358,19 @@ func docker(t *testing.T, args ...string) string {
 		t.Fatalf("docker %s: %v: %s", strings.Join(args, " "), err, out)
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// dockerNetwork makes a Docker network on this machine, gone when t ends.
+func dockerNetwork(t *testing.T, args ...string) string {
+	t.Helper()
+	name := "manadetest-net-" + randHex(t)
+	docker(t, append(append([]string{"network", "create"}, args...), name)...)
+	t.Cleanup(func() {
+		if out, err := exec.Command("docker", "network", "rm", name).CombinedOutput(); err != nil {
+			t.Errorf("removing network %s: %v: %s", name, err, out)
+		}
+	})
+	return name
 }
 
 func randHex(t *testing.T) string {

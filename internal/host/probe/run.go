@@ -56,9 +56,9 @@ type Image interface {
 
 // Host is what a run reads of the host at its start.
 type Host struct {
-	// No64 says why an ipv6 host with internet has no learned /64, which
-	// fails its proof; "" otherwise.
-	No64 string
+	// Unlearned says which address of the machine a host with internet has
+	// not learned, and why, which fails its proof; "" otherwise.
+	Unlearned string
 	// Sources are the host's own addresses, the output leg's sources.
 	Sources []netip.Addr
 	// Input is the plan's input without the run's own addresses: the job
@@ -323,8 +323,8 @@ func newRunID() string {
 // still be in flight.
 func (r *Runner) run(ctx context.Context, run string, h *Host, rep *hostapi.ProbeReport, counts bool) (leave bool) {
 	r.tidy(ctx)
-	if h.No64 != "" {
-		rep.Unproven = "the machine's /64 is not learned: " + h.No64
+	if h.Unlearned != "" {
+		rep.Unproven = h.Unlearned
 		return false
 	}
 	listener, err := r.container(ctx, run, roleListen, false)

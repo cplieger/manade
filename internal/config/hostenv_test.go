@@ -22,8 +22,8 @@ func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
 		"LOG_LEVEL", "MANADE_HOST", "MANADE_JOIN_TOKEN", "MANADE_JOIN_TOKEN_FILE", "MANADE_CONTROL_PLANE",
-		"MANADE_IPV6_ECHO", "MANADE_REGISTRY_AUTH", "MANADE_REGISTRY_AUTH_FILE",
-		"MANADE_ALLOW_OPEN", "MANADE_ALLOW_INTERNET", "MANADE_ALLOW_IPV6", "MANADE_ALLOW_PRIVATE", "MANADE_BLOCK6",
+		"MANADE_ADDRESS_ECHO", "MANADE_REGISTRY_AUTH", "MANADE_REGISTRY_AUTH_FILE",
+		"MANADE_ALLOW_OPEN", "MANADE_ALLOW_INTERNET", "MANADE_ALLOW_IPV6", "MANADE_ALLOW_PRIVATE", "MANADE_BLOCK",
 		"GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_PRIVATE_KEY_FILE", "GITHUB_TOKEN", "GITHUB_TOKEN_FILE",
 	} {
 		t.Setenv(key, "")
@@ -47,7 +47,7 @@ func TestLoadSelf(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := Self{Name: "default", IPv6Echo: "https://cloudflare.com/cdn-cgi/trace", LogLevel: slog.LevelInfo}
+		want := Self{Name: "default", AddressEcho: "https://cloudflare.com/cdn-cgi/trace", LogLevel: slog.LevelInfo}
 		if !reflect.DeepEqual(*self, want) {
 			t.Errorf("self = %+v, want %+v", *self, want)
 		}
@@ -64,9 +64,29 @@ func TestLoadSelf(t *testing.T) {
 			t.Errorf("self = %+v, %v; want the name accepted", self, err)
 		}
 	})
+	t.Run("noEcho", func(t *testing.T) {
+		for block, warned := range map[string]int{"": 1, "198.51.100.7": 0} {
+			cfg, err := loadSelf(t, map[string]string{"MANADE_ADDRESS_ECHO": "none", "MANADE_BLOCK": block})
+			if err != nil || cfg.AddressEcho != "" || len(cfg.Ceiling.Warnings) != warned {
+				t.Errorf("MANADE_BLOCK=%q: echo %q, warnings %q, %v; want %d", block, cfg.AddressEcho, cfg.Ceiling.Warnings, err, warned)
+			}
+		}
+		env := map[string]string{"MANADE_ADDRESS_ECHO": "none", "MANADE_BLOCK": "198.51.100.7", "MANADE_ALLOW_IPV6": "true"}
+		_, err := loadSelf(t, env)
+		wantErr(t, err, "list this machine's IPv6 network in MANADE_BLOCK")
+		env["MANADE_ALLOW_INTERNET"] = "false"
+		if _, err := loadSelf(t, env); err != nil {
+			t.Errorf("without the internet: %v", err)
+		}
+		delete(env, "MANADE_ALLOW_INTERNET")
+		env["MANADE_BLOCK"] += ",2001:db8:1::/48"
+		if _, err := loadSelf(t, env); err != nil {
+			t.Errorf("with the IPv6 network named: %v", err)
+		}
+	})
 	t.Run("ownEcho", func(t *testing.T) {
-		cfg, err := loadSelf(t, map[string]string{"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "https://echo.example/ip"})
-		if err != nil || cfg.IPv6Echo != "https://echo.example/ip" {
+		cfg, err := loadSelf(t, map[string]string{"MANADE_HOST": "nas", "MANADE_ADDRESS_ECHO": "https://echo.example/ip"})
+		if err != nil || cfg.AddressEcho != "https://echo.example/ip" {
 			t.Errorf("echo = %+v, %v; want the host's own", cfg, err)
 		}
 	})
@@ -88,8 +108,8 @@ func TestLoadSelf(t *testing.T) {
 		{"nameIPLiteral", map[string]string{"MANADE_HOST": "10.0.0.1"}, []string{"MANADE_HOST: want a lowercase DNS label"}},
 		{"nameSlash", map[string]string{"MANADE_HOST": "../nas"}, []string{"MANADE_HOST: want a lowercase DNS label"}},
 		{"nameUpper", map[string]string{"MANADE_HOST": "NAS"}, []string{"MANADE_HOST: want a lowercase DNS label"}},
-		{"echoNotHTTPS", map[string]string{"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "http://echo.example"}, []string{"MANADE_IPV6_ECHO: want an https:// URL"}},
-		{"echoUserinfo", map[string]string{"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "https://u@echo.example"}, []string{"MANADE_IPV6_ECHO: want an https:// URL"}},
+		{"echoNotHTTPS", map[string]string{"MANADE_HOST": "nas", "MANADE_ADDRESS_ECHO": "http://echo.example"}, []string{"MANADE_ADDRESS_ECHO: want an https:// URL"}},
+		{"echoUserinfo", map[string]string{"MANADE_HOST": "nas", "MANADE_ADDRESS_ECHO": "https://u@echo.example"}, []string{"MANADE_ADDRESS_ECHO: want an https:// URL"}},
 		{"registryAuthRelative", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "auth.json"}, []string{"MANADE_REGISTRY_AUTH_FILE: want an absolute path"}},
 		{"registryAuthUnclean", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "/run/secrets//registry"}, []string{"MANADE_REGISTRY_AUTH_FILE: secret file path rejected"}},
 		{"registryAuthDotDot", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "/run/../registry"}, []string{"MANADE_REGISTRY_AUTH_FILE: secret file path rejected"}},
@@ -261,7 +281,7 @@ func TestLoadSelfCeilingDefaults(t *testing.T) {
 // Each ceiling variable's fail direction (tier 3): a toggle reads true only
 // as "true", anything else but "false" reading false with a warning; a
 // malformed MANADE_ALLOW_PRIVATE entry is skipped with a warning, which
-// narrows reach; a malformed MANADE_BLOCK6 entry refuses start, since
+// narrows reach; a malformed MANADE_BLOCK entry refuses start, since
 // skipping it would widen reach.
 func TestLoadSelfCeiling(t *testing.T) {
 	for _, tc := range []struct {
@@ -289,8 +309,8 @@ func TestLoadSelfCeiling(t *testing.T) {
 			warnings: []string{"MANADE_ALLOW_PRIVATE: skipped entry 2,", "MANADE_ALLOW_PRIVATE: skipped entry 3,"},
 		},
 		{
-			name: "block6", env: map[string]string{"MANADE_BLOCK6": "2001:db8:1::/48 , 2001:db8:2::/48"},
-			want: Ceiling{Block6: []netip.Prefix{pfx("2001:db8:1::/48"), pfx("2001:db8:2::/48")}},
+			name: "block6", env: map[string]string{"MANADE_BLOCK": "2001:db8:1::/48 , 2001:db8:2::/48"},
+			want: Ceiling{Block: []netip.Prefix{pfx("2001:db8:1::/48"), pfx("2001:db8:2::/48")}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -317,12 +337,11 @@ func TestLoadSelfCeiling(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct{ name, raw, want string }{
-		{"block6Malformed", "2001:db8:1::/48,,lan", `MANADE_BLOCK6: entry 3: want an IP address or a prefix such as 10.0.0.0/24`},
-		{"block6IPv4", "10.0.0.0/8", `MANADE_BLOCK6: entry 1: want an IPv6 prefix such as 2001:db8:1::/48`},
-		{"block6Unmasked", "2001:db8:1::1/48", `MANADE_BLOCK6: entry 1: want an IP address or a prefix`},
+		{"blockMalformed", "2001:db8:1::/48,,lan", `MANADE_BLOCK: entry 3: want an IP address or a prefix such as 10.0.0.0/24`},
+		{"blockUnmasked", "2001:db8:1::1/48", `MANADE_BLOCK: entry 1: want an IP address or a prefix`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := loadSelf(t, map[string]string{"MANADE_HOST": "nas", "MANADE_BLOCK6": tc.raw})
+			_, err := loadSelf(t, map[string]string{"MANADE_HOST": "nas", "MANADE_BLOCK": tc.raw})
 			wantErr(t, err, tc.want)
 		})
 	}

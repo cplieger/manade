@@ -564,7 +564,7 @@ func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, ms [
 	}
 	jobs := &jobDaemon{Client: s.dk, network: jobNetworkSpec(s.net.Subnet, s.net.Job6), log: s.log}
 	s.runners = newRunners(ctx, &runnersConfig{
-		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, DataFree: dataFree, Cgroups: runnerCgroups,
+		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, DataFree: dataFree, Cgroups: runnerCgroups, Hold: s.net.ownHold,
 	})
 	refused := s.runners.refused
 	s.net.onRefused.Store(&refused)
@@ -722,13 +722,21 @@ func (s *supervisor) probeHost() probe.Host {
 		Host: h, OutwardGateway: n.Gateway4, Original: n.Original, ControlPlane: n.controlPlane(),
 	}
 	ph := probe.Host{Sources: []netip.Addr{s.outward.Address}}
+	if n.asksOwn(n.posture.Load()) {
+		// The hold is read first: an address learned in between is then in
+		// Own4, and never missing from both.
+		if _, detail := n.own.hold(); detail != "" {
+			ph.Unlearned = detail
+		}
+		in.Own4 = n.own.held()
+	}
 	if h.Egress.IPv6 {
 		in.OutwardGateway6, in.Own6 = n.Gateway6, n.Addr6
 		ph.Sources = append(ph.Sources, n.Addr6)
 		if st := n.iPv6Status(); st != nil {
 			in.Self64 = st.Prefix
 			if !st.Prefix.IsValid() {
-				ph.No64 = st.Reason
+				ph.Unlearned = "the machine's /64 is not learned: " + st.Reason
 			}
 		}
 	}
@@ -753,7 +761,7 @@ func (s *supervisor) outwardAddrs() hostapi.Outward {
 }
 
 // systemSeams is the real kernel and daemon, with host self's echo
-// endpoint and MANADE_BLOCK6.
+// endpoint and MANADE_BLOCK.
 func systemSeams(self *config.Self, log *slog.Logger) *seams {
 	return &seams{
 		Run: platform.Exec, Lookup: netsetup.LookupVia, Random: rand.Reader,
@@ -770,7 +778,7 @@ func systemSeams(self *config.Self, log *slog.Logger) *seams {
 			}
 			return c, nil
 		},
-		ListenDNS: listenDNS, FetchDomains: resolver.FetchGitHub(forgeapi.WithOperationTimeout(metaTimeout), forgeapi.WithLogger(log)), Upstreams: resolver.Upstreams, Echo: echoOverIPv6(), EchoURL: self.IPv6Echo, Block6: self.Ceiling.Block6,
+		ListenDNS: listenDNS, FetchDomains: resolver.FetchGitHub(forgeapi.WithOperationTimeout(metaTimeout), forgeapi.WithLogger(log)), Upstreams: resolver.Upstreams, Echo: echoDirect(), EchoURL: self.AddressEcho, Block: self.Ceiling.Block,
 		Log: log, Root: platform.System,
 	}
 }

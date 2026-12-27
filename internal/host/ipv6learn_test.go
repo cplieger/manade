@@ -21,19 +21,33 @@ func trace(addr string) []byte {
 	return []byte("fl=123f45\nh=cloudflare.com\nip=" + addr + "\nts=1763100000.123\nvisit_scheme=https\nloc=FR\n")
 }
 
-// echoes answers its replies in turn, the last one again once they run out.
+const testEcho = "https://echo.example/trace"
+
+// echoes answers its replies in turn, the last one again once they run out:
+// replies over IPv6, own over IPv4, the same address each time when nil.
 type echoes struct {
 	urls    []string
 	replies []func() ([]byte, error)
+	own     []func() ([]byte, error)
+	owns    int
 	mu      sync.Mutex
 }
 
 // echo answers the next reply, or ctx's error once ctx ends, as an HTTP
 // client does.
-func (e *echoes) echo(ctx context.Context, url string) ([]byte, error) {
+func (e *echoes) echo(ctx context.Context, network, url string) ([]byte, error) {
 	e.mu.Lock()
-	e.urls = append(e.urls, url)
-	r := e.replies[min(len(e.urls), len(e.replies))-1]
+	var r func() ([]byte, error)
+	switch {
+	case network == "tcp6":
+		e.urls = append(e.urls, url)
+		r = e.replies[min(len(e.urls), len(e.replies))-1]
+	case e.own == nil:
+		r = answer("198.51.100.7")
+	default:
+		e.owns++
+		r = e.own[min(e.owns, len(e.own))-1]
+	}
 	e.mu.Unlock()
 	type got struct {
 		err  error
@@ -77,9 +91,9 @@ func TestLearn64(t *testing.T) {
 			e := &echoes{replies: []func() ([]byte, error){tc.reply}}
 			p, err := ask64(t.Context(), e.echo, url)
 			if tc.err != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.err) || !strings.Contains(err.Error(), "MANADE_IPV6_ECHO") ||
+				if err == nil || !strings.Contains(err.Error(), tc.err) || !strings.Contains(err.Error(), "MANADE_ADDRESS_ECHO") ||
 					strings.Contains(err.Error(), "cloudflare") || strings.Contains(err.Error(), "nope") || strings.Contains(err.Error(), "82.65") {
-					t.Errorf("Learn64 = %v, %v, want an error naming %q and MANADE_IPV6_ECHO, with no URL or answer text", p, err, tc.err)
+					t.Errorf("Learn64 = %v, %v, want an error naming %q and MANADE_ADDRESS_ECHO, with no URL or answer text", p, err, tc.err)
 				}
 				return
 			}
@@ -90,14 +104,17 @@ func TestLearn64(t *testing.T) {
 	}
 }
 
-func TestEchoOverIPv6(t *testing.T) {
+func TestEchoKeepsToItsFamily(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(trace(r.RemoteAddr))
 	}))
 	defer srv.Close()
-	echo := echoOverIPv6()
-	if _, err := echo(t.Context(), srv.URL); err == nil {
+	echo := echoDirect()
+	if _, err := echo(t.Context(), "tcp6", srv.URL); err == nil {
 		t.Errorf("an IPv4 server at %s answered an IPv6-only echo", srv.URL)
+	}
+	if b, err := echo(t.Context(), "tcp4", srv.URL); err != nil || !strings.Contains(string(b), "ip=127.0.0.1:") {
+		t.Errorf("over IPv4 = %q, %v, want the trace", b, err)
 	}
 }
 
@@ -107,7 +124,7 @@ func v6Fixture(t *testing.T, e *echoes) *upFixture {
 	t.Helper()
 	f := newUpFixture(t)
 	f.kernel = newFakeNFT(true)
-	f.echo = e.echo
+	f.echo, f.echoURL = e.echo, testEcho
 	writeAt(t, f.root, "/proc/net/if_inet6", "2a010e0a125927ff0000000000000005 07 40 00 80     eth0\n")
 	writeAt(t, f.root, "/proc/net/ipv6_route", "00000000000000000000000000000000 00 00000000000000000000000000000000 00 2a010e0a125927100000000000000001 00000400 00000001 00000000 00000003     eth0\n")
 	writeAt(t, f.root, "/proc/sys/net/ipv6/conf/all/forwarding", "0\n")
@@ -172,7 +189,7 @@ func TestHoldLearns64(t *testing.T) {
 		done := make(chan error)
 		go func() { done <- n.hold(ctx) }()
 		synctest.Wait()
-		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_IPV6_ECHO") {
+		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_ADDRESS_ECHO") {
 			t.Errorf("IPv6Status after a failed ask = %+v, want the failure", st)
 		}
 		time.Sleep(echoInterval)
@@ -196,7 +213,7 @@ func TestHoldLearns64(t *testing.T) {
 		}
 		time.Sleep(echoInterval)
 		synctest.Wait()
-		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_IPV6_ECHO") {
+		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_ADDRESS_ECHO") {
 			t.Errorf("IPv6Status after a failed ask = %+v, want the failure, no /64 kept", st)
 		}
 		if passes6(fwd6(f)) {
@@ -206,8 +223,8 @@ func TestHoldLearns64(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Errorf("Hold = %v", err)
 		}
-		if !slices.Equal(slices.Compact(slices.Clone(e.urls)), []string{"https://echo.example/trace"}) {
-			t.Errorf("asked %q, want MANADE_IPV6_ECHO", e.urls)
+		if !slices.Equal(slices.Compact(slices.Clone(e.urls)), []string{testEcho}) {
+			t.Errorf("asked %q, want MANADE_ADDRESS_ECHO", e.urls)
 		}
 	})
 }
@@ -223,20 +240,35 @@ func TestHoldEndsWhenA64CannotLoad(t *testing.T) {
 	})
 }
 
-func TestNoEchoWithoutIPv6AndInternet(t *testing.T) {
-	f := newUpFixture(t)
-	f.echo = func(context.Context, string) ([]byte, error) {
-		t.Error("an IPv4 host asked its echo endpoint")
-		return nil, errors.New("no")
-	}
-	n := upNet(t, f, section())
-	if n.iPv6Status() != nil {
-		t.Error("an IPv4 host reports a /64")
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if err := n.hold(ctx); err != nil {
-		t.Errorf("Hold = %v", err)
+// A host asks nothing when it is told to ask nobody, and nothing without the
+// internet: its jobs reach GitHub alone.
+func TestAHostThatAsksNobody(t *testing.T) {
+	closed := section()
+	closed.Egress.Internet = false
+	for name, tc := range map[string]struct {
+		h   *config.Host
+		url string
+	}{"told none": {section(), ""}, "without the internet": {closed, testEcho}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newUpFixture(t)
+				f.echoURL = tc.url
+				f.echo = func(_ context.Context, network, _ string) ([]byte, error) {
+					t.Errorf("asked over %s", network)
+					return nil, errors.New("no")
+				}
+				n := upNet(t, f, tc.h)
+				stop := holding(t, n)
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				if reason, _ := n.ownHold(); n.iPv6Status() != nil || n.ownStatus() != nil || reason != "" {
+					t.Errorf("reports a /64 %v, an address %v, a hold %q; want none", n.iPv6Status(), n.ownStatus(), reason)
+				}
+				if err := stop(); err != nil {
+					t.Errorf("Hold = %v", err)
+				}
+			})
+		})
 	}
 }
 
