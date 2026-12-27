@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
@@ -117,9 +119,13 @@ func fingerprint(st *hostapi.Status) string {
 	if st.IPv6 != nil {
 		ipv6 = st.IPv6.Prefix.String()
 	}
-	return fmt.Sprintf("%s|%s|%d|%t|%v|%v|%v|%t|%s",
+	var own []netip.Addr
+	if st.OwnAddress != nil {
+		own = slices.SortedFunc(slices.Values(st.OwnAddress.Blocked), netip.Addr.Compare)
+	}
+	return fmt.Sprintf("%s|%s|%d|%t|%v|%v|%v|%t|%s|%v",
 		st.InstanceID, st.PolicyHash, st.Rules.Restored, st.Rules.RawOff,
-		st.Outward, st.DNS.Configured, st.DNS.Original, st.DNS.OriginalUnknown, ipv6)
+		st.Outward, st.DNS.Configured, st.DNS.Original, st.DNS.OriginalUnknown, ipv6, own)
 }
 
 // rekey moves a passing proof to st's fingerprint when st only narrowed

@@ -74,6 +74,11 @@ func TestLoadSelf(t *testing.T) {
 		env := map[string]string{"MANADE_ADDRESS_ECHO": "none", "MANADE_BLOCK": "198.51.100.7", "MANADE_ALLOW_IPV6": "true"}
 		_, err := loadSelf(t, env)
 		wantErr(t, err, "list this machine's IPv6 network in MANADE_BLOCK")
+		env["MANADE_ALLOW_INTERNET"] = "false"
+		if _, err := loadSelf(t, env); err != nil {
+			t.Errorf("without the internet: %v", err)
+		}
+		delete(env, "MANADE_ALLOW_INTERNET")
 		env["MANADE_BLOCK"] += ",2001:db8:1::/48"
 		if _, err := loadSelf(t, env); err != nil {
 			t.Errorf("with the IPv6 network named: %v", err)

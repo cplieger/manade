@@ -72,7 +72,7 @@ func (c *Ceiling) checkNamed() error {
 	if !names(netip.Addr.Is4) {
 		c.Warnings = append(c.Warnings, "MANADE_ADDRESS_ECHO=none: jobs with internet access can reach this machine's own public IPv4 address; list it in MANADE_BLOCK")
 	}
-	if c.IPv6 && !names(netip.Addr.Is6) {
+	if c.IPv6 && !c.NoInternet && !names(netip.Addr.Is6) {
 		return errors.New("MANADE_ADDRESS_ECHO=none with MANADE_ALLOW_IPV6=true: list this machine's IPv6 network in MANADE_BLOCK, such as 2001:db8:1::/48")
 	}
 	return nil
