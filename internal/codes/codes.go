@@ -56,17 +56,19 @@ const StreamingUnsupported errcode.Code = "streaming_unsupported"
 
 const rejoin = "Give the host a new join token."
 
+// The six codes without NoEffect answer a failed enrolment, which counts
+// against its sender (internal/enrol).
 var own = map[errcode.Code]httpwire.Spec{
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Run the host and the control plane from the same manade release.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},
-	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join token was made for.", NoEffect: true},
+	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join token was made for."},
 	HostNameInUse:       {Status: http.StatusConflict, Remediation: "Give this host another name, or remove the host or the join that holds the name.", NoEffect: true},
 	Unavailable:         {Status: http.StatusServiceUnavailable, Remediation: "Retry; the host retries on its own.", NoEffect: true},
-	TokenUnknown:        {Status: http.StatusForbidden, Remediation: rejoin, NoEffect: true},
-	TokenExpired:        {Status: http.StatusForbidden, Remediation: rejoin, NoEffect: true},
-	TokenUsed:           {Status: http.StatusForbidden, Remediation: rejoin, NoEffect: true},
-	NameHeld:            {Status: http.StatusForbidden, Remediation: "Press Join again on the enrolled host first, then give this host a new join token.", NoEffect: true},
-	RequestSignature:    {Status: http.StatusBadRequest, Remediation: "Send a certificate request signed by the key it names.", NoEffect: true},
+	TokenUnknown:        {Status: http.StatusForbidden, Remediation: rejoin},
+	TokenExpired:        {Status: http.StatusForbidden, Remediation: rejoin},
+	TokenUsed:           {Status: http.StatusForbidden, Remediation: rejoin},
+	NameHeld:            {Status: http.StatusForbidden, Remediation: "Press Join again on the enrolled host first, then give this host a new join token."},
+	RequestSignature:    {Status: http.StatusBadRequest, Remediation: "Send a certificate request signed by the key it names."},
 	UnknownProfile:      {Status: http.StatusNotFound, Remediation: "Deliver a section that defines the profile before starting a runner of it.", NoEffect: true},
 	ProfileRefused:      {Status: http.StatusForbidden, Remediation: "List this host in the profile, or start the runner on a host the profile lists.", NoEffect: true},
 	NotReady:            {Status: http.StatusConflict, Remediation: "Retry once the host reports the profile ready; the reason says what it waits for.", NoEffect: true},
