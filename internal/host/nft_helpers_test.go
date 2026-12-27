@@ -252,13 +252,13 @@ func (c *nftChain) header(l string) error {
 	if err != nil {
 		return fmt.Errorf("fake nft: chain header %q: %w", l, err)
 	}
-	switch {
-	case strings.Contains(l, "priority filter - 10;"):
-		c.prio = -10
-	case strings.Contains(l, "priority srcnat;"):
-		c.prio = 100
-	default:
-		return fmt.Errorf("fake nft: chain priority %q", l)
+	_, prio, _ := strings.Cut(l, "priority ")
+	prio, _, _ = strings.Cut(prio, ";")
+	if prio == "srcnat" {
+		prio = "100"
+	}
+	if c.prio, err = strconv.Atoi(prio); err != nil {
+		return fmt.Errorf("fake nft: chain priority %q: %w", l, err)
 	}
 	c.policy = strings.TrimSuffix(l[strings.Index(l, "policy ")+len("policy "):], ";")
 	return nil

@@ -28,11 +28,15 @@ const (
 	// take the probe's packets before manade's counting rules
 	// (https://github.com/torvalds/linux/blob/v6.12/net/netfilter/core.c#L154).
 	nftPriority = -10
+	// nftEarly is raw - 150, ahead of the kernel's defragmentation at -400,
+	// which answers a sender itself when fragments go missing, and of its
+	// connection tracking at -200.
+	nftEarly = -450
 	// nftSrcNAT is the priority srcnat names.
 	nftSrcNAT = 100
 )
 
-var nftChainNames = map[string]string{hookForward: "forward", hookOutput: "output", hookInput: "input"}
+var nftChainNames = map[string]string{hookPrerouting: "prerouting", hookForward: "forward", hookOutput: "output", hookInput: "input"}
 
 // renderNFT writes the payload. Each table is first added empty and deleted,
 // so the file loads whether or not the table exists, in one transaction.
@@ -49,7 +53,7 @@ func (rs *Ruleset) renderNFT() string {
 		b.WriteString(s.nft())
 	}
 	for _, c := range rs.chains {
-		fmt.Fprintf(&b, "\tchain %s {\n\t\ttype filter hook %s priority filter - 10; policy accept;\n", nftChainNames[c.hook], c.hook)
+		fmt.Fprintf(&b, "\tchain %s {\n\t\ttype filter hook %s priority %d; policy accept;\n", nftChainNames[c.hook], c.hook, c.priority())
 		for i := range c.rules {
 			fmt.Fprintf(&b, "\t\t%s\n", c.rules[i].nft())
 		}
@@ -61,6 +65,13 @@ func (rs *Ruleset) renderNFT() string {
 			nftNATTable, rs.nat.nft())
 	}
 	return b.String()
+}
+
+func (c *chain) priority() int {
+	if c.hook == hookPrerouting {
+		return nftEarly
+	}
+	return nftPriority
 }
 
 func (s *set) nftType() string {
@@ -193,8 +204,8 @@ func (r *rule) matches() []match {
 		proto := map[family]string{ipv4: "ipv4", ipv6: "ipv6"}[r.family]
 		ms = append(ms, match{left: "meta nfproto", right: []string{proto}, text: proto})
 	}
-	if r.saddr.IsValid() {
-		ms = append(ms, prefixMatch(l3+" saddr", []netip.Prefix{r.saddr}, false))
+	if len(r.saddr) > 0 {
+		ms = append(ms, prefixMatch(l3+" saddr", r.saddr, r.notSaddr))
 	}
 	if len(r.daddr) > 0 {
 		ms = append(ms, prefixMatch(l3+" daddr", r.daddr, r.notDaddr))
@@ -221,7 +232,7 @@ func (r *rule) matches() []match {
 }
 
 func (r *rule) hasL3() bool {
-	return r.saddr.IsValid() || len(r.daddr) > 0 || r.daddrSet != "" || r.probe != anyFamily || r.nd
+	return len(r.saddr) > 0 || len(r.daddr) > 0 || r.daddrSet != "" || r.probe != anyFamily || r.nd
 }
 
 // probeSets answers a counting rule's probe source and target sets.

@@ -108,11 +108,18 @@ var blocked6 = []netip.Prefix{
 
 var ula = netip.MustParsePrefix("fc00::/7")
 
+// linkScope6 are the IPv6 sources neighbour discovery and multicast reports
+// carry beside a job's own address; neither leaves its link.
+var linkScope6 = []netip.Prefix{netip.MustParsePrefix("::/128"), netip.MustParsePrefix("fe80::/10")}
+
 // Input is what a host's rule set is generated from.
 type Input struct {
 	// Host is the host's validated section; its DNS are the resolvers the
 	// output chain opens port 53 to.
 	Host *config.Host
+	// Job4 is the job network's IPv4 subnet; required unless the host is
+	// open.
+	Job4 netip.Prefix
 	// Job6 is the job network's IPv6 /64, inside fc00::/7; required when
 	// the host's egress has IPv6, ignored otherwise.
 	Job6 netip.Prefix
@@ -202,6 +209,7 @@ func (a action) blocks() bool { return a == drop || a == reject }
 
 const (
 	ctEstablished = "established,related"
+	ctRelated     = "related"
 	// ctOwn is ctEstablished without related. The kernel sends an ICMP error,
 	// a reject's among them, to the address a job's packet claims to come
 	// from, quotes the packet in it and calls it related to it.
@@ -215,7 +223,7 @@ type rule struct {
 	daddrSet string
 	ct       string
 	iif, oif iface
-	saddr    netip.Prefix
+	saddr    []netip.Prefix
 	daddr    []netip.Prefix
 	dports   []config.PortRange
 	proto    config.Protocol
@@ -224,6 +232,7 @@ type rule struct {
 	// probe is the family of a counting rule's probe sets, matched after
 	// the rule's own matches; anyFamily for a rule that is no counter.
 	probe    family
+	notSaddr bool
 	notDaddr bool
 	// mark matches the sockets carrying Mark.
 	mark bool
@@ -236,7 +245,7 @@ type rule struct {
 	after bool
 }
 
-// chain is one of the three filter chains, named by its hook.
+// chain is one of the filter chains, named by its hook.
 type chain struct {
 	hook  string
 	rules []rule
@@ -253,9 +262,10 @@ type set struct {
 }
 
 const (
-	hookForward = "forward"
-	hookOutput  = "output"
-	hookInput   = "input"
+	hookPrerouting = "prerouting"
+	hookForward    = "forward"
+	hookOutput     = "output"
+	hookInput      = "input"
 	// hookPostrouting is also the masquerade chain's name.
 	hookPostrouting = "postrouting"
 )
@@ -285,6 +295,9 @@ func (in *Input) check() error {
 		}
 	}
 	errs = append(errs, in.checkControlPlane()...)
+	if !in.Job4.IsValid() || !in.Job4.Addr().Is4() {
+		errs = append(errs, fmt.Errorf("egress: the job network's IPv4 subnet %s is none", in.Job4))
+	}
 	if in.Host.Egress.IPv6 {
 		if !in.Job6.IsValid() || !ula.Contains(in.Job6.Addr()) {
 			errs = append(errs, fmt.Errorf("egress: the job network's IPv6 prefix %s is not a /64 inside %s", in.Job6, ula))
@@ -325,6 +338,7 @@ func (rs *Ruleset) build(in *Input) {
 	}
 	cp := in.exceptions(v6)
 	rs.chains = []chain{
+		{hook: hookPrerouting, rules: prerouting(in, v6)},
 		{hook: hookForward, rules: counted(forward(cp.drops, block, jobs, v6), v6)},
 		{hook: hookOutput, rules: counted(output(&outputIn{dns: in.Host.DNS, marked: cp.accepts, block: block, dest: own, v6: v6, nd: v6 || in.KeepIPv6}), v6)},
 		{hook: hookInput, rules: counted(input(v6), v6)},
@@ -332,7 +346,7 @@ func (rs *Ruleset) build(in *Input) {
 	rs.sets = []set{{name: setProbe4, family: ipv4}, {name: setTarget4, family: ipv4}}
 	if v6 {
 		rs.sets = append(rs.sets, set{name: setProbe6, family: ipv6}, set{name: setTarget6, family: ipv6})
-		rs.nat = &rule{family: ipv6, oif: iface{name: jobBridges.name, glob: true, not: true}, saddr: in.Job6, action: masquerade}
+		rs.nat = &rule{family: ipv6, oif: iface{name: jobBridges.name, glob: true, not: true}, saddr: []netip.Prefix{in.Job6}, action: masquerade}
 	}
 	if !e.Internet {
 		rs.sets = append(rs.sets, set{name: setGitHub4, family: ipv4, timeout: true, elems: in.learned()})
@@ -482,6 +496,19 @@ func jobDNS(dns []netip.Addr, v6 bool) []rule {
 	return rs
 }
 
+// prerouting drops what a job sends under an address outside the job
+// network, before the kernel tracks or answers it. With a forged address a
+// job opens a connection between two others, whose second half the forward
+// chain passes as established, and has the kernel's ICMP errors, which quote
+// its packet, go wherever it likes.
+func prerouting(in *Input, v6 bool) []rule {
+	rs := []rule{{iif: jobBridges, saddr: []netip.Prefix{in.Job4}, notSaddr: true, action: drop}}
+	if !v6 {
+		return append(rs, rule{iif: jobBridges, family: ipv6, action: drop})
+	}
+	return append(rs, rule{iif: jobBridges, saddr: outermost(append([]netip.Prefix{in.Job6}, linkScope6...)), notSaddr: true, action: drop})
+}
+
 // forward is the forward chain: the exception sets' drops cp and block,
 // the MANADE_BLOCK6 drops, come ahead of the allow accepts that open dest.
 // What a job may not reach outside is rejected, so its connection ends at
@@ -491,7 +518,9 @@ func forward(cp, block, dest []rule, v6 bool) []rule {
 	if !v6 {
 		rs = append(rs, rule{family: ipv6, action: drop})
 	}
-	rs = append(rs, rule{ct: ctEstablished, action: accept})
+	// A job's own ICMP errors get no way out: which addresses one of them is
+	// related to differs between kernels.
+	rs = append(rs, rule{ct: ctOwn, action: accept}, rule{iif: iface{name: jobBridges.name, glob: true, not: true}, ct: ctRelated, action: accept})
 	all := slices.Concat(cp, block, dest)
 	for i := range all {
 		r := all[i]
@@ -620,8 +649,8 @@ func (r *rule) matchFamily() family {
 		return r.family
 	case r.nd:
 		return ipv6
-	case r.saddr.IsValid():
-		return familyOf(r.saddr.Addr())
+	case len(r.saddr) > 0:
+		return familyOf(r.saddr[0].Addr())
 	case len(r.daddr) > 0:
 		return familyOf(r.daddr[0].Addr())
 	case r.daddrSet != "":

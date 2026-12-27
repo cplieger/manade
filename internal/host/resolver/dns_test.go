@@ -138,7 +138,7 @@ func TestMalformed(t *testing.T) {
 		{"a pointer loop", loop},
 		{"a pointer loop over a long label", longLoop},
 		{"a 256-octet name", queryWire(9, nameOf(62), typeA)},
-		{"a 257-octet name across pointers", hopsOf(63)},
+		{"a pointer in the question", append(append([]byte(nil), q[:12]...), 1, 'a', 0xc0, 20, 0, 1, 0, 1, 3, 'c', 'o', 'm', 0)},
 		{"a label type the format reserves", badLabel},
 		{"two questions", twoQuestions},
 		{"a question cut short", q[:len(q)-1]},
@@ -156,13 +156,18 @@ func TestMalformed(t *testing.T) {
 	})
 	t.Run("a 255-octet name across pointers", func(t *testing.T) {
 		want := strings.Join([]string{strings.Repeat("a", 63), strings.Repeat("b", 63), strings.Repeat("c", 63), strings.Repeat("d", 61)}, ".")
-		if rq, err := parseQuestion(hopsOf(61)); err != nil || rq.name != want {
-			t.Errorf("parseQuestion = %q, %v", rq.name, err)
+		if name, _, err := readName(hopsOf(61), headerLen); err != nil || name != want {
+			t.Errorf("readName = %q, %v", name, err)
+		}
+	})
+	t.Run("a 257-octet name across pointers", func(t *testing.T) {
+		if name, _, err := readName(hopsOf(63), headerLen); err == nil {
+			t.Errorf("readName accepted it as %q", name)
 		}
 	})
 	t.Run("a pointer loop over a long label stops at the name bound", func(t *testing.T) {
-		if n := testing.AllocsPerRun(20, func() { _, _ = parseQuestion(longLoop) }); n > 80 {
-			t.Errorf("parseQuestion made %v allocations", n)
+		if n := testing.AllocsPerRun(20, func() { _, _, _ = readName(longLoop, headerLen) }); n > 80 {
+			t.Errorf("readName made %v allocations", n)
 		}
 	})
 	t.Run("an answer cut short", func(t *testing.T) {

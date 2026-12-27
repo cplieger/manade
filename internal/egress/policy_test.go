@@ -13,6 +13,9 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
+// job4 is the job network of every rule set the tests generate.
+var job4 = pfx("172.30.0.0/24")
+
 func pfx(s string) netip.Prefix { return netip.MustParsePrefix(s) }
 func addr(s string) netip.Addr  { return netip.MustParseAddr(s) }
 
@@ -57,7 +60,7 @@ func scenarios() []scenario {
 	offState := State{GitHub: learnedGitHub}
 	off6State := State{Own64: learned.Own64, GitHub: learnedGitHub}
 	return []scenario{
-		{name: "internet", in: Input{Host: &config.Host{
+		{name: "internet", in: Input{Job4: job4, Host: &config.Host{
 			Name: "default",
 			DNS:  config.DefaultDNS,
 			Egress: config.Egress{Internet: true, Allow: []config.Allow{
@@ -65,18 +68,19 @@ func scenarios() []scenario {
 				{To: pfx("192.168.2.0/24"), Protocol: config.ProtocolBoth, Ports: ports([2]uint16{8000, 8100}, [2]uint16{9000, 9000})},
 			}},
 		}}},
-		{name: "internet-off", in: Input{Host: &config.Host{
+		{name: "internet-off", in: Input{Job4: job4, Host: &config.Host{
 			Name:   "offline",
 			DNS:    []netip.Addr{addr("192.168.1.53"), addr("1.1.1.1"), addr("192.168.1.53")},
 			Egress: config.Egress{},
 		}, State: offState}},
-		{name: "ipv6", in: Input{Host: v6Host(true), Job6: job6, State: learned}},
-		{name: "ipv6-unlearned", in: Input{Host: v6Host(true), Job6: job6}},
-		{name: "ipv6-internet-off", in: Input{Host: v6Host(false), Job6: job6, State: off6State}},
-		{name: "open", in: Input{Host: &config.Host{Name: "open", DNS: config.DefaultDNS, Egress: config.Egress{Open: true, Internet: true}}}},
+		{name: "ipv6", in: Input{Job4: job4, Host: v6Host(true), Job6: job6, State: learned}},
+		{name: "ipv6-unlearned", in: Input{Job4: job4, Host: v6Host(true), Job6: job6}},
+		{name: "ipv6-internet-off", in: Input{Job4: job4, Host: v6Host(false), Job6: job6, State: off6State}},
+		{name: "open", in: Input{Job4: job4, Host: &config.Host{Name: "open", DNS: config.DefaultDNS, Egress: config.Egress{Open: true, Internet: true}}}},
 		{name: "block6", in: block6Input()},
 		{name: "enrolled", in: enrolledInput()},
 		{name: "enrolled-ipv6-target", in: Input{
+			Job4: job4,
 			Host: &config.Host{Name: "offline", DNS: config.DefaultDNS},
 			ControlPlane: &ControlPlane{
 				Newest:   Target{Addrs: []netip.Addr{addr("2001:db8:7::77")}, Port: 7464},
@@ -87,6 +91,7 @@ func scenarios() []scenario {
 			State:    offState,
 		}},
 		{name: "enrolled-ipv6", in: Input{
+			Job4:   job4,
 			Host:   v6Host(true),
 			Job6:   job6,
 			Block6: []netip.Prefix{pfx("2001:db8:9::/48")},
@@ -105,6 +110,7 @@ func scenarios() []scenario {
 // a newest address that repeats one in another family's form.
 func enrolledInput() Input {
 	return Input{
+		Job4: job4,
 		Host: &config.Host{
 			Name: "remote",
 			DNS:  config.DefaultDNS,
@@ -124,6 +130,7 @@ func enrolledInput() Input {
 // resolver inside it.
 func block6Input() Input {
 	return Input{
+		Job4: job4,
 		Host: &config.Host{
 			Name: "v6",
 			DNS:  []netip.Addr{addr("1.1.1.1"), addr("2001:db8:1:7::53")},
@@ -173,6 +180,7 @@ func TestGenerateLearnedTimeoutCeiling(t *testing.T) {
 	t.Parallel()
 	// A DNS TTL may reach 2^31-1 s (RFC 2181 section 8).
 	in := Input{
+		Job4: job4,
 		Host: &config.Host{Name: "offline", DNS: config.DefaultDNS},
 		State: State{GitHub: []Learned{
 			{Addr: addr("140.82.112.3"), Left: 2147483 * time.Second},
@@ -196,6 +204,7 @@ func TestGenerateLearnedLeavesBlockedOut(t *testing.T) {
 	t.Parallel()
 	const hour = time.Hour
 	in := Input{
+		Job4: job4,
 		Host: &config.Host{Name: "offline", DNS: config.DefaultDNS, Egress: config.Egress{
 			IPv6: true, Block6: []netip.Prefix{pfx("2a01:e0a:1::/48")},
 		}},
@@ -299,7 +308,7 @@ func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			in := Input{Host: tc.host, Job6: pfx("fdc6:6d61:6e61:6465::/64"), State: State{Self64: pfx("2a01:e0a:1259:2710::/64")}}
+			in := Input{Job4: job4, Host: tc.host, Job6: pfx("fdc6:6d61:6e61:6465::/64"), State: State{Self64: pfx("2a01:e0a:1259:2710::/64")}}
 			rs, err := Generate(&in)
 			if err != nil {
 				t.Fatal(err)
@@ -368,14 +377,14 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			in := Input{Host: &cfg.Hosts[0], Job6: pfx("fdc6:6d61:6e61:6465::/64"), Block6: tc.ceiling.Block6, State: State{Own64: own64, Self64: self64}}
+			in := Input{Job4: job4, Host: &cfg.Hosts[0], Job6: pfx("fdc6:6d61:6e61:6465::/64"), Block6: tc.ceiling.Block6, State: State{Own64: own64, Self64: self64}}
 			rs, err := Generate(&in)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, kept := range slices.Concat([]netip.Prefix{own64, self64}, tc.ceiling.Block6) {
 				for _, c := range rs.chains {
-					if c.hook != hookInput {
+					if c.hook == hookForward || c.hook == hookOutput {
 						checkDroppedFirst(t, c, kept)
 					}
 				}
@@ -404,11 +413,46 @@ func TestGenerateRejectsOnlyWhatJobsSendOut(t *testing.T) {
 	}
 }
 
+// A job that forges its address opens a connection between two others and
+// then sends to one of them as the other. So a packet's sender is checked
+// before the kernel tracks it (-200) or puts fragments together (-400).
+func TestGenerateDropsForgedSendersFirst(t *testing.T) {
+	t.Parallel()
+	for _, sc := range scenarios() {
+		if sc.in.Host.Egress.Open {
+			continue
+		}
+		rs, err := Generate(&sc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &rs.chains[0]
+		if c.hook != hookPrerouting || c.priority() >= -400 {
+			t.Fatalf("%s: the first chain hooks %s at %d", sc.name, c.hook, c.priority())
+		}
+		want := []string{`iifname "manade*" ip saddr != 172.30.0.0/24 drop`, `iifname "manade*" meta nfproto ipv6 drop`}
+		if sc.in.Host.Egress.IPv6 {
+			want[1] = `iifname "manade*" ip6 saddr != { ::, fdc6:6d61:6e61:6465::/64, fe80::/10 } drop`
+		}
+		var got []string
+		for i := range c.rules {
+			got = append(got, c.rules[i].nft())
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: prerouting = %q, want %q", sc.name, got, want)
+		}
+	}
+	if _, err := Generate(&Input{Host: &config.Host{Name: "none"}}); err == nil {
+		t.Error("Generate built rules without the job network's subnet")
+	}
+}
+
 // The host answers a job's blocked packet at the address it claims to come
 // from. Such an answer, which the kernel calls related, meets the output
 // chain's drops like any packet of the host's own, so a job cannot have the
-// host carry its bytes to the LAN.
-func TestGenerateOutputPassesNoRelatedPacket(t *testing.T) {
+// host carry its bytes to the LAN. Nor does a job's own ICMP error pass for
+// being related.
+func TestGeneratePassesNoRelatedPacketOfAJob(t *testing.T) {
 	t.Parallel()
 	for _, sc := range scenarios() {
 		rs, err := Generate(&sc.in)
@@ -417,8 +461,8 @@ func TestGenerateOutputPassesNoRelatedPacket(t *testing.T) {
 		}
 		for _, c := range rs.chains {
 			for i := range c.rules {
-				if r := &c.rules[i]; c.hook == hookOutput && r.action == accept && strings.Contains(r.ct, "related") {
-					t.Errorf("%s: output rule %d accepts %s", sc.name, i, r.ct)
+				if r := &c.rules[i]; (c.hook == hookOutput || c.hook == hookForward && !r.iif.not) && r.action == accept && strings.Contains(r.ct, "related") {
+					t.Errorf("%s: %s rule %d accepts %s", sc.name, c.hook, i, r.ct)
 				}
 			}
 		}

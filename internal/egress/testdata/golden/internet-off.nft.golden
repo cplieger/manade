@@ -15,12 +15,18 @@ table inet manade {
 		size 65536
 		elements = { 140.82.112.3 timeout 3600s, 140.82.112.4 timeout 1801s }
 	}
+	chain prerouting {
+		type filter hook prerouting priority -450; policy accept;
+		iifname "manade*" ip saddr != 172.30.0.0/24 drop
+		iifname "manade*" meta nfproto ipv6 drop
+	}
 	chain forward {
-		type filter hook forward priority filter - 10; policy accept;
+		type filter hook forward priority -10; policy accept;
 		iifname "manade*" oifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 counter
 		iifname "manade*" oifname "manade*" drop
 		meta nfproto ipv6 drop
-		ct state established,related accept
+		ct state established accept
+		iifname != "manade*" ct state related accept
 		iifname "manade*" ip daddr @manade-gh4 accept
 		iifname "manade*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } ip saddr @manade-probe4 ip daddr @manade-target4 counter
 		iifname "manade*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } reject with icmpx admin-prohibited
@@ -33,7 +39,7 @@ table inet manade {
 		ip saddr @manade-probe4 ip daddr @manade-target4 counter
 	}
 	chain output {
-		type filter hook output priority filter - 10; policy accept;
+		type filter hook output priority -10; policy accept;
 		oifname "lo" accept
 		ct state established accept
 		meta nfproto ipv6 drop
@@ -46,7 +52,7 @@ table inet manade {
 		ip saddr @manade-probe4 ip daddr @manade-target4 counter
 	}
 	chain input {
-		type filter hook input priority filter - 10; policy accept;
+		type filter hook input priority -10; policy accept;
 		iifname "lo" accept
 		ct state established,related accept
 		iifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 counter

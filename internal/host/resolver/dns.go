@@ -53,13 +53,16 @@ func parseQuestion(msg []byte) (question, error) {
 	if len(msg) < headerLen || binary.BigEndian.Uint16(msg[4:]) != 1 {
 		return question{}, errMalformed
 	}
-	name, end, err := readName(msg, headerLen)
-	if err != nil || end+4 > len(msg) {
+	// The first name has none before it to point to (RFC 1035 §4.1.4). A
+	// pointer here leads into bytes that bare clears or cuts, so the upstream
+	// would read another name than the one judged.
+	labels, end, ptr, _, err := readLabels(msg, headerLen, maxName)
+	if err != nil || ptr >= 0 || end+4 > len(msg) {
 		return question{}, errMalformed
 	}
 	return question{
 		id: binary.BigEndian.Uint16(msg), answers: binary.BigEndian.Uint16(msg[6:]),
-		name:  name,
+		name:  foldName(labels),
 		qtype: binary.BigEndian.Uint16(msg[end:]), cls: binary.BigEndian.Uint16(msg[end+2:]),
 		end: end + 4,
 	}, nil
@@ -122,12 +125,15 @@ func readName(msg []byte, off int) (name string, next int, err error) {
 			next = past
 		}
 		if ptr < 0 {
-			return urlform.FoldHostASCII(strings.Join(labels, ".")), next, nil
+			return foldName(labels), next, nil
 		}
 		off = ptr
 	}
 	return "", 0, errMalformed
 }
+
+// foldName joins escaped labels into one name with A-Z folded to a-z.
+func foldName(labels []string) string { return urlform.FoldHostASCII(strings.Join(labels, ".")) }
 
 // readLabels reads labels from off up to the name's end or a compression
 // pointer, answering them escaped, the offset past what it read, the

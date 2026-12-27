@@ -40,7 +40,7 @@ func index(rules []rule, match func(*rule) bool) int {
 var exceptionSets = []string{setCP4, setCP6, setLast4, setLast6, setJoin4, setJoin6}
 
 // The forward chain drops the exception sets right after the established
-// accept, ahead of the MANADE_BLOCK6 drops and every allow accept, so an
+// and related accepts, ahead of the MANADE_BLOCK6 drops and every allow accept, so an
 // allow entry covering the control plane's address never reopens it; the
 // output chain accepts each target's marked dials right after the
 // established accept, ahead of the IPv6 drop.
@@ -55,7 +55,7 @@ func TestGenerateExceptionOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			fwd, out := chainOf(t, rs, hookForward), chainOf(t, rs, hookOutput)
-			established := index(fwd, func(r *rule) bool { return r.ct == ctEstablished })
+			established := index(fwd, func(r *rule) bool { return r.ct == ctRelated })
 			firstAllow := index(fwd, func(r *rule) bool { return r.action == accept && r.ct == "" })
 			lastSetDrop := -1
 			for i, r := range fwd {
@@ -64,7 +64,7 @@ func TestGenerateExceptionOrder(t *testing.T) {
 				}
 			}
 			if first := index(fwd, func(r *rule) bool { return r.action == reject && r.daddrSet != "" }); first != established+2 {
-				t.Errorf("the first exception drop is at %d, want right after the established accept at %d and its counter", first, established)
+				t.Errorf("the first exception drop is at %d, want right after the related accept at %d and its counter", first, established)
 			}
 			if lastSetDrop > firstAllow {
 				t.Errorf("an exception drop at %d follows the first allow accept at %d", lastSetDrop, firstAllow)

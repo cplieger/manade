@@ -1,6 +1,7 @@
 package host
 
 import (
+	"net/netip"
 	"testing"
 
 	"github.com/cplieger/manade/internal/config"
@@ -18,7 +19,7 @@ func TestTheFakeNFTKernelListsWhatItLoaded(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			k := newFakeNFT(false)
 			l := &ruleLoader{Run: k.run, Root: tree(t, nil)}
-			rs, err := egress.Generate(&egress.Input{Host: h})
+			rs, err := egress.Generate(&egress.Input{Job4: netip.MustParsePrefix("172.30.0.0/24"), Host: h})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -30,7 +31,7 @@ func TestTheFakeNFTKernelListsWhatItLoaded(t *testing.T) {
 	t.Run("a rule taken out reads as differing", func(t *testing.T) {
 		k := newFakeNFT(false)
 		l := &ruleLoader{Run: k.run, Root: tree(t, nil)}
-		rs, err := egress.Generate(&egress.Input{Host: section()})
+		rs, err := egress.Generate(&egress.Input{Job4: netip.MustParsePrefix("172.30.0.0/24"), Host: section()})
 		if err != nil {
 			t.Fatal(err)
 		}

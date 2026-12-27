@@ -453,9 +453,10 @@ func TestForwardAnswersOnlyListedNames(t *testing.T) {
 		return [][]byte{response(q, 0, aRR("140.82.121.10", 60))}
 	})
 	l, m := NewLearner(k.write, slog.New(slog.DiscardHandler)), newMatcher(meta)
-	at := serve(t, NewForwarder([]netip.AddrPort{up}, func() *Learning {
+	fw := NewForwarder([]netip.AddrPort{up}, func() *Learning {
 		return &Learning{Match: m, Learner: l, Only: true}
-	}, slog.New(slog.DiscardHandler)))
+	}, slog.New(slog.DiscardHandler))
+	at := serve(t, fw)
 	const typeTXT = 16
 	for _, network := range []string{"udp", "tcp"} {
 		for _, qtype := range []uint16{typeA, typeAAAA, typeTXT} {
@@ -469,6 +470,14 @@ func TestForwardAnswersOnlyListedNames(t *testing.T) {
 		if got := rcodeOf(ask(t, "udp", at, queryWire(6, wire, typeA))); got != rcodeNoName {
 			t.Errorf("%s: rcode = %d, want %d", name, got, rcodeNoName)
 		}
+	}
+	// The name points into the header, whose counts point on to a listed name
+	// behind the question: judged whole it is listed, sent alone it is not.
+	crafted := queryWire(8, append(append([]byte{8}, "c2VjcmV0"...), 0xc0, 6), typeA)
+	crafted[6], crafted[7] = 0xc0, byte(len(crafted))
+	crafted = append(crafted, wireName("actions.githubusercontent.com")...)
+	if resp := fw.answer(t.Context(), "udp", crafted); resp != nil {
+		t.Errorf("a question with a pointer was answered %x", resp)
 	}
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the upstream was asked %d times, want never", n)

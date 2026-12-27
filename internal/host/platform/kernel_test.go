@@ -27,11 +27,11 @@ func TestCheckKernel(t *testing.T) {
 	}{
 		"nftablesAndCFSv2":     {layout: v2Layout(), nft: true},
 		"nftablesAndCFSv1":     {layout: with(v1Layout(), map[string]string{"/sys/fs/cgroup/cpu/cpu.cfs_quota_us": "-1\n", "/sys/fs/cgroup/cpu/cpu.cfs_period_us": "100000\n"}), nft: true},
-		"noNFTables":           {layout: v2Layout(), want: "manade-host: kernel " + release + " lacks nf_tables" + remedy},
-		"noReject":             {layout: v2Layout(), nft: true, noRej: true, want: "manade-host: kernel " + release + " lacks nf_tables reject (nft_reject_inet)" + remedy},
+		"noNFTables":           {layout: v2Layout(), want: "manade-host: kernel " + release + " lacks nf_tables" + remedy + " (refused: " + nftList + ")"},
+		"noReject":             {layout: v2Layout(), nft: true, noRej: true, want: "manade-host: kernel " + release + " lacks nf_tables reject (nft_reject_inet)" + remedy + " (refused: " + nftCheck + ")"},
 		"noCFSv1":              {layout: v1Layout(), nft: true, want: "manade-host: kernel " + release + " lacks CFS bandwidth control" + remedy},
 		"noCFSv2":              {layout: withoutCPUMax(v2Layout()), nft: true, want: "manade-host: kernel " + release + " lacks CFS bandwidth control" + remedy},
-		"neitherNamesNFTables": {layout: v1Layout(), want: "manade-host: kernel " + release + " lacks nf_tables" + remedy},
+		"neitherNamesNFTables": {layout: v1Layout(), want: "manade-host: kernel " + release + " lacks nf_tables" + remedy + " (refused: " + nftList + ")"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
