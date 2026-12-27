@@ -143,8 +143,10 @@ func realHost(t *testing.T, name string) string {
 			t.Errorf("removing %s: %v: %s", ctr, err, out)
 		}
 	})
-	dockerRun(t, "run", "-d", "--name", ctr, "--privileged", "--cgroupns=private", "-e", "MANADE_JOIN_TOKEN="+tok.Token,
-		"-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
+	// Jobs get the memory of the container's limit, and Docker starts a host
+	// again that ends to restart.
+	dockerRun(t, "run", "-d", "--name", ctr, "--privileged", "--cgroupns=private", "--memory=3g", "--restart=unless-stopped",
+		"-e", "MANADE_JOIN_TOKEN="+tok.Token, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
 	return ctr
 }
 
