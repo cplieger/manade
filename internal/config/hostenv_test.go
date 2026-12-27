@@ -71,6 +71,13 @@ func TestLoadSelf(t *testing.T) {
 				t.Errorf("MANADE_BLOCK=%q: echo %q, warnings %q, %v; want %d", block, cfg.AddressEcho, cfg.Ceiling.Warnings, err, warned)
 			}
 		}
+		env := map[string]string{"MANADE_ADDRESS_ECHO": "none", "MANADE_BLOCK": "198.51.100.7", "MANADE_ALLOW_IPV6": "true"}
+		_, err := loadSelf(t, env)
+		wantErr(t, err, "list this machine's IPv6 network in MANADE_BLOCK")
+		env["MANADE_BLOCK"] += ",2001:db8:1::/48"
+		if _, err := loadSelf(t, env); err != nil {
+			t.Errorf("with the IPv6 network named: %v", err)
+		}
 	})
 	t.Run("ownEcho", func(t *testing.T) {
 		cfg, err := loadSelf(t, map[string]string{"MANADE_HOST": "nas", "MANADE_ADDRESS_ECHO": "https://echo.example/ip"})

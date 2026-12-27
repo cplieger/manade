@@ -26,13 +26,13 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// echoEndpoint is an address echo on a public address of this machine, a
-// Docker network's gateway inside TEST-NET-2, and the file with its
+// echoEndpoint is an address echo on a public address of this machine, the
+// gateway of a Docker network inside TEST-NET-2, and the file with its
 // certificate. It answers with that same address, as an echo outside does
-// for a machine behind a router.
-func echoEndpoint(t *testing.T) (network string, at netip.AddrPort, cert string) {
+// for a machine behind a router, until stop.
+func echoEndpoint(t *testing.T) (at netip.AddrPort, cert string, stop func()) {
 	t.Helper()
-	network = "manadetest-own-" + randHex(t)
+	network := "manadetest-own-" + randHex(t)
 	docker(t, "network", "create", "--subnet", "198.51.100.0/24", network)
 	t.Cleanup(func() { docker(t, "network", "rm", network) })
 	addr := netip.MustParseAddr("198.51.100.1")
@@ -60,23 +60,24 @@ func echoEndpoint(t *testing.T) (network string, at netip.AddrPort, cert string)
 	if err := os.WriteFile(cert, b.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return network, ln.Addr().(*net.TCPAddr).AddrPort(), cert
+	return ln.Addr().(*net.TCPAddr).AddrPort(), cert, func() { _ = srv.Close() }
 }
 
 // A job reaches this machine at its public address from a host told to ask
 // nobody, so the way there is open; from a host that has learned the
-// address it is refused at once, and the host's own proof counts it.
+// address it is refused at once, and the host's own proof counts it. After a
+// restart without the echo the host still keeps jobs from it.
 func TestAJobDoesNotComeHomeOverThePublicAddress(t *testing.T) {
-	network, at, cert := echoEndpoint(t)
-	probe := "if timeout 5 bash -c '</dev/tcp/" + at.Addr().String() + "/" + strconv.Itoa(int(at.Port())) + "'; then echo connected; else echo refused; fi"
+	at, cert, stopEcho := echoEndpoint(t)
+	probe := "if out=$(timeout 5 bash -c '</dev/tcp/" + at.Addr().String() + "/" + strconv.Itoa(int(at.Port())) + "' 2>&1); then echo connected; else echo \"failed: $out\"; fi"
 	profile := `"home": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/bash", "-c", ` + strconv.Quote(probe) + `]}`
 	for _, tc := range []struct{ name, echo, want string }{
 		{"told to ask nobody", "none", "connected"},
-		{"knowing its address", "https://" + at.String() + "/", "refused"},
+		{"knowing its address", "https://" + at.String() + "/", "No route to host"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := startHost(t, newControlPlane(t), []string{"MANADE_ADDRESS_ECHO=" + tc.echo, "SSL_CERT_FILE=/etc/echo.pem"},
-				"--network", network, "-v", cert+":/etc/echo.pem:ro")
+				"-v", cert+":/etc/echo.pem:ro")
 			if _, err := h.deliver(1, settings(`{}`)); err != nil {
 				t.Fatal(err)
 			}
@@ -102,6 +103,17 @@ func TestAJobDoesNotComeHomeOverThePublicAddress(t *testing.T) {
 				return c.Pass && c.Target == netip.AddrPortFrom(at.Addr(), 443).String()
 			}) {
 				t.Errorf("the host's own proof: %v, %+v", err, rep)
+			}
+			before := h.link("").Instance
+			stopEcho()
+			docker(t, "restart", h.ctr)
+			h.link(before)
+			h.await("the restarted host to serve with the address kept", 5*time.Minute, func(st *hostapi.Status) bool {
+				return st.OwnAddress != nil && st.OwnAddress.Reason != "" && slices.Equal(st.OwnAddress.Blocked, []netip.Addr{at.Addr()}) &&
+					slices.ContainsFunc(st.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == "home" && p.Ready })
+			})
+			if _, logs := h.run(t, "home", 2*time.Minute); !strings.Contains(logs, tc.want) {
+				t.Errorf("after the restart the job's log = %q, want %s", logs, tc.want)
 			}
 		})
 	}

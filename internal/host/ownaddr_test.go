@@ -121,14 +121,27 @@ func TestAnOwnAddressGoesAWeekAfterItWasSeen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := t.TempDir() + "/own.json"
 		o := newOwnAddresses(t.Context(), path, slog.New(slog.DiscardHandler))
-		o.add(t.Context(), netip.MustParseAddr("198.51.100.7"))
+		o.add(netip.MustParseAddr("198.51.100.7"))
 		time.Sleep(ownKept - time.Hour)
-		o.add(t.Context(), netip.MustParseAddr("198.51.100.8"))
+		if again := netip.MustParseAddr("198.51.100.7"); o.moves(again) || !o.moves(netip.MustParseAddr("198.51.100.8")) {
+			t.Error("the address held changes what is held, or a new one does not")
+		}
+		o.add(netip.MustParseAddr("198.51.100.8"))
+		o.save(t.Context())
 		if got := fmt.Sprint(o.held()); got != "[198.51.100.8 198.51.100.7]" {
 			t.Errorf("within the week held %s, want both", got)
 		}
 		time.Sleep(time.Hour)
-		for name, o := range map[string]*ownAddresses{"held": o, "read again": newOwnAddresses(t.Context(), path, slog.New(slog.DiscardHandler))} {
+		if got := len(o.held()); got != 2 {
+			t.Errorf("between two asks held %d, want the one due still held", got)
+		}
+		again := newOwnAddresses(t.Context(), path, slog.New(slog.DiscardHandler))
+		if last := netip.MustParseAddr("198.51.100.8"); !o.moves(last) {
+			t.Error("an address due changes nothing")
+		} else {
+			o.add(last)
+		}
+		for name, o := range map[string]*ownAddresses{"held": o, "read again": again} {
 			if got := fmt.Sprint(o.held()); got != "[198.51.100.8]" {
 				t.Errorf("a week after the first, %s: %s, want the second alone", name, got)
 			}

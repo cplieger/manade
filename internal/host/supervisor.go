@@ -721,10 +721,12 @@ func (s *supervisor) probeHost() probe.Host {
 	in := egress.ProbeInput{
 		Host: h, OutwardGateway: n.Gateway4, Original: n.Original, ControlPlane: n.controlPlane(),
 	}
+	ph := probe.Host{Sources: []netip.Addr{s.outward.Address}}
 	if st := n.ownStatus(); st != nil && len(st.Blocked) > 0 {
 		in.Own4 = st.Blocked[0]
+	} else if st != nil {
+		ph.NoOwn = st.Reason
 	}
-	ph := probe.Host{Sources: []netip.Addr{s.outward.Address}}
 	if h.Egress.IPv6 {
 		in.OutwardGateway6, in.Own6 = n.Gateway6, n.Addr6
 		ph.Sources = append(ph.Sources, n.Addr6)
