@@ -23,9 +23,9 @@ gcc -o libs libs.c $(pkg-config --cflags --libs openssl zlib) || fail "gcc again
 
 # What actions/setup-go does: go.dev's newest release, run as uid 1001.
 arch=$(dpkg --print-architecture)
-read -r v sum < <(curl -fsSL --retry 3 --retry-all-errors 'https://go.dev/dl/?mode=json' \
+read -r v sum < <(curl -fsSL --retry 7 --retry-max-time 150 --retry-all-errors 'https://go.dev/dl/?mode=json' \
   | jq -r --arg a "$arch" '.[0] as $r | $r.files[] | select(.os == "linux" and .arch == $a and .kind == "archive") | "\($r.version) \(.sha256)"')
-curl -fsSL --retry 3 --retry-all-errors -o go.tgz "https://go.dev/dl/$v.linux-$arch.tar.gz"
+curl -fsSL --retry 7 --retry-max-time 150 --retry-all-errors -o go.tgz "https://go.dev/dl/$v.linux-$arch.tar.gz"
 printf '%s  go.tgz\n' "$sum" | sha256sum -c --quiet || fail "go checksum"
 tar -xzf go.tgz
 export PATH="$w/go/bin:$PATH" GOPATH="$w/gopath" GOCACHE="$w/gocache" GOTOOLCHAIN=local GOFLAGS='' CGO_ENABLED=1
