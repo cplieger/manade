@@ -176,8 +176,8 @@ func (g *generation) applyStatus(i int, st *hostapi.Status) {
 func (g *generation) judge(i int) {
 	h, st := g.hosts[i], g.hosts[i].st
 	h.ready = readiness(g.cfg, h.cfg.Name, st)
-	want := g.sections[h.cfg.Name]
-	h.current = want != "" && st.Section.State == hostapi.SectionRunning && st.Section.Hash == want
+	want, ok := g.sections[h.cfg.Name]
+	h.current = ok && st.Section.State == hostapi.SectionRunning && st.Section.Hash == want.Hash
 	if !h.up {
 		// A host not up reports no limits to judge its capacity by.
 		return

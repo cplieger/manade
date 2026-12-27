@@ -59,6 +59,7 @@ func TestAHostsStateCarriesItsDetail(t *testing.T) {
 	t.Run("settingsNotApplied", func(t *testing.T) {
 		t.Parallel()
 		r := quietRig(t, oneHost())
+		r.hosts[0].set(func(f *fakeHost) { f.delivery = hostapi.ErrApplying })
 		r.apply(cloneConfig(r.cfg), "default")
 		r.pass()
 		got := r.hostLog.statesOf("default")

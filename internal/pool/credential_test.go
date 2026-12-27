@@ -131,7 +131,7 @@ type credentialRun struct {
 	cfg      *config.Config
 	log      *sessionLog
 	next     *credentialGitHub
-	sections map[string]string
+	sections map[string]Section
 }
 
 func credentialSide(g *credentialGitHub) *GitHub { return &GitHub{ScaleSets: g, REST: g, Sweep: g} }
@@ -146,7 +146,7 @@ func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
 	old := &credentialGitHub{fakeGitHub: newFakeGitHub(cfg), log: log, name: "old"}
 	c = &credentialRun{
 		cfg: cfg, log: log, next: &credentialGitHub{fakeGitHub: newFakeGitHub(cfg), log: log, name: "new"},
-		sections: map[string]string{"default": sectionHash(1)},
+		sections: map[string]Section{"default": section(1)},
 	}
 	h := newFakeHost(cfg, "default", sectionHash(1))
 	c.reg = NewRegistry(&Settings{Config: cfg, GitHub: credentialSide(old), Revision: 1, Sections: c.sections}, &Deps{

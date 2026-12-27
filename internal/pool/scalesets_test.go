@@ -182,7 +182,7 @@ func TestALostScaleSetFoundUnderItsIDReopensItsSession(t *testing.T) {
 		gh := &losingGitHub{fakeGitHub: newFakeGitHub(cfg)}
 		reg := NewRegistry(&Settings{
 			Config: cfg, GitHub: &GitHub{ScaleSets: gh, REST: gh, Sweep: gh}, Revision: 1,
-			Sections: map[string]string{"default": sectionHash(1)},
+			Sections: map[string]Section{"default": section(1)},
 		}, &Deps{
 			Links: &fakeLinks{hosts: []*fakeHost{newFakeHost(cfg, "default", sectionHash(1))}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
 			Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),

@@ -18,6 +18,7 @@ import (
 // HostAPI is one connected host's API.
 type HostAPI interface {
 	Status(ctx context.Context) (hostapi.Status, error)
+	DeliverSection(ctx context.Context, sec *hostapi.Section) (hostapi.SectionAnswer, error)
 	LaunchRunner(ctx context.Context, req *hostapi.RunnerRequest) (hostapi.RunnerAnswer, error)
 	Runners(ctx context.Context) (hostapi.RunnerList, error)
 	DeleteRunner(ctx context.Context, name string, diag bool) ([]byte, error)
@@ -81,13 +82,12 @@ type GitHub struct {
 
 // Settings is one settings revision as the pool reads it: the model, the
 // credential's GitHub side (nil with no credential, which serves no scope)
-// and, by host name, the hash of the section the control plane delivers
-// that host for this revision. A host serves only while it runs that
-// section.
+// and, by host name, the section the pool delivers that host for this
+// revision. A host serves only while it runs that section.
 type Settings struct {
 	Config   *config.Config
 	GitHub   *GitHub
-	Sections map[string]string
+	Sections map[string]Section
 	Revision uint64
 }
 

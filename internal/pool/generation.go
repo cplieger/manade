@@ -41,7 +41,7 @@ type generation struct {
 	// gh is the credential's GitHub side, noCredential with none.
 	gh       *GitHub
 	cfg      *config.Config
-	sections map[string]string
+	sections map[string]Section
 	sets     map[*book]*set
 	now      func() time.Time
 	kick     chan struct{}

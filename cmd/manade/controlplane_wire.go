@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
+	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
@@ -28,6 +29,29 @@ func githubSide(gh *config.GitHub, m *obs.Metrics, log *slog.Logger) (*pool.GitH
 		return nil, err
 	}
 	return &pool.GitHub{ScaleSets: github.NewScaleSets(gh, tr, rest, version), REST: rest, Sweep: github.NewSweep(rest)}, nil
+}
+
+// poolSettings answers settings document doc as the pool reads it, with the
+// section of each host.
+func poolSettings(doc string, revision uint64, gh *pool.GitHub) (*pool.Settings, error) {
+	cfg, err := config.Parse([]byte(doc), nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := config.Sections([]byte(doc), cfg)
+	if err != nil {
+		return nil, err
+	}
+	sections := make(map[string]pool.Section, len(raw))
+	for name, settings := range raw {
+		sec := hostapi.Section{Revision: hostapi.Revision(revision), Settings: settings} //nolint:gosec // G115: revisions count from 1
+		hash, err := sec.Hash()
+		if err != nil {
+			return nil, err
+		}
+		sections[name] = pool.Section{Hash: hash, Body: sec}
+	}
+	return &pool.Settings{Config: cfg, GitHub: gh, Sections: sections, Revision: revision}, nil
 }
 
 // hostLinks answers the pool each connected host's API.

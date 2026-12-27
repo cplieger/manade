@@ -77,6 +77,11 @@ type fakeHost struct {
 	held     chan struct{}
 	name     string
 	section  string
+	// pending and refused are the sections it holds and refuses beside it;
+	// delivery, set, is its answer to a delivery, each kept in delivered.
+	pending, refused string
+	delivery         error
+	delivered        []hostapi.Section
 	// policy is the policy hash the status reports, "policy" when empty;
 	// narrowed its PolicyNarrowedFrom.
 	policy, narrowed string
@@ -150,12 +155,16 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 		return hostapi.Status{}, errCut
 	}
 	if f.notUp != nil {
-		return hostapi.Status{InstanceID: f.instance(), Section: hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionWaiting)}}, nil
+		return hostapi.Status{InstanceID: f.instance(), Section: hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionWaiting), Hash: f.section}}, nil
 	}
 	h, _ := f.cfg.Host(f.name)
+	sec := hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section, PendingHash: f.pending}
+	if f.refused != "" {
+		sec.Refused = &hostapi.SectionRefusal{Hash: f.refused}
+	}
 	st := hostapi.Status{
 		InstanceID: f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
-		Section:       hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section},
+		Section:       sec,
 		Limits:        hostapi.HostLimits{MilliCPUs: hostapi.Quantity(max(h.Capacity.MilliCPUs, 64000)), Memory: 1 << 50},
 		Memory:        hostapi.MemoryStatus{Limit: 1 << 50, Admissible: 1 << 49, Reserve: 1 << 28},
 		Data:          hostapi.DataStatus{Size: 1 << 50, Free: 1 << 49},
@@ -167,6 +176,28 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 		}
 	}
 	return st, nil
+}
+
+// DeliverSection takes a section, whose settings a test's are its hash, and
+// runs it at once.
+func (f *fakeHost) DeliverSection(_ context.Context, sec *hostapi.Section) (hostapi.SectionAnswer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.delivered = append(f.delivered, *sec)
+	if f.delivery != nil {
+		return hostapi.SectionAnswer{}, f.delivery
+	}
+	f.section, f.pending, f.refused = strings.Trim(string(sec.Settings), `"`), "", ""
+	if errors.Is(f.notUp, hostapi.ErrWaitingForSection) {
+		f.notUp = nil
+	}
+	return hostapi.SectionAnswer{Hash: f.section, Applies: hostapi.SectionApplied}, nil
+}
+
+func (f *fakeHost) deliveries() []hostapi.Section {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.delivered)
 }
 
 func (f *fakeHost) LaunchRunner(_ context.Context, req *hostapi.RunnerRequest) (hostapi.RunnerAnswer, error) {
@@ -900,11 +931,16 @@ func sideOf(g *fakeGitHub) *GitHub { return &GitHub{ScaleSets: g, REST: g, Sweep
 // sectionHash is the hash of the section revision rev delivers.
 func sectionHash(rev uint64) string { return fmt.Sprintf("section-%d", rev) }
 
+// section is revision rev's section of a fake host.
+func section(rev uint64) Section {
+	return Section{Hash: sectionHash(rev), Body: hostapi.Section{Revision: hostapi.Revision(rev), Settings: []byte(strconv.Quote(sectionHash(rev)))}}
+}
+
 // settings is the rig's current revision as the pool reads it.
 func (r *rig) settings() *Settings {
-	s := &Settings{Config: r.cfg, GitHub: r.side, Revision: r.rev, Sections: map[string]string{}}
+	s := &Settings{Config: r.cfg, GitHub: r.side, Revision: r.rev, Sections: map[string]Section{}}
 	for i := range r.cfg.Hosts {
-		s.Sections[r.cfg.Hosts[i].Name] = sectionHash(r.rev)
+		s.Sections[r.cfg.Hosts[i].Name] = section(r.rev)
 	}
 	return s
 }
