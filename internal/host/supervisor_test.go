@@ -118,7 +118,7 @@ func TestRunServesItsAPIOverTheChannel(t *testing.T) {
 	s.opts.Version = "v-test"
 	ctx, cancel := context.WithCancel(t.Context())
 	ran := make(chan error, 1)
-	go func() { ran <- s.runLinked(ctx, hostlink.One(sock, dialSocket(sock))) }()
+	go func() { ran <- s.runLinked(ctx, hostlink.One(sock, dialSocket(sock, os.Geteuid()))) }()
 	var l *hostlink.Link
 	for deadline := time.Now().Add(10 * time.Second); l == nil; {
 		if time.Now().After(deadline) {
