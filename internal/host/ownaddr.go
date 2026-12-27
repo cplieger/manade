@@ -1,7 +1,6 @@
 package host
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -172,7 +171,7 @@ func (o *ownAddresses) hold() (reason hostapi.Reason, detail string) {
 	if o.asked && len(o.heldLocked()) > 0 {
 		return "", ""
 	}
-	return hostapi.ReasonOwnAddressUnknown, fmt.Sprintf("the machine's own public address, which jobs must not reach, is not known: %v; %s", cmp.Or(o.err, errors.New("no address was seen in the last seven days")), ownRemedy)
+	return hostapi.ReasonOwnAddressUnknown, fmt.Sprintf("the machine's own public address, which jobs must not reach, is not known: %v; %s", o.err, ownRemedy)
 }
 
 func (o *ownAddresses) status() *hostapi.OwnAddressStatus {
