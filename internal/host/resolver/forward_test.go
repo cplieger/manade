@@ -429,6 +429,42 @@ func TestForwardLearnsNothingForALookalikeName(t *testing.T) {
 	}
 }
 
+// Without an allow entry an internet: false host reaches listed names
+// alone. A question for any other name is answered at once and leaves the
+// host by no upstream, whatever it asks for, so it can carry nothing out.
+func TestForwardAnswersOnlyListedNames(t *testing.T) {
+	k := &kernelSets{}
+	var asked atomic.Int64
+	up := upstream(t, func(q []byte) [][]byte {
+		asked.Add(1)
+		return [][]byte{response(q, 0, aRR("140.82.121.10", 60))}
+	})
+	l, m := NewLearner(k.write, slog.New(slog.DiscardHandler)), newMatcher(meta)
+	at := serve(t, NewForwarder([]netip.AddrPort{up}, func() *Learning {
+		return &Learning{Match: m, Learner: l, Only: true}
+	}, slog.New(slog.DiscardHandler)))
+	const typeTXT = 16
+	for _, network := range []string{"udp", "tcp"} {
+		for _, qtype := range []uint16{typeA, typeAAAA, typeTXT} {
+			q := query(5, "c2VjcmV0.example.com", qtype)
+			if resp := ask(t, network, at, q); !slices.Equal(resp, noRecords(q, mustQuestion(t, q), rcodeNoName)) {
+				t.Errorf("%s, type %d = %x, want the name answered as one that does not exist", network, qtype, resp)
+			}
+		}
+	}
+	for name, wire := range map[string][]byte{"a look-alike": wireName("g\u0130thub.com"), "one label holding a dot": wireLabels("github.com")} {
+		if got := rcodeOf(ask(t, "udp", at, queryWire(6, wire, typeA))); got != rcodeNoName {
+			t.Errorf("%s: rcode = %d, want %d", name, got, rcodeNoName)
+		}
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("the upstream was asked %d times, want never", n)
+	}
+	if got := rcodeOf(ask(t, "udp", at, query(7, "codeload.github.com", typeA))); got != rcodeOK || asked.Load() != 1 || len(k.all()) != 1 {
+		t.Errorf("a listed name: rcode %d, %d questions upstream, %d writes; want it asked for and learned", got, asked.Load(), len(k.all()))
+	}
+}
+
 // An internet: false host learns IPv4 only, so a listed name's AAAA query
 // is answered at once with no records (RFC 2308 §2.2's NODATA), asking no
 // upstream and learning nothing; an unlisted name's is relayed, since an

@@ -59,6 +59,10 @@ func Listen(ctx context.Context, addr netip.AddrPort) (net.PacketConn, net.Liste
 type Learning struct {
 	Match   *Matcher
 	Learner *Learner
+	// Only answers a name Match does not list as one that does not exist,
+	// asking no upstream: its address could not be reached, and the question
+	// itself would leave the host.
+	Only bool
 }
 
 // Forwarder answers each query from its upstreams within its budget and,
@@ -206,6 +210,9 @@ func (f *Forwarder) answer(ctx context.Context, network string, query []byte) []
 	// wait on an IPv6 address the rules would drop.
 	if listed && q.qtype == typeAAAA {
 		return noRecords(query, q, rcodeOK)
+	}
+	if l != nil && l.Only && !listed {
+		return noRecords(query, q, rcodeNoName)
 	}
 	qctx, cancel := context.WithTimeout(ctx, f.budget)
 	defer cancel()

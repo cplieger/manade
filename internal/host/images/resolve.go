@@ -13,9 +13,14 @@ import (
 // errResolve is a registry name the host's lookup did not resolve.
 var errResolve = errors.New("the image's registry did not resolve")
 
-// refusal is a registry an internet: false host resolved outside its allow
-// entries; detail is what the status says.
+// refusal is a registry an internet: false host may not reach; detail is
+// what the status says.
 type refusal struct{ detail string }
+
+// refusedUnlisted is the detail of a registry given by a name GitHub's list
+// lacks, on a host with no allow entry.
+const refusedUnlisted = "the image's registry is outside GitHub's own names, which are all a host with egress.internet: false and no allow entry reaches; " +
+	"use an image on ghcr.io, or add an allow entry covering the registry's address"
 
 // refusedDetail is a refusal's detail: the addresses outside the allow
 // entries, typed values the host's lookup answered, and never the registry
@@ -34,9 +39,10 @@ func join(addrs []netip.Addr) string {
 }
 
 // resolve decides whether r may be pulled now. Only a registry given by name
-// on an internet: false host is resolved: an address the config already
-// checked, and a name in GitHub's list, are reached as they are. A lookup
-// that fails is an error, which takes the backoff like a failed pull.
+// on an internet: false host with an allow entry is resolved: an address the
+// config already checked, and a name in GitHub's list, are reached as they
+// are, and without an entry no other name is. A lookup that fails is an
+// error, which takes the backoff like a failed pull.
 func (m *Manager) resolve(ctx context.Context, r *ref) (served bool, err error) {
 	m.mu.Lock()
 	h := m.host
@@ -49,6 +55,10 @@ func (m *Manager) resolve(ctx context.Context, r *ref) (served bool, err error) 
 	if _, perr := netip.ParseAddr(name); perr == nil {
 		m.setRefused(r, nil)
 		return true, nil
+	}
+	if len(h.Egress.Allow) == 0 {
+		m.refuse(r, refusedUnlisted, "")
+		return false, nil
 	}
 	addrs, err := m.lookup(ctx, name)
 	if err != nil || len(addrs) == 0 {
@@ -64,12 +74,18 @@ func (m *Manager) resolve(ctx context.Context, r *ref) (served bool, err error) 
 		m.setRefused(r, nil)
 		return true, nil
 	}
-	m.setRefused(r, &refusal{detail: refusedDetail(outside)})
+	m.refuse(r, refusedDetail(outside), join(outside))
+	return false, nil
+}
+
+// refuse sets r refused with detail and logs it once, with the addresses
+// outside the allow entries, "" when none was looked up.
+func (m *Manager) refuse(r *ref, detail, outside string) {
+	m.setRefused(r, &refusal{detail: detail})
 	m.mu.Lock()
 	names := profileNames(r)
 	m.mu.Unlock()
-	m.log.Warn("A profile is not ready: its registry resolved outside the host's allow entries", "profiles", names, "reason", "refused", "outside", join(outside))
-	return false, nil
+	m.log.Warn("A profile is not ready: its host may not reach the image's registry", "profiles", names, "reason", "refused", "outside", outside)
 }
 
 func (m *Manager) setRefused(r *ref, ref *refusal) {

@@ -358,6 +358,28 @@ func TestRefusedRegistryServedAgainAtRefresh(t *testing.T) {
 	})
 }
 
+// Without an allow entry an internet: false host reaches GitHub's names
+// alone, so any other registry is refused with the reason, not looked up.
+func TestAnUnlistedRegistryIsRefusedWithoutAnAllowEntry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const ref = "registry.example.com/ci/runner:1"
+		h := offlineHost()
+		h.Egress.Allow = nil
+		hs := newHarness(t, h, &config.Profile{Name: "lab", Image: ref})
+		hs.cfg.ByName = func(name string) bool { return name == "ghcr.io" }
+		hs.cfg.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+			t.Error("the registry was looked up")
+			return nil, nil
+		}
+		hs.start()
+		defer hs.stop()
+		s := hs.status(t, "lab")
+		if s.Ready || s.Reason != hostapi.ReasonRefused || !strings.Contains(s.Detail, "add an allow entry") || strings.Contains(s.Detail, "example.com") || len(hs.d.pullsOf(ref)) != 0 {
+			t.Errorf("status = %+v with %d pulls; want it refused with the way out, naming no registry", s, len(hs.d.pullsOf(ref)))
+		}
+	})
+}
+
 func TestReloadResolvesARefusedRegistryAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const ref = "registry.lan:5000/ci/runner:1"

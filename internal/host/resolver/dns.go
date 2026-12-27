@@ -27,6 +27,7 @@ type rcode uint16
 const (
 	rcodeOK      rcode = 0
 	rcodeFail    rcode = 2
+	rcodeNoName  rcode = 3
 	rcodeRefused rcode = 5
 )
 
