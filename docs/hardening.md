@@ -94,5 +94,5 @@ A profile without `disk` lets a job fill the filesystem that holds its writable 
 - A kernel escape. Jobs share the host's kernel. Use `runtime: runsc` where that matters.
 - A job's own secrets. A job can read the secrets its workflow gives it, as on any runner.
 - Internet access. Jobs reach the internet, to download packages and tools.
-- The host firewall. Until both [firewall rules](firewall.md) are in place, a job can reach services on the host and the LAN.
+- The host firewall. Until the [firewall rules](firewall.md) are in place, a job can reach services on the host and the LAN.
 - Disk. See the section above.

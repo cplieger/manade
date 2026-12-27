@@ -19,7 +19,7 @@ manade gives your private repositories runners that cost no Actions minutes and 
 
 manade is built for a personal account or an organization with private repositories and a Linux host to spare. It polls GitHub, so it needs no public address and no webhook.
 
-You need a Linux host with Docker Engine 19.03 or later, a GitHub App you create for the pool, and root on the host to add two firewall rules.
+You need a Linux host with Docker Engine 19.03 or later, a GitHub App you create for the pool, and root on the host to add the firewall rules.
 
 Consider [Actions Runner Controller](https://github.com/actions/actions-runner-controller) if you run Kubernetes and want runners as pods that it scales.
 
