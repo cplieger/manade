@@ -288,8 +288,8 @@ func (n *hostNet) hostRefusals(h *config.Host, r row) ([]config.FieldError, erro
 // accepts it, saves it before it answers how it applies. While the host
 // boots it answers hostapi.ErrStarting, and during a rebuild
 // hostapi.ErrApplying, and judges nothing. Before the host's first section
-// it hands the section to the waiting boot. The settings of a section a
-// boot of this run refused are refused with that boot's errors.
+// it hands the section to the waiting boot. A section a boot refused is
+// judged anew: what failed it can have been the network's or GitHub's.
 func (s *supervisor) deliver(ctx context.Context, sec *hostapi.Section) (hostapi.SectionAnswer, error) {
 	s.sectionMu.Lock()
 	defer s.sectionMu.Unlock()
@@ -306,11 +306,6 @@ func (s *supervisor) deliver(ctx context.Context, sec *hostapi.Section) (hostapi
 	}
 	if err != nil {
 		return hostapi.SectionAnswer{}, err
-	}
-	if u := s.unbootable; u != nil && u.Hash == next.hash {
-		sr := &hostapi.SectionRefusedError{Errors: u.Errors}
-		s.refuse(sec, sr)
-		return hostapi.SectionAnswer{}, sr
 	}
 	deliver := s.deliverUp
 	if s.phase.Load() == phaseWaiting {

@@ -2,12 +2,6 @@
   "description": "Staging entries for symbols whose production reader is not built yet. Each reason names the code that will read the symbol; that change deletes the entry, and a stale entry fails the run.",
   "ignore": [
     {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/hostapi#Client.DeliverSection",
-      "path": "internal/hostapi/client.go",
-      "reason": "staging: the settings store's applier, which delivers each host its section, reads it; delete this entry when it does"
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/manade/internal/pool#Waiting.Created",
       "path": "internal/pool/reasons.go",

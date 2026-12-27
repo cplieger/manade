@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/connerr"
@@ -41,6 +42,23 @@ func ReadOriginal(r platform.Root) (egress.Resolvers, error) {
 	return egress.ParseResolvConf(b), nil
 }
 
+// rewritten is set once this process has written its resolv.conf.
+var rewritten atomic.Bool
+
+// Resolver is net.DefaultResolver for the host's process: once it has
+// written its resolv.conf, it asks the forwarder that file names. Go goes on
+// asking the resolvers it read there before for up to five seconds, and the
+// rules of an internet: false host refuse those.
+func Resolver() *net.Resolver {
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, server string) (net.Conn, error) {
+		if rewritten.Load() {
+			server = netip.AddrPortFrom(ForwarderAddr, 53).String()
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, network, server)
+	}}
+}
+
 // WriteResolvConf writes content over the resolv.conf in place.
 func WriteResolvConf(r platform.Root, content []byte) error {
 	f, err := os.OpenFile(r.Path(resolvConf), os.O_WRONLY|os.O_TRUNC|os.O_CREATE, 0o644)
@@ -54,6 +72,7 @@ func WriteResolvConf(r platform.Root, content []byte) error {
 	if err != nil {
 		return fmt.Errorf("writing %s: %w", resolvConf, err)
 	}
+	rewritten.Store(true)
 	return nil
 }
 

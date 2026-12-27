@@ -30,6 +30,11 @@ type host struct {
 	// provedAt is when the proof in proved passed, and probeUntil the
 	// deadline of the probe of probing.
 	beat, passed, provedAt, probeUntil time.Time
+	// judgedAt is when the host last took or refused its section; refusal is
+	// why it refuses it, "" once it runs it, and undelivered why sending it
+	// failed, "" once it did not. The host's pass alone uses them.
+	judgedAt             time.Time
+	refusal, undelivered string
 	// st is the last status read, nil until one answers; report is the
 	// last probe's report, nil until one answers.
 	st     *hostapi.Status
@@ -176,8 +181,8 @@ func (g *generation) applyStatus(i int, st *hostapi.Status) {
 func (g *generation) judge(i int) {
 	h, st := g.hosts[i], g.hosts[i].st
 	h.ready = readiness(g.cfg, h.cfg.Name, st)
-	want := g.sections[h.cfg.Name]
-	h.current = want != "" && st.Section.State == hostapi.SectionRunning && st.Section.Hash == want
+	want, ok := g.sections[h.cfg.Name]
+	h.current = ok && st.Section.State == hostapi.SectionRunning && st.Section.Hash == want.Hash
 	if !h.up {
 		// A host not up reports no limits to judge its capacity by.
 		return

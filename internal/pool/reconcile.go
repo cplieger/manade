@@ -43,6 +43,10 @@ func (disconnected) Runners(context.Context) (hostapi.RunnerList, error) {
 	return hostapi.RunnerList{}, errDisconnected
 }
 
+func (disconnected) DeliverSection(context.Context, *hostapi.Section) (hostapi.SectionAnswer, error) {
+	return hostapi.SectionAnswer{}, errDisconnected
+}
+
 func (disconnected) DeleteRunner(context.Context, string, bool) ([]byte, error) {
 	return nil, errDisconnected
 }
@@ -217,6 +221,7 @@ func (g *generation) reconcileHost(ctx context.Context, i int) {
 		g.down(ctx, i, err)
 		return
 	}
+	g.deliver(ctx, i, &st)
 	g.mu.Lock()
 	h.seq++
 	begin := h.seq

@@ -162,14 +162,14 @@ func serveOpen(ctx context.Context, r *cpRun, st *store.Store, path string) int 
 
 // serveStore runs the pool and its loops over st until ctx ends.
 func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
-	first, err := config.Parse([]byte(firstBoot), nil, nil)
-	if err != nil {
-		r.log.Error("The first run's settings do not validate", "error", err)
-		return 1
-	}
 	gh, err := githubSide(&r.cfg.GitHub, r.metrics, r.log)
 	if err != nil {
 		r.log.Error("The control plane could not build its GitHub client", "error", err)
+		return 1
+	}
+	first, err := poolSettings(firstBoot, 1, gh)
+	if err != nil {
+		r.log.Error("The first run's settings do not validate", "error", err)
 		return 1
 	}
 	ln, err := listenHosts(hostsSocket)
@@ -201,11 +201,11 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	}
 	srv := hosts.srv
 	rec := history.NewRecorder(st, r.log)
-	reg := pool.NewRegistry(&pool.Settings{Config: first, GitHub: gh}, &pool.Deps{
+	reg := pool.NewRegistry(first, &pool.Deps{
 		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: settleLog{r.log},
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Log: r.log,
 	})
-	settings := func() *config.Config { return first }
+	settings := func() *config.Config { return first.Config }
 	keeper := history.NewHousekeeper(st, settings, r.log)
 	adm := httpserver.New(admin.Handler(&admin.Options{
 		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return settings().HostAddress }, Log: r.log,

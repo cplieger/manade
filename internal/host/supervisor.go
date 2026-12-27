@@ -104,11 +104,7 @@ type supervisor struct {
 	// state is the host's state, saved unless unsaved, both under
 	// sectionMu.
 	state hostState
-	// unbootable is the section a boot of this run refused, under
-	// sectionMu: its settings delivered again would restart the host into
-	// the same refusal.
-	unbootable *hostapi.SectionRefusal
-	view       atomic.Pointer[hostapi.SectionStatus]
+	view  atomic.Pointer[hostapi.SectionStatus]
 	// seams are the kernel and daemon the host boots on.
 	seams *seams
 	// arrived hands the first section delivered to a waiting boot; changed
@@ -414,7 +410,6 @@ func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted
 	fb := s.fallback()
 	restart := b.written && (fb == nil || s.ipv6Lost(b, fb.host))
 	s.refuse(&next.raw, &hostapi.SectionRefusedError{Errors: errs})
-	s.unbootable = s.refused
 	st := hostState{}
 	if fb != nil {
 		st.Section = &fb.raw
@@ -474,8 +469,8 @@ func (s *supervisor) fallback() *accepted {
 }
 
 // bootSaved loads the host's state: the section it boots on, when it
-// still validates, and the refusal a boot saved before restarting, whose
-// settings are refused for this run only, so it leaves the state at once.
+// still validates, and the refusal a boot saved before restarting, which
+// this run alone tells, so it leaves the state at once.
 // A refusal stays in the file while the state cannot be saved; saving any
 // change to the host's settings, or keepSaving, takes it out.
 func (s *supervisor) bootSaved(ctx context.Context) {
@@ -490,7 +485,7 @@ func (s *supervisor) bootSaved(ctx context.Context) {
 	defer s.sectionMu.Unlock()
 	s.state = st
 	if r := st.Refused; r != nil {
-		s.refused, s.unbootable = r, r
+		s.refused = r
 		s.state.Refused = nil
 		_ = s.save(context.WithoutCancel(ctx))
 		s.publish()
@@ -819,8 +814,10 @@ func (s *supervisor) outwardAddrs() hostapi.Outward {
 }
 
 // systemSeams is the real kernel and daemon, with host self's echo
-// endpoint and MANADE_BLOCK.
+// endpoint and MANADE_BLOCK. It sets the process's net.DefaultResolver, so
+// it comes before anything that looks a name up.
 func systemSeams(self *config.Self, log *slog.Logger) *seams {
+	net.DefaultResolver = netsetup.Resolver()
 	return &seams{
 		Run: platform.Exec, Lookup: netsetup.LookupVia, Random: rand.Reader,
 		PickStorage: func(dir string) (platform.StoragePick, error) {

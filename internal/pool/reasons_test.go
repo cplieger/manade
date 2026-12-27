@@ -89,6 +89,7 @@ func TestEachHostReasonAndTheJobReasonItGives(t *testing.T) {
 			r.apply(cfg)
 		}},
 		{name: "olderSection", host: hostSettingsNotApplied, detail: "waiting_for_section", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
+			r.hosts[0].set(func(f *fakeHost) { f.delivery = hostapi.ErrApplying })
 			r.apply(cloneConfig(r.cfg), "default")
 		}},
 		{name: "pendingSection", host: hostSettingsNotApplied, detail: "restart_pending", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
