@@ -6,24 +6,27 @@ The API names no forge, no account and no repository. A start carries the runner
 
 ## The version and the channel
 
-The API's version is `manade-host/14`. Its major moves with every wire change to the host table, which a digest of the generated document tracks. A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/14`. It names itself in these headers:
+The API has a version such as 1.0. The first number rises when a host and a control plane of the versions before and after can no longer work together, the second when something is added, and a corrected text raises neither. So hosts and control plane can be updated one after the other, in any order, as long as the first number stays. What a second number added is asked only of a host that has it, and a host refuses a setting it does not know. Two tests compare the document and the keys of a section with those of the current version and say which number to raise. A new protection raises the first number, although no test sees it.
+
+A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/1`, where 1 is the version's first number. It names itself in these headers:
 
 | Header | Value |
 | --- | --- |
 | `Manade-Host` | The host's name |
+| `Manade-Api` | The host's version of this API, such as `1.0` |
 | `Manade-Build` | The host's build version |
 | `Manade-Instance` | An ID for this run of the host |
 | `Manade-Section` | The revision of the section the host last applied, absent before its first |
 
-The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/14`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
+The control plane answers `101 Switching Protocols` with `Upgrade: manade-host/1`. The connection then carries HTTP/2 with prior knowledge: the host serves the API on it, and the control plane is the client.
 
-A host of another version gets `426 host_version_mismatch` with `Upgrade: manade-host/14` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, `remediation`, `want` (the control plane's version) and `got` (the host's).
+A host with another first number gets `426 host_version_mismatch` with `Upgrade: manade-host/1` and `Connection: Upgrade`. Its body keeps a shape any version reads: `code`, `message`, which names the side to update, `remediation`, `want` (what the control plane speaks) and `got` (what the host asked for).
 
 Every other refusal before the upgrade, and every answer of `/enrol` and `/renew` but a certificate, is httpwire's error envelope: `code`, `message`, `remediation` and `request_id`, with `retry_after_ms` and a `Retry-After` header when the host should wait:
 
 | Status | Code | When |
 | --- | --- | --- |
-| 400 | `bad_request` | A header names no valid host, or an enrolment's body is malformed |
+| 400 | `bad_request` | A header names no valid host or version, or an enrolment's body is malformed |
 | 400 | `request_signature` | An enrolment's certificate request is not signed by the key it names |
 | 403 | `name_mismatch` | Over TLS, the upgrade's name differs from the host's certificate, or an enrolment's from its join token |
 | 403 | `certificate_required` | Over TLS, the host presented no certificate on a route that needs one |

@@ -32,6 +32,9 @@ type Link struct {
 	cc   *http.ClientConn
 	conn *watchedConn
 	Hello
+	// Version is the host's version of the host API, whose Major is this
+	// control plane's.
+	Version httpwire.APIVersion
 }
 
 // Done is closed once the connection has closed.
@@ -45,7 +48,11 @@ func (l *Link) Close() error {
 // replaceWarnKeys caps the host names the replaced-connection warning
 // tracks: no host count bounds them, and far fewer hosts ever enrol, so
 // past it names share one overflow window instead of growing the map.
-const replaceWarnKeys = 1024
+// refusedWarnKeys does so for names no certificate vouches for.
+const (
+	replaceWarnKeys = 1024
+	refusedWarnKeys = 64
+)
 
 // ServerOptions configure NewServer; the zero value admits every socket
 // name and reads time.Now.
@@ -68,8 +75,9 @@ type Server struct {
 	admit func(ctx context.Context, name string) *httpwire.Error
 	links map[string]*Link
 	// replaced limits the warning for a name whose connection keeps being
-	// replaced, which two hosts holding one identity cause.
-	replaced *slogx.Limited
+	// replaced, which two hosts holding one identity cause; refused, apart
+	// since anybody can bring it about, that for a host of another version.
+	replaced, refused *slogx.Limited
 	// conns holds, by host name, every connection a TLS handshake admitted
 	// with a certificate, until it closes.
 	conns map[string]map[*trackedConn]struct{}
@@ -97,13 +105,13 @@ func NewServer(o *ServerOptions) *Server {
 	}
 	s := &Server{
 		log: cmp.Or(o.Log, slog.Default()), now: o.Now, admit: o.AdmitSocket,
-		links: map[string]*Link{}, replaced: slogx.NewLimited(time.Minute, replaceWarnKeys), conns: map[string]map[*trackedConn]struct{}{},
+		links: map[string]*Link{}, replaced: slogx.NewLimited(time.Minute, replaceWarnKeys), refused: slogx.NewLimited(time.Minute, refusedWarnKeys), conns: map[string]map[*trackedConn]struct{}{},
 		ping: pingTimeout, handshake: handshakeTimeout, sweep: sweepEvery,
 	}
 	if s.now == nil {
 		s.now = time.Now
 	}
-	s.replaced.Now = s.now
+	s.replaced.Now, s.refused.Now = s.now, s.now
 	return s
 }
 
@@ -228,7 +236,15 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	got := r.Header.Get("Upgrade")
 	if got != protocol || !hasToken(r.Header.Values("Connection"), "upgrade") {
+		name := clean(r.Header.Get(headerName), 64)
+		s.refused.Log(r.Context(), s.log, slog.LevelWarn, name, "A host of another version was refused",
+			"host", name, "host_speaks", clean(got, 64), "speaks", protocol, "update", behind(got))
 		writeVersionRefusal(w, got)
+		return
+	}
+	version, ok := httpwire.ParseAPIVersion(r.Header.Get(headerAPI))
+	if !ok || version.Major != hostapi.Version.Major {
+		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: httpwire.CodeBadRequest, Message: headerAPI + " names no version of " + protocol})
 		return
 	}
 	hello, err := helloFrom(r.Header)
@@ -251,6 +267,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("A host's connection failed during its upgrade", "host", textsafe.NewUntrusted(hello.Name), "error", err)
 		return
 	}
+	link.Version = version
 	s.register(link)
 }
 
@@ -328,7 +345,7 @@ func (s *Server) register(l *Link) {
 	s.mu.Unlock()
 	go s.watch(l)
 	if old == nil {
-		s.log.Info("A host connected", "host", textsafe.NewUntrusted(l.Name), "build", textsafe.NewUntrusted(l.Build), "instance", textsafe.NewUntrusted(l.Instance), "section", textsafe.NewUntrusted(l.Section))
+		s.log.Info("A host connected", "host", textsafe.NewUntrusted(l.Name), "build", textsafe.NewUntrusted(l.Build), "api", l.Version.String(), "behind", l.Version.Minor < hostapi.Version.Minor, "instance", textsafe.NewUntrusted(l.Instance), "section", textsafe.NewUntrusted(l.Section))
 		return
 	}
 	_ = old.Close()

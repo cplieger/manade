@@ -77,10 +77,11 @@ func withUp(cs ...errcode.Code) []errcode.Code {
 }
 
 // Table answers the host API's table. It has no prefix because the host's
-// Link serves this table alone; its version travels in the upgrade token.
+// Link serves this table alone; its version travels in the upgrade request.
 func Table() *httpwire.Table {
 	runner := reflect.TypeFor[runnerParams]()
 	return &httpwire.Table{
+		Version: Version,
 		Catalog: codes.Catalog,
 		MaxBody: SectionLimit,
 		Areas: []httpwire.Area{

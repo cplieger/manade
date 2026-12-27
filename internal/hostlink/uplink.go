@@ -260,6 +260,7 @@ func (u *Uplink) upgrade(ctx context.Context, conn net.Conn, hello *Hello) (*buf
 	}
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", protocol)
+	req.Header.Set(headerAPI, hostapi.Version.String())
 	hello.header(req.Header)
 	if werr := req.Write(conn); werr != nil {
 		return nil, connerr.Wrap("the upgrade request", werr)
