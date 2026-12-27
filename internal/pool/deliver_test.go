@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +54,14 @@ func TestAHostServesOnceItHasItsSection(t *testing.T) {
 	if n := len(r.hosts[0].running()); n != 0 {
 		t.Fatalf("%d runners on a host without its settings", n)
 	}
-	r.hosts[0].set(func(f *fakeHost) { f.delivery, f.delivered = nil, nil })
+	// Up on other settings and holding its own pending, it still takes none.
+	r.hosts[0].set(func(f *fakeHost) { f.notUp, f.section, f.pending = nil, "another", sectionHash(1) })
+	r.pass()
+	r.pass()
+	if n := len(r.hosts[0].running()); n != 0 {
+		t.Fatalf("%d runners on a host that runs other settings", n)
+	}
+	r.hosts[0].set(func(f *fakeHost) { f.section, f.pending, f.delivery, f.delivered = "", "", nil, nil })
 	r.pass()
 	if got := r.hosts[0].deliveries(); len(got) != 1 || got[0].Revision != 1 || string(got[0].Settings) != `"section-1"` {
 		t.Fatalf("deliveries = %+v, want revision 1's section", got)
@@ -70,13 +78,14 @@ func TestAHostServesOnceItHasItsSection(t *testing.T) {
 // delivery or took the section and refused it at its boot.
 func TestARefusedSectionIsSentAgainAfterAWhile(t *testing.T) {
 	t.Parallel()
-	for name, answer := range map[string]error{
+	for name, judged := range map[string]error{
 		"refused as it was delivered": &hostapi.SectionRefusedError{Errors: []hostapi.SectionProblem{{Path: "hosts[default].dns", Message: "no resolver answers"}}},
 		"refused at the boot":         nil,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := newRig(t, oneHost())
+			var answer error
 			refuse := func(f *fakeHost) { f.section, f.refused, f.delivery = "", sectionHash(1), answer }
 			sentAfter := func(d time.Duration) int {
 				r.now = r.now.Add(d)
@@ -86,9 +95,19 @@ func TestARefusedSectionIsSentAgainAfterAWhile(t *testing.T) {
 			}
 			// What this control plane has not sent itself it sends at once.
 			for i, tc := range []struct {
-				after time.Duration
-				want  int
-			}{{0, 1}, {0, 1}, {refusedAgain - time.Second, 1}, {time.Second, 2}} {
+				after  time.Duration
+				answer error
+				want   int
+			}{
+				{0, judged, 1},
+				{0, judged, 1},
+				{refusedAgain - time.Second, judged, 1},
+				{time.Second, hostapi.ErrStarting, 2}, // judged nothing, so it is asked again
+				{0, errors.New("the body was cut"), 3},
+				{0, judged, 4},
+				{0, judged, 4},
+			} {
+				answer = tc.answer
 				if n := sentAfter(tc.after); n != tc.want {
 					t.Errorf("pass %d: %d deliveries, want %d", i+1, n, tc.want)
 				}

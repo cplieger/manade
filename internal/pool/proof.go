@@ -30,10 +30,11 @@ type host struct {
 	// provedAt is when the proof in proved passed, and probeUntil the
 	// deadline of the probe of probing.
 	beat, passed, provedAt, probeUntil time.Time
-	// sentAt is when the host was last sent its section, and undelivered
-	// why it lacks it, "" once it runs it; the host's pass alone uses both.
-	sentAt      time.Time
-	undelivered string
+	// judgedAt is when the host last took or refused its section; refusal is
+	// why it refuses it, "" once it runs it, and undelivered why sending it
+	// failed, "" once it did not. The host's pass alone uses them.
+	judgedAt             time.Time
+	refusal, undelivered string
 	// st is the last status read, nil until one answers; report is the
 	// last probe's report, nil until one answers.
 	st     *hostapi.Status

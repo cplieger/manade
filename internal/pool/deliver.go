@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -15,7 +16,7 @@ type Section struct {
 	Body hostapi.Section
 }
 
-// refusedAgain is how long after a host was sent a section it refuses it is
+// refusedAgain is how long after a host judged a section it refuses it is
 // sent it again: the network or GitHub can have been out of reach just then.
 const refusedAgain = 5 * time.Minute
 
@@ -32,19 +33,21 @@ func (g *generation) deliver(ctx context.Context, i int, st *hostapi.Status) {
 	if !h.lacks(&st.Section, want.Hash, g.now()) {
 		return
 	}
-	h.sentAt = g.now()
 	var ans hostapi.SectionAnswer
 	var err error
 	g.await(i, func() { ans, err = g.api(i).DeliverSection(ctx, &want.Body) })
 	_, refused := errors.AsType[*hostapi.SectionRefusedError](err)
 	switch {
-	case ctx.Err() != nil || refused || errors.Is(err, hostapi.ErrStarting) || errors.Is(err, hostapi.ErrApplying) || errors.Is(err, errDisconnected):
+	case refused:
+		h.judgedAt = g.now()
+	case ctx.Err() != nil || errors.Is(err, hostapi.ErrStarting) || errors.Is(err, hostapi.ErrApplying) || errors.Is(err, errDisconnected):
 	case err != nil:
 		g.d.Metrics.HostLinkError(h.cfg.Name)
-		if h.failsAnew(err) {
+		if news(&h.undelivered, err.Error()) {
 			g.log.Warn("Sending a host its settings failed, so they are sent again at the next pass", "host", h.cfg.Name, "error", err)
 		}
 	default:
+		h.judgedAt, h.undelivered = g.now(), ""
 		g.log.Info("Sent a host its settings", "host", h.cfg.Name, "revision", int64(want.Body.Revision), "applies", string(ans.Applies))
 		wake(h.wake)
 	}
@@ -58,7 +61,7 @@ func (h *host) lacks(held *hostapi.SectionStatus, want string, now time.Time) bo
 	if held.Refused == nil {
 		return cmp.Or(held.PendingHash, held.Hash) != want
 	}
-	return held.Refused.Hash != want || !now.Before(h.sentAt.Add(refusedAgain))
+	return held.Refused.Hash != want || !now.Before(h.judgedAt.Add(refusedAgain))
 }
 
 // tellRefusal logs that h refuses the section of hash want. It reads the
@@ -66,18 +69,19 @@ func (h *host) lacks(held *hostapi.SectionStatus, want string, now time.Time) bo
 func (g *generation) tellRefusal(h *host, held *hostapi.SectionStatus, want string) {
 	switch r := held.Refused; {
 	case r != nil && r.Hash == want:
-		if why := (&hostapi.SectionRefusedError{Errors: r.Errors}); h.failsAnew(why) {
-			g.log.Error("A host refuses its settings, so it takes no job; they are sent again every few minutes", "host", h.cfg.Name, "error", why)
+		why := &hostapi.SectionRefusedError{Errors: r.Errors}
+		if news(&h.refusal, why.Error()) {
+			g.log.Error("A host refuses its settings, so it takes no job; they are sent again every few minutes", "host", h.cfg.Name, "error", textsafe.NewUntrusted(why.Error()))
 		}
 	case r == nil && held.State == hostapi.SectionRunning && held.Hash == want:
-		h.undelivered = ""
+		h.refusal = ""
 	}
 }
 
-// failsAnew keeps why the host lacks its section and reports whether that is
-// news, so each reason is logged once.
-func (h *host) failsAnew(why error) bool {
-	was := h.undelivered
-	h.undelivered = why.Error()
-	return was != h.undelivered
+// news keeps why in told and reports whether it was another, so each reason
+// is logged once.
+func news(told *string, why string) bool {
+	was := *told
+	*told = why
+	return was != why
 }
