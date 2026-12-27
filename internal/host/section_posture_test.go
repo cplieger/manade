@@ -23,7 +23,7 @@ import (
 
 // The host parts of host lan's IPv6 sections.
 const (
-	v6Host       = `{"egress": {"ipv6": true}}`
+	v6Host       = `{"egress": {"internet": true, "ipv6": true}}`
 	closedV6Host = `{"egress": {"ipv6": true, "internet": false}}`
 )
 
@@ -471,7 +471,7 @@ func TestARefusedDeliveryDuringARebuild(t *testing.T) {
 	}()
 	put(t, s, sectionOf(2, closedHost, smallJSON))
 	<-reading
-	beyond := sectionOf(3, `{"egress": {"allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, smallJSON)
+	beyond := sectionOf(3, `{"egress": {"internet": true, "allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, smallJSON)
 	if _, err := apiOf(s).DeliverSection(t.Context(), beyond); !errors.Is(err, hostapi.ErrApplying) {
 		t.Errorf("PUT during the rebuild = %v, want ErrApplying", err)
 	}

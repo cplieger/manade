@@ -204,7 +204,7 @@ func TestInternetOffRegistry(t *testing.T) {
 		{"localhost", off, "localhost:5000/runner"},
 		{"ipAllowed", allow("{to: 10.0.0.0/24, ports: [5000]}"), "10.0.0.5:5000/runner"},
 		{"ipAllowedRange", allow("{to: 10.0.0.5, ports: [\"400-500\"], protocol: both}"), "10.0.0.5/runner"},
-		{"hubWithInternet", "", "alpine:3.22"},
+		{"hubWithInternet", "    egress: {internet: true}\n", "alpine:3.22"},
 		{"ipv6Allowed", "    egress: {internet: false, ipv6: true, allow: [{to: \"fd00::/64\", ports: [5000]}]}\n", "[fd00::5]:5000/runner"},
 		{"mappedAllowed", allow("{to: 10.0.0.0/24, ports: [5000]}"), "[::ffff:a00:5]:5000/runner"},
 	} {

@@ -76,12 +76,12 @@ func TestAJobDoesNotComeHomeOverThePublicAddress(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := startHost(t, newControlPlane(t), []string{"MANADE_ADDRESS_ECHO=" + tc.echo, "SSL_CERT_FILE=/etc/echo.pem"},
 				"-v", cert+":/etc/echo.pem:ro")
-			if _, err := h.deliver(1, settings(`{}`)); err != nil {
+			if _, err := h.deliver(1, settings(`{"egress": {"internet": true}}`)); err != nil {
 				t.Fatal(err)
 			}
-			h.up(hashOf(t, settings(`{}`)))
+			h.up(hashOf(t, settings(`{"egress": {"internet": true}}`)))
 			h.load("base")
-			if _, err := h.deliver(2, settings(`{}`, profile)); err != nil {
+			if _, err := h.deliver(2, settings(`{"egress": {"internet": true}}`, profile)); err != nil {
 				t.Fatal(err)
 			}
 			st := h.await("profile home ready", 5*time.Minute, func(st *hostapi.Status) bool {

@@ -90,14 +90,14 @@ func TestTheControlPlaneIsTheSupervisorsAlone(t *testing.T) {
 	addr := cp.at(gw)
 	h := startTLSHost(t, cp, "nas", hostVolume(t), cp.token(t, "nas", addr), "--add-host=registry.manadetest:"+gw.String())
 	h.link("")
-	boot := sectionOf("nas", `{}`)
+	boot := sectionOf("nas", `{"egress": {"internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)
 	}
 	h.up(hashOf(t, boot))
 	h.load("base")
 	pulled := `"pulled": {"image": "registry.manadetest:` + cp.port + `/manadetest/none:1", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/true"]}`
-	full := sectionOf("nas", `{}`, trueProfile, pulled)
+	full := sectionOf("nas", `{"egress": {"internet": true}}`, trueProfile, pulled)
 	if _, err := h.deliver(2, full); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestAnIPv6DialTargetOnAHostWithoutIPv6(t *testing.T) {
 	addr := cp.at(gw6)
 	h := startTLSHost(t, cp, "nas", hostVolume(t), cp.token(t, "nas", addr), "--network", network)
 	h.link("")
-	boot := sectionOf("nas", `{}`)
+	boot := sectionOf("nas", `{"egress": {"internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestAnIPv6DialTargetOnAHostWithoutIPv6(t *testing.T) {
 	h.load("base")
 	job := `"v6": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/bash", "-c", ` +
 		`"if timeout 10 bash -c 'exec 3<>/dev/tcp/` + gw6.String() + `/` + cp.port + `'; then echo connected; else echo refused; fi"]}`
-	full := sectionOf("nas", `{}`, job)
+	full := sectionOf("nas", `{"egress": {"internet": true}}`, job)
 	if _, err := h.deliver(2, full); err != nil {
 		t.Fatal(err)
 	}

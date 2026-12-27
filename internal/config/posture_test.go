@@ -24,10 +24,10 @@ func postureOf(t *testing.T, hosts, host string) Posture {
 
 func TestAHostsPosture(t *testing.T) {
 	for host, want := range map[string]Posture{
-		"default": {Internet: true},
+		"default": {},
 		"open":    {Open: true, Internet: true},
 		"lab":     {Allow: []string{"both 10.0.7.0/24 53", "tcp 10.0.5.0/24 5432,8000-8100", "udp 10.0.6.0/24 443"}},
-		"six":     {Allow: []string{"both fd00:5::/64 443"}, Internet: true, IPv6: true, Block6: []string{"2001:db8:1::/48", "2001:db8:2::/48"}},
+		"six":     {Allow: []string{"both fd00:5::/64 443"}, IPv6: true, Block6: []string{"2001:db8:1::/48", "2001:db8:2::/48"}},
 	} {
 		t.Run(host, func(t *testing.T) {
 			if got := postureOf(t, postureHosts, host); !reflect.DeepEqual(got, want) {
@@ -64,8 +64,9 @@ func TestNoWiderThan(t *testing.T) {
 		"ranges from one port reordered": {host(closed + `, "allow": [{"to": "10.0.5.0/24", "ports": ["8000-8100", "8000-8049"]}]`), host(closed + `, "allow": [{"to": "10.0.5.0/24", "ports": ["8000-8049", "8000-8100"]}]`), false},
 		"an entry's protocol changed":    {run, host(closed + `, "allow": [{"to": "10.0.5.0/24", "ports": ["5432"], "protocol": "both"}]`), true},
 		"a port range split":             {host(closed + `, "allow": [{"to": "10.0.5.0/24", "ports": ["8000-8100"]}]`), host(closed + `, "allow": [{"to": "10.0.5.0/24", "ports": ["8000-8049", "8050-8100"]}]`), true},
-		"the internet turned on":         {run, host(`"allow": [` + a + `]`), true},
-		"the internet turned off":        {host(``), host(closed), false},
+		"the internet turned on":         {run, host(`"internet": true, "allow": [` + a + `]`), true},
+		"the internet turned off":        {host(`"internet": true`), host(closed), false},
+		"the internet left out":          {host(`"internet": true`), host(``), false},
 		"open turned on":                 {host(``), host(`"open": true`), true},
 		"open turned off":                {host(`"open": true`), host(``), false},
 		"ipv6 turned on":                 {host(``), host(`"ipv6": true`), true},
