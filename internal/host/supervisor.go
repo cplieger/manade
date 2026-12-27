@@ -723,10 +723,12 @@ func (s *supervisor) probeHost() probe.Host {
 	}
 	ph := probe.Host{Sources: []netip.Addr{s.outward.Address}}
 	if n.asksOwn(n.posture.Load()) {
-		in.Own4 = n.own.held()
+		// The hold is read first: an address learned in between is then in
+		// Own4, and never missing from both.
 		if _, detail := n.own.hold(); detail != "" {
 			ph.Unlearned = detail
 		}
+		in.Own4 = n.own.held()
 	}
 	if h.Egress.IPv6 {
 		in.OutwardGateway6, in.Own6 = n.Gateway6, n.Addr6
