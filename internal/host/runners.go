@@ -822,9 +822,7 @@ func (r *runnerSet) listed(name string) (hostapi.Runner, bool) {
 		rec = &rr.rec
 	}
 	run, ok := hostapi.State(r.ctrs[name], rec)
-	if run.State == hostapi.StateExited {
-		run.BlockedNames = slices.Clone(r.blocked[name])
-	}
+	run.BlockedNames = slices.Clone(r.blocked[name])
 	return run, ok
 }
 
@@ -840,9 +838,11 @@ func (r *runnerSet) refused(name string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, n := range r.names() {
-		if held := r.blocked[n]; r.busy(n) && len(held) < hostapi.MaxBlocked && !slices.Contains(held, name) {
-			r.blocked[n] = append(held, name)
+		if !r.busy(n) {
+			continue
 		}
+		held := append(slices.DeleteFunc(r.blocked[n], func(h string) bool { return h == name }), name)
+		r.blocked[n] = held[max(0, len(held)-hostapi.MaxBlocked):]
 	}
 }
 

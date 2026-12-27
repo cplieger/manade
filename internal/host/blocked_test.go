@@ -9,7 +9,7 @@ import (
 )
 
 // A name the host refused stands beside each runner that had not ended when
-// it was asked for, and nowhere else, once that runner has ended.
+// it was asked for, and beside no other.
 func TestRefusedNamesStandBesideTheRunnersOfTheirTime(t *testing.T) {
 	rt := newRunnersTest(t, nil)
 	start := func(name string) {
@@ -31,7 +31,7 @@ func TestRefusedNamesStandBesideTheRunnersOfTheirTime(t *testing.T) {
 	rt.r.refused("registry.npmjs.org")
 	rt.r.refused("registry.npmjs.org")
 	start("r2")
-	if run, _ := rt.listed(t, "r1"); run.BlockedNames != nil {
+	if run, _ := rt.listed(t, "r1"); !slices.Equal(run.BlockedNames, []string{"registry.npmjs.org"}) {
 		t.Errorf("a running runner shows %q", run.BlockedNames)
 	}
 	rt.r.refused("pypi.org")
@@ -60,9 +60,10 @@ func TestRefusedNamesAreTwentyAtMost(t *testing.T) {
 	rt.waitState(t, "r1", hostapi.StateRunning)
 	for i := range 100 {
 		rt.r.refused(fmt.Sprintf("n%d.example.com", i))
+		rt.r.refused("asked.again.example.com")
 	}
 	rt.d.exit("r1", 0, false)
-	if run := rt.waitState(t, "r1", hostapi.StateExited); len(run.BlockedNames) != 20 || run.BlockedNames[0] != "n0.example.com" {
-		t.Errorf("shows %d names, %q; want the first 20", len(run.BlockedNames), run.BlockedNames)
+	if run := rt.waitState(t, "r1", hostapi.StateExited); len(run.BlockedNames) != 20 || run.BlockedNames[0] != "n81.example.com" || run.BlockedNames[19] != "asked.again.example.com" {
+		t.Errorf("shows %d names, %q; want the last 20, each once", len(run.BlockedNames), run.BlockedNames)
 	}
 }

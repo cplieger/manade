@@ -508,11 +508,12 @@ type Runner struct {
 	// RemovedBy names who removed the runner's container and why, so its
 	// exit is never read as the runner's own error.
 	RemovedBy string `json:"removed_by,omitempty"`
-	// BlockedNames are the first MaxBlocked names that jobs on this host
-	// asked for while an exited runner ran and that the host, which has no
-	// internet, answered as ones that do not exist. Docker asks for all of
-	// a host's jobs, so a name may be another runner's. A name that is no
-	// host name shows as UnreadableName. A restart of the host forgets them.
+	// BlockedNames are the last 20 names that jobs on this host asked for
+	// until this runner ended and that the host, which has no internet,
+	// answered as ones that do not exist, the newest last. Docker asks for
+	// all of a host's jobs, so a name may be another runner's. A name that
+	// is no host name shows as "(unreadable name)". A restart of the host
+	// forgets them.
 	BlockedNames []string `json:"blocked_names,omitempty"`
 	// Orphans are containers of this runner's name that outlived its
 	// failed entry; its DELETE removes them.

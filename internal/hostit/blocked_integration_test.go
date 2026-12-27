@@ -52,8 +52,12 @@ func TestABlockedConnectionEndsAtOnce(t *testing.T) {
 			})
 			for name := range tc.profiles {
 				t.Run(name, func(t *testing.T) {
-					if r, logs := h.run(t, name, 2*time.Minute); *r.ExitCode != 0 {
+					r, logs := h.run(t, name, 2*time.Minute)
+					if *r.ExitCode != 0 {
 						t.Errorf("exit %d, logs:\n%s", *r.ExitCode, logs)
+					}
+					if refused := slices.Contains(r.BlockedNames, "registry.npmjs.org"); refused != (name == "name") {
+						t.Errorf("beside the job: %q", r.BlockedNames)
 					}
 				})
 			}
