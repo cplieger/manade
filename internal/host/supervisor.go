@@ -186,7 +186,7 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 	}
 	wg.Go(func() { up.Run(uctx) })
 	wg.Go(func() { s.keepSaving(uctx) })
-	s.log.Info("The runner host dials the control plane", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)
+	s.log.Info("The runner host starts", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)
 	err := s.run(ctx, rctx, cancel)
 	stopAfterStreams(ctx, s.restarting, api, stopUplink)
 	wg.Wait()

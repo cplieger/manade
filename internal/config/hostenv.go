@@ -29,8 +29,9 @@ type Self struct {
 	JoinToken masked.Secret
 	// JoinTokenFile is MANADE_JOIN_TOKEN_FILE, empty when unset.
 	JoinTokenFile string
-	// JoinTokenProblem says why that file gave no token, which ends no
-	// start: a host that has joined needs none.
+	// JoinTokenProblem says why the setting gave no token, a file that is
+	// gone or a variable left blank. It ends no start: a host that has joined
+	// needs none.
 	JoinTokenProblem string
 	// ControlPlane is MANADE_CONTROL_PLANE, zero when unset.
 	ControlPlane ControlPlaneAddr
@@ -117,18 +118,17 @@ func (s *Self) readJoinToken() error {
 	key := envx.K("MANADE_JOIN_TOKEN")
 	file, ok, err := envx.SecretFilePath(key)
 	if err != nil {
-		return err
+		s.JoinTokenProblem = err.Error()
+		return nil
 	}
 	if ok && !filepath.IsAbs(file) {
 		return fmt.Errorf("MANADE_JOIN_TOKEN_FILE: %w", invalid("want an absolute path"))
 	}
 	s.JoinTokenFile = file
-	s.JoinToken, _, err = envx.OptionalSecret(key)
-	if err != nil && ok {
+	if s.JoinToken, _, err = envx.OptionalSecret(key); err != nil {
 		s.JoinTokenProblem = err.Error()
-		return nil
 	}
-	return err
+	return nil
 }
 
 // parseControlPlane reads MANADE_CONTROL_PLANE: an IP literal and port, or

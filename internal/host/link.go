@@ -60,9 +60,6 @@ type decision struct {
 // decide applies the MANADE_HOST rule to self and id, nil for no identity.
 func decide(self *config.Self, id *identity) decision {
 	tok, problem := tokenOf(self)
-	if id != nil && self.JoinTokenProblem != "" {
-		problem = ""
-	}
 	if tok != nil && id != nil && tok.Spent() == [32]byte(id.Token) {
 		tok = nil
 	}
@@ -96,6 +93,9 @@ func decideSocket(self *config.Self, problem string) decision {
 func decideEnrolled(self *config.Self, id *identity, tok *hostlink.Token, problem string) decision {
 	switch {
 	case !self.NameSet || self.Name == id.Name:
+		if self.JoinTokenProblem != "" {
+			problem = ""
+		}
 		d := decision{name: id.Name, connect: true, problem: problem}
 		if tok != nil && tok.Name == id.Name {
 			d.join = tok
@@ -108,7 +108,15 @@ func decideEnrolled(self *config.Self, id *identity, tok *hostlink.Token, proble
 	case tok != nil:
 		return decision{name: self.Name, problem: "MANADE_HOST names another host than the one this host is enrolled as, and the join token names a third; give it a token for MANADE_HOST"}
 	}
-	return decision{name: self.Name, problem: "MANADE_HOST names another host than the one this host is enrolled as; give it a join token for MANADE_HOST to move it, or set MANADE_HOST back"}
+	return decision{name: self.Name, problem: "MANADE_HOST names another host than the one this host is enrolled as; give it a join token for MANADE_HOST to move it, or set MANADE_HOST back" + aside(problem)}
+}
+
+// aside is a further problem in brackets, "" for none.
+func aside(problem string) string {
+	if problem == "" {
+		return ""
+	}
+	return " (" + problem + ")"
 }
 
 func nameOf(id *identity) string {
@@ -176,13 +184,15 @@ func newLink(ctx context.Context, self *config.Self, path string, log *slog.Logg
 	if found {
 		l.id = &id
 		l.armFrom(&id)
-		if self.JoinTokenProblem != "" {
-			l.log.Warn("The join token could not be read. This host has joined and needs none, so the setting can go", "problem", self.JoinTokenProblem)
-		}
 	}
 	l.d = decide(self, l.id)
-	if l.d.problem != "" {
+	switch {
+	case l.d.problem != "" && !l.d.connect:
+		l.log.Error("The host does not connect until its environment is put right and it starts again", "problem", l.d.problem)
+	case l.d.problem != "":
 		l.log.Warn("The host does not connect as its environment asks", "problem", l.d.problem)
+	case self.JoinTokenProblem != "":
+		l.log.Warn("The join token could not be read. This host has joined and connects without one; take the setting out unless it shall join again", "problem", self.JoinTokenProblem)
 	}
 	return l, nil
 }

@@ -335,14 +335,23 @@ func TestLoadSelfCeiling(t *testing.T) {
 }
 
 func TestLoadSelfRefusesABlankSecret(t *testing.T) {
-	for _, key := range []string{"MANADE_JOIN_TOKEN", "MANADE_REGISTRY_AUTH"} {
-		for form, want := range map[string]error{key: envx.ErrBlankSecret, key + "_FILE": envx.ErrBlankSecretFilePath} {
-			t.Run(form, func(t *testing.T) {
-				_, err := loadSelf(t, map[string]string{form: ""})
-				if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
-					t.Errorf("LoadSelf = %v, want %v naming %s", err, want, form)
-				}
-			})
+	for form, want := range map[string]error{"MANADE_REGISTRY_AUTH": envx.ErrBlankSecret, "MANADE_REGISTRY_AUTH_FILE": envx.ErrBlankSecretFilePath} {
+		t.Run(form, func(t *testing.T) {
+			_, err := loadSelf(t, map[string]string{form: ""})
+			if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
+				t.Errorf("LoadSelf = %v, want %v naming %s", err, want, form)
+			}
+		})
+	}
+}
+
+// Whoever takes the spent token out of the environment file leaves the
+// variable blank.
+func TestLoadSelfKeepsABlankJoinTokenAsAProblem(t *testing.T) {
+	for _, form := range []string{"MANADE_JOIN_TOKEN", "MANADE_JOIN_TOKEN_FILE"} {
+		self, err := loadSelf(t, map[string]string{form: ""})
+		if err != nil || !strings.Contains(self.JoinTokenProblem, form) {
+			t.Errorf("blank %s: self = %+v, %v; want the start to go on and the problem kept", form, self, err)
 		}
 	}
 }
