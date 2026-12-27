@@ -215,6 +215,9 @@ const (
 	// from, quotes the packet in it and calls it related to it.
 	ctOwn = "established"
 	ctNew = "new"
+	// ctError is what an ICMP error counts as, invalid when the kernel never
+	// tracked the packet it quotes.
+	ctError = "invalid,related"
 )
 
 // rule is one rule before rendering. A rule whose daddr holds several
@@ -518,8 +521,8 @@ func forward(cp, block, dest []rule, v6 bool) []rule {
 	if !v6 {
 		rs = append(rs, rule{family: ipv6, action: drop})
 	}
-	// A job's own ICMP errors get no way out: which addresses one of them is
-	// related to differs between kernels.
+	// A job's own ICMP errors pass only where any packet of a job does: which
+	// addresses one of them is related to differs between kernels.
 	rs = append(rs, rule{ct: ctOwn, action: accept}, rule{iif: iface{name: jobBridges.name, glob: true, not: true}, ct: ctRelated, action: accept})
 	all := slices.Concat(cp, block, dest)
 	for i := range all {
@@ -554,7 +557,12 @@ func output(o *outputIn) []rule {
 	if o.nd {
 		rs = append(rs, rule{nd: true, action: accept})
 	}
-	if !o.v6 {
+	if o.v6 {
+		// The kernel reads an IPv6 packet's hop-by-hop options, and answers
+		// one it does not know, before the prerouting chain has seen whom the
+		// packet claims to come from.
+		rs = append(rs, rule{family: ipv6, oif: iface{name: jobBridges.name, glob: true, not: true}, ct: ctError, action: drop})
+	} else {
 		rs = append(rs, rule{family: ipv6, action: drop})
 	}
 	for i := range o.block {

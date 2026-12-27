@@ -90,7 +90,7 @@ func TestCompareNFT(t *testing.T) {
 		{
 			"ruleChanged", "ipv6", edit(t, v6, `{"match": {"op": "==", "left": {"payload": {"protocol": "ip", "field": "daddr"}}, "right": "1.1.1.1"}}`,
 				`{"match": {"op": "==", "left": {"payload": {"protocol": "ip", "field": "daddr"}}, "right": "1.0.0.1"}}`),
-			"table inet manade chain output: rule 4 is",
+			"table inet manade chain output: rule 6 is",
 		},
 		{
 			"setTypeChanged", "ipv6-internet-off", edit(t, off, `"name": "manade-gh4", "table": "manade", "type": "ipv4_addr", "handle": 8, "size": 65536`,

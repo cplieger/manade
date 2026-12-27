@@ -93,6 +93,8 @@ table inet manade {
 		meta mark 0x00004d4e ip daddr @manade-cpjoin4 tcp dport 7465 counter accept
 		meta mark 0x00004d4e ip6 daddr @manade-cpjoin6 tcp dport 7465 counter accept
 		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
+		oifname != "manade*" ip6 saddr @manade-probe6 ip6 daddr @manade-target6 ct state invalid,related counter
+		oifname != "manade*" meta nfproto ipv6 ct state invalid,related drop
 		oifname != "manade*" ip6 daddr 2001:db8:9::/48 ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 		oifname != "manade*" ip6 daddr 2001:db8:9::/48 drop
 		ip daddr 1.1.1.1 meta l4proto { tcp, udp } th dport 53 accept

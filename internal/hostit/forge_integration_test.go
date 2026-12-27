@@ -3,6 +3,7 @@
 package hostit
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"os"
@@ -51,14 +52,32 @@ func TestAForgedSenderReachesNoPrivateAddress(t *testing.T) {
 			docker(t, "cp", bin, h.ctr+":/forge")
 			h.inner("run", "--rm", "--network", "manade", "--user", "0", "--cap-drop", "ALL", "--cap-add", "NET_RAW", "-v", "/forge:/forge:ro",
 				"--entrypoint", "/forge", jobspec.ImageRef(&config.Profile{RunnerImage: "base"}, "dev"), lan.LocalAddr().String(), "9.9.9.9:7777")
-			if err := lan.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
-				t.Fatal(err)
-			}
-			buf := make([]byte, 64)
-			n, from, err := lan.ReadFrom(buf)
-			if arrived := err == nil && string(buf[:n]) == "forged"; arrived != tc.arrives {
-				t.Errorf("arrived: %v (%q from %v, %v), want %v", arrived, buf[:n], from, err, tc.arrives)
+			if got := forgedArrived(t, lan); got != tc.arrives {
+				t.Errorf("the forged answer arrived: %v, want %v", got, tc.arrives)
 			}
 		})
+	}
+}
+
+// forgedArrived reads what reached lan until forge's payload or two silent
+// seconds; any other failure to read is no answer.
+func forgedArrived(t *testing.T, lan net.PacketConn) bool {
+	t.Helper()
+	if err := lan.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 64)
+	for {
+		n, from, err := lan.ReadFrom(buf)
+		switch {
+		case errors.Is(err, os.ErrDeadlineExceeded):
+			return false
+		case err != nil:
+			t.Fatal(err)
+		case string(buf[:n]) == "forged":
+			return true
+		default:
+			t.Logf("%q from %v", buf[:n], from)
+		}
 	}
 }

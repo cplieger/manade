@@ -447,6 +447,29 @@ func TestGenerateDropsForgedSendersFirst(t *testing.T) {
 	}
 }
 
+// An IPv6 error of the host's own meets no accept but neighbour discovery's
+// on its way off the machine.
+func TestGenerateDropsIPv6ErrorsAheadOfEveryDestination(t *testing.T) {
+	t.Parallel()
+	for _, sc := range scenarios() {
+		if !sc.in.Host.Egress.IPv6 {
+			continue
+		}
+		rs, err := Generate(&sc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := chainOf(t, rs, hookOutput)
+		at := index(out, func(r *rule) bool {
+			return r.nft() == `oifname != "manade*" meta nfproto ipv6 ct state invalid,related drop`
+		})
+		first := index(out, func(r *rule) bool { return r.action == accept && (len(r.daddr) > 0 || r.daddrSet != "" && !r.mark) })
+		if at < 0 || first >= 0 && first < at {
+			t.Errorf("%s: the drop of IPv6 errors is at %d, the first accept of a destination at %d", sc.name, at, first)
+		}
+	}
+}
+
 // The host answers a job's blocked packet at the address it claims to come
 // from. Such an answer, which the kernel calls related, meets the output
 // chain's drops like any packet of the host's own, so a job cannot have the
