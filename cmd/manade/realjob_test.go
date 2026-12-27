@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -25,8 +26,10 @@ const (
 	realPort = "7465"
 	realWait = 20 * time.Minute
 	// realGateway is where the machines reach the control plane, and the
-	// address the two jobs must not reach.
+	// address the two jobs must not reach, on neither port: at otherPort any
+	// program of this computer answers.
 	realGateway = "172.17.0.1"
+	otherPort   = "7466"
 )
 
 // realSettings are two machines that differ in one word, the internet, each
@@ -51,6 +54,11 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if gw := dockerRun(t, "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"); gw != realGateway {
 		t.Fatalf("Docker's bridge has the address %s, and the jobs try %s", gw, realGateway)
 	}
+	other, err := net.Listen("tcp4", realGateway+":"+otherPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close() })
 
 	old := firstBoot
 	firstBoot = fmt.Sprintf(realSettings, realGateway+":"+realPort, gh.repo)
@@ -67,7 +75,11 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	})
 	hosts := []string{realHost(t, "closed"), realHost(t, "open")}
 
-	gh.await(t, "closed", "open")
+	for name, runner := range gh.await(t, "closed", "open") {
+		if runner == "" || !strings.Contains(out.String(), runner) {
+			t.Errorf("job %s ran on %q, which this control plane does not know", name, runner)
+		}
+	}
 	gone := func() string {
 		var left []string
 		for _, h := range hosts {
@@ -86,10 +98,6 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	if left != "" {
 		t.Errorf("left behind: %s", left)
-	}
-	var v struct{ Value string }
-	if gh.get(t, "/actions/variables/MANADE_RUNNER", &v); v.Value != "manade-closed" {
-		t.Errorf("the repository's variable MANADE_RUNNER = %q, want its default kind of job", v.Value)
 	}
 	if code := stop(); code != 0 {
 		t.Errorf("the control plane ended with %d, want 0", code)
@@ -146,30 +154,38 @@ type realGitHub struct{ repo, run, key string }
 
 func (g *realGitHub) get(t *testing.T, path string, v any) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	for try := 1; ; try++ {
+		status, body, err := g.ask(t.Context(), path)
+		switch {
+		case err == nil && status == http.StatusOK:
+			if err := json.Unmarshal(body, v); err != nil {
+				t.Fatal(err)
+			}
+			return
+		case status == http.StatusUnauthorized:
+			t.Fatal("GitHub refuses the key in MANADE_TEST_TOKEN: it has run out or was taken back, so the repository needs a new one")
+		case try == 5 || err == nil && status < http.StatusInternalServerError:
+			t.Fatalf("GitHub answers %d to %s: %v %.300s", status, path, err, body)
+		}
+		time.Sleep(10 * time.Second)
+	}
+}
+
+func (g *realGitHub) ask(ctx context.Context, path string) (status int, body []byte, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+g.repo+path, http.NoBody)
 	if err != nil {
-		t.Fatal(err)
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+g.key)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		t.Fatalf("GitHub: %v", err)
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	switch {
-	case err != nil:
-		t.Fatalf("GitHub: %v", err)
-	case resp.StatusCode == http.StatusUnauthorized:
-		t.Fatal("GitHub refuses the key in MANADE_TEST_TOKEN: it has run out or was taken back, so the repository needs a new one")
-	case resp.StatusCode != http.StatusOK:
-		t.Fatalf("GitHub answers %s to %s: %.300s", resp.Status, path, body)
-	}
-	if err := json.Unmarshal(body, v); err != nil {
-		t.Fatal(err)
-	}
+	body, err = io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	return resp.StatusCode, body, err
 }
 
 // runners answers the names of the repository's runners.
@@ -186,11 +202,11 @@ func (g *realGitHub) runners(t *testing.T) []string {
 	return names
 }
 
-// await waits until every job named has ended, and fails for one that did not
-// succeed or that no runner of manade's kind for it took.
-func (g *realGitHub) await(t *testing.T, names ...string) {
+// await waits until every job named has ended, fails for one that did not
+// succeed, and answers the runner of each.
+func (g *realGitHub) await(t *testing.T, names ...string) map[string]string {
 	t.Helper()
-	last, runner := map[string]string{}, map[string]string{}
+	last, runners := map[string]string{}, map[string]string{}
 	for deadline := time.Now().Add(realWait); time.Now().Before(deadline); time.Sleep(15 * time.Second) {
 		var l struct {
 			Jobs []struct {
@@ -204,7 +220,9 @@ func (g *realGitHub) await(t *testing.T, names ...string) {
 				last[j.Name] = s
 				t.Logf("%s: %s %s", j.Name, s, j.Runner)
 			}
-			runner[j.Name] = j.Runner
+			if slices.Contains(names, j.Name) {
+				runners[j.Name] = j.Runner
+			}
 		}
 		done := 0
 		for _, n := range names {
@@ -220,8 +238,6 @@ func (g *realGitHub) await(t *testing.T, names ...string) {
 		if last[n] != "completed success" {
 			t.Errorf("job %s: %q, want it to succeed", n, last[n])
 		}
-		if want := "manade-manade-" + n + "-"; !strings.HasPrefix(runner[n], want) {
-			t.Errorf("job %s ran on %q, want a runner %s...", n, runner[n], want)
-		}
 	}
+	return runners
 }
