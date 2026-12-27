@@ -453,8 +453,9 @@ func TestForwardAnswersOnlyListedNames(t *testing.T) {
 		return [][]byte{response(q, 0, aRR("140.82.121.10", 60))}
 	})
 	l, m := NewLearner(k.write, slog.New(slog.DiscardHandler)), newMatcher(meta)
+	var blocked Blocked
 	fw := NewForwarder([]netip.AddrPort{up}, func() *Learning {
-		return &Learning{Match: m, Learner: l, Only: true}
+		return &Learning{Match: m, Learner: l, Only: &blocked}
 	}, slog.New(slog.DiscardHandler))
 	at := serve(t, fw)
 	const typeTXT = 16
@@ -481,6 +482,9 @@ func TestForwardAnswersOnlyListedNames(t *testing.T) {
 	}
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the upstream was asked %d times, want never", n)
+	}
+	if got, want := blocked.During(time.Time{}, time.Now(), 20), []string{"c2vjcmv0.example.com", UnreadableName}; !slices.Equal(got, want) {
+		t.Errorf("held as blocked: %q, want %q", got, want)
 	}
 	// An OPT record (RFC 6891) whose one option holds a job's own bytes.
 	listed := query(7, "codeload.github.com", typeA)

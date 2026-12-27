@@ -119,10 +119,12 @@ type runnerSet struct {
 	// held for a change pending or failed.
 	egress *egressHold
 	meter  *meter
-	log    *slog.Logger
-	work   sync.WaitGroup
-	gen    uint64
-	mu     sync.Mutex
+	// blocked is runnersConfig's.
+	blocked func(from, to time.Time, limit int) []string
+	log     *slog.Logger
+	work    sync.WaitGroup
+	gen     uint64
+	mu      sync.Mutex
 	// refreshMu serialises refreshes, so a swap's view of wrote is its own.
 	refreshMu sync.Mutex
 }
@@ -184,6 +186,9 @@ type runnersConfig struct {
 	DataFree func() (uint64, error)
 	// Cgroups are the runners' own cgroups, their usage's source.
 	Cgroups usageCgroups
+	// Blocked is what a runner that ran from from to to is shown to have
+	// been refused.
+	Blocked func(from, to time.Time, limit int) []string
 }
 
 // newRunners answers an empty record whose runners' work runs under ctx,
@@ -194,7 +199,7 @@ func newRunners(ctx context.Context, cfg *runnersConfig) *runnerSet {
 		daemon: cfg.Daemon, images: cfg.Images, served: cfg.Served, log: cfg.Log, dataFree: cfg.DataFree,
 		records: map[string]*record{}, ctrs: map[string]*hostapi.Container{},
 		last: map[string]hostapi.Runner{}, subs: map[chan hostapi.Runner]struct{}{},
-		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log),
+		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log), blocked: cfg.Blocked,
 	}
 }
 
@@ -590,11 +595,11 @@ func (r *runnerSet) swap(now map[string]*hostapi.Container, begun uint64) {
 }
 
 // view is ctr as the host's view holds it: an ended container that ran
-// carries its usage. It reads the runner's cgroup, so r.mu is not held.
+// carries its usage and what was blocked while it ran. It reads the runner's cgroup, so r.mu is not held.
 func (r *runnerSet) view(ctr *docker.Container) (*hostapi.Container, bool) {
 	c, ok := fromDocker(ctr)
 	if ok && stage(c.State) == 2 && !c.StartedAt.IsZero() {
-		c.Usage = r.meter.ended(c)
+		c.Usage, c.Blocked = r.meter.ended(c), r.blocked(c.StartedAt, c.FinishedAt, hostapi.MaxBlocked)
 	}
 	return c, ok
 }

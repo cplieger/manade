@@ -390,6 +390,13 @@ type runnersTest struct {
 	logs      *syncBuffer
 }
 
+func noneBlocked(_, _ time.Time, _ int) []string { return nil }
+
+// blockedIn answers one name that says what was asked for.
+func blockedIn(from, to time.Time, limit int) []string {
+	return []string{fmt.Sprintf("%d.%d.%d.example.com", from.UnixNano(), to.UnixNano(), limit)}
+}
+
 // The agent every test request starts, and its one secret.
 const testSecret = "one-time-start-secret"
 
@@ -428,7 +435,7 @@ func newRunnersTest(t *testing.T, setup func(d *fakeRunnerDaemon)) *runnersTest 
 	cg := newFakeCgroups()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := newRunners(ctx, &runnersConfig{
-		Daemon: d, Images: img, Served: testServed(), Log: slog.New(slog.NewTextHandler(logs, nil)), Cgroups: cg,
+		Daemon: d, Images: img, Served: testServed(), Log: slog.New(slog.NewTextHandler(logs, nil)), Cgroups: cg, Blocked: blockedIn,
 		DataFree: func() (uint64, error) {
 			if fn := reading.Load(); fn != nil {
 				(*fn)()
@@ -1479,7 +1486,7 @@ func TestWorkRunsUnderTheHostsRunFromTheStart(t *testing.T) {
 	d := newFakeRunnerDaemon()
 	d.gate = make(chan struct{})
 	ctx, cancel := context.WithCancel(t.Context())
-	r := newRunners(ctx, &runnersConfig{Daemon: d, Images: &fakeImages{}, Served: testServed(), Log: slog.New(slog.DiscardHandler), Cgroups: newFakeCgroups()})
+	r := newRunners(ctx, &runnersConfig{Daemon: d, Images: &fakeImages{}, Served: testServed(), Log: slog.New(slog.DiscardHandler), Cgroups: newFakeCgroups(), Blocked: noneBlocked})
 	if _, err := r.accept(t.Context(), request("r1", "small")); err != nil {
 		t.Fatal(err)
 	}

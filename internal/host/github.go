@@ -44,7 +44,11 @@ func (n *hostNet) learning() *resolver.Learning {
 	if p.gh == nil {
 		return nil
 	}
-	return &resolver.Learning{Match: p.gh.source.Matcher(), Learner: p.gh.learner, Only: len(p.host.Load().Egress.Allow) == 0}
+	l := &resolver.Learning{Match: p.gh.source.Matcher(), Learner: p.gh.learner}
+	if len(p.host.Load().Egress.Allow) == 0 {
+		l.Only = &n.blocked
+	}
+	return l
 }
 
 // newGitHub answers a learner and a domain list; the list is the bootstrap

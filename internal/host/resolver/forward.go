@@ -59,10 +59,10 @@ func Listen(ctx context.Context, addr netip.AddrPort) (net.PacketConn, net.Liste
 type Learning struct {
 	Match   *Matcher
 	Learner *Learner
-	// Only answers a name Match does not list as one that does not exist,
-	// asking no upstream: its address could not be reached, and the question
-	// itself would leave the host.
-	Only bool
+	// Only, when set, answers a name Match does not list as one that does
+	// not exist, asking no upstream, and holds it: its address could not be
+	// reached, and the question itself would leave the host.
+	Only *Blocked
 }
 
 // Forwarder answers each query from its upstreams within its budget and,
@@ -212,12 +212,13 @@ func (f *Forwarder) answer(ctx context.Context, network string, query []byte) []
 	if listed && q.qtype == typeAAAA {
 		return noRecords(query, q, rcodeOK)
 	}
-	if l != nil && l.Only && !listed {
+	if l != nil && l.Only != nil && !listed {
+		l.Only.add(q.name, time.Now())
 		return noRecords(query, q, rcodeNoName)
 	}
 	qctx, cancel := context.WithTimeout(ctx, f.budget)
 	defer cancel()
-	if l != nil && l.Only {
+	if l != nil && l.Only != nil {
 		// The question alone: what else a client adds is a job's to choose.
 		query = bare(query, q)
 	}
