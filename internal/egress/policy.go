@@ -215,9 +215,6 @@ const (
 	// from, quotes the packet in it and calls it related to it.
 	ctOwn = "established"
 	ctNew = "new"
-	// ctError is what an ICMP error counts as, invalid when the kernel never
-	// tracked the packet it quotes.
-	ctError = "invalid,related"
 )
 
 // rule is one rule before rendering. A rule whose daddr holds several
@@ -241,12 +238,18 @@ type rule struct {
 	mark bool
 	// counted adds a counter statement ahead of the verdict.
 	counted bool
-	// nd matches ICMPv6 neighbour solicitations and advertisements.
-	nd bool
+	// icmp6 are the ICMPv6 types the rule matches.
+	icmp6 []string
 	// after marks a counting rule that follows the chain's drops, which a
 	// probe packet reaches only when no drop took it.
 	after bool
 }
+
+// The ICMPv6 types the rules match, as nft names them.
+var (
+	neighbours   = []string{"nd-neighbor-solicit", "nd-neighbor-advert"}
+	optionErrors = []string{"parameter-problem"}
+)
 
 // chain is one of the filter chains, named by its hook.
 type chain struct {
@@ -555,13 +558,13 @@ type outputIn struct {
 func output(o *outputIn) []rule {
 	rs := slices.Concat([]rule{{oif: loopback, action: accept}, {ct: ctOwn, action: accept}}, o.marked)
 	if o.nd {
-		rs = append(rs, rule{nd: true, action: accept})
+		rs = append(rs, rule{icmp6: neighbours, action: accept})
 	}
 	if o.v6 {
 		// The kernel reads an IPv6 packet's hop-by-hop options, and answers
 		// one it does not know, before the prerouting chain has seen whom the
 		// packet claims to come from.
-		rs = append(rs, rule{family: ipv6, oif: iface{name: jobBridges.name, glob: true, not: true}, ct: ctError, action: drop})
+		rs = append(rs, rule{oif: iface{name: jobBridges.name, glob: true, not: true}, icmp6: optionErrors, action: drop})
 	} else {
 		rs = append(rs, rule{family: ipv6, action: drop})
 	}
@@ -598,7 +601,7 @@ func output(o *outputIn) []rule {
 func input(v6 bool) []rule {
 	rs := []rule{{iif: loopback, action: accept}, {ct: ctEstablished, action: accept}}
 	if v6 {
-		rs = append(rs, rule{iif: jobBridges, nd: true, action: accept})
+		rs = append(rs, rule{iif: jobBridges, icmp6: neighbours, action: accept})
 	}
 	return append(rs, rule{iif: jobBridges, action: drop})
 }
@@ -655,7 +658,7 @@ func (r *rule) matchFamily() family {
 	switch {
 	case r.family != anyFamily:
 		return r.family
-	case r.nd:
+	case len(r.icmp6) > 0:
 		return ipv6
 	case len(r.saddr) > 0:
 		return familyOf(r.saddr[0].Addr())

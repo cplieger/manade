@@ -51,8 +51,8 @@ table inet manade {
 		oifname "lo" accept
 		ct state established accept
 		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
-		oifname != "manade*" ip6 saddr @manade-probe6 ip6 daddr @manade-target6 ct state invalid,related counter
-		oifname != "manade*" meta nfproto ipv6 ct state invalid,related drop
+		oifname != "manade*" ip6 saddr @manade-probe6 ip6 daddr @manade-target6 icmpv6 type parameter-problem counter
+		oifname != "manade*" icmpv6 type parameter-problem drop
 		oifname != "manade*" ip6 daddr 2001:db8:1:5::/64 ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 		oifname != "manade*" ip6 daddr 2001:db8:1:5::/64 drop
 		ip daddr 1.1.1.1 meta l4proto { tcp, udp } th dport 53 accept

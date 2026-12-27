@@ -447,9 +447,9 @@ func TestGenerateDropsForgedSendersFirst(t *testing.T) {
 	}
 }
 
-// An IPv6 error of the host's own meets no accept but neighbour discovery's
-// on its way off the machine.
-func TestGenerateDropsIPv6ErrorsAheadOfEveryDestination(t *testing.T) {
+// The kernel's answer to a hop-by-hop option it does not know (RFC 8200
+// §4.2) meets no accept of a destination on its way off the machine.
+func TestGenerateDropsOptionErrorsAheadOfEveryDestination(t *testing.T) {
 	t.Parallel()
 	for _, sc := range scenarios() {
 		if !sc.in.Host.Egress.IPv6 {
@@ -461,11 +461,11 @@ func TestGenerateDropsIPv6ErrorsAheadOfEveryDestination(t *testing.T) {
 		}
 		out := chainOf(t, rs, hookOutput)
 		at := index(out, func(r *rule) bool {
-			return r.nft() == `oifname != "manade*" meta nfproto ipv6 ct state invalid,related drop`
+			return r.nft() == `oifname != "manade*" icmpv6 type parameter-problem drop`
 		})
 		first := index(out, func(r *rule) bool { return r.action == accept && (len(r.daddr) > 0 || r.daddrSet != "" && !r.mark) })
 		if at < 0 || first >= 0 && first < at {
-			t.Errorf("%s: the drop of IPv6 errors is at %d, the first accept of a destination at %d", sc.name, at, first)
+			t.Errorf("%s: the drop of option errors is at %d, the first accept of a destination at %d", sc.name, at, first)
 		}
 	}
 }

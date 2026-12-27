@@ -165,7 +165,7 @@ func TestGenerateNeighbourDiscoveryForAnIPv6Target(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := chainOf(t, rs, hookOutput)
-			nd := index(out, func(r *rule) bool { return r.nd })
+			nd := index(out, func(r *rule) bool { return slices.Equal(r.icmp6, neighbours) })
 			lastMark := -1
 			for i, r := range out {
 				if r.mark {

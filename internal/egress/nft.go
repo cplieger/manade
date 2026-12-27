@@ -224,15 +224,14 @@ func (r *rule) matches() []match {
 		ms = append(ms, match{left: "ct state", right: sortedWords(strings.Split(r.ct, ",")), text: r.ct})
 	}
 	ms = append(ms, r.portMatches()...)
-	if r.nd {
-		types := []string{"nd-neighbor-solicit", "nd-neighbor-advert"}
-		ms = append(ms, match{left: "icmpv6 type", right: sortedWords(types), text: "{ " + strings.Join(types, ", ") + " }"})
+	if len(r.icmp6) > 0 {
+		ms = append(ms, match{left: "icmpv6 type", right: sortedWords(r.icmp6), text: braced(r.icmp6)})
 	}
 	return ms
 }
 
 func (r *rule) hasL3() bool {
-	return len(r.saddr) > 0 || len(r.daddr) > 0 || r.daddrSet != "" || r.probe != anyFamily || r.nd
+	return len(r.saddr) > 0 || len(r.daddr) > 0 || r.daddrSet != "" || r.probe != anyFamily || len(r.icmp6) > 0
 }
 
 // probeSets answers a counting rule's probe source and target sets.
