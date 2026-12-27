@@ -76,7 +76,7 @@ cosign verify \
   ghcr.io/cplieger/manade-runner:base-dev >/dev/null
 ```
 
-To make every image change a reviewed edit, use `image:` with a digest, such as `ghcr.io/cplieger/manade-runner:base-dev@sha256:<digest>`, in place of `runner_image`. manade never checks a digest for updates, so you move it yourself. Move it within 30 days of each runner release, or GitHub stops sending jobs to it.
+To make every image change a reviewed edit, use `image:` with a digest, such as `ghcr.io/cplieger/manade-runner:base-dev@sha256:<digest>`, in place of `runner_image`. manade never checks a digest for updates, so you move it yourself. Move it within 30 days of each runner release, and at once for a critical security update, or GitHub stops sending jobs to it.
 
 ## What manade validates
 

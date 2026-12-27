@@ -28,7 +28,7 @@ manade is free software under the GPL-3.0-or-later license.
 
 ## Quick start
 
-manade has no stable version yet. Its current test version is on GitHub Container Registry under the `dev` tag, for `amd64` and `arm64`. This is the [`compose.yaml`](compose.yaml) in this repository.
+manade has no stable version yet. Its current development build is on GitHub Container Registry under the `dev` tag, for `amd64` and `arm64`. The example below is the [`compose.yaml`](compose.yaml) in this repository.
 
 ```yaml
 services:
