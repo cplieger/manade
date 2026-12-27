@@ -265,7 +265,7 @@ func TestBuildRefusals(t *testing.T) {
 		{"topLevelCapacity", withMember(`"capacity": {"cpus": 1, "memory": "1GiB"}`), []string{"the document holds an unknown key"}},
 		{"address", hosted(`"address": "https://nas:7464"`), []string{"hosts[h].address: refused: hosts dial the control plane"}},
 		{"registryAuth", hosted(`"registry_auth": "/auth.json"`), []string{"hosts[h].registry_auth: refused: set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE"}},
-		{"ipv6Echo", hosted(`"egress": {"ipv6": true, "ipv6_echo": "https://echo.example"}`), []string{"hosts[h].egress.ipv6_echo: refused: set MANADE_IPV6_ECHO"}},
+		{"ipv6Echo", hosted(`"egress": {"ipv6": true, "ipv6_echo": "https://echo.example"}`), []string{"hosts[h].egress.ipv6_echo: refused: set MANADE_ADDRESS_ECHO"}},
 		{"scopeNoTarget", scoped(`{"runner_group": "g", "default_profile": "p"}`), []string{"scopes[0]: set exactly one of repo, org or enterprise"}},
 		{"scopeTwoTargets", scoped(`{"repo": "acme/app", "org": "acme", "default_profile": "p"}`), []string{"scopes[0]: set exactly one"}},
 		{"scopeRepoShape", scoped(`{"repo": "acme", "default_profile": "p"}`), []string{"scopes[0].repo: want owner/name"}},

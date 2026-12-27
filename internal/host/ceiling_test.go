@@ -72,7 +72,7 @@ func TestTheHostRefusesASectionBeyondItsCeiling(t *testing.T) {
 		},
 		{
 			"allowInsideBlock6", `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1:5::/80", "ports": [443]}]}}`, "hosts[lan].egress.allow[0].to",
-			config.Self{Ceiling: config.Ceiling{IPv6: true, Private: prefixes("2001:db8:1::/48"), Block6: prefixes("2001:db8:1:5::/64")}},
+			config.Self{Ceiling: config.Ceiling{IPv6: true, Private: prefixes("2001:db8:1::/48"), Block: prefixes("2001:db8:1:5::/64")}},
 		},
 		{
 			"publicAllowOnAPinnedHost", `{"egress": {"internet": false, "allow": [{"to": "8.8.4.4", "ports": [443]}]}}`, "hosts[lan].egress.allow[0].to",
@@ -89,7 +89,7 @@ func TestTheHostRefusesASectionBeyondItsCeiling(t *testing.T) {
 		{"privateResolver", `{"dns": ["192.168.1.53"]}`, "hosts[lan].dns[0]", config.Self{}},
 		{
 			"resolverInsideBlock6", `{"egress": {"ipv6": true}, "dns": ["2001:db8:1:5::53"]}`, "hosts[lan].dns[0]",
-			config.Self{Ceiling: config.Ceiling{IPv6: true, Private: prefixes("2001:db8:1::/48"), Block6: prefixes("2001:db8:1:5::/64")}},
+			config.Self{Ceiling: config.Ceiling{IPv6: true, Private: prefixes("2001:db8:1::/48"), Block: prefixes("2001:db8:1:5::/64")}},
 		},
 		{
 			"theRegistryAuthFile", `{}`, "profiles[small].mounts[0].bind",
@@ -149,24 +149,24 @@ func TestAnUpHostKeepsItsSectionWhenItsCeilingRefusesOne(t *testing.T) {
 // A host waiting for its first section reports its ceiling, with each
 // value it read narrower, so the control plane checks the first save.
 func TestAWaitingHostReportsItsCeiling(t *testing.T) {
-	c := config.Ceiling{NoInternet: true, Block6: prefixes("2001:db8:1:5::/64"), Warnings: []string{`MANADE_ALLOW_OPEN: "yes" is neither true nor false, so it reads false`}}
+	c := config.Ceiling{NoInternet: true, Block: prefixes("2001:db8:1:5::/64"), Warnings: []string{`MANADE_ALLOW_OPEN: "yes" is neither true nor false, so it reads false`}}
 	s := waitingAs(t, &config.Self{Name: "lan", Ceiling: c})
-	want := hostapi.Ceiling{Block6: c.Block6, Warnings: c.Warnings}
+	want := hostapi.Ceiling{Block: c.Block, Warnings: c.Warnings}
 	if got := statusOf(t, s).Ceiling; !reflect.DeepEqual(got, want) {
 		t.Errorf("ceiling = %+v, want %+v", got, want)
 	}
 }
 
-// MANADE_BLOCK6 reaches the rules the host loads, ahead of the section's
+// MANADE_BLOCK reaches the rules the host loads, ahead of the section's
 // allow entry for the /48 that holds it.
 func TestTheHostDropsItsBlock6AheadOfTheSection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := v6Fixture(t, &echoes{replies: []func() ([]byte, error){answer("2a01:e0a:1259:2710::7008")}})
 		p := f.platform()
-		p.Block6 = prefixes("2001:db8:1:5::/64")
+		p.Block = prefixes("2001:db8:1:5::/64")
 		self := lanSelf()
 		self.Ceiling.Private = append(self.Ceiling.Private, prefixes("2001:db8:1::/48")...)
-		self.Ceiling.Block6 = p.Block6
+		self.Ceiling.Block = p.Block
 		upAs(t, self, sectionOf(1, `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}}`, smallJSON), p)
 		for _, chain := range []string{"forward", "output"} {
 			rules := f.kernel.chain(chain)
@@ -177,7 +177,7 @@ func TestTheHostDropsItsBlock6AheadOfTheSection(t *testing.T) {
 				return strings.Contains(r, "ip6 daddr 2001:db8:1::/48 tcp dport 443 accept")
 			})
 			if drop < 0 || allow < 0 || drop > allow {
-				t.Errorf("%s: MANADE_BLOCK6 drop at %d, allow accept at %d; want the drop first:\n%s", chain, drop, allow, strings.Join(rules, "\n"))
+				t.Errorf("%s: MANADE_BLOCK drop at %d, allow accept at %d; want the drop first:\n%s", chain, drop, allow, strings.Join(rules, "\n"))
 			}
 		}
 	})

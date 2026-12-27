@@ -72,13 +72,13 @@ var ceilingCases = []ceilingCase{
 	},
 	{
 		name: "allowCoveringABlock6PrefixOutsideAllowPrivate", host: `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}}`,
-		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1:7::/64"), Block6: pfxs("2001:db8:1:5::/64")},
+		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1:7::/64"), Block: pfxs("2001:db8:1:5::/64")},
 		path:    "hosts[nas].egress.allow[0].to", message: "lies outside MANADE_ALLOW_PRIVATE",
 	},
 	{
 		name: "allowWhollyInsideBlock6", host: `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1:5::/80", "ports": [443]}]}}`,
-		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48"), Block6: pfxs("2001:db8:1:5::/64")},
-		path:    "hosts[nas].egress.allow[0].to", message: "lies wholly inside MANADE_BLOCK6",
+		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48"), Block: pfxs("2001:db8:1:5::/64")},
+		path:    "hosts[nas].egress.allow[0].to", message: "lies wholly inside MANADE_BLOCK",
 	},
 	{
 		name: "publicAllowOnAPinnedHost", host: `{"egress": {"internet": false, "allow": [{"to": "8.8.4.4", "ports": [443]}]}}`,
@@ -116,8 +116,8 @@ var ceilingCases = []ceilingCase{
 	},
 	{
 		name: "resolverInsideBlock6", host: `{"egress": {"ipv6": true}, "dns": ["2001:db8:1:5::53"]}`,
-		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48"), Block6: pfxs("2001:db8:1:5::/64")},
-		path:    "hosts[nas].dns[0]", message: "lies inside MANADE_BLOCK6",
+		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48"), Block: pfxs("2001:db8:1:5::/64")},
+		path:    "hosts[nas].dns[0]", message: "lies inside MANADE_BLOCK",
 	},
 	{name: "theDefaults", host: `{}`},
 	{name: "theDefaultsOnAPinnedHost", host: `{"egress": {"internet": false}}`, ceiling: Ceiling{NoInternet: true}},
@@ -131,11 +131,11 @@ var ceilingCases = []ceilingCase{
 	},
 	{
 		name: "allowCoveringABlock6PrefixInsideAllowPrivate", host: `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}}`,
-		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48"), Block6: pfxs("2001:db8:1:5::/64")},
+		ceiling: Ceiling{IPv6: true, Private: pfxs("2001:db8:1::/48"), Block: pfxs("2001:db8:1:5::/64")},
 	},
 	{
 		name: "block6LeavingOutTheHostsBlock6", host: `{"egress": {"ipv6": true, "block6": ["2001:db8:9::/48"]}}`,
-		ceiling: Ceiling{IPv6: true, Block6: pfxs("2001:db8:1:5::/64")},
+		ceiling: Ceiling{IPv6: true, Block: pfxs("2001:db8:1:5::/64")},
 	},
 	{
 		name: "globalIPv6AllowOnAPinnedHost", host: `{"egress": {"internet": false, "ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}}`,

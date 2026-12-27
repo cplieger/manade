@@ -58,7 +58,7 @@ type docEgress struct {
 	IPv6     scalar     `json:"ipv6"`
 	Allow    []docAllow `json:"allow"`
 	Block6   []string   `json:"block6"`
-	// IPv6Echo is refused by name, so the refusal names MANADE_IPV6_ECHO.
+	// IPv6Echo is refused by name, so the refusal names MANADE_ADDRESS_ECHO.
 	IPv6Echo jsontext.Value `json:"ipv6_echo"`
 }
 
@@ -78,7 +78,7 @@ func (de *docEgress) parse(path string, p *problems) Egress {
 		ipv6Set:     de.IPv6 != "",
 	}
 	if de.IPv6Echo != nil {
-		p.addf(at("ipv6_echo"), "refused: set MANADE_IPV6_ECHO on the host's machine instead")
+		p.addf(at("ipv6_echo"), "refused: set MANADE_ADDRESS_ECHO on the host's machine instead")
 	}
 	for i := range de.Allow {
 		e.Allow = append(e.Allow, de.Allow[i].parse(at("allow["+strconv.Itoa(i)+"]"), p))

@@ -22,7 +22,7 @@ import (
 // different versions refuse at the upgrade, never at a start. Its major
 // moves with Document's Wire-Version, which
 // TestTheWireVersionMovesWithTheDocument records beside it.
-const WireVersion = "manade-host/11"
+const WireVersion = "manade-host/12"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -198,8 +198,8 @@ type SectionProblem struct {
 type Ceiling struct {
 	// AllowPrivate is MANADE_ALLOW_PRIVATE.
 	AllowPrivate []netip.Prefix `json:"allow_private"`
-	// Block6 is MANADE_BLOCK6.
-	Block6 []netip.Prefix `json:"block6"`
+	// Block is MANADE_BLOCK.
+	Block []netip.Prefix `json:"block"`
 	// Warnings name each variable the host read as its narrower meaning.
 	Warnings []string `json:"warnings,omitempty"`
 	// AllowOpen, AllowInternet and AllowIPv6 are MANADE_ALLOW_OPEN,
@@ -214,6 +214,8 @@ type Ceiling struct {
 // and its proof holds, and exports each figure. A host waiting for its
 // first section answers its version, Section and Ceiling alone.
 type Status struct {
+	// OwnAddress is set only on a host with internet that asks for it.
+	OwnAddress *OwnAddressStatus `json:"own_address,omitempty"`
 	// IPv6 is set only on a host with ipv6 and internet both true.
 	IPv6 *IPv6Status `json:"ipv6,omitempty"`
 	// GitHub is set only on an internet: false host.
@@ -389,6 +391,10 @@ const (
 	// runners to end before it restarts to apply a section; Detail names
 	// the runners.
 	ReasonRestartPending Reason = "restart_pending"
+	// ReasonOwnAddressUnknown is every profile until the host has asked for
+	// the machine's public address and knows one; Detail says why it does
+	// not and what to set.
+	ReasonOwnAddressUnknown Reason = "own_address_unknown"
 )
 
 // ProfileStatus is one profile's readiness and image on a host.
@@ -412,6 +418,17 @@ type ProfileStatus struct {
 	Failure  string `json:"failure,omitempty"`
 	Failures Count  `json:"failures"`
 	Ready    bool   `json:"ready"`
+}
+
+// OwnAddressStatus is what the host knows of the machine's public IPv4
+// address, which its jobs are kept from.
+type OwnAddressStatus struct {
+	// Reason says why the last ask failed; empty when it answered.
+	Reason string `json:"reason,omitempty"`
+	// Blocked are the addresses seen in the last seven days, the newest
+	// first; empty until the first answer, and until then the host starts no
+	// runner.
+	Blocked []netip.Addr `json:"blocked"`
 }
 
 // IPv6Status is the machine's /64 the host learned.

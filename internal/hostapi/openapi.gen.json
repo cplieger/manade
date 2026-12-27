@@ -74,7 +74,7 @@
               "null"
             ]
           },
-          "block6": {
+          "block": {
             "items": {
               "type": "string"
             },
@@ -92,7 +92,7 @@
         },
         "required": [
           "allow_private",
-          "block6",
+          "block",
           "allow_open",
           "allow_internet",
           "allow_ipv6"
@@ -480,6 +480,27 @@
         "required": [
           "address",
           "gateway"
+        ],
+        "type": "object"
+      },
+      "OwnAddressStatus": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocked"
         ],
         "type": "object"
       },
@@ -958,6 +979,9 @@
           },
           "outward": {
             "$ref": "#/components/schemas/Outward"
+          },
+          "own_address": {
+            "$ref": "#/components/schemas/OwnAddressStatus"
           },
           "policy_hash": {
             "type": "string"

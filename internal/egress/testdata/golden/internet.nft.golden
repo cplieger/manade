@@ -19,6 +19,8 @@ table inet manade {
 		iifname "manade*" oifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 counter
 		iifname "manade*" oifname "manade*" drop
 		meta nfproto ipv6 drop
+		iifname "manade*" ip daddr { 198.51.100.7, 198.51.100.8 } ip saddr @manade-probe4 ip daddr @manade-target4 counter
+		iifname "manade*" ip daddr { 198.51.100.7, 198.51.100.8 } reject with icmpx admin-prohibited
 		ct state established accept
 		iifname != "manade*" ct state related accept
 		iifname "manade*" ip daddr 10.0.0.50 tcp dport 5432 accept

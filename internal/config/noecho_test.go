@@ -57,9 +57,9 @@ func TestNoSettingRefusalEchoesItsValue(t *testing.T) {
 
 func TestNoHostEnvironmentRefusalEchoesItsValue(t *testing.T) {
 	for name, env := range map[string]map[string]string{
-		"echo URL":      {"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "https://u:" + canary + "@echo.example/"},
-		"echo plain":    {"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "http://echo.example/?k=" + canary},
-		"block6":        {"MANADE_HOST": "nas", "MANADE_BLOCK6": canary},
+		"echo URL":      {"MANADE_HOST": "nas", "MANADE_ADDRESS_ECHO": "https://u:" + canary + "@echo.example/"},
+		"echo plain":    {"MANADE_HOST": "nas", "MANADE_ADDRESS_ECHO": "http://echo.example/?k=" + canary},
+		"block6":        {"MANADE_HOST": "nas", "MANADE_BLOCK": canary},
 		"registry file": {"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "relative/" + canary},
 		"registry path": {"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "/run//" + canary},
 		"control plane": {"MANADE_HOST": "nas", "MANADE_CONTROL_PLANE": canary + ".example:7464"},

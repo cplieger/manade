@@ -150,6 +150,7 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 		Profiles:          s.runners.profileStatus(),
 		StartLatency:      s.lat.snapshot(),
 		Outward:           s.outward,
+		OwnAddress:        n.ownStatus(),
 		IPv6:              n.iPv6Status(),
 		GitHub:            n.gitHubStatus(),
 		ProbeDeadline:     hostapi.MillisOf(s.prober.Deadline()),
@@ -199,7 +200,7 @@ func (s *supervisor) linkStatus() hostapi.LinkStatus {
 
 func ceilingStatus(c *config.Ceiling) hostapi.Ceiling {
 	return hostapi.Ceiling{
-		AllowPrivate: c.Private, Block6: c.Block6, Warnings: c.Warnings,
+		AllowPrivate: c.Private, Block: c.Block, Warnings: c.Warnings,
 		AllowOpen: c.Open, AllowInternet: !c.NoInternet, AllowIPv6: c.IPv6,
 	}
 }
