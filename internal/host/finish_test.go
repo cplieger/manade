@@ -122,7 +122,7 @@ func TestAHostToldToStopDoesNotRestartForASection(t *testing.T) {
 // pend delivers a section that only a restart applies.
 func (f *finisher) pend(t *testing.T) {
 	t.Helper()
-	put(t, f.supervisor, sectionOf(2, `{"dns": ["9.9.9.9"]}`, smallJSON))
+	put(t, f.supervisor, sectionOf(2, `{"egress": {"internet": true}, "dns": ["9.9.9.9"]}`, smallJSON))
 	synctest.Wait()
 	if f.sectionStatus().State != hostapi.SectionRestartPending || f.run.Err() != nil {
 		t.Fatalf("the section is %+v, want it waiting for the job", f.sectionStatus())

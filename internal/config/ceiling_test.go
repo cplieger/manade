@@ -39,7 +39,7 @@ var ceilingCases = []ceilingCase{
 		path: "hosts[nas].egress.open", message: "MANADE_ALLOW_INTERNET=false on this host's machine pins egress.internet to false",
 	},
 	{
-		name: "internetOnAPinnedHost", host: `{}`, ceiling: Ceiling{NoInternet: true},
+		name: "internetOnAPinnedHost", host: `{"egress": {"internet": true}}`, ceiling: Ceiling{NoInternet: true},
 		path: "hosts[nas].egress.internet", message: "pins egress.internet to false",
 	},
 	{

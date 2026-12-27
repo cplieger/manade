@@ -60,7 +60,7 @@ func TestTheHostRefusesASectionBeyondItsCeiling(t *testing.T) {
 		self             config.Self
 	}{
 		{"open", `{"egress": {"open": true}}`, "hosts[lan].egress.open", config.Self{}},
-		{"internetOnAPinnedHost", `{}`, "hosts[lan].egress.internet", config.Self{Ceiling: config.Ceiling{NoInternet: true}}},
+		{"internetOnAPinnedHost", `{"egress": {"internet": true}}`, "hosts[lan].egress.internet", config.Self{Ceiling: config.Ceiling{NoInternet: true}}},
 		{"ipv6", `{"egress": {"ipv6": true}}`, "hosts[lan].egress.ipv6", config.Self{}},
 		{
 			"privateIPv4Allow", `{"egress": {"allow": [{"to": "192.168.1.5", "ports": [5432]}]}}`, "hosts[lan].egress.allow[0].to",

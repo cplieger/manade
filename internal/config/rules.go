@@ -275,10 +275,10 @@ func checkRegistry(pr *Profile, h *Host, at func(string) string, p *problems) {
 	addr = addr.Unmap()
 	switch {
 	case name == "":
-		p.addf(at("image"), "is on Docker Hub, which %s cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover",
+		p.addf(at("image"), "is on Docker Hub, which %s cannot reach with egress.internet: false; use an image on ghcr.io or on a registry its allow entries cover, or set egress.internet: true, which opens the internet to every job of this host",
 			HostPath(h.Name))
 	case err == nil && !h.Egress.AllowsTCP(addr, port):
-		p.addf(at("image"), "is on a registry no allow entry of %s covers on its TCP port, and the host has egress.internet: false",
+		p.addf(at("image"), "is on a registry no allow entry of %s covers on its TCP port, and the host has egress.internet: false; allow its address, or set egress.internet: true, which opens the internet to every job of this host",
 			HostPath(h.Name))
 	}
 }

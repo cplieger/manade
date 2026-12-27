@@ -296,7 +296,7 @@ func TestAHostEnrolsOverTLS(t *testing.T) {
 	addr := cp.at(gw)
 	h := startTLSHost(t, cp, "nas", hostVolume(t), cp.token(t, "nas", addr))
 	l := h.link("")
-	sec := sectionOf("nas", `{}`)
+	sec := sectionOf("nas", `{"egress": {"internet": true}}`)
 	if _, err := h.deliver(1, sec); err != nil {
 		t.Fatal(err)
 	}
@@ -334,13 +334,13 @@ func TestARejoinOverARunningRunnerEndsIt(t *testing.T) {
 	vol := hostVolume(t)
 	h := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", addr))
 	first := h.link("")
-	bare := sectionOf("nas", `{}`)
+	bare := sectionOf("nas", `{"egress": {"internet": true}}`)
 	if _, err := h.deliver(1, bare); err != nil {
 		t.Fatal(err)
 	}
 	h.up(hashOf(t, bare))
 	h.load("base")
-	sec := sectionOf("nas", `{}`, sleeper)
+	sec := sectionOf("nas", `{"egress": {"internet": true}}`, sleeper)
 	if _, err := h.deliver(2, sec); err != nil {
 		t.Fatal(err)
 	}

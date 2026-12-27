@@ -38,11 +38,11 @@ func lanSelf() *config.Self {
 
 // The host parts and profiles of host lan's sections.
 const (
-	lanHost    = `{}`
-	allowHost  = `{"egress": {"allow": [{"to": "10.0.0.50", "ports": [5432]}]}}`
+	lanHost    = `{"egress": {"internet": true}}`
+	allowHost  = `{"egress": {"internet": true, "allow": [{"to": "10.0.0.50", "ports": [5432]}]}}`
 	openHost   = `{"egress": {"open": true}}`
 	closedHost = `{"egress": {"internet": false}}`
-	dnsHost    = `{"dns": ["9.9.9.9"]}`
+	dnsHost    = `{"egress": {"internet": true}, "dns": ["9.9.9.9"]}`
 	smallJSON  = `"small": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"]}`
 	largeJSON  = `"large": {"runner_image": "base", "cpus": 2, "memory": "512MiB", "scopes": ["acme/app"]}`
 )
@@ -372,7 +372,7 @@ func TestEachRowApplies(t *testing.T) {
 	t.Run("images.refresh at once, the policy hash kept", func(t *testing.T) {
 		s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 		policy := s.net.policyHash(s.net.section())
-		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "images": {"refresh": "30m"}}`)}
+		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": ` + lanHost + `}, "profiles": {` + smallJSON + `}, "images": {"refresh": "30m"}}`)}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.host().ImageRefresh != 30*time.Minute {
 			t.Errorf("answer %+v, refresh %s", ans, s.host().ImageRefresh)
 		}
@@ -383,7 +383,7 @@ func TestEachRowApplies(t *testing.T) {
 	t.Run("a socket host's dial address applied, no rule changed", func(t *testing.T) {
 		s, f, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 		rules, policy := f.kernel.save(), s.net.policyHash(s.net.section())
-		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": {}}, "profiles": {` + smallJSON + `}, "pool": {"host_address": "192.0.2.1:7464"}}`)}
+		sec := &hostapi.Section{Revision: 2, Settings: []byte(`{"hosts": {"lan": ` + lanHost + `}, "profiles": {` + smallJSON + `}, "pool": {"host_address": "192.0.2.1:7464"}}`)}
 		if ans := deliver(t, s, sec); ans.Applies != hostapi.SectionApplied || s.running.raw.Revision != 2 {
 			t.Errorf("answer %+v, running revision %d", ans, s.running.raw.Revision)
 		}
@@ -456,7 +456,7 @@ func TestADrainWaitsForTheRunners(t *testing.T) {
 		reason  hostapi.Reason
 	}{
 		"internet":                          {closedHost, hostapi.SectionPendingDrain, hostapi.SectionEgressPending, hostapi.ReasonEgressChangePending},
-		"subnet":                            {`{"network": {"subnet": "10.250.1.0/24"}}`, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
+		"subnet":                            {`{"egress": {"internet": true}, "network": {"subnet": "10.250.1.0/24"}}`, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
 		"dns":                               {dnsHost, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
 		"open, which only a boot sets":      {`{"egress": {"open": true}}`, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
 		"the strictest of dns and internet": {`{"dns": ["9.9.9.9"], "egress": {"internet": false}}`, hostapi.SectionPendingRestart, hostapi.SectionRestartPending, hostapi.ReasonRestartPending},
@@ -543,7 +543,7 @@ func TestAWaitingSection(t *testing.T) {
 
 func TestARefusedSection(t *testing.T) {
 	s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-	_, err := s.deliver(t.Context(), sectionOf(2, `{"egress": {"allow": [{"to": "172.18.3.4", "ports": [5432]}]}}`, smallJSON))
+	_, err := s.deliver(t.Context(), sectionOf(2, `{"egress": {"internet": true, "allow": [{"to": "172.18.3.4", "ports": [5432]}]}}`, smallJSON))
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
 	if !ok || len(sr.Errors) != 1 || sr.Errors[0].Path != "hosts[lan].egress.allow[0].to" {
 		t.Fatalf("err = %v", err)
@@ -749,8 +749,8 @@ const (
 // swaps at once with the runners running.
 func TestAWideningDrains(t *testing.T) {
 	const (
-		twoHosts = `{"egress": {"allow": [{"to": "10.0.0.50", "ports": [5432]}, {"to": "10.0.0.60", "ports": [443]}]}}`
-		widened  = `{"egress": {"allow": [{"to": "10.0.0.0/24", "ports": [5432]}]}}`
+		twoHosts = `{"egress": {"internet": true, "allow": [{"to": "10.0.0.50", "ports": [5432]}, {"to": "10.0.0.60", "ports": [443]}]}}`
+		widened  = `{"egress": {"internet": true, "allow": [{"to": "10.0.0.0/24", "ports": [5432]}]}}`
 		v6Two    = `{"egress": {"internet": false, "ipv6": true, "block6": ["fd00:1::/48", "fd00:2::/48"]}}`
 		v6One    = `{"egress": {"internet": false, "ipv6": true, "block6": ["fd00:1::/48"]}}`
 	)

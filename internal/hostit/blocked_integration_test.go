@@ -25,8 +25,8 @@ func TestABlockedConnectionEndsAtOnce(t *testing.T) {
 		name, host string
 		profiles   map[string]string
 	}{
-		{"internet", `{}`, map[string]string{"private": to("10.255.255.1")}},
-		{"closed", `{"egress": {"internet": false}}`, map[string]string{
+		{"internet", `{"egress": {"internet": true}}`, map[string]string{"private": to("10.255.255.1")}},
+		{"closed", `{}`, map[string]string{
 			"private": to("10.255.255.1"),
 			"public":  to("9.9.9.9"),
 			"name":    "timeout 5 getent ahosts registry.npmjs.org; [ $? -eq 2 ]",

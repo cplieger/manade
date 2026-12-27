@@ -26,8 +26,8 @@ import (
 // on-link 172.17.0.0/16 shadows the subnet, and the namespace has no IPv6
 // address or default route.
 const (
-	shadowedHost = `{"network": {"subnet": "172.17.5.0/24"}}`
-	ipv6Host     = `{"egress": {"ipv6": true}}`
+	shadowedHost = `{"egress": {"internet": true}, "network": {"subnet": "172.17.5.0/24"}}`
+	ipv6Host     = `{"egress": {"internet": true, "ipv6": true}}`
 )
 
 // withIPv6 gives f's namespace a global IPv6 address, an IPv6 default
@@ -316,7 +316,7 @@ func TestABootStepFailureRunsTheSectionBefore(t *testing.T) {
 		{"GitHub's API name through the resolvers", dnsHost, "hosts[lan].dns", "GitHub's API name did not resolve through the section's resolvers", func(_ *testing.T, _ *upFixture, p *seams) {
 			failingFirst(p, false)
 		}},
-		{"the job network", `{"network": {"subnet": "172.20.0.0/16"}}`, "hosts[lan].network.subnet", "the job network could not be prepared", func(_ *testing.T, f *upFixture, p *seams) {
+		{"the job network", `{"egress": {"internet": true}, "network": {"subnet": "172.20.0.0/16"}}`, "hosts[lan].network.subnet", "the job network could not be prepared", func(_ *testing.T, f *upFixture, p *seams) {
 			var dials atomic.Int32
 			p.Dial = func(context.Context) (jobNetworks, error) {
 				if dials.Add(1) == 1 {
@@ -730,7 +730,7 @@ func TestARestartMayReuseTheSubnetInUse(t *testing.T) {
 	f := newUpFixture(t)
 	s, _ := upOn(t, sectionOf(1, lanHost, smallJSON), f.platform())
 	writeAt(t, f.root, "/proc/net/route", route4+"manade0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n")
-	if ans := put(t, s, sectionOf(2, `{"network": {"subnet": "172.18.5.0/24"}}`, smallJSON)); ans.Applies != hostapi.SectionPendingRestart {
+	if ans := put(t, s, sectionOf(2, `{"egress": {"internet": true}, "network": {"subnet": "172.18.5.0/24"}}`, smallJSON)); ans.Applies != hostapi.SectionPendingRestart {
 		t.Errorf("PUT = %+v, want a restart", ans)
 	}
 }
