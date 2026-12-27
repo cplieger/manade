@@ -149,7 +149,7 @@ func TestOtherRequestsAnswerTheEnvelope(t *testing.T) {
 
 func TestUpgradeAnswers(t *testing.T) {
 	r := newRig(t, nil)
-	good := map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: "nas", headerBuild: "v1", headerInstance: "i1"}
+	good := map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: hostapi.Version.String(), headerName: "nas", headerBuild: "v1", headerInstance: "i1"}
 	with := func(k, v string) map[string]string {
 		h := maps.Clone(good)
 		if v == "" {
@@ -205,13 +205,13 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	}
 	r.serve(t, ln)
 	const build, instance, section = "v1\u202egnp.exe", "i1\u0085forged", "7\u2028x"
-	a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: "nas", headerBuild: build, headerInstance: instance, headerSection: section})
+	a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: hostapi.Version.String(), headerName: "nas", headerBuild: build, headerInstance: instance, headerSection: section})
 	if a.status != http.StatusSwitchingProtocols {
 		t.Fatalf("answer = %d %s", a.status, a.body)
 	}
 	r.link(t, "nas", instance)
 	const replacing = "i2\u2029x"
-	if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: "nas", headerBuild: build, headerInstance: replacing}); a.status != http.StatusSwitchingProtocols {
+	if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: hostapi.Version.String(), headerName: "nas", headerBuild: build, headerInstance: replacing}); a.status != http.StatusSwitchingProtocols {
 		t.Fatalf("replacing answer = %d %s", a.status, a.body)
 	}
 	_ = r.link(t, "nas", replacing).Close()
@@ -268,7 +268,7 @@ func TestReplacedConnectionWarnsOncePerNamePerWindow(t *testing.T) {
 	r.serve(t, ln)
 	connect := func(name, instance string) {
 		t.Helper()
-		if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: name, headerBuild: "v1", headerInstance: instance}); a.status != http.StatusSwitchingProtocols {
+		if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: hostapi.Version.String(), headerName: name, headerBuild: "v1", headerInstance: instance}); a.status != http.StatusSwitchingProtocols {
 			t.Fatalf("%s %s: answer = %d %s", name, instance, a.status, a.body)
 		}
 		r.link(t, name, instance)

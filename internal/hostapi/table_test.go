@@ -1,12 +1,15 @@
 package hostapi_test
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/wiregen/v3/apiversion"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -60,13 +63,42 @@ func TestTheHostTableDerivesWithEachRowsCodes(t *testing.T) {
 	}
 }
 
-// TestTheWireVersionMovesWithTheDocument fails when the document moves:
-// record its new digest and raise WireVersion's major.
-func TestTheWireVersionMovesWithTheDocument(t *testing.T) {
-	const major, digest = "manade-host/14", "3edfb9bde45f9e78"
-	if got := httpwire.DocumentDigest(hostapi.Document); hostapi.WireVersion != major || got != digest {
-		t.Errorf("WireVersion %s with the document at digest %s; recorded %s at %s: raise the major and record the new digest", hostapi.WireVersion, got, major, digest)
+// The document as of the current version lies in testdata. A change that a
+// control plane or a host of that version cannot live with raises Major, an
+// addition raises Minor, and a text neither (httpwire's docs/api-version.md).
+// apiversion.Unseen lists what the document cannot show.
+func TestTheVersionFitsTheDocument(t *testing.T) {
+	const file = "testdata/openapi.json"
+	const update = "UPDATE_GOLDEN=1 go test ./internal/hostapi -run TestTheVersionFitsTheDocument"
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if err := apiversion.Check(before, hostapi.Document); err != nil {
+		t.Fatalf("raise hostapi.Version, write the document (go run ./cmd/wiregen) and record it (%s): %v", update, err)
+	}
+	if versionOf(t, before) == versionOf(t, hostapi.Document) {
+		return
+	}
+	if os.Getenv("UPDATE_GOLDEN") == "" {
+		t.Fatalf("%s holds version %s: record today's document (%s)", file, versionOf(t, before), update)
+	}
+	if err := os.WriteFile(file, hostapi.Document, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func versionOf(t *testing.T, doc []byte) string {
+	t.Helper()
+	var d struct {
+		Info struct {
+			Version string `json:"version"`
+		} `json:"info"`
+	}
+	if err := json.Unmarshal(doc, &d); err != nil {
+		t.Fatal(err)
+	}
+	return d.Info.Version
 }
 
 func TestTheStreamRowDeclaresItsEvents(t *testing.T) {

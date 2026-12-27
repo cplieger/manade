@@ -14,15 +14,15 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/docker"
 )
 
-// WireVersion is the host API's version: the upgrade token a host asks for,
-// the only one the control plane accepts, so a host and a control plane of
-// different versions refuse at the upgrade, never at a start. Its major
-// moves with Document, whose digest TestTheWireVersionMovesWithTheDocument
-// records beside it.
-const WireVersion = "manade-host/14"
+// Version is the host API's version. A host and a control plane of one Major
+// work together whatever their Minors, so what came with a Minor is asked only
+// of a host that has it. TestTheVersionFitsTheDocument says when to raise
+// which; a new protection raises Major although no document shows it.
+var Version = httpwire.APIVersion{Major: 1}
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
