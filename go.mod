@@ -27,7 +27,7 @@ require (
 	github.com/cplieger/go/slogx v1.2.0-dev.7
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.42
 	github.com/cplieger/go/textsafe v1.2.0-dev.3
-	github.com/cplieger/go/urlform v1.3.0-dev.3
+	github.com/cplieger/go/urlform v1.3.0-dev.4
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.80
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 	go.yaml.in/yaml/v4 v4.0.0
@@ -36,7 +36,7 @@ require (
 require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
-	github.com/cplieger/go/proxyrule v1.0.0-dev.1 // indirect
+	github.com/cplieger/go/proxyrule v1.0.0-dev.2 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.21 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
