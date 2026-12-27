@@ -142,6 +142,18 @@ func TestLoadSelfJoinAndControlPlane(t *testing.T) {
 			t.Errorf("self = %+v, %v; want the file's token over the variable's", self, err)
 		}
 	})
+	t.Run("tokenFileGoneOrEmpty", func(t *testing.T) {
+		empty := filepath.Join(t.TempDir(), "empty")
+		if err := os.WriteFile(empty, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{empty + ".gone", empty, t.TempDir()} {
+			self, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": path})
+			if err != nil || self.JoinToken.Reveal() != "" || self.JoinTokenFile != path || !strings.Contains(self.JoinTokenProblem, "MANADE_JOIN_TOKEN_FILE") {
+				t.Errorf("self = %+v, %v; want the start to go on and the problem kept", self, err)
+			}
+		}
+	})
 	t.Run("tokenFileByARelativePath", func(t *testing.T) {
 		_, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": "secrets/join"})
 		wantErr(t, err, "MANADE_JOIN_TOKEN_FILE: want an absolute path")
@@ -323,14 +335,23 @@ func TestLoadSelfCeiling(t *testing.T) {
 }
 
 func TestLoadSelfRefusesABlankSecret(t *testing.T) {
-	for _, key := range []string{"MANADE_JOIN_TOKEN", "MANADE_REGISTRY_AUTH"} {
-		for form, want := range map[string]error{key: envx.ErrBlankSecret, key + "_FILE": envx.ErrBlankSecretFilePath} {
-			t.Run(form, func(t *testing.T) {
-				_, err := loadSelf(t, map[string]string{form: ""})
-				if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
-					t.Errorf("LoadSelf = %v, want %v naming %s", err, want, form)
-				}
-			})
+	for form, want := range map[string]error{"MANADE_REGISTRY_AUTH": envx.ErrBlankSecret, "MANADE_REGISTRY_AUTH_FILE": envx.ErrBlankSecretFilePath} {
+		t.Run(form, func(t *testing.T) {
+			_, err := loadSelf(t, map[string]string{form: ""})
+			if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
+				t.Errorf("LoadSelf = %v, want %v naming %s", err, want, form)
+			}
+		})
+	}
+}
+
+// Whoever takes the spent token out of the environment file leaves the
+// variable blank.
+func TestLoadSelfKeepsABlankJoinTokenAsAProblem(t *testing.T) {
+	for _, form := range []string{"MANADE_JOIN_TOKEN", "MANADE_JOIN_TOKEN_FILE"} {
+		self, err := loadSelf(t, map[string]string{form: ""})
+		if err != nil || !strings.Contains(self.JoinTokenProblem, form) {
+			t.Errorf("blank %s: self = %+v, %v; want the start to go on and the problem kept", form, self, err)
 		}
 	}
 }

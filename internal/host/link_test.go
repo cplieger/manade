@@ -2,6 +2,7 @@ package host
 
 import (
 	"crypto/rand"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -71,6 +72,9 @@ func TestTheHostsNamingRule(t *testing.T) {
 		"an identity under another name":      {self: selfWith(t, "lan", "", ""), id: id, want: "lan", problemHas: []string{"MANADE_HOST", "enrolled"}},
 		"a rename":                            {self: selfWith(t, "lan", lanToken, ""), id: id, want: "lan", join: "lan"},
 		"a rename's token for a third name":   {self: selfWith(t, "lan", nasToken, ""), id: id, want: "lan", problemHas: []string{"MANADE_HOST", "a third"}},
+		"a token file that is gone":           {self: &config.Self{Name: "default", JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}, want: "default", problemHas: []string{"MANADE_JOIN_TOKEN_FILE"}},
+		"an identity and no token file":       {self: &config.Self{Name: "default", JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}, id: id, want: "nas", connect: true},
+		"a rename and no token file":          {self: &config.Self{Name: "lan", NameSet: true, JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}, id: id, want: "lan", problemHas: []string{"MANADE_HOST", "enrolled", "MANADE_JOIN_TOKEN_FILE: gone"}},
 		"an identity given a socket":          {self: selfWith(t, "", "", "unix:///run/manade/hosts.sock"), id: id, want: "nas", problemHas: []string{"MANADE_CONTROL_PLANE", "socket"}},
 	} {
 		t.Run(strings.ReplaceAll(name, "'", ""), func(t *testing.T) {
@@ -255,6 +259,40 @@ func TestTheRenewalTimerArmsFromTheIdentityFile(t *testing.T) {
 			}
 			if want := now.Add(tc.left - renewBefore); !l.renewAt.Equal(want.Truncate(time.Second)) && !l.renewAt.Equal(want) {
 				t.Errorf("armed at %v, want %v", l.renewAt, want)
+			}
+		})
+	}
+}
+
+// What the host logs at its start fits what it then does: an error when it
+// dials nothing, one hint when it has joined and only its token file is gone.
+func TestTheHostSaysWhatATokenFileThatIsGoneMeans(t *testing.T) {
+	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
+	gone := &config.Self{Name: "default", JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}
+	renamed := *gone
+	renamed.Name, renamed.NameSet = "lan", true
+	for name, tc := range map[string]struct {
+		self *config.Self
+		id   *identity
+		want string
+	}{
+		"not joined": {gone, nil, "level=ERROR"},
+		"joined":     {gone, id, "level=WARN msg=\"The join token could not be read"},
+		"renamed":    {&renamed, id, "level=ERROR"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := t.TempDir() + "/identity/identity.json"
+			if tc.id != nil {
+				if err := writeIdentity(t.Context(), path, tc.id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var logs strings.Builder
+			if _, err := newLink(t.Context(), tc.self, path, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+				t.Fatal(err)
+			}
+			if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, tc.want) || !strings.Contains(got, "MANADE_JOIN_TOKEN_FILE: gone") {
+				t.Errorf("logged %q, want one line with %q and the file's problem", got, tc.want)
 			}
 		})
 	}

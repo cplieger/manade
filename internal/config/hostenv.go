@@ -29,6 +29,10 @@ type Self struct {
 	JoinToken masked.Secret
 	// JoinTokenFile is MANADE_JOIN_TOKEN_FILE, empty when unset.
 	JoinTokenFile string
+	// JoinTokenProblem says why the setting gave no token, a file that is
+	// gone or a variable left blank. It ends no start: a host that has joined
+	// needs none.
+	JoinTokenProblem string
 	// ControlPlane is MANADE_CONTROL_PLANE, zero when unset.
 	ControlPlane ControlPlaneAddr
 	// IPv6Echo is where the host learns the machine's /64: host-side, since
@@ -94,7 +98,7 @@ func readSelf() (*Self, []error) {
 	if s.ControlPlane, err = parseControlPlane(envx.String(envx.K("MANADE_CONTROL_PLANE"))); err != nil {
 		errs = append(errs, fmt.Errorf("MANADE_CONTROL_PLANE: %w", err))
 	}
-	if s.JoinToken, s.JoinTokenFile, err = readJoinToken(); err != nil {
+	if err = s.readJoinToken(); err != nil {
 		errs = append(errs, err)
 	}
 	if s.Ceiling, err = readCeiling(); err != nil {
@@ -108,20 +112,23 @@ func readSelf() (*Self, []error) {
 	return s, errs
 }
 
-// readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form, and answers the
-// file's path beside the token. The path must be absolute, because mount
-// checks compare it as written. No error quotes the value or the path.
-func readJoinToken() (token masked.Secret, file string, err error) {
+// readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form; no error quotes
+// the value.
+func (s *Self) readJoinToken() error {
 	key := envx.K("MANADE_JOIN_TOKEN")
 	file, ok, err := envx.SecretFilePath(key)
 	if err != nil {
-		return masked.Secret{}, "", err
+		s.JoinTokenProblem = err.Error()
+		return nil
 	}
 	if ok && !filepath.IsAbs(file) {
-		return masked.Secret{}, "", fmt.Errorf("MANADE_JOIN_TOKEN_FILE: %w", invalid("want an absolute path"))
+		return fmt.Errorf("MANADE_JOIN_TOKEN_FILE: %w", invalid("want an absolute path"))
 	}
-	token, _, err = envx.OptionalSecret(key)
-	return token, file, err
+	s.JoinTokenFile = file
+	if s.JoinToken, _, err = envx.OptionalSecret(key); err != nil {
+		s.JoinTokenProblem = err.Error()
+	}
+	return nil
 }
 
 // parseControlPlane reads MANADE_CONTROL_PLANE: an IP literal and port, or
