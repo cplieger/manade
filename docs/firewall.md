@@ -1,21 +1,22 @@
 # Keeping jobs off your network
 
-This page gives the two host firewall rules that keep manade's jobs away from the host and your local network. Add them before the pool runs its first job.
+This page gives the three host firewall rules that keep manade's jobs away from the host and your local network. Add them before the pool runs its first job.
 
 ## Why the rules are yours to add
 
 A job runs code from its repository and from every dependency it installs, so treat it as untrusted. manade puts each job on its own Docker network, `manade-isolated`. Its bridge interface is `manade0`, and its subnet is `network.subnet`, `172.30.0.0/24` by default. Jobs on that network cannot reach each other. Docker filters no outgoing traffic, though, so without these rules a job can open any service on the host or your LAN.
 
-Two rules are needed, because the kernel handles the two kinds of traffic in different places:
+Three rules are needed, because the kernel handles the traffic in different places:
 
 - Traffic to another machine passes through the host's forward path. The first rule drops what a job sends to private, link-local and shared address ranges, and lets replies through.
 - Traffic to one of the host's own addresses goes to the host's input path. The second rule drops everything a job starts there.
+- A job whose profile grants the `NET_RAW` capability, which `docker-default` holds, can send packets under another machine's address. The kernel can take them for replies, which the first rule lets through. The third rule drops such a packet when it arrives.
 
 A job still reaches the internet, as it must to fetch actions, packages and tools. That includes your own public address. Many routers send a connection to it straight back into your network, where a reverse proxy can take the job for a visitor from your LAN. The rules below therefore drop your public address too.
 
 `203.0.113.10` stands for your public address. If you have none, leave the example as it is, because no machine uses it. When your address changes, change the rules. Some routers also answer with their own page at a public address. Add that address as well.
 
-The names change with your settings. With `POOL_NAME` set, the network is `<POOL_NAME>-isolated` and the interface `<POOL_NAME>0`. A profile with `network: bridge` uses a second network, `<POOL_NAME>-bridge`, on interface `<POOL_NAME>1` and `network.bridge_subnet`. Its jobs reach each other, and the same two rules keep them off the host and the LAN. The rules below cover both interfaces. An interface no profile uses yet costs nothing.
+The names change with your settings. With `POOL_NAME` set, the network is `<POOL_NAME>-isolated` and the interface `<POOL_NAME>0`. A profile with `network: bridge` uses a second network, `<POOL_NAME>-bridge`, on interface `<POOL_NAME>1` and `network.bridge_subnet`. Its jobs reach each other, and the same rules keep them off the host and the LAN. The rules below cover both interfaces. An interface no profile uses yet costs nothing.
 
 manade cannot see the host's firewall from its container, so it cannot tell you whether the rules are in place. At start it logs Docker's firewall backend, `iptables` or `nftables`, in a line that begins `Docker answered`. Use the matching set below. An older Docker does not report its backend, and the line says `unknown`. Then add both sets, as the line says. Such a Docker predates the nftables backend, which arrived in Docker 29, so its own rules go through iptables.
 
@@ -42,6 +43,10 @@ iptables -A MANADE-HOST -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 iptables -A MANADE-HOST -j DROP
 iptables -I INPUT -i manade0 -j MANADE-HOST
 iptables -I INPUT -i manade1 -j MANADE-HOST
+
+# Traffic a job sends under an address that is not its network's: dropped.
+iptables -t raw -I PREROUTING -i manade0 -m rpfilter --invert -j DROP
+iptables -t raw -I PREROUTING -i manade1 -m rpfilter --invert -j DROP
 ```
 
 These rules last until the host restarts. Save them with your distribution's tool, such as `netfilter-persistent save` on Debian and Ubuntu. They must load after Docker starts, because Docker creates the `DOCKER-USER` chain.
@@ -79,6 +84,12 @@ table inet manade {
 		iifname { "manade0", "manade1" } ct state established,related accept
 		iifname { "manade0", "manade1" } drop
 	}
+
+	# Traffic a job sends under an address that is not its network's: dropped.
+	chain prerouting {
+		type filter hook prerouting priority raw; policy accept;
+		iifname { "manade0", "manade1" } fib saddr . iif oif missing drop
+	}
 }
 ```
 
@@ -86,7 +97,7 @@ Include the file from `/etc/nftables.conf` so it loads at every start.
 
 ## DNS
 
-A job needs a resolver. Unset, `network.dns` leaves jobs on the resolvers Docker hands its containers. Docker asks a loopback resolver on the host from the host's side, and that works with both rules in place. Docker asks any other resolver from the job's own address, so the rules drop it when it sits on your LAN, as a home router's resolver does.
+A job needs a resolver. Unset, `network.dns` leaves jobs on the resolvers Docker hands its containers. Docker asks a loopback resolver on the host from the host's side, and that works with the rules in place. Docker asks any other resolver from the job's own address, so the rules drop it when it sits on your LAN, as a home router's resolver does.
 
 So when the host's resolver is a LAN address, set `network.dns` to a resolver the jobs may use:
 
