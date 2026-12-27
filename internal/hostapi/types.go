@@ -395,6 +395,9 @@ const (
 	// the machine's public address and knows one; Detail says why it does
 	// not and what to set.
 	ReasonOwnAddressUnknown Reason = "own_address_unknown"
+	// ReasonStopping is every profile once the host was told to stop, while
+	// its running jobs finish; Detail names them.
+	ReasonStopping Reason = "stopping"
 )
 
 // ProfileStatus is one profile's readiness and image on a host.
