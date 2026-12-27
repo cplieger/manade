@@ -500,6 +500,9 @@ func (s *supervisor) changes(ctx context.Context, cancel context.CancelCauseFunc
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.opts.Finish:
+			// What still waits is applied by the next start.
+			return
 		case <-s.changed:
 		case <-s.runners.egressIdle():
 		}

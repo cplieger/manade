@@ -15,14 +15,16 @@ import (
 // finish by finish.
 type finisher struct {
 	*supervisor
-	d   *fakeRunnerDaemon
-	run context.Context
+	d    *fakeRunnerDaemon
+	run  context.Context
+	told chan struct{}
 }
 
 func newFinisher(t *testing.T, runners ...string) *finisher {
 	t.Helper()
 	s, _, run := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
-	f := &finisher{supervisor: s, d: newFakeRunnerDaemon(), run: run}
+	f := &finisher{supervisor: s, d: newFakeRunnerDaemon(), run: run, told: make(chan struct{})}
+	s.opts.Finish = f.told
 	serving(t, s, f.d, &fakeImages{})
 	for _, name := range runners {
 		if _, err := s.runners.accept(t.Context(), request(name, "small")); err != nil {
@@ -35,14 +37,12 @@ func newFinisher(t *testing.T, runners ...string) *finisher {
 
 func (f *finisher) finish(t *testing.T) {
 	t.Helper()
-	told := make(chan struct{})
-	f.opts.Finish = told
 	go f.supervisor.finish(f.run, f.cancelRun)
 	synctest.Wait()
 	if f.run.Err() != nil {
 		t.Fatal("the run ended before the host was told to stop")
 	}
-	close(told)
+	close(f.told)
 	synctest.Wait()
 }
 
@@ -90,18 +90,56 @@ func TestAHostToldToStopWaitsThreeHoursAtMost(t *testing.T) {
 	})
 }
 
-// A start can have ended before any list has shown its container.
-func TestAHostToldToStopFindsAJobNoListHasShown(t *testing.T) {
+func TestAnIdleHostToldToStopStopsAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFinisher(t)
+		at := time.Now()
+		f.finish(t)
+		awaitEnd(t, f.run)
+		if waited := time.Since(at); waited != 0 {
+			t.Errorf("an idle host waited %s", waited)
+		}
+	})
+}
+
+// A restart that waited for the same job is left to the next start: this one
+// ends as the stop it was told.
+func TestAHostToldToStopDoesNotRestartForASection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFinisher(t, "r1")
-		f.runners.mu.Lock()
-		delete(f.runners.ctrs, "r1")
-		f.runners.mu.Unlock()
+		changing(t, f.supervisor, f.run)
+		f.pend(t)
 		f.finish(t)
-		f.runs(t, time.Hour, "with a job running that no list had shown")
 		f.d.exit("r1", 0, false)
 		time.Sleep(finishGrace)
 		awaitEnd(t, f.run)
+		if err := ended(t.Context(), f.run); err != nil {
+			t.Errorf("the run ended with %v, want none", err)
+		}
+	})
+}
+
+// pend delivers a section that only a restart applies.
+func (f *finisher) pend(t *testing.T) {
+	t.Helper()
+	put(t, f.supervisor, sectionOf(2, `{"dns": ["9.9.9.9"]}`, smallJSON))
+	synctest.Wait()
+	if f.sectionStatus().State != hostapi.SectionRestartPending || f.run.Err() != nil {
+		t.Fatalf("the section is %+v, want it waiting for the job", f.sectionStatus())
+	}
+}
+
+// A firewall that cannot be restored ends the wait at once.
+func TestAHostToldToStopEndsWithItsFirewall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFinisher(t, "r1")
+		f.finish(t)
+		broken := errors.New("the rules do not load")
+		f.cancelRun(broken)
+		awaitEnd(t, f.run)
+		if err := ended(t.Context(), f.run); !errors.Is(err, broken) {
+			t.Errorf("the run ended with %v, want the firewall's failure", err)
+		}
 	})
 }
 
@@ -123,6 +161,27 @@ func TestAHostToldToStopBeforeItIsUpStopsAtOnce(t *testing.T) {
 		f.phase.Store(phaseBooting)
 		f.finish(t)
 		awaitEnd(t, f.run)
+	})
+}
+
+// A stop cuts what a start is doing, and that is no failure of the host; one
+// that has come up tells its failures.
+func TestAStopWhileStartingIsNoFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFinisher(t)
+		f.phase.Store(phaseBooting)
+		cut := errors.New("reading the host daemon's info: context canceled")
+		if err := f.cutShort(t.Context(), f.run, cut); !errors.Is(err, cut) {
+			t.Errorf("a failed start = %v, want its failure", err)
+		}
+		f.finish(t)
+		if err := f.cutShort(t.Context(), f.run, cut); err != nil {
+			t.Errorf("a start cut by a stop = %v, want none", err)
+		}
+		f.phase.Store(phaseUp)
+		if err := f.cutShort(t.Context(), f.run, cut); !errors.Is(err, cut) {
+			t.Errorf("a failure of a host that was up = %v, want it told", err)
+		}
 	})
 }
 

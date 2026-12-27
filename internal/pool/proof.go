@@ -111,6 +111,11 @@ func (h *host) carry(o *host) {
 	h.noted, h.notedDetail = o.noted, o.notedDetail
 }
 
+// stopping reports a host that was told to stop and lets its jobs finish.
+func (h *host) stopping() bool {
+	return h.st != nil && slices.ContainsFunc(h.st.Profiles, func(p hostapi.ProfileStatus) bool { return p.Reason == hostapi.ReasonStopping })
+}
+
 // fingerprint is what a proof stands for in a status: the supervisor, its
 // policy hash and the egress state it reports. Any change of it asks for a
 // new proof, and the host serves nothing until that proof passes.
