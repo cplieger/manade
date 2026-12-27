@@ -725,7 +725,7 @@ func (s *supervisor) probeHost() probe.Host {
 	if st := n.ownStatus(); st != nil && len(st.Blocked) > 0 {
 		in.Own4 = st.Blocked[0]
 	} else if st != nil {
-		ph.NoOwn = st.Reason
+		ph.Unlearned = "the machine's own public address is not known: " + st.Reason
 	}
 	if h.Egress.IPv6 {
 		in.OutwardGateway6, in.Own6 = n.Gateway6, n.Addr6
@@ -733,7 +733,7 @@ func (s *supervisor) probeHost() probe.Host {
 		if st := n.iPv6Status(); st != nil {
 			in.Self64 = st.Prefix
 			if !st.Prefix.IsValid() {
-				ph.No64 = st.Reason
+				ph.Unlearned = "the machine's /64 is not learned: " + st.Reason
 			}
 		}
 	}
