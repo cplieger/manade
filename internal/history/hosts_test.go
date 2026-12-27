@@ -20,13 +20,8 @@ import (
 func events(t *testing.T, st *store.Store, host string) []string {
 	t.Helper()
 	var out []string
-	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
-		return h.HostEvents(host, time.Time{}, func(e *store.HostEvent) (bool, error) {
-			out = append(out, strings.TrimRight(e.Kind+"/"+e.State+e.Outcome+"/"+e.Detail, "/"))
-			return true, nil
-		})
-	}); err != nil {
-		t.Fatal(err)
+	for _, e := range hostEvents(t, st, host) {
+		out = append(out, strings.TrimRight(e.Kind+"/"+e.State+e.Outcome+"/"+e.Detail, "/"))
 	}
 	return out
 }
@@ -35,11 +30,9 @@ func events(t *testing.T, st *store.Store, host string) []string {
 func hostEvents(t *testing.T, st *store.Store, host string) []store.HostEvent {
 	t.Helper()
 	var out []store.HostEvent
-	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
-		return h.HostEvents(host, time.Time{}, func(e *store.HostEvent) (bool, error) {
-			out = append(out, *e)
-			return true, nil
-		})
+	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) (err error) {
+		out, err = h.HostEvents(host, time.Time{}, 1000)
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -50,11 +43,9 @@ func hostEvents(t *testing.T, st *store.Store, host string) []store.HostEvent {
 func probes(t *testing.T, st *store.Store, host string) []store.Probe {
 	t.Helper()
 	var out []store.Probe
-	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
-		return h.Probes(host, func(p *store.Probe) (bool, error) {
-			out = append(out, *p)
-			return true, nil
-		})
+	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) (err error) {
+		out, err = h.Probes(host, 1000)
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +106,9 @@ func TestAnObservationReadsTheFile(t *testing.T) {
 	}
 	if n := logs.CountLevel(slog.LevelWarn, ""); n != 0 {
 		t.Errorf("an observation that records nothing warned %d times: %v", n, logs.Messages())
+	}
+	if n := st.WriteFailures(); n != 0 {
+		t.Errorf("an observation that records nothing counts as %d failed saves", n)
 	}
 }
 

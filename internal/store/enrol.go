@@ -2,91 +2,123 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"strconv"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/sqlitestore"
 )
 
-// caKey is the pool CA's one row.
-var caKey = []byte("pool")
-
-// CA is the pool's certificate authority: its self-signed certificate,
-// DER, and its key, sealed.
+// CA is the pool's certificate authority: its self-signed certificate, DER,
+// and its key, sealed. The key is empty in a store that came out of a backup.
 type CA struct {
-	CreatedAt time.Time `json:"created_at"`
-	SealedKey string    `json:"sealed_key"`
-	Cert      []byte    `json:"cert"`
+	CreatedAt time.Time
+	SealedKey string
+	Cert      []byte
 }
 
 // Join is a join token's record, keyed by the SHA-256 of the token's random
 // part. A used token is kept, so a retry with the key it pinned is answered
 // again and any other is refused as spent.
 type Join struct {
-	CreatedAt time.Time `json:"created_at"`
-	ExpiresAt time.Time `json:"expires_at"`
-	UsedAt    time.Time `json:"used_at,omitzero"`
-	Name      string    `json:"name"`
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	UsedAt    time.Time
+	Name      string
 }
 
 // Pin is an enrolled host's key pin, keyed by the host's name.
 type Pin struct {
-	EnrolledAt time.Time `json:"enrolled_at"`
+	EnrolledAt time.Time
 	// LastPresented is the NotAfter of the certificate an admitted
 	// handshake last presented for Key, zero before the first.
-	LastPresented time.Time `json:"last_presented,omitzero"`
-	Name          string    `json:"name"`
+	LastPresented time.Time
+	Name          string
 	// Key is the SHA-256 of the pinned key's SubjectPublicKeyInfo, empty
 	// while the host waits to join again.
-	Key []byte `json:"key,omitempty"`
+	Key []byte
 }
 
-// EnrolView is one read transaction over the enrolment's records.
-type EnrolView struct{ r *bolttable.ReadTx }
+// EnrolView is one read over the enrolment's records.
+type EnrolView struct{ t tx }
 
-// EnrolTx is one write transaction over the enrolment's records.
-type EnrolTx struct {
-	EnrolView
-	tx *bolttable.Tx
-}
+// EnrolTx is one save over the enrolment's records.
+type EnrolTx struct{ EnrolView }
 
-// ViewEnrol runs fn in one read transaction.
+// ViewEnrol runs fn over one moment of the store.
 func (s *Store) ViewEnrol(ctx context.Context, fn func(*EnrolView) error) error {
-	return s.view(ctx, func(r *bolttable.ReadTx) error { return fn(&EnrolView{r: r}) })
+	return s.read(ctx, func(t tx) error { return fn(&EnrolView{t}) })
 }
 
-// UpdateEnrol runs fn in one write transaction. An error fn returns is a
-// failed write, so fn answers a refusal by writing nothing and returning nil.
+// UpdateEnrol runs fn in one save. An error fn returns is a failed save, so
+// fn answers a refusal by writing nothing and returning nil.
 func (s *Store) UpdateEnrol(ctx context.Context, fn func(*EnrolTx) error) error {
-	return s.update(ctx, func(tx *bolttable.Tx) error { return fn(&EnrolTx{EnrolView{r: tx.Read()}, tx}) })
+	return s.save(ctx, func(t tx) error { return fn(&EnrolTx{EnrolView{t}}) })
 }
 
 // CA answers the pool CA.
-func (e *EnrolView) CA() (CA, bool, error) { return poolCA.Get(e.r, caKey) }
+func (e *EnrolView) CA() (CA, bool, error) {
+	return sqlitestore.One(e.t.ctx, e.t, func(rows *sql.Rows) (c CA, err error) {
+		var at sql.NullInt64
+		var key sql.NullString
+		err = rows.Scan(&at, &c.Cert, &key)
+		c.CreatedAt, c.SealedKey = timeOf(at), key.String
+		return c, err
+	}, `select created_at, certificate, sealed_key from ca`)
+}
 
 // Join answers the join token keyed hash.
-func (e *EnrolView) Join(hash []byte) (Join, bool, error) { return joins.Get(e.r, hash) }
+func (e *EnrolView) Join(hash []byte) (Join, bool, error) {
+	return sqlitestore.One(e.t.ctx, e.t, func(rows *sql.Rows) (j Join, err error) {
+		var created, expires, used sql.NullInt64
+		err = rows.Scan(&j.Name, &created, &expires, &used)
+		j.CreatedAt, j.ExpiresAt, j.UsedAt = timeOf(created), timeOf(expires), timeOf(used)
+		return j, err
+	}, `select host, created_at, expires_at, used_at from joins where hash = ?`, hash)
+}
 
-// Joins visits every join token until fn answers false.
-func (e *EnrolView) Joins(fn func(hash []byte, j *Join) (bool, error)) error {
-	return joins.Scan(e.r, bolttable.Range{}, fn)
+// PendingJoin reports a join token for the host named name that is neither
+// used nor expired at now.
+func (e *EnrolView) PendingJoin(name string, now time.Time) (bool, error) {
+	var held bool
+	err := e.t.QueryRowContext(e.t.ctx, `select exists(select 1 from joins where host = ? and used_at is null and expires_at > ?)`, name, ms(now)).Scan(&held)
+	return held, err
 }
 
 // Pin answers the pin of the host named name.
-func (e *EnrolView) Pin(name string) (Pin, bool, error) { return pins.Get(e.r, []byte(name)) }
+func (e *EnrolView) Pin(name string) (Pin, bool, error) {
+	return sqlitestore.One(e.t.ctx, e.t, func(rows *sql.Rows) (p Pin, err error) {
+		var enrolled, presented sql.NullInt64
+		err = rows.Scan(&p.Name, &p.Key, &enrolled, &presented)
+		p.EnrolledAt, p.LastPresented = timeOf(enrolled), timeOf(presented)
+		return p, err
+	}, `select name, key, enrolled_at, presented_at from hosts where name = ?`, name)
+}
 
 // PutCA records c as the pool CA.
-func (e *EnrolTx) PutCA(c *CA) error { return poolCA.Put(e.tx, caKey, c) }
+func (e *EnrolTx) PutCA(c *CA) error {
+	return e.t.exec(`insert into ca(name, created_at, certificate, sealed_key) values('pool', ?, ?, ?)
+		on conflict(name) do update set created_at = excluded.created_at, certificate = excluded.certificate, sealed_key = excluded.sealed_key`,
+		ms(c.CreatedAt), c.Cert, c.SealedKey)
+}
 
 // PutJoin records j under hash.
-func (e *EnrolTx) PutJoin(hash []byte, j *Join) error { return joins.Put(e.tx, hash, j) }
+func (e *EnrolTx) PutJoin(hash []byte, j *Join) error {
+	return e.t.exec(`insert into joins(hash, host, created_at, expires_at, used_at) values(?, ?, ?, ?, ?)
+		on conflict(hash) do update set host = excluded.host, created_at = excluded.created_at, expires_at = excluded.expires_at, used_at = excluded.used_at`,
+		hash, j.Name, ms(j.CreatedAt), ms(j.ExpiresAt), ms(j.UsedAt))
+}
 
 // PutPin records p under its host's name.
-func (e *EnrolTx) PutPin(p *Pin) error { return pins.Put(e.tx, []byte(p.Name), p) }
+func (e *EnrolTx) PutPin(p *Pin) error {
+	return e.t.exec(`insert into hosts(name, key, enrolled_at, presented_at) values(?, ?, ?, ?)
+		on conflict(name) do update set key = excluded.key, enrolled_at = excluded.enrolled_at, presented_at = excluded.presented_at`,
+		p.Name, p.Key, ms(p.EnrolledAt), ms(p.LastPresented))
+}
 
 // JournalJoinTokenCreated journals j, made by by.
 func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {
-	return write(e.tx, &entry{
+	return write(e.t, &entry{
 		At: j.CreatedAt, Actor: by, Action: actionJoinTokenCreated, Subject: j.Name, Outcome: outcomeDone,
 		Facts: map[string]string{"expires_at": j.ExpiresAt.UTC().Format(time.RFC3339)},
 	})
@@ -95,7 +127,7 @@ func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {
 // JournalEnrolled journals the /enrol that used j; rejoin is a host that
 // was already enrolled.
 func (e *EnrolTx) JournalEnrolled(j *Join, rejoin bool) error {
-	return write(e.tx, &entry{
+	return write(e.t, &entry{
 		At: j.UsedAt, Actor: Actor{Kind: actorHost, ID: j.Name}, Action: actionHostEnrolled, Subject: j.Name, Outcome: outcomeDone,
 		Facts: map[string]string{"rejoin": strconv.FormatBool(rejoin)},
 	})

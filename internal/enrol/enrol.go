@@ -222,7 +222,7 @@ func (e *Enrol) checkTokenName(ctx context.Context, q *TokenRequest, now time.Ti
 			refusal = hostlink.NameInUse("an enrolled host holds this name")
 			return nil
 		}
-		held, err := pendingJoin(v, q.Name, now)
+		held, err := v.PendingJoin(q.Name, now)
 		if held {
 			refusal = hostlink.NameInUse("a pending join holds this name until it is used, cancelled or expires")
 		}

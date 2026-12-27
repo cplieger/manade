@@ -1,140 +1,176 @@
-// Package store is the control plane's bolttable file, DATA_DIR/manade.db:
-// every namespace it keeps on one handle, which holds the file's lock for
-// the store's life and refuses a file a later store format wrote.
+// Package store is the control plane's database, the file manade.db in
+// DATA_DIR/sqlite-live. Every query of manade stands in this package.
 package store
 
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/sqlitestore"
 )
 
-// File is the store's name under DATA_DIR.
-const File = "manade.db"
+// Folder is the store's folder under DATA_DIR. It holds nothing else, and a
+// backup of the machine leaves it out.
+const Folder = "sqlite-live"
 
-// ErrClosed reports a call on a store whose file is not open: before Open,
-// after a failed Open or Close. A writer on its own schedule reads it as a
-// skipped write.
-var ErrClosed = errors.New("store: the file is not open")
+const (
+	file = "manade"
+	// backups is the folder of the backups under DATA_DIR.
+	backups = "backups"
+)
 
-// compaction compacts at open when half the file, and at least 64 MiB, is free.
-var compaction = bolttable.CompactPolicy{MinFreeRatio: 0.5, MinFreeBytes: 64 << 20}
+// ErrClosed reports a call on a closed store. A writer on its own schedule
+// reads it as a skipped write.
+var ErrClosed = sqlitestore.ErrClosed
 
-// Options configures New.
+// Options configures Open.
 type Options struct {
 	// Log is slog.Default() when nil.
 	Log *slog.Logger
-	// Build is the running build, recorded in the file.
+	// Build is the running build, named when a file is refused.
 	Build string
 }
 
-// Store is the file's one handle.
+// Store is the open database.
 type Store struct {
-	live *bolttable.Live
-	path string
-	// dir is the directory holding the file.
-	dir    string
-	writes bolttable.WriteHealth
+	set    *sqlitestore.Set
+	db     *sqlitestore.DB
+	writes writes
 }
 
-// New takes the lock of the file at path and holds it until Close; it
-// opens nothing. Another holder of the lock fails it with an error matching
-// bolttable.ErrLocked and naming the lock file.
-func New(path string, o Options) (*Store, error) {
+// Open opens the store under dataDir. It makes a new one only where nothing of
+// one is left and no backup lies: otherwise a missing file is a loss, and the
+// error is sqlitestore.ErrMissing. An error leaves the files as they were.
+func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	log := cmp.Or(o.Log, slog.Default())
-	live, err := bolttable.NewLive(path, schema, bolttable.Options{
-		Compact: compaction, CommitFault: commitFault,
-		Inspect: func(r *bolttable.ReadTx) error { return refuseLater(r, o.Build) },
-	})
+	c := sqlitestore.Config{
+		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: log,
+		Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{part}}},
+	}
+	set, err := sqlitestore.Open(ctx, c)
+	if errors.Is(err, sqlitestore.ErrMissing) {
+		set, err = first(ctx, &c, filepath.Join(dataDir, backups), err)
+	}
 	if err != nil {
 		return nil, err
 	}
-	live.OnOpen(func(db *bolttable.DB) error {
-		r := db.OpenReport()
-		logOpen(log, &r)
-		return db.Update(context.Background(), func(tx *bolttable.Tx) error { return record(tx, o.Build) })
-	})
-	return &Store{live: live, path: path, dir: filepath.Dir(path)}, nil
-}
-
-// Open opens or creates the file and stamps it with this build. A file a
-// later store format stamped fails it with an error wrapping
-// bolttable.ErrNewerBuild, and one holding a namespace this schema does not
-// declare with a *bolttable.FormatError, either leaving the file as it was;
-// bolttable.OpenFailure classes every failure, after which the store stays
-// closed.
-func (s *Store) Open() error {
-	if err := s.live.Open(); err != nil {
-		return fmt.Errorf("store %s: %w", s.path, err)
+	db, err := set.DB(file)
+	if err != nil {
+		return nil, errors.Join(err, set.Close(ctx))
 	}
-	return nil
+	return &Store{set: set, db: db}, nil
 }
 
-// Close closes the file and releases its lock; it is final.
-func (s *Store) Close() error { return s.live.Close() }
-
-// view runs fn in one read transaction.
-func (s *Store) view(ctx context.Context, fn func(*bolttable.ReadTx) error) error {
-	return closedAs(s.live.View(ctx, fn))
+// first makes the store of a first start; missing is why it did not open.
+func first(ctx context.Context, c *sqlitestore.Config, backups string, missing error) (*sqlitestore.Set, error) {
+	switch kept, err := os.ReadDir(backups); {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return nil, err
+	case len(kept) > 0:
+		return nil, missing
+	}
+	set, err := sqlitestore.Create(ctx, *c)
+	switch {
+	case errors.Is(err, sqlitestore.ErrExists): // something of a store is still there
+		return nil, missing
+	case err == nil:
+		c.Logger.Info("A new store was made", "folder", c.Dir)
+	}
+	return set, err
 }
 
-// closedAs translates bolttable's closed handle to ErrClosed.
-func closedAs(err error) error {
-	if errors.Is(err, bolttable.ErrClosed) {
-		return fmt.Errorf("%w: %w", ErrClosed, err)
+// closeWait is how long Close waits for saves and reads to end.
+const closeWait = 30 * time.Second
+
+// Close waits for every save and read, then closes the store for good.
+func (s *Store) Close() error {
+	ctx, cancel := context.WithTimeout(context.Background(), closeWait)
+	defer cancel()
+	return s.set.Close(ctx)
+}
+
+// Stopped is closed once nobody knows whether a save is on the disk. Every
+// call fails from then on, and only a new start helps.
+func (s *Store) Stopped() <-chan struct{} { return s.db.Stopped() }
+
+// tx is one transaction with the context of its queries.
+type tx struct {
+	ctx context.Context
+	*sqlitestore.Tx
+	// wrote is set once a statement has changed a row.
+	wrote *bool
+}
+
+// change runs a statement and answers how many rows it changed.
+func (t tx) change(query string, args ...any) (int64, error) {
+	res, err := t.ExecContext(t.ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if n > 0 {
+		*t.wrote = true
+	}
+	return n, err
+}
+
+func (t tx) exec(query string, args ...any) error {
+	_, err := t.change(query, args...)
+	return err
+}
+
+func (s *Store) read(ctx context.Context, fn func(tx) error) error {
+	return s.db.Read(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t}) })
+}
+
+// save runs fn in one save and records how it ended. One that changed nothing
+// says nothing about the disk.
+func (s *Store) save(ctx context.Context, fn func(tx) error) error {
+	wrote := false
+	err := s.db.Save(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t, wrote: &wrote}) })
+	if err != nil || wrote {
+		s.writes.note(err, time.Now())
 	}
 	return err
 }
 
-func logOpen(log *slog.Logger, r *bolttable.OpenReport) {
-	switch {
-	case r.CompactErr != nil && r.Compacted:
-		log.Warn("The store was compacted at open, but its directory did not sync, so a power loss may bring back the file as it was", "error", r.CompactErr)
-	case r.CompactErr != nil:
-		log.Warn("The store could not be compacted at open, so it keeps its free space until a later start", "error", r.CompactErr)
-	case r.Compacted:
-		log.Info("The store was compacted at open")
+// pieces runs the deletion query with args in saves of their own until one
+// deletes nothing, so that no other save waits long.
+func (s *Store) pieces(ctx context.Context, query string, args ...any) error {
+	for {
+		var n int64
+		err := s.save(ctx, func(t tx) (err error) {
+			n, err = t.change(query, args...)
+			return err
+		})
+		if err != nil || n == 0 {
+			return err
+		}
 	}
 }
 
-// record stamps the file with this build.
-func record(tx *bolttable.Tx, build string) error {
-	v, err := json.Marshal(stamp{Format: format, Build: build})
-	if err != nil {
-		return err
-	}
-	raw := json.RawMessage(v)
-	return meta.Put(tx, stampKey, &raw)
+// ms is t in whole milliseconds, NULL for the zero time.
+func ms(t time.Time) sql.NullInt64 {
+	return sql.NullInt64{Int64: t.UnixMilli(), Valid: !t.IsZero()}
 }
 
-// readStamp answers the file's stamp; one that does not decode is a damaged
-// file.
-func readStamp(r *bolttable.ReadTx) (stamp, bool, error) {
-	raw, found, err := meta.Get(r, stampKey)
-	if err != nil || !found {
-		return stamp{}, found, err
+func timeOf(v sql.NullInt64) time.Time {
+	if !v.Valid {
+		return time.Time{}
 	}
-	var st stamp
-	if err := json.Unmarshal(raw, &st); err != nil {
-		return stamp{}, true, fmt.Errorf("%w: meta %s: %w", bolttable.ErrCorrupt, stampKey, err)
-	}
-	return st, true, nil
+	return time.UnixMilli(v.Int64).UTC()
 }
 
-// refuseLater is the open's inspection: it refuses a file whose stamp names
-// a later format than this build's, naming both builds.
-func refuseLater(r *bolttable.ReadTx, build string) error {
-	last, found, err := readStamp(r)
-	if err != nil || !found || last.Format <= format {
-		return err
-	}
-	return fmt.Errorf("%w: manade %s wrote this file in store format %d, and this build, %s, reads format %d: run %s or later",
-		bolttable.ErrNewerBuild, cmp.Or(last.Build, "of an unknown build"), last.Format, cmp.Or(build, "unstamped"), format,
-		cmp.Or(last.Build, "a newer build"))
+// text is v as JSON.
+func text(v any) (string, error) {
+	b, err := json.Marshal(v)
+	return string(b), err
 }

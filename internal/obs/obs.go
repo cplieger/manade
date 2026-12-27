@@ -9,6 +9,7 @@ package obs
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -74,8 +75,8 @@ type Metrics struct {
 	src atomic.Pointer[Sources]
 	log *slog.Logger
 	mu  sync.Mutex
-	// sizeFailing and freeFailing hold a failing store read, warned once.
-	sizeFailing, freeFailing atomic.Bool
+	// spaceFailing holds a failing read of the store's space, warned once.
+	spaceFailing atomic.Bool
 }
 
 // Sources are what the read series read at each scrape; every field is
@@ -92,8 +93,8 @@ type Sources struct {
 
 // Store is the store's usage as the series read it.
 type Store interface {
-	Size() (int64, error)
-	VolumeFree() (uint64, error)
+	// Space is the store's size and the room left on its disk, in bytes.
+	Space(ctx context.Context) (size, free int64, err error)
 	WriteFailures() uint64
 }
 

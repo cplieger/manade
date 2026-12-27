@@ -18,6 +18,7 @@ const (
 	keepEvery      = time.Hour
 	exitsFor       = 24 * time.Hour
 	hostsFor       = 30 * 24 * time.Hour
+	joinsFor       = 24 * time.Hour
 	journalFor     = 400 * 24 * time.Hour
 	journalMaxRows = 20000
 )
@@ -80,76 +81,17 @@ func (k *Housekeeper) run(ctx context.Context) {
 	k.log.Info("Housekeeping finished")
 }
 
-// keep applies retention at now in one transaction.
+// keep applies the retention at now: runs, evidence, kept exits, host events,
+// probes, join tokens and journal rows past their time go, and the hosts the settings no
+// longer hold are forgotten.
 func (k *Housekeeper) keep(ctx context.Context, now time.Time) error {
 	cfg := k.settings()
-	return k.st.UpdateHistory(ctx, func(h *store.HistoryTx) error { return retain(h, cfg, now) })
-}
-
-// retain deletes runs, evidence, kept exits, host events, probes and
-// journal rows past their retention at now, and forgets the hosts cfg no
-// longer holds.
-func retain(h *store.HistoryTx, cfg *config.Config, now time.Time) error {
-	if err := h.DeleteRunsBefore(now.Add(-cfg.History.Runs)); err != nil {
-		return err
+	held := make([]string, len(cfg.Hosts))
+	for i := range cfg.Hosts {
+		held[i] = cfg.Hosts[i].Name
 	}
-	var old []uint64
-	err := h.Blobs(func(id uint64, b *store.Blob) (bool, error) {
-		if now.Sub(b.StoredAt) > cfg.History.Evidence {
-			old = append(old, id)
-		}
-		return true, nil
+	return k.st.Retain(ctx, &store.Retention{
+		Runs: now.Add(-cfg.History.Runs), Evidence: now.Add(-cfg.History.Evidence), Exits: now.Add(-exitsFor),
+		Hosts: now.Add(-hostsFor), Joins: now.Add(-joinsFor), Journal: now.Add(-journalFor), JournalRows: journalMaxRows, Held: held,
 	})
-	for _, id := range old {
-		if err != nil {
-			return err
-		}
-		err = h.DeleteBlob(id)
-	}
-	if err != nil {
-		return err
-	}
-	var stale []string
-	err = h.Exits(func(x *store.Exit) (bool, error) {
-		if now.Sub(x.At) > exitsFor {
-			stale = append(stale, x.Runner)
-		}
-		return true, nil
-	})
-	for _, name := range stale {
-		if err != nil {
-			return err
-		}
-		err = h.DeleteExit(name)
-	}
-	if err != nil {
-		return err
-	}
-	if err := retainHosts(h, cfg, now); err != nil {
-		return err
-	}
-	return h.TrimJournal(now.Add(-journalFor), journalMaxRows)
-}
-
-func retainHosts(h *store.HistoryTx, cfg *config.Config, now time.Time) error {
-	if err := h.DeleteHostEventsBefore(now.Add(-hostsFor)); err != nil {
-		return err
-	}
-	if err := h.DeleteProbesBefore(now.Add(-hostsFor)); err != nil {
-		return err
-	}
-	var gone []string
-	err := h.HostsSeen(func(host string) (bool, error) {
-		if _, held := cfg.Host(host); !held {
-			gone = append(gone, host)
-		}
-		return true, nil
-	})
-	for _, host := range gone {
-		if err != nil {
-			break
-		}
-		err = h.DeleteHostSeen(host)
-	}
-	return err
 }

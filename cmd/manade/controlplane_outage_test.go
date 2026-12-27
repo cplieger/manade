@@ -3,7 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,30 +13,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/store"
 )
 
-// writeStoreFile leaves at path a store file whose meta holds the stamp
-// raw, as the build that stamped it wrote it, with a namespace this build
-// does not declare when undeclared is set.
-func writeStoreFile(t *testing.T, path, raw string, undeclared bool) {
+// another leaves a store under dataDir whose file went through steps, which
+// are not this build's.
+func another(t *testing.T, dataDir string, steps ...sqlitestore.Step) {
 	t.Helper()
-	s := bolttable.NewSchema("manade")
-	meta := bolttable.Must(bolttable.Define(bolttable.Must(s.Namespace("meta")), 0x01, "meta",
-		bolttable.BytesKey{}, bolttable.JSON[json.RawMessage](1), bolttable.TableOptions{}))
-	if undeclared {
-		bolttable.Must(bolttable.Define(bolttable.Must(s.Namespace("later")), 0xef, "rows",
-			bolttable.BytesKey{}, bolttable.JSON[json.RawMessage](1), bolttable.TableOptions{}))
-	}
-	db, err := bolttable.Open(path, s, bolttable.Options{})
+	set, err := sqlitestore.Create(t.Context(), sqlitestore.Config{
+		Dir: filepath.Join(dataDir, store.Folder), Version: "v9.0.0",
+		Files: []sqlitestore.File{{Name: "manade", Parts: []sqlitestore.Part{{Name: "manade", Steps: steps}}}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := json.RawMessage(raw)
-	if err := db.Update(t.Context(), func(tx *bolttable.Tx) error { return meta.Put(tx, []byte("store"), &v) }); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
+	if err := set.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -48,34 +41,26 @@ var outageOpsRe = regexp.MustCompile(`msg="The control plane's store cannot open
 // the file, its class and its error, the file is left as it was, and a stop
 // exits 0 with the lock released.
 func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
+	step := func(n int) sqlitestore.Step {
+		return sqlitestore.Step{SQL: fmt.Sprintf("create table t%d(id integer primary key) strict", n)}
+	}
 	for _, tc := range []struct {
-		name, class, reason string
-		write               func(t *testing.T, path string)
+		name, reason string
+		write        func(t *testing.T, dir string)
 	}{
-		{"newer", "newer", "written by a newer version of manade", func(t *testing.T, path string) {
-			writeStoreFile(t, path, `{"format":2,"build":"v9.0.0"}`, false)
-		}},
-		{"newerWithANamespaceItAdded", "newer", "written by a newer version of manade", func(t *testing.T, path string) {
-			writeStoreFile(t, path, `{"format":2,"build":"v9.0.0"}`, true)
-		}},
-		{"format", "format", "written by another version of manade, or is not manade's file", func(t *testing.T, path string) {
-			writeStoreFile(t, path, `{"format":1,"build":"v1.4.0"}`, true)
-		}},
-		{"damaged", "damaged", "its file is damaged", func(t *testing.T, path string) {
-			if err := os.WriteFile(path, bytes.Repeat([]byte{0x5a}, 16<<10), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"unreadable", "unreadable", "its file cannot be read", func(t *testing.T, path string) {
-			if err := os.Mkdir(path, 0o700); err != nil {
+		{"newer", "written by a newer version of manade", func(t *testing.T, dir string) { another(t, dir, step(1), step(2)) }},
+		{"of other tables", "the log says why", func(t *testing.T, dir string) { another(t, dir, step(1)) }},
+		{"damaged", "its file is damaged", func(t *testing.T, dir string) {
+			another(t, dir, step(1))
+			if err := os.WriteFile(filepath.Join(dir, store.Folder, "manade.db"), bytes.Repeat([]byte{0x5a}, 16<<10), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			path := filepath.Join(dir, "manade.db")
-			tc.write(t, path)
+			path := filepath.Join(dir, store.Folder, "manade.db")
+			tc.write(t, dir)
 			before := snapshotPath(t, path)
 			t.Setenv("DATA_DIR", dir)
 			t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
@@ -97,7 +82,7 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			if m == nil {
 				t.Fatalf("the outage line names no ops address; log:\n%s", out.String())
 			}
-			for _, attr := range []string{"file=" + path, "class=" + tc.class, "error="} {
+			for _, attr := range []string{"folder=" + filepath.Join(dir, store.Folder), "error="} {
 				if !strings.Contains(out.String(), attr) {
 					t.Errorf("the outage line lacks %q; log:\n%s", attr, out.String())
 				}
@@ -129,12 +114,8 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			if after := snapshotPath(t, path); !bytes.Equal(after, before) {
 				t.Errorf("the outage changed the file: %d bytes, was %d", len(after), len(before))
 			}
-			lock, err := bolttable.LockPath(path, 0)
-			if err != nil {
-				t.Fatalf("the stop left the store's lock held: %v", err)
-			}
-			if err := lock.Release(); err != nil {
-				t.Fatal(err)
+			if _, err := openStoreAt(dir); err == nil || errors.Is(err, sqlitestore.ErrLocked) {
+				t.Errorf("opening after the stop = %v, want the outage's error and no lock held", err)
 			}
 		})
 	}
@@ -169,4 +150,28 @@ func get(t *testing.T, url string) (int, string) {
 		t.Fatal(err)
 	}
 	return resp.StatusCode, b.String()
+}
+
+// A store that no longer knows whether a save is on the disk ends the control
+// plane with a failure, so that Docker starts it again.
+func TestControlPlaneEndsWithItsStore(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
+	useSocket(t)
+	end, old := make(chan struct{}), stopped
+	stopped = func(*store.Store) <-chan struct{} { return end }
+	t.Cleanup(func() { stopped = old })
+	out := &syncBuffer{}
+	code := make(chan int, 1)
+	go func() { code <- serveControlPlane(t.Context(), out) }()
+	waitFor(t, "the control plane", out, "The control plane is running")
+	close(end)
+	select {
+	case c := <-code:
+		if c != 1 || !strings.Contains(out.String(), "nobody knows whether its store's last save is on the disk") {
+			t.Errorf("serveControlPlane = %d, want 1 and the reason; log:\n%s", c, out.String())
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the control plane went on; log:\n%s", out.String())
+	}
 }

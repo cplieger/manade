@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/masked/maskedtest"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -156,11 +156,10 @@ func waitFor(t *testing.T, what string, out *syncBuffer, line string) {
 
 func TestControlPlaneHoldsTheStoreUntilStopped(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, store.File)
 	t.Setenv("DATA_DIR", dir)
 	sock := useSocket(t)
 	out, stop := startControlPlane(t)
-	if _, err := openStoreAt(path); !errors.Is(err, bolttable.ErrLocked) {
+	if _, err := openStoreAt(dir); !errors.Is(err, sqlitestore.ErrLocked) {
 		t.Errorf("Open while the control plane runs = %v, want ErrLocked", err)
 	}
 	if fi, err := os.Lstat(sock); err != nil || fi.Mode()&os.ModeSocket == 0 || fi.Mode().Perm() != 0o600 {
@@ -172,7 +171,7 @@ func TestControlPlaneHoldsTheStoreUntilStopped(t *testing.T) {
 	if _, err := os.Lstat(sock); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("hosts socket after the stop: %v, want it removed", err)
 	}
-	s, err := openStoreAt(path)
+	s, err := openStoreAt(dir)
 	if err != nil {
 		t.Fatalf("the store stayed held after the stop: %v", err)
 	}
@@ -214,14 +213,14 @@ func TestControlPlaneAnswersItsHosts(t *testing.T) {
 
 func TestControlPlaneRefusesToStart(t *testing.T) {
 	held := t.TempDir()
-	s, err := openStoreAt(filepath.Join(held, store.File))
+	s, err := openStoreAt(held)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	for _, tc := range []struct{ name, dataDir, logs string }{
 		{"relative DATA_DIR", "data", "DATA_DIR"},
-		{"store held by another process", held, "file=" + filepath.Join(held, store.File)},
+		{"store held by another process", held, "folder=" + filepath.Join(held, store.Folder)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("DATA_DIR", tc.dataDir)
@@ -247,7 +246,7 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not listen for its hosts") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the socket; log:\n%s", code, out.String())
 		}
-		st, err := openStoreAt(filepath.Join(dir, store.File))
+		st, err := openStoreAt(dir)
 		if err != nil {
 			t.Fatalf("the store stayed held after the refused start: %v", err)
 		}
@@ -272,7 +271,7 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not open its admin socket") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the admin socket; log:\n%s", code, out.String())
 		}
-		st, err := openStoreAt(filepath.Join(dir, store.File))
+		st, err := openStoreAt(dir)
 		if err != nil {
 			t.Fatalf("the store stayed held after the refused start: %v", err)
 		}
@@ -598,7 +597,7 @@ func TestControlPlaneRefusesItsOpsSettings(t *testing.T) {
 			if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), tc.want) {
 				t.Errorf("serveControlPlane = %d, want 1 naming %s; log:\n%s", code, tc.want, out.String())
 			}
-			if _, err := os.Stat(filepath.Join(dir, store.File)); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Stat(filepath.Join(dir, store.Folder)); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("the refused start made the store: %v", err)
 			}
 		})

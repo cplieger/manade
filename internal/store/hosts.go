@@ -1,10 +1,11 @@
 package store
 
 import (
-	"slices"
+	"database/sql"
+	"encoding/json"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 // The host events' kinds.
@@ -34,32 +35,31 @@ const (
 // HostEvent is one host transition. Detail is a state's detail, a failed
 // proof's check or a gap's cause.
 type HostEvent struct {
-	At       time.Time `json:"at"`
-	Host     string    `json:"host"`
-	Kind     string    `json:"kind"`
-	State    string    `json:"state,omitempty"`
-	Detail   string    `json:"detail,omitempty"`
-	Outcome  string    `json:"outcome,omitempty"`
-	Instance string    `json:"instance,omitempty"`
-	Profile  string    `json:"profile,omitempty"`
-	Image    string    `json:"image,omitempty"`
-	Digest   string    `json:"digest,omitempty"`
-	Count    uint64    `json:"count,omitempty"`
+	At       time.Time
+	Host     string
+	Kind     string
+	State    string
+	Detail   string
+	Outcome  string
+	Instance string
+	Profile  string
+	Image    string
+	Digest   string
+	Count    uint64
 }
 
 // Probe is one completed proof of a host: At is when it ended, Failure the
 // verdict's reason, empty when it passed, and Dropped the checks past the
 // ones kept.
 type Probe struct {
-	At       time.Time    `json:"at"`
-	Host     string       `json:"host"`
-	Instance string       `json:"instance,omitempty"`
-	Policy   string       `json:"policy,omitempty"`
-	Unproven string       `json:"unproven,omitempty"`
-	Failure  string       `json:"failure,omitempty"`
-	Checks   []ProbeCheck `json:"checks,omitempty"`
-	Dropped  int          `json:"dropped,omitempty"`
-	Proven   bool         `json:"proven"`
+	At       time.Time
+	Host     string
+	Instance string
+	Unproven string
+	Failure  string
+	Checks   []ProbeCheck
+	Dropped  int
+	Proven   bool
 }
 
 // ProbeCheck is one check of a probe.
@@ -92,104 +92,63 @@ type HostSeen struct {
 
 // PutHostEvent appends e to the host events.
 func (h *HistoryTx) PutHostEvent(e *HostEvent) error {
-	id, err := hostEvents.NextID(h.tx)
-	if err != nil {
-		return err
-	}
-	return hostEvents.Put(h.tx, id, e)
+	return h.t.exec(`insert into host_events(host, happened_at, kind, state, detail, outcome, instance, profile, image, digest, count) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.Host, ms(e.At), e.Kind, e.State, e.Detail, e.Outcome, e.Instance, e.Profile, e.Image, e.Digest, e.Count)
 }
 
-// HostEvents visits host's events at or after from, oldest first, until fn
-// answers false.
-func (h *HistoryTx) HostEvents(host string, from time.Time, fn func(*HostEvent) (bool, error)) error {
-	prefix := append([]byte(host), 0)
-	rg := bolttable.Range{Prefix: prefix, From: slices.Concat(prefix, ageBytes(from))}
-	return hostEventsByHost.Scan(h.tx.Read(), rg, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		e, found, err := hostEvents.Get(h.tx.Read(), id)
-		if err != nil || !found {
-			return err == nil, err
-		}
-		return fn(&e)
-	})
-}
-
-// DeleteHostEventsBefore deletes every host event before cutoff.
-func (h *HistoryTx) DeleteHostEventsBefore(cutoff time.Time) error {
-	return deleteBefore(h.tx, hostEvents, hostEventsByAge, cutoff)
+// HostEvents answers the first limit of host's events at or after from,
+// oldest first.
+func (h *HistoryTx) HostEvents(host string, from time.Time, limit int) ([]HostEvent, error) {
+	return sqlitestore.All(h.t.ctx, h.t, func(rows *sql.Rows) (e HostEvent, err error) {
+		var at sql.NullInt64
+		err = rows.Scan(&e.Host, &at, &e.Kind, &e.State, &e.Detail, &e.Outcome, &e.Instance, &e.Profile, &e.Image, &e.Digest, &e.Count)
+		e.At = timeOf(at)
+		return e, err
+	}, `select host, happened_at, kind, state, detail, outcome, instance, profile, image, digest, count from host_events
+		where host = ? and happened_at >= ? order by happened_at, id limit ?`, host, from.UnixMilli(), limit)
 }
 
 // PutProbe appends p to the probes.
 func (h *HistoryTx) PutProbe(p *Probe) error {
-	id, err := probes.NextID(h.tx)
+	checks, err := text(p.Checks)
 	if err != nil {
 		return err
 	}
-	return probes.Put(h.tx, id, p)
+	return h.t.exec(`insert into probes(host, ended_at, instance, proven, unproven, failure, checks, dropped) values(?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.Host, ms(p.At), p.Instance, p.Proven, p.Unproven, p.Failure, checks, p.Dropped)
 }
 
-// Probes visits host's probes, newest first, until fn answers false.
-func (h *HistoryTx) Probes(host string, fn func(*Probe) (bool, error)) error {
-	rg := bolttable.Range{Prefix: append([]byte(host), 0), Reverse: true}
-	return probesByHost.Scan(h.tx.Read(), rg, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		p, found, err := probes.Get(h.tx.Read(), id)
-		if err != nil || !found {
-			return err == nil, err
+// Probes answers host's newest limit probes, newest first.
+func (h *HistoryTx) Probes(host string, limit int) ([]Probe, error) {
+	return sqlitestore.All(h.t.ctx, h.t, func(rows *sql.Rows) (p Probe, err error) {
+		var at sql.NullInt64
+		var checks string
+		err = rows.Scan(&p.Host, &at, &p.Instance, &p.Proven, &p.Unproven, &p.Failure, &checks, &p.Dropped)
+		if err == nil {
+			err = json.Unmarshal([]byte(checks), &p.Checks)
 		}
-		return fn(&p)
-	})
-}
-
-// DeleteProbesBefore deletes every probe that ended before cutoff.
-func (h *HistoryTx) DeleteProbesBefore(cutoff time.Time) error {
-	return deleteBefore(h.tx, probes, probesByAge, cutoff)
+		p.At = timeOf(at)
+		return p, err
+	}, `select host, ended_at, instance, proven, unproven, failure, checks, dropped from probes where host = ? order by ended_at desc, id desc limit ?`, host, limit)
 }
 
 // HostSeen answers what the history last recorded of host.
 func (h *HistoryTx) HostSeen(host string) (HostSeen, bool, error) {
-	return hostSeen.Get(h.tx.Read(), []byte(host))
+	return sqlitestore.One(h.t.ctx, h.t, func(rows *sql.Rows) (s HostSeen, err error) {
+		var seen string
+		err = rows.Scan(&seen)
+		if err == nil {
+			err = json.Unmarshal([]byte(seen), &s)
+		}
+		return s, err
+	}, `select seen from host_seen where host = ?`, host)
 }
 
 // PutHostSeen records s as what the history last recorded of host.
 func (h *HistoryTx) PutHostSeen(host string, s *HostSeen) error {
-	return hostSeen.Put(h.tx, []byte(host), s)
-}
-
-// HostsSeen visits the name of every host the history recorded until fn
-// answers false.
-func (h *HistoryTx) HostsSeen(fn func(host string) (bool, error)) error {
-	return hostSeen.Scan(h.tx.Read(), bolttable.Range{}, func(k []byte, _ *HostSeen) (bool, error) { return fn(string(k)) })
-}
-
-// DeleteHostSeen forgets what the history recorded of host.
-func (h *HistoryTx) DeleteHostSeen(host string) error {
-	_, err := hostSeen.Delete(h.tx, []byte(host))
-	return err
-}
-
-// deleteBefore deletes every row of t whose byAge entry is before cutoff.
-func deleteBefore[V any](tx *bolttable.Tx, t *bolttable.Table[uint64, V], byAge *bolttable.Index[uint64, V], cutoff time.Time) error {
-	var ids []uint64
-	err := byAge.Scan(tx.Read(), bolttable.Range{To: ageBytes(cutoff)}, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		ids = append(ids, id)
-		return true, nil
-	})
-	for _, id := range ids {
-		if err != nil {
-			break
-		}
-		_, err = t.Delete(tx, id)
+	seen, err := text(s)
+	if err != nil {
+		return err
 	}
-	return err
-}
-
-// timeIndexes declares a host-and-time and a time index on t, each row
-// keyed by at.
-func timeIndexes[V any](t *bolttable.Table[uint64, V], name string, host func(*V) string, at func(*V) time.Time) (byHost, byAge *bolttable.Index[uint64, V]) {
-	byHost = bolttable.Must(bolttable.DefineIndex(t, name+"_by_host", bolttable.IndexOptions{Version: 1},
-		func(_ uint64, v *V) []bolttable.Entry {
-			return []bolttable.Entry{{Key: append(append([]byte(host(v)), 0), ageBytes(at(v))...)}}
-		}))
-	byAge = bolttable.Must(bolttable.DefineIndex(t, name+"_by_age", bolttable.IndexOptions{Version: 1},
-		func(_ uint64, v *V) []bolttable.Entry { return []bolttable.Entry{{Key: ageBytes(at(v))}} }))
-	return byHost, byAge
+	return h.t.exec(`insert into host_seen(host, seen) values(?, ?) on conflict(host) do update set seen = excluded.seen`, host, seen)
 }
