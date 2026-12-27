@@ -28,12 +28,12 @@ manade is free software under the GPL-3.0-or-later license.
 
 ## Quick start
 
-The image is on GitHub Container Registry and Docker Hub, for `amd64` and `arm64`. This is the [`compose.yaml`](compose.yaml) in this repository.
+manade has no stable version yet. Its current test version is on GitHub Container Registry under the `dev` tag, for `amd64` and `arm64`. This is the [`compose.yaml`](compose.yaml) in this repository.
 
 ```yaml
 services:
   manade:
-    image: ghcr.io/cplieger/manade:latest
+    image: ghcr.io/cplieger/manade:dev
     container_name: manade
     restart: unless-stopped
     # Shutdown closes the GitHub sessions and removes idle runners, which takes

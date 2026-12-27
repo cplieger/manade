@@ -73,10 +73,10 @@ cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/cplieger/ci/\.github/workflows/docker-release\.yaml@' \
   --certificate-github-workflow-repository cplieger/manade \
-  ghcr.io/cplieger/manade-runner:base >/dev/null
+  ghcr.io/cplieger/manade-runner:base-dev >/dev/null
 ```
 
-To make every image change a reviewed edit, use `image:` with a digest, such as `ghcr.io/cplieger/manade-runner:base@sha256:<digest>`, in place of `runner_image`. manade never checks a digest for updates, so you move it yourself. Move it within 30 days of each runner release, or GitHub stops sending jobs to it.
+To make every image change a reviewed edit, use `image:` with a digest, such as `ghcr.io/cplieger/manade-runner:base-dev@sha256:<digest>`, in place of `runner_image`. manade never checks a digest for updates, so you move it yourself. Move it within 30 days of each runner release, or GitHub stops sending jobs to it.
 
 ## What manade validates
 
