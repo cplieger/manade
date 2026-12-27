@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Runs every unit test of the shipped shell here, each as its own process,
 # all even after a failure. The filename is the contract: cplieger/ci's
-# shell-ci.yaml runs it through bash when it exists. The scope is the docker
-# runner image's wrapper, whose zero-argument branch and 60-second bound no
-# image smoke test takes: every smoke run passes the script as arguments,
-# against a daemon that answers or is refused.
+# shell-ci.yaml runs it through bash when it exists. Scope: the docker runner
+# image wrapper's zero-argument branch and 60-second bound, which no smoke run
+# takes, and docs/manifest-form.html's address and answer checks.
 set -u
 
 cd -- "$(dirname -- "$0")" || exit 1

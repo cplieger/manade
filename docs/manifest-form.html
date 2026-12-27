@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Create a GitHub App for manade</title>
+</head>
+<body>
+<main>
+<h1>Create a GitHub App for manade</h1>
+<p>GitHub creates an App from a manifest only when a browser posts it as a form. Save this page and open it from disk; it sends nothing anywhere until you press the button, and then only to GitHub.</p>
+<p>This page fills GitHub's new-App form with the permissions and return address manade needs, so on GitHub's form you only confirm the App's name, and change it if GitHub says it is taken. To make the App by hand on GitHub instead, store it with <code>POST /api/credentials/apps</code>.</p>
+<ol>
+<li>Start the flow: <code>POST /api/credentials/manifests</code> with <code>{"owner_kind": "user"}</code> for your personal account, or <code>{"owner_kind": "organization", "owner_login": "&lt;organisation&gt;"}</code> for an organisation.</li>
+<li>Paste its whole answer below and press <strong>Create the GitHub App on GitHub</strong>. The answer is valid for one hour.</li>
+<li>On GitHub, check the App's name and permissions and create it. GitHub then sends your browser back to manade, which stores the App.</li>
+<li>If your browser cannot reach manade's address, copy the address GitHub sent it to, and send its <code>code</code> and <code>state</code> to <code>POST /api/credentials/manifests/{id}/complete</code>.</li>
+</ol>
+<form id="start">
+<p><label for="answer">The start answer</label></p>
+<p><textarea id="answer" rows="12" cols="80" spellcheck="false" required></textarea></p>
+<p><button type="submit">Create the GitHub App on GitHub</button></p>
+<p id="status" role="status"></p>
+</form>
+<form id="github" method="post">
+<input type="hidden" name="manifest" id="manifest">
+</form>
+</main>
+<script>
+"use strict";
+
+// manade's state is 32 random bytes in base64url. GitHub's login rule: letters,
+// digits and single inner hyphens, at most 39 characters.
+const STATE = /^[A-Za-z0-9_-]{43}$/;
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+
+// form_url carries the state, the return route's only secret, so it is posted
+// only to GitHub's two form addresses, with the state in the query:
+// https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest
+function formAction(formURL) {
+  const u = new URL(formURL);
+  if (u.protocol !== "https:" || u.host !== "github.com" || u.username !== "" || u.password !== "" || u.hash !== "") {
+    throw new Error("form_url is not a github.com address.");
+  }
+  const parts = u.pathname.split("/");
+  const personal = u.pathname === "/settings/apps/new";
+  const organization = parts[1] === "organizations" && LOGIN.test(parts[2]) && parts.slice(3).join("/") === "settings/apps/new";
+  if (!personal && !organization) {
+    throw new Error("form_url is not GitHub's form for a new App.");
+  }
+  const keys = [...u.searchParams.keys()];
+  if (keys.length !== 1 || keys[0] !== "state" || !STATE.test(u.searchParams.get("state"))) {
+    throw new Error("form_url does not carry manade's state.");
+  }
+  return u.href;
+}
+
+function readStart(text, now) {
+  let answer;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    throw new Error("The pasted text is not JSON. Paste the start answer whole.");
+  }
+  if (answer === null || typeof answer !== "object" || typeof answer.manifest !== "object" || answer.manifest === null || Array.isArray(answer.manifest)) {
+    throw new Error("The pasted answer has no manifest.");
+  }
+  const expires = Date.parse(answer.expires_at);
+  if (Number.isNaN(expires)) {
+    throw new Error("The pasted answer has no expires_at.");
+  }
+  if (expires <= now) {
+    throw new Error("This start expired at " + answer.expires_at + ". Start the flow again.");
+  }
+  return { action: formAction(answer.form_url), manifest: JSON.stringify(answer.manifest) };
+}
+
+document.getElementById("start").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const status = document.getElementById("status");
+  try {
+    const start = readStart(document.getElementById("answer").value, Date.now());
+    const github = document.getElementById("github");
+    github.action = start.action;
+    document.getElementById("manifest").value = start.manifest;
+    status.textContent = "";
+    github.submit();
+  } catch (e) {
+    status.textContent = e.message;
+  }
+});
+</script>
+</body>
+</html>
