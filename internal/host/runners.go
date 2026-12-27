@@ -930,7 +930,7 @@ func (r *runnerSet) busy(name string) bool {
 		}
 	}
 	c := r.ctrs[name]
-	return c != nil && live(c.State)
+	return c != nil && live(c.State) && c.State != docker.StateCreated
 }
 
 // drained takes runner name, no longer busy, out of each hold's wait,
