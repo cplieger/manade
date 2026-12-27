@@ -10,8 +10,8 @@ github.com/cplieger/forgeapi/v3 v3.0.0-dev.113 h1:amrBPOm1XfWd4SDc0HugWAaSj8Il//
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.113/go.mod h1:0TrhL6Rhc1O7QKNT6TmzHebDrwcY1iDIOxtbh1aZqZ4=
 github.com/cplieger/go/apptest v1.0.0-dev.27 h1:++0X+wOcD31GyDvijV2CVCrgh4xJFJ57hZfG8dCqdwY=
 github.com/cplieger/go/apptest v1.0.0-dev.27/go.mod h1:KkVUOocFNAgd3uFI6yV8gWGeINyGF4a/cgl3I+/mtPg=
-github.com/cplieger/go/chartdata/v2 v2.0.0-dev.15 h1:SeW4EGiwQL6NIm9WM+smq5MVlGzX5T+b/hSjhBx36Zk=
-github.com/cplieger/go/chartdata/v2 v2.0.0-dev.15/go.mod h1:0ZEXuGAJ5Gqscoh2X6UqaNouqO11jNZrZhUMpFPOv3E=
+github.com/cplieger/go/chartdata/v2 v2.0.0-dev.16 h1:EMUNoGhKvrMZJZ0LiRzZrW24OwPJHTT+VSqPGgafSe8=
+github.com/cplieger/go/chartdata/v2 v2.0.0-dev.16/go.mod h1:XkdjfWytvGjBYDbXOgiLB9vOdQyZ1r14obXM9vq0KTg=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.23 h1:QTvLPZogDz0mh8ereBz3FtC9YVjEKNJmPT3g1auF4W8=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.23/go.mod h1:hjMzxp+2Da5fTl1sGL7eBjHPiuAKkBt5jZ+DEXHuw2s=
 github.com/cplieger/go/errcode v1.0.0-dev.9 h1:EiWsHdI7gobSlYHJZiY8zWpR83GqfjLBAr+z5ITMldQ=
