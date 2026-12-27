@@ -3,6 +3,7 @@ package hostapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -13,6 +14,8 @@ import (
 
 // fakeBackend is a Backend whose answers each test sets.
 type fakeBackend struct {
+	// logAsk is the last log asked for: the runner and the tail.
+	logAsk            string
 	err, subscribeErr error
 	changes           chan Runner
 	probe             func(ctx context.Context) (ProbeReport, error)
@@ -67,7 +70,12 @@ func (f *fakeBackend) DeleteRunner(_ context.Context, name string, diag bool) ([
 	return nil, nil
 }
 
-func (f *fakeBackend) Logs(context.Context, string, int) ([]byte, error) { return f.logs, f.err }
+func (f *fakeBackend) Logs(_ context.Context, name string, tail int) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logAsk = fmt.Sprintf("%s %d", name, tail)
+	return f.logs, f.err
+}
 
 func (f *fakeBackend) Subscribe(ctx context.Context) (<-chan Runner, error) {
 	if f.subscribeErr != nil {
