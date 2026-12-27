@@ -2,7 +2,7 @@
 
 // Package hostit runs runner hosts from the built host image on the
 // machine's Docker and drives them as the control plane does: each host
-// dials the hosts socket the test listens on, and the test calls its API
+// dials the hosts socket of a relay to the test, and the test calls its API
 // over that connection. It needs the docker CLI, a daemon that runs
 // privileged containers, and the images CI's docker job bakes (or a local
 // build of images/ in order, each runner image tagged <name>-dev, and the
@@ -47,21 +47,47 @@ func appImage() string { return cmp.Or(os.Getenv("MANADE_APP_IMAGE"), "ci-smoke:
 // innerSocket is the host's own daemon, inside its container.
 const innerSocket = "unix:///run/docker.sock"
 
-// controlPlane is the test's side of the host channel: the hosts socket in
-// dir, which each host mounts at /run/manade.
+// controlPlane is the test's side of the host channel: the volume that
+// holds the hosts socket, which each host mounts at /run/manade.
 type controlPlane struct {
 	srv *hostlink.Server
-	dir string
+	vol string
 }
 
+// newControlPlane serves the host channel in the test. A host talks only to
+// a socket the control plane's user serves, which the test is not, so
+// testdata/relay stands between them in a container of the control plane's
+// image.
 func newControlPlane(t *testing.T) *controlPlane {
 	t.Helper()
+	needImage(t, appImage())
 	dir := t.TempDir()
-	ln, err := hostlink.ListenSocket(filepath.Join(dir, filepath.Base(hostlink.SocketPath)))
+	sock := filepath.Join(dir, "test.sock")
+	ln, err := hostlink.ListenSocket(sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cp := &controlPlane{srv: hostlink.NewServer(&hostlink.ServerOptions{Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}), dir: dir}
+	if err := os.Chmod(sock, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(dir, "relay"), "./testdata/relay")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building the relay: %v: %s", err, out)
+	}
+	id := randHex(t)
+	relay := "manadetest-relay-" + id
+	cp := &controlPlane{srv: hostlink.NewServer(&hostlink.ServerOptions{Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}), vol: "manadetest-sock-" + id}
+	t.Cleanup(func() {
+		if t.Failed() {
+			out, _ := exec.Command("docker", "logs", "--tail", "50", relay).CombinedOutput()
+			t.Logf("relay log:\n%s", out)
+		}
+		_ = exec.Command("docker", "rm", "-f", relay).Run()
+		_ = exec.Command("docker", "volume", "rm", cp.vol).Run()
+	})
+	docker(t, "run", "-d", "--name", relay, "--network", "none", "-v", cp.vol+":"+filepath.Dir(hostlink.SocketPath), "-v", dir+":/t",
+		"--entrypoint", "/t/relay", appImage(), "/t/test.sock", hostlink.SocketPath)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- cp.srv.Serve(ctx, ln) }()
@@ -94,7 +120,7 @@ func startHost(t *testing.T, cp *controlPlane, env []string, extra ...string) *h
 	args := []string{
 		"run", "-d", "--name", h.ctr, "--privileged", cgroupns(t),
 		"--memory=8g", "--add-host=ghcr.io:127.0.0.1", "-e", "LOG_LEVEL=debug",
-		"-v", cp.dir + ":/run/manade", "-v", "/var/lib/docker",
+		"-v", cp.vol + ":/run/manade", "-v", "/var/lib/docker",
 	}
 	for _, e := range env {
 		args = append(args, "-e", e)

@@ -12,6 +12,10 @@ import (
 // machine, in a volume only it and those hosts mount.
 const SocketPath = "/run/manade/hosts.sock"
 
+// SocketUID is the user the control plane's image runs as, so the one that
+// serves its socket.
+const SocketUID = 65532
+
 // ListenSocket listens for local hosts at path with mode 0600, owned by the
 // process, whatever its umask. The socket is bound inside a fresh 0700
 // directory beside path and renamed onto path once its mode is set, which

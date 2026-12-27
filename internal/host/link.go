@@ -218,7 +218,7 @@ func (l *link) targets() []hostlink.Target {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.d.socket != "" {
-		return hostlink.One(l.d.socket, dialSocket(l.d.socket))()
+		return hostlink.One(l.d.socket, dialSocket(l.d.socket, hostlink.SocketUID))()
 	}
 	if !l.d.connect || l.id == nil {
 		return nil

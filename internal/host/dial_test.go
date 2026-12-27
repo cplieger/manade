@@ -5,14 +5,19 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/egress"
+	"github.com/cplieger/manade/internal/hostlink"
 )
 
 func socketMark(t *testing.T, c net.Conn) int {
@@ -38,8 +43,7 @@ func socketMark(t *testing.T, c net.Conn) int {
 
 // The control plane's dialer marks a TCP socket with the mark the
 // exception accepts match. Setting it needs CAP_NET_ADMIN, which the
-// privileged host holds; an unprivileged run skips this case and keeps the
-// Unix one.
+// privileged host holds; an unprivileged run skips it.
 func TestControlPlaneDialerMarksTCP(t *testing.T) {
 	t.Parallel()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -60,7 +64,10 @@ func TestControlPlaneDialerMarksTCP(t *testing.T) {
 	}
 }
 
-func TestControlPlaneDialerLeavesAUnixSocketUnmarked(t *testing.T) {
+// A host on the control plane's machine talks only to a process of the
+// control plane's user: any other one that serves the socket gets an empty
+// connection, and the log says why.
+func TestTheHostsSocketIsDialledForOneUserAlone(t *testing.T) {
 	t.Parallel()
 	sock := filepath.Join(t.TempDir(), "hosts.sock")
 	ln, err := net.Listen("unix", sock)
@@ -68,14 +75,75 @@ func TestControlPlaneDialerLeavesAUnixSocketUnmarked(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	c, err := controlPlaneDialer().DialContext(t.Context(), "unix", sock)
+	t.Run("itsUser", func(t *testing.T) {
+		c, err := dialSocket(sock, os.Geteuid())(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Write([]byte("hello")); err != nil {
+			t.Fatal(err)
+		}
+		_ = c.Close()
+		if got := received(t, ln); got != "hello" {
+			t.Errorf("the socket's server read %q, want hello", got)
+		}
+	})
+	t.Run("anotherUser", func(t *testing.T) {
+		c, err := dialSocket(sock, os.Geteuid()+1)(t.Context())
+		if !errors.Is(err, errSocketServer) || c != nil {
+			t.Fatalf("dial = %v, %v; want no connection and errSocketServer", c, err)
+		}
+		if got := received(t, ln); got != "" {
+			t.Errorf("the socket's server read %q, want nothing", got)
+		}
+		if got := connerr.Wrap("dialing the control plane", err).Error(); !strings.HasSuffix(got, "could not be shown to run as the control plane's user") {
+			t.Errorf("the log's error = %q, want the reason", got)
+		}
+	})
+	t.Run("noServer", func(t *testing.T) {
+		if _, err := dialSocket(sock+"-none", os.Geteuid())(t.Context()); !errors.Is(err, syscall.ENOENT) {
+			t.Errorf("dial = %v, want ENOENT", err)
+		}
+	})
+}
+
+// A socket host asks for the user of the control plane's image.
+func TestASocketHostDialsTheImagesUser(t *testing.T) {
+	if os.Geteuid() == hostlink.SocketUID {
+		t.Skip("this test runs as the control plane's user")
+	}
+	self := selfWith(t, "", "", "")
+	self.ControlPlane.Socket = filepath.Join(t.TempDir(), "hosts.sock")
+	ln, err := net.Listen("unix", self.ControlPlane.Socket)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = c.Close() })
-	if got := socketMark(t, c); got != 0 {
-		t.Errorf("SO_MARK = %#x, want none", got)
+	t.Cleanup(func() { _ = ln.Close() })
+	targets := linkOf(t, self, nil).targets()
+	if len(targets) != 1 {
+		t.Fatalf("targets = %q, want the socket", addrs(targets))
 	}
+	if _, err := targets[0].Dial(t.Context()); !errors.Is(err, errSocketServer) {
+		t.Errorf("dial = %v, want errSocketServer", err)
+	}
+}
+
+// received answers what the next connection to ln sends until it closes.
+func received(t *testing.T, ln net.Listener) string {
+	t.Helper()
+	c, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := c.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(got)
 }
 
 // No production code but the control plane's dialer sets a socket mark or
