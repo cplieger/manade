@@ -119,7 +119,9 @@ type runnerSet struct {
 	// egress holds starts for a change of egress posture, nil when none is
 	// held for a change pending or failed.
 	egress *egressHold
-	meter  *meter
+	// finishing holds starts for good once the host was told to stop.
+	finishing *egressHold
+	meter     *meter
 	// blocked are the names refused while each runner had not ended.
 	blocked map[string][]string
 	hold    func() (hostapi.Reason, string)
@@ -225,17 +227,38 @@ func (r *runnerSet) holdEgress(reason hostapi.Reason, detail string) <-chan stru
 		h.reason, h.detail = reason, detail
 		return h.idle
 	}
+	r.egress = r.newHold(reason, detail)
+	return r.egress.idle
+}
+
+// newHold is a hold that waits for every runner busy now; r.mu is held.
+func (r *runnerSet) newHold(reason hostapi.Reason, detail string) *egressHold {
 	h := &egressHold{waiting: map[string]struct{}{}, idle: make(chan struct{}), reason: reason, detail: detail}
 	for _, name := range r.names() {
 		if r.busy(name) {
 			h.waiting[name] = struct{}{}
 		}
 	}
-	r.egress = h
 	if len(h.waiting) == 0 {
 		close(h.idle)
 	}
-	return h.idle
+	return h
+}
+
+// finish takes no start from now on and answers a channel closed once every
+// runner busy at the call has ended, with their names.
+func (r *runnerSet) finish() (idle <-chan struct{}, waiting []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.finishing = r.newHold(hostapi.ReasonStopping, "the host was told to stop")
+	return r.finishing.idle, slices.Sorted(maps.Keys(r.finishing.waiting))
+}
+
+// unfinished names the runners finish still waits for.
+func (r *runnerSet) unfinished() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Sorted(maps.Keys(r.finishing.waiting))
 }
 
 // egressIdle answers the pending hold's idle channel, nil with no hold or a
@@ -308,9 +331,8 @@ func (r *runnerSet) names() []string {
 	return names
 }
 
-// egressDetail says what the egress hold waits for; r.mu is held.
-func (r *runnerSet) egressDetail() string {
-	h := r.egress
+// says is what the hold waits for.
+func (h *egressHold) says() string {
 	if len(h.waiting) == 0 {
 		return h.detail
 	}
@@ -770,17 +792,22 @@ func (r *runnerSet) anyRunning() bool {
 	return false
 }
 
-// held answers why the host takes no start now, "" for none: a change of
-// egress posture, what its network waits for, starts held for space, or
+// held answers why the host takes no start now, "" for none: its own stop, a
+// change of egress posture, what its network waits for, starts held for space, or
 // several; r.mu is held.
 func (r *runnerSet) held() (reason hostapi.Reason, detail string) {
 	var why []string
-	if h := r.egress; h != nil {
+	if h := r.finishing; h != nil {
 		reason = h.reason
+		why = append(why, h.says())
+	}
+	if h := r.egress; h != nil {
+		er := h.reason
 		if h.failed {
-			reason = hostapi.ReasonEgressChangeFailed
+			er = hostapi.ReasonEgressChangeFailed
 		}
-		why = append(why, r.egressDetail())
+		reason = cmp.Or(reason, er)
+		why = append(why, h.says())
 	}
 	if hr, hd := r.hold(); hr != "" {
 		reason = cmp.Or(reason, hr)
@@ -899,13 +926,17 @@ func (r *runnerSet) busy(name string) bool {
 		}
 	}
 	c := r.ctrs[name]
-	return c != nil && live(c.State)
+	return c != nil && live(c.State) && c.State != docker.StateCreated
 }
 
-// drained takes runner name, no longer busy, out of the egress hold's
-// wait, closing its idle channel with the last; r.mu is held.
+// drained takes runner name, no longer busy, out of each hold's wait,
+// closing its idle channel with the last; r.mu is held.
 func (r *runnerSet) drained(name string) {
-	h := r.egress
+	r.egress.drained(name)
+	r.finishing.drained(name)
+}
+
+func (h *egressHold) drained(name string) {
 	if h == nil {
 		return
 	}
@@ -1113,10 +1144,7 @@ func (r *runnerSet) build(ctx context.Context, rr *record, spec *jobspec.Host, r
 	for res := r.daemon.Start(ctx, id); ; res = r.daemon.Start(ctx, id) {
 		switch res.Outcome {
 		case docker.Done:
-			// The container may have exited already; a failed read is the
-			// next list's.
-			_, _, _ = r.inspect(ctx, id)
-			r.setState(rr, hostapi.RecordStarted, "")
+			r.started(ctx, rr, id)
 			return
 		case docker.Failed:
 			r.failed(ctx, rr, res, "start")
@@ -1128,6 +1156,17 @@ func (r *runnerSet) build(ctx context.Context, rr *record, spec *jobspec.Host, r
 			}
 		}
 	}
+}
+
+// started records rr's start once a read has shown container id, which may
+// have exited already: until then only this work says that a job runs.
+func (r *runnerSet) started(ctx context.Context, rr *record, id string) {
+	for {
+		if _, _, err := r.inspect(ctx, id); err == nil || !sleep(ctx, pendingRetry) {
+			break
+		}
+	}
+	r.setState(rr, hostapi.RecordStarted, "")
 }
 
 // awaitStart waits pendingRetry after a start whose fate is unknown, then

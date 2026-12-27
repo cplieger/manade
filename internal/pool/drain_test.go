@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/manade/internal/github"
+	"github.com/cplieger/manade/internal/hostapi"
 )
 
 // drained commits the settings with host name's accepting set.
@@ -72,4 +73,28 @@ func TestADrainedHostTakesNoNewJobUntilResumed(t *testing.T) {
 			t.Error("no runner started once the host was resumed")
 		}
 	})
+}
+
+// A host told to stop waits for its runners, so an idle one, which GitHub
+// could still give a job, is retired and the busy one finishes.
+func TestAStoppingHostKeepsItsBusyRunnerAlone(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	b := r.small()
+	r.busy(b)
+	r.assign(b, 2, 1)
+	r.pass()
+	if n := len(r.hosts[0].running()); n != 2 {
+		t.Fatalf("%d runners before the stop, want one busy and one idle", n)
+	}
+	h := r.hosts[0]
+	h.mu.Lock()
+	for _, p := range h.cfg.Profiles {
+		h.notReady[p.Name], h.reasons[p.Name] = true, hostapi.ReasonStopping
+	}
+	h.mu.Unlock()
+	r.pass()
+	if n := len(r.hosts[0].running()); n != 1 {
+		t.Errorf("%d runners on the host told to stop, want the busy one alone", n)
+	}
 }

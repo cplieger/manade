@@ -441,8 +441,8 @@ func (g *generation) planUnheld(i int, b *book, lr *hostapi.Runner, inst string,
 
 // judgeRunning decides what a pass does to a running runner r holds;
 // g.mu is held. A stale runner was built for a profile spec a later
-// generation changed, and one on a drained host may take no new job, so
-// either is retired once idle.
+// generation changed, and one on a drained host, or on one told to stop, may
+// take no new job, so each is retired once idle.
 func (g *generation) judgeRunning(b *book, r *runner, spare bool) *action {
 	if r.state == starting {
 		r.state = idle
@@ -457,7 +457,7 @@ func (g *generation) judgeRunning(b *book, r *runner, spare bool) *action {
 		return &action{kind: actExpire, b: b, r: r}
 	case r.state == busy:
 		return nil
-	case r.closing == exitIdle || spare || r.stale || g.stopping || g.sets[b].scope.public || !g.hosts[r.host].cfg.Accepting ||
+	case r.closing == exitIdle || spare || r.stale || g.stopping || g.sets[b].scope.public || !g.hosts[r.host].cfg.Accepting || g.hosts[r.host].stopping() ||
 		now.Sub(r.created) > pr.IdleTimeout:
 		return &action{kind: actRetire, b: b, r: r}
 	}

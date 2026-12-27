@@ -21,7 +21,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # (https://github.com/moby/moby/releases/tag/docker-v29.0.0).
 RUN fetch() { \
         local dir=$1 base=$2 f; shift 2; [ "$#" -gt 0 ] || set -- LICENSE; mkdir -p "/out/$dir"; \
-        for f in "$@"; do curl -fsSL --retry 3 -o "/out/$dir/$f" "https://raw.githubusercontent.com/$base/$f" || return; done; \
+        for f in "$@"; do curl -fsSL --retry 7 --retry-max-time 150 --retry-all-errors -o "/out/$dir/$f" "https://raw.githubusercontent.com/$base/$f" || return; done; \
     } \
     && docker_v=$(docker --version | sed -E 's/^Docker version ([^,]+),.*/\1/') \
     && dotnet_v=$(jq -er '.runtimeOptions.includedFrameworks[] | select(.name == "Microsoft.NETCore.App") | .version' /home/runner/bin/Runner.Listener.runtimeconfig.json) \

@@ -37,8 +37,6 @@ func runHost(args []string, stderr io.Writer) int {
 const restartCode = 75
 
 func serveHost(stderr io.Writer) int {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer stop()
 	level := slogx.Setup(slogx.Options{Output: stderr})
 	log := slog.Default()
 	self, err := config.LoadSelf()
@@ -54,11 +52,30 @@ func serveHost(stderr io.Writer) int {
 		log.Warn("The host reads a ceiling variable as its narrower reach", "detail", w)
 	}
 	log.Info("The runner host is starting", "host", self.Name, "version", version)
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)
+	defer signal.Stop(signals)
+	ctx, finish := stopping(signals, log)
 	err = host.Run(ctx, self, &host.Options{
-		Log: log, Version: version,
+		Log: log, Version: version, Finish: finish,
 		Health: health.NewStatus(health.WithMarker(host.HealthMarker), health.WithLogger(log)),
 	})
 	return hostExit(log, err)
+}
+
+// stopping answers a channel closed at the first of signals, which lets the
+// running jobs finish, and a context that ends at the second.
+func stopping(signals <-chan os.Signal, log *slog.Logger) (ctx context.Context, finish <-chan struct{}) {
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan struct{})
+	go func() {
+		<-signals
+		close(first)
+		<-signals
+		log.Warn("The runner host was told to stop a second time, which ends the jobs still running")
+		cancel()
+	}()
+	return ctx, first
 }
 
 // hostExit is the exit code of a host whose Run answered err.

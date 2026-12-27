@@ -69,6 +69,7 @@ var upCodes = []errcode.Code{codes.WaitingForSection, codes.Starting}
 var notReadyReasons = []string{
 	string(ReasonPulling), string(ReasonImageMissing), string(ReasonRefused), string(ReasonDataFull),
 	string(ReasonEgressChangePending), string(ReasonEgressChangeFailed), string(ReasonRestartPending),
+	string(ReasonOwnAddressUnknown), string(ReasonStopping),
 }
 
 func withUp(cs ...errcode.Code) []errcode.Code {

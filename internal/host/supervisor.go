@@ -42,6 +42,17 @@ const (
 // metaTimeout bounds a read of GitHub's meta endpoint.
 const metaTimeout = 30 * time.Second
 
+// finishWait is how long a host that was told to stop lets its jobs run.
+// The start file gives Docker a few minutes more (stop_grace_period).
+const finishWait = 3 * time.Hour
+
+// finishGrace is how long a finished host stays for the control plane to read
+// its last job's end and log.
+const finishGrace = 10 * time.Second
+
+// errFinished ends the run of a host that was told to stop.
+var errFinished = errors.New("the host was told to stop")
+
 // ErrRestart ends the Run of a host that restarts into a fresh namespace:
 // the caller exits with a non-zero code, so the container's restart policy
 // boots it again on the state it saved.
@@ -51,6 +62,9 @@ var ErrRestart = errors.New("the host restarts")
 type Options struct {
 	Log    *slog.Logger
 	Health *health.Status
+	// Finish, once closed, has the host take no more jobs and end when the
+	// running ones have, at the latest after finishWait; nil never.
+	Finish <-chan struct{}
 	// Version is the host's build version.
 	Version string
 }
@@ -141,8 +155,9 @@ func newSupervisor(self *config.Self, opts *Options, path string, p *seams) *sup
 }
 
 // Run boots host self on the section it saved or, with none, on the first
-// one the control plane delivers, and holds it until ctx ends, then stops its
-// daemon, which stops each runner. Throughout, it keeps one connection to
+// one the control plane delivers, and holds it until ctx ends or, once told
+// to finish, its last job has, then stops its daemon, which stops each
+// runner. Throughout, it keeps one connection to
 // the control plane open on the hosts socket and serves the host API over
 // it. Any failure before the host is up leaves no daemon; a guard or daemon
 // failure later stops the daemon and answers why, and a restart answers
@@ -186,8 +201,10 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 	}
 	wg.Go(func() { up.Run(uctx) })
 	wg.Go(func() { s.keepSaving(uctx) })
+	wg.Go(func() { s.finish(rctx, cancel) })
 	s.log.Info("The runner host starts", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)
 	err := s.run(ctx, rctx, cancel)
+	cancel(nil)
 	stopAfterStreams(ctx, s.restarting, api, stopUplink)
 	wg.Wait()
 	return err
@@ -246,14 +263,14 @@ func (s *supervisor) run(ctx, rctx context.Context, cancel context.CancelCauseFu
 		s.log.Warn("The saved OOM kill total was not read, so the total counts from this start", "error", err)
 	}
 	if s.net, err = s.boot(rctx); err != nil {
-		return err
+		return s.cutShort(ctx, rctx, err)
 	}
 	if s.net == nil {
 		return ended(ctx, rctx)
 	}
 	s.dialNet.Store(s.net)
 	s.dialsChanged()
-	err = s.serve(rctx, cancel, cg, ms)
+	err = s.cutShort(ctx, rctx, s.serve(rctx, cancel, cg, ms))
 	if err == nil {
 		err = ended(ctx, rctx)
 	}
@@ -265,12 +282,53 @@ func (s *supervisor) run(ctx, rctx context.Context, cancel context.CancelCauseFu
 	return errors.Join(err, s.net.stop())
 }
 
-// ended answers why rctx, a run under ctx, ended: nil when ctx did.
+// cutShort is err, or nil for one that a stop caused on a host not up yet:
+// it cuts whatever the start is doing.
+func (s *supervisor) cutShort(ctx, rctx context.Context, err error) error {
+	if err == nil || s.phase.Load() == phaseUp || rctx.Err() == nil || ended(ctx, rctx) != nil {
+		return err
+	}
+	s.log.Info("The host was told to stop while it was starting", "cut", err)
+	return nil
+}
+
+// ended answers why rctx, a run under ctx, ended: nil when ctx did, or when
+// it finished as told.
 func ended(ctx, rctx context.Context) error {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || errors.Is(context.Cause(rctx), errFinished) {
 		return nil
 	}
 	return context.Cause(rctx)
+}
+
+// finish waits to be told to stop, then ends the run once no runner is
+// left running, or after finishWait: at once on a host not up yet, which has
+// none.
+func (s *supervisor) finish(rctx context.Context, cancel context.CancelCauseFunc) {
+	select {
+	case <-s.opts.Finish:
+	case <-rctx.Done():
+		return
+	}
+	defer cancel(errFinished)
+	if s.phase.Load() != phaseUp {
+		return
+	}
+	idle, waiting := s.runners.finish()
+	s.log.Info("The host was told to stop. It takes no new job and stops once the running ones have ended", "runners", waiting, "at_most", finishWait)
+	t := time.NewTimer(finishWait)
+	defer t.Stop()
+	select {
+	case <-idle:
+	case <-t.C:
+		s.log.Warn("Jobs still run after the longest wait, and end with the host", "waited", finishWait, "runners", s.runners.unfinished())
+		return
+	case <-rctx.Done():
+		return
+	}
+	if len(waiting) == 0 || sleep(rctx, finishGrace) {
+		s.log.Info("No job runs any more, so the host stops")
+	}
 }
 
 // boot brings the host's network and daemon up on the section it boots on,

@@ -22,7 +22,7 @@ import (
 // different versions refuse at the upgrade, never at a start. Its major
 // moves with Document's Wire-Version, which
 // TestTheWireVersionMovesWithTheDocument records beside it.
-const WireVersion = "manade-host/12"
+const WireVersion = "manade-host/13"
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -395,6 +395,9 @@ const (
 	// the machine's public address and knows one; Detail says why it does
 	// not and what to set.
 	ReasonOwnAddressUnknown Reason = "own_address_unknown"
+	// ReasonStopping is every profile once the host was told to stop, while
+	// its running jobs finish; Detail names them.
+	ReasonStopping Reason = "stopping"
 )
 
 // ProfileStatus is one profile's readiness and image on a host.

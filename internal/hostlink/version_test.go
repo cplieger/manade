@@ -52,8 +52,8 @@ func TestAnOlderHostIsRefusedBeforeAnyHostWork(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a := upgradeOver(t, tc.dial, older)
 			v := a.version(t)
-			if a.status != http.StatusUpgradeRequired || v.Code != "host_version_mismatch" || v.Want != "manade-host/12" || v.Got != olderProtocol ||
-				v.Message == "" || v.Remediation == "" || a.header.Get("Upgrade") != "manade-host/12" || a.header.Get("Connection") != "Upgrade" {
+			if a.status != http.StatusUpgradeRequired || v.Code != "host_version_mismatch" || v.Want != "manade-host/13" || v.Got != olderProtocol ||
+				v.Message == "" || v.Remediation == "" || a.header.Get("Upgrade") != "manade-host/13" || a.header.Get("Connection") != "Upgrade" {
 				t.Errorf("answer = %d %s, Upgrade %q, Connection %q", a.status, a.body, a.header.Get("Upgrade"), a.header.Get("Connection"))
 			}
 			if _, ok := tc.srv.Link("nas"); ok {
@@ -108,7 +108,7 @@ func TestANewerHostReadsAnOlderControlPlanesRefusal(t *testing.T) {
 			}()
 			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 				if ref, ok := errors.AsType[*RefusedError](u.State().Err); ok {
-					if ref.Status != http.StatusUpgradeRequired || ref.Code != "host_version_mismatch" || ref.Want != olderProtocol || ref.Got != "manade-host/12" ||
+					if ref.Status != http.StatusUpgradeRequired || ref.Code != "host_version_mismatch" || ref.Want != olderProtocol || ref.Got != "manade-host/13" ||
 						ref.Message == "" || ref.Remediation == "" || u.State().Connected() {
 						t.Errorf("refused %+v, want the older control plane's 426 naming both versions", ref)
 					}
