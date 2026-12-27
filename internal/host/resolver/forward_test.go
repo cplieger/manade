@@ -242,10 +242,18 @@ func TestForwardAnswersInsideTheEmbeddedWaitWhileItLearns(t *testing.T) {
 		if d := time.Since(start); d >= 4*time.Second {
 			t.Errorf("answered after %v, past Docker's embedded resolver's 4s wait", d)
 		}
-		if rcodeOf(resp) != rcodeOK {
-			t.Errorf("rcode = %d, want the upstream's answer", rcodeOf(resp))
+		if rcodeOf(resp) != rcodeFail {
+			t.Errorf("rcode = %d, want %d while the address is not let through", rcodeOf(resp), rcodeFail)
 		}
 		written(t, k, 1)
+	})
+	t.Run("a write that fails", func(t *testing.T) {
+		l := NewLearner(func(context.Context, []egress.Learned) error { return errors.New("no nft") }, slog.New(slog.DiscardHandler))
+		at := serve(t, NewForwarder([]netip.AddrPort{upstream(t, answering(0, aRR("140.82.121.10", 60)))},
+			learns(newMatcher(meta), l), slog.New(slog.DiscardHandler)))
+		if got := rcodeOf(ask(t, "udp", at, query(5, "codeload.github.com", typeA))); got != rcodeFail {
+			t.Errorf("rcode = %d, want %d for an address the rules do not let through", got, rcodeFail)
+		}
 	})
 	t.Run("a rule load holding the lock", func(t *testing.T) {
 		k := &kernelSets{}
@@ -256,11 +264,14 @@ func TestForwardAnswersInsideTheEmbeddedWaitWhileItLearns(t *testing.T) {
 		at := serve(t, f)
 		l.Loading().Lock()
 		resp := ask(t, "udp", at, query(4, "codeload.github.com", typeA))
-		if rcodeOf(resp) != rcodeOK || len(k.all()) != 0 {
-			t.Errorf("rcode %d, writes %v, want the answer while the load runs, nothing written", rcodeOf(resp), k.all())
+		if rcodeOf(resp) != rcodeFail || len(k.all()) != 0 {
+			t.Errorf("rcode %d, writes %v, want no answer while the load runs, nothing written", rcodeOf(resp), k.all())
 		}
 		l.Loading().Unlock()
 		written(t, k, 1)
+		if got := rcodeOf(ask(t, "udp", at, query(4, "codeload.github.com", typeA))); got != rcodeOK {
+			t.Errorf("rcode = %d when the client asks again, want the answer", got)
+		}
 	})
 }
 
@@ -326,7 +337,7 @@ func TestQueriesDuringARuleLoadAreLearnedInOneWrite(t *testing.T) {
 	for i := range queries {
 		wg.Go(func() {
 			resp, err := askUDP(at, query(uint16(i+1), "codeload.github.com", typeA))
-			if err == nil && rcodeOf(resp) != rcodeOK {
+			if err == nil && rcodeOf(resp) != rcodeFail {
 				err = fmt.Errorf("rcode %d", rcodeOf(resp))
 			}
 			if err != nil {
@@ -337,7 +348,7 @@ func TestQueriesDuringARuleLoadAreLearnedInOneWrite(t *testing.T) {
 	wg.Wait()
 	close(fails)
 	for err := range fails {
-		t.Errorf("a query during the load was not answered: %v", err)
+		t.Errorf("a query during the load was not told to ask again: %v", err)
 	}
 	next := make(chan int, 1)
 	go func() {
@@ -435,8 +446,10 @@ func TestForwardLearnsNothingForALookalikeName(t *testing.T) {
 func TestForwardAnswersOnlyListedNames(t *testing.T) {
 	k := &kernelSets{}
 	var asked atomic.Int64
+	var seen atomic.Pointer[[]byte]
 	up := upstream(t, func(q []byte) [][]byte {
 		asked.Add(1)
+		seen.Store(&q)
 		return [][]byte{response(q, 0, aRR("140.82.121.10", 60))}
 	})
 	l, m := NewLearner(k.write, slog.New(slog.DiscardHandler)), newMatcher(meta)
@@ -460,8 +473,15 @@ func TestForwardAnswersOnlyListedNames(t *testing.T) {
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the upstream was asked %d times, want never", n)
 	}
-	if got := rcodeOf(ask(t, "udp", at, query(7, "codeload.github.com", typeA))); got != rcodeOK || asked.Load() != 1 || len(k.all()) != 1 {
+	// An OPT record (RFC 6891) whose one option holds a job's own bytes.
+	listed := query(7, "codeload.github.com", typeA)
+	extra := append(slices.Clone(listed), 0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 10, 0xfd, 0xe9, 0, 6, 's', 'e', 'c', 'r', 'e', 't')
+	extra[11] = 1
+	if got := rcodeOf(ask(t, "udp", at, extra)); got != rcodeOK || asked.Load() != 1 || len(k.all()) != 1 {
 		t.Errorf("a listed name: rcode %d, %d questions upstream, %d writes; want it asked for and learned", got, asked.Load(), len(k.all()))
+	}
+	if q := seen.Load(); q == nil || !slices.Equal(*q, listed) {
+		t.Errorf("the upstream was asked %x, want the question alone, %x", q, listed)
 	}
 }
 

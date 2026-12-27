@@ -72,7 +72,7 @@ func TestGenerateExceptionOrder(t *testing.T) {
 			if b := index(fwd, func(r *rule) bool { return r.action == reject && len(r.daddr) > 0 }); b < lastSetDrop {
 				t.Errorf("a prefix drop at %d precedes the last exception drop at %d", b, lastSetDrop)
 			}
-			outEst := index(out, func(r *rule) bool { return r.ct == ctEstablished })
+			outEst := index(out, func(r *rule) bool { return r.ct == ctOwn })
 			for i, r := range out {
 				if r.mark && (r.action != accept || i <= outEst) {
 					t.Errorf("output rule %d carries the mark: %s", i, r.nft())

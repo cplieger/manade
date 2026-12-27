@@ -202,7 +202,11 @@ func (a action) blocks() bool { return a == drop || a == reject }
 
 const (
 	ctEstablished = "established,related"
-	ctNew         = "new"
+	// ctOwn is ctEstablished without related. The kernel sends an ICMP error,
+	// a reject's among them, to the address a job's packet claims to come
+	// from, quotes the packet in it and calls it related to it.
+	ctOwn = "established"
+	ctNew = "new"
 )
 
 // rule is one rule before rendering. A rule whose daddr holds several
@@ -517,7 +521,7 @@ type outputIn struct {
 
 // output is the output chain.
 func output(o *outputIn) []rule {
-	rs := slices.Concat([]rule{{oif: loopback, action: accept}, {ct: ctEstablished, action: accept}}, o.marked)
+	rs := slices.Concat([]rule{{oif: loopback, action: accept}, {ct: ctOwn, action: accept}}, o.marked)
 	if o.nd {
 		rs = append(rs, rule{nd: true, action: accept})
 	}
@@ -563,9 +567,8 @@ func input(v6 bool) []rule {
 }
 
 // counted puts the probe's counting rules into a chain: before each drop or
-// reject one
-// per family the probe checks, with the drop's own match, and after the
-// chain's drops one per family with no other match. A drop of IPv6 on a host
+// reject one per family the probe checks, with the rule's own match, and after
+// the last of them one per family with no other match. A drop of IPv6 on a host
 // without IPv6 has no probe set to count with.
 func counted(rules []rule, v6 bool) []rule {
 	out := make([]rule, 0, 2*len(rules))

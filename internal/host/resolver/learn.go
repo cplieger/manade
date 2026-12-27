@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"net/netip"
@@ -57,9 +58,21 @@ type Learner struct {
 // batch is the records of every add made while a drain waits on the load
 // lock or writes the batch before it.
 type batch struct {
-	done chan struct{}
+	// done has one channel for each add, which end answers.
+	done []chan error
 	recs []Record
 }
+
+// end tells every add of b how its write went.
+func (b *batch) end(err error) {
+	for _, c := range b.done {
+		c <- err
+		close(c)
+	}
+}
+
+// errRetired is an add to a learner whose rule set is being replaced.
+var errRetired = errors.New("the rules learned into are being replaced")
 
 // loadLock is a mutex whose wait a context can end, so a drain stops
 // waiting out a rule load once its forwarder stops.
@@ -85,7 +98,7 @@ func NewLearner(write SetWriter, log *slog.Logger) *Learner {
 
 // Retire waits for a kernel write in flight and makes the learner write
 // nothing more, for a rule set it learned into that is being replaced: a
-// batch queued meanwhile is dropped, its written channel closed.
+// batch queued meanwhile is dropped, its adds answered errRetired.
 func (l *Learner) Retire() {
 	l.load.Lock()
 	defer l.load.Unlock()
@@ -98,14 +111,14 @@ func (l *Learner) Retire() {
 func (l *Learner) Loading() sync.Locker { return l.load }
 
 // Learn queues recs' allowed addresses for the next kernel write. It answers
-// a channel closed once that write is done or failed (logged), or at once
-// when none is allowed, and the drain the caller runs under its context when
+// a channel that gives that write's error once it is done, nil at once when
+// none is allowed, and the drain the caller runs under its context when
 // none is in flight, else nil. The drain records each address for its TTL
 // plus learnPad under the load lock and writes each batch once within
 // learnTimeout; adds made meanwhile join the next batch, so a rule load waits
 // behind at most one write. A new address past the bound is refused,
 // counted and logged at most once a minute; a held one is renewed.
-func (l *Learner) Learn(recs []Record) (written <-chan struct{}, drain func(context.Context)) {
+func (l *Learner) Learn(recs []Record) (written <-chan error, drain func(context.Context)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var keep []Record
@@ -118,19 +131,21 @@ func (l *Learner) Learn(recs []Record) (written <-chan struct{}, drain func(cont
 		return nothingToWrite, nil
 	}
 	if l.queued == nil {
-		l.queued = &batch{done: make(chan struct{})}
+		l.queued = &batch{}
 	}
+	done := make(chan error, 1)
+	l.queued.done = append(l.queued.done, done)
 	l.queued.recs = append(l.queued.recs, keep...)
 	if !l.draining {
 		l.draining = true
 		drain = l.drain
 	}
-	return l.queued.done, drain
+	return done, drain
 }
 
 // nothingToWrite is the written channel of an add with no allowed address.
-var nothingToWrite = func() chan struct{} {
-	c := make(chan struct{})
+var nothingToWrite = func() chan error {
+	c := make(chan error)
 	close(c)
 	return c
 }()
@@ -146,22 +161,26 @@ func (l *Learner) drain(ctx context.Context) {
 			l.draining = false
 			l.mu.Unlock()
 			l.log.Warn("Learned GitHub addresses were not added: the resolver stopped before they were written", "addresses", len(b.recs), "err", err)
-			close(b.done)
+			b.end(err)
 			return
 		}
 		l.mu.Lock()
 		b := l.take()
 		var ls []egress.Learned
-		if !l.retired {
+		retired := l.retired
+		if !retired {
 			ls = l.record(b.recs, time.Now())
 		}
 		l.mu.Unlock()
 		err := l.writeBounded(ctx, ls)
 		l.load.Unlock()
 		if err != nil {
-			l.log.Warn("Adding learned GitHub addresses to the rules failed; jobs' connections to them are dropped", "addresses", len(ls), "err", err)
+			l.log.Warn("Adding learned GitHub addresses to the rules failed; jobs' connections to them are refused", "addresses", len(ls), "err", err)
 		}
-		close(b.done)
+		if retired {
+			err = errRetired
+		}
+		b.end(err)
 		l.mu.Lock()
 		if l.queued == nil {
 			l.draining = false

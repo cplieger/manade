@@ -43,7 +43,7 @@ table inet manade {
 	chain output {
 		type filter hook output priority filter - 10; policy accept;
 		oifname "lo" accept
-		ct state established,related accept
+		ct state established accept
 		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
 		oifname != "manade*" ip6 daddr 2001:db8:1:5::/64 ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 		oifname != "manade*" ip6 daddr 2001:db8:1:5::/64 drop

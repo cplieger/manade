@@ -75,7 +75,7 @@ func (f *fakeNFT) run(_ context.Context, stdin []byte, name string, args ...stri
 		}
 	}
 	switch line {
-	case "nft list tables":
+	case "nft list tables", "nft -c -f -":
 		return nil, nil
 	case "nft -f -":
 		if err := f.apply(string(stdin)); err != nil {

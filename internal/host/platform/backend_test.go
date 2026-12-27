@@ -25,9 +25,10 @@ func (f *fakeKernel) run(_ context.Context, _ []byte, name string, args ...strin
 }
 
 const (
-	nftList = "nft list tables"
-	nftRaw  = "iptables -w 30 -t raw -n -L"
-	nft6    = "ip6tables -w 30 -t nat -n -L"
+	nftList  = "nft list tables"
+	nftCheck = "nft -c -f -"
+	nftRaw   = "iptables -w 30 -t raw -n -L"
+	nft6     = "ip6tables -w 30 -t nat -n -L"
 )
 
 func TestProbeKernel(t *testing.T) {

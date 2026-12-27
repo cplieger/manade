@@ -15,7 +15,9 @@ import (
 // is not open, and without the internet every other address and name. Each
 // script ends 0 only when the attempt was refused before its patience ended.
 func TestABlockedConnectionEndsAtOnce(t *testing.T) {
-	to := func(addr string) string { return "timeout 5 bash -c '</dev/tcp/" + addr + "/443'; [ $? -eq 1 ]" }
+	to := func(addr string) string {
+		return "out=$(timeout 5 bash -c '</dev/tcp/" + addr + "/443' 2>&1); echo \"$out\"; [[ $out == *'No route to host'* ]]"
+	}
 	profile := func(name, script string) string {
 		return strconv.Quote(name) + `: {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/bash", "-c", ` + strconv.Quote(script) + `]}`
 	}
@@ -28,7 +30,7 @@ func TestABlockedConnectionEndsAtOnce(t *testing.T) {
 			"private": to("10.255.255.1"),
 			"public":  to("9.9.9.9"),
 			"name":    "timeout 5 getent ahosts registry.npmjs.org; [ $? -eq 2 ]",
-			"github":  "timeout 20 getent ahostsv4 api.github.com && timeout 20 bash -c '</dev/tcp/api.github.com/443'",
+			"github":  "timeout 20 bash -c '</dev/tcp/github.com/443'",
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

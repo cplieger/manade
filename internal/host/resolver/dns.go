@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -168,6 +169,13 @@ func escapeLabel(label []byte) string {
 		b.WriteByte('0' + c%10)
 	}
 	return b.String()
+}
+
+// bare answers query with its header and question alone.
+func bare(query []byte, q question) []byte {
+	b := slices.Clone(query[:q.end])
+	clear(b[6:headerLen])
+	return b
 }
 
 // noRecords answers a response to query q with rcode and no records: the

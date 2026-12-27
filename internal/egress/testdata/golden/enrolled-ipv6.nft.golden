@@ -79,7 +79,7 @@ table inet manade {
 	chain output {
 		type filter hook output priority filter - 10; policy accept;
 		oifname "lo" accept
-		ct state established,related accept
+		ct state established accept
 		meta mark 0x00004d4e ip daddr @manade-cp4 tcp dport 7464 counter accept
 		meta mark 0x00004d4e ip6 daddr @manade-cp6 tcp dport 7464 counter accept
 		meta mark 0x00004d4e ip daddr @manade-cplast4 tcp dport 7464 counter accept

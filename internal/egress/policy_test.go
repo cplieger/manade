@@ -404,6 +404,27 @@ func TestGenerateRejectsOnlyWhatJobsSendOut(t *testing.T) {
 	}
 }
 
+// The host answers a job's blocked packet at the address it claims to come
+// from. Such an answer, which the kernel calls related, meets the output
+// chain's drops like any packet of the host's own, so a job cannot have the
+// host carry its bytes to the LAN.
+func TestGenerateOutputPassesNoRelatedPacket(t *testing.T) {
+	t.Parallel()
+	for _, sc := range scenarios() {
+		rs, err := Generate(&sc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range rs.chains {
+			for i := range c.rules {
+				if r := &c.rules[i]; c.hook == hookOutput && r.action == accept && strings.Contains(r.ct, "related") {
+					t.Errorf("%s: output rule %d accepts %s", sc.name, i, r.ct)
+				}
+			}
+		}
+	}
+}
+
 // checkDroppedFirst fails unless chain c blocks p before any accept naming a
 // destination that overlaps it.
 func checkDroppedFirst(t *testing.T, c chain, p netip.Prefix) {
