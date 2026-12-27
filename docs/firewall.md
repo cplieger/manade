@@ -24,7 +24,7 @@ manade cannot see the host's firewall from its container, so it cannot tell you 
 
 ## The iptables backend
 
-Put your public address in place of `203.0.113.10`, then run these as root on the host.
+Put your public address in place of `203.0.113.10`, then run these as root on the host. If an earlier set of these rules is loaded, remove it first.
 
 ```sh
 # Traffic a job sends to another machine: replies pass, private ranges and your public address are dropped.
@@ -49,11 +49,14 @@ iptables -I INPUT -i manade1 -j MANADE-HOST
 # Traffic a job sends under an address that is not its network's: dropped.
 iptables -t raw -I PREROUTING -i manade0 -m rpfilter --invert -j DROP
 iptables -t raw -I PREROUTING -i manade1 -m rpfilter --invert -j DROP
-iptables -I OUTPUT -p icmp --icmp-type ttl-zero-during-reassembly -j DROP
 
 # The job networks have no IPv6, so nothing a job sends over it passes.
 ip6tables -t raw -I PREROUTING -i manade0 -j DROP
 ip6tables -t raw -I PREROUTING -i manade1 -j DROP
+
+# A job can send one piece of a packet. The host then tells the address on it that the rest is missing.
+iptables -I OUTPUT -p icmp --icmp-type ttl-zero-during-reassembly -j DROP
+ip6tables -I OUTPUT -p icmpv6 --icmpv6-type ttl-zero-during-reassembly -j DROP
 ```
 
 These rules last until the host restarts. Save them with your distribution's tool, such as `netfilter-persistent save` on Debian and Ubuntu. They must load after Docker starts, because Docker creates the `DOCKER-USER` chain.
