@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/slogx/capture"
 )
 
 // clearEnv unsets every variable LoadSelf reads, so the runner's own
@@ -134,13 +135,17 @@ func TestLoadSelfJoinAndControlPlane(t *testing.T) {
 			t.Fatal(err)
 		}
 		self, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": path})
-		if err != nil || self.JoinToken.Reveal() != "manade-join-1.abc" {
-			t.Errorf("self = %+v, %v; want the file's token", self, err)
+		if err != nil || self.JoinToken.Reveal() != "manade-join-1.abc" || self.JoinTokenFile != path {
+			t.Errorf("self = %+v, %v; want the file's token and its path", self, err)
 		}
 		self, err = loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": path, "MANADE_JOIN_TOKEN": "manade-join-1.x"}) // gitleaks:allow
 		if err != nil || self.JoinToken.Reveal() != "manade-join-1.abc" {
 			t.Errorf("self = %+v, %v; want the file's token over the variable's", self, err)
 		}
+	})
+	t.Run("tokenFileByARelativePath", func(t *testing.T) {
+		_, err := loadSelf(t, map[string]string{"MANADE_JOIN_TOKEN_FILE": "secrets/join"})
+		wantErr(t, err, "MANADE_JOIN_TOKEN_FILE: want an absolute path")
 	})
 	t.Run("address", func(t *testing.T) {
 		self, err := loadSelf(t, map[string]string{"MANADE_CONTROL_PLANE": "192.168.1.77:7464"})
@@ -180,6 +185,24 @@ func TestLoadSelfRegistryAuth(t *testing.T) {
 		}
 		if a := cfg.RegistryAuth; a.File != "/run/secrets/registry" || a.Value.Reveal() != "" {
 			t.Errorf("registry auth = %+v, want the file's path", a)
+		}
+	})
+	t.Run("aFileEverybodyCanReadIsWarnedOf", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "auth.json")
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for mode, want := range map[os.FileMode]int{0o600: 0, 0o640: 0, 0o644: 1} {
+			if err := os.Chmod(path, mode); err != nil {
+				t.Fatal(err)
+			}
+			logs := capture.Default(t)
+			if _, err := loadSelf(t, map[string]string{"MANADE_REGISTRY_AUTH_FILE": path}); err != nil {
+				t.Fatal(err)
+			}
+			if got := logs.CountExact("envx.secret.file_reachable"); got != want {
+				t.Errorf("mode %o: %d warnings, want %d", mode, got, want)
+			}
 		}
 	})
 	t.Run("none", func(t *testing.T) {

@@ -25,6 +25,8 @@ type Self struct {
 	Name string
 	// JoinToken is MANADE_JOIN_TOKEN or its file's content, opaque here.
 	JoinToken masked.Secret
+	// JoinTokenFile is MANADE_JOIN_TOKEN_FILE, empty when unset.
+	JoinTokenFile string
 	// ControlPlane is MANADE_CONTROL_PLANE, zero when unset.
 	ControlPlane ControlPlaneAddr
 	// IPv6Echo is where the host learns the machine's /64: host-side, since
@@ -90,7 +92,7 @@ func readSelf() (*Self, []error) {
 	if s.ControlPlane, err = parseControlPlane(envx.String(envx.K("MANADE_CONTROL_PLANE"))); err != nil {
 		errs = append(errs, fmt.Errorf("MANADE_CONTROL_PLANE: %w", err))
 	}
-	if s.JoinToken, err = readJoinToken(); err != nil {
+	if s.JoinToken, s.JoinTokenFile, err = readJoinToken(); err != nil {
 		errs = append(errs, err)
 	}
 	if s.Ceiling, err = readCeiling(); err != nil {
@@ -104,11 +106,20 @@ func readSelf() (*Self, []error) {
 	return s, errs
 }
 
-// readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form; no error
-// quotes the value.
-func readJoinToken() (masked.Secret, error) {
-	v, _, err := envx.OptionalSecret(envx.K("MANADE_JOIN_TOKEN"))
-	return v, err
+// readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form, and answers the
+// file's path beside the token. The path must be absolute, because mount
+// checks compare it as written. No error quotes the value or the path.
+func readJoinToken() (token masked.Secret, file string, err error) {
+	key := envx.K("MANADE_JOIN_TOKEN")
+	file, ok, err := envx.SecretFilePath(key)
+	if err != nil {
+		return masked.Secret{}, "", err
+	}
+	if ok && !filepath.IsAbs(file) {
+		return masked.Secret{}, "", fmt.Errorf("MANADE_JOIN_TOKEN_FILE: %w", invalid("want an absolute path"))
+	}
+	token, _, err = envx.OptionalSecret(key)
+	return token, file, err
 }
 
 // parseControlPlane reads MANADE_CONTROL_PLANE: an IP literal and port, or
@@ -141,6 +152,9 @@ func readRegistryAuth() (RegistryAuth, error) {
 	case ok && !filepath.IsAbs(file):
 		return RegistryAuth{}, fmt.Errorf("MANADE_REGISTRY_AUTH_FILE: %w", invalid("want an absolute path"))
 	case ok:
+		// This read is for envx's warning about a file everybody can read. A
+		// file it cannot read is the next pull's error: it may still come.
+		_, _, _ = envx.OptionalSecret(envx.K("MANADE_REGISTRY_AUTH"))
 		return RegistryAuth{File: file}, nil
 	}
 	value, _, err := envx.OptionalSecret(envx.K("MANADE_REGISTRY_AUTH"))
