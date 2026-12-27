@@ -27,14 +27,14 @@ func TestParseMountinfo(t *testing.T) {
 
 func TestParseMountinfoNamesAnNFSMountByItsServer(t *testing.T) {
 	ms, err := parseMountinfo("" +
-		"40 35 0:51 / /cache rw - nfs4 nas:/pool/build\\040cache rw,vers=4.2\n" +
+		"40 35 0:51 / /cache rw - nfs4 nas:/pool/build\\040cache rw,vers=4.2,clientaddr=192.168.1.7,addr=192.168.1.5\n" +
 		"41 35 0:51 / /run/secrets/registry rw - nfs [fd00::7]:/pool/keys/auth.json rw,vers=3\n" +
 		"42 35 98:1 / /disk rw - ext4 /dev/disk/by-path/x:/y rw\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range []Mount{
-		{Dev: "nas", Root: "/pool/build cache"},
+		{Dev: "192.168.1.5", Root: "/pool/build cache"},
 		{Dev: "[fd00::7]", Root: "/pool/keys/auth.json"},
 		{Dev: "98:1", Root: "/"},
 	} {
