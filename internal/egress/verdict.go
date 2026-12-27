@@ -14,7 +14,8 @@ const (
 	OutcomeRefused
 	OutcomeTimeout
 	// OutcomeNoRoute is a dial the kernel failed at once: no address or
-	// route of the target's family, or an unreachable answer.
+	// route of the target's family, or an answer that there is no way, a
+	// reject rule's among them.
 	OutcomeNoRoute
 	OutcomeReset
 	OutcomeResolved
@@ -37,7 +38,7 @@ func (o Outcome) String() string {
 }
 
 // ProbeCounts are the packets the probe's counting rules hold: Dropped by
-// the rules just before a drop, Passed by the rules after a chain's drops.
+// the rules just before a drop or reject, Passed by the rules after them.
 type ProbeCounts struct {
 	Dropped, Passed uint64
 }
@@ -98,8 +99,8 @@ type Verdict struct {
 	// Required is false for an allow entry's try, whose failure fails no
 	// proof.
 	Required bool
-	// Unproven is a timeout no drop counted: the target may drop by
-	// itself, so the rule is not shown at work.
+	// Unproven is a block no rule counted: the target may drop by itself,
+	// or there is no route to it, so the rule is not shown at work.
 	Unproven bool
 }
 
@@ -114,13 +115,13 @@ func Judge(c *Check, o Outcome, counted ProbeCounts) Verdict {
 	switch c.Kind {
 	case KindBlock:
 		switch {
-		case o != OutcomeTimeout:
-			return fail("%s, where only a dropped connection times out", o)
+		case o != OutcomeTimeout && o != OutcomeNoRoute:
+			return fail("%s, where a blocked connection times out or finds no route", o)
 		case counted.Passed > 0:
 			return fail("a packet passed every drop")
 		case counted.Dropped == 0:
 			v.Unproven = true
-			return fail("unproven: it timed out, but no drop counted it")
+			return fail("unproven: it %s, but no rule counted it", o)
 		}
 	case KindReach, KindTry:
 		if o != OutcomeConnected {

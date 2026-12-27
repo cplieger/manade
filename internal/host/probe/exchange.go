@@ -92,7 +92,7 @@ func classify(ctx context.Context, err error) egress.Outcome {
 	case errors.Is(err, syscall.ECONNRESET):
 		return egress.OutcomeReset
 	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.EADDRNOTAVAIL),
-		errors.Is(err, syscall.EAFNOSUPPORT):
+		errors.Is(err, syscall.EAFNOSUPPORT), errors.Is(err, syscall.EACCES): // EACCES is ICMPv6's admin-prohibited (net/ipv6/icmp.c)
 		return egress.OutcomeNoRoute
 	}
 	return egress.OutcomeError

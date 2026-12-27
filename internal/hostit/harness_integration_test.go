@@ -124,7 +124,7 @@ func startHost(t *testing.T, cp *controlPlane, env []string, extra ...string) *h
 	needImage(t, baked("host"))
 	h := &host{t: t, srv: cp.srv, name: "default", ctr: "manadetest-hostit-" + randHex(t)}
 	args := []string{
-		"run", "-d", "--name", h.ctr, "--privileged", cgroupns(t),
+		"create", "--name", h.ctr, "--privileged", cgroupns(t),
 		"--memory=8g", "--add-host=ghcr.io:127.0.0.1", "-e", "LOG_LEVEL=debug",
 		"-v", cp.vol + ":/run/manade", "-v", "/var/lib/docker",
 	}
@@ -132,10 +132,28 @@ func startHost(t *testing.T, cp *controlPlane, env []string, extra ...string) *h
 		args = append(args, "-e", e)
 	}
 	args = append(append(args, extra...), baked("host"))
-	t.Cleanup(h.stop) // first: a run that fails can leave the container
+	t.Cleanup(h.stop) // first: a call that fails can leave the container
 	docker(t, args...)
+	seedDomains(t, h.ctr)
+	docker(t, "start", h.ctr)
 	h.link("")
 	return h
+}
+
+// seedDomains gives the created host ctr a saved copy of GitHub's domain
+// list, which an internet: false host starts with when GitHub, asked without
+// an account, refuses the runner's address another read.
+func seedDomains(t *testing.T, ctr string) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "manade")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	list := `{"read_at": "2026-12-27T00:00:00Z", "full_domains": ["api.github.com", "github.com", "ghcr.io"], "wildcard_domains": ["*.actions.githubusercontent.com"]}`
+	if err := os.WriteFile(filepath.Join(dir, "github-domains.json"), []byte(list), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	docker(t, "cp", dir, ctr+":/var/lib/docker/")
 }
 
 // stop prints the host's log tail when the test failed, then removes the

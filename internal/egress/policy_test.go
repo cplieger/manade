@@ -256,8 +256,8 @@ func TestGenerateBlock6ComesFirst(t *testing.T) {
 		t.Fatalf("chain %s has no rule %d to %s", hook, a, p)
 		return 0
 	}
-	for _, hook := range []string{hookForward, hookOutput} {
-		if d, a := at(hook, drop, block), at(hook, accept, allow); d > a {
+	for hook, blocked := range map[string]action{hookForward: reject, hookOutput: drop} {
+		if d, a := at(hook, blocked, block), at(hook, accept, allow); d > a {
 			t.Errorf("%s drops %s at %d, after the allow accept at %d", hook, block, d, a)
 		}
 	}
@@ -312,7 +312,7 @@ func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
 			}
 			found := map[family]bool{}
 			for i, r := range fwd.rules {
-				if r.action != drop || !slices.Equal(r.dports, ports([2]uint16{53, 53})) {
+				if r.action != reject || !slices.Equal(r.dports, ports([2]uint16{53, 53})) {
 					continue
 				}
 				f := r.matchFamily()
@@ -384,14 +384,34 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 	}
 }
 
-// checkDroppedFirst fails unless chain c drops p before any accept naming a
+// A job learns at once that its connection is blocked; what reaches a job, or
+// the host itself, is dropped without a word.
+func TestGenerateRejectsOnlyWhatJobsSendOut(t *testing.T) {
+	t.Parallel()
+	for _, sc := range scenarios() {
+		rs, err := Generate(&sc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range rs.chains {
+			for i := range c.rules {
+				r := &c.rules[i]
+				if want := c.hook == hookForward && r.iif == jobBridges && r.oif == (iface{}); r.action.blocks() && (r.action == reject) != want {
+					t.Errorf("%s, chain %s, rule %d rejects: %v, want %v", sc.name, c.hook, i, !want, want)
+				}
+			}
+		}
+	}
+}
+
+// checkDroppedFirst fails unless chain c blocks p before any accept naming a
 // destination that overlaps it.
 func checkDroppedFirst(t *testing.T, c chain, p netip.Prefix) {
 	t.Helper()
 	for _, r := range c.rules {
 		overlaps := slices.ContainsFunc(r.daddr, p.Overlaps)
 		switch {
-		case r.action == drop && slices.ContainsFunc(r.daddr, func(d netip.Prefix) bool { return d.Bits() <= p.Bits() && d.Contains(p.Addr()) }):
+		case r.action.blocks() && slices.ContainsFunc(r.daddr, func(d netip.Prefix) bool { return d.Bits() <= p.Bits() && d.Contains(p.Addr()) }):
 			return
 		case r.action == accept && overlaps:
 			t.Errorf("chain %s accepts %v before it drops %s", c.hook, r.daddr, p)

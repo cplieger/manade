@@ -9,7 +9,8 @@ import (
 )
 
 // testdata/readback holds what Linux 6.12's `nft -j list ruleset` listed in
-// docker:29-dind after each golden was loaded twice.
+// docker:29-dind after each golden was loaded twice, its reject statements
+// written in later; TestCompareAcceptsALiveListing asks the kernel again.
 
 func readFixture(t *testing.T, name string) []byte {
 	t.Helper()

@@ -33,6 +33,7 @@ func TestClassify(t *testing.T) {
 		{live, op(syscall.EHOSTUNREACH), egress.OutcomeNoRoute},
 		{live, op(syscall.EADDRNOTAVAIL), egress.OutcomeNoRoute},
 		{live, op(syscall.EAFNOSUPPORT), egress.OutcomeNoRoute},
+		{live, op(syscall.EACCES), egress.OutcomeNoRoute},
 		{live, &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}, egress.OutcomeTimeout},
 		{cut, op(syscall.ECONNREFUSED), egress.OutcomeTimeout},
 		{live, errors.New("tls: bad"), egress.OutcomeError},

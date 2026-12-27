@@ -13,6 +13,7 @@ import (
 
 const (
 	verdictAccept = "accept"
+	verdictReject = "reject with icmpx admin-prohibited"
 	stmtCounter   = "counter"
 	protoTCP      = "tcp"
 	protoUDP      = "udp"
@@ -123,6 +124,8 @@ func (a action) nft() string {
 		return verdictAccept
 	case drop:
 		return "drop"
+	case reject:
+		return verdictReject
 	case masquerade:
 		return "masquerade"
 	default:

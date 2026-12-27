@@ -190,10 +190,15 @@ type action uint8
 const (
 	accept action = iota + 1
 	drop
+	// reject drops and tells the sender, whose connection then ends at once.
+	reject
 	// count only counts, for the probe.
 	count
 	masquerade
 )
+
+// blocks reports whether a packet the rule matches goes no further.
+func (a action) blocks() bool { return a == drop || a == reject }
 
 const (
 	ctEstablished = "established,related"
@@ -475,6 +480,8 @@ func jobDNS(dns []netip.Addr, v6 bool) []rule {
 
 // forward is the forward chain: the exception sets' drops cp and block,
 // the MANADE_BLOCK6 drops, come ahead of the allow accepts that open dest.
+// What a job may not reach outside is rejected, so its connection ends at
+// once and not when the job's patience does.
 func forward(cp, block, dest []rule, v6 bool) []rule {
 	rs := []rule{{iif: jobBridges, oif: jobBridges, action: drop}}
 	if !v6 {
@@ -485,6 +492,9 @@ func forward(cp, block, dest []rule, v6 bool) []rule {
 	for i := range all {
 		r := all[i]
 		r.iif = jobBridges
+		if r.action == drop {
+			r.action = reject
+		}
 		rs = append(rs, r)
 	}
 	return append(rs, rule{oif: jobBridges, ct: ctNew, action: drop})
@@ -552,7 +562,8 @@ func input(v6 bool) []rule {
 	return append(rs, rule{iif: jobBridges, action: drop})
 }
 
-// counted puts the probe's counting rules into a chain: before each drop one
+// counted puts the probe's counting rules into a chain: before each drop or
+// reject one
 // per family the probe checks, with the drop's own match, and after the
 // chain's drops one per family with no other match. A drop of IPv6 on a host
 // without IPv6 has no probe set to count with.
@@ -560,7 +571,7 @@ func counted(rules []rule, v6 bool) []rule {
 	out := make([]rule, 0, 2*len(rules))
 	for i := range rules {
 		r := &rules[i]
-		if r.action == drop {
+		if r.action.blocks() {
 			for _, f := range r.families(v6) {
 				out = append(out, r.counter(f))
 			}

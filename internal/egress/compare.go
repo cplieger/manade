@@ -299,6 +299,11 @@ func canonExpr(e map[string]json.RawMessage) string {
 		switch kind {
 		case stmtCounter, verdictAccept, "drop", "masquerade":
 			return kind
+		case "reject":
+			var r struct{ Type, Expr string }
+			if json.Unmarshal(raw, &r) == nil {
+				return "reject with " + r.Type + " " + r.Expr
+			}
 		case "match":
 			var m struct {
 				Left  map[string]map[string]string `json:"left"`

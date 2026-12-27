@@ -59,17 +59,17 @@ func TestGenerateExceptionOrder(t *testing.T) {
 			firstAllow := index(fwd, func(r *rule) bool { return r.action == accept && r.ct == "" })
 			lastSetDrop := -1
 			for i, r := range fwd {
-				if r.action == drop && r.daddrSet != "" {
+				if r.action == reject && r.daddrSet != "" {
 					lastSetDrop = i
 				}
 			}
-			if first := index(fwd, func(r *rule) bool { return r.action == drop && r.daddrSet != "" }); first != established+2 {
+			if first := index(fwd, func(r *rule) bool { return r.action == reject && r.daddrSet != "" }); first != established+2 {
 				t.Errorf("the first exception drop is at %d, want right after the established accept at %d and its counter", first, established)
 			}
 			if lastSetDrop > firstAllow {
 				t.Errorf("an exception drop at %d follows the first allow accept at %d", lastSetDrop, firstAllow)
 			}
-			if b := index(fwd, func(r *rule) bool { return r.action == drop && len(r.daddr) > 0 }); b < lastSetDrop {
+			if b := index(fwd, func(r *rule) bool { return r.action == reject && len(r.daddr) > 0 }); b < lastSetDrop {
 				t.Errorf("a prefix drop at %d precedes the last exception drop at %d", b, lastSetDrop)
 			}
 			outEst := index(out, func(r *rule) bool { return r.ct == ctEstablished })
