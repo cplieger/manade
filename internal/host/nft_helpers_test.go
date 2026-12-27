@@ -362,6 +362,10 @@ func (f *fakeNFT) exprs(r string) []map[string]any {
 		case "accept", "drop", "masquerade":
 			out = append(out, map[string]any{tok: nil})
 			continue
+		case "reject": // with <type> <code>
+			out = append(out, map[string]any{tok: map[string]any{"type": toks[i+2], "expr": toks[i+3]}})
+			i += 3
+			continue
 		case "iifname", "oifname":
 			left = map[string]any{"meta": map[string]any{"key": tok}}
 		case "meta":

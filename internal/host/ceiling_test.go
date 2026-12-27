@@ -171,7 +171,7 @@ func TestTheHostDropsItsBlock6AheadOfTheSection(t *testing.T) {
 		for _, chain := range []string{"forward", "output"} {
 			rules := f.kernel.chain(chain)
 			drop := slices.IndexFunc(rules, func(r string) bool {
-				return strings.Contains(r, "ip6 daddr 2001:db8:1:5::/64 drop")
+				return strings.Contains(r, "ip6 daddr 2001:db8:1:5::/64 ") && blocks(r)
 			})
 			allow := slices.IndexFunc(rules, func(r string) bool {
 				return strings.Contains(r, "ip6 daddr 2001:db8:1::/48 tcp dport 443 accept")
