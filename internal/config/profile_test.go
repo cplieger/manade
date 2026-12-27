@@ -87,7 +87,7 @@ func TestProfileImageFields(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := profile(t, mustBuild(t, &Config{}, withProfile(tc.body)), "p")
+			p := profile(t, mustBuild(t, &Config{}, oneHost("    egress: {internet: true}\n", strings.TrimSuffix(", "+tc.body, ", "))), "p")
 			if p.RunnerImage != tc.runner || p.Image != tc.image {
 				t.Errorf("runner_image %q, image %q; want %q, %q", p.RunnerImage, p.Image, tc.runner, tc.image)
 			}

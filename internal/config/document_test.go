@@ -20,8 +20,8 @@ func TestBuildDefaults(t *testing.T) {
 	})
 	t.Run("egress", func(t *testing.T) {
 		e := h.Egress
-		if !e.Internet || e.Open || e.IPv6 || e.Allow != nil || e.Block6 != nil {
-			t.Errorf("egress = %+v, want internet only", e)
+		if e.Internet || e.Open || e.IPv6 || e.Allow != nil || e.Block6 != nil {
+			t.Errorf("egress = %+v, want none", e)
 		}
 	})
 	t.Run("subnetPickedByTheHost", func(t *testing.T) {
@@ -184,7 +184,7 @@ func TestBuildHosts(t *testing.T) {
 	})
 	t.Run("nasEgress", func(t *testing.T) {
 		e := host(t, cfg, "nas").Egress
-		if !e.Internet || !e.IPv6 || e.Open {
+		if e.Internet || !e.IPv6 || e.Open {
 			t.Errorf("egress = %+v", e)
 		}
 		if !slices.Equal(e.Block6, []netip.Prefix{netip.MustParsePrefix("2001:db8:1::/48")}) {

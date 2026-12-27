@@ -20,14 +20,14 @@ type refusal struct{ detail string }
 // refusedUnlisted is the detail of a registry given by a name GitHub's list
 // lacks, on a host with no allow entry.
 const refusedUnlisted = "the image's registry is outside GitHub's own names, which are all a host with egress.internet: false and no allow entry reaches; " +
-	"use an image on ghcr.io, or add an allow entry covering the registry's address"
+	"use an image on ghcr.io, add an allow entry covering the registry's address, or set egress.internet: true, which opens the internet to every job of this host"
 
 // refusedDetail is a refusal's detail: the addresses outside the allow
 // entries, typed values the host's lookup answered, and never the registry
 // or the entries, which are the host's settings.
 func refusedDetail(outside []netip.Addr) string {
 	return "the image's registry resolved to " + join(outside) + ", outside the host's allow entries on its port, which egress.internet: false confines its pulls to; " +
-		"add an allow entry covering them, or the registry's answer must move inside the entries, which the host checks again at each images.refresh"
+		"add an allow entry covering them, or set egress.internet: true, which opens the internet to every job of this host; the host checks the registry's answer again at each images.refresh"
 }
 
 func join(addrs []netip.Addr) string {

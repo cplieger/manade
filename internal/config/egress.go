@@ -71,11 +71,14 @@ type docAllow struct {
 func (de *docEgress) parse(path string, p *problems) Egress {
 	at := func(key string) string { return path + "." + key }
 	e := Egress{
-		Internet:    field(p, at("internet"), de.Internet, "true", parseBool),
+		Internet:    field(p, at("internet"), de.Internet, "false", parseBool),
 		Open:        field(p, at("open"), de.Open, "false", parseBool),
 		IPv6:        field(p, at("ipv6"), de.IPv6, "false", parseBool),
 		internetSet: de.Internet != "",
 		ipv6Set:     de.IPv6 != "",
+	}
+	if e.Open && !e.internetSet {
+		e.Internet = true
 	}
 	if de.IPv6Echo != nil {
 		p.addf(at("ipv6_echo"), "refused: set MANADE_ADDRESS_ECHO on the host's machine instead")
