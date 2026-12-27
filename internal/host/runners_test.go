@@ -390,6 +390,8 @@ type runnersTest struct {
 	logs      *syncBuffer
 }
 
+func noHold() (hostapi.Reason, string) { return "", "" }
+
 // The agent every test request starts, and its one secret.
 const testSecret = "one-time-start-secret"
 
@@ -428,7 +430,7 @@ func newRunnersTest(t *testing.T, setup func(d *fakeRunnerDaemon)) *runnersTest 
 	cg := newFakeCgroups()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := newRunners(ctx, &runnersConfig{
-		Daemon: d, Images: img, Served: testServed(), Log: slog.New(slog.NewTextHandler(logs, nil)), Cgroups: cg,
+		Daemon: d, Images: img, Served: testServed(), Log: slog.New(slog.NewTextHandler(logs, nil)), Cgroups: cg, Hold: noHold,
 		DataFree: func() (uint64, error) {
 			if fn := reading.Load(); fn != nil {
 				(*fn)()
@@ -1479,7 +1481,7 @@ func TestWorkRunsUnderTheHostsRunFromTheStart(t *testing.T) {
 	d := newFakeRunnerDaemon()
 	d.gate = make(chan struct{})
 	ctx, cancel := context.WithCancel(t.Context())
-	r := newRunners(ctx, &runnersConfig{Daemon: d, Images: &fakeImages{}, Served: testServed(), Log: slog.New(slog.DiscardHandler), Cgroups: newFakeCgroups()})
+	r := newRunners(ctx, &runnersConfig{Daemon: d, Images: &fakeImages{}, Served: testServed(), Log: slog.New(slog.DiscardHandler), Cgroups: newFakeCgroups(), Hold: noHold})
 	if _, err := r.accept(t.Context(), request("r1", "small")); err != nil {
 		t.Fatal(err)
 	}

@@ -27,6 +27,8 @@ table inet manade {
 		iifname "manade*" oifname "manade*" drop
 		ct state established accept
 		iifname != "manade*" ct state related accept
+		iifname "manade*" ip daddr 212.27.38.253 ip saddr @manade-probe4 ip daddr @manade-target4 counter
+		iifname "manade*" ip daddr 212.27.38.253 reject with icmpx admin-prohibited
 		iifname "manade*" ip6 daddr 2001:db8:1:5::/64 ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 		iifname "manade*" ip6 daddr 2001:db8:1:5::/64 reject with icmpx admin-prohibited
 		iifname "manade*" ip6 daddr 2001:db8:1::/48 tcp dport 443 accept
@@ -53,6 +55,8 @@ table inet manade {
 		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
 		oifname != "manade*" ip6 saddr @manade-probe6 ip6 daddr @manade-target6 icmpv6 type parameter-problem counter
 		oifname != "manade*" icmpv6 type parameter-problem drop
+		oifname != "manade*" ip daddr 212.27.38.253 ip saddr @manade-probe4 ip daddr @manade-target4 counter
+		oifname != "manade*" ip daddr 212.27.38.253 drop
 		oifname != "manade*" ip6 daddr 2001:db8:1:5::/64 ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 		oifname != "manade*" ip6 daddr 2001:db8:1:5::/64 drop
 		ip daddr 1.1.1.1 meta l4proto { tcp, udp } th dport 53 accept

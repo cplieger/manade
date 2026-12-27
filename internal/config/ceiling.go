@@ -18,9 +18,9 @@ type Ceiling struct {
 	// Private is MANADE_ALLOW_PRIVATE: the private IPv4 and the IPv6
 	// prefixes an allow entry or a resolver may lie inside.
 	Private []netip.Prefix
-	// Block6 is MANADE_BLOCK6: IPv6 prefixes dropped ahead of every accept
-	// a section controls.
-	Block6 []netip.Prefix
+	// Block is MANADE_BLOCK: addresses and prefixes of either family dropped
+	// ahead of every accept a section controls.
+	Block []netip.Prefix
 	// Warnings name each value read as its narrower meaning.
 	Warnings []string
 	// Open is MANADE_ALLOW_OPEN.
@@ -34,7 +34,7 @@ type Ceiling struct {
 
 // readCeiling reads the ceiling's variables. A toggle that is neither true
 // nor false, and a malformed MANADE_ALLOW_PRIVATE entry, read as the
-// narrower reach with a warning; a malformed MANADE_BLOCK6 entry is an
+// narrower reach with a warning; a malformed MANADE_BLOCK entry is an
 // error, since skipping it would widen reach.
 func readCeiling() (Ceiling, error) {
 	var c Ceiling
@@ -50,16 +50,13 @@ func readCeiling() (Ceiling, error) {
 		c.Private = append(c.Private, pfx)
 	}
 	var errs []error
-	for _, e := range listEnv(envx.K("MANADE_BLOCK6")) {
+	for _, e := range listEnv(envx.K("MANADE_BLOCK")) {
 		pfx, err := parsePrefix(e.raw)
-		if err == nil && !pfx.Addr().Is6() {
-			err = invalid("want an IPv6 prefix such as 2001:db8:1::/48")
-		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("MANADE_BLOCK6: entry %d: %w", e.pos, err))
+			errs = append(errs, fmt.Errorf("MANADE_BLOCK: entry %d: %w", e.pos, err))
 			continue
 		}
-		c.Block6 = append(c.Block6, pfx)
+		c.Block = append(c.Block, pfx)
 	}
 	return c, errors.Join(errs...)
 }
@@ -133,8 +130,8 @@ func checkCeiling(h *Host, c *Ceiling, at func(string) string, p *problems) {
 // model's checkAllow accepts: a private IPv4 or an IPv6 prefix.
 func (c *Ceiling) checkAllow(to netip.Prefix, at string, p *problems) {
 	switch {
-	case to.Addr().Is6() && within(to, c.Block6):
-		p.addf(at, "lies wholly inside MANADE_BLOCK6 on this host's machine, which drops it ahead of every allow entry")
+	case within(to, c.Block):
+		p.addf(at, "lies wholly inside MANADE_BLOCK on this host's machine, which drops it ahead of every allow entry")
 	case !within(to, c.Private):
 		p.addf(at, "lies outside %s; list it there on this host's machine", c.privateBound())
 	}
@@ -146,8 +143,8 @@ func (c *Ceiling) checkResolver(r netip.Addr, at string, p *problems) {
 	one := netip.PrefixFrom(r, r.BitLen())
 	public := (r.Is4() && !within(one, PrivateRanges)) || globalUnicast6.Contains(r)
 	switch {
-	case r.Is6() && within(one, c.Block6):
-		p.addf(at, "lies inside MANADE_BLOCK6 on this host's machine, which drops it ahead of every resolver")
+	case within(one, c.Block):
+		p.addf(at, "lies inside MANADE_BLOCK on this host's machine, which drops it ahead of every resolver")
 	case public && c.NoInternet && !slices.Contains(DefaultDNS, r):
 		p.addf(at, "is a public resolver, and MANADE_ALLOW_INTERNET=false on this host's machine opens none but %s; use a resolver on the LAN at a private IPv4 or unique-local IPv6 address listed in MANADE_ALLOW_PRIVATE",
 			addrList(DefaultDNS))

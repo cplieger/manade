@@ -87,15 +87,17 @@ type upFixture struct {
 	startErr  error
 	fetchErr  error
 	echo      echoFunc
-	dnsUDP    *idleConn
-	dnsTCP    *idleConn
-	kernel    *fakeNFT
-	proc      *fakeProcess
-	nets      *fakeNetworks
-	spec      *daemonSpec
-	root      platform.Root
-	lookups   []string
-	events    []string
+	// echoURL is empty for a host told to ask nobody.
+	echoURL string
+	dnsUDP  *idleConn
+	dnsTCP  *idleConn
+	kernel  *fakeNFT
+	proc    *fakeProcess
+	nets    *fakeNetworks
+	spec    *daemonSpec
+	root    platform.Root
+	lookups []string
+	events  []string
 	// mu serialises lookups, which a first delivery asks at once.
 	mu sync.Mutex
 }
@@ -165,7 +167,7 @@ func (f *upFixture) platform() *seams {
 		},
 		Upstreams: resolver.Upstreams,
 		Echo:      f.echo,
-		EchoURL:   "https://echo.example/trace",
+		EchoURL:   f.echoURL,
 		Log:       slog.New(slog.DiscardHandler),
 	}
 }

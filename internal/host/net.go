@@ -63,19 +63,20 @@ type seams struct {
 	Dial func(ctx context.Context) (jobNetworks, error)
 	// ListenDNS, FetchDomains and Echo serve the host's resolver, read an
 	// internet: false host's domain list and learn an ipv6 host's /64;
-	// listenDNS, resolver.FetchGitHub and echoOverIPv6 in production.
+	// listenDNS, resolver.FetchGitHub and echoDirect in production.
 	ListenDNS    func(ctx context.Context) (net.PacketConn, net.Listener, error)
 	FetchDomains resolver.Fetch
 	// Upstreams answers where the resolver asks the configured resolvers:
 	// resolver.Upstreams in production.
 	Upstreams func(dns []netip.Addr) []netip.AddrPort
 	Echo      echoFunc
-	// EchoURL is the endpoint Echo asks: the host's MANADE_IPV6_ECHO.
+	// EchoURL is the endpoint Echo asks, the host's MANADE_ADDRESS_ECHO;
+	// empty asks none.
 	EchoURL string
 	Log     *slog.Logger
 	Root    platform.Root
-	// Block6 is the host's MANADE_BLOCK6.
-	Block6 []netip.Prefix
+	// Block is the host's MANADE_BLOCK.
+	Block []netip.Prefix
 	// Dials answers the host's dial targets and whether it is enrolled;
 	// nil is a socket host.
 	Dials func() (egress.Dials, bool)
@@ -146,10 +147,12 @@ type hostNet struct {
 	rules  *ruleLoader
 	log    *slog.Logger
 	echo   echoFunc
-	// echoURL is where echo asks for the machine's /64.
+	// echoURL is where echo asks for the machine's addresses.
 	echoURL string
-	seams   *seams
-	hooks   guardHooks
+	// own are the machine's public IPv4 addresses.
+	own   *ownAddresses
+	seams *seams
+	hooks guardHooks
 	// resolver serves for the host's life.
 	resolver *dnsServer
 	// onRefused is told each name resolver answered as one that does not
@@ -237,6 +240,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 		}
 	}
 	n.keep6 = !h.Egress.Open && !h.Egress.IPv6 && n.dial.Load().needs6()
+	n.own = newOwnAddresses(ctx, p.Root.Path(ownFile), p.Log)
 	pst := n.newPosture(h)
 	n.posture.Store(pst)
 	if err := pst.guard.bring(ctx); err != nil {

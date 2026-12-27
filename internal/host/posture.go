@@ -40,9 +40,10 @@ type rebuilt struct{ failed, fatal error }
 
 // newPosture answers section h's posture, nothing of it loaded yet.
 func (n *hostNet) newPosture(h *config.Host) *posture {
-	p := &posture{learns64: h.Egress.IPv6 && h.Egress.Internet}
+	p := &posture{learns64: h.Egress.IPv6 && h.Egress.Internet && n.echoURL != ""}
 	p.host.Store(h)
 	p.self64.Store(unasked64())
+	n.own.ask()
 	if !h.Egress.Internet {
 		p.gh = n.newGitHub()
 	}
@@ -55,12 +56,12 @@ func (n *hostNet) want(p *posture, h *config.Host) wanted {
 	_, bridge6 := platform.BridgeNF(n.rules.Root)
 	w := wanted{
 		Generate: func() (*egress.Ruleset, error) {
-			st := egress.State{Own64: n.Own64, Self64: p.self64.Load().prefix}
+			st := egress.State{Own64: n.Own64, Self64: p.self64.Load().prefix, Own4: n.own.held()}
 			if p.gh != nil {
 				st.GitHub = p.gh.learner.Held()
 			}
 			cp := n.controlPlane()
-			in := &egress.Input{Host: h, Job4: n.Subnet, Job6: n.Job6, Block6: n.seams.Block6, State: st, ControlPlane: cp, KeepIPv6: n.keep6 && cp != nil && !h.Egress.IPv6}
+			in := &egress.Input{Host: h, Job4: n.Subnet, Job6: n.Job6, Block: n.seams.Block, State: st, ControlPlane: cp, KeepIPv6: n.keep6 && cp != nil && !h.Egress.IPv6}
 			return egress.Generate(in)
 		},
 		IPv6Off:   !h.Egress.Open && !h.Egress.IPv6 && !n.keep6,
@@ -139,7 +140,7 @@ func (n *hostNet) holdPostures(ctx context.Context) error {
 	}
 }
 
-// holdPosture runs p's guard, domain list refresh and /64 learner until
+// holdPosture runs p's guard, domain list refresh and address learners until
 // ctx ends, answering nil, until one fails, answering why, or until a
 // change arrives, answering it once p's work has stopped.
 func (n *hostNet) holdPosture(ctx context.Context, p *posture) (*rebuild, error) {
@@ -156,18 +157,20 @@ func (n *hostNet) holdPosture(ctx context.Context, p *posture) (*rebuild, error)
 	if p.gh != nil {
 		wg.Go(func() { p.gh.source.Run(pctx) })
 	}
-	if p.learns64 {
+	part := func(run func() error) {
 		wg.Go(func() {
-			if err := n.learn64(pctx, p); err != nil {
+			if err := run(); err != nil {
 				fail(err)
 			}
 		})
 	}
-	wg.Go(func() {
-		if err := p.guard.run(pctx); err != nil {
-			fail(err)
-		}
-	})
+	if p.learns64 {
+		part(func() error { return n.learn64(pctx, p) })
+	}
+	if n.asksOwn(p) {
+		part(func() error { return n.learnOwn(pctx, p) })
+	}
+	part(func() error { return p.guard.run(pctx) })
 	var r *rebuild
 	select {
 	case <-pctx.Done():
