@@ -53,8 +53,8 @@ var (
 
 // firstBoot is the settings a first boot creates, the local host and the
 // default profile at their defaults, and the only settings the control
-// plane serves until the settings store holds a document.
-const firstBoot = `{"hosts": {"default": {}}, "profiles": {"default": {}}}`
+// plane serves until the settings store holds a document; a test seam.
+var firstBoot = `{"hosts": {"default": {}}, "profiles": {"default": {}}}`
 
 // serveControlPlane runs the control plane until ctx ends. The ops
 // listener binds first and stops last, so /healthz and /readyz answer
