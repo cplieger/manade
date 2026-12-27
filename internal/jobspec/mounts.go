@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/pathinside"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
+	"github.com/cplieger/manade/internal/host/platform"
 )
 
 // errMountRefused is a bind source that, resolved in the host's filesystem,
@@ -44,28 +45,84 @@ func (h *Host) mounts(p *config.Profile) ([]docker.Mount, error) {
 }
 
 // checkSource answers mount k of profile resolved, or refuses it when any
-// form of it reaches a protected path, when it resolves under none of the
-// host container's mounts, or when it nests with another source
-// (checkNesting).
+// form of it reaches a protected path, by its name or through another mount
+// of the same files, when it resolves under none of the host container's
+// mounts, or when it nests with another source (checkNesting).
 func (h *Host) checkSource(profile string, k int, m *config.Mount) (string, error) {
 	w, err := resolve(m.Source)
 	if err != nil {
 		return "", fmt.Errorf("%w: profile %s: mounts[%d]: the source could not be resolved", errMountRefused, profile, k)
 	}
-	for _, s := range w.forms {
-		for _, prot := range h.protected {
-			if pathinside.Root(prot).Contains(s) || pathinside.Root(s).Contains(prot) {
-				return "", fmt.Errorf("%w: profile %s: mounts[%d]: the source reaches a path host %s protects", errMountRefused, profile, k, h.host.Name)
-			}
-		}
+	if h.reachesProtected(&w) {
+		return "", fmt.Errorf("%w: profile %s: mounts[%d]: the source reaches a path host %s protects", errMountRefused, profile, k, h.host.Name)
 	}
-	for _, mnt := range h.plat.Mounts {
-		if pathinside.Root(mnt).Contains(w.final) {
-			return w.final, h.checkNesting(profile, k, m, &w)
-		}
+	if _, ok := h.placeOf(w.final); ok {
+		return w.final, h.checkNesting(profile, k, m, &w)
 	}
 	return "", fmt.Errorf("%w: profile %s: mounts[%d]: the source lies outside every mount of host %s's container; mount the path into the host service first",
 		errMountRefused, profile, k, h.host.Name)
+}
+
+// reachesProtected reports a source, walked as w, whose bind would show a
+// job a protected path or lie inside one. The protected paths are resolved
+// at each call, as the source is.
+// It cannot tell one file that two filesystems show, as mergerfs does, or a
+// hard link.
+func (h *Host) reachesProtected(w *walk) bool {
+	shown := h.shown(w.final)
+	for _, written := range h.protected {
+		for _, prot := range spellings(written) {
+			if slices.ContainsFunc(w.forms, func(s string) bool { return nested(prot, s) }) {
+				return true
+			}
+			for _, at := range h.shown(prot) {
+				if slices.ContainsFunc(shown, func(s place) bool { return s.dev == at.dev && nested(s.path, at.path) }) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// nested reports one of a and b holding the other.
+func nested(a, b string) bool {
+	return pathinside.Root(a).Contains(b) || pathinside.Root(b).Contains(a)
+}
+
+// place is where a path lies whatever mount shows it: its filesystem and
+// the path inside that.
+type place struct{ dev, path string }
+
+// placeOf answers where p lies by the deepest of the host container's
+// mounts that holds it, false for a path under none of them.
+func (h *Host) placeOf(p string) (place, bool) {
+	var in *platform.Mount
+	for i := range h.plat.Mounts {
+		m := &h.plat.Mounts[i]
+		if pathinside.Root(m.Point).Contains(p) && (in == nil || len(m.Point) > len(in.Point)) {
+			in = m
+		}
+	}
+	if in == nil {
+		return place{}, false
+	}
+	return place{in.Dev, filepath.Join(in.Root, strings.TrimPrefix(p, in.Point))}, true
+}
+
+// shown answers every place path shows: its own, and each mount below it,
+// which Docker's bind takes along.
+func (h *Host) shown(path string) []place {
+	var out []place
+	if at, ok := h.placeOf(path); ok {
+		out = append(out, at)
+	}
+	for i := range h.plat.Mounts {
+		if m := &h.plat.Mounts[i]; m.Point != path && pathinside.Root(path).Contains(m.Point) {
+			out = append(out, place{m.Dev, m.Root})
+		}
+	}
+	return out
 }
 
 // checkNesting refuses mount k of profile, walked as mine, when a path its
@@ -114,14 +171,14 @@ func strictlyUnder(paths, roots []string) bool {
 	return false
 }
 
-// withResolved answers p and, when it exists and differs, p with its
-// symlinks resolved.
-func withResolved(p string) []string {
-	r, err := filepath.EvalSymlinks(p)
-	if err != nil || r == p {
-		return []string{p}
+// spellings answers every path that leads to where written does, written
+// first, and while the file is missing the entry that is.
+func spellings(written string) []string {
+	w, err := resolve(written)
+	if err != nil {
+		return append(w.forms, w.lookups[len(w.lookups)-1])
 	}
-	return []string{p, r}
+	return w.forms
 }
 
 // maxLinks is filepath.EvalSymlinks's bound on the links one walk follows.

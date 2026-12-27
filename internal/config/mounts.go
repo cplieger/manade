@@ -16,20 +16,32 @@ var fixedProtected = []string{
 	"/run/manade", "/tmp", "/proc", "/sys", "/dev",
 }
 
+// ownPath is a path in a host's container its environment names, by the
+// variable that names it.
+type ownPath struct{ setting, path string }
+
+// ownPaths answers the paths that hold s's secrets or lead to its control
+// plane, each empty while its variable is unset.
+func (s *Self) ownPaths() []ownPath {
+	return []ownPath{
+		{"MANADE_REGISTRY_AUTH_FILE", s.RegistryAuth.File},
+		{"MANADE_JOIN_TOKEN_FILE", s.JoinTokenFile},
+		{"MANADE_CONTROL_PLANE", s.ControlPlane.Socket},
+	}
+}
+
 // Protected answers the paths in host h's container that no job on a host
-// that is not open may reach. The registry credentials file and a hosts
-// socket away from /run/manade come from the host's own environment, known
+// that is not open may reach. Its own paths come from its environment, known
 // only on the host itself, which checks its own section.
 func (c *Config) Protected(h *Host) []string {
 	out := slices.Clone(fixedProtected)
 	if c.Self == nil || c.Self.Name != h.Name {
 		return out
 	}
-	if f := c.Self.RegistryAuth.File; f != "" {
-		out = append(out, f)
-	}
-	if s := c.Self.ControlPlane.Socket; s != "" {
-		out = append(out, s)
+	for _, own := range c.Self.ownPaths() {
+		if own.path != "" {
+			out = append(out, own.path)
+		}
 	}
 	return out
 }
@@ -38,13 +50,14 @@ func (c *Config) Protected(h *Host) []string {
 // itself, a path from the environment by its variable, since its value is
 // the operator's.
 func protectedName(self *Self, prot string) string {
-	switch {
-	case slices.Contains(fixedProtected, prot):
-		return prot
-	case self != nil && prot == self.ControlPlane.Socket:
-		return "MANADE_CONTROL_PLANE"
+	if self != nil && !slices.Contains(fixedProtected, prot) {
+		for _, own := range self.ownPaths() {
+			if own.path == prot {
+				return own.setting
+			}
+		}
 	}
-	return "MANADE_REGISTRY_AUTH_FILE"
+	return prot
 }
 
 // checkMounts refuses a bind source equal to, under or an ancestor of one
