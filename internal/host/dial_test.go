@@ -70,11 +70,14 @@ func TestControlPlaneDialerMarksTCP(t *testing.T) {
 func TestTheHostsSocketIsDialledForOneUserAlone(t *testing.T) {
 	t.Parallel()
 	sock := filepath.Join(t.TempDir(), "hosts.sock")
-	ln, err := net.Listen("unix", sock)
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
+	if err := ln.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	t.Run("itsUser", func(t *testing.T) {
 		c, err := dialSocket(sock, os.Geteuid())(t.Context())
 		if err != nil {
@@ -96,8 +99,8 @@ func TestTheHostsSocketIsDialledForOneUserAlone(t *testing.T) {
 		if got := received(t, ln); got != "" {
 			t.Errorf("the socket's server read %q, want nothing", got)
 		}
-		if got := connerr.Wrap("dialing the control plane", err).Error(); !strings.HasSuffix(got, "could not be shown to run as the control plane's user") {
-			t.Errorf("the log's error = %q, want the reason", got)
+		if got := connerr.Wrap("dialing the control plane", err).Error(); !strings.Contains(got, "not opened by user 65532") || !strings.Contains(got, "join token") {
+			t.Errorf("the log's error = %q, want the user it asks for and the other way in", got)
 		}
 	})
 	t.Run("noServer", func(t *testing.T) {
@@ -107,7 +110,9 @@ func TestTheHostsSocketIsDialledForOneUserAlone(t *testing.T) {
 	})
 }
 
-// A socket host asks for the user of the control plane's image.
+// A socket host asks for SocketUID, which this test does not run as. That
+// it is the control plane image's user, only hostit's
+// TestControlPlaneImageSocket shows.
 func TestASocketHostDialsTheImagesUser(t *testing.T) {
 	if os.Geteuid() == hostlink.SocketUID {
 		t.Skip("this test runs as the control plane's user")

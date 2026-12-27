@@ -55,39 +55,20 @@ type controlPlane struct {
 }
 
 // newControlPlane serves the host channel in the test. A host talks only to
-// a socket the control plane's user serves, which the test is not, so
+// a socket the control plane's user listens on, which the test is not, so
 // testdata/relay stands between them in a container of the control plane's
 // image.
 func newControlPlane(t *testing.T) *controlPlane {
 	t.Helper()
 	needImage(t, appImage())
 	dir := t.TempDir()
-	sock := filepath.Join(dir, "test.sock")
+	sock, bin := filepath.Join(dir, "test.sock"), filepath.Join(dir, "relay")
 	ln, err := hostlink.ListenSocket(sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(sock, 0o666); err != nil {
-		t.Fatal(err)
-	}
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(dir, "relay"), "./testdata/relay")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building the relay: %v: %s", err, out)
-	}
 	id := randHex(t)
-	relay := "manadetest-relay-" + id
 	cp := &controlPlane{srv: hostlink.NewServer(&hostlink.ServerOptions{Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}), vol: "manadetest-sock-" + id}
-	t.Cleanup(func() {
-		if t.Failed() {
-			out, _ := exec.Command("docker", "logs", "--tail", "50", relay).CombinedOutput()
-			t.Logf("relay log:\n%s", out)
-		}
-		_ = exec.Command("docker", "rm", "-f", relay).Run()
-		_ = exec.Command("docker", "volume", "rm", cp.vol).Run()
-	})
-	docker(t, "run", "-d", "--name", relay, "--network", "none", "-v", cp.vol+":"+filepath.Dir(hostlink.SocketPath), "-v", dir+":/t",
-		"--entrypoint", "/t/relay", appImage(), "/t/test.sock", hostlink.SocketPath)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- cp.srv.Serve(ctx, ln) }()
@@ -97,6 +78,31 @@ func newControlPlane(t *testing.T) *controlPlane {
 			t.Errorf("the hosts listener: %v", err)
 		}
 	})
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./testdata/relay")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building the relay: %v: %s", err, out)
+	}
+	// The relay runs as another user than the test.
+	for path, mode := range map[string]os.FileMode{dir: 0o755, bin: 0o755, sock: 0o666} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	relay := "manadetest-relay-" + id
+	t.Cleanup(func() {
+		if t.Failed() {
+			out, _ := exec.Command("docker", "logs", "--tail", "50", relay).CombinedOutput()
+			t.Logf("relay log:\n%s", out)
+		}
+		for _, args := range [][]string{{"rm", "-f", relay}, {"volume", "rm", "-f", cp.vol}} {
+			if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
+				t.Errorf("docker %s: %v: %s", strings.Join(args, " "), err, out)
+			}
+		}
+	})
+	docker(t, "run", "-d", "--name", relay, "--network", "none", "-v", cp.vol+":"+filepath.Dir(hostlink.SocketPath), "-v", dir+":/t",
+		"--entrypoint", "/t/relay", appImage(), "/t/test.sock", hostlink.SocketPath)
 	return cp
 }
 
@@ -126,8 +132,8 @@ func startHost(t *testing.T, cp *controlPlane, env []string, extra ...string) *h
 		args = append(args, "-e", e)
 	}
 	args = append(append(args, extra...), baked("host"))
+	t.Cleanup(h.stop) // first: a run that fails can leave the container
 	docker(t, args...)
-	t.Cleanup(h.stop)
 	h.link("")
 	return h
 }
