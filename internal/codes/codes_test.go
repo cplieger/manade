@@ -38,11 +38,17 @@ var wantStatus = map[errcode.Code]int{
 	"host_listener_down":    http.StatusConflict,
 }
 
+// counted are the refusals of a failed enrolment. Each one spends a try of
+// its sender, so none may be called without effect.
+var counted = map[errcode.Code]bool{
+	"name_mismatch": true, "token_unknown": true, "token_expired": true, "token_used": true, "name_held": true, "request_signature": true,
+}
+
 func TestEveryCodeHasItsStatusAndARemediation(t *testing.T) {
 	for code, status := range wantStatus {
 		s, ok := Catalog.Lookup(code)
-		if !ok || s.Status != status || s.Remediation == "" || !s.NoEffect {
-			t.Errorf("%s = %+v (in the catalog %v), want status %d with a remediation and no effect", code, s, ok, status)
+		if !ok || s.Status != status || s.Remediation == "" || s.NoEffect == counted[code] {
+			t.Errorf("%s = %+v (in the catalog %v), want status %d with a remediation, and no effect %v", code, s, ok, status, !counted[code])
 		}
 	}
 	for code, status := range map[errcode.Code]int{
