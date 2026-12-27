@@ -14,7 +14,9 @@ Three rules are needed, because the kernel handles the traffic in different plac
 
 A job still reaches the internet, as it must to fetch actions, packages and tools. That includes your own public address. Many routers send a connection to it straight back into your network, where a reverse proxy can take the job for a visitor from your LAN. The rules below therefore drop your public address too.
 
-`203.0.113.10` stands for your public address. If you have none, leave the example as it is, because no machine uses it. When your address changes, change the rules. Some routers also answer with their own page at a public address. Add that address as well.
+`203.0.113.10` stands for your public address. If you have none, leave the example as it is, because no machine uses it. When your address changes, change the rules.
+
+Some routers also answer with their own page at a public address. Add that address as well. A job can then no longer use a service of your own by its public name.
 
 The names change with your settings. With `POOL_NAME` set, the network is `<POOL_NAME>-isolated` and the interface `<POOL_NAME>0`. A profile with `network: bridge` uses a second network, `<POOL_NAME>-bridge`, on interface `<POOL_NAME>1` and `network.bridge_subnet`. Its jobs reach each other, and the same rules keep them off the host and the LAN. The rules below cover both interfaces. An interface no profile uses yet costs nothing.
 
@@ -27,7 +29,7 @@ Put your public address in place of `203.0.113.10`, then run these as root on th
 ```sh
 # Traffic a job sends to another machine: replies pass, private ranges and your public address are dropped.
 iptables -N MANADE-JOBS
-iptables -A MANADE-JOBS -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+iptables -A MANADE-JOBS -m conntrack --ctstate ESTABLISHED -j RETURN
 iptables -A MANADE-JOBS -d 10.0.0.0/8 -j DROP
 iptables -A MANADE-JOBS -d 100.64.0.0/10 -j DROP
 iptables -A MANADE-JOBS -d 169.254.0.0/16 -j DROP
@@ -47,15 +49,22 @@ iptables -I INPUT -i manade1 -j MANADE-HOST
 # Traffic a job sends under an address that is not its network's: dropped.
 iptables -t raw -I PREROUTING -i manade0 -m rpfilter --invert -j DROP
 iptables -t raw -I PREROUTING -i manade1 -m rpfilter --invert -j DROP
+iptables -I OUTPUT -p icmp --icmp-type ttl-zero-during-reassembly -j DROP
+
+# The job networks have no IPv6, so nothing a job sends over it passes.
+ip6tables -t raw -I PREROUTING -i manade0 -j DROP
+ip6tables -t raw -I PREROUTING -i manade1 -j DROP
 ```
 
 These rules last until the host restarts. Save them with your distribution's tool, such as `netfilter-persistent save` on Debian and Ubuntu. They must load after Docker starts, because Docker creates the `DOCKER-USER` chain.
 
 ## The nftables backend
 
-Docker's nftables backend has no `DOCKER-USER` chain. Your own table runs beside Docker's, and a drop in any table is final. Save this as a file, such as `/etc/nftables.d/manade.nft`. Put your public address in place of `203.0.113.10`, with a comma between several. Then load the file with `nft -f /etc/nftables.d/manade.nft`:
+Docker's nftables backend has no `DOCKER-USER` chain. Your own table runs beside Docker's, and a drop in any table is final. Put your public address in place of `203.0.113.10`, with a comma between several. Save this as a file, such as `/etc/nftables.d/manade.nft`, and load it with `nft -f /etc/nftables.d/manade.nft`. After a change, load it again.
 
 ```text
+table inet manade {}
+delete table inet manade
 table inet manade {
 	set private4 {
 		type ipv4_addr
@@ -72,7 +81,7 @@ table inet manade {
 	# Traffic a job sends to another machine: replies pass, private ranges and your public address are dropped.
 	chain forward {
 		type filter hook forward priority filter; policy accept;
-		iifname { "manade0", "manade1" } ct state established,related accept
+		iifname { "manade0", "manade1" } ct state established accept
 		iifname "manade0" oifname != "manade0" ip daddr @private4 drop
 		iifname "manade1" oifname != "manade1" ip daddr @private4 drop
 		iifname { "manade0", "manade1" } ip daddr @public4 drop
@@ -87,7 +96,7 @@ table inet manade {
 
 	# Traffic a job sends under an address that is not its network's: dropped.
 	chain prerouting {
-		type filter hook prerouting priority raw; policy accept;
+		type filter hook prerouting priority -450; policy accept;
 		iifname { "manade0", "manade1" } fib saddr . iif oif missing drop
 	}
 }
@@ -102,7 +111,7 @@ A job needs a resolver. Unset, `network.dns` leaves jobs on the resolvers Docker
 So when the host's resolver is a LAN address, set `network.dns` to a resolver the jobs may use:
 
 - A public resolver needs no rule change, because it is outside the addresses the rules drop.
-- A resolver on your LAN needs one more rule before the drops. Put its address in place of `RESOLVER` below. With the iptables set, add both lines. With the nftables set, add the `accept` line to the `forward` chain, after the `established,related` line.
+- A resolver on your LAN needs one more rule before the drops. Put its address in place of `RESOLVER` below. With the iptables set, add both lines. With the nftables set, add the `accept` line to the `forward` chain, after the `established` line.
 
 ```sh
 iptables -I MANADE-JOBS 2 -d RESOLVER -p udp --dport 53 -j RETURN
