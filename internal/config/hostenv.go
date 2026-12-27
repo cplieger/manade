@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"path/filepath"
 	"strings"
 
 	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx"
 )
@@ -151,13 +153,27 @@ func readRegistryAuth() (RegistryAuth, error) {
 	if ok && !filepath.IsAbs(file) {
 		return RegistryAuth{}, fmt.Errorf("MANADE_REGISTRY_AUTH_FILE: %w", invalid("want an absolute path"))
 	}
-	value, _, err := envx.OptionalSecret(key)
+	value, _, err := envx.Source{Open: openLinked}.OptionalSecret(key)
 	if ok {
 		// The read was for envx's warnings about the file. One it cannot read
 		// is the next pull's error: the file may still come.
 		return RegistryAuth{File: file}, nil
 	}
 	return RegistryAuth{Value: value}, err
+}
+
+// openLinked opens the regular file path leads to through any links, as a
+// pull reads it.
+func openLinked(path string) (fs.File, error) {
+	file, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	f, _, err := filesafe.OpenRegularNoFollow(file)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
 }
 
 func parseEcho(raw string) (string, error) {

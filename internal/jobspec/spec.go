@@ -14,6 +14,7 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
+	"github.com/cplieger/manade/internal/host/platform"
 )
 
 // The labels a runner's, a probe's or an image check's container carries.
@@ -57,9 +58,9 @@ const (
 type Platform struct {
 	// Network is the job network every runner joins.
 	Network string
-	// Mounts are the host container's mount points as its start read them,
-	// the root filesystem and Docker's per-container file mounts left out.
-	Mounts []string
+	// Mounts are the host container's mounts as its start read them, the
+	// root filesystem and Docker's per-container file mounts left out.
+	Mounts []platform.Mount
 	// SocketGID owns the host's daemon socket, for a host-socket job.
 	SocketGID uint32
 	// PIDs, Swap and Disk say whether the kernel enforces a pids limit, a
@@ -73,7 +74,7 @@ type Platform struct {
 type Host struct {
 	host *config.Host
 	// protected are the paths no job on a host that is not open may
-	// reach, each also with its symlinks resolved.
+	// reach, as written: a link among them can lead elsewhere later.
 	protected []string
 	// binds are the bind sources of the profiles the host serves.
 	binds []config.BindSource
@@ -82,12 +83,7 @@ type Host struct {
 
 // NewHost builds the specs of host h of cfg on platform plat.
 func NewHost(cfg *config.Config, h *config.Host, plat *Platform) *Host {
-	paths := cfg.Protected(h)
-	prot := make([]string, 0, 2*len(paths))
-	for _, p := range paths {
-		prot = append(prot, withResolved(p)...)
-	}
-	return &Host{host: h, protected: prot, binds: cfg.BindSources(h.Name), plat: *plat}
+	return &Host{host: h, protected: cfg.Protected(h), binds: cfg.BindSources(h.Name), plat: *plat}
 }
 
 // errUnenforceable is a profile asking for a limit its host's kernel or

@@ -17,7 +17,7 @@ func TestParseMountinfo(t *testing.T) {
 		t.Fatalf("got %d mounts, want 2", len(ms))
 	}
 	m := ms[0]
-	if m.Root != "/mnt1" || m.Point != "/mnt two" || m.FSType != "ext3" || m.Super != "rw,errors=continue" {
+	if m.Dev != "98:0" || m.Root != "/mnt1" || m.Point != "/mnt two" || m.FSType != "ext3" || m.Super != "rw,errors=continue" {
 		t.Errorf("mount 0 = %+v", m)
 	}
 	if ms[1].hasSuper("memory_localevents") || !ms[1].hasSuper("nsdelegate") {
@@ -46,10 +46,16 @@ func TestStartMounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ms = append(ms, Mount{Point: "/etc/hosts"}, Mount{Point: "/etc/hostname"}, Mount{Point: "/srv/cache"}, Mount{Point: "/srv/cache"})
+	ms = append(ms, Mount{Point: "/etc/hosts"}, Mount{Point: "/etc/hostname"}, Mount{Point: "/srv/cache", Root: "/under"}, Mount{Point: "/srv/cache", Root: "/over"})
 	got := StartMounts(ms)
-	want := []string{"/sys/fs/cgroup", "/var/lib/docker", "/srv/cache"}
-	if !slices.Equal(got, want) {
-		t.Errorf("StartMounts = %q, want %q", got, want)
+	points := make([]string, len(got))
+	for i := range got {
+		points[i] = got[i].Point
+	}
+	if want := []string{"/sys/fs/cgroup", "/var/lib/docker", "/srv/cache"}; !slices.Equal(points, want) {
+		t.Fatalf("StartMounts at %q, want %q", points, want)
+	}
+	if got[2].Root != "/over" {
+		t.Errorf("of two mounts at one point StartMounts kept %+v, want the later", got[2])
 	}
 }

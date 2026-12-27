@@ -9,6 +9,8 @@ import (
 
 // Mount is one line of /proc/self/mountinfo.
 type Mount struct {
+	// Dev names the filesystem, as major:minor.
+	Dev string
 	// Root is the path of the filesystem mounted at Point.
 	Root  string
 	Point string
@@ -46,7 +48,7 @@ func parseMountinfo(s string) ([]Mount, error) {
 			return nil, fmt.Errorf("mountinfo line %d: not the proc(5) format", n+1)
 		}
 		out = append(out, Mount{
-			Root: unescape(f[3]), Point: unescape(f[4]), FSType: f[sep+1], Super: f[sep+3],
+			Dev: f[2], Root: unescape(f[3]), Point: unescape(f[4]), FSType: f[sep+1], Super: f[sep+3],
 		})
 	}
 	return out, nil
@@ -76,18 +78,23 @@ func unescape(s string) string {
 // which a profile mount source may never lie under.
 var containerFiles = []string{"/etc/resolv.conf", "/etc/hosts", "/etc/hostname"}
 
-// StartMounts answers the mount points the user's compose file gave the
-// host container: every point in ms but the root filesystem and Docker's
-// per-container files. It holds only when ms was read before the host made
-// any mount of its own, since mountinfo cannot tell the two apart.
-func StartMounts(ms []Mount) []string {
-	var out []string
+// StartMounts answers the mounts the user's compose file gave the host
+// container: every one in ms but the root filesystem and Docker's
+// per-container files, and of two at one point the later, which covers the
+// other. It holds only when ms was read before the host made any mount of
+// its own, since mountinfo cannot tell the two apart.
+func StartMounts(ms []Mount) []Mount {
+	var out []Mount
 	for i := range ms {
-		p := ms[i].Point
-		if p == "/" || slices.Contains(containerFiles, p) || slices.Contains(out, p) {
+		m := ms[i]
+		if m.Point == "/" || slices.Contains(containerFiles, m.Point) {
 			continue
 		}
-		out = append(out, p)
+		if k := slices.IndexFunc(out, func(o Mount) bool { return o.Point == m.Point }); k >= 0 {
+			out[k] = m
+			continue
+		}
+		out = append(out, m)
 	}
 	return out
 }

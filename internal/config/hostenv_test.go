@@ -204,16 +204,22 @@ func TestLoadSelfRegistryAuth(t *testing.T) {
 		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		link := path + "-link"
+		if err := os.Symlink(path, link); err != nil {
+			t.Fatal(err)
+		}
 		for mode, want := range map[os.FileMode]int{0o600: 0, 0o640: 0, 0o644: 1} {
 			if err := os.Chmod(path, mode); err != nil {
 				t.Fatal(err)
 			}
-			logs := capture.Default(t)
-			if _, err := loadSelf(t, map[string]string{"MANADE_REGISTRY_AUTH_FILE": path}); err != nil {
-				t.Fatal(err)
-			}
-			if got := logs.CountExact("envx.secret.file_reachable"); got != want {
-				t.Errorf("mode %o: %d warnings, want %d", mode, got, want)
+			for _, named := range []string{path, link} {
+				logs := capture.Default(t)
+				if _, err := loadSelf(t, map[string]string{"MANADE_REGISTRY_AUTH_FILE": named}); err != nil {
+					t.Fatal(err)
+				}
+				if got := logs.CountExact("envx.secret.file_reachable"); got != want {
+					t.Errorf("mode %o, a link %v: %d warnings, want %d", mode, named == link, got, want)
+				}
 			}
 		}
 	})

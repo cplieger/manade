@@ -13,6 +13,7 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
+	"github.com/cplieger/manade/internal/host/platform"
 )
 
 // testHost is host nas of a config file in root/config, its container's one
@@ -39,7 +40,7 @@ func hostAt(root string, open bool, plat Platform, profiles ...config.Profile) *
 	if plat.Network == "" {
 		plat.Network = "manade"
 	}
-	plat.Mounts = append(plat.Mounts, filepath.Join(root, "data"))
+	plat.Mounts = append(plat.Mounts, platform.Mount{Dev: "8:1", Root: "/tank/data", Point: filepath.Join(root, "data")})
 	h := NewHost(cfg, hc, &plat)
 	h.protected = slices.DeleteFunc(h.protected, func(p string) bool { return p == "/tmp" })
 	return h
@@ -229,7 +230,7 @@ func TestRunnerMounts(t *testing.T) {
 	}
 	t.Run("/tmp is refused on every host", func(t *testing.T) {
 		cfg := &config.Config{}
-		h := NewHost(cfg, &config.Host{Name: "nas"}, &Platform{Mounts: []string{"/"}})
+		h := NewHost(cfg, &config.Host{Name: "nas"}, &Platform{Mounts: []platform.Mount{{Dev: "8:1", Root: "/", Point: "/"}}})
 		if _, err := h.Runner(bind("/tmp"), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "reaches a path host nas protects") || strings.Contains(err.Error(), "/tmp") {
 			t.Errorf("Runner = %v", err)
 		}
@@ -255,7 +256,7 @@ func TestRunnerMounts(t *testing.T) {
 	})
 	t.Run("inside a mount that holds a protected path", func(t *testing.T) {
 		h, root := testHost(t, false, Platform{})
-		h.plat.Mounts = append(h.plat.Mounts, root)
+		h.plat.Mounts = append(h.plat.Mounts, platform.Mount{Dev: "8:1", Root: "/tank", Point: root})
 		link := filepath.Join(root, "data", "to-secrets")
 		if err := os.Symlink(filepath.Join(root, "secrets"), link); err != nil {
 			t.Fatal(err)
@@ -264,6 +265,49 @@ func TestRunnerMounts(t *testing.T) {
 			if _, err := h.Runner(bind(src), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "reaches a path host nas protects") || strings.Contains(err.Error(), root) {
 				t.Errorf("%s: Runner = %v, want it refused as protected", name, err)
 			}
+		}
+	})
+	t.Run("a credentials file that comes to lie under a source refuses the next create", func(t *testing.T) {
+		h, root := testHost(t, false, Platform{})
+		h.protected = []string{filepath.Join(root, "auth.json")}
+		src := filepath.Join(root, "data")
+		if _, err := h.Runner(bind(src), runner()); err != nil {
+			t.Fatalf("before the file is there: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(src, "auth.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(src, "auth.json"), h.protected[0]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Runner(bind(src), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "reaches a path host nas protects") {
+			t.Errorf("Runner = %v, want the source refused once the file links into it", err)
+		}
+	})
+	t.Run("the same files through another mount", func(t *testing.T) {
+		// data shows /tank/data of 8:1, sub a mount of its own below it.
+		for name, tc := range map[string]struct {
+			secret platform.Mount
+			refuse bool
+		}{
+			"the file inside the source":           {platform.Mount{Dev: "8:1", Root: "/tank/data/keys/auth.json"}, true},
+			"the source inside the folder":         {platform.Mount{Dev: "8:1", Root: "/tank"}, true},
+			"the file inside a mount below":        {platform.Mount{Dev: "8:2", Root: "/pool/keys/auth.json"}, true},
+			"a sibling of the source":              {platform.Mount{Dev: "8:1", Root: "/tank/data2/auth.json"}, false},
+			"the same path on another filesystem":  {platform.Mount{Dev: "8:3", Root: "/tank/data/keys/auth.json"}, false},
+			"beside what the mount below it shows": {platform.Mount{Dev: "8:2", Root: "/pool2/auth.json"}, false},
+		} {
+			t.Run(name, func(t *testing.T) {
+				tc.secret.Point = "/run/secrets/registry"
+				h, root := testHost(t, false, Platform{Mounts: []platform.Mount{tc.secret}})
+				h.protected = []string{tc.secret.Point}
+				src := filepath.Join(root, "data")
+				h.plat.Mounts = append(h.plat.Mounts, platform.Mount{Dev: "8:2", Root: "/pool", Point: filepath.Join(src, "sub")})
+				_, err := h.Runner(bind(src), runner())
+				if refused := errors.Is(err, errMountRefused); refused != tc.refuse || !refused && err != nil {
+					t.Errorf("Runner = %v, want refused %v", err, tc.refuse)
+				}
+			})
 		}
 	})
 	t.Run("an open host binds a source as written", func(t *testing.T) {
@@ -535,8 +579,8 @@ func TestNewHostProtects(t *testing.T) {
 	cfg := &config.Config{Self: &config.Self{Name: "nas", RegistryAuth: config.RegistryAuth{File: link}, ControlPlane: config.ControlPlaneAddr{Socket: sock}}}
 	h := NewHost(cfg, &config.Host{Name: "nas"}, &Platform{})
 	for _, want := range []string{link, real, sock, "/run/docker.sock", "/var/lib/docker", "/run/manade", "/tmp", "/proc", "/sys", "/dev"} {
-		if !slices.Contains(h.protected, want) {
-			t.Errorf("protected %v lacks %s", h.protected, want)
+		if !h.reachesProtected(&walk{final: want, forms: []string{want}}) {
+			t.Errorf("%s is not protected", want)
 		}
 	}
 }
