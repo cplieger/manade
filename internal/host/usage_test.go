@@ -160,9 +160,9 @@ func TestAnExitedRunnerReportsItsUsage(t *testing.T) {
 	}
 }
 
-// The exit's line on the events stream carries the usage and what was blocked
-// while the runner ran, so a client that only follows the stream has them.
-func TestTheExitEventCarriesUsageAndBlockedNames(t *testing.T) {
+// The exit's line on the events stream carries the usage, so a client that
+// only follows the stream has it.
+func TestTheExitEventCarriesTheUsage(t *testing.T) {
 	rt := newRunnersTest(t, nil)
 	ch := rt.r.subscribe(t.Context())
 	if _, err := rt.r.accept(t.Context(), request("r1", "small")); err != nil {
@@ -177,9 +177,6 @@ func TestTheExitEventCarriesUsageAndBlockedNames(t *testing.T) {
 		case run := <-ch:
 			if run.State != hostapi.StateExited {
 				continue
-			}
-			if want := blockedIn(run.StartedAt, run.ExitedAt, hostapi.MaxBlocked); !slices.Equal(run.Blocked, want) {
-				t.Errorf("the exit event's blocked names = %q, want %q", run.Blocked, want)
 			}
 			if run.Usage == nil || run.Usage.CPU.Duration() != time.Second || run.Usage.PeakMemory != 64*mib {
 				t.Errorf("the exit event's usage = %+v, want 1 s and 64 MiB", run.Usage)

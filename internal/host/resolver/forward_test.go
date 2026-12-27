@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -453,9 +454,10 @@ func TestForwardAnswersOnlyListedNames(t *testing.T) {
 		return [][]byte{response(q, 0, aRR("140.82.121.10", 60))}
 	})
 	l, m := NewLearner(k.write, slog.New(slog.DiscardHandler)), newMatcher(meta)
-	var blocked Blocked
+	var mu sync.Mutex
+	told := map[string]bool{}
 	fw := NewForwarder([]netip.AddrPort{up}, func() *Learning {
-		return &Learning{Match: m, Learner: l, Only: &blocked}
+		return &Learning{Match: m, Learner: l, Only: func(name string) { mu.Lock(); told[name] = true; mu.Unlock() }}
 	}, slog.New(slog.DiscardHandler))
 	at := serve(t, fw)
 	const typeTXT = 16
@@ -483,9 +485,11 @@ func TestForwardAnswersOnlyListedNames(t *testing.T) {
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the upstream was asked %d times, want never", n)
 	}
-	if got, want := blocked.During(time.Time{}, time.Now(), 20), []string{"c2vjcmv0.example.com", UnreadableName}; !slices.Equal(got, want) {
-		t.Errorf("held as blocked: %q, want %q", got, want)
+	mu.Lock()
+	if got, want := slices.Sorted(maps.Keys(told)), []string{"c2vjcmv0.example.com", `g\196\176thub.com`, `github\046com`}; !slices.Equal(got, want) {
+		t.Errorf("told as refused: %q, want %q", got, want)
 	}
+	mu.Unlock()
 	// An OPT record (RFC 6891) whose one option holds a job's own bytes.
 	listed := query(7, "codeload.github.com", typeA)
 	extra := append(slices.Clone(listed), 0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 10, 0xfd, 0xe9, 0, 6, 's', 'e', 'c', 'r', 'e', 't')

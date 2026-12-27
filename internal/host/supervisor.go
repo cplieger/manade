@@ -564,8 +564,10 @@ func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, ms [
 	}
 	jobs := &jobDaemon{Client: s.dk, network: jobNetworkSpec(s.net.Subnet, s.net.Job6), log: s.log}
 	s.runners = newRunners(ctx, &runnersConfig{
-		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, DataFree: dataFree, Cgroups: runnerCgroups, Blocked: s.net.blocked.During,
+		Daemon: jobs, Images: s.images, Served: sv, Log: s.log, DataFree: dataFree, Cgroups: runnerCgroups,
 	})
+	refused := s.runners.refused
+	s.net.onRefused.Store(&refused)
 	if err := s.runners.load(ctx); err != nil {
 		return err
 	}

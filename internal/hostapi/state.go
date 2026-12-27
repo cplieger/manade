@@ -30,9 +30,7 @@ type Container struct {
 	FinishedAt time.Time
 	// Usage is an ended container's, nil while it runs or when unread.
 	Usage *Usage
-	// Blocked is Runner's, nil while the container runs.
-	Blocked []string
-	ID      string
+	ID    string
 	// Name is the runner name the container is labelled with.
 	Name    string
 	Profile string
@@ -108,7 +106,7 @@ func fromContainer(c *Container, run *Runner) {
 		run.State = StateRunning
 	case docker.StateExited, docker.StateDead, docker.StateRemoving:
 		code := c.ExitCode
-		run.State, run.ExitCode, run.ExitedAt, run.OOMKilled, run.Usage, run.Blocked = StateExited, &code, c.FinishedAt, c.OOMKilled, c.Usage, c.Blocked
+		run.State, run.ExitCode, run.ExitedAt, run.OOMKilled, run.Usage = StateExited, &code, c.FinishedAt, c.OOMKilled, c.Usage
 	default:
 		word, _ := textsafe.SanitizeSingleLineCapped(c.State, stateWordLimit, "…")
 		run.State, run.Reason = StateFailed, reasonUnknownState+" "+strconv.Quote(word)

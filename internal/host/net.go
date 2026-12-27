@@ -152,8 +152,9 @@ type hostNet struct {
 	hooks   guardHooks
 	// resolver serves for the host's life.
 	resolver *dnsServer
-	// blocked are the names resolver answered as ones that do not exist.
-	blocked resolver.Blocked
+	// onRefused is told each name resolver answered as one that does not
+	// exist.
+	onRefused atomic.Pointer[func(name string)]
 	// posture is the running section's; a rebuild replaces it whole through
 	// hold.
 	posture  atomic.Pointer[posture]

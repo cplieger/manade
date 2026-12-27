@@ -2,7 +2,6 @@ package hostapi
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -155,15 +154,6 @@ func TestStateLimitsAndLabels(t *testing.T) {
 
 // An exited runner shows its container's usage, on the wire as cpu_ms,
 // ran_ms and peak_memory; a running one shows none.
-func TestStateShowsWhatWasBlockedAtTheExitAlone(t *testing.T) {
-	names := []string{"registry.npmjs.org"}
-	for state, want := range map[string][]string{docker.StateExited: names, docker.StateRunning: nil} {
-		if run, _ := State(&Container{Name: "r1", State: state, Blocked: names}, nil); !slices.Equal(run.Blocked, want) {
-			t.Errorf("a runner in %s shows %q as blocked, want %q", state, run.Blocked, want)
-		}
-	}
-}
-
 func TestStateShowsAnExitsUsage(t *testing.T) {
 	u := &Usage{CPU: MillisOf(90 * time.Second), Ran: MillisOf(5 * time.Minute), PeakMemory: 300 << 20}
 	exited, _ := State(&Container{Name: "r1", State: docker.StateExited, Usage: u}, nil)

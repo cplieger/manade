@@ -46,9 +46,17 @@ func (n *hostNet) learning() *resolver.Learning {
 	}
 	l := &resolver.Learning{Match: p.gh.source.Matcher(), Learner: p.gh.learner}
 	if len(p.host.Load().Egress.Allow) == 0 {
-		l.Only = &n.blocked
+		l.Only = n.refused
 	}
 	return l
+}
+
+// refused tells the runner set, once there is one, of a name the host's
+// resolver did not look up.
+func (n *hostNet) refused(name string) {
+	if tell := n.onRefused.Load(); tell != nil {
+		(*tell)(name)
+	}
 }
 
 // newGitHub answers a learner and a domain list; the list is the bootstrap

@@ -646,7 +646,7 @@
       "Runner": {
         "additionalProperties": true,
         "properties": {
-          "blocked": {
+          "blocked_names": {
             "items": {
               "type": "string"
             },

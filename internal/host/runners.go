@@ -119,8 +119,8 @@ type runnerSet struct {
 	// held for a change pending or failed.
 	egress *egressHold
 	meter  *meter
-	// blocked is runnersConfig's.
-	blocked func(from, to time.Time, limit int) []string
+	// blocked are the names refused while each runner had not ended.
+	blocked map[string][]string
 	log     *slog.Logger
 	work    sync.WaitGroup
 	gen     uint64
@@ -186,9 +186,6 @@ type runnersConfig struct {
 	DataFree func() (uint64, error)
 	// Cgroups are the runners' own cgroups, their usage's source.
 	Cgroups usageCgroups
-	// Blocked is what a runner that ran from from to to is shown to have
-	// been refused.
-	Blocked func(from, to time.Time, limit int) []string
 }
 
 // newRunners answers an empty record whose runners' work runs under ctx,
@@ -199,7 +196,7 @@ func newRunners(ctx context.Context, cfg *runnersConfig) *runnerSet {
 		daemon: cfg.Daemon, images: cfg.Images, served: cfg.Served, log: cfg.Log, dataFree: cfg.DataFree,
 		records: map[string]*record{}, ctrs: map[string]*hostapi.Container{},
 		last: map[string]hostapi.Runner{}, subs: map[chan hostapi.Runner]struct{}{},
-		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log), blocked: cfg.Blocked,
+		wrote: map[string]uint64{}, reading: map[uint64]int{}, base: ctx, meter: newMeter(cfg.Cgroups, cfg.Log), blocked: map[string][]string{},
 	}
 }
 
@@ -595,11 +592,11 @@ func (r *runnerSet) swap(now map[string]*hostapi.Container, begun uint64) {
 }
 
 // view is ctr as the host's view holds it: an ended container that ran
-// carries its usage and what was blocked while it ran. It reads the runner's cgroup, so r.mu is not held.
+// carries its usage. It reads the runner's cgroup, so r.mu is not held.
 func (r *runnerSet) view(ctr *docker.Container) (*hostapi.Container, bool) {
 	c, ok := fromDocker(ctr)
 	if ok && stage(c.State) == 2 && !c.StartedAt.IsZero() {
-		c.Usage, c.Blocked = r.meter.ended(c), r.blocked(c.StartedAt, c.FinishedAt, hostapi.MaxBlocked)
+		c.Usage = r.meter.ended(c)
 	}
 	return c, ok
 }
@@ -824,7 +821,29 @@ func (r *runnerSet) listed(name string) (hostapi.Runner, bool) {
 	if rr := r.records[name]; rr != nil {
 		rec = &rr.rec
 	}
-	return hostapi.State(r.ctrs[name], rec)
+	run, ok := hostapi.State(r.ctrs[name], rec)
+	if run.State == hostapi.StateExited {
+		run.BlockedNames = slices.Clone(r.blocked[name])
+	}
+	return run, ok
+}
+
+// refused notes a name the host's resolver did not look up for every runner
+// that has not ended: Docker asks for all of a host's jobs, so whose it was
+// is not known.
+func (r *runnerSet) refused(name string) {
+	if name == "" || strings.ContainsFunc(name, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.'
+	}) {
+		name = hostapi.UnreadableName
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range r.names() {
+		if held := r.blocked[n]; r.busy(n) && len(held) < hostapi.MaxBlocked && !slices.Contains(held, name) {
+			r.blocked[n] = append(held, name)
+		}
+	}
 }
 
 // changed publishes runner name when its listed state moved since the last
@@ -837,6 +856,7 @@ func (r *runnerSet) changed(name string) {
 	}
 	if !ok {
 		delete(r.last, name)
+		delete(r.blocked, name)
 		return
 	}
 	if prev, seen := r.last[name]; seen && sameState(&prev, &run) {
