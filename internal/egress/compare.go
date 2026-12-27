@@ -82,7 +82,7 @@ func (rs *Ruleset) nftExpected() *nftTableState {
 	t := &nftTableState{chains: map[string]nftChainDef{}, rules: map[string][]string{}, sets: map[string]nftSetDef{}}
 	for _, c := range rs.chains {
 		name := nftChainNames[c.hook]
-		t.chains[name] = nftChainDef{Type: "filter", Hook: c.hook, Prio: nftPriority, Policy: verdictAccept}
+		t.chains[name] = nftChainDef{Type: "filter", Hook: c.hook, Prio: c.priority(), Policy: verdictAccept}
 		t.rules[name] = []string{}
 		for i := range c.rules {
 			t.rules[name] = append(t.rules[name], c.rules[i].canon())
@@ -299,6 +299,11 @@ func canonExpr(e map[string]json.RawMessage) string {
 		switch kind {
 		case stmtCounter, verdictAccept, "drop", "masquerade":
 			return kind
+		case "reject":
+			var r struct{ Type, Expr string }
+			if json.Unmarshal(raw, &r) == nil {
+				return "reject with " + r.Type + " " + r.Expr
+			}
 		case "match":
 			var m struct {
 				Left  map[string]map[string]string `json:"left"`

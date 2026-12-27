@@ -370,7 +370,7 @@ const (
 	// ReasonImageMissing is an image the daemon no longer held at a create;
 	// the host pulls it again.
 	ReasonImageMissing Reason = "image_missing"
-	// ReasonRefused is a profile whose registry resolved outside an
+	// ReasonRefused is a profile whose registry is out of reach of an
 	// internet: false host's allow entries.
 	ReasonRefused Reason = "refused"
 	// ReasonDataFull is every profile while a start the daemon refused for

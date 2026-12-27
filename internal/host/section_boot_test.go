@@ -181,7 +181,7 @@ func TestAFirstSectionOnAKernelItCannotRunOn(t *testing.T) {
 	}{
 		{
 			name: "noNFTables", lack: func(f *upFixture) { f.kernel.fail["nft list tables"] = errors.New("nft: Operation not supported") },
-			want: "manade-host: kernel 4.4.302+ lacks nf_tables" + remedy,
+			want: "manade-host: kernel 4.4.302+ lacks nf_tables" + remedy + " (nft: Operation not supported)",
 		},
 		{name: "noCFSBandwidthControl", lack: func(f *upFixture) {
 			for _, n := range []string{"cpu.cfs_quota_us", "cpu.cfs_period_us"} {

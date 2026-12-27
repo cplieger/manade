@@ -13,6 +13,9 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
+// job4 is the job network of every rule set the tests generate.
+var job4 = pfx("172.30.0.0/24")
+
 func pfx(s string) netip.Prefix { return netip.MustParsePrefix(s) }
 func addr(s string) netip.Addr  { return netip.MustParseAddr(s) }
 
@@ -57,7 +60,7 @@ func scenarios() []scenario {
 	offState := State{GitHub: learnedGitHub}
 	off6State := State{Own64: learned.Own64, GitHub: learnedGitHub}
 	return []scenario{
-		{name: "internet", in: Input{Host: &config.Host{
+		{name: "internet", in: Input{Job4: job4, Host: &config.Host{
 			Name: "default",
 			DNS:  config.DefaultDNS,
 			Egress: config.Egress{Internet: true, Allow: []config.Allow{
@@ -65,18 +68,19 @@ func scenarios() []scenario {
 				{To: pfx("192.168.2.0/24"), Protocol: config.ProtocolBoth, Ports: ports([2]uint16{8000, 8100}, [2]uint16{9000, 9000})},
 			}},
 		}}},
-		{name: "internet-off", in: Input{Host: &config.Host{
+		{name: "internet-off", in: Input{Job4: job4, Host: &config.Host{
 			Name:   "offline",
 			DNS:    []netip.Addr{addr("192.168.1.53"), addr("1.1.1.1"), addr("192.168.1.53")},
 			Egress: config.Egress{},
 		}, State: offState}},
-		{name: "ipv6", in: Input{Host: v6Host(true), Job6: job6, State: learned}},
-		{name: "ipv6-unlearned", in: Input{Host: v6Host(true), Job6: job6}},
-		{name: "ipv6-internet-off", in: Input{Host: v6Host(false), Job6: job6, State: off6State}},
-		{name: "open", in: Input{Host: &config.Host{Name: "open", DNS: config.DefaultDNS, Egress: config.Egress{Open: true, Internet: true}}}},
+		{name: "ipv6", in: Input{Job4: job4, Host: v6Host(true), Job6: job6, State: learned}},
+		{name: "ipv6-unlearned", in: Input{Job4: job4, Host: v6Host(true), Job6: job6}},
+		{name: "ipv6-internet-off", in: Input{Job4: job4, Host: v6Host(false), Job6: job6, State: off6State}},
+		{name: "open", in: Input{Job4: job4, Host: &config.Host{Name: "open", DNS: config.DefaultDNS, Egress: config.Egress{Open: true, Internet: true}}}},
 		{name: "block6", in: block6Input()},
 		{name: "enrolled", in: enrolledInput()},
 		{name: "enrolled-ipv6-target", in: Input{
+			Job4: job4,
 			Host: &config.Host{Name: "offline", DNS: config.DefaultDNS},
 			ControlPlane: &ControlPlane{
 				Newest:   Target{Addrs: []netip.Addr{addr("2001:db8:7::77")}, Port: 7464},
@@ -87,6 +91,7 @@ func scenarios() []scenario {
 			State:    offState,
 		}},
 		{name: "enrolled-ipv6", in: Input{
+			Job4:   job4,
 			Host:   v6Host(true),
 			Job6:   job6,
 			Block6: []netip.Prefix{pfx("2001:db8:9::/48")},
@@ -105,6 +110,7 @@ func scenarios() []scenario {
 // a newest address that repeats one in another family's form.
 func enrolledInput() Input {
 	return Input{
+		Job4: job4,
 		Host: &config.Host{
 			Name: "remote",
 			DNS:  config.DefaultDNS,
@@ -124,6 +130,7 @@ func enrolledInput() Input {
 // resolver inside it.
 func block6Input() Input {
 	return Input{
+		Job4: job4,
 		Host: &config.Host{
 			Name: "v6",
 			DNS:  []netip.Addr{addr("1.1.1.1"), addr("2001:db8:1:7::53")},
@@ -173,6 +180,7 @@ func TestGenerateLearnedTimeoutCeiling(t *testing.T) {
 	t.Parallel()
 	// A DNS TTL may reach 2^31-1 s (RFC 2181 section 8).
 	in := Input{
+		Job4: job4,
 		Host: &config.Host{Name: "offline", DNS: config.DefaultDNS},
 		State: State{GitHub: []Learned{
 			{Addr: addr("140.82.112.3"), Left: 2147483 * time.Second},
@@ -196,6 +204,7 @@ func TestGenerateLearnedLeavesBlockedOut(t *testing.T) {
 	t.Parallel()
 	const hour = time.Hour
 	in := Input{
+		Job4: job4,
 		Host: &config.Host{Name: "offline", DNS: config.DefaultDNS, Egress: config.Egress{
 			IPv6: true, Block6: []netip.Prefix{pfx("2a01:e0a:1::/48")},
 		}},
@@ -256,8 +265,8 @@ func TestGenerateBlock6ComesFirst(t *testing.T) {
 		t.Fatalf("chain %s has no rule %d to %s", hook, a, p)
 		return 0
 	}
-	for _, hook := range []string{hookForward, hookOutput} {
-		if d, a := at(hook, drop, block), at(hook, accept, allow); d > a {
+	for hook, blocked := range map[string]action{hookForward: reject, hookOutput: drop} {
+		if d, a := at(hook, blocked, block), at(hook, accept, allow); d > a {
 			t.Errorf("%s drops %s at %d, after the allow accept at %d", hook, block, d, a)
 		}
 	}
@@ -299,7 +308,7 @@ func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			in := Input{Host: tc.host, Job6: pfx("fdc6:6d61:6e61:6465::/64"), State: State{Self64: pfx("2a01:e0a:1259:2710::/64")}}
+			in := Input{Job4: job4, Host: tc.host, Job6: pfx("fdc6:6d61:6e61:6465::/64"), State: State{Self64: pfx("2a01:e0a:1259:2710::/64")}}
 			rs, err := Generate(&in)
 			if err != nil {
 				t.Fatal(err)
@@ -312,7 +321,7 @@ func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
 			}
 			found := map[family]bool{}
 			for i, r := range fwd.rules {
-				if r.action != drop || !slices.Equal(r.dports, ports([2]uint16{53, 53})) {
+				if r.action != reject || !slices.Equal(r.dports, ports([2]uint16{53, 53})) {
 					continue
 				}
 				f := r.matchFamily()
@@ -368,14 +377,14 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			in := Input{Host: &cfg.Hosts[0], Job6: pfx("fdc6:6d61:6e61:6465::/64"), Block6: tc.ceiling.Block6, State: State{Own64: own64, Self64: self64}}
+			in := Input{Job4: job4, Host: &cfg.Hosts[0], Job6: pfx("fdc6:6d61:6e61:6465::/64"), Block6: tc.ceiling.Block6, State: State{Own64: own64, Self64: self64}}
 			rs, err := Generate(&in)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, kept := range slices.Concat([]netip.Prefix{own64, self64}, tc.ceiling.Block6) {
 				for _, c := range rs.chains {
-					if c.hook != hookInput {
+					if c.hook == hookForward || c.hook == hookOutput {
 						checkDroppedFirst(t, c, kept)
 					}
 				}
@@ -384,14 +393,113 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 	}
 }
 
-// checkDroppedFirst fails unless chain c drops p before any accept naming a
+// A job learns at once that its connection is blocked; what reaches a job, or
+// the host itself, is dropped without a word.
+func TestGenerateRejectsOnlyWhatJobsSendOut(t *testing.T) {
+	t.Parallel()
+	for _, sc := range scenarios() {
+		rs, err := Generate(&sc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range rs.chains {
+			for i := range c.rules {
+				r := &c.rules[i]
+				if want := c.hook == hookForward && r.iif == jobBridges && r.oif == (iface{}); r.action.blocks() && (r.action == reject) != want {
+					t.Errorf("%s, chain %s, rule %d rejects: %v, want %v", sc.name, c.hook, i, !want, want)
+				}
+			}
+		}
+	}
+}
+
+// A job that forges its address opens a connection between two others and
+// then sends to one of them as the other. So a packet's sender is checked
+// before the kernel tracks it (-200) or puts fragments together (-400).
+func TestGenerateDropsForgedSendersFirst(t *testing.T) {
+	t.Parallel()
+	for _, sc := range scenarios() {
+		if sc.in.Host.Egress.Open {
+			continue
+		}
+		rs, err := Generate(&sc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &rs.chains[0]
+		if c.hook != hookPrerouting || c.priority() >= -400 {
+			t.Fatalf("%s: the first chain hooks %s at %d", sc.name, c.hook, c.priority())
+		}
+		want := []string{`iifname "manade*" ip saddr != 172.30.0.0/24 drop`, `iifname "manade*" meta nfproto ipv6 drop`}
+		if sc.in.Host.Egress.IPv6 {
+			want[1] = `iifname "manade*" ip6 saddr != { ::, fdc6:6d61:6e61:6465::/64, fe80::/10 } drop`
+		}
+		var got []string
+		for i := range c.rules {
+			got = append(got, c.rules[i].nft())
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: prerouting = %q, want %q", sc.name, got, want)
+		}
+	}
+	if _, err := Generate(&Input{Host: &config.Host{Name: "none"}}); err == nil {
+		t.Error("Generate built rules without the job network's subnet")
+	}
+}
+
+// The kernel's answer to a hop-by-hop option it does not know (RFC 8200
+// §4.2) meets no accept of a destination on its way off the machine.
+func TestGenerateDropsOptionErrorsAheadOfEveryDestination(t *testing.T) {
+	t.Parallel()
+	for _, sc := range scenarios() {
+		if !sc.in.Host.Egress.IPv6 {
+			continue
+		}
+		rs, err := Generate(&sc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := chainOf(t, rs, hookOutput)
+		at := index(out, func(r *rule) bool {
+			return r.nft() == `oifname != "manade*" icmpv6 type parameter-problem drop`
+		})
+		first := index(out, func(r *rule) bool { return r.action == accept && (len(r.daddr) > 0 || r.daddrSet != "" && !r.mark) })
+		if at < 0 || first >= 0 && first < at {
+			t.Errorf("%s: the drop of option errors is at %d, the first accept of a destination at %d", sc.name, at, first)
+		}
+	}
+}
+
+// The host answers a job's blocked packet at the address it claims to come
+// from. Such an answer, which the kernel calls related, meets the output
+// chain's drops like any packet of the host's own, so a job cannot have the
+// host carry its bytes to the LAN. Nor does a job's own ICMP error pass for
+// being related.
+func TestGeneratePassesNoRelatedPacketOfAJob(t *testing.T) {
+	t.Parallel()
+	for _, sc := range scenarios() {
+		rs, err := Generate(&sc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range rs.chains {
+			for i := range c.rules {
+				if r := &c.rules[i]; (c.hook == hookOutput || c.hook == hookForward && !r.iif.not) && r.action == accept && strings.Contains(r.ct, "related") {
+					t.Errorf("%s: %s rule %d accepts %s", sc.name, c.hook, i, r.ct)
+				}
+			}
+		}
+	}
+}
+
+// checkDroppedFirst fails unless chain c blocks p before any accept naming a
 // destination that overlaps it.
 func checkDroppedFirst(t *testing.T, c chain, p netip.Prefix) {
 	t.Helper()
 	for _, r := range c.rules {
 		overlaps := slices.ContainsFunc(r.daddr, p.Overlaps)
 		switch {
-		case r.action == drop && slices.ContainsFunc(r.daddr, func(d netip.Prefix) bool { return d.Bits() <= p.Bits() && d.Contains(p.Addr()) }):
+		case r.action.blocks() && slices.ContainsFunc(r.daddr, func(d netip.Prefix) bool { return d.Bits() <= p.Bits() && d.Contains(p.Addr()) }):
 			return
 		case r.action == accept && overlaps:
 			t.Errorf("chain %s accepts %v before it drops %s", c.hook, r.daddr, p)

@@ -132,7 +132,7 @@ func (f *upFixture) platform() *seams {
 	return &seams{
 		Root: f.root,
 		Run: func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
-			if isRuleLoad(stdin, name) {
+			if isRuleLoad(stdin, name) && args[0] != "-c" {
 				f.events = append(f.events, "rules")
 			}
 			return f.kernel.run(ctx, stdin, name, args...)

@@ -340,9 +340,6 @@ func TestAddsDuringAWriteJoinTheNextOne(t *testing.T) {
 	if d2 != nil || d3 != nil {
 		t.Error("an add during a write started a second drain")
 	}
-	if second != third {
-		t.Error("two adds during one write went to different writes")
-	}
 	release <- struct{}{}
 	<-first
 	select {
@@ -353,6 +350,7 @@ func TestAddsDuringAWriteJoinTheNextOne(t *testing.T) {
 	<-inWrite
 	release <- struct{}{}
 	<-second
+	<-third
 	<-drained
 	want := [][]netip.Addr{{addr("140.82.121.10")}, {addr("140.82.121.11"), addr("140.82.121.12")}}
 	got := make([][]netip.Addr, 0, 2)

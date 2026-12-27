@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -23,7 +24,9 @@ const (
 
 func generateFor(t *testing.T, h *config.Host) func() (*egress.Ruleset, error) {
 	t.Helper()
-	return func() (*egress.Ruleset, error) { return egress.Generate(&egress.Input{Host: h}) }
+	return func() (*egress.Ruleset, error) {
+		return egress.Generate(&egress.Input{Job4: netip.MustParsePrefix("172.30.0.0/24"), Host: h})
+	}
 }
 
 func mustGenerate(t *testing.T, h *config.Host) *egress.Ruleset {
@@ -271,7 +274,7 @@ func TestGuardLoadsUnderLoading(t *testing.T) {
 			if lock.held {
 				held = append(held, name)
 			}
-			return egress.Generate(&egress.Input{Host: section()})
+			return egress.Generate(&egress.Input{Job4: netip.MustParsePrefix("172.30.0.0/24"), Host: section()})
 		}}
 	}
 	g := newGuard(l, want("restore"), slog.New(slog.DiscardHandler), guardHooks{})

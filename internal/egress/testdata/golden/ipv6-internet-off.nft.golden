@@ -21,27 +21,33 @@ table inet manade {
 		size 65536
 		elements = { 140.82.112.3 timeout 3600s, 140.82.112.4 timeout 1801s }
 	}
+	chain prerouting {
+		type filter hook prerouting priority -450; policy accept;
+		iifname "manade*" ip saddr != 172.30.0.0/24 drop
+		iifname "manade*" ip6 saddr != { ::, fdc6:6d61:6e61:6465::/64, fe80::/10 } drop
+	}
 	chain forward {
-		type filter hook forward priority filter - 10; policy accept;
+		type filter hook forward priority -10; policy accept;
 		iifname "manade*" oifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 counter
 		iifname "manade*" oifname "manade*" ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 		iifname "manade*" oifname "manade*" drop
-		ct state established,related accept
+		ct state established accept
+		iifname != "manade*" ct state related accept
 		iifname "manade*" ip daddr 10.0.0.50 tcp dport 5432 accept
 		iifname "manade*" ip6 daddr fd00::5 udp dport 53 accept
 		iifname "manade*" ip daddr @manade-gh4 accept
 		iifname "manade*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } ip saddr @manade-probe4 ip daddr @manade-target4 counter
-		iifname "manade*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop
+		iifname "manade*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } reject with icmpx admin-prohibited
 		iifname "manade*" ip6 daddr { ::ffff:0.0.0.0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64, 2001::/32, 2001:db8::/32, 2002::/16, 2a01:e0a:1::/48, 2a01:e0a:1259:2711::/64, fc00::/7, fe80::/10, ff00::/8 } ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
-		iifname "manade*" ip6 daddr { ::ffff:0.0.0.0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64, 2001::/32, 2001:db8::/32, 2002::/16, 2a01:e0a:1::/48, 2a01:e0a:1259:2711::/64, fc00::/7, fe80::/10, ff00::/8 } drop
+		iifname "manade*" ip6 daddr { ::ffff:0.0.0.0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64, 2001::/32, 2001:db8::/32, 2002::/16, 2a01:e0a:1::/48, 2a01:e0a:1259:2711::/64, fc00::/7, fe80::/10, ff00::/8 } reject with icmpx admin-prohibited
 		iifname "manade*" ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
-		iifname "manade*" meta nfproto ipv6 drop
+		iifname "manade*" meta nfproto ipv6 reject with icmpx admin-prohibited
 		iifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 counter
-		iifname "manade*" meta nfproto ipv4 drop
+		iifname "manade*" meta nfproto ipv4 reject with icmpx admin-prohibited
 		iifname "manade*" ip daddr != 1.1.1.1 ip saddr @manade-probe4 ip daddr @manade-target4 meta l4proto { tcp, udp } th dport 53 counter
-		iifname "manade*" ip daddr != 1.1.1.1 meta l4proto { tcp, udp } th dport 53 drop
+		iifname "manade*" ip daddr != 1.1.1.1 meta l4proto { tcp, udp } th dport 53 reject with icmpx admin-prohibited
 		iifname "manade*" ip6 daddr != 2606:4700:4700::1111 ip6 saddr @manade-probe6 ip6 daddr @manade-target6 meta l4proto { tcp, udp } th dport 53 counter
-		iifname "manade*" ip6 daddr != 2606:4700:4700::1111 meta l4proto { tcp, udp } th dport 53 drop
+		iifname "manade*" ip6 daddr != 2606:4700:4700::1111 meta l4proto { tcp, udp } th dport 53 reject with icmpx admin-prohibited
 		oifname "manade*" ip saddr @manade-probe4 ip daddr @manade-target4 ct state new counter
 		oifname "manade*" ip6 saddr @manade-probe6 ip6 daddr @manade-target6 ct state new counter
 		oifname "manade*" ct state new drop
@@ -49,10 +55,12 @@ table inet manade {
 		ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 	}
 	chain output {
-		type filter hook output priority filter - 10; policy accept;
+		type filter hook output priority -10; policy accept;
 		oifname "lo" accept
-		ct state established,related accept
+		ct state established accept
 		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
+		oifname != "manade*" ip6 saddr @manade-probe6 ip6 daddr @manade-target6 icmpv6 type parameter-problem counter
+		oifname != "manade*" icmpv6 type parameter-problem drop
 		ip daddr 1.1.1.1 meta l4proto { tcp, udp } th dport 53 accept
 		ip6 daddr 2606:4700:4700::1111 meta l4proto { tcp, udp } th dport 53 accept
 		ip daddr 10.0.0.50 tcp dport 5432 accept
@@ -70,7 +78,7 @@ table inet manade {
 		ip6 saddr @manade-probe6 ip6 daddr @manade-target6 counter
 	}
 	chain input {
-		type filter hook input priority filter - 10; policy accept;
+		type filter hook input priority -10; policy accept;
 		iifname "lo" accept
 		ct state established,related accept
 		iifname "manade*" icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept

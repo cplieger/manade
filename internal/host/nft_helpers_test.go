@@ -75,7 +75,7 @@ func (f *fakeNFT) run(_ context.Context, stdin []byte, name string, args ...stri
 		}
 	}
 	switch line {
-	case "nft list tables":
+	case "nft list tables", "nft -c -f -":
 		return nil, nil
 	case "nft -f -":
 		if err := f.apply(string(stdin)); err != nil {
@@ -252,13 +252,13 @@ func (c *nftChain) header(l string) error {
 	if err != nil {
 		return fmt.Errorf("fake nft: chain header %q: %w", l, err)
 	}
-	switch {
-	case strings.Contains(l, "priority filter - 10;"):
-		c.prio = -10
-	case strings.Contains(l, "priority srcnat;"):
-		c.prio = 100
-	default:
-		return fmt.Errorf("fake nft: chain priority %q", l)
+	_, prio, _ := strings.Cut(l, "priority ")
+	prio, _, _ = strings.Cut(prio, ";")
+	if prio == "srcnat" {
+		prio = "100"
+	}
+	if c.prio, err = strconv.Atoi(prio); err != nil {
+		return fmt.Errorf("fake nft: chain priority %q: %w", l, err)
 	}
 	c.policy = strings.TrimSuffix(l[strings.Index(l, "policy ")+len("policy "):], ";")
 	return nil
@@ -361,6 +361,10 @@ func (f *fakeNFT) exprs(r string) []map[string]any {
 			continue
 		case "accept", "drop", "masquerade":
 			out = append(out, map[string]any{tok: nil})
+			continue
+		case "reject": // with <type> <code>
+			out = append(out, map[string]any{tok: map[string]any{"type": toks[i+2], "expr": toks[i+3]}})
+			i += 3
 			continue
 		case "iifname", "oifname":
 			left = map[string]any{"meta": map[string]any{"key": tok}}

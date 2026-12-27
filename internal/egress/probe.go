@@ -70,7 +70,8 @@ type Kind int
 
 // The kinds; the zero Kind is none of them.
 const (
-	// KindBlock must time out, with a drop counting it.
+	// KindBlock must time out or be told at once that there is no way, with
+	// a drop or reject counting it.
 	KindBlock Kind = iota + 1
 	// KindReach must connect.
 	KindReach

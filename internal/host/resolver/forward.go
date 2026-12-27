@@ -59,11 +59,16 @@ func Listen(ctx context.Context, addr netip.AddrPort) (net.PacketConn, net.Liste
 type Learning struct {
 	Match   *Matcher
 	Learner *Learner
+	// Only answers a name Match does not list as one that does not exist,
+	// asking no upstream: its address could not be reached, and the question
+	// itself would leave the host.
+	Only bool
 }
 
 // Forwarder answers each query from its upstreams within its budget and,
 // while it learns, has the Learner add the addresses of a listed name's
-// answer before it answers, finishing an add the budget cut after it.
+// answer before it answers. An add the budget cut is finished after it, and
+// its query answered SERVFAIL, so the client asks again.
 type Forwarder struct {
 	learning  func() *Learning
 	log       *slog.Logger
@@ -207,23 +212,31 @@ func (f *Forwarder) answer(ctx context.Context, network string, query []byte) []
 	if listed && q.qtype == typeAAAA {
 		return noRecords(query, q, rcodeOK)
 	}
+	if l != nil && l.Only && !listed {
+		return noRecords(query, q, rcodeNoName)
+	}
 	qctx, cancel := context.WithTimeout(ctx, f.budget)
 	defer cancel()
+	if l != nil && l.Only {
+		// The question alone: what else a client adds is a job's to choose.
+		query = bare(query, q)
+	}
 	resp := f.ask(qctx, network, query, q)
 	if resp == nil {
 		return noRecords(query, q, rcodeFail)
 	}
-	if listed && rcodeOf(resp) == rcodeOK {
-		f.learn(ctx, qctx, l.Learner, resp)
+	if listed && rcodeOf(resp) == rcodeOK && !f.learn(ctx, qctx, l.Learner, resp) {
+		return noRecords(query, q, rcodeFail)
 	}
 	return resp
 }
 
-// learn has l add resp's addresses, waiting for the write covering them
-// until budget, the query's, ends: a write past it still lands after the
-// rule load it waits for, and the job's connection retransmits. A drain
-// it starts runs under ctx, the forwarder's run, so Serve waits for it.
-func (f *Forwarder) learn(ctx, budget context.Context, l *Learner, resp []byte) {
+// learn has l add resp's addresses and reports whether the rules let them
+// through before budget, the query's, ends. Until they do, a connection to
+// one is refused at once. A write past the budget still lands after the rule
+// load it waits for. A drain it starts runs under ctx, the forwarder's run,
+// so Serve waits for it.
+func (f *Forwarder) learn(ctx, budget context.Context, l *Learner, resp []byte) bool {
 	rq, err := parseQuestion(resp)
 	var recs []Record
 	if err == nil {
@@ -231,15 +244,17 @@ func (f *Forwarder) learn(ctx, budget context.Context, l *Learner, resp []byte) 
 	}
 	if err != nil {
 		f.log.Warn("An upstream answer for a GitHub name did not parse; nothing learned", "name", rq.name, "err", err)
-		return
+		return true
 	}
 	written, drain := l.Learn(recs)
 	if drain != nil {
 		f.adds.Go(func() { drain(ctx) })
 	}
 	select {
-	case <-written:
+	case err := <-written:
+		return err == nil
 	case <-budget.Done():
+		return false
 	}
 }
 

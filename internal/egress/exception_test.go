@@ -40,7 +40,7 @@ func index(rules []rule, match func(*rule) bool) int {
 var exceptionSets = []string{setCP4, setCP6, setLast4, setLast6, setJoin4, setJoin6}
 
 // The forward chain drops the exception sets right after the established
-// accept, ahead of the MANADE_BLOCK6 drops and every allow accept, so an
+// and related accepts, ahead of the MANADE_BLOCK6 drops and every allow accept, so an
 // allow entry covering the control plane's address never reopens it; the
 // output chain accepts each target's marked dials right after the
 // established accept, ahead of the IPv6 drop.
@@ -55,24 +55,24 @@ func TestGenerateExceptionOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			fwd, out := chainOf(t, rs, hookForward), chainOf(t, rs, hookOutput)
-			established := index(fwd, func(r *rule) bool { return r.ct == ctEstablished })
+			established := index(fwd, func(r *rule) bool { return r.ct == ctRelated })
 			firstAllow := index(fwd, func(r *rule) bool { return r.action == accept && r.ct == "" })
 			lastSetDrop := -1
 			for i, r := range fwd {
-				if r.action == drop && r.daddrSet != "" {
+				if r.action == reject && r.daddrSet != "" {
 					lastSetDrop = i
 				}
 			}
-			if first := index(fwd, func(r *rule) bool { return r.action == drop && r.daddrSet != "" }); first != established+2 {
-				t.Errorf("the first exception drop is at %d, want right after the established accept at %d and its counter", first, established)
+			if first := index(fwd, func(r *rule) bool { return r.action == reject && r.daddrSet != "" }); first != established+2 {
+				t.Errorf("the first exception drop is at %d, want right after the related accept at %d and its counter", first, established)
 			}
 			if lastSetDrop > firstAllow {
 				t.Errorf("an exception drop at %d follows the first allow accept at %d", lastSetDrop, firstAllow)
 			}
-			if b := index(fwd, func(r *rule) bool { return r.action == drop && len(r.daddr) > 0 }); b < lastSetDrop {
+			if b := index(fwd, func(r *rule) bool { return r.action == reject && len(r.daddr) > 0 }); b < lastSetDrop {
 				t.Errorf("a prefix drop at %d precedes the last exception drop at %d", b, lastSetDrop)
 			}
-			outEst := index(out, func(r *rule) bool { return r.ct == ctEstablished })
+			outEst := index(out, func(r *rule) bool { return r.ct == ctOwn })
 			for i, r := range out {
 				if r.mark && (r.action != accept || i <= outEst) {
 					t.Errorf("output rule %d carries the mark: %s", i, r.nft())
@@ -165,7 +165,7 @@ func TestGenerateNeighbourDiscoveryForAnIPv6Target(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := chainOf(t, rs, hookOutput)
-			nd := index(out, func(r *rule) bool { return r.nd })
+			nd := index(out, func(r *rule) bool { return slices.Equal(r.icmp6, neighbours) })
 			lastMark := -1
 			for i, r := range out {
 				if r.mark {

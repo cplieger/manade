@@ -37,13 +37,14 @@ type gitHub struct {
 }
 
 // learning answers what the resolver learns now: an internet: false
-// posture's list and learner, nil on any other.
+// posture's list and learner, nil on any other. An allow entry may be reached
+// by a name no list holds, so with one every name is asked for.
 func (n *hostNet) learning() *resolver.Learning {
-	g := n.posture.Load().gh
-	if g == nil {
+	p := n.posture.Load()
+	if p.gh == nil {
 		return nil
 	}
-	return &resolver.Learning{Match: g.source.Matcher(), Learner: g.learner}
+	return &resolver.Learning{Match: p.gh.source.Matcher(), Learner: p.gh.learner, Only: len(p.host.Load().Egress.Allow) == 0}
 }
 
 // newGitHub answers a learner and a domain list; the list is the bootstrap

@@ -123,17 +123,22 @@ func v6Section() *config.Host {
 // fwd6 answers the loaded forward chain.
 func fwd6(f *upFixture) []string { return f.kernel.chain("forward") }
 
+// blocks reports whether rule line r stops the packets it matches.
+func blocks(r string) bool {
+	return strings.HasSuffix(r, " drop") || strings.HasSuffix(r, " reject with icmpx admin-prohibited")
+}
+
 func dropsPrefix(rules []string, p string) bool {
 	return slices.ContainsFunc(rules, func(r string) bool {
-		return strings.HasPrefix(r, `iifname "manade*" ip6 daddr `) && strings.HasSuffix(r, " drop") &&
+		return strings.HasPrefix(r, `iifname "manade*" ip6 daddr `) && blocks(r) &&
 			(strings.Contains(r, " "+p+",") || strings.Contains(r, " "+p+" "))
 	})
 }
 
 // passes6 reports whether jobs' global IPv6 passes: only what lies outside
-// 2000::/3 drops, not all of it.
+// 2000::/3 is blocked, not all of it.
 func passes6(rules []string) bool {
-	return slices.Contains(rules, `iifname "manade*" ip6 daddr != 2000::/3 drop`)
+	return slices.Contains(rules, `iifname "manade*" ip6 daddr != 2000::/3 reject with icmpx admin-prohibited`)
 }
 
 func restores(f *upFixture) int {
