@@ -284,6 +284,28 @@ func TestRunnerMounts(t *testing.T) {
 			t.Errorf("Runner = %v, want the source refused once the file links into it", err)
 		}
 	})
+	t.Run("a credentials link whose file is still to come", func(t *testing.T) {
+		h, root := testHost(t, false, Platform{})
+		src := filepath.Join(root, "data")
+		for name, target := range map[string]string{"absolute": filepath.Join(src, "keys", "auth.json"), "by a parent": "../" + filepath.Base(root) + "/data/auth.json"} {
+			h.protected = []string{filepath.Join(root, name)}
+			if err := os.Symlink(target, h.protected[0]); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.Runner(bind(src), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "reaches a path host nas protects") {
+				t.Errorf("%s: Runner = %v, want the source refused before the file is there", name, err)
+			}
+		}
+	})
+	t.Run("a mount below a protected folder", func(t *testing.T) {
+		h, root := testHost(t, false, Platform{Mounts: []platform.Mount{
+			{Dev: "8:9", Root: "/", Point: "/var/lib/docker"},
+			{Dev: "8:1", Root: "/tank/data/state", Point: "/var/lib/docker/manade"},
+		}})
+		if _, err := h.Runner(bind(filepath.Join(root, "data")), runner()); !errors.Is(err, errMountRefused) || !strings.Contains(err.Error(), "reaches a path host nas protects") {
+			t.Errorf("Runner = %v, want the source of the state refused", err)
+		}
+	})
 	t.Run("the same files through another mount", func(t *testing.T) {
 		// data shows /tank/data of 8:1, sub a mount of its own below it.
 		for name, tc := range map[string]struct {

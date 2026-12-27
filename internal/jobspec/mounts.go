@@ -66,16 +66,19 @@ func (h *Host) checkSource(profile string, k int, m *config.Mount) (string, erro
 // reachesProtected reports a source, walked as w, whose bind would show a
 // job a protected path or lie inside one. The protected paths are resolved
 // at each call, as the source is.
+// It cannot tell one file that two filesystems show, as mergerfs does, or a
+// hard link.
 func (h *Host) reachesProtected(w *walk) bool {
 	shown := h.shown(w.final)
 	for _, written := range h.protected {
-		for _, prot := range withResolved(written) {
+		for _, prot := range spellings(written) {
 			if slices.ContainsFunc(w.forms, func(s string) bool { return nested(prot, s) }) {
 				return true
 			}
-			at, ok := h.placeOf(prot)
-			if ok && slices.ContainsFunc(shown, func(s place) bool { return s.dev == at.dev && nested(s.path, at.path) }) {
-				return true
+			for _, at := range h.shown(prot) {
+				if slices.ContainsFunc(shown, func(s place) bool { return s.dev == at.dev && nested(s.path, at.path) }) {
+					return true
+				}
 			}
 		}
 	}
@@ -107,15 +110,15 @@ func (h *Host) placeOf(p string) (place, bool) {
 	return place{in.Dev, filepath.Join(in.Root, strings.TrimPrefix(p, in.Point))}, true
 }
 
-// shown answers every place a bind of source shows a job: its own, and each
-// mount below it, which Docker's bind takes along.
-func (h *Host) shown(source string) []place {
+// shown answers every place path shows: its own, and each mount below it,
+// which Docker's bind takes along.
+func (h *Host) shown(path string) []place {
 	var out []place
-	if at, ok := h.placeOf(source); ok {
+	if at, ok := h.placeOf(path); ok {
 		out = append(out, at)
 	}
 	for i := range h.plat.Mounts {
-		if m := &h.plat.Mounts[i]; m.Point != source && pathinside.Root(source).Contains(m.Point) {
+		if m := &h.plat.Mounts[i]; m.Point != path && pathinside.Root(path).Contains(m.Point) {
 			out = append(out, place{m.Dev, m.Root})
 		}
 	}
@@ -168,14 +171,14 @@ func strictlyUnder(paths, roots []string) bool {
 	return false
 }
 
-// withResolved answers p and, when it exists and differs, p with its
-// symlinks resolved.
-func withResolved(p string) []string {
-	r, err := filepath.EvalSymlinks(p)
-	if err != nil || r == p {
-		return []string{p}
+// spellings answers every path that leads to where written does, written
+// first, and while the file is missing the entry that is.
+func spellings(written string) []string {
+	w, err := resolve(written)
+	if err != nil {
+		return append(w.forms, w.lookups[len(w.lookups)-1])
 	}
-	return []string{p, r}
+	return w.forms
 }
 
 // maxLinks is filepath.EvalSymlinks's bound on the links one walk follows.

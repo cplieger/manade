@@ -25,6 +25,25 @@ func TestParseMountinfo(t *testing.T) {
 	}
 }
 
+func TestParseMountinfoNamesAnNFSMountByItsServer(t *testing.T) {
+	ms, err := parseMountinfo("" +
+		"40 35 0:51 / /cache rw - nfs4 nas:/pool/build\\040cache rw,vers=4.2\n" +
+		"41 35 0:51 / /run/secrets/registry rw - nfs [fd00::7]:/pool/keys/auth.json rw,vers=3\n" +
+		"42 35 98:1 / /disk rw - ext4 /dev/disk/by-path/x:/y rw\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []Mount{
+		{Dev: "nas", Root: "/pool/build cache"},
+		{Dev: "[fd00::7]", Root: "/pool/keys/auth.json"},
+		{Dev: "98:1", Root: "/"},
+	} {
+		if ms[i].Dev != want.Dev || ms[i].Root != want.Root {
+			t.Errorf("mount %d = %s of %s, want %s of %s", i, ms[i].Root, ms[i].Dev, want.Root, want.Dev)
+		}
+	}
+}
+
 func TestParseMountinfoRefusesAShortLine(t *testing.T) {
 	for _, s := range []string{"36 35 98:0 / /canary rw ext3\n", "36 35 98:0 / /canary - ext3\n", "36 35 98:0 / /canary rw - ext3 /dev\n"} {
 		if _, err := parseMountinfo(s); err == nil || strings.Contains(err.Error(), "canary") {

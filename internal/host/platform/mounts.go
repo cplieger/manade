@@ -9,9 +9,10 @@ import (
 
 // Mount is one line of /proc/self/mountinfo.
 type Mount struct {
-	// Dev names the filesystem, as major:minor.
+	// Dev names the filesystem: major:minor, or the server of an NFS mount.
 	Dev string
-	// Root is the path of the filesystem mounted at Point.
+	// Root is the path of the filesystem, on an NFS mount of the server,
+	// mounted at Point.
 	Root  string
 	Point string
 	// Super are the filesystem's options, after the " - " separator, never
@@ -47,9 +48,13 @@ func parseMountinfo(s string) ([]Mount, error) {
 		if sep < 6 || len(f) < sep+4 {
 			return nil, fmt.Errorf("mountinfo line %d: not the proc(5) format", n+1)
 		}
-		out = append(out, Mount{
-			Dev: f[2], Root: unescape(f[3]), Point: unescape(f[4]), FSType: f[sep+1], Super: f[sep+3],
-		})
+		m := Mount{Dev: f[2], Root: unescape(f[3]), Point: unescape(f[4]), FSType: f[sep+1], Super: f[sep+3]}
+		if server, path, ok := strings.Cut(unescape(f[sep+2]), ":/"); ok && (m.FSType == "nfs" || m.FSType == "nfs4") {
+			// The kernel gives every NFS mount the root "/" and shows the
+			// path in the source alone (nfs_show_path, fs/nfs/super.c).
+			m.Dev, m.Root = server, "/"+path
+		}
+		out = append(out, m)
 	}
 	return out, nil
 }
