@@ -8,8 +8,8 @@ github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.113 h1:amrBPOm1XfWd4SDc0HugWAaSj8Il//uWE7ZTDLmVaXA=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.113/go.mod h1:0TrhL6Rhc1O7QKNT6TmzHebDrwcY1iDIOxtbh1aZqZ4=
-github.com/cplieger/go/apptest v1.0.0-dev.25 h1:0Swv8RanHgqg/4R7PBgperNe1aerHAcB/LpnNrrDa4A=
-github.com/cplieger/go/apptest v1.0.0-dev.25/go.mod h1:E7szrealragGOS5rMT0GWI3l8qpIPzXDBHBWNVl+WR4=
+github.com/cplieger/go/apptest v1.0.0-dev.27 h1:++0X+wOcD31GyDvijV2CVCrgh4xJFJ57hZfG8dCqdwY=
+github.com/cplieger/go/apptest v1.0.0-dev.27/go.mod h1:KkVUOocFNAgd3uFI6yV8gWGeINyGF4a/cgl3I+/mtPg=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.15 h1:SeW4EGiwQL6NIm9WM+smq5MVlGzX5T+b/hSjhBx36Zk=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.15/go.mod h1:0ZEXuGAJ5Gqscoh2X6UqaNouqO11jNZrZhUMpFPOv3E=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.23 h1:QTvLPZogDz0mh8ereBz3FtC9YVjEKNJmPT3g1auF4W8=
@@ -18,8 +18,8 @@ github.com/cplieger/go/errcode v1.0.0-dev.9 h1:EiWsHdI7gobSlYHJZiY8zWpR83GqfjLBA
 github.com/cplieger/go/errcode v1.0.0-dev.9/go.mod h1:ZRlFEtYmWNmee3TuFi5kHL2FIc/gqmVW43OiF6XnMsA=
 github.com/cplieger/go/filesafe v1.3.0-dev.20 h1:96cJDqoXESVmwk2xTP+HLYn78tAg+BDI7WSCpn6KFMo=
 github.com/cplieger/go/filesafe v1.3.0-dev.20/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
-github.com/cplieger/go/health/v2 v2.1.0-dev.16 h1:1yFhfyf2GOmcKweoX1zyQhODKeTaglCaH0iK/wajbJc=
-github.com/cplieger/go/health/v2 v2.1.0-dev.16/go.mod h1:FC8nFKyYDU/G6rv7xOPrzco12wJcqCYZ0hl49Z6wnnA=
+github.com/cplieger/go/health/v2 v2.1.0-dev.17 h1:j+AC1HraIrXIG6ynshWO/661isXtNhAYqibMiFqLyAw=
+github.com/cplieger/go/health/v2 v2.1.0-dev.17/go.mod h1:WF3IzCD7eoeQhP68uocJZxLpbTZvmNyK6rR8QPLHCLg=
 github.com/cplieger/go/httpcache v1.2.0-dev.21 h1:uZ+nf02zHGZ3ciCCLBrhmSHB4BHX7m33MpoVw9qy2ck=
 github.com/cplieger/go/httpcache v1.2.0-dev.21/go.mod h1:FBrSlqQyljdmhJDJsGOOVHOB/xyb+paxgMavcwExcSM=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.32 h1:MNB1QcP71KpqpTRY/w9X7DDJ6k6qpreJrbKKunCdAho=
@@ -34,8 +34,8 @@ github.com/cplieger/go/keylock v1.2.0-dev.3 h1:kFQfem6YwD6nKmX58+cWWTJEyPxn1inNH
 github.com/cplieger/go/keylock v1.2.0-dev.3/go.mod h1:m5AzX5QNeWBAct4zFDXTNwNp6GM8MySDH0eBT1Uayok=
 github.com/cplieger/go/masked v1.1.0-dev.3 h1:nEwyyv7ZxVqFXgimG9qCwxwHGM3mRWK41TWwDehDd9U=
 github.com/cplieger/go/masked v1.1.0-dev.3/go.mod h1:N0eIef0pWyTxOuLGCA1z0aWB1XDMk7SFRePPF39R/eQ=
-github.com/cplieger/go/measure/v3 v3.0.0-dev.6 h1:BgB9VExWSsJ8+r8DqqmJMbLXei4KsfI19O5MNaVPXTs=
-github.com/cplieger/go/measure/v3 v3.0.0-dev.6/go.mod h1:eaRTrJbcxUd/CtwKxNTVoJ4c3O30mNc/wJmQsSNGUmA=
+github.com/cplieger/go/measure/v3 v3.0.0-dev.7 h1:RfMixd4yWEJDNUijVtHdhZvq2yB7PexVWJ21cq3mDiA=
+github.com/cplieger/go/measure/v3 v3.0.0-dev.7/go.mod h1:eaRTrJbcxUd/CtwKxNTVoJ4c3O30mNc/wJmQsSNGUmA=
 github.com/cplieger/go/ownersock v1.1.0-dev.17 h1:5qG2FOOjgstIC7EVKkkx3GQGeu4pSM4MrloZ3pAxWtg=
 github.com/cplieger/go/ownersock v1.1.0-dev.17/go.mod h1:j3vJoXoOfZq3qPJUByUHOxWwHAovicmFiYrpcF93GAU=
 github.com/cplieger/go/pathinside v1.2.0-dev.4 h1:2PNIZMkGcaJ7hr/98SaxsNTb5ZoRU6CBNvjzj0onuzE=
@@ -46,8 +46,8 @@ github.com/cplieger/go/scheduler/v3 v3.0.0-dev.27 h1:tOyAbPawO372+a6o4Z03T/hiSiQ
 github.com/cplieger/go/scheduler/v3 v3.0.0-dev.27/go.mod h1:qvoeYFZEayJh83mbOkI4G0DZ8oFQynywxImXmmqrYso=
 github.com/cplieger/go/sealed/v2 v2.0.0-dev.17 h1:005UJqyVVuUbba68ubCaq4j1WTtjA2BG+3krseiV53I=
 github.com/cplieger/go/sealed/v2 v2.0.0-dev.17/go.mod h1:QZBfcvyzUqnsrZGKB1KS5aatFT12bO5M6i63E3it6LM=
-github.com/cplieger/go/slogx v1.2.0-dev.6 h1:jFf+qUR2DMFA66+a6NdW0Rk8CHffNWJOAHZeeC7K25M=
-github.com/cplieger/go/slogx v1.2.0-dev.6/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
+github.com/cplieger/go/slogx v1.2.0-dev.7 h1:w1zRNhg0aFCCrTi/9+YGujxMupS5P2RheXF4PnObS9U=
+github.com/cplieger/go/slogx v1.2.0-dev.7/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.42 h1:B7Ybipo1n7QUWL3vguX0Xc25XQJ0h59gFTh8UwctQlc=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.42/go.mod h1:ovVAttMow9ko4Y3PjWTAQgNdtLk1JCqWjVcWU+am+RM=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.21 h1:SoeF8wGC5E9cXv55ncOVK4eCHsKJXdOp+en3rqpuGzQ=
