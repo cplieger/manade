@@ -131,6 +131,9 @@ type Input struct {
 	// which has no exception.
 	ControlPlane *ControlPlane
 	State        State
+	// OwnNamed says the machine's owner has named its public addresses in
+	// Block and the host learns none, so nothing waits for State.Self64.
+	OwnNamed bool
 	// KeepIPv6 says a host with ipv6 off keeps IPv6 in its namespace for a
 	// dial target, so its output chain accepts neighbour discovery ahead of
 	// the IPv6 drop; it needs ControlPlane.
@@ -338,9 +341,10 @@ func (in *Input) checkControlPlane() []error {
 func (rs *Ruleset) build(in *Input) {
 	e := &in.Host.Egress
 	v6 := rs.ipv6
-	// Job IPv6 to the internet waits for the machine's /64; the host's own
+	// Job IPv6 to the internet waits for the machine's /64, unless its owner
+	// has named it; the host's own
 	// does not, since the learner asks the echo endpoint over it.
-	jobs := slices.Concat(destinations(in, v6, e.Internet && in.State.Self64.IsValid()), jobDNS(in.Host.DNS, v6))
+	jobs := slices.Concat(destinations(in, v6, e.Internet && (in.OwnNamed || in.State.Self64.IsValid())), jobDNS(in.Host.DNS, v6))
 	own := destinations(in, v6, e.Internet)
 	var block []rule
 	block4, block6 := splitPrefixes(in.Block)

@@ -435,6 +435,25 @@ func TestGenerateRefusesTheMachinesOwnAddressFirst(t *testing.T) {
 	}
 }
 
+// Whoever names the machine's addresses by hand waits for nothing learned.
+func TestGenerateOpensIPv6WhereTheOwnAddressesAreNamed(t *testing.T) {
+	t.Parallel()
+	for named, want := range map[bool]bool{false: false, true: true} {
+		in := scenarioInput(t, "ipv6-unlearned")
+		in.OwnNamed = named
+		rs, err := Generate(&in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := index(chainOf(t, rs, hookForward), func(r *rule) bool {
+			return r.nft() == `iifname "manade*" ip6 daddr != 2000::/3 reject with icmpx admin-prohibited`
+		}) >= 0
+		if got != want {
+			t.Errorf("addresses named %v: jobs reach the internet over IPv6: %v, want %v", named, got, want)
+		}
+	}
+}
+
 // A job that forges its address opens a connection between two others and
 // then sends to one of them as the other. So a packet's sender is checked
 // before the kernel tracks it (-200) or puts fragments together (-400).

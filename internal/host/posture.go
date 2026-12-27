@@ -61,7 +61,7 @@ func (n *hostNet) want(p *posture, h *config.Host) wanted {
 				st.GitHub = p.gh.learner.Held()
 			}
 			cp := n.controlPlane()
-			in := &egress.Input{Host: h, Job4: n.Subnet, Job6: n.Job6, Block: n.seams.Block, State: st, ControlPlane: cp, KeepIPv6: n.keep6 && cp != nil && !h.Egress.IPv6}
+			in := &egress.Input{Host: h, Job4: n.Subnet, Job6: n.Job6, Block: n.seams.Block, OwnNamed: n.echoURL == "", State: st, ControlPlane: cp, KeepIPv6: n.keep6 && cp != nil && !h.Egress.IPv6}
 			return egress.Generate(in)
 		},
 		IPv6Off:   !h.Egress.Open && !h.Egress.IPv6 && !n.keep6,

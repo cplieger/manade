@@ -42,6 +42,8 @@ type ownAddress struct {
 
 // ownAddresses are the addresses seen in the last ownKept, which jobs are
 // refused, and how the last ask went. They outlive a posture and a restart.
+// One that is due goes at the next answer, with the rules that hold it: gone
+// in between, the guard would take its rule for a change from outside.
 type ownAddresses struct {
 	// failing is when asks began to fail, zero while they answer.
 	failing time.Time
@@ -58,7 +60,7 @@ type ownAddresses struct {
 // newOwnAddresses reads the addresses kept at path. A file that cannot be
 // read or is not one keeps none: the next answer writes it anew.
 func newOwnAddresses(ctx context.Context, path string, log *slog.Logger) *ownAddresses {
-	o := &ownAddresses{path: path, log: log, err: errors.New("the host has not asked for it yet")}
+	o := &ownAddresses{path: path, log: log, err: errNotAsked}
 	b, err := filesafe.ReadBounded(ctx, path, ownFileLimit)
 	if errors.Is(err, fs.ErrNotExist) {
 		return o
@@ -70,9 +72,13 @@ func newOwnAddresses(ctx context.Context, path string, log *slog.Logger) *ownAdd
 		log.Warn("The machine's own addresses could not be read; the host asks for them again", "error", err)
 		o.seen = nil
 	}
-	o.seen = slices.DeleteFunc(o.seen, func(a ownAddress) bool { return !public4(a.Address) })
+	o.seen = slices.DeleteFunc(o.seen, func(a ownAddress) bool { return !public4(a.Address) || a.due() })
 	return o
 }
+
+var errNotAsked = errors.New("the host has not asked for it yet")
+
+func (a ownAddress) due() bool { return time.Since(a.SeenAt) >= ownKept }
 
 // public4 reports an IPv4 address of the internet.
 func public4(a netip.Addr) bool {
@@ -83,7 +89,7 @@ func public4(a netip.Addr) bool {
 func (o *ownAddresses) ask() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.asked = false
+	o.asked, o.err = false, errNotAsked
 }
 
 // held answers the addresses to block, the newest first.
@@ -94,23 +100,33 @@ func (o *ownAddresses) held() []netip.Addr {
 }
 
 func (o *ownAddresses) heldLocked() []netip.Addr {
-	out := make([]netip.Addr, 0, len(o.seen))
-	for _, a := range o.seen {
-		if time.Since(a.SeenAt) < ownKept {
-			out = append(out, a.Address)
-		}
+	out := make([]netip.Addr, len(o.seen))
+	for i, a := range o.seen {
+		out[i] = a.Address
 	}
 	return out
 }
 
-// add holds a as seen now and saves what is held.
-func (o *ownAddresses) add(ctx context.Context, a netip.Addr) {
+// moves reports whether add of a changes what is held.
+func (o *ownAddresses) moves(a netip.Addr) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	now := time.Now()
-	o.seen = slices.DeleteFunc(o.seen, func(x ownAddress) bool { return x.Address == a || now.Sub(x.SeenAt) >= ownKept })
-	o.seen = append([]ownAddress{{Address: a, SeenAt: now}}, o.seen[:min(len(o.seen), ownMax-1)]...)
+	return slices.ContainsFunc(o.seen, ownAddress.due) || !slices.ContainsFunc(o.seen, func(x ownAddress) bool { return x.Address == a })
+}
+
+// add holds a as seen now and lets go of each one due.
+func (o *ownAddresses) add(a netip.Addr) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.seen = slices.DeleteFunc(o.seen, func(x ownAddress) bool { return x.Address == a || x.due() })
+	o.seen = append([]ownAddress{{Address: a, SeenAt: time.Now()}}, o.seen[:min(len(o.seen), ownMax-1)]...)
+}
+
+// save writes what is held for the next start.
+func (o *ownAddresses) save(ctx context.Context) {
+	o.mu.Lock()
 	b, err := json.Marshal(o.seen)
+	o.mu.Unlock()
 	if err == nil {
 		_, err = filesafe.WriteFile(ctx, o.path, b, filesafe.WithMode(0o600), filesafe.WithMkdirAll(true))
 	}
@@ -146,7 +162,7 @@ func (o *ownAddresses) ended(err error) {
 	}
 }
 
-const ownRemedy = "let the host reach MANADE_ADDRESS_ECHO over IPv4, or set it to none and list this machine's public addresses in MANADE_BLOCK"
+const ownRemedy = "let the host reach MANADE_ADDRESS_ECHO over IPv4, or set it to none and list this machine's public addresses in MANADE_BLOCK, which then keeps the host itself from them too"
 
 // hold answers why no job may start yet, "" for no reason: the posture has
 // not asked, or no address was ever seen.
@@ -210,15 +226,15 @@ func (n *hostNet) learnOwnOnce(ctx context.Context, p *posture) error {
 		n.own.ended(err)
 		return &askError{err}
 	}
-	if slices.Contains(n.own.held(), a) {
-		n.own.add(ctx, a)
+	if !n.own.moves(a) {
+		n.own.add(a)
+	} else if err := p.guard.refresh(ctx, func() { n.own.add(a) }); err != nil {
+		return err
 	} else {
-		n.log.Info("Learned an address of this machine, which jobs are kept from", "address", a)
-		if err := p.guard.refresh(ctx, func() { n.own.add(ctx, a) }); err != nil {
-			return err
-		}
+		n.log.Info("Jobs are kept from the addresses this machine was seen at", "addresses", n.own.held())
 	}
 	n.own.ended(nil)
+	n.own.save(ctx)
 	return nil
 }
 

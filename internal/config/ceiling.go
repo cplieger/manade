@@ -61,6 +61,23 @@ func readCeiling() (Ceiling, error) {
 	return c, errors.Join(errs...)
 }
 
+// checkNamed holds a host told to learn none of the machine's addresses to
+// its MANADE_BLOCK: without an IPv4 entry a router may lead jobs home, which
+// is a warning; without an IPv6 one they would reach the machine's network
+// itself, which is an error.
+func (c *Ceiling) checkNamed() error {
+	names := func(is func(netip.Addr) bool) bool {
+		return slices.ContainsFunc(c.Block, func(p netip.Prefix) bool { return is(p.Addr()) })
+	}
+	if !names(netip.Addr.Is4) {
+		c.Warnings = append(c.Warnings, "MANADE_ADDRESS_ECHO=none: jobs with internet access can reach this machine's own public IPv4 address; list it in MANADE_BLOCK")
+	}
+	if c.IPv6 && !names(netip.Addr.Is6) {
+		return errors.New("MANADE_ADDRESS_ECHO=none with MANADE_ALLOW_IPV6=true: list this machine's IPv6 network in MANADE_BLOCK, such as 2001:db8:1::/48")
+	}
+	return nil
+}
+
 // toggle reads key, which only true or false sets; unset is def, and any
 // other value reads false, the narrower reach of every ceiling toggle.
 func (c *Ceiling) toggle(key envx.Key, def bool) bool {

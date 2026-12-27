@@ -108,8 +108,10 @@ func readSelf() (*Self, []error) {
 	if s.Ceiling, err = readCeiling(); err != nil {
 		errs = append(errs, err)
 	}
-	if s.AddressEcho == "" && len(s.Ceiling.Block) == 0 {
-		s.Ceiling.Warnings = append(s.Ceiling.Warnings, "MANADE_ADDRESS_ECHO=none: jobs with internet access can reach this machine's own public address; list it in MANADE_BLOCK")
+	if s.AddressEcho == "" {
+		if err := s.Ceiling.checkNamed(); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	for _, key := range hostCredentials {
 		if envx.String(key) != "" {
