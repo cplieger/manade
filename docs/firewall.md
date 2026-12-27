@@ -11,7 +11,9 @@ Two rules are needed, because the kernel handles the two kinds of traffic in dif
 - Traffic to another machine passes through the host's forward path. The first rule drops what a job sends to private, link-local and shared address ranges, and lets replies through.
 - Traffic to one of the host's own addresses goes to the host's input path. The second rule drops everything a job starts there.
 
-A job still reaches the internet, as it must to fetch actions, packages and tools. That includes your own public address. Many routers send a connection to it straight back into your network, where a reverse proxy can take the job for a visitor from your LAN. The rules below therefore drop your public address too. `203.0.113.10` stands for it. Change the rules when your address changes. Some routers also answer with their own page at a public address. Add that address as well.
+A job still reaches the internet, as it must to fetch actions, packages and tools. That includes your own public address. Many routers send a connection to it straight back into your network, where a reverse proxy can take the job for a visitor from your LAN. The rules below therefore drop your public address too.
+
+`203.0.113.10` stands for your public address. If you have none, leave the example as it is, because no machine uses it. When your address changes, change the rules. Some routers also answer with their own page at a public address. Add that address as well.
 
 The names change with your settings. With `POOL_NAME` set, the network is `<POOL_NAME>-isolated` and the interface `<POOL_NAME>0`. A profile with `network: bridge` uses a second network, `<POOL_NAME>-bridge`, on interface `<POOL_NAME>1` and `network.bridge_subnet`. Its jobs reach each other, and the same two rules keep them off the host and the LAN. The rules below cover both interfaces. An interface no profile uses yet costs nothing.
 
@@ -88,7 +90,7 @@ A job needs a resolver. Unset, `network.dns` leaves jobs on the resolvers Docker
 
 So when the host's resolver is a LAN address, set `network.dns` to a resolver the jobs may use:
 
-- A public resolver needs no rule change, because the rules drop only private ranges.
+- A public resolver needs no rule change, because it is outside the addresses the rules drop.
 - A resolver on your LAN needs one more rule before the drops. Put its address in place of `RESOLVER` below. With the iptables set, add both lines. With the nftables set, add the `accept` line to the `forward` chain, after the `established,related` line.
 
 ```sh
