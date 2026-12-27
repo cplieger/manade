@@ -46,6 +46,10 @@ const metaTimeout = 30 * time.Second
 // The start file gives Docker a few minutes more (stop_grace_period).
 const finishWait = 3 * time.Hour
 
+// finishGrace is how long a finished host stays for the control plane to read
+// its last job's end and log.
+const finishGrace = 10 * time.Second
+
 // errFinished ends the run of a host that was told to stop.
 var errFinished = errors.New("the host was told to stop")
 
@@ -259,6 +263,10 @@ func (s *supervisor) run(ctx, rctx context.Context, cancel context.CancelCauseFu
 		s.log.Warn("The saved OOM kill total was not read, so the total counts from this start", "error", err)
 	}
 	if s.net, err = s.boot(rctx); err != nil {
+		if rctx.Err() != nil && ended(ctx, rctx) == nil {
+			s.log.Warn("The host was told to stop while it was starting", "error", err)
+			return nil
+		}
 		return err
 	}
 	if s.net == nil {
@@ -304,12 +312,27 @@ func (s *supervisor) finish(rctx context.Context, cancel context.CancelCauseFunc
 	s.log.Info("The host was told to stop. It takes no new job and stops once the running ones have ended", "runners", waiting, "at_most", finishWait)
 	t := time.NewTimer(finishWait)
 	defer t.Stop()
-	select {
-	case <-idle:
-		s.log.Info("No job runs any more, so the host stops")
-	case <-t.C:
-		s.log.Warn("Jobs still run after the longest wait, and end with the host", "waited", finishWait, "runners", s.runners.unfinished())
-	case <-rctx.Done():
+	for {
+		select {
+		case <-idle:
+		case <-t.C:
+			s.log.Warn("Jobs still run after the longest wait, and end with the host", "waited", finishWait, "runners", s.runners.unfinished())
+			return
+		case <-rctx.Done():
+			return
+		}
+		if !sleep(rctx, finishGrace) {
+			return
+		}
+		// A start whose container no list has shown yet holds nothing up.
+		s.runners.sync(rctx)
+		if rctx.Err() != nil {
+			return
+		}
+		if idle, waiting = s.runners.finish(); len(waiting) == 0 {
+			s.log.Info("No job runs any more, so the host stops")
+			return
+		}
 	}
 }
 
