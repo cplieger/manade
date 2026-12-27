@@ -722,10 +722,11 @@ func (s *supervisor) probeHost() probe.Host {
 		Host: h, OutwardGateway: n.Gateway4, Original: n.Original, ControlPlane: n.controlPlane(),
 	}
 	ph := probe.Host{Sources: []netip.Addr{s.outward.Address}}
-	if st := n.ownStatus(); st != nil && len(st.Blocked) > 0 {
-		in.Own4 = st.Blocked[0]
-	} else if st != nil {
-		ph.Unlearned = "the machine's own public address is not known: " + st.Reason
+	if n.asksOwn(n.posture.Load()) {
+		in.Own4 = n.own.held()
+		if _, detail := n.own.hold(); detail != "" {
+			ph.Unlearned = detail
+		}
 	}
 	if h.Egress.IPv6 {
 		in.OutwardGateway6, in.Own6 = n.Gateway6, n.Addr6

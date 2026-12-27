@@ -129,9 +129,9 @@ type ProbeInput struct {
 	Own6 netip.Addr
 	// Self64 is the machine's learned /64, or the zero Prefix.
 	Self64 netip.Prefix
-	// Own4 is the machine's public IPv4 address as last learned, or the zero
-	// Addr.
-	Own4 netip.Addr
+	// Own4 are the machine's own public IPv4 addresses that State.Own4 has
+	// blocked.
+	Own4 []netip.Addr
 	// ControlPlane is an enrolled host's dial targets, as its rules hold
 	// them; nil on a socket host.
 	ControlPlane *ControlPlane
@@ -232,7 +232,9 @@ func (p *planner) jobLeg() {
 		p.controlPlane(func(a netip.Addr, port uint16) {
 			p.blockLocal("the control plane", a, port)
 		})
-		p.blockLocal("this machine's own public address", in.Own4, 443)
+		for _, a := range in.Own4 {
+			p.blockLocal("this machine's own public address", a, 443)
+		}
 	}
 	p.add(&Check{Name: "GitHub's API", Kind: KindReach, Addr: net.JoinHostPort(GitHubAPI, "443")})
 	if !p.e.Internet {

@@ -120,31 +120,56 @@ func TestARestartKeepsTheMachinesOwnAddress(t *testing.T) {
 func TestAnOwnAddressGoesAWeekAfterItWasSeen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := t.TempDir() + "/own.json"
-		o := newOwnAddresses(t.Context(), path, slog.New(slog.DiscardHandler))
-		o.add(netip.MustParseAddr("198.51.100.7"))
-		time.Sleep(ownKept - time.Hour)
-		if again := netip.MustParseAddr("198.51.100.7"); o.moves(again) || !o.moves(netip.MustParseAddr("198.51.100.8")) {
+		quiet := slog.New(slog.DiscardHandler)
+		first, second := netip.MustParseAddr("198.51.100.7"), netip.MustParseAddr("198.51.100.8")
+		o := newOwnAddresses(t.Context(), path, quiet)
+		o.add(first, time.Now())
+		if now := time.Now(); o.moves(first, now) || !o.moves(second, now) {
 			t.Error("the address held changes what is held, or a new one does not")
 		}
-		o.add(netip.MustParseAddr("198.51.100.8"))
+		time.Sleep(ownKept - time.Hour)
+		o.add(second, time.Now())
 		o.save(t.Context())
-		if got := fmt.Sprint(o.held()); got != "[198.51.100.8 198.51.100.7]" {
-			t.Errorf("within the week held %s, want both", got)
-		}
 		time.Sleep(time.Hour)
-		if got := len(o.held()); got != 2 {
-			t.Errorf("between two asks held %d, want the one due still held", got)
-		}
-		again := newOwnAddresses(t.Context(), path, slog.New(slog.DiscardHandler))
-		if last := netip.MustParseAddr("198.51.100.8"); !o.moves(last) {
-			t.Error("an address due changes nothing")
-		} else {
-			o.add(last)
-		}
-		for name, o := range map[string]*ownAddresses{"held": o, "read again": again} {
-			if got := fmt.Sprint(o.held()); got != "[198.51.100.8]" {
-				t.Errorf("a week after the first, %s: %s, want the second alone", name, got)
+		for name, o := range map[string]*ownAddresses{"in the same run": o, "read again": newOwnAddresses(t.Context(), path, quiet)} {
+			if got := fmt.Sprint(o.held()); got != "[198.51.100.8 198.51.100.7]" {
+				t.Errorf("%s, before an answer: %s, want the one due still held", name, got)
 			}
+			now := time.Now()
+			if !o.moves(second, now) {
+				t.Errorf("%s: an address due changes nothing", name)
+			}
+			o.add(second, now)
+			if got := fmt.Sprint(o.held()); got != "[198.51.100.8]" {
+				t.Errorf("%s, after an answer: %s, want the second alone", name, got)
+			}
+		}
+	})
+}
+
+// A host that was off for longer than a week keeps its old address blocked,
+// but waits for an answer: its house may have another one by now.
+func TestAnOldAddressAloneStartsNoJob(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		path := t.TempDir() + "/own.json"
+		quiet := slog.New(slog.DiscardHandler)
+		o := newOwnAddresses(t.Context(), path, quiet)
+		o.add(netip.MustParseAddr("198.51.100.7"), time.Now())
+		o.save(t.Context())
+		time.Sleep(time.Hour)
+		o = newOwnAddresses(t.Context(), path, quiet)
+		o.ended(errors.New("no answer"))
+		if reason, detail := o.hold(); reason != "" {
+			t.Errorf("an hour later the hold = %q, %q, want none", reason, detail)
+		}
+		time.Sleep(ownKept)
+		if reason, _ := o.hold(); reason != "" {
+			t.Errorf("a week without an answer in the same run brings the hold %q", reason)
+		}
+		o = newOwnAddresses(t.Context(), path, quiet)
+		o.ended(errors.New("no answer"))
+		if reason, _ := o.hold(); reason != hostapi.ReasonOwnAddressUnknown || len(o.held()) != 1 {
+			t.Errorf("a week later the hold = %q with %v held, want it to wait with the old one blocked", reason, o.held())
 		}
 	})
 }

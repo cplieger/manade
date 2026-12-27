@@ -52,8 +52,9 @@ type ownAddresses struct {
 	seen    []ownAddress
 	mu      sync.Mutex
 	// asked is one ask since the posture began come back, answered or not;
-	// told is a failure already logged.
-	asked, told bool
+	// told is a failure already logged. known is an answer of this run, or
+	// one of the last ownKept before it.
+	asked, told, known bool
 }
 
 // newOwnAddresses reads the addresses kept at path. A file that cannot be
@@ -71,13 +72,14 @@ func newOwnAddresses(ctx context.Context, path string, log *slog.Logger) *ownAdd
 		log.Warn("The machine's own addresses could not be read; the host asks for them again", "error", err)
 		o.seen = nil
 	}
-	o.seen = slices.DeleteFunc(o.seen, func(a ownAddress) bool { return !public4(a.Address) || a.due() })
+	o.seen = slices.DeleteFunc(o.seen, func(a ownAddress) bool { return !public4(a.Address) })
+	o.known = slices.ContainsFunc(o.seen, func(a ownAddress) bool { return !a.due(time.Now()) })
 	return o
 }
 
 var errNotAsked = errors.New("the host has not asked for it yet")
 
-func (a ownAddress) due() bool { return time.Since(a.SeenAt) >= ownKept }
+func (a ownAddress) due(now time.Time) bool { return now.Sub(a.SeenAt) >= ownKept }
 
 // public4 reports an IPv4 address of the internet.
 func public4(a netip.Addr) bool {
@@ -107,18 +109,19 @@ func (o *ownAddresses) heldLocked() []netip.Addr {
 }
 
 // moves reports whether add of a changes what is held.
-func (o *ownAddresses) moves(a netip.Addr) bool {
+func (o *ownAddresses) moves(a netip.Addr, now time.Time) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return slices.ContainsFunc(o.seen, ownAddress.due) || !slices.ContainsFunc(o.seen, func(x ownAddress) bool { return x.Address == a })
+	return !slices.ContainsFunc(o.seen, func(x ownAddress) bool { return x.Address == a }) ||
+		slices.ContainsFunc(o.seen, func(x ownAddress) bool { return x.Address != a && x.due(now) })
 }
 
-// add holds a as seen now and lets go of each one due.
-func (o *ownAddresses) add(a netip.Addr) {
+// add holds a as seen at now and lets go of each other one due.
+func (o *ownAddresses) add(a netip.Addr, now time.Time) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.seen = slices.DeleteFunc(o.seen, func(x ownAddress) bool { return x.Address == a || x.due() })
-	o.seen = append([]ownAddress{{Address: a, SeenAt: time.Now()}}, o.seen[:min(len(o.seen), ownMax-1)]...)
+	o.seen = slices.DeleteFunc(o.seen, func(x ownAddress) bool { return x.Address == a || x.due(now) })
+	o.seen = append([]ownAddress{{Address: a, SeenAt: now}}, o.seen[:min(len(o.seen), ownMax-1)]...)
 }
 
 // save writes what is held for the next start.
@@ -139,7 +142,7 @@ func (o *ownAddresses) ended(err error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.asked, o.err = true, err
-	known := len(o.heldLocked()) > 0
+	o.known = o.known || err == nil
 	switch {
 	case err == nil:
 		if o.told {
@@ -150,11 +153,11 @@ func (o *ownAddresses) ended(err error) {
 	case o.failing.IsZero():
 		o.failing = time.Now()
 	}
-	if o.told || known && time.Since(o.failing) < ownQuiet {
+	if o.told || o.known && time.Since(o.failing) < ownQuiet {
 		return
 	}
 	o.told = true
-	if known {
+	if o.known {
 		o.log.Warn("The machine's own address could not be asked for in the last hour; the ones known stay blocked for jobs", "cause", err)
 	} else {
 		o.log.Warn("The machine's own address is not known, so the host starts no job", "cause", err, "remedy", ownRemedy)
@@ -164,11 +167,12 @@ func (o *ownAddresses) ended(err error) {
 const ownRemedy = "let the host reach MANADE_ADDRESS_ECHO over IPv4, or set it to none and list this machine's public addresses in MANADE_BLOCK, which then keeps the host itself from them too"
 
 // hold answers why no job may start yet, "" for no reason: the posture has
-// not asked, or no address was ever seen.
+// not asked, or no address is known, one kept from longer ago than ownKept
+// aside: it stays blocked, but the machine may have moved since.
 func (o *ownAddresses) hold() (reason hostapi.Reason, detail string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.asked && len(o.heldLocked()) > 0 {
+	if o.asked && o.known {
 		return "", ""
 	}
 	return hostapi.ReasonOwnAddressUnknown, fmt.Sprintf("the machine's own public address, which jobs must not reach, is not known: %v; %s", o.err, ownRemedy)
@@ -225,9 +229,10 @@ func (n *hostNet) learnOwnOnce(ctx context.Context, p *posture) error {
 		n.own.ended(err)
 		return &askError{err}
 	}
-	if !n.own.moves(a) {
-		n.own.add(a)
-	} else if err := p.guard.refresh(ctx, func() { n.own.add(a) }); err != nil {
+	now := time.Now()
+	if !n.own.moves(a, now) {
+		n.own.add(a, now)
+	} else if err := p.guard.refresh(ctx, func() { n.own.add(a, now) }); err != nil {
 		return err
 	} else {
 		n.log.Info("Jobs are kept from the addresses this machine was seen at", "addresses", n.own.held())
