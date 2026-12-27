@@ -1,7 +1,7 @@
 # Example compose for manade. See the README for all configuration options and hardening.
 services:
   manade:
-    image: ghcr.io/cplieger/manade:latest
+    image: ghcr.io/cplieger/manade:dev
     container_name: manade
     restart: unless-stopped
     # Shutdown closes the GitHub sessions and removes idle runners, which takes

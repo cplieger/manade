@@ -46,7 +46,7 @@ JavaScript and composite actions work on every profile. Container actions, servi
 
 ### Which tag a profile runs
 
-`runner_image` follows the channel of the manade you run. A stable manade runs the moving tag of each image, such as `base`. A development build runs `base-dev`. Each release also publishes fixed tags, such as `base-v1.2.0`, for an `image:` reference you want to pin.
+`runner_image` follows the channel of the manade you run. A stable manade runs the moving tag of each image, such as `base`. A development build runs `base-dev`. Each release also publishes fixed tags, such as `base-v1.0.0-dev.237`, for an `image:` reference you want to pin.
 
 ### Pulls and refresh
 
