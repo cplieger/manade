@@ -68,16 +68,11 @@ func TestProtectedSocket(t *testing.T) {
 // own to the pool.
 func TestProtectedJoinTokenFile(t *testing.T) {
 	t.Parallel()
-	for name, source := range map[string]string{"file": "/run/secrets/join", "itsDirectory": "/run/secrets", "anAncestor": "/run"} {
+	for name, source := range map[string]string{"file": "/srv/keys/join", "itsDirectory": "/srv/keys", "anAncestor": "/srv"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cfg := &Config{Self: &Self{Name: "h", JoinTokenFile: "/run/secrets/join"}}
+			cfg := &Config{Self: &Self{Name: "h", JoinTokenFile: "/srv/keys/join"}}
 			err := buildDoc(cfg, mountDoc("", "{bind: "+source+", target: /m, read_only: true}"))
-			if name == "anAncestor" {
-				// /run also holds fixed protected paths, which are named first.
-				wantErr(t, err, "profiles[p].mounts[0].bind: reaches /run/docker.sock, which hosts[h] protects")
-				return
-			}
 			wantErr(t, err, "profiles[p].mounts[0].bind: reaches MANADE_JOIN_TOKEN_FILE, which hosts[h] protects")
 		})
 	}

@@ -90,7 +90,6 @@ func TestLoadSelf(t *testing.T) {
 		{"nameUpper", map[string]string{"MANADE_HOST": "NAS"}, []string{"MANADE_HOST: want a lowercase DNS label"}},
 		{"echoNotHTTPS", map[string]string{"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "http://echo.example"}, []string{"MANADE_IPV6_ECHO: want an https:// URL"}},
 		{"echoUserinfo", map[string]string{"MANADE_HOST": "nas", "MANADE_IPV6_ECHO": "https://u@echo.example"}, []string{"MANADE_IPV6_ECHO: want an https:// URL"}},
-		{"registryAuthBoth", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH": "{}", "MANADE_REGISTRY_AUTH_FILE": "/auth.json"}, []string{"set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE, not both"}},
 		{"registryAuthRelative", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "auth.json"}, []string{"MANADE_REGISTRY_AUTH_FILE: want an absolute path"}},
 		{"registryAuthUnclean", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "/run/secrets//registry"}, []string{"MANADE_REGISTRY_AUTH_FILE: secret file path rejected"}},
 		{"registryAuthDotDot", map[string]string{"MANADE_HOST": "nas", "MANADE_REGISTRY_AUTH_FILE": "/run/../registry"}, []string{"MANADE_REGISTRY_AUTH_FILE: secret file path rejected"}},
@@ -185,6 +184,19 @@ func TestLoadSelfRegistryAuth(t *testing.T) {
 		}
 		if a := cfg.RegistryAuth; a.File != "/run/secrets/registry" || a.Value.Reveal() != "" {
 			t.Errorf("registry auth = %+v, want the file's path", a)
+		}
+	})
+	t.Run("theFileOverTheVariable", func(t *testing.T) {
+		logs := capture.Default(t)
+		cfg, err := loadSelf(t, map[string]string{"MANADE_REGISTRY_AUTH": "{}", "MANADE_REGISTRY_AUTH_FILE": "/run/secrets/registry"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a := cfg.RegistryAuth; a.File != "/run/secrets/registry" || a.Value.Reveal() != "" {
+			t.Errorf("registry auth = %+v, want the file's path alone", a)
+		}
+		if got := logs.CountExact("envx.secret.key_ignored"); got != 1 {
+			t.Errorf("%d warnings about the variable, want 1", got)
 		}
 	})
 	t.Run("aFileEverybodyCanReadIsWarnedOf", func(t *testing.T) {

@@ -138,26 +138,25 @@ func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 	return ControlPlaneAddr{}, problemError("want ip:port or unix://path, not a host name")
 }
 
-// readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE.
-// The file form keeps its path, not its content: the image manager reads it
-// at each pull. The path must be absolute, because mount checks compare it as
-// written. No error quotes the value or the path.
+// readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE,
+// the file when both are set. The file form keeps its path, not its content:
+// the image manager reads it at each pull. The path must be absolute, because
+// mount checks compare it as written. No error quotes the value or the path.
 func readRegistryAuth() (RegistryAuth, error) {
-	file, ok, err := envx.SecretFilePath(envx.K("MANADE_REGISTRY_AUTH"))
-	switch {
-	case err != nil:
+	key := envx.K("MANADE_REGISTRY_AUTH")
+	file, ok, err := envx.SecretFilePath(key)
+	if err != nil {
 		return RegistryAuth{}, err
-	case ok && envx.String(envx.K("MANADE_REGISTRY_AUTH")) != "":
-		return RegistryAuth{}, errors.New("set MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE, not both")
-	case ok && !filepath.IsAbs(file):
+	}
+	if ok && !filepath.IsAbs(file) {
 		return RegistryAuth{}, fmt.Errorf("MANADE_REGISTRY_AUTH_FILE: %w", invalid("want an absolute path"))
-	case ok:
-		// This read is for envx's warning about a file everybody can read. A
-		// file it cannot read is the next pull's error: it may still come.
-		_, _, _ = envx.OptionalSecret(envx.K("MANADE_REGISTRY_AUTH"))
+	}
+	value, _, err := envx.OptionalSecret(key)
+	if ok {
+		// The read was for envx's warnings about the file. One it cannot read
+		// is the next pull's error: the file may still come.
 		return RegistryAuth{File: file}, nil
 	}
-	value, _, err := envx.OptionalSecret(envx.K("MANADE_REGISTRY_AUTH"))
 	return RegistryAuth{Value: value}, err
 }
 
