@@ -314,7 +314,11 @@ func (h *host) run(t *testing.T, profile string, within time.Duration) (exited h
 // settings is a host's section: its network network, on the default resolvers,
 // serving profiles, each a "name": {...} member.
 func settings(network string, profiles ...string) string {
-	return `{"image_refresh_ms": 3600000, "network": {"dns": ["1.1.1.1", "8.8.8.8"], ` + strings.TrimPrefix(network, "{") + `, "containers": {` + strings.Join(profiles, ", ") + `}}`
+	more := strings.TrimPrefix(network, "{")
+	if more != "}" {
+		more = ", " + more
+	}
+	return `{"image_refresh_ms": 3600000, "network": {"dns": ["1.1.1.1", "8.8.8.8"]` + more + `, "containers": {` + strings.Join(profiles, ", ") + `}}`
 }
 
 // hashOf is the hash a host reports for settings.
