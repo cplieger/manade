@@ -98,7 +98,10 @@ func Connection(proxy masked.Secret, log *slog.Logger) (forgeapi.Connection, []f
 		u.User = nil
 		conn.Proxy = u.String()
 	}
-	return conn, []forgeapi.Option{forgeapi.WithLogger(log)}
+	// GitHub is known by its certificate and no redirect leaves it, so its address may
+	// be one of a relay in the house: a VPN's, or 127.0.0.2 on some of GitHub's own
+	// runners.
+	return conn, []forgeapi.Option{forgeapi.WithLogger(log), forgeapi.WithPrivateAddresses(true)}
 }
 
 func newREST(gh *Key, tr http.RoundTripper, api string, rec Recorder, log *slog.Logger) *REST {
