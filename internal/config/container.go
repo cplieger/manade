@@ -15,8 +15,8 @@ import (
 const (
 	// ShippedDocker is the shipped image whose wrapper starts a daemon.
 	ShippedDocker = "docker"
-	// DockerWrapper is the shipped docker image's runner command.
-	DockerWrapper = "/usr/local/bin/manade-dockerd-run"
+	// dockerWrapper is the shipped docker image's runner command.
+	dockerWrapper = "/usr/local/bin/manade-dockerd-run"
 	// runnerCommand is GitHub's runner image's start script.
 	runnerCommand = "/home/runner/run.sh"
 )
@@ -69,7 +69,7 @@ func (c *Container) Entrypoint() []string {
 	case len(c.Command) > 0:
 		return c.Command
 	case c.Image == ShippedDocker:
-		return []string{DockerWrapper}
+		return []string{dockerWrapper}
 	}
 	return []string{runnerCommand}
 }
@@ -170,19 +170,19 @@ func (f *findings) image(c *Container, at string) {
 func (f *findings) rights(c *Container, at string) {
 	escalation, privileged := at+".allow_privilege_escalation", at+".privileged"
 	if c.AllowPrivilegeEscalation && !c.Privileged && (!slices.Contains(c.Capabilities, "SETUID") || !slices.Contains(c.Capabilities, "SETGID")) {
-		f.refuse(escalation, CodeNeedsSetuid, privileged, at+".capabilities")
+		f.refuse(escalation, codeNeedsSetuid, privileged, at+".capabilities")
 	}
 	if c.Image != ShippedDocker {
 		return
 	}
 	if !c.AllowPrivilegeEscalation {
-		f.refuse(escalation, CodeImageNeeds, at+".image")
+		f.refuse(escalation, codeImageNeeds, at+".image")
 	}
 	if !c.Privileged {
-		f.refuse(privileged, CodeImageNeeds, at+".image")
+		f.refuse(privileged, codeImageNeeds, at+".image")
 	}
 	if c.DockerSocket {
-		f.refuse(at+".docker_socket", CodeImageForbids, at+".image")
+		f.refuse(at+".docker_socket", codeImageForbids, at+".image")
 	}
 }
 
@@ -201,7 +201,7 @@ func (f *findings) placed(profile string, c *Container, in string, pl *placement
 		on    bool
 	}{{"privileged", c.Privileged}, {"docker_socket", c.DockerSocket}, {"capabilities", beyond}} {
 		if x.on {
-			f.stop(profile, in+"."+x.field, CodeNeedsOpenHost, hosts, open)
+			f.stop(profile, in+"."+x.field, codeNeedsOpenHost, hosts, open)
 		}
 	}
 	for i, m := range c.Mounts {
@@ -213,11 +213,11 @@ func (f *findings) placed(profile string, c *Container, in string, pl *placement
 		if slices.ContainsFunc(pl.protected, func(own string) bool {
 			return pathinside.Root(own).Contains(m.Source) || pathinside.Root(m.Source).Contains(own)
 		}) {
-			f.stop(profile, p, CodeProtectedPath, in+".mounts", hosts, open)
+			f.stop(profile, p, codeProtectedPath, in+".mounts", hosts, open)
 		}
 	}
 	if e := &pl.net.Egress; !e.Internet && !c.Shipped() && !e.pulls(c.Image) {
-		f.refuse(in+".image", CodeRegistryUnreachable, hosts, pl.at+".egress")
+		f.refuse(in+".image", codeRegistryUnreachable, hosts, pl.at+".egress")
 	}
 }
 

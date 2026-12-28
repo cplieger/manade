@@ -38,52 +38,52 @@ const hostAddress = "installation.host_address"
 
 // The codes of the rules that are the settings' own.
 const (
-	// CodeAccessAllElevated is a profile for every repository whose jobs get
+	// codeAccessAllElevated is a profile for every repository whose jobs get
 	// or reach more than the usual.
-	CodeAccessAllElevated errcode.Code = "access_all_elevated"
-	// CodeAddressNotPrivate is an opened IPv4 address on the internet, which
+	codeAccessAllElevated errcode.Code = "access_all_elevated"
+	// codeAddressNotPrivate is an opened IPv4 address on the internet, which
 	// egress.internet governs, or an IPv6 one that is neither global nor
 	// unique local.
-	CodeAddressNotPrivate errcode.Code = "address_not_private"
-	// CodeBesideOpen is a rule set beside egress.open, which loads none.
-	CodeBesideOpen errcode.Code = "beside_open"
-	// CodeHoldsControlPlane is an opened address that holds the control
+	codeAddressNotPrivate errcode.Code = "address_not_private"
+	// codeBesideOpen is a rule set beside egress.open, which loads none.
+	codeBesideOpen errcode.Code = "beside_open"
+	// codeHoldsControlPlane is an opened address that holds the control
 	// plane's own, which no job reaches.
-	CodeHoldsControlPlane errcode.Code = "holds_control_plane"
-	// CodeHostForbids is what the lines in the host's own start file do not
-	// allow, and CodeHostBlocks an address they drop.
-	CodeHostForbids errcode.Code = "host_forbids"
-	CodeHostBlocks  errcode.Code = "host_blocks"
-	// CodeHostUnknown is a host the settings do not have.
-	CodeHostUnknown errcode.Code = "host_unknown"
-	// CodeImageNeeds is what the shipped docker image cannot do without, and
-	// CodeImageForbids what it cannot have.
-	CodeImageNeeds   errcode.Code = "image_needs"
-	CodeImageForbids errcode.Code = "image_forbids"
-	// CodeNeedsIPv6 is an IPv6 address where egress.ipv6 is off.
-	CodeNeedsIPv6 errcode.Code = "needs_ipv6"
-	// CodeNeedsOpenHost is a right that takes down the job rules, on a host
+	codeHoldsControlPlane errcode.Code = "holds_control_plane"
+	// codeHostForbids is what the lines in the host's own start file do not
+	// allow, and codeHostBlocks an address they drop.
+	codeHostForbids errcode.Code = "host_forbids"
+	codeHostBlocks  errcode.Code = "host_blocks"
+	// codeHostUnknown is a host the settings do not have.
+	codeHostUnknown errcode.Code = "host_unknown"
+	// codeImageNeeds is what the shipped docker image cannot do without, and
+	// codeImageForbids what it cannot have.
+	codeImageNeeds   errcode.Code = "image_needs"
+	codeImageForbids errcode.Code = "image_forbids"
+	// codeNeedsIPv6 is an IPv6 address where egress.ipv6 is off.
+	codeNeedsIPv6 errcode.Code = "needs_ipv6"
+	// codeNeedsOpenHost is a right that takes down the job rules, on a host
 	// that has them.
-	CodeNeedsOpenHost errcode.Code = "needs_open_host"
-	// CodeNeedsSetuid is privilege escalation without the capabilities sudo
+	codeNeedsOpenHost errcode.Code = "needs_open_host"
+	// codeNeedsSetuid is privilege escalation without the capabilities sudo
 	// changes its user with.
-	CodeNeedsSetuid errcode.Code = "needs_setuid"
-	// CodeOverRoom is a job larger than its host's budget.
-	CodeOverRoom errcode.Code = "over_room"
-	// CodeProtectedPath is a folder that is, holds or lies in one of the
+	codeNeedsSetuid errcode.Code = "needs_setuid"
+	// codeOverRoom is a job larger than its host's budget.
+	codeOverRoom errcode.Code = "over_room"
+	// codeProtectedPath is a folder that is, holds or lies in one of the
 	// host's own.
-	CodeProtectedPath errcode.Code = "protected_path"
-	// CodeRegistryUnreachable is an image on a registry the host cannot reach
+	codeProtectedPath errcode.Code = "protected_path"
+	// codeRegistryUnreachable is an image on a registry the host cannot reach
 	// without the internet.
-	CodeRegistryUnreachable errcode.Code = "registry_unreachable"
-	// CodeStarAlone is a list of repositories that also names every one.
-	CodeStarAlone errcode.Code = "star_alone"
-	// CodeSubnetTaken is a job subnet that holds a resolver or an opened
+	codeRegistryUnreachable errcode.Code = "registry_unreachable"
+	// codeStarAlone is a list of repositories that also names every one.
+	codeStarAlone errcode.Code = "star_alone"
+	// codeSubnetTaken is a job subnet that holds a resolver or an opened
 	// address, which the jobs could then not reach.
-	CodeSubnetTaken errcode.Code = "subnet_taken"
-	// CodeWritableAbove is a folder jobs may write that holds one another
+	codeSubnetTaken errcode.Code = "subnet_taken"
+	// codeWritableAbove is a folder jobs may write that holds one another
 	// mount uses: a job could replace that one.
-	CodeWritableAbove errcode.Code = "writable_above"
+	codeWritableAbove errcode.Code = "writable_above"
 )
 
 var (
@@ -260,7 +260,7 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 		case slices.Index(p.Hosts, hn) < i:
 			f.refuse(entry(at+".hosts", i), errcode.FieldDuplicate, at+".hosts")
 		case !ok:
-			f.refuse(entry(at+".hosts", i), CodeHostUnknown, at+".hosts")
+			f.refuse(entry(at+".hosts", i), codeHostUnknown, at+".hosts")
 		default:
 			f.fits(&p.Container, in, pl, at+".hosts")
 			f.placed(name, &p.Container, in, pl, at+".hosts")
@@ -278,7 +278,7 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 		case slices.Index(p.Access, id) < i:
 			f.refuse(entry(at, i), errcode.FieldDuplicate, at)
 		case id == everyRepository && len(p.Access) > 1:
-			f.stop(name, entry(at, i), CodeStarAlone, at)
+			f.stop(name, entry(at, i), codeStarAlone, at)
 		case id != everyRepository && !repositoryRe.MatchString(id):
 			f.refuse(entry(at, i), errcode.FieldPattern, at)
 		}
@@ -296,7 +296,7 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 		}
 	}
 	if len(why) > 0 {
-		f.stop(name, at, CodeAccessAllElevated, why...)
+		f.stop(name, at, codeAccessAllElevated, why...)
 	}
 }
 
@@ -315,7 +315,7 @@ func (f *findings) fits(c *Container, in string, pl *placement, hosts string) {
 		need, room int64
 	}{{"milli_cpus", c.MilliCPUs, r.MilliCPUs}, {"memory_bytes", c.Memory, r.Memory}, {"disk_bytes", c.Disk, r.Disk}} {
 		if x.room > 0 && x.need > x.room {
-			f.refuse(in+"."+x.field, CodeOverRoom, hosts, pl.roomAt+"."+x.field)
+			f.refuse(in+"."+x.field, codeOverRoom, hosts, pl.roomAt+"."+x.field)
 		}
 	}
 }
@@ -343,7 +343,7 @@ func (f *findings) network(pl *placement, controlPlane []netip.Addr, c *Ceiling)
 		case !b.IsValid() || !b.Addr().Is6() || b != b.Masked():
 			f.refuse(p, errcode.FieldPattern, at+".egress.block6")
 		case !e.IPv6 && !e.Open:
-			f.refuse(p, CodeNeedsIPv6, at+".egress.ipv6", at+".egress.block6")
+			f.refuse(p, codeNeedsIPv6, at+".egress.ipv6", at+".egress.block6")
 		}
 	}
 	f.resolvers(n, at)
@@ -366,7 +366,7 @@ func (f *findings) openAlone(e *Egress, at string) {
 		set   bool
 	}{{"internet", !e.Internet}, {"allow", len(e.Allow) > 0}, {"ipv6", e.IPv6}, {"block6", len(e.Block6) > 0}} {
 		if x.set {
-			f.refuse(at+"."+x.field, CodeBesideOpen, at+".open")
+			f.refuse(at+"."+x.field, codeBesideOpen, at+".open")
 		}
 	}
 }
@@ -380,7 +380,7 @@ func (f *findings) resolvers(n *Network, at string) {
 		case r.Zone() != "" || r.Is4In6() || !r.IsGlobalUnicast():
 			f.refuse(p, errcode.FieldPattern, at+".dns")
 		case r.Is6() && !n.Egress.IPv6 && !n.Egress.Open:
-			f.refuse(p, CodeNeedsIPv6, at+".dns", at+".egress.ipv6")
+			f.refuse(p, codeNeedsIPv6, at+".dns", at+".egress.ipv6")
 		}
 	}
 }
@@ -395,7 +395,7 @@ func (f *findings) allow(a *Allow, p string, e *Egress, at string, controlPlane 
 			f.refuse(entry(p+".ports", i), errcode.FieldPattern, list)
 		}
 	}
-	if !slices.Contains(Protocol("").Values(), string(a.Protocol)) {
+	if !slices.Contains(Protocol("").values(), string(a.Protocol)) {
 		f.refuse(p+".protocol", errcode.FieldEnum, list)
 	}
 	to := a.To.Prefix
@@ -403,11 +403,11 @@ func (f *findings) allow(a *Allow, p string, e *Egress, at string, controlPlane 
 	case !to.IsValid():
 		f.refuse(p+".to", errcode.FieldRequired, list)
 	case to.Addr().Is4() && !within(to, PrivateRanges), to.Addr().Is6() && !within(to, ipv6AllowRanges):
-		f.refuse(p+".to", CodeAddressNotPrivate, list)
+		f.refuse(p+".to", codeAddressNotPrivate, list)
 	case to.Addr().Is6() && !e.IPv6 && !e.Open:
-		f.refuse(p+".to", CodeNeedsIPv6, list, at+".egress.ipv6")
+		f.refuse(p+".to", codeNeedsIPv6, list, at+".egress.ipv6")
 	case slices.ContainsFunc(controlPlane, to.Contains):
-		f.refuse(p+".to", CodeHoldsControlPlane, list, hostAddress)
+		f.refuse(p+".to", codeHoldsControlPlane, list, hostAddress)
 	case c != nil:
 		c.checkAllow(f, to, p+".to", list)
 	}
@@ -424,9 +424,9 @@ func (f *findings) subnet(n *Network, at string) {
 	case !s.IsValid() || !s.Addr().Is4() || s != s.Masked() || s.Bits() < 8 || s.Bits() > 28 || !within(s, PrivateRanges):
 		f.refuse(p, errcode.FieldPattern)
 	case slices.ContainsFunc(n.DNS, s.Contains):
-		f.refuse(p, CodeSubnetTaken, at+".dns")
+		f.refuse(p, codeSubnetTaken, at+".dns")
 	case slices.ContainsFunc(n.Egress.Allow, func(a Allow) bool { return a.To.IsValid() && s.Overlaps(a.To.Prefix) }):
-		f.refuse(p, CodeSubnetTaken, at+".egress.allow")
+		f.refuse(p, codeSubnetTaken, at+".egress.allow")
 	}
 }
 

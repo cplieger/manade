@@ -77,7 +77,7 @@ const (
 
 // Section is a POST /section/deliver body and the host's persisted
 // section: the settings revision the control plane built it from, and the
-// host's part of the settings (config.Part).
+// host's part of the settings (config.Config.Part).
 type Section struct {
 	Settings jsontext.Value `json:"settings"`
 	Revision Revision       `json:"revision"`
