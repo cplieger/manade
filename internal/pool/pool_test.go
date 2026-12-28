@@ -491,6 +491,7 @@ func TestAStrayHoldsItsReservationUntilItEnds(t *testing.T) {
 			Limits: hostapi.Limits{MilliCPUs: 2000, Memory: 4 * gib},
 		}
 	})
+	r.gh.set(func(g *fakeGitHub) { g.regs[9], g.busy[9] = true, true })
 	r.restart()
 	r.assign(r.small(), 1, 0)
 	if r.hosts[0].posts != 0 {
@@ -509,6 +510,7 @@ func TestAStrayPastTheDefaultLifetimeIsRemoved(t *testing.T) {
 	r.hosts[0].set(func(f *fakeHost) {
 		f.runs["manade-gone-1"] = &hostapi.Runner{Name: "manade-gone-1", Scope: "acme/old", Profile: "gone", RunnerID: 9, State: hostapi.StateRunning}
 	})
+	r.gh.set(func(g *fakeGitHub) { g.regs[9], g.busy[9] = true, true })
 	r.restart()
 	r.now = r.now.Add(config.DefaultMaxLifetime)
 	r.pass()
@@ -743,8 +745,12 @@ func TestAPublicScopeIsNotServedAtBootOrAtRunTime(t *testing.T) {
 		t.Errorf("capacity %d for a public scope, want 0", figure)
 	}
 	r.gh.set(func(g *fakeGitHub) { g.public[app] = true })
+	ss := r.small().ss
 	r.restart()
-	if figure := r.reg.Capacity(r.small().ss, r.now); figure != 0 {
+	if r.small() != nil {
+		t.Error("a scale set was looked for in a scope a boot read as public")
+	}
+	if figure := r.reg.Capacity(ss, r.now); figure != 0 {
 		t.Errorf("capacity %d for a scope a boot read as public, want 0", figure)
 	}
 	if _, open := r.p.servedSets()[setKey{app, "small"}]; open {
@@ -962,11 +968,11 @@ func TestAPartialReadFundsNothingNew(t *testing.T) {
 	b := r.small()
 	r.reg.Opened(b.ss, github.Stats{})
 	jobs := []github.QueuedJob{job(1, "small", r.now), job(2, "small", r.now)}
-	r.p.queued(r.now, []github.Queue{{Scope: app, Jobs: jobs, Complete: true}})
+	r.p.queued(r.now, []github.Queue{{Repo: app, Jobs: jobs, Complete: true}})
 	if got := r.reg.Capacity(b.ss, r.now); got < 2 {
 		t.Fatalf("capacity after a whole read of 2 jobs = %d, want them funded", got)
 	}
-	r.p.queued(r.now, []github.Queue{{Scope: app, Jobs: jobs[:1]}})
+	r.p.queued(r.now, []github.Queue{{Repo: app, Jobs: jobs[:1]}})
 	if got := r.reg.Capacity(b.ss, r.now); got != 0 {
 		t.Errorf("capacity after a partial read = %d, want 0", got)
 	}

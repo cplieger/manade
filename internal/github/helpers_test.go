@@ -42,16 +42,50 @@ var testPEM = sync.OnceValue(func() string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 })
 
-// served is the scope key names with profiles, the first its default.
-func served(key string, profiles ...string) config.Scope {
-	s := config.ScopeOf(key)
-	s.Profiles, s.DefaultProfile = profiles, profiles[0]
+// numbers are the tests' accounts and repositories at GitHub.
+var numbers = map[string]int64{
+	"acme": 1, "solo": 2, "other": 3, "acme/app": 11, "acme/web": 12, "solo/tool": 21, "other/web": 31,
+}
+
+// served is the scope of the repository or organization name with profiles.
+func served(name string, profiles ...string) config.Scope {
+	owner, _, repo := strings.Cut(name, "/")
+	s := config.Scope{
+		Key: fmt.Sprintf("org/%d/%s", numbers[owner], profiles[0]), Name: name, Owner: owner, Account: numbers[owner],
+		RunnerGroup: "Default", Kind: config.ScopeOrg, Profiles: profiles,
+	}
+	if repo {
+		s.Key, s.Repository, s.RunnerGroup, s.Kind = fmt.Sprintf("repo/%d", numbers[name]), numbers[name], "", config.ScopeRepo
+		s.Repos = []string{s.Key}
+	}
 	return s
 }
 
-func installedAs(id int64, s config.Scope) config.Scope   { s.InstallationID = id; return s }
-func grouped(group string, s config.Scope) config.Scope   { s.RunnerGroup = group; return s }
-func leaving(profile string, s config.Scope) config.Scope { s.Leaving = []string{profile}; return s }
+// repos are the repositories of scopes, one for each repository's scope.
+func repos(scopes []config.Scope) []config.Repo {
+	var out []config.Repo
+	for i := range scopes {
+		if s := &scopes[i]; s.Kind == config.ScopeRepo {
+			out = append(out, config.Repo{Place: s.Place, Profiles: s.Profiles, DefaultProfile: s.Profiles[0], WriteVariable: true})
+		}
+	}
+	return out
+}
+
+// byNumber is path with a repository's name as the number manade asks by.
+func byNumber(path string) string {
+	rest, ok := strings.CutPrefix(path, "/repos/")
+	owner, rest, _ := strings.Cut(rest, "/")
+	end := strings.IndexAny(rest+"/", "/?")
+	id := numbers[owner+"/"+rest[:end]]
+	if !ok || id == 0 || rest[end:] == "/installation" { // looked up by name
+		return path
+	}
+	return fmt.Sprintf("/repositories/%d%s", id, rest[end:])
+}
+
+func installedAs(id int64, s config.Scope) config.Scope { s.InstallationID = id; return s }
+func grouped(group string, s config.Scope) config.Scope { s.RunnerGroup = group; return s }
 
 // load answers settings with each profile scopes serve, and the App key when
 // app is set and testToken otherwise.
@@ -61,11 +95,11 @@ func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *confi
 	usual := set.Profiles["default"]
 	clear(set.Profiles)
 	for i := range scopes {
-		for _, name := range slices.Concat(scopes[i].Profiles, scopes[i].Leaving) {
+		for _, name := range scopes[i].Profiles {
 			set.Profiles[name] = usual
 		}
 	}
-	cfg := set.Config(slices.Clone(scopes))
+	cfg := set.Config(slices.Clone(scopes), repos(scopes))
 	env := map[string]string{
 		"GITHUB_TOKEN": testToken, "GITHUB_APP_CLIENT_ID": "", "GITHUB_APP_PRIVATE_KEY": "",
 		"GITHUB_APP_PRIVATE_KEY_FILE": "", "GITHUB_TOKEN_FILE": "", "GITHUB_PROXY": "", "DATA_DIR": "",
@@ -148,11 +182,12 @@ func (f *fakeGitHub) handler(path, query string) (http.HandlerFunc, bool) {
 func (f *fakeGitHub) route(key string, h http.HandlerFunc) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.routes[key] = h
+	f.routes[byNumber(key)] = h
 }
 
 // seen answers the calls whose path is path, under ghesAPI or not.
 func (f *fakeGitHub) seen(path string) []call {
+	path = byNumber(path)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []call

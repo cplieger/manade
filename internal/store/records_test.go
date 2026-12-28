@@ -3,8 +3,11 @@ package store
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/cplieger/manade/internal/serving"
 )
 
 func TestWhatAMachineDid(t *testing.T) {
@@ -50,10 +53,10 @@ func TestWhatAMachineDid(t *testing.T) {
 func TestARouteIsKeptOncePerScope(t *testing.T) {
 	s := newStore(t)
 	want := []Route{
-		{Scope: "acme", Variable: "MANADE_RUNNER", WrittenAt: at},
-		{Scope: "Acme/App", Variable: "MANADE_RUNNER", Value: "small", WrittenAt: at.Add(time.Hour)},
+		{Repo: "repo/11", Variable: "MANADE_RUNNER", WrittenAt: at},
+		{Repo: "repo/12", Variable: "MANADE_RUNNER", Value: "small", WrittenAt: at.Add(time.Hour)},
 	}
-	for _, r := range []*Route{{Scope: "acme/app", Variable: "OLD", Value: "large", WrittenAt: at}, &want[1], &want[0]} {
+	for _, r := range []*Route{{Repo: "repo/12", Variable: "OLD", Value: "large", WrittenAt: at}, &want[1], &want[0]} {
 		if err := s.RecordRoute(t.Context(), r); err != nil {
 			t.Fatal(err)
 		}
@@ -65,8 +68,8 @@ func TestARouteIsKeptOncePerScope(t *testing.T) {
 
 func TestAScaleSetIsDroppedWithItsJournalRow(t *testing.T) {
 	s := newStore(t)
-	first := []ScaleSet{{Scope: "acme/app", Profile: "small", ID: 1, EnsuredAt: at}, {Scope: "acme/app", Profile: "large", ID: 2, EnsuredAt: at}}
-	moved := ScaleSet{Scope: "ACME/app", Profile: "small", ID: 3, EnsuredAt: at.Add(time.Hour)}
+	first := []ScaleSet{{Scope: "repo/11", Profile: "small", ID: 1, EnsuredAt: at}, {Scope: "repo/11", Profile: "large", ID: 2, EnsuredAt: at}}
+	moved := ScaleSet{Scope: "repo/11", Profile: "small", ID: 3, EnsuredAt: at.Add(time.Hour)}
 	if err := errors.Join(s.RecordScaleSets(t.Context(), first), s.RecordScaleSets(t.Context(), []ScaleSet{moved})); err != nil {
 		t.Fatal(err)
 	}
@@ -77,12 +80,25 @@ func TestAScaleSetIsDroppedWithItsJournalRow(t *testing.T) {
 	if err := s.DropScaleSet(t.Context(), first[0], at); err != nil || count(t, s, "scale_sets") != 2 || count(t, s, "journal") != 0 {
 		t.Errorf("dropping one that has moved on: %v, %d sets, %d journal rows; want both kept and none", err, count(t, s, "scale_sets"), count(t, s, "journal"))
 	}
-	moved.Scope = "acme/APP"
 	if err := s.DropScaleSet(t.Context(), moved, at); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, s, `journal where action = 'scale_set_record_dropped' and actor_kind = 'pool' and subject = 'acme/APP' and facts ->> 'profile' = 'small' and facts ->> 'scale_set_id' = '3' and done_at = 1766800000123`); n != 1 || count(t, s, "scale_sets") != 1 {
+	if n := count(t, s, `journal where action = 'scale_set_record_dropped' and actor_kind = 'pool' and subject = 'repo/11' and facts ->> 'profile' = 'small' and facts ->> 'scale_set_id' = '3' and done_at = 1766800000123`); n != 1 || count(t, s, "scale_sets") != 1 {
 		t.Errorf("%d journal rows of the drop, %d sets left", n, count(t, s, "scale_sets"))
+	}
+}
+
+func TestWhomThePoolServesIsKeptWhole(t *testing.T) {
+	s := newStore(t)
+	first := []serving.Row{{Account: 1, Repository: 11, Profile: "small"}, {Account: 1, Repository: 12, Profile: "small"}}
+	leaves := []serving.Row{{Account: 1, Repository: 12, Profile: "small", Leaving: at.Add(time.Hour)}, {Account: 2, Repository: 11, Profile: "large"}}
+	for _, want := range [][]serving.Row{first, leaves, nil} {
+		if err := s.SaveServes(t.Context(), want); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.Serves(t.Context()); err != nil || !slices.Equal(got, want) {
+			t.Errorf("serves = %+v, %v\nwant %+v", got, err, want)
+		}
 	}
 }
 

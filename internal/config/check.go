@@ -70,6 +70,10 @@ const (
 	codeNeedsSetuid errcode.Code = "needs_setuid"
 	// codeOverRoom is a job larger than its host's budget.
 	codeOverRoom errcode.Code = "over_room"
+	// codeProfileRefuses is a repository's default profile that may not run its
+	// jobs, and codeProfileUnknown one the settings do not have.
+	codeProfileRefuses errcode.Code = "profile_refuses"
+	codeProfileUnknown errcode.Code = "profile_unknown"
 	// codeProtectedPath is a folder that is, holds or lies in one of the
 	// host's own.
 	codeProtectedPath errcode.Code = "protected_path"
@@ -171,8 +175,8 @@ const (
 	maxReserve  = 24 * time.Hour
 )
 
-// Check answers what every rule has against s. A name no host or profile may
-// have is refused at its table and quoted nowhere, since what a person typed or
+// Check answers what every rule has against s. A name no host, profile or
+// repository may have is refused at its table and quoted nowhere, since what a person typed or
 // pasted there reaches a log; nothing below it is judged, and Config leaves it
 // out. ceilings holds what each host
 // last reported its start file allows, by name; one that never has is judged
@@ -205,7 +209,28 @@ func Check(s *Settings, ceilings map[string]*Ceiling) []Finding {
 	for _, name := range slices.Sorted(maps.Keys(hosts)) {
 		f.nesting(hosts[name])
 	}
+	for _, key := range slices.Sorted(maps.Keys(s.Repositories)) {
+		f.repository(key, s)
+	}
 	return f.all
+}
+
+func (f *findings) repository(key string, s *Settings) {
+	if !repositoryRe.MatchString(key) {
+		f.refuse("repositories", errcode.FieldPattern)
+		return
+	}
+	at := "repositories[" + key + "].default_profile"
+	name := s.Repositories[key].DefaultProfile
+	p, ok := s.Profiles[name]
+	switch {
+	case name == "":
+		f.refuse(at, errcode.FieldRequired)
+	case !ok:
+		f.refuse(at, codeProfileUnknown, "profiles")
+	case !slices.Contains(p.Access, everyRepository) && !slices.Contains(p.Access, key):
+		f.refuse(at, codeProfileRefuses, profilePath(name)+".access")
+	}
 }
 
 func (f *findings) pool(s *Settings) {

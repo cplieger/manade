@@ -101,6 +101,32 @@ func TestRulesOfTheResolversAndTheSubnet(t *testing.T) {
 	})
 }
 
+func TestRulesOfTheRepositories(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		key  string
+		repo Repository
+		want string
+	}{
+		"served by all":      {"github:7", Repository{DefaultProfile: "default"}, ""},
+		"listed":             {"github:8", Repository{DefaultProfile: "listed"}, ""},
+		"not listed":         {"github:7", Repository{DefaultProfile: "listed"}, "repositories[github:7].default_profile: profile_refuses"},
+		"no profile":         {"github:7", Repository{}, "repositories[github:7].default_profile: required"},
+		"an unknown profile": {"github:7", Repository{DefaultProfile: "gone"}, "repositories[github:7].default_profile: profile_unknown"},
+		"not a number":       {"acme/secret", Repository{DefaultProfile: "default"}, "repositories: pattern"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := Defaults()
+			listed := s.Profiles["default"]
+			listed.Access = []string{"github:8"}
+			s.Profiles["listed"] = listed
+			s.Repositories = map[string]Repository{tc.key: tc.repo}
+			checkFindings(t, Check(s, nil), tc.want)
+		})
+	}
+}
+
 func TestRulesOfThePool(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -165,7 +191,7 @@ func TestAHostsName(t *testing.T) {
 	s := valid()
 	s.Hosts["Nas"] = s.Hosts["h"]
 	checkFindings(t, Check(s, nil), "hosts: pattern")
-	if c := s.Config(nil); len(c.Hosts) != 1 || c.Hosts[0].Name != "h" {
+	if c := s.Config(nil, nil); len(c.Hosts) != 1 || c.Hosts[0].Name != "h" {
 		t.Errorf("hosts = %+v, want h alone", c.Hosts)
 	}
 }
@@ -240,7 +266,7 @@ func TestWhomAProfileServes(t *testing.T) {
 func TestConfigListsTheHostsThereAre(t *testing.T) {
 	t.Parallel()
 	s := changed(func(_ *Host, p *Profile) { p.Hosts = []string{"gone", "h", "h"} })
-	if p, _ := s.Config(nil).Profile("p"); !slices.Equal(p.Hosts, []string{"h"}) {
+	if p, _ := s.Config(nil, nil).Profile("p"); !slices.Equal(p.Hosts, []string{"h"}) {
 		t.Errorf("hosts = %q, want h once", p.Hosts)
 	}
 	if got := s.Profiles["p"].Hosts; len(got) != 3 {
@@ -268,7 +294,7 @@ func TestConfigSortsByName(t *testing.T) {
 	s := valid()
 	s.Hosts["nas"], s.Hosts["a"] = s.Hosts["h"], s.Hosts["h"]
 	scopes := []Scope{{Key: "acme/app"}}
-	c := s.Config(scopes)
+	c := s.Config(scopes, []Repo{{Key: "acme/app"}})
 	var names []string
 	for _, h := range c.Hosts {
 		names = append(names, h.Name)
@@ -282,7 +308,7 @@ func TestConfigSortsByName(t *testing.T) {
 	if h, ok := c.Host("nas"); !ok || h.Budget().Memory != 8<<30 {
 		t.Errorf("host nas = %+v, %t", h, ok)
 	}
-	if _, ok := c.Host("lan"); ok || len(c.Scopes) != 1 || c.Pool != s.Pool || c.History != s.History {
+	if _, ok := c.Host("lan"); ok || len(c.Scopes) != 1 || len(c.Repos) != 1 || c.Pool != s.Pool || c.History != s.History {
 		t.Errorf("config = %+v", c)
 	}
 }

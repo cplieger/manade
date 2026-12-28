@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -22,15 +22,10 @@ const (
 var (
 	repoGrant = map[string]string{metadata: read, "administration": read, "actions": read}
 	orgGrant  = map[string]string{metadata: read, "organization_self_hosted_runners": read}
-	// The routing variable's grants: its own, so the scope's grant
-	// stays read-only. Write includes read.
-	repoVariableGrant = map[string]string{metadata: read, "actions_variables": "write"}
-	orgVariableGrant  = map[string]string{metadata: read, "organization_actions_variables": "write"}
+	// The routing variable's grant: its own, so the scope's grant stays
+	// read-only. Write includes read.
+	variableGrant = map[string]string{metadata: read, "actions_variables": "write"}
 )
-
-// ErrEnterpriseNeedsToken refuses an enterprise scope under a GitHub App:
-// only a classic token reaches an enterprise's runner groups.
-var ErrEnterpriseNeedsToken = errors.New("github: an enterprise scope needs a classic token, and the credential is a GitHub App")
 
 // sourceKey names a scope's token source: its key, its configured
 // installation, since a changed installation_id needs a source of its own,
@@ -79,18 +74,15 @@ func newAuth(gh *config.GitHub, conn *forgeapi.Connection, opts []forgeapi.Optio
 func (a *auth) app() bool { return a.gh.AppKey != nil }
 
 // source answers s's token source, made on first use.
-func (a *auth) source(s *config.Scope) (forgeapi.CredentialSource, error) {
+func (a *auth) source(s *config.Place) (forgeapi.CredentialSource, error) {
 	return a.sourceFor(s, false)
 }
 
 // sourceFor answers s's token source for the scope's grant, or for the
 // routing variable's when variables is set.
-func (a *auth) sourceFor(s *config.Scope, variables bool) (forgeapi.CredentialSource, error) {
+func (a *auth) sourceFor(s *config.Place, variables bool) (forgeapi.CredentialSource, error) {
 	if !a.app() {
 		return a.static, nil
-	}
-	if s.Kind == config.ScopeEnterprise {
-		return nil, ErrEnterpriseNeedsToken
 	}
 	k := sourceKey{s.Key, s.InstallationID, variables}
 	a.mu.Lock()
@@ -104,7 +96,7 @@ func (a *auth) sourceFor(s *config.Scope, variables bool) (forgeapi.CredentialSo
 	}
 	src, err := creds.NewAppSource(a.conn, a.gh.AppKey, creds.AppSourceConfig{Installation: in, Grant: grant(s, variables)}, a.opts...)
 	if err != nil {
-		return nil, fmt.Errorf("github: token source for %s: %w", s.Key, err)
+		return nil, fmt.Errorf("github: token source for %s: %w", s.Name, err)
 	}
 	a.byScope[k] = src
 	return src, nil
@@ -112,32 +104,31 @@ func (a *auth) sourceFor(s *config.Scope, variables bool) (forgeapi.CredentialSo
 
 // limit names the rate limit s's reads count against: the PAT's, or the
 // account's one installation's, which all its sources share.
-func (a *auth) limit(s *config.Scope) string {
+func (a *auth) limit(s *config.Place) string {
 	if !a.app() {
 		return ""
 	}
-	return urlform.FoldHostASCII(s.Owner)
+	return strconv.FormatInt(s.Account, 10)
 }
 
-func selector(s *config.Scope) creds.Installation {
+func selector(s *config.Place) creds.Installation {
 	if s.Kind == config.ScopeRepo {
-		return creds.InstallationOfRepo(s.Owner + "/" + s.Repo)
+		return creds.InstallationOfRepo(s.Name)
 	}
 	return creds.InstallationOfOrg(s.Owner)
 }
 
 // grant is s's REST grant, or its routing variable's: a repo scope's names
 // its one repository, an organization scope's none.
-func grant(s *config.Scope, variables bool) creds.AppGrant {
-	switch {
-	case s.Kind == config.ScopeRepo && variables:
-		return creds.AppGrant{Permissions: repoVariableGrant, Repositories: []string{s.Repo}}
-	case s.Kind == config.ScopeRepo:
-		return creds.AppGrant{Permissions: repoGrant, Repositories: []string{s.Repo}}
-	case variables:
-		return creds.AppGrant{Permissions: orgVariableGrant}
+func grant(s *config.Place, variables bool) creds.AppGrant {
+	if s.Kind == config.ScopeOrg {
+		return creds.AppGrant{Permissions: orgGrant}
 	}
-	return creds.AppGrant{Permissions: orgGrant}
+	g := creds.AppGrant{Permissions: repoGrant, RepositoryIDs: []int64{s.Repository}}
+	if variables {
+		g.Permissions = variableGrant
+	}
+	return g
 }
 
 // reinstalled reports whether err is src's forgeapi.CodeCredentialChanged:
@@ -169,7 +160,7 @@ func (a *auth) reinstalled(src forgeapi.CredentialSource, err error) bool {
 // source built after the old one answered forgeapi.CodeCredentialChanged.
 // It answers 0 under a PAT. A failed lookup is counted as an installation
 // error.
-func (r *REST) installation(ctx context.Context, s *config.Scope) (int64, error) {
+func (r *REST) installation(ctx context.Context, s *config.Place) (int64, error) {
 	if !r.auth.app() {
 		return 0, nil
 	}
@@ -182,17 +173,14 @@ func (r *REST) installation(ctx context.Context, s *config.Scope) (int64, error)
 	}
 	app, ok := src.(*creds.AppSource)
 	if !ok {
-		return 0, fmt.Errorf("github: no App token source for %s", s.Key)
+		return 0, fmt.Errorf("github: no App token source for %s", s.Name)
 	}
 	return r.resolve(ctx, s, app)
 }
 
 // proveInstallation checks once per source that s's configured
 // installation_id is the one GitHub answers for its account.
-func (r *REST) proveInstallation(ctx context.Context, s *config.Scope) error {
-	if s.Kind == config.ScopeEnterprise {
-		return ErrEnterpriseNeedsToken
-	}
+func (r *REST) proveInstallation(ctx context.Context, s *config.Place) error {
 	k := sourceKey{s.Key, s.InstallationID, false}
 	r.auth.mu.Lock()
 	done := r.auth.proven[k]
@@ -202,14 +190,14 @@ func (r *REST) proveInstallation(ctx context.Context, s *config.Scope) error {
 	}
 	src, err := creds.NewAppSource(r.auth.conn, r.auth.gh.AppKey, creds.AppSourceConfig{Installation: selector(s), Grant: grant(s, false)}, r.auth.opts...)
 	if err != nil {
-		return fmt.Errorf("github: installation lookup for %s: %w", s.Key, err)
+		return fmt.Errorf("github: installation lookup for %s: %w", s.Name, err)
 	}
 	id, err := r.resolve(ctx, s, src)
 	if err != nil {
 		return err
 	}
 	if id != s.InstallationID {
-		return fmt.Errorf("github: %s is served by installation %d, not the configured installation_id %d", s.Key, id, s.InstallationID)
+		return fmt.Errorf("github: %s is served by installation %d, not the configured installation_id %d", s.Name, id, s.InstallationID)
 	}
 	r.auth.mu.Lock()
 	r.auth.proven[k] = true
@@ -217,12 +205,12 @@ func (r *REST) proveInstallation(ctx context.Context, s *config.Scope) error {
 	return nil
 }
 
-func (r *REST) resolve(ctx context.Context, s *config.Scope, src *creds.AppSource) (int64, error) {
+func (r *REST) resolve(ctx context.Context, s *config.Place, src *creds.AppSource) (int64, error) {
 	id, err := src.Resolve(ctx)
 	if err != nil {
 		r.failure(ctx, opInstallation)
 		r.auth.reinstalled(src, err)
-		return 0, fmt.Errorf("github: installation for %s: %w", s.Key, err)
+		return 0, fmt.Errorf("github: installation for %s: %w", s.Name, err)
 	}
 	return id, nil
 }

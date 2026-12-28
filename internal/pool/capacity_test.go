@@ -292,7 +292,7 @@ func TestRetireNamesSpareRunnersOnAHeldHost(t *testing.T) {
 		[]profileSpec{{name: "big", hosts: []string{"a"}, cpus: 4, mem: 8}, {name: "small", hosts: []string{"a", "b"}, cpus: 2, mem: 2}})
 	setup := func(waiting int) (*ledger, *book, *book) {
 		l := openLedger(cfg)
-		big, small := served(l, "acme/big", "big", false), served(l, "acme/small", "small", false)
+		big, small := served(l, "acme/big", "big"), served(l, "acme/small", "small")
 		l.opened(small, github.Stats{Assigned: waiting}, epoch)
 		for _, r := range []struct {
 			name string

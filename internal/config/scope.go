@@ -1,9 +1,6 @@
 package config
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 // ScopeKind is a scope's registration target.
 type ScopeKind int
@@ -12,55 +9,57 @@ type ScopeKind int
 const (
 	ScopeRepo ScopeKind = iota + 1
 	ScopeOrg
-	ScopeEnterprise
 )
 
-// Scope is one registration target the pool serves, with the profiles it
-// serves there.
-type Scope struct {
-	// Key names the scope everywhere (labels, metrics): owner/repo, the
-	// organization, or enterprises/<name>, which is also the registration
-	// URL's path.
+// Place is a repository, or an organization, as calls to GitHub name it.
+type Place struct {
+	// Key names the place in every record, by GitHub's own numbers:
+	// repo/<account>/<repository>, or org/<account>/<profile>. A repository
+	// that moves to another account is another place.
 	Key string
-	// Owner is the repo's owner, the organization or the enterprise.
+	// Name is what a person calls it, owner/repo or the organization, and the
+	// registration URL's path. GitHub may change it.
+	Name string
+	// Owner is the repository's owner or the organization.
 	Owner string
-	// Repo is set for a repo scope only.
-	Repo string
-	// RunnerGroup is set for an organization or enterprise scope only.
-	RunnerGroup string
-	// DefaultProfile is the profile the scope's runner variable names.
-	DefaultProfile string
-	// Profiles are the ones new jobs may ask for, and Leaving the ones that
-	// leave the scope, whose queued and assigned jobs still run.
-	Profiles, Leaving []string
+	// Repository is set for a repository only.
+	Repository, Account int64
 	// InstallationID is 0 when boot resolves it.
 	InstallationID int64
 	Kind           ScopeKind
-	// Stopping is the pool's state for a scope the user turned off while
-	// its scale sets still hold jobs; it is served until they reach 0.
-	Stopping bool
 }
 
-// Usable reports whether new jobs of the scope may be routed to profile.
-func (s *Scope) Usable(profile string) bool { return slices.Contains(s.Profiles, profile) }
-
-// Serves reports whether the scope keeps a scale set of profile: one its new
-// jobs may use, or one that is leaving it.
-func (s *Scope) Serves(profile string) bool {
-	return s.Usable(profile) || slices.Contains(s.Leaving, profile)
+// Scope is one place scale sets are registered at.
+type Scope struct {
+	// RunnerGroup is set for an organization's only.
+	RunnerGroup string
+	// Profiles are the ones that have a scale set here.
+	Profiles []string
+	// Repos are the keys of the repositories whose jobs run here.
+	Repos []string
+	Place
 }
 
-// ScopeOf answers the scope key names, with nothing but its target set: what
-// reaches a scope the pool no longer serves.
-func ScopeOf(key string) Scope {
-	if name, ok := strings.CutPrefix(key, "enterprises/"); ok {
-		return Scope{Kind: ScopeEnterprise, Owner: name, Key: key, RunnerGroup: defaultGroup}
-	}
-	if owner, repo, ok := strings.Cut(key, "/"); ok {
-		return Scope{Kind: ScopeRepo, Owner: owner, Repo: repo, Key: key}
-	}
-	return Scope{Kind: ScopeOrg, Owner: key, Key: key, RunnerGroup: defaultGroup}
+// Serves reports whether the scope keeps a scale set of profile.
+func (s *Scope) Serves(profile string) bool { return slices.Contains(s.Profiles, profile) }
+
+// Repo is a repository whose jobs the pool runs.
+type Repo struct {
+	// DefaultProfile is the profile its runner variable names.
+	DefaultProfile string
+	// Profiles are the ones new jobs may ask for, and Leaving the ones it
+	// leaves, whose queued and assigned jobs still run.
+	Profiles, Leaving []string
+	Place
+	// WriteVariable has manade keep the runner variable.
+	WriteVariable bool
 }
 
-// defaultGroup is the runner group every organization has.
-const defaultGroup = "Default"
+// Usable reports whether new jobs of the repository may be routed to profile.
+func (r *Repo) Usable(profile string) bool { return slices.Contains(r.Profiles, profile) }
+
+// Serves reports whether jobs of the repository may run in profile: new ones,
+// or the last ones of a profile it leaves.
+func (r *Repo) Serves(profile string) bool {
+	return r.Usable(profile) || slices.Contains(r.Leaving, profile)
+}

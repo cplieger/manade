@@ -13,9 +13,9 @@ import (
 // layout's one host holds four default slots.
 
 type layout struct {
-	l                          *ledger
-	app, large, lib, org, beta *book
-	at                         time.Time
+	l                      *ledger
+	app, large, lib, other *book
+	at                     time.Time
 }
 
 func newLayout() *layout {
@@ -24,8 +24,8 @@ func newLayout() *layout {
 	l := openLedger(cfg)
 	return &layout{
 		l: l, at: epoch,
-		app: served(l, "acme/app", "default", false), large: served(l, "acme/app", "large", false),
-		lib: served(l, "acme/lib", "default", false), org: served(l, "acme", "default", true),
+		app: served(l, "acme/app", "default"), large: served(l, "acme/app", "large"),
+		lib: served(l, "acme/lib", "default"), other: served(l, "beta/web", "default"),
 	}
 }
 
@@ -78,11 +78,13 @@ func TestCapacityFundsTheQueue(t *testing.T) {
 		ly := newLayout()
 		ly.l.reread(ly.app, jobs("default", 1, 1, 0), ly.at)
 		total := 0
-		for _, b := range []*book{ly.app, ly.lib, ly.org, ly.large} {
+		for _, b := range []*book{ly.app, ly.lib, ly.other, ly.large} {
 			total += ly.capacity(b)
 		}
-		if total != 4 {
-			t.Errorf("figures in flight sum to %d slots, want the budget's 4", total)
+		// app's job and its free place take half the budget, large's free
+		// place the rest.
+		if total != 3 {
+			t.Errorf("figures in flight sum to %d slots, want the 3 the budget holds", total)
 		}
 	})
 	t.Run("aCutNeverRevokesAnAssignment", func(t *testing.T) {
@@ -113,10 +115,10 @@ func TestCapacityFundsTheQueue(t *testing.T) {
 	t.Run("aFundedJobIsNotOfferedAStandingSlotToo", func(t *testing.T) {
 		t.Parallel()
 		ly := newLayout()
-		ly.l.reread(ly.org, nil, ly.at)
+		ly.l.reread(ly.other, nil, ly.at)
 		ly.l.reread(ly.app, jobs("default", 1, 4, 0), ly.at)
-		if got := ly.capacity(ly.org); got != 0 {
-			t.Errorf("org capacity = %d, want 0: app's ranked jobs take the budget before standing slots", got)
+		if got := ly.capacity(ly.other); got != 0 {
+			t.Errorf("other capacity = %d, want 0: app's ranked jobs take the budget before standing slots", got)
 		}
 	})
 }
@@ -147,8 +149,8 @@ func TestHeadReserve(t *testing.T) {
 		if got := ly.capacity(ly.app); got != 0 {
 			t.Errorf("app default capacity = %d, want 0 while the head waits", got)
 		}
-		if got := ly.capacity(ly.org); got != 0 {
-			t.Errorf("org capacity = %d, want no standing slot under the reserve", got)
+		if got := ly.capacity(ly.other); got != 0 {
+			t.Errorf("other capacity = %d, want no standing slot under the reserve", got)
 		}
 		if got := ly.capacity(ly.lib); got != 3 {
 			t.Errorf("lib capacity = %d, want its 3 assignments: none is a running job whose end would free a slot", got)
@@ -197,10 +199,10 @@ func TestHeadReserveHoldsOnlyItsHosts(t *testing.T) {
 			{name: "bonly", hosts: []string{"b"}, cpus: 1, mem: 1},
 		})
 	l := openLedger(cfg)
-	filler := served(l, "acme/fill", "small", false)
-	large := served(l, "acme/app", "large", false)
-	small := served(l, "acme/lib", "small", false)
-	bonly := served(l, "acme/b", "bonly", false)
+	filler := served(l, "acme/fill", "small")
+	large := served(l, "acme/app", "large")
+	small := served(l, "acme/lib", "small")
+	bonly := served(l, "acme/b", "bonly")
 	l.opened(filler, github.Stats{Assigned: 1}, epoch)
 	l.reread(large, jobs("large", 1, 1, 0), epoch)
 	l.reread(small, jobs("small", 2, 2, 1), epoch)
@@ -233,44 +235,6 @@ func TestUnplacedAssignmentsComeFirst(t *testing.T) {
 	if got := ly.capacity(ly.app); got != 0 {
 		t.Errorf("app capacity = %d, want 0: its older waiting jobs come after lib's assignments", got)
 	}
-}
-
-func TestStandingSlotsRotateAmongOrganizations(t *testing.T) {
-	t.Parallel()
-	cfg := testConfig([]hostSpec{{name: "default", cpus: 2, mem: 8}}, []profileSpec{{name: "default", hosts: []string{"default"}, cpus: 2, mem: 4}})
-	l := openLedger(cfg)
-	ly := &layout{l: l, at: epoch, app: served(l, "acme/app", "default", false), org: served(l, "acme", "default", true), beta: served(l, "beta", "default", true)}
-	idle := func(b *book, d time.Duration) int {
-		start := ly.at
-		got := ly.capacity(b)
-		ly.advance(d)
-		ly.polled(b, start, nil)
-		return got
-	}
-	if got := idle(ly.org, 50*time.Second); got != 1 {
-		t.Fatalf("acme capacity = %d, want the one standing slot", got)
-	}
-	if got := ly.capacity(ly.beta); got != 0 {
-		t.Errorf("beta capacity = %d, want 0 while acme holds the slot", got)
-	}
-	if got := idle(ly.org, 50*time.Second); got != 1 {
-		t.Errorf("acme capacity at 50s = %d, want its slot kept", got)
-	}
-	ly.advance(20 * time.Second)
-	if got := ly.capacity(ly.org); got != 0 {
-		t.Errorf("acme capacity at 2m = %d, want its unfilled slot withdrawn", got)
-	}
-	if got := ly.capacity(ly.beta); got != 1 {
-		t.Errorf("beta capacity = %d, want the slot rotated to it", got)
-	}
-	t.Run("aFilledSlotEnds", func(t *testing.T) {
-		start := ly.at
-		ly.advance(5 * time.Second)
-		ly.polled(ly.beta, start, &github.Stats{Assigned: 1}, assigned(9, "deploy"))
-		if !ly.beta.standSince.IsZero() || !ly.beta.standEnded.Equal(ly.at) {
-			t.Errorf("beta standing since %v, ended %v; want ended at the assignment", ly.beta.standSince, ly.beta.standEnded)
-		}
-	})
 }
 
 func TestUnassignableJobs(t *testing.T) {

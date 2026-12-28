@@ -63,12 +63,6 @@
     },
     {
       "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#RouteStatus.Scope",
-      "path": "internal/pool/routing.go",
-      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
       "symbol": "go://github.com/cplieger/manade/internal/pool#RouteStatus.Value",
       "path": "internal/pool/routing.go",
       "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
@@ -84,12 +78,6 @@
       "symbol": "go://github.com/cplieger/manade/internal/pool#Snapshot.Stops",
       "path": "internal/pool/snapshot.go",
       "reason": "staging: the Settings screens' API and Stop now's confirmation, which names the jobs a stop leaves queued, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Snapshot.Routes",
-      "path": "internal/pool/snapshot.go",
-      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
     },
     {
       "code": "DS1301",
@@ -128,24 +116,6 @@
       "reason": "staging: the API's hosts resource (GET /api/hosts), which counts each host's runners by scale set, reads it; delete this entry when it does"
     },
     {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Stop.Jobs",
-      "path": "internal/pool/stops.go",
-      "reason": "staging: Stop now's confirmation, which names the jobs a stop leaves queued, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Stop.Queued",
-      "path": "internal/pool/stops.go",
-      "reason": "staging: Stop now's confirmation, which names the jobs a stop leaves queued, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Stop.Assigned",
-      "path": "internal/pool/stops.go",
-      "reason": "staging: Stop now's confirmation, which names the jobs a stop leaves queued, reads it; delete this entry when it does"
-    },
-    {
       "code": "DS1102",
       "symbol": "go://github.com/cplieger/manade/internal/store#HistoryTx.Blob",
       "path": "internal/store/history.go",
@@ -162,6 +132,18 @@
       "symbol": "go://github.com/cplieger/manade/internal/store#HistoryTx.Probes",
       "path": "internal/store/hosts.go",
       "reason": "staging: the API's hosts resource (GET /api/hosts), which shows each host's last probes, reads it; delete this entry when it does"
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/manade/internal/pool#ScopeStatus.Scope",
+      "path": "internal/pool/snapshot.go",
+      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/manade/internal/pool#RepoStatus.Repo",
+      "path": "internal/pool/snapshot.go",
+      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
     }
   ]
 }

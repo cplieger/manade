@@ -105,9 +105,10 @@ func settings() *config.Config {
 			{Name: "small", Hosts: []string{"default", "nas"}},
 			{Name: "large", Hosts: []string{"default"}},
 		},
+		Repos: []config.Repo{{Key: "repo/11", Name: "acme/app", Profiles: []string{"small", "large"}}},
 		Scopes: []config.Scope{
-			{Key: "acme/app", Owner: "acme", Repo: "app", Kind: config.ScopeRepo, Profiles: []string{"small", "large"}},
-			{Key: "acme", Owner: "acme", Kind: config.ScopeOrg, Profiles: []string{"small"}},
+			{Key: "repo/11", Owner: "acme", Repository: 11, Name: "acme/app", Kind: config.ScopeRepo, Profiles: []string{"small", "large"}},
+			{Key: "org/1/small", Name: "acme", Owner: "acme", Kind: config.ScopeOrg, Profiles: []string{"small"}},
 		},
 	}
 }
@@ -246,7 +247,7 @@ func TestBeforeReadyTheControlPlaneReadsBooting(t *testing.T) {
 // a passing probe and a runner of each state; nas disconnected, its last
 // status seen; acme/app served and read, acme not served.
 func fixture() pool.Snapshot {
-	small := github.ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
+	small := github.ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}
 	kills := hostapi.Count(2)
 	st := &hostapi.Status{
 		Version: "v1.0.0-host",
@@ -269,15 +270,18 @@ func fixture() pool.Snapshot {
 	nasSeen := &hostapi.Status{Version: "v1.0.0-old", Rules: hostapi.RulesStatus{Restored: 1}, OOM: hostapi.OOMStatus{Kills: &kills}}
 	return pool.Snapshot{
 		At: at, HeadSince: at.Add(-90 * time.Second), Booted: true, Profiles: []string{"small", "large"},
+		Repos: []pool.RepoStatus{{Repo: "repo/11", Name: "acme/app", ReadAt: at.Add(-5 * time.Second), ReadDue: at.Add(5 * time.Second)}},
 		Scopes: []pool.ScopeStatus{
-			{Scope: "acme/app", Kind: config.ScopeRepo, Serving: true, ReadAt: at.Add(-5 * time.Second), ReadDue: at.Add(5 * time.Second)},
-			{Scope: "acme", Kind: config.ScopeOrg, Detail: pool.DetailVisibilityUnproved},
+			{Scope: "repo/11", Name: "acme/app", Serving: true},
+			{Scope: "org/1/large", Name: "acme", Serving: true},
+			{Scope: "org/1/small", Name: "acme", Detail: pool.DetailVisibilityUnproved},
+			{Scope: "org/1/tiny", Name: "acme", Serving: true},
 		},
 		Sets: []pool.SetCounts{
 			{ScaleSet: small, AssignedUnstarted: 1, Queued: 2, Polled: at.Add(-3 * time.Second)},
-			{Scope: "acme/app", Profile: "large", Queued: 1},
+			{Scope: "repo/11", Name: "acme/app", Profile: "large", Queued: 1},
 		},
-		Orphaned: []pool.Orphan{{Scope: "acme/old", Profile: "tiny", ID: 9}},
+		Orphaned: []pool.Orphan{{Scope: "repo/12", Name: "acme/old", Profile: "tiny", ID: 9}},
 		Waiting: []pool.Waiting{
 			{ScaleSet: small, Reason: pool.JobStarting, Assigned: true},
 			{ScaleSet: small, Reason: pool.JobWaitingForSlot},
@@ -293,7 +297,7 @@ func fixture() pool.Snapshot {
 				Reserved: pool.Resources{MilliCPUs: 2500, Memory: 6 << 30, Disk: 10 << 30},
 				Runners: []pool.RunnerCounts{
 					{ScaleSet: small, Starting: 1, Idle: 2, Busy: 3},
-					{Scope: "acme/app", Profile: "large", ID: 2, Busy: 1},
+					{Scope: "repo/11", Name: "acme/app", Profile: "large", ID: 2, Busy: 1},
 				},
 			},
 			{
@@ -507,7 +511,7 @@ func TestRecordedSeriesFollowTheGenerations(t *testing.T) {
 			}
 		}
 	})
-	small := github.ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
+	small := github.ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}
 	m.RunnerStarted("nas", small, false)
 	m.RunnerExited("nas", small, pool.ExitOOM)
 	m.HostLinkError("nas")
@@ -556,7 +560,7 @@ func TestRecordedSeriesFollowTheGenerations(t *testing.T) {
 	})
 	t.Run("an event outside the settings is dropped", func(t *testing.T) {
 		m.RunnerStarted("nas", small, true)
-		m.RunnerExited("default", github.ScaleSet{Scope: "acme/app", Profile: "large"}, pool.ExitFailed)
+		m.RunnerExited("default", github.ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "large"}, pool.ExitFailed)
 		m.HostLinkError("nas")
 		m.JobAssigned("large", time.Second)
 		m.JobFinished("large", pool.JobSucceeded, time.Second)
@@ -579,7 +583,7 @@ func TestALeavingProfileKeepsItsSeries(t *testing.T) {
 	snap := fixture()
 	m := newMetrics(t, &snap)
 	cfg := settings()
-	cfg.Scopes[0].Profiles, cfg.Scopes[0].Leaving, cfg.Scopes[1].Profiles = []string{"small"}, []string{"large"}, []string{"small", "large"}
+	cfg.Repos[0].Profiles, cfg.Repos[0].Leaving, cfg.Scopes[1].Profiles = []string{"small"}, []string{"large"}, []string{"small", "large"}
 	m.Generation(cfg, at)
 	fams := gather(t, m)
 	wantValue(t, fams, 0, "manade_runner_starts_total", "default", "acme/app", "large", "ok")

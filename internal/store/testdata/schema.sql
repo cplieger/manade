@@ -69,7 +69,7 @@ CREATE TABLE probes(
 	dropped integer not null
 ) strict;
 CREATE TABLE routes(
-	scope text not null collate nocase primary key,
+	repo text not null primary key,
 	variable text not null,
 	value text not null,
 	written_at integer not null
@@ -110,11 +110,18 @@ CREATE TABLE runs(
 	peak_memory_bytes integer
 ) strict;
 CREATE TABLE scale_sets(
-	scope text not null collate nocase,
+	scope text not null,
 	profile text not null,
 	github_id integer not null,
 	ensured_at integer not null,
 	primary key(scope, profile)
+) strict, without rowid;
+CREATE TABLE serves(
+	repository integer not null,
+	account integer not null,
+	profile text not null,
+	leaving_at integer,
+	primary key(repository, account, profile)
 ) strict, without rowid;
 CREATE INDEX host_events_happened on host_events(happened_at);
 CREATE INDEX host_events_host on host_events(host, happened_at);

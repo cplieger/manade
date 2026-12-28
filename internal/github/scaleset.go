@@ -30,8 +30,10 @@ const defaultGroupID = 1
 // ScaleSet is one profile's scale set in one scope. GitHub numbers scale
 // sets per scope, so ID alone names none.
 type ScaleSet struct {
-	Scope, Profile string
-	ID             int
+	// Scope is the scope's Key, and Name its name, for people alone.
+	Scope, Name string
+	Profile     string
+	ID          int
 }
 
 // JIT is a new runner's registration: its one-time config, a credential
@@ -71,7 +73,7 @@ type ScaleSets struct {
 	// resolve is REST.installation, a test seam: a reinstall shows there
 	// once a mint for the old installation answered 404, forgeapi's
 	// five-minute hold passed and the scope's source was rebuilt.
-	resolve func(context.Context, *config.Scope) (int64, error)
+	resolve func(context.Context, *config.Place) (int64, error)
 	byKey   map[string]*scopeClient
 	gh      *config.GitHub
 	info    scaleset.SystemInfo
@@ -107,7 +109,8 @@ func newScaleSets(gh *config.GitHub, tr http.RoundTripper, r *REST, version, web
 }
 
 // scope answers the client of sc's key, taking sc's settings: a changed
-// installation_id is resolved at the next call and rebuilds the client.
+// installation_id is resolved at the next call and rebuilds the client, as a
+// new name does, which its address holds.
 func (s *ScaleSets) scope(sc *config.Scope) *scopeClient {
 	s.mu.Lock()
 	c := s.byKey[sc.Key]
@@ -117,6 +120,9 @@ func (s *ScaleSets) scope(sc *config.Scope) *scopeClient {
 	}
 	s.mu.Unlock()
 	c.mu.Lock()
+	if c.scope.Name != sc.Name {
+		c.c = nil
+	}
 	c.scope = *sc
 	c.mu.Unlock()
 	return c
@@ -141,7 +147,7 @@ func (s *ScaleSets) client(ctx context.Context, sc *scopeClient) (*scaleset.Clie
 		return c, nil
 	}
 	scope := sc.settings()
-	id, err := s.resolve(ctx, &scope)
+	id, err := s.resolve(ctx, &scope.Place)
 	if err != nil {
 		return nil, err
 	}
@@ -156,23 +162,23 @@ func (s *ScaleSets) install(sc *scopeClient, scope *config.Scope, id int64) (*sc
 	if sc.c != nil && sc.installation == id {
 		return sc.c, nil
 	}
-	c, err := s.build(scope.Key, id)
+	c, err := s.build(scope.Name, id)
 	if err != nil {
 		return nil, err
 	}
 	if sc.c != nil {
 		s.rest.log.Info("The App installation changed, so the scope's sessions reopen on the new one",
-			"scope", scope.Key, "from", sc.installation, "to", id)
+			"scope", scope.Name, "from", sc.installation, "to", id)
 	}
 	sc.c, sc.installation = c, id
 	sc.gen++
 	return c, nil
 }
 
-// build makes a client for the scope with key on installation id. It
+// build makes a client for the scope named name on installation id. It
 // sends nothing.
-func (s *ScaleSets) build(key string, id int64) (*scaleset.Client, error) {
-	u := s.web + "/" + key
+func (s *ScaleSets) build(name string, id int64) (*scaleset.Client, error) {
+	u := s.web + "/" + name
 	opts := []scaleset.HTTPOption{scaleset.WithHTTPClient(s.hc), scaleset.WithLogger(s.rest.log)}
 	var c *scaleset.Client
 	var err error
@@ -189,7 +195,7 @@ func (s *ScaleSets) build(key string, id int64) (*scaleset.Client, error) {
 		}), opts...)
 	}
 	if err != nil {
-		return nil, failed("scale set client for "+key, err)
+		return nil, failed("scale set client for "+name, err)
 	}
 	return c, nil
 }
@@ -208,7 +214,7 @@ func (s *ScaleSets) Recheck(ctx context.Context) error {
 			continue
 		}
 		scope := sc.settings()
-		id, err := s.resolve(ctx, &scope)
+		id, err := s.resolve(ctx, &scope.Place)
 		if err == nil {
 			_, err = s.install(sc, &scope, id)
 		}
@@ -221,8 +227,7 @@ func (s *ScaleSets) Recheck(ctx context.Context) error {
 // scope, named for the profile with that name as its only label and runner
 // updates off, and updates one that differs. It never deletes one: the
 // scale sets in the scope's runner group cfg does not name are logged and
-// counted as orphans. A failed call is counted as a scale set error; an
-// enterprise scope under an App answers ErrEnterpriseNeedsToken.
+// counted as orphans. A failed call is counted as a scale set error.
 func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, scope *config.Scope) ([]ScaleSet, error) {
 	c, err := s.client(ctx, s.scope(scope))
 	if err != nil {
@@ -231,7 +236,7 @@ func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, scope *confi
 	out, err := s.ensure(ctx, c, cfg, scope)
 	if err != nil {
 		s.rest.failure(ctx, opScaleSet)
-		return nil, failed("scale sets of "+scope.Key, err)
+		return nil, failed("scale sets of "+scope.Name, err)
 	}
 	return out, nil
 }
@@ -273,12 +278,12 @@ func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, ScaleSet{Scope: scope.Key, Profile: p.Name, ID: got.ID})
+		out = append(out, ScaleSet{Scope: scope.Key, Name: scope.Name, Profile: p.Name, ID: got.ID})
 	}
 	for i := range all {
 		set := &all[i]
 		s.rest.log.Warn("A scale set the config does not name is left in place; delete it by hand if no workflow uses it",
-			"scope", scope.Key, "scale_set", textsafe.SanitizeSingleLineBounded(set.Name, 64), "id", set.ID)
+			"scope", scope.Name, "scale_set", textsafe.SanitizeSingleLineBounded(set.Name, 64), "id", set.ID)
 	}
 	return out, nil
 }
@@ -297,7 +302,7 @@ func (s *ScaleSets) Exists(ctx context.Context, scope *config.Scope, ss ScaleSet
 		return false, nil
 	case err != nil:
 		s.rest.failure(ctx, opScaleSet)
-		return false, failed("scale set "+strconv.Itoa(ss.ID)+" of "+ss.Scope, err)
+		return false, failed("scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
 	}
 	return got != nil && got.Name == ss.Profile, nil
 }
@@ -315,7 +320,7 @@ func (s *ScaleSets) JIT(ctx context.Context, scope *config.Scope, ss ScaleSet, n
 	}
 	if err != nil {
 		s.rest.failure(ctx, opJIT)
-		return JIT{}, failed("JIT config in "+ss.Scope, err)
+		return JIT{}, failed("JIT config in "+scope.Name, err)
 	}
 	return JIT{Config: j.EncodedJITConfig, RunnerID: int64(j.Runner.ID)}, nil
 }
@@ -335,7 +340,7 @@ func (s *ScaleSets) RemoveRunner(ctx context.Context, scope *config.Scope, id in
 		return ErrRunnerBusy
 	default:
 		s.rest.failure(ctx, opScaleSet)
-		return failed("removing a runner in "+scope.Key, err)
+		return failed("removing a runner in "+scope.Name, err)
 	}
 }
 

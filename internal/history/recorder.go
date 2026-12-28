@@ -155,7 +155,7 @@ func (rec *Recorder) written(ctx context.Context, w func(context.Context)) {
 func (rec *Recorder) write(ctx context.Context, m *jobMsg) {
 	err := rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error { return job(h, m) })
 	if err != nil && !skipped(ctx, err) {
-		rec.log.Warn("Writing a job message to the run history failed", "scope", m.ss.Scope, "request_id", m.e.RequestID, "error", err)
+		rec.log.Warn("Writing a job message to the run history failed", "scope", m.ss.Name, "request_id", m.e.RequestID, "error", err)
 	}
 }
 

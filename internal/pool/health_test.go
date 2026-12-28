@@ -85,7 +85,7 @@ func TestHealthAppliedFollowsTheApply(t *testing.T) {
 		}
 	})
 	next := cloneConfig(r.cfg)
-	next.Scopes = append(next.Scopes, scopeOf(next, "acme/web"))
+	addRepo(next, "acme/web")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -118,9 +118,9 @@ func TestEnsuresThatHangShareOneTimeout(t *testing.T) {
 		next := cloneConfig(r.cfg)
 		var added []string
 		for i := range 12 {
-			sc := scopeOf(next, fmt.Sprintf("acme/repo%d", i))
-			next.Scopes = append(next.Scopes, sc)
-			added = append(added, sc.Key)
+			key := fmt.Sprintf("acme/repo%d", i)
+			addRepo(next, key)
+			added = append(added, key)
 		}
 		r.gh.set(func(g *fakeGitHub) { g.ensureBlock = true })
 		start := time.Now()
@@ -147,8 +147,8 @@ func TestEnsuresThatHangShareOneTimeout(t *testing.T) {
 		r.gh.mu.Lock()
 		until, peak := slices.Clone(r.gh.blockedUntil), r.gh.blockedPeak
 		r.gh.mu.Unlock()
-		if len(until) != len(added) {
-			t.Fatalf("%d ensures blocked, want one per added scope (%d)", len(until), len(added))
+		if len(until) != ensureLimit {
+			t.Fatalf("%d ensures blocked, want ensureLimit (%d): the deadline is over for the rest", len(until), ensureLimit)
 		}
 		for i, dl := range until {
 			if dl.IsZero() || !dl.Equal(until[0]) {

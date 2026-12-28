@@ -15,7 +15,7 @@ func TestSnapshot(t *testing.T) {
 		{Created: r.now.Add(-time.Minute), Name: "a", Profile: "small", RunID: 1},
 		{Created: r.now.Add(-30 * time.Second), Name: "b", Profile: "small", RunID: 2},
 	}
-	r.p.queued(r.now, []github.Queue{{Scope: app, Jobs: jobs, Complete: true}})
+	r.p.queued(r.now, []github.Queue{{Repo: app, Jobs: jobs, Complete: true}})
 	snap := r.reg.Snapshot()
 	if !snap.HeadSince.Equal(jobs[0].Created) {
 		t.Errorf("head since %v, want the oldest job's %v", snap.HeadSince, jobs[0].Created)

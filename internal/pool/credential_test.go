@@ -46,34 +46,6 @@ func TestNoCredentialBootsAndACredentialServes(t *testing.T) {
 	}
 }
 
-// enterpriseRefusing is fakeGitHub under a GitHub App, which refuses an
-// enterprise scope as the real client does.
-type enterpriseRefusing struct{ *fakeGitHub }
-
-func (g enterpriseRefusing) Ensure(ctx context.Context, cfg *config.Config, sc *config.Scope) ([]github.ScaleSet, error) {
-	if sc.Kind == config.ScopeEnterprise {
-		return nil, github.ErrEnterpriseNeedsToken
-	}
-	return g.fakeGitHub.Ensure(ctx, cfg, sc)
-}
-
-func TestEnterpriseScopeUnderAnAppIsNotServed(t *testing.T) {
-	cfg := oneHost()
-	cfg.Scopes = append(cfg.Scopes, scopeOf(cfg, "enterprises/big"))
-	r := quietRig(t, cfg)
-	r.side = &GitHub{ScaleSets: enterpriseRefusing{r.gh}, REST: r.gh, Sweep: r.gh}
-	r.restart()
-	r.p.mu.Lock()
-	detail := ensureDetail(r.p.scopes["enterprises/big"].ensureErr)
-	r.p.mu.Unlock()
-	if detail != detailEnterpriseNeedsToken {
-		t.Errorf("enterprise scope detail = %q, want enterprise_needs_token", detail)
-	}
-	if r.small() == nil {
-		t.Error("the repository scope is not served beside the refused enterprise scope")
-	}
-}
-
 // sessionLog orders the session opens and closes of every credential.
 type sessionLog struct {
 	events []string

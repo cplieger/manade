@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -49,6 +50,7 @@ type generation struct {
 	// reensure wakes the ensure loop for a lost scale set.
 	reensure chan struct{}
 	scopes   map[string]*scope
+	repos    map[string]*repo
 	l        *ledger
 	log      *slog.Logger
 	// stopLoops ends the loops at their next pass boundary; nil until start.
@@ -56,10 +58,9 @@ type generation struct {
 	// settled holds each stop handed to the settler.
 	settled map[setKey]bool
 	// departed holds, by scope key, the registration removals owed in
-	// scopes the settings no longer hold, and gone those scopes' settings
-	// while a stray or a removal names them.
+	// scopes the settings no longer hold.
 	departed map[string]map[string]int64
-	gone     map[string]*config.Scope
+	place    func(key string) (config.Scope, bool)
 	hosts    []*host
 	wg       sync.WaitGroup
 	rev      uint64
@@ -78,21 +79,29 @@ func newGeneration(r *Registry, s *Settings) *generation {
 		gh = noCredential
 	}
 	g := &generation{
-		reg: r, d: &r.d, gh: gh, credentialed: s.GitHub != nil, cfg: cfg, sections: s.Sections, rev: s.Revision, log: r.d.Log, now: r.now,
+		reg: r, d: &r.d, gh: gh, credentialed: s.GitHub != nil, cfg: cfg, sections: s.Sections, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
 		l: newLedger(cfg), booting: true, kick: make(chan struct{}, 1), verify: make(chan struct{}, 1), reensure: make(chan struct{}, 1),
-		scopes: map[string]*scope{}, sets: map[*book]*set{}, settled: map[setKey]bool{}, departed: map[string]map[string]int64{}, gone: map[string]*config.Scope{}, born: r.now(),
+		scopes: map[string]*scope{}, repos: map[string]*repo{}, sets: map[*book]*set{}, settled: map[setKey]bool{}, departed: map[string]map[string]int64{}, born: r.now(),
 	}
 	for i := range cfg.Hosts {
 		g.hosts = append(g.hosts, &host{cfg: &cfg.Hosts[i], want: make(chan struct{}, 1), wake: make(chan struct{}, 1)})
 	}
-	for i := range cfg.Scopes {
-		// A scope this generation adds is read at once. An enterprise scope
-		// has no routing variable, so it is routed from the start.
-		sc := &scope{cfg: &cfg.Scopes[i], unregister: map[string]int64{}, waits: map[waitKey]*dwell{}, wanted: true}
-		if sc.cfg.Kind == config.ScopeEnterprise {
-			sc.routed = g.born
+	for i := range cfg.Repos {
+		r := &repo{cfg: &cfg.Repos[i], waits: map[waitKey]*dwell{}, empty: map[string]time.Time{}}
+		// One whose variable is not the pool's is routed from the start.
+		if !r.cfg.WriteVariable {
+			r.routed = g.born
 		}
-		g.scopes[cfg.Scopes[i].Key] = sc
+		g.repos[r.cfg.Key] = r
+	}
+	for i := range cfg.Scopes {
+		// A scope this generation adds is read at once.
+		sc := &scope{cfg: &cfg.Scopes[i], unregister: map[string]int64{}, wanted: true}
+		for _, key := range sc.cfg.Repos {
+			r := g.repos[key]
+			sc.repos, r.scopes = append(sc.repos, r), append(r.scopes, sc)
+		}
+		g.scopes[sc.cfg.Key] = sc
 	}
 	return g
 }
@@ -102,28 +111,68 @@ type scope struct {
 	// proof is when a read last proved the scope private; read is when its
 	// last visibility read began, and failed when its reads began failing,
 	// zero while they succeed. above is when a poll last reported capacity
-	// above its assignments, which keeps the proof refreshed. readAt is
-	// when the last complete read of its queued jobs ended, and readDue
-	// when that read named the next.
-	proof, read, failed, above, readAt, readDue time.Time
-	// routed is when the scope's routing variable settled in this
-	// generation, zero until then; routeTry, when its last routing began.
-	routed, routeTry time.Time
+	// above its assignments, which keeps the proof refreshed.
+	proof, read, failed, above time.Time
 	// ensureErr is why the scope's scale sets could not be ensured, nil
 	// once they are; the ensure loop retries it.
 	ensureErr error
-	route     RouteStatus
 	cfg       *config.Scope
 	// unregister holds, by runner name, the registrations of ended
 	// runners whose removal GitHub has not yet taken.
 	unregister map[string]int64
+	// repos are the repositories whose jobs run here.
+	repos []*repo
+	// wanted reports that a read is due at once.
+	public, wanted bool
+}
+
+// repo is one repository's records.
+type repo struct {
+	// readAt is when the last complete read of its queued jobs ended, and
+	// readDue when that read named the next.
+	readAt, readDue time.Time
+	// routed is when its routing variable settled in this generation, zero
+	// until then; routeTry, when its last routing began.
+	routed, routeTry time.Time
+	route            RouteStatus
+	cfg              *config.Repo
 	// waits holds what each of jobs has waited under, for its assignment.
 	waits map[waitKey]*dwell
-	// jobs is the last complete read of the scope's queued jobs.
+	// jobs is the last complete read of its queued jobs.
 	jobs []github.QueuedJob
-	// partial reports that the last read was not complete; wanted, that a
-	// read is due at once.
-	partial, public, wanted bool
+	// scopes are where its jobs run: one, or one for each profile.
+	scopes []*scope
+	// empty is, by profile it leaves, when the first of the last reads since
+	// routed ended that all listed no job of it.
+	empty map[string]time.Time
+	// partial reports that the last read was not complete.
+	partial bool
+}
+
+// take records a whole read of r's queued jobs that ended at ended.
+func (r *repo) take(q *github.Queue, ended time.Time) {
+	r.jobs, r.readAt, r.readDue = q.Jobs, ended, q.Next
+	for _, profile := range r.cfg.Leaving {
+		switch {
+		case len(r.jobsOf(profile)) > 0:
+			delete(r.empty, profile)
+		case !r.empty[profile].After(r.routed):
+			r.empty[profile] = ended
+		}
+	}
+}
+
+// at is the scope r's jobs of profile run at, nil for one it may not use.
+func (r *repo) at(profile string) *scope {
+	if !r.cfg.Serves(profile) {
+		return nil
+	}
+	for _, sc := range r.scopes {
+		if sc.cfg.Serves(profile) {
+			return sc
+		}
+	}
+	return nil
 }
 
 // private reports that sc's last visibility read proved it private.
@@ -139,9 +188,30 @@ func (sc *scope) proven(now time.Time) bool {
 // no runner of it may wait for a job.
 func (sc *scope) refused() bool { return sc.public || !sc.failed.IsZero() }
 
-func (sc *scope) jobsOf(profile string) []github.QueuedJob {
+// jobsOf answers sc's queued jobs of profile, each of a repository that may
+// use it. Those of a repository whose last read was not complete are unsure.
+func (sc *scope) jobsOf(profile string) (jobs, unsure []github.QueuedJob) {
+	for _, r := range sc.repos {
+		if !r.cfg.Serves(profile) {
+			continue
+		}
+		if r.partial {
+			unsure = append(unsure, r.jobsOf(profile)...)
+		} else {
+			jobs = append(jobs, r.jobsOf(profile)...)
+		}
+	}
+	return jobs, unsure
+}
+
+// whole reports that the last read of one of sc's repositories was complete.
+func (sc *scope) whole() bool {
+	return slices.ContainsFunc(sc.repos, func(r *repo) bool { return !r.partial })
+}
+
+func (r *repo) jobsOf(profile string) []github.QueuedJob {
 	var out []github.QueuedJob
-	for _, j := range sc.jobs {
+	for _, j := range r.jobs {
 		if j.Profile == profile {
 			out = append(out, j)
 		}
@@ -172,7 +242,9 @@ func (g *generation) keepSets(old *generation) {
 	for _, b := range old.l.books {
 		_, ok := g.cfg.Profile(b.ss.Profile)
 		if sc := g.scopes[b.ss.Scope]; ok && sc != nil && sc.cfg.Serves(b.ss.Profile) {
-			g.addSet(b.ss)
+			ss := b.ss
+			ss.Name = sc.cfg.Name
+			g.addSet(ss)
 		}
 	}
 }
@@ -224,18 +296,28 @@ func (g *generation) lacksSets(sc *scope) bool {
 	return false
 }
 
+// errUnproven is a scope whose scale sets are not looked for: they are found and
+// made at its name, which another repository can have taken.
+var errUnproven = errors.New("pool: the scope is not proven private")
+
 // ensureScope ensures sc's scale sets within ectx and records them under
 // ctx, or the failure.
 func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
-	sets, err := g.gh.ScaleSets.Ensure(ectx, g.cfg, sc.cfg)
+	var sets []github.ScaleSet
+	var err error
+	if !g.credentialed || g.look(ectx, sc) {
+		sets, err = g.gh.ScaleSets.Ensure(ectx, g.cfg, sc.cfg)
+	} else {
+		err = cmp.Or(ectx.Err(), errUnproven)
+	}
 	if err == nil {
 		g.reg.record(ctx, sets)
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err != nil {
-		if sc.ensureErr == nil && ctx.Err() == nil && !errors.Is(err, errNoCredential) {
-			g.log.Warn("Ensuring a scope's scale sets failed, so the scope is not served until a retry succeeds", "scope", sc.cfg.Key, "error", err)
+		if sc.ensureErr == nil && ctx.Err() == nil && !errors.Is(err, errNoCredential) && !errors.Is(err, errUnproven) {
+			g.log.Warn("Ensuring a scope's scale sets failed, so the scope is not served until a retry succeeds", "scope", sc.cfg.Name, "error", err)
 		}
 		sc.ensureErr = err
 		return
@@ -309,7 +391,7 @@ func (g *generation) retryEnsure(ctx context.Context) bool {
 // addSet records a scale set Ensure found or created; g.mu is held.
 func (g *generation) addSet(ss github.ScaleSet) {
 	sc := g.scopes[ss.Scope]
-	b := g.l.addBook(ss, sc.cfg.Kind != config.ScopeRepo)
+	b := g.l.addBook(ss)
 	g.sets[b] = &set{scope: sc}
 }
 
@@ -367,6 +449,11 @@ func (g *generation) takeOver(old *generation) {
 			sc.wanted = sc.wanted || old.gh != g.gh
 		}
 	}
+	for key, r := range g.repos {
+		if o := old.repos[key]; o != nil {
+			r.carry(o)
+		}
+	}
 	g.takeRemovals(old)
 	at := make([]int, len(old.hosts))
 	for j, oh := range old.hosts {
@@ -384,7 +471,6 @@ func (g *generation) takeOver(old *generation) {
 	for name, st := range old.l.strays {
 		g.takeStray(old, name, &st, at)
 	}
-	g.keepGone(old)
 	for i := range g.hosts {
 		if g.hosts[i].st != nil {
 			g.judge(i)
@@ -406,27 +492,6 @@ func (g *generation) takeRemovals(old *generation) {
 	for key, o := range old.scopes {
 		if g.scopes[key] == nil && len(o.unregister) > 0 {
 			g.departed[key] = o.unregister
-		}
-	}
-}
-
-// keepGone keeps the settings of each scope g drops that a stray or an
-// owed removal still names; both locks are held and the strays taken.
-func (g *generation) keepGone(old *generation) {
-	named := map[string]bool{}
-	for _, st := range g.l.strays {
-		named[st.scope] = true
-	}
-	for key := range g.departed {
-		named[key] = true
-	}
-	for key := range named {
-		switch {
-		case g.scopes[key] != nil:
-		case old.scopes[key] != nil:
-			g.gone[key] = old.scopes[key].cfg
-		case old.gone[key] != nil:
-			g.gone[key] = old.gone[key]
 		}
 	}
 }
@@ -464,7 +529,7 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 		switch {
 		case h < 0:
 		case nb == nil:
-			g.l.hold(name, &stray{created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), scope: ob.ss.Scope, recheck: true})
+			g.l.hold(name, &stray{created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), recheck: true, busy: r.state == busy})
 		default:
 			c := *r
 			c.host, c.stale = h, r.stale || !same
@@ -493,9 +558,13 @@ func sameSpec(a, b *config.Profile) bool {
 
 // carry takes old's state for the same scope key.
 func (sc *scope) carry(o *scope) {
-	sc.proof, sc.read, sc.failed, sc.above, sc.readAt, sc.readDue = o.proof, o.read, o.failed, o.above, o.readAt, o.readDue
-	sc.unregister, sc.jobs, sc.waits = o.unregister, o.jobs, o.waits
-	sc.partial, sc.public, sc.wanted, sc.route = o.partial, o.public, o.wanted, o.route
+	sc.proof, sc.read, sc.failed, sc.above = o.proof, o.read, o.failed, o.above
+	sc.unregister, sc.public, sc.wanted = o.unregister, o.public, o.wanted
+}
+
+// carry takes old's state for the same repository.
+func (r *repo) carry(o *repo) {
+	r.readAt, r.readDue, r.jobs, r.partial, r.waits, r.route = o.readAt, o.readDue, o.jobs, o.partial, o.waits, o.route
 }
 
 // carry takes old's GitHub-side state for the same scale set: its
@@ -504,7 +573,7 @@ func (sc *scope) carry(o *scope) {
 // the ledger's trim reads only those, so a slot elsewhere would be held
 // for good.
 func (b *book) carry(o *book, at, hosts []int) {
-	b.standSince, b.standEnded, b.unplacedSince, b.lastAssigned = o.standSince, o.standEnded, o.unplacedSince, o.lastAssigned
+	b.unplacedSince, b.lastAssigned = o.unplacedSince, o.lastAssigned
 	b.asg, b.skipped, b.misses, b.jobs, b.flight = o.asg, o.skipped, o.misses, o.jobs, o.flight
 	for j, n := range o.pend {
 		if h := at[j]; h >= 0 && slices.Contains(hosts, h) {
@@ -518,7 +587,7 @@ func (b *book) carry(o *book, at, hosts []int) {
 func (g *generation) gate() {
 	for b, s := range g.sets {
 		b.serve = g.credentialed && !g.stopping && !s.scope.public && !s.held && !s.lost
-		b.fundable = b.serve && s.scope.private() && !s.scope.partial
+		b.fundable = b.serve && s.scope.private() && s.scope.whole()
 	}
 	now := g.now()
 	for i, h := range g.hosts {

@@ -7,11 +7,10 @@ import (
 	"github.com/cplieger/manade/internal/github"
 )
 
-// The queue's timings: a standing slot's rotation, the shortest poll that
-// proves a funded slot went unused, and the hold of an unassignable job,
-// up to GitHub's 24-hour queue limit.
+// The queue's timings: the shortest poll that proves a funded slot went
+// unused, and the hold of an unassignable job, up to GitHub's 24-hour queue
+// limit.
 const (
-	rotateAfter = 2 * time.Minute
 	countedPoll = 30 * time.Second
 	skipFirst   = 10 * time.Minute
 	skipMax     = 24 * time.Hour
@@ -37,6 +36,9 @@ type allocation struct {
 	left      []res
 	claimant  []bool
 	headFound bool
+	// turn holds, by profile at its cap, the book whose job has waited
+	// longest for a slot of it, -1 for none.
+	turn []int
 }
 
 // queued is one ranked job: a book's waiting job, its queue time and its
@@ -61,6 +63,7 @@ func (l *ledger) allocate(now time.Time) allocation {
 	for i := range a.standing {
 		a.standing[i] = -1
 	}
+	a.turn = slices.Repeat([]int{-1}, len(l.profiles))
 	w := walk{a: &a, free: slices.Clone(a.free), used: l.used(), covered: make([]int, n)}
 	for i, b := range l.books {
 		w.covered[i] = l.covered(b)
@@ -99,7 +102,8 @@ func (l *ledger) claimUnplaced(w *walk, now time.Time) {
 
 // fundJob funds ranked job j where it fits. The first job under its cap
 // that some host could hold is the head; once it has waited reserveAfter
-// and does not fit, its profile's hosts are held for it.
+// and does not fit, its profile's hosts are held for it. The first over a cap
+// that has waited as long gets the next slot of its profile (turn).
 func (l *ledger) fundJob(w *walk, j queued, now time.Time) {
 	a, b := w.a, l.books[j.book]
 	under := l.underCap(b.profile, w.used)
@@ -110,7 +114,13 @@ func (l *ledger) fundJob(w *walk, j queued, now time.Time) {
 		}
 		return
 	}
-	if !under || !l.anyEligible(b.profile) {
+	if !l.anyEligible(b.profile) {
+		return
+	}
+	if !under {
+		if a.turn[b.profile] < 0 && now.Sub(j.at) >= l.reserveAfter {
+			a.turn[b.profile] = j.book
+		}
 		return
 	}
 	h, ok := l.fit(b.profile, w.free, a.held)
@@ -129,21 +139,16 @@ func (l *ledger) fundJob(w *walk, j queued, now time.Time) {
 }
 
 // offerStanding offers one standing slot per fundable book in standOrder,
-// on hosts not held, none past an organization's that did not fit (close).
+// on hosts not held.
 func (l *ledger) offerStanding(w *walk, now time.Time) {
-	closed := slices.Clone(w.a.held)
 	for _, i := range l.standOrder() {
 		b := l.books[i]
 		if !b.fundable || w.covered[i] > len(l.rankedOf(b, now)) || !l.underCap(b.profile, w.used) {
 			continue
 		}
-		h, ok := l.fit(b.profile, w.free, closed)
-		switch {
-		case ok:
+		if h, ok := l.fit(b.profile, w.free, w.a.held); ok {
 			w.take(l, b.profile, h)
 			w.a.standing[i] = h
-		case b.org:
-			l.close(b.profile, closed)
 		}
 	}
 }
@@ -151,18 +156,6 @@ func (l *ledger) offerStanding(w *walk, now time.Time) {
 func (w *walk) take(l *ledger, p, h int) {
 	w.free[h] = w.free[h].minus(l.slot(p, h))
 	w.used[p]++
-}
-
-// close shuts every host profile p could use to the standing slots after
-// an organization's or enterprise's of p that did not fit: its jobs, which
-// no read sees, reach a runner only through a standing slot, and smaller
-// slots offered past it would keep its hosts split for good.
-func (l *ledger) close(p int, closed []bool) {
-	for _, h := range l.profiles[p].hosts {
-		if l.eligible(p, h) {
-			closed[h] = true
-		}
-	}
 }
 
 // hold keeps every host book i's profile could use for it, adding k of
@@ -195,9 +188,7 @@ func (l *ledger) unplaced(now time.Time) []int {
 	return out
 }
 
-// ranked answers every fundable repository book's waiting jobs, oldest
-// queue time first. An organization's or enterprise's jobs cannot be
-// read, so they take part only through standing slots.
+// ranked answers every fundable book's waiting jobs, oldest queue time first.
 func (l *ledger) ranked(now time.Time) []queued {
 	var jobs []queued
 	for bi, b := range l.books {
@@ -210,7 +201,7 @@ func (l *ledger) ranked(now time.Time) []queued {
 }
 
 func (l *ledger) rankedOf(b *book, now time.Time) []time.Time {
-	if !b.fundable || b.org {
+	if !b.fundable {
 		return nil
 	}
 	var out []time.Time
@@ -239,16 +230,18 @@ type skipped struct {
 	job   github.QueuedJob
 }
 
-// reread takes a whole read of b's queued jobs, ending at ended. It forgets
-// the assignments and unassignable jobs the read no longer lists, and once
-// b's last two counted polls left a funded slot unfilled, marks b's
-// waiting jobs unassignable: out of the queue for skipFirst, doubling with
-// each further verdict up to skipMax. It answers the jobs it marked.
-func (*ledger) reread(b *book, jobs []github.QueuedJob, ended time.Time) []skipped {
+// reread takes a read of b's queued jobs, ending at ended; unsure are those of
+// repositories it could not read, as last listed. It forgets the assignments
+// and unassignable jobs that are in neither, and once b's last two counted
+// polls left a funded slot unfilled, marks the jobs that waited through both
+// unassignable: out of the queue for skipFirst, doubling with each further
+// verdict up to skipMax. It answers the jobs it marked.
+func (*ledger) reread(b *book, jobs []github.QueuedJob, ended time.Time, unsure ...github.QueuedJob) []skipped {
 	b.jobs = jobs
-	b.asg.prune(jobs)
+	all := slices.Concat(jobs, unsure)
+	b.asg.prune(all)
 	listed := map[jobKey]bool{}
-	for _, j := range jobs {
+	for _, j := range all {
 		listed[jobKey{j.Name, j.RunID}] = true
 	}
 	for k := range b.skipped {
@@ -259,12 +252,13 @@ func (*ledger) reread(b *book, jobs []github.QueuedJob, ended time.Time) []skipp
 	if b.misses.n < 2 || !ended.After(b.misses.first) {
 		return nil
 	}
+	since := b.misses.first
 	b.misses = misses{}
 	var out []skipped
 	for _, j := range b.asg.waiting(jobs) {
 		k := jobKey{j.Name, j.RunID}
 		prev := b.skipped[k]
-		if ended.Before(prev.until) {
+		if ended.Before(prev.until) || j.Created.After(since) {
 			continue
 		}
 		wait := skipFirst

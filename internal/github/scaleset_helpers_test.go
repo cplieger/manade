@@ -71,8 +71,6 @@ func newBroker(t *testing.T, f *fakeGitHub, scopes ...string) *broker {
 	for _, key := range scopes {
 		path := "/api/v3/orgs/" + key
 		switch {
-		case strings.HasPrefix(key, "enterprises/"):
-			path = "/api/v3/" + key
 		case strings.Contains(key, "/"):
 			path = "/api/v3/repos/" + key
 		}
