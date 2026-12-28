@@ -14,13 +14,13 @@ func TestEnsureUnderASecondCredentialFindsTheScaleSetByName(t *testing.T) {
 	f.route("/api/v3/app/installations/42/access_tokens", reply(http.StatusCreated,
 		`{"token":"ghs_scaleset42","expires_at":"`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`"}`))
 	cfg, token := load(t, false, sessionLayout)
-	byToken, _, _, _ := newTestScaleSets(t, f, token, &clock{t: time.Now()})
+	byToken, _, _ := newTestScaleSets(t, f, token, &clock{t: time.Now()})
 	first, err := byToken.Ensure(t.Context(), cfg, scope(t, cfg, "acme/app"))
 	if err != nil || len(first) != 1 {
 		t.Fatalf("Ensure under the token = %+v, %v", first, err)
 	}
 	cfg, app := load(t, true, sessionLayout)
-	byApp, _, _, _ := newTestScaleSets(t, f, app, &clock{t: time.Now()})
+	byApp, _, _ := newTestScaleSets(t, f, app, &clock{t: time.Now()})
 	second, err := byApp.Ensure(t.Context(), cfg, scope(t, cfg, "acme/app"))
 	if err != nil || len(second) != 1 || second[0] != first[0] {
 		t.Errorf("Ensure under the App = %+v, %v; want the token's %+v", second, err, first)

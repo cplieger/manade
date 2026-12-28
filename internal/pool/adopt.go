@@ -138,7 +138,7 @@ func (g *generation) holdStray(i int, lr *hostapi.Runner, recheck bool) {
 	if !held {
 		st.created, st.busy = g.now(), true
 	}
-	g.l.hold(lr.Name, &stray{res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created, scope: lr.Scope, recheck: recheck, busy: st.busy})
+	g.l.hold(lr.Name, &stray{res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created, recheck: recheck, busy: st.busy})
 	g.l.settle(g.now())
 }
 

@@ -127,7 +127,7 @@ func (c *Ceiling) check(f *findings, n *Network, at string) {
 		over  bool
 	}{{"open", e.Open && (!c.Open || c.NoInternet)}, {"internet", e.Internet && !e.Open && c.NoInternet}, {"ipv6", e.IPv6 && !c.IPv6}} {
 		if x.over {
-			f.refuse(at+".egress."+x.field, CodeHostForbids)
+			f.refuse(at+".egress."+x.field, codeHostForbids)
 		}
 	}
 	if !e.Open {
@@ -143,9 +143,9 @@ func (c *Ceiling) checkResolvers(f *findings, n *Network, list string) {
 		switch {
 		case r.Is4In6() || !r.IsGlobalUnicast() || r.Is6() && !n.Egress.IPv6:
 		case within(one, c.Block):
-			f.refuse(entry(list, i), CodeHostBlocks, list)
+			f.refuse(entry(list, i), codeHostBlocks, list)
 		case public && c.NoInternet && !slices.Contains(DefaultDNS, r), (r.Is6() || !public) && !within(one, c.Private):
-			f.refuse(entry(list, i), CodeHostForbids, list)
+			f.refuse(entry(list, i), codeHostForbids, list)
 		}
 	}
 }
@@ -155,8 +155,8 @@ func (c *Ceiling) checkResolvers(f *findings, n *Network, list string) {
 func (c *Ceiling) checkAllow(f *findings, to netip.Prefix, p, list string) {
 	switch {
 	case within(to, c.Block):
-		f.refuse(p, CodeHostBlocks, list)
+		f.refuse(p, codeHostBlocks, list)
 	case !within(to, c.Private):
-		f.refuse(p, CodeHostForbids, list)
+		f.refuse(p, codeHostForbids, list)
 	}
 }

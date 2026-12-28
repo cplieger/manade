@@ -45,8 +45,8 @@ const (
 	ProtocolBoth Protocol = "both"
 )
 
-// Values lists the protocols.
-func (Protocol) Values() []string {
+// values lists the protocols.
+func (Protocol) values() []string {
 	return []string{string(ProtocolTCP), string(ProtocolUDP), string(ProtocolBoth)}
 }
 

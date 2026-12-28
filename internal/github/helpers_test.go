@@ -274,40 +274,14 @@ func (c *clock) unix(d time.Duration) string { return strconv.FormatInt(c.now().
 // certificate as its connection's only CA.
 func newTestREST(t *testing.T, f *fakeGitHub, gh *Key) (*REST, *recorder, *capture.Recorder) {
 	t.Helper()
-	return restOver(t, f, gh, f.srv.Client().Transport.(*http.Transport).Clone())
-}
-
-// newBubbleREST is newTestREST with every request, forgeapi's included,
-// answered by the fake's handler in the calling goroutine, so a synctest
-// bubble's clock runs through forgeapi's holds. Make f outside the bubble.
-func newBubbleREST(t *testing.T, f *fakeGitHub, gh *Key) (*REST, *recorder) {
-	t.Helper()
-	wire := inProcess{f.srv.Config.Handler}
-	r, m, _ := restOver(t, f, gh, wire, forgeapi.WithWireTransport(wire))
-	return r, m
-}
-
-func restOver(t *testing.T, f *fakeGitHub, gh *Key, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *recorder, *capture.Recorder) {
-	t.Helper()
 	log, rec := capture.New()
 	m := &recorder{values: map[string]float64{}}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw})
 	conn := forgeapi.Connection{WebBaseURL: f.srv.URL, APIBaseURL: f.srv.URL + ghesAPI, CABytes: ca, Family: forgeapi.FamilyGitHub}
-	opts = append([]forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)}, opts...)
+	opts := []forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)}
 	at := *gh
 	at.Connection, at.Options = conn, opts
-	return newREST(&at, tr, f.srv.URL, m, log), m, rec
-}
-
-// inProcess answers each request with h, sending nothing on a network.
-type inProcess struct{ h http.Handler }
-
-func (p inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
-	w := httptest.NewRecorder()
-	p.h.ServeHTTP(w, req.Clone(req.Context()))
-	resp := w.Result()
-	resp.Request = req
-	return resp, nil
+	return newREST(&at, f.srv.Client().Transport.(*http.Transport).Clone(), f.srv.URL, m, log), m, rec
 }
 
 // recorder holds what the client recorded under each series' exposition

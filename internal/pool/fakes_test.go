@@ -1029,7 +1029,14 @@ func buildRig(t testing.TB, cfg *config.Config, log *logBuf) *rig {
 }
 
 // sideOf is g as one credential's GitHub side.
-func sideOf(g *fakeGitHub) *GitHub { return &GitHub{ScaleSets: g, REST: g, Sweep: g} }
+func sideOf(g interface {
+	scaleSets
+	restAPI
+	sweeper
+},
+) *GitHub {
+	return &GitHub{ScaleSets: g, REST: g, Sweep: g}
+}
 
 // sectionHash is the hash of the section revision rev delivers.
 func sectionHash(rev uint64) string { return fmt.Sprintf("section-%d", rev) }
