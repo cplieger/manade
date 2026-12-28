@@ -27,7 +27,7 @@ require (
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.2
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.46
 	github.com/cplieger/go/textsafe v1.2.0-dev.4
-	github.com/cplieger/go/urlform v1.3.0-dev.5
+	github.com/cplieger/go/urlform v1.3.0-dev.6
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.96
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 )
@@ -37,7 +37,7 @@ require (
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/httpcache v1.2.0-dev.24 // indirect
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
-	github.com/cplieger/go/proxyrule v1.0.0-dev.2 // indirect
+	github.com/cplieger/go/proxyrule v1.0.0-dev.3 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.24 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
