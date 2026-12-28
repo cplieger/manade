@@ -99,7 +99,7 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 		if st, held := g.l.strays[lr.Name]; held {
 			created = st.created
 		}
-		g.l.hold(lr.Name, &stray{res: r, host: i, profile: g.profileIndex(lr.Profile), created: created, scope: lr.Scope})
+		g.l.hold(lr.Name, &stray{res: r, host: i, profile: g.profileIndex(lr.Profile), created: created})
 		g.l.settle(g.now())
 		return
 	}

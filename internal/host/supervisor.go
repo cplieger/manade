@@ -376,7 +376,7 @@ func (s *supervisor) cameUp(ctx context.Context) {
 // its section: the facts check's, or a later step's of a section not yet
 // booted on this host, which b records; nil when err is the host's own,
 // a stop's among them.
-func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unbooted bool) []hostapi.SectionProblem {
+func (*supervisor) refusalOf(ctx context.Context, err error, b *booting, unbooted bool) []hostapi.SectionProblem {
 	if sr, ok := errors.AsType[*hostapi.SectionRefusedError](err); ok {
 		return sr.Errors
 	}

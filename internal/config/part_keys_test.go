@@ -22,9 +22,9 @@ func TestTheVersionFitsThePartsKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, rest, _ := strings.Cut(string(b), "\n")
-	before, now := strings.Fields(rest), partKeys(reflect.TypeFor[Part](), "")
+	before, now := strings.Fields(rest), partKeys(reflect.TypeFor[hostPart](), "")
 	for key, values := range map[string][]string{
-		"network.egress.allow.protocol": Protocol("").Values(), "containers.*.image": shippedImages,
+		"network.egress.allow.protocol": Protocol("").values(), "containers.*.image": shippedImages,
 	} {
 		if !slices.Contains(now, key) {
 			t.Errorf("a part has no key %s", key)
