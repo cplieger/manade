@@ -119,6 +119,31 @@ func TestAStaleProofIsReadBeforeFunding(t *testing.T) {
 	}
 }
 
+// A job GitHub has assigned already gets no runner on an old proof: the
+// repository can have turned public since.
+func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
+	t.Run("an old proof is read again", func(t *testing.T) {
+		fx := newFixture(t)
+		fx.advance(proofAge)
+		fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
+		if got := fx.p.owed(); len(got) != 0 {
+			t.Fatalf("%d starts on a stale proof, want none", len(got))
+		}
+		if got := fx.startAll(t); got != 1 {
+			t.Errorf("%d starts after the read, want the job's", got)
+		}
+	})
+	t.Run("a failed read starts nothing", func(t *testing.T) {
+		fx := newFixture(t)
+		fx.advance(proofAge)
+		fx.gh.private = map[string]error{"acme/app": errFake}
+		fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
+		if got := fx.startAll(t); got != 0 {
+			t.Errorf("%d starts with nothing proven, want none", got)
+		}
+	})
+}
+
 func TestAFailedVisibilityReadIsRetriedAMinuteLater(t *testing.T) {
 	fx := newFixture(t)
 	fx.skipRecheck()

@@ -348,12 +348,16 @@ func (p *Pool) prove(sc *scope, private bool, err error, at time.Time) {
 			p.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Key, "after", at.Sub(sc.failed).String())
 		}
 		sc.failed, sc.proof = time.Time{}, at
+		p.poke()
 	}
 	p.m.ScopeServing(sc.cfg.Key, p.serving(sc))
 }
 
 // private reports that sc's last visibility read proved it private.
 func (sc *scope) private() bool { return !sc.public && sc.failed.IsZero() && !sc.proof.IsZero() }
+
+// proven is private, by a read under proofAge before now.
+func (sc *scope) proven(now time.Time) bool { return sc.private() && now.Sub(sc.proof) < proofAge }
 
 // serving reports whether sc is served: private, and no session of it held
 // by another process.

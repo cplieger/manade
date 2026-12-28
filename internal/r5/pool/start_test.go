@@ -354,7 +354,7 @@ func TestAStartCutByShutdownIsNoFailure(t *testing.T) {
 	fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	for _, r := range fx.p.owed() {
+	for _, r := range fx.owed(t) {
 		fx.p.start(ctx, r)
 	}
 	if strings.Contains(scrape(t, fx.m), `result="error",scope="acme/app"} 1`) {

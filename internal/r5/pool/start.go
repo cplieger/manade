@@ -81,6 +81,9 @@ func (p *Pool) owed() []*runner {
 			s.asg.unbacked -= min(s.asg.unbacked, max(0, p.fits(s, pending+s.asg.unbacked)-pending))
 		}
 		n := s.asg.stats.Assigned - s.asg.unbacked - len(s.runners) - s.spending(now)
+		if n > 0 && !p.fresh(s.scope, now) {
+			continue
+		}
 		for range n {
 			r := &runner{set: s, name: p.runnerName(s), image: img, res: p.slot(s.profile), created: now}
 			s.runners[r.name] = r
@@ -94,6 +97,15 @@ func (p *Pool) owed() []*runner {
 		}
 	}
 	return out
+}
+
+// fresh reports that a runner may start for sc: it is proven private under
+// proofAge ago. An older proof is read again at once, and its read pokes.
+func (p *Pool) fresh(sc *scope, now time.Time) bool {
+	if sc.private() && !sc.proven(now) {
+		p.wantProof(sc)
+	}
+	return sc.proven(now)
 }
 
 // runnerName is a new runner's name, unique within its scale set, and its
