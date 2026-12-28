@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -167,10 +166,11 @@ func (s *ScaleSets) build(ctx context.Context, scope *config.Scope) (*scaleset.C
 // Ensure finds each scale set of cfg that serves at by its number, or makes it,
 // named for the profile with that name as its only label and runner updates off,
 // and puts right one that differs; at an organization its runner group first. save
-// takes each as soon as it is made. It touches none manade did not make: one with
+// takes each as soon as it is made, and nothing more is made where it fails. It
+// touches none manade did not make: one with
 // the name of a profile's is taken, which leaves that profile out. A failed call
 // is counted as a scale set error.
-func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, at *Stand, save func(ScaleSet)) (sets []ScaleSet, taken map[string]Taken, err error) {
+func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, at *Stand, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
 	c, err := s.client(ctx, s.scope(at.Scope))
 	if err != nil {
 		return nil, nil, err
@@ -182,52 +182,62 @@ func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, at *Stand, s
 	return sets, taken, nil
 }
 
-func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, save func(ScaleSet)) (sets []ScaleSet, taken map[string]Taken, err error) {
-	taken = map[string]Taken{}
-	made, group := maps.Clone(at.Made), defaultGroupID
-	if at.Scope.Kind == config.ScopeOrg {
-		profile := at.Scope.Profiles[0]
-		ss := made[profile]
-		var number int64
-		var other *Taken
-		number, other, err = s.rest.putGroup(ctx, at, ss.Group)
-		switch {
-		case err != nil:
-			return nil, nil, err
-		case other != nil:
-			taken[profile] = *other
-			return nil, taken, nil
-		case number != ss.Group:
-			ss = ScaleSet{Scope: at.Scope.Key, Name: at.Scope.Name, Profile: profile, ID: ss.ID, Group: number}
-			save(ss)
-			made[profile] = ss
-		}
-		group = int(number)
+func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
+	if at.Scope.Kind != config.ScopeOrg {
+		return putAll(ctx, c, cfg, at, defaultGroupID, save)
 	}
+	profile := at.Scope.Profiles[0]
+	ss, other, err := s.grouped(ctx, at, save)
+	switch {
+	case err != nil:
+		return nil, nil, err
+	case other != nil:
+		return nil, map[string]Taken{profile: *other}, nil
+	}
+	with := *at
+	with.Made = map[string]ScaleSet{profile: ss}
+	return putAll(ctx, c, cfg, &with, int(ss.Group), save)
+}
+
+// putAll finds or makes the scale set of each profile that serves at, in group.
+func putAll(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, group int, save func(ScaleSet) error) (sets []ScaleSet, taken map[string]Taken, err error) {
 	all, err := c.ListRunnerScaleSets(ctx, group)
 	if err != nil {
 		return nil, nil, err
 	}
+	taken = map[string]Taken{}
 	for i := range cfg.Profiles {
 		p := cfg.Profiles[i].Name
 		if !at.Scope.Serves(p) {
 			continue
 		}
-		ss, other, err := put(ctx, c, all, group, made[p], p)
-		switch {
-		case err != nil:
-			return nil, nil, err
-		case other != nil:
+		ss, other, err := put(ctx, c, all, group, at.Made[p], p)
+		if other != nil {
 			taken[p] = *other
 			continue
 		}
 		ss.Scope, ss.Name, ss.Profile = at.Scope.Key, at.Scope.Name, p
-		if ss.ID != made[p].ID {
-			save(ss)
+		if err == nil && ss.ID != at.Made[p].ID {
+			err = save(ss)
+		}
+		if err != nil {
+			return nil, nil, err
 		}
 		sets = append(sets, ss)
 	}
 	return sets, taken, nil
+}
+
+// grouped answers what manade made at the organization at with the number of its
+// runner group, which it finds or makes.
+func (s *ScaleSets) grouped(ctx context.Context, at *Stand, save func(ScaleSet) error) (ScaleSet, *Taken, error) {
+	ss := at.Made[at.Scope.Profiles[0]]
+	number, other, err := s.rest.putGroup(ctx, at, ss.Group)
+	if err != nil || other != nil || number == ss.Group {
+		return ss, other, err
+	}
+	ss.Scope, ss.Name, ss.Profile, ss.Group = at.Scope.Key, at.Scope.Name, at.Scope.Profiles[0], number
+	return ss, nil, save(ss)
 }
 
 // put finds the scale set named name by the number of made among all of group's,
@@ -261,9 +271,9 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 	return made, nil, nil
 }
 
-// Exists reports whether GitHub still has ss, a scale set of scope: false
-// once GitHub answers not found for its ID or names another scale set by
-// it. Any other failure is an error, counted as a scale set error.
+// Exists reports whether GitHub still has ss, a scale set of scope, under any
+// name: false once GitHub answers not found for its ID. Any other failure is an
+// error, counted as a scale set error.
 func (s *ScaleSets) Exists(ctx context.Context, scope *config.Scope, ss ScaleSet) (bool, error) {
 	c, err := s.client(ctx, s.scope(scope))
 	if err != nil {
@@ -277,7 +287,7 @@ func (s *ScaleSets) Exists(ctx context.Context, scope *config.Scope, ss ScaleSet
 		s.rest.failure(ctx, opScaleSet)
 		return false, failed("scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
 	}
-	return got != nil && got.Name == ss.Profile, nil
+	return got != nil && got.ID == ss.ID, nil
 }
 
 // JIT registers runner name in ss, a scale set of scope. A failure is

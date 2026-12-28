@@ -73,11 +73,14 @@ func (r *REST) putGroup(ctx context.Context, at *Stand, number int64) (int64, *T
 		return 0, nil, err
 	}
 	ours := slices.IndexFunc(groups, func(g actions.RunnerGroup) bool { return number != 0 && g.ID == number })
-	if i := slices.IndexFunc(groups, func(g actions.RunnerGroup) bool { return urlform.EqualASCIIFold(g.Name, name) }); i >= 0 && i != ours {
-		return 0, &Taken{Group: true, ID: groups[i].ID, Name: groups[i].Name}, nil
-	}
+	other := slices.IndexFunc(groups, func(g actions.RunnerGroup) bool { return g.ID != number && urlform.EqualASCIIFold(g.Name, name) })
 	selected := actions.VisibilitySelected
-	if ours < 0 {
+	switch {
+	case ours < 0 && other >= 0:
+		return 0, &Taken{Group: true, ID: groups[other].ID, Name: groups[other].Name}, nil
+	case other >= 0: // ours works as well under the name it has
+		name = groups[ours].Name
+	case ours < 0:
 		made, fault := actions.CreateRunnerGroup(ctx, c, org, &actions.NewRunnerGroup{Name: name, Visibility: selected, RepoIDs: at.Repos})
 		return made.ID, nil, fault
 	}
@@ -87,19 +90,24 @@ func (r *REST) putGroup(ctx context.Context, at *Stand, number int64) (int64, *T
 			return 0, nil, err
 		}
 	}
+	return number, nil, putRepos(ctx, c, org, number, at.Repos)
+}
+
+// putRepos makes repos the list of runner group number, where it is another.
+func putRepos(ctx context.Context, c *forgeapi.Client, org string, number int64, repos []int64) error {
 	list, err := groupRepos(ctx, c, org, number)
 	if err != nil {
-		return 0, nil, err
+		return err
 	}
 	have := make([]int64, len(list))
 	for i := range list {
 		have[i] = list[i].ForgeID
 	}
 	slices.Sort(have)
-	if !slices.Equal(have, slices.Sorted(slices.Values(at.Repos))) {
-		err = actions.SetRunnerGroupRepos(ctx, c, org, number, at.Repos)
+	if slices.Equal(have, slices.Sorted(slices.Values(repos))) {
+		return nil
 	}
-	return number, nil, err
+	return actions.SetRunnerGroupRepos(ctx, c, org, number, repos)
 }
 
 func groupRepos(ctx context.Context, c *forgeapi.Client, org string, number int64) ([]forgeapi.Repository, error) {

@@ -330,8 +330,8 @@ func (g *generation) lacksSets(sc *scope) bool {
 var errUnproven = errors.New("pool: the scope is not proven private")
 
 // errUnknown is a scope whose scale sets are not made while the store does not say
-// which ones manade has.
-var errUnknown = errors.New("pool: the record of the scale sets could not be read")
+// which ones manade has, or did not take the last one.
+var errUnknown = errors.New("pool: the record of the scale sets cannot be read or written")
 
 // stand is sc for GitHub, with what manade made there, and false while that is
 // not known.
@@ -356,7 +356,7 @@ func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 		err = errUnknown
 	// A runner group lets no other repository in from its first moment.
 	case !g.connected(&sc.cfg.Place) || sc.cfg.Kind == config.ScopeOrg || g.look(ectx, sc):
-		sets, taken, err = g.side(&sc.cfg.Place).ScaleSets.Ensure(ectx, g.cfg, at, func(ss github.ScaleSet) { g.reg.record(ctx, []github.ScaleSet{ss}) })
+		sets, taken, err = g.side(&sc.cfg.Place).ScaleSets.Ensure(ectx, g.cfg, at, func(ss github.ScaleSet) error { return g.reg.record(ctx, []github.ScaleSet{ss}) })
 	default:
 		err = cmp.Or(ectx.Err(), errUnproven)
 	}
@@ -401,7 +401,6 @@ func (g *generation) heldBack(sc *scope, taken map[string]github.Taken) {
 // old one takes no job, so each is marked stale.
 func (g *generation) found(b *book, ss github.ScaleSet) {
 	s := g.sets[b]
-	b.ss.Group = ss.Group
 	if b.ss.ID != ss.ID {
 		b.ss.ID = ss.ID
 		for _, rr := range b.runners {
@@ -431,7 +430,7 @@ func (g *generation) runEnsure(ctx context.Context) {
 // while no read has succeeded, then ensures again each scope whose ensure
 // failed or that lost a scale set and opens the sessions they need.
 func (g *generation) ensureTick(ctx context.Context) {
-	g.reg.record(ctx, nil)
+	_ = g.reg.record(ctx, nil)
 	g.retryEnsure(ctx)
 	if ctx.Err() == nil {
 		g.reg.sync()

@@ -300,7 +300,7 @@ func TestOrphansWaitForTheRecordsRead(t *testing.T) {
 	r.records.mu.Lock()
 	r.records.fail = false
 	r.records.mu.Unlock()
-	r.reg.record(t.Context(), nil)
+	_ = r.reg.record(t.Context(), nil)
 	if snap := r.reg.Snapshot(); len(snap.Orphaned) != 1 || snap.Orphaned[0].Profile != "small" {
 		t.Errorf("orphaned %+v, want small's recorded scale set", snap.Orphaned)
 	}

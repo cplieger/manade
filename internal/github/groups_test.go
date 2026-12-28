@@ -58,9 +58,10 @@ func newOrg(t *testing.T) *org {
 func (o *org) ensure() ScaleSet {
 	o.t.Helper()
 	o.saved = nil
-	sets, taken, err := o.Ensure(o.t.Context(), o.cfg, o.at, func(ss ScaleSet) {
+	sets, taken, err := o.Ensure(o.t.Context(), o.cfg, o.at, func(ss ScaleSet) error {
 		o.saved = append(o.saved, ss)
 		o.at.Made[ss.Profile] = ss
+		return nil
 	})
 	if err != nil || len(sets)+len(taken) != 1 {
 		o.t.Fatalf("Ensure = %+v, %+v, %v", sets, taken, err)
@@ -195,6 +196,17 @@ func TestATakenNameIsLeftAlone(t *testing.T) {
 			t.Errorf("Ensure = %+v, taken %+v, saved %+v, %d writes; want group 5 told and nothing done", ss, o.taken, o.saved, o.writes()-before)
 		}
 	})
+	t.Run("the pool's new name", func(t *testing.T) {
+		t.Parallel()
+		o := newOrg(t)
+		ss := o.ensure()
+		o.api.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 5, Name: "other-small", Visibility: "all"})
+		o.at.Scope.RunnerGroup = "other-small"
+		o.byHand(ss.Group, nil, []int64{11})
+		if again := o.ensure(); again != ss || o.group(ss.Group).Name != groupName || len(o.group(ss.Group).RepoIDs) != 2 {
+			t.Errorf("Ensure = %+v, the group %+v; want its own one kept under its old name and put right", again, o.group(ss.Group))
+		}
+	})
 	t.Run("a scale set", func(t *testing.T) {
 		t.Parallel()
 		f := newFake(t)
@@ -202,7 +214,7 @@ func TestATakenNameIsLeftAlone(t *testing.T) {
 		b := newBroker(t, f, "acme/app")
 		b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
 		s, _, _ := newTestScaleSets(t, f, key, &clock{t: time.Now()})
-		sets, taken, err := s.Ensure(t.Context(), cfg, &Stand{Scope: scope(t, cfg, "acme/app")}, func(ScaleSet) {})
+		sets, taken, err := s.Ensure(t.Context(), cfg, &Stand{Scope: scope(t, cfg, "acme/app")}, func(ScaleSet) error { return nil })
 		if err != nil || len(sets) != 1 || sets[0].Profile != "big" || taken["small"] != (Taken{ID: 1, Name: "small"}) || len(taken) != 1 {
 			t.Errorf("Ensure = %+v, taken %+v, %v; want big made and small told", sets, taken, err)
 		}
@@ -240,5 +252,17 @@ func TestAnOrganizationsPlaceIsProven(t *testing.T) {
 				t.Errorf("Private = %v, %v; want %v", ok, err, tc.want)
 			}
 		})
+	}
+}
+
+// Nothing is made on top of a group the store did not take: after a restart nobody
+// could say whose it is.
+func TestNothingFollowsAGroupTheStoreDidNotTake(t *testing.T) {
+	t.Parallel()
+	o := newOrg(t)
+	full := errors.New("test: the disk is full")
+	sets, _, err := o.Ensure(t.Context(), o.cfg, o.at, func(ScaleSet) error { return full })
+	if err == nil || len(sets) != 0 || len(o.sets.sets) != 0 {
+		t.Errorf("Ensure = %+v, %v with %d scale sets at GitHub; want an error and none", sets, err, len(o.sets.sets))
 	}
 }

@@ -20,7 +20,10 @@ func TestEnsureUnderASecondKeyFindsTheScaleSet(t *testing.T) {
 		cfg, key := load(t, app, sessionLayout)
 		s, _, _ := newTestScaleSets(t, f, key, &clock{t: time.Now()})
 		var err error
-		if sets[i], _, err = s.Ensure(t.Context(), cfg, &Stand{Scope: scope(t, cfg, "acme/app"), Made: made}, func(ss ScaleSet) { made[ss.Profile] = ss }); err != nil || len(sets[i]) != 1 {
+		if sets[i], _, err = s.Ensure(t.Context(), cfg, &Stand{Scope: scope(t, cfg, "acme/app"), Made: made}, func(ss ScaleSet) error {
+			made[ss.Profile] = ss
+			return nil
+		}); err != nil || len(sets[i]) != 1 {
 			t.Fatalf("Ensure with an App %v = %+v, %v", app, sets[i], err)
 		}
 	}

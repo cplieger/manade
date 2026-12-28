@@ -326,3 +326,20 @@ func TestAForeignJobStopsItsScaleSet(t *testing.T) {
 		})
 	}
 }
+
+// GitHub gives the scale set a foreign job while a runner is being registered for
+// another: that runner never starts, and its registration goes.
+func TestAForeignJobStopsAStartUnderWay(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, numbered())
+	r.pass()
+	r.gh.set(func(g *fakeGitHub) {
+		g.onJIT = func() {
+			r.poll(r.shared(), github.Stats{Assigned: 2}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+		}
+	})
+	r.assign(r.shared(), 1, 0)
+	if got := r.hosts[0].running(); len(got) != 0 || len(r.gh.regs) != 0 {
+		t.Errorf("runners %v and registrations %v, want none", got, r.gh.regs)
+	}
+}

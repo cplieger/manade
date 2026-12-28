@@ -35,7 +35,7 @@ type Links interface {
 // scaleSets is the scale-set side the pool drives, one per credential:
 // every call names its scope.
 type scaleSets interface {
-	Ensure(ctx context.Context, cfg *config.Config, at *github.Stand, save func(github.ScaleSet)) (sets []github.ScaleSet, taken map[string]github.Taken, err error)
+	Ensure(ctx context.Context, cfg *config.Config, at *github.Stand, save func(github.ScaleSet) error) (sets []github.ScaleSet, taken map[string]github.Taken, err error)
 	Private(ctx context.Context, at *github.Stand) (bool, error)
 	Listen(ctx context.Context, scope *config.Scope, ss github.ScaleSet, owner string, h github.Handler)
 	JIT(ctx context.Context, scope *config.Scope, ss github.ScaleSet, name string) (github.JIT, error)
@@ -204,7 +204,7 @@ func (r *Registry) Run(ctx context.Context) {
 	sessions, endSessions := context.WithCancel(calls)
 	defer endSessions()
 	r.listenUnder(sessions)
-	r.record(calls, nil)
+	_ = r.record(calls, nil)
 	r.install(calls, r.take()).run(calls)
 	r.sync()
 	for {
@@ -443,17 +443,21 @@ func (r *Registry) Snapshot() Snapshot {
 	return g.snapshot()
 }
 
-// made answers what manade made at scope, by profile, and false while the store's
-// record could not be read: nothing is made then, since it can be there already.
+// made answers what manade made at scope, by profile, and false while the store
+// could not be read or did not take the last of it. Nothing is made then: a restart
+// would find what is there under manade's names, and nobody to say whose it is.
 func (r *Registry) made(scope string) (map[string]github.ScaleSet, bool) {
 	r.rmu.Lock()
 	defer r.rmu.Unlock()
 	out := map[string]github.ScaleSet{}
-	for _, from := range []map[setKey]github.ScaleSet{r.recorded, r.unrecorded} {
-		for k, ss := range from {
-			if k.scope == scope {
-				out[k.profile] = ss
-			}
+	for k, ss := range r.recorded {
+		if k.scope == scope {
+			out[k.profile] = ss
+		}
+	}
+	for k := range r.unrecorded {
+		if k.scope == scope {
+			return nil, false
 		}
 	}
 	return out, r.recorded != nil
@@ -463,7 +467,7 @@ func (r *Registry) made(scope string) (map[string]github.ScaleSet, bool) {
 // made, with those an earlier call left unrecorded, reading the record
 // first if no read has succeeded. A failed read or write leaves them for
 // the next call, which the ensure loop makes every tick.
-func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
+func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) error {
 	r.rmu.Lock()
 	defer r.rmu.Unlock()
 	for _, ss := range sets {
@@ -473,7 +477,7 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 		got, err := r.d.Records.ScaleSets(ctx)
 		if err != nil {
 			r.d.Log.Warn("Reading the recorded scale sets failed, so none reads as orphaned and none ensured is recorded until a read succeeds", "error", err)
-			return
+			return err
 		}
 		r.recorded = map[setKey]github.ScaleSet{}
 		for _, ss := range got {
@@ -489,16 +493,17 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 		}
 	}
 	if len(fresh) == 0 {
-		return
+		return nil
 	}
 	if err := r.d.Records.RecordScaleSets(ctx, fresh, r.now()); err != nil {
 		r.d.Log.Warn("Recording ensured scale sets failed, so the ensure loop's next tick records them", "error", err)
-		return
+		return err
 	}
 	for _, ss := range fresh {
 		r.recorded[keyOf(ss)] = ss
 		delete(r.unrecorded, keyOf(ss))
 	}
+	return nil
 }
 
 // prune reads each orphaned scale set under g's credential and drops the

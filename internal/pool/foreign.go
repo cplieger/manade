@@ -31,6 +31,9 @@ func (s *set) strange(now time.Time) bool {
 	return false
 }
 
+// barred reports that no runner of s may start or wait for a job now.
+func (s *set) barred(now time.Time) bool { return s.scope.refused() || s.strange(now) }
+
 // has reports whether the repository named name has its place at sc.
 func (sc *scope) has(name string) bool {
 	return slices.ContainsFunc(sc.repos, func(r *repo) bool { return urlform.EqualASCIIFold(r.cfg.Name, name) })

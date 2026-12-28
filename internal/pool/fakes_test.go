@@ -476,6 +476,8 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 // fakeGitHub is GitHub's scale sets and REST reads: registrations by ID,
 // and the ones that hold a job, which GitHub refuses to remove.
 type fakeGitHub struct {
+	// onJIT runs before each JIT config.
+	onJIT func()
 	// names holds what somebody else made in the place of a scale set or group.
 	names map[setKey]github.Taken
 	// lists are the repositories of each runner group.
@@ -591,7 +593,7 @@ func (g *fakeGitHub) takeOps() []string {
 	return out
 }
 
-func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, at *github.Stand, save func(github.ScaleSet)) (sets []github.ScaleSet, taken map[string]github.Taken, err error) {
+func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, at *github.Stand, save func(github.ScaleSet) error) (sets []github.ScaleSet, taken map[string]github.Taken, err error) {
 	sc := at.Scope
 	g.mu.Lock()
 	g.ensures++
@@ -635,7 +637,9 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, at *github.St
 				g.lists[sc.Key] = slices.Clone(at.Repos)
 			}
 			if at.Made[pr.Name].ID != id {
-				save(ss)
+				if err := save(ss); err != nil {
+					return nil, nil, err
+				}
 			}
 			sets = append(sets, ss)
 		}
@@ -648,6 +652,9 @@ func (*fakeGitHub) Listen(ctx context.Context, _ *config.Scope, _ github.ScaleSe
 }
 
 func (g *fakeGitHub) JIT(context.Context, *config.Scope, github.ScaleSet, string) (github.JIT, error) {
+	if g.onJIT != nil {
+		g.onJIT()
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.jitFail {
@@ -1100,7 +1107,7 @@ func (r *rig) restart() {
 	})
 	r.reg.now = func() time.Time { return r.now }
 	r.reg.spawn = r.sessions.spawn
-	r.reg.record(context.Background(), nil)
+	_ = r.reg.record(context.Background(), nil)
 	r.install(r.reg.take())
 }
 

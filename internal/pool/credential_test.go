@@ -76,7 +76,7 @@ type credentialGitHub struct {
 
 const closeAfter = 50 * time.Millisecond
 
-func (g *credentialGitHub) Ensure(ctx context.Context, cfg *config.Config, at *github.Stand, save func(github.ScaleSet)) (sets []github.ScaleSet, taken map[string]github.Taken, err error) {
+func (g *credentialGitHub) Ensure(ctx context.Context, cfg *config.Config, at *github.Stand, save func(github.ScaleSet) error) (sets []github.ScaleSet, taken map[string]github.Taken, err error) {
 	g.ensureMu.Lock()
 	g.ensures++
 	g.ensureMu.Unlock()

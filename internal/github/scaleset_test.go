@@ -43,7 +43,10 @@ func TestEnsure(t *testing.T) {
 	s, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	at := &Stand{Scope: scope(t, cfg, "acme/app"), Made: map[string]ScaleSet{"small": {ID: 1}, "big": {ID: 4}, "wide": {ID: 5}}}
 	var saved []ScaleSet
-	sets, taken, err := s.Ensure(t.Context(), cfg, at, func(ss ScaleSet) { saved = append(saved, ss) })
+	sets, taken, err := s.Ensure(t.Context(), cfg, at, func(ss ScaleSet) error {
+		saved = append(saved, ss)
+		return nil
+	})
 	if err != nil || len(taken) != 0 {
 		t.Fatalf("Ensure(acme/app) = %+v, %v", taken, err)
 	}
@@ -62,7 +65,7 @@ func TestEnsure(t *testing.T) {
 		t.Errorf("updates %v and the other one %+v, want 1, 4 and 5 put right and 2 left alone", b.patches, b.sets[2])
 	}
 	b.scaleSetsFail = true
-	if _, _, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) {}); err == nil {
+	if _, _, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) error { return nil }); err == nil {
 		t.Error("Ensure answered with GitHub refusing the list")
 	}
 	if v := sample(t, m, `manade_github_errors_total{op="scaleset"}`); v != 1 {
@@ -164,8 +167,8 @@ func TestAnotherInstallationGetsAClientOfItsOwn(t *testing.T) {
 	}
 }
 
-// A recorded scale set is gone once GitHub answers 404 for its ID or names
-// another set by it; any other failure tells nothing.
+// A recorded scale set is gone once GitHub answers 404 for its ID, and under any
+// name it is manade's; any other failure tells nothing.
 func TestExists(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
@@ -181,7 +184,7 @@ func TestExists(t *testing.T) {
 	}{
 		{name: "present", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}, found: true},
 		{name: "notFound", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}},
-		{name: "anotherSetUnderTheID", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 2}},
+		{name: "renamedByHand", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 2}, found: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			found, err := s.Exists(t.Context(), sc, tc.ss)
