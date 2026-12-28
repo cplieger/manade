@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
+	"github.com/cplieger/manade/internal/serving"
 )
 
 const (
@@ -33,6 +34,8 @@ const ensureTimeout = time.Minute
 // ledger and queue, its per-host loops and its start worker. Its records
 // pass to the next generation, which boots through the same path.
 type generation struct {
+	// pruned is when the last look for scale sets nobody needs began.
+	pruned time.Time
 	// rechecked is when the last pass over every scope began; born, when
 	// the generation was built; stepped, when the pass loop last ended a
 	// pass, zero before one.
@@ -57,15 +60,17 @@ type generation struct {
 	// stopLoops ends the loops at their next pass boundary; nil until start.
 	stopLoops context.CancelFunc
 	// settled holds each stop handed to the settler.
-	settled map[setKey]bool
+	settled map[serving.Out]bool
+	// out are the repositories GitHub has to take out of a profile.
+	out []serving.Out
 	// departed holds, by scope key, the registration removals owed in
 	// scopes the settings no longer hold.
-	departed map[string]map[string]int64
-	place    func(key string) (config.Scope, bool)
-	hosts    []*host
-	wg       sync.WaitGroup
-	rev      uint64
-	mu       sync.Mutex
+	departed  map[string]map[string]int64
+	place     func(key string) (config.Scope, bool)
+	hosts     []*host
+	wg        sync.WaitGroup
+	rev, turn uint64
+	mu        sync.Mutex
 	// booting holds health at starting until the first generation's boot
 	// pass has adopted every runner its hosts list.
 	booting, stopping bool
@@ -76,7 +81,7 @@ func newGeneration(r *Registry, s *Settings) *generation {
 	g := &generation{
 		reg: r, d: &r.d, sides: s.Sides, cfg: cfg, sections: s.Sections, ending: s.ending, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
 		l: newLedger(cfg), booting: true, kick: make(chan struct{}, 1), verify: make(chan struct{}, 1), reensure: make(chan struct{}, 1),
-		scopes: map[string]*scope{}, repos: map[string]*repo{}, sets: map[*book]*set{}, settled: map[setKey]bool{}, departed: map[string]map[string]int64{}, born: r.now(),
+		scopes: map[string]*scope{}, repos: map[string]*repo{}, sets: map[*book]*set{}, settled: map[serving.Out]bool{}, out: s.Out, turn: s.Turn, departed: map[string]map[string]int64{}, born: r.now(),
 	}
 	for i := range cfg.Hosts {
 		g.hosts = append(g.hosts, &host{cfg: &cfg.Hosts[i], want: make(chan struct{}, 1), wake: make(chan struct{}, 1)})
@@ -130,6 +135,9 @@ type scope struct {
 	// zero while they succeed. above is when a poll last reported capacity
 	// above its assignments, which keeps the proof refreshed.
 	proof, read, failed, above time.Time
+	// written is when this generation last put the list of an organization's runner
+	// group right.
+	written time.Time
 	// ensureErr is why the scope's scale sets could not be ensured, nil
 	// once they are; the ensure loop retries it.
 	ensureErr error
@@ -374,7 +382,7 @@ func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 		return
 	}
 	g.heldBack(sc, taken)
-	sc.ensureErr, sc.unsure = nil, false
+	sc.ensureErr, sc.unsure, sc.written = nil, false, g.now()
 	if sc.cfg.Kind == config.ScopeOrg && len(sets) > 0 {
 		g.wantProof(sc)
 	}
@@ -535,7 +543,7 @@ func (g *generation) left() bool {
 // scale set and host remain, marked stale when its profile's spec changed,
 // and becomes a stray its next listing judges where its scale set went.
 func (g *generation) takeOver(old *generation) {
-	g.rechecked, g.booting = old.rechecked, old.booting
+	g.rechecked, g.pruned, g.booting = old.rechecked, old.pruned, old.booting
 	for key, sc := range g.scopes {
 		if o := old.scopes[key]; o != nil {
 			sc.carry(o)
@@ -622,7 +630,7 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 		switch {
 		case h < 0:
 		case nb == nil:
-			g.l.hold(name, &stray{created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), recheck: true, busy: r.state == busy})
+			g.l.hold(name, &stray{set: keyOf(ob.ss), created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), recheck: true, busy: r.state == busy})
 		default:
 			c := *r
 			c.host, c.stale = h, r.stale || !same || !g.stillFor(nb, h, &old.hosts[r.host].cfg.Network)

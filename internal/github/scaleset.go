@@ -17,6 +17,7 @@ import (
 	"github.com/actions/scaleset"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/forgeapi/v3/github/actions"
 	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -284,19 +285,54 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 	return made, nil, nil
 }
 
-// Exists reports whether GitHub still has ss, a scale set of scope, under any
-// name. A failure is counted as a scale set error.
-func (s *ScaleSets) Exists(ctx context.Context, scope *config.Scope, ss ScaleSet) (bool, error) {
-	c, err := s.client(ctx, s.scope(scope))
-	if err != nil {
-		return false, err
-	}
-	found, err := still(ctx, c, ss.ID)
+// Delete deletes ss, which manade made at scope, and then its runner group, where it
+// has one that no other scale set stands in. What is gone already counts as deleted.
+// A failure is counted as a scale set error.
+func (s *ScaleSets) Delete(ctx context.Context, scope *config.Scope, ss ScaleSet) error {
+	err := s.remove(ctx, scope, ss)
 	if err != nil {
 		s.rest.failure(ctx, opScaleSet)
-		return false, failed("scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
+		return failed("deleting scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
 	}
-	return found, nil
+	return nil
+}
+
+func (s *ScaleSets) remove(ctx context.Context, scope *config.Scope, ss ScaleSet) error {
+	if scope.Kind == config.ScopeRepo {
+		// The number is one of the repository at that name, which can be another now.
+		_, name, err := s.rest.repository(ctx, scope)
+		if err == nil && !urlform.EqualASCIIFold(name, scope.Name) {
+			err = errRenamed
+		}
+		if err != nil {
+			return err
+		}
+	}
+	c, err := s.client(ctx, s.scope(scope))
+	if err != nil {
+		return err
+	}
+	if ss.ID != 0 {
+		found, err := still(ctx, c, ss.ID)
+		if found {
+			err = c.DeleteRunnerScaleSet(ctx, ss.ID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if ss.Group == 0 {
+		return nil
+	}
+	others, err := c.ListRunnerScaleSets(ctx, int(ss.Group))
+	if err != nil || len(others) > 0 {
+		return err
+	}
+	forge, err := s.rest.auth.forge(ctx, &scope.Place)
+	if err != nil {
+		return err
+	}
+	return actions.DeleteRunnerGroup(ctx, forge, scope.Owner, ss.Group)
 }
 
 // still reports whether GitHub has scale set id. For a deleted one it answers not

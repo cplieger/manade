@@ -16,6 +16,8 @@ const (
 	// recheckEvery is the pass that reads every scope's visibility, idle and
 	// public ones included.
 	recheckEvery = 10 * time.Minute
+	// pruneEvery is how often scale sets that nobody needs are looked for.
+	pruneEvery = time.Minute
 	// proofTick is how often the loop looks for a read due.
 	proofTick = 5 * time.Second
 	// refreshMargin is how long before proofAge a scope polls keep above
@@ -54,6 +56,10 @@ func (g *generation) visibility(ctx context.Context) {
 	if all {
 		g.rechecked = now
 	}
+	prune := !g.booting && now.Sub(g.pruned) >= pruneEvery
+	if prune {
+		g.pruned = now
+	}
 	unread := g.unread(now, all)
 	if all {
 		for _, sc := range g.scopes {
@@ -67,7 +73,7 @@ func (g *generation) visibility(ctx context.Context) {
 		}
 	}
 	g.routing(ctx, all, now)
-	if all {
+	if prune {
 		g.reg.prune(ctx, g)
 	}
 }
@@ -90,7 +96,7 @@ func (g *generation) unread(now time.Time, all bool) []*scope {
 		if sc.cfg.Kind == config.ScopeOrg && (g.lacksSets(sc) || sc.unsure && sc.ensureErr == nil) {
 			continue
 		}
-		if g.connected(&sc.cfg.Place) && (all || !sc.public && (sc.wanted || sc.refresh(now) || !sc.failed.IsZero() && now.Sub(sc.read) >= proofRetry)) {
+		if g.connected(&sc.cfg.Place) && (all || !sc.public && (sc.wanted || sc.refresh(now) || g.outDue(sc, now) || !sc.failed.IsZero() && now.Sub(sc.read) >= proofRetry)) {
 			out = append(out, sc)
 		}
 	}

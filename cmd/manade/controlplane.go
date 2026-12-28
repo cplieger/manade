@@ -200,7 +200,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	srv := hosts.srv
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(first, &pool.Deps{
-		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: settleLog{r.log},
+		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.readAgain, Log: r.log,
 	})
 	keeper := history.NewHousekeeper(st, source.config.Load, r.log)

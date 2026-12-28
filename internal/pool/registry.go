@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/serving"
 )
 
 // HostAPI is one connected host's API.
@@ -40,7 +41,7 @@ type scaleSets interface {
 	Listen(ctx context.Context, scope *config.Scope, ss github.ScaleSet, owner string, h github.Handler)
 	JIT(ctx context.Context, scope *config.Scope, ss github.ScaleSet, name string) (github.JIT, error)
 	RemoveRunner(ctx context.Context, scope *config.Scope, id int64) error
-	Exists(ctx context.Context, scope *config.Scope, ss github.ScaleSet) (bool, error)
+	Delete(ctx context.Context, scope *config.Scope, ss github.ScaleSet) error
 }
 
 // restAPI is the REST reads the pool makes besides the queue's.
@@ -86,12 +87,16 @@ type Settings struct {
 	// Sides are the GitHub sides by account, none for one with no key.
 	Sides    map[int64]*GitHub
 	Sections map[string]Section
+	// Out are the repositories GitHub has to take out of a profile.
+	Out []serving.Out
 	// ending names the hosts the settings hold no more, whose last jobs still run.
 	ending map[string]bool
 	// Place answers the scope a key names, also one that is no longer served,
 	// and false for one GitHub's last readings do not know.
 	Place    func(key string) (config.Scope, bool)
 	Revision uint64
+	// Turn counts what the pool was given, and Settle names it.
+	Turn uint64
 }
 
 // Deps is what the pool drives; every field but Log, which may be nil for
@@ -138,8 +143,8 @@ type Registry struct {
 	// attempts holds, by repository, the last write of its variable that went
 	// out.
 	attempts map[string]Route
-	// unreadable holds the recorded scale sets whose last read failed.
-	unreadable map[setKey]bool
+	// undeleted holds the recorded scale sets whose last deletion failed.
+	undeleted map[setKey]bool
 	// listed holds each host whose runners were listed in this process.
 	listed  map[string]bool
 	changed chan struct{}
@@ -201,7 +206,7 @@ func (s *Settings) with(hosts []config.Host) *Settings {
 // NewRegistry builds the pool for its first settings revision. It calls
 // nothing until Run.
 func NewRegistry(s *Settings, d *Deps) *Registry {
-	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, unreadable: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
+	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, undeleted: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
 	r.d.Log = cmp.Or(r.d.Log, slog.Default())
 	r.pending = s
 	return r
@@ -557,34 +562,55 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) error {
 	return nil
 }
 
-// prune reads each orphaned scale set under g's credential and drops the
-// record of one GitHub no longer has. A served one's loss is found
-// by its session; a failed read keeps the record and is logged once while
-// it fails.
+// prune deletes each orphaned scale set at GitHub, once its session is closed and
+// its last runner is gone, and drops its record. A failure is logged once while it
+// lasts, and the next pass tries again.
 func (r *Registry) prune(ctx context.Context, g *generation) {
 	for _, ss := range r.orphaned(g.cfg) {
 		scope := g.scopeConfig(ss.Scope)
-		if scope == nil || ss.ID == 0 { // not to be seen now, which is not gone, or a group alone
+		if scope == nil || !g.connected(&scope.Place) || r.opened(keyOf(ss)) || g.runs(ss) {
 			continue
 		}
 		ss.Name = scope.Name
-		found, err := g.side(&scope.Place).ScaleSets.Exists(ctx, scope, ss)
+		err := g.side(&scope.Place).ScaleSets.Delete(ctx, scope, ss)
 		if ctx.Err() != nil {
 			return
 		}
 		r.rmu.Lock()
 		k := keyOf(ss)
-		if err != nil && !r.unreadable[k] {
-			r.d.Log.Warn("Reading a recorded scale set failed, so its record is kept until a read tells", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID, "error", err)
+		if err != nil && !r.undeleted[k] {
+			r.d.Log.Warn("Deleting a scale set that nobody needs any more failed, so the pool tries again every minute", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID, "error", err)
 		}
-		if r.unreadable[k] = err != nil; err == nil {
-			delete(r.unreadable, k)
+		if r.undeleted[k] = err != nil; err == nil {
+			delete(r.undeleted, k)
 		}
 		r.rmu.Unlock()
-		if err == nil && !found {
+		if err == nil {
 			r.drop(ctx, ss)
 		}
 	}
+}
+
+// opened reports a session on the scale set k.
+func (r *Registry) opened(k setKey) bool {
+	r.smu.Lock()
+	defer r.smu.Unlock()
+	return r.sessions[k] != nil
+}
+
+// standing answers the scale sets the store's record holds, and false before it was
+// read.
+func (r *Registry) standing() (map[setKey]bool, bool) {
+	r.rmu.Lock()
+	defer r.rmu.Unlock()
+	out := map[setKey]bool{}
+	for k := range r.recorded {
+		out[k] = true
+	}
+	for k := range r.unrecorded {
+		out[k] = true
+	}
+	return out, r.recorded != nil
 }
 
 // drop removes ss's record, with its journal row, unless an ensure has
@@ -596,11 +622,11 @@ func (r *Registry) drop(ctx context.Context, ss github.ScaleSet) {
 		return
 	}
 	if err := r.d.Records.DropScaleSet(ctx, ss, r.now()); err != nil {
-		r.d.Log.Warn("Dropping the record of a scale set GitHub no longer has failed, so the next check drops it", "scope", ss.Name, "profile", ss.Profile, "error", err)
+		r.d.Log.Warn("Dropping the record of a deleted scale set failed, so the next pass drops it", "scope", ss.Name, "profile", ss.Profile, "error", err)
 		return
 	}
 	delete(r.recorded, keyOf(ss))
-	r.d.Log.Info("GitHub no longer has an orphaned scale set, so its record is dropped", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
+	r.d.Log.Info("A scale set that nobody needs any more is deleted", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
 }
 
 // orphaned answers the recorded scale sets cfg would not ensure, each
