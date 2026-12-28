@@ -48,11 +48,14 @@ func TestAppGrantPerScope(t *testing.T) {
 	f.app(42, "/repos/acme/app/installation", "/repos/acme/web/installation", "/orgs/acme/installation")
 	f.route("/repos/acme/web", jsonOK(`{"full_name":"acme/web","private":true,"owner":{"id":1}}`))
 	f.route("/repos/acme/app", jsonOK(`{"full_name":"acme/app","private":true,"owner":{"id":1}}`))
-	f.route("/orgs/acme/actions/runner-groups", jsonOK(`{"runner_groups":[{"name":"Default","allows_public_repositories":false}]}`))
-	for _, key := range []string{"acme/web", "acme/app", "acme"} {
-		if ok, err := r.Private(t.Context(), scope(t, cfg, key)); !ok || err != nil {
+	f.route("/orgs/acme/actions/runners/5", jsonOK(`{"busy":true}`))
+	for _, key := range []string{"acme/web", "acme/app"} {
+		if ok, err := r.private(t.Context(), scope(t, cfg, key)); !ok || err != nil {
 			t.Fatalf("Private(%s) = %v, %v", key, ok, err)
 		}
+	}
+	if _, found, err := r.Runner(t.Context(), &scope(t, cfg, "acme").Place, 5); !found || err != nil {
+		t.Fatalf("Runner(acme) = %v, %v", found, err)
 	}
 	got := mints(t, f, mint42)
 	if len(got) != 3 {
@@ -64,8 +67,8 @@ func TestAppGrantPerScope(t *testing.T) {
 			t.Errorf("repo-scope grant %d = %+v, want metadata, administration and actions read over %d alone", i, got[i], want)
 		}
 	}
-	if org := got[2]; !maps.Equal(org.Permissions, map[string]string{"metadata": "read", "organization_self_hosted_runners": "read"}) || org.Repositories != nil {
-		t.Errorf("org-scope grant = %+v, want metadata and self-hosted runners read with no repository list", org)
+	if org := got[2]; !maps.Equal(org.Permissions, map[string]string{"metadata": "read", "organization_self_hosted_runners": "write"}) || org.Repositories != nil {
+		t.Errorf("org-scope grant = %+v, want metadata read and self-hosted runners written, with no repository list", org)
 	}
 	if c := f.seen("/repos/acme/web"); len(c) != 1 || !strings.HasPrefix(c[0].header.Get("Authorization"), "Bearer ghs_minted") {
 		t.Errorf("read = %+v, want it sent with the minted token", c)
@@ -90,10 +93,10 @@ func TestAppGoneRepositoryStopsOnlyItsScope(t *testing.T) {
 		minted(w, req)
 	})
 	f.route("/repos/acme/app", jsonOK(`{"full_name":"acme/app","private":true,"owner":{"id":1}}`))
-	if ok, err := r.Private(t.Context(), scope(t, cfg, "acme/web")); ok || err == nil {
+	if ok, err := r.private(t.Context(), scope(t, cfg, "acme/web")); ok || err == nil {
 		t.Errorf("Private(acme/web) = %v, %v; want the refused mint to prove nothing", ok, err)
 	}
-	if ok, err := r.Private(t.Context(), scope(t, cfg, "acme/app")); !ok || err != nil {
+	if ok, err := r.private(t.Context(), scope(t, cfg, "acme/app")); !ok || err != nil {
 		t.Errorf("Private(acme/app) = %v, %v; want its own grant to mint and read", ok, err)
 	}
 }
@@ -104,7 +107,7 @@ func TestRefusedMintFundsNothing(t *testing.T) {
 	r, _, _ := newTestREST(t, f, gh)
 	f.route("/repos/acme/app/installation", jsonOK(`{"id":42}`))
 	f.route(mint42, reply(http.StatusUnprocessableEntity, `{"message":"permission not granted"}`))
-	if ok, err := r.Private(t.Context(), scope(t, cfg, "acme/app")); ok || err == nil {
+	if ok, err := r.private(t.Context(), scope(t, cfg, "acme/app")); ok || err == nil {
 		t.Errorf("Private = %v, %v; want a refused mint to prove nothing", ok, err)
 	}
 	s := NewSweep(r)
@@ -128,7 +131,7 @@ func TestAnotherInstallationMintsAnew(t *testing.T) {
 	after := before
 	after.InstallationID = 43
 	for _, s := range []*config.Scope{&before, &before, &after, &after} {
-		if ok, err := r.Private(t.Context(), s); !ok || err != nil {
+		if ok, err := r.private(t.Context(), s); !ok || err != nil {
 			t.Fatalf("Private on installation %d = %v, %v", s.InstallationID, ok, err)
 		}
 	}

@@ -60,6 +60,7 @@ func (g *generation) polled(ss github.ScaleSet, poll *github.Poll) {
 		g.mu.Unlock()
 		return
 	}
+	g.admit(s, ss, poll)
 	g.gate()
 	g.watch(g.now())
 	s.polled = poll.Ended
@@ -156,12 +157,16 @@ func (g *generation) scopeDetail(sc *scope) string {
 		return detailPublic
 	case sc.ensureErr != nil:
 		return ensureDetail(sc.ensureErr)
+	case len(sc.taken) > 0:
+		return detailNameTaken
 	case anySet(func(s *set) bool { return s.lost }):
 		return detailScaleSetLost
 	case anySet(func(s *set) bool { return s.held }):
 		return detailHeldByOtherPool
 	case !sc.private():
 		return DetailVisibilityUnproved
+	case anySet(func(s *set) bool { return s.strange(g.now()) }):
+		return detailForeignJob
 	}
 	return ""
 }

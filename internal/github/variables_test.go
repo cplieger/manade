@@ -21,7 +21,7 @@ func TestVariableWriteMintsItsOwnGrant(t *testing.T) {
 	f.route("/repos/acme/app", jsonOK(`{"full_name":"acme/app","private":true,"owner":{"id":1}}`))
 	f.route(varPath, reply(http.StatusCreated, `{}`))
 	app := scope(t, cfg, "acme/app")
-	if ok, err := r.Private(t.Context(), app); !ok || err != nil {
+	if ok, err := r.private(t.Context(), app); !ok || err != nil {
 		t.Fatalf("Private = %v, %v", ok, err)
 	}
 	if err := r.SetVariable(t.Context(), &app.Place, "MANADE_RUNNER", "small"); err != nil {

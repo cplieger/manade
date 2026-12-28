@@ -38,8 +38,6 @@ const (
 	maxBody = 8 << 20
 	// requestTimeout bounds one REST read, its retries included.
 	requestTimeout = 30 * time.Second
-	// maxGroupPages bounds the runner-group list at 1,000 groups.
-	maxGroupPages = 10
 )
 
 // discardDelays are the waits before a 401's token is sent again when its
@@ -198,25 +196,25 @@ func (*REST) send(ctx context.Context, c *http.Client, method, token, u string, 
 }
 
 // getJSON reads u on the plain client into v; found is false on a 404.
-func (r *REST) getJSON(ctx context.Context, s *config.Place, u string, v any) (h http.Header, found bool, err error) {
+func (r *REST) getJSON(ctx context.Context, s *config.Place, u string, v any) (found bool, err error) {
 	src, err := r.auth.source(s)
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
 	a, err := r.get(ctx, r.plain, src, u)
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
 	if a.status == http.StatusNotFound {
-		return a.header, false, nil
+		return false, nil
 	}
 	if err := a.err(); err != nil {
-		return nil, false, err
+		return false, err
 	}
 	if err := json.Unmarshal(a.body, v); err != nil {
-		return nil, false, fmt.Errorf("github: decoding an answer: %w", err)
+		return false, fmt.Errorf("github: decoding an answer: %w", err)
 	}
-	return a.header, true, nil
+	return true, nil
 }
 
 // nextPage answers the Link header's next page, which must stay on the API
@@ -245,12 +243,7 @@ func restPath(s *config.Place) string {
 	return "/repositories/" + strconv.FormatInt(s.Repository, 10)
 }
 
-var (
-	errNoGroup      = errors.New("github: the scope's runner group is not among the account's runner groups")
-	errGroupsUnseen = errors.New("github: the account's runner groups answer 404, so the token may not see the account")
-	errRenamed      = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
-	errGroupPublic  = errors.New("github: the runner group answer carries no public-repository setting")
-)
+var errRenamed = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
 
 // failure counts a failed call of op and reports true, or reports false
 // once ctx was cancelled: a call shutdown cut short is no failure. A call
@@ -263,69 +256,29 @@ func (r *REST) failure(ctx context.Context, op Op) bool {
 	return true
 }
 
-// Private reports whether only private repositories of the scope's account reach
-// it: a repo scope's repository is private and still the account's, or an
-// organization scope's runner group admits no public repository. A repository
-// under another name than the scope's is an error, since runners register at the
-// name, and somebody can have made a public repository under the old one. A failed read proves nothing
-// and is counted as a visibility error.
-func (r *REST) Private(ctx context.Context, s *config.Scope) (bool, error) {
-	ok, err := r.private(ctx, s)
+// private reports whether the repository of s is private and still the
+// account's. One under another name than the scope's is an error, since runners
+// register at the name, and somebody can have made a public repository under the
+// old one. A failed read proves nothing and is counted as a visibility error.
+func (r *REST) private(ctx context.Context, s *config.Scope) (bool, error) {
+	var repo struct {
+		Name    string `json:"full_name"`
+		Private *bool  `json:"private"`
+		Owner   struct {
+			ID int64 `json:"id"`
+		} `json:"owner"`
+	}
+	found, err := r.getJSON(ctx, &s.Place, r.api+restPath(&s.Place), &repo)
+	if err == nil && (!found || repo.Private == nil || repo.Owner.ID == 0) {
+		err = errors.New("github: the repository answer carries no visibility or owner")
+	}
+	if err == nil && *repo.Private && repo.Owner.ID == s.Account && !urlform.EqualASCIIFold(repo.Name, s.Name) {
+		err = errRenamed
+	}
 	if err != nil {
 		r.failure(ctx, opVisibility)
 	}
-	return ok, err
-}
-
-func (r *REST) private(ctx context.Context, s *config.Scope) (bool, error) {
-	if s.Kind == config.ScopeRepo {
-		var repo struct {
-			Name    string `json:"full_name"`
-			Private *bool  `json:"private"`
-			Owner   struct {
-				ID int64 `json:"id"`
-			} `json:"owner"`
-		}
-		_, found, err := r.getJSON(ctx, &s.Place, r.api+restPath(&s.Place), &repo)
-		if err == nil && (!found || repo.Private == nil || repo.Owner.ID == 0) {
-			err = errors.New("github: the repository answer carries no visibility or owner")
-		}
-		if err == nil && *repo.Private && repo.Owner.ID == s.Account && !urlform.EqualASCIIFold(repo.Name, s.Name) {
-			err = errRenamed
-		}
-		return err == nil && *repo.Private && repo.Owner.ID == s.Account, err
-	}
-	return r.privateGroup(ctx, s)
-}
-
-// privateGroup reads the scope's runner group through the list's pages.
-func (r *REST) privateGroup(ctx context.Context, s *config.Scope) (bool, error) {
-	u := r.api + restPath(&s.Place) + "/actions/runner-groups?per_page=100"
-	for range maxGroupPages {
-		var list struct {
-			Groups []struct {
-				Public *bool  `json:"allows_public_repositories"`
-				Name   string `json:"name"`
-			} `json:"runner_groups"`
-		}
-		h, found, err := r.getJSON(ctx, &s.Place, u, &list)
-		if err != nil || !found {
-			return false, cmp.Or(err, errGroupsUnseen)
-		}
-		for _, g := range list.Groups {
-			switch {
-			case !urlform.EqualASCIIFold(g.Name, s.RunnerGroup):
-			case g.Public == nil:
-				return false, errGroupPublic
-			default:
-				return !*g.Public, nil
-			}
-		}
-		if u, err = nextPage(r.api, h); err != nil || u == "" {
-			return false, cmp.Or(err, errNoGroup)
-		}
-	}
-	return false, errPages
+	return err == nil && *repo.Private && repo.Owner.ID == s.Account, err
 }
 
 // Runner is a registration's state on GitHub.
@@ -346,7 +299,7 @@ func (r *REST) Runner(ctx context.Context, s *config.Place, id int64) (Runner, b
 		Busy *bool `json:"busy"`
 	}
 	runners := r.api + restPath(s) + "/actions/runners"
-	_, found, err := r.getJSON(ctx, s, runners+"/"+strconv.FormatInt(id, 10), &w)
+	found, err := r.getJSON(ctx, s, runners+"/"+strconv.FormatInt(id, 10), &w)
 	if err == nil && found && w.Busy == nil {
 		err = errNoBusy
 	}
@@ -354,7 +307,7 @@ func (r *REST) Runner(ctx context.Context, s *config.Place, id int64) (Runner, b
 		// GitHub answers 404 for a scope the token cannot see
 		// (https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api).
 		var list struct{}
-		if _, seen, lerr := r.getJSON(ctx, s, runners+"?per_page=1", &list); lerr != nil || !seen {
+		if seen, lerr := r.getJSON(ctx, s, runners+"?per_page=1", &list); lerr != nil || !seen {
 			err = cmp.Or(lerr, errUnseen)
 		}
 	}

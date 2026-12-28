@@ -1,15 +1,12 @@
 package github
 
 import (
-	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -125,7 +122,6 @@ func TestPrivate(t *testing.T) {
 	for _, tc := range []struct {
 		is                      error
 		name, scope, path, body string
-		code                    int
 		want, fails             bool
 	}{
 		{name: "privateRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"Acme/App","private":true,"owner":{"id":1}}`, want: true},
@@ -135,30 +131,13 @@ func TestPrivate(t *testing.T) {
 		{name: "publicRepo", scope: "acme/app", path: "/repositories/11", body: `{"private":false,"owner":{"id":1}}`},
 		{name: "noVisibility", scope: "acme/app", path: "/repositories/11", body: `{"owner":{"id":1}}`, fails: true},
 		{name: "noOwner", scope: "acme/app", path: "/repositories/11", body: `{"private":true}`, fails: true},
-		{
-			name: "privateGroup", scope: "acme", path: "/orgs/acme/actions/runner-groups",
-			body: `{"runner_groups":[{"name":"Default","allows_public_repositories":true},{"name":"ci","allows_public_repositories":false}]}`, want: true,
-		},
-		{
-			name: "publicGroup", scope: "acme", path: "/orgs/acme/actions/runner-groups",
-			body: `{"runner_groups":[{"name":"CI","allows_public_repositories":true}]}`,
-		},
-		{name: "missingGroup", scope: "acme", path: "/orgs/acme/actions/runner-groups", body: `{"runner_groups":[]}`, fails: true, is: errNoGroup},
-		{
-			name: "groupWithoutPublicSetting", scope: "acme", path: "/orgs/acme/actions/runner-groups",
-			body: `{"runner_groups":[{"name":"CI"}]}`, fails: true, is: errGroupPublic,
-		},
-		{
-			name: "groupsUnseen", scope: "acme", path: "/orgs/acme/actions/runner-groups",
-			code: http.StatusNotFound, body: `{"message":"Not Found"}`, fails: true, is: errGroupsUnseen,
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFake(t)
 			cfg, gh := load(t, false, patLayout)
 			r, m, _ := newTestREST(t, f, gh)
-			f.route(tc.path, reply(cmp.Or(tc.code, http.StatusOK), tc.body))
-			got, err := r.Private(t.Context(), scope(t, cfg, tc.scope))
+			f.route(tc.path, jsonOK(tc.body))
+			got, err := r.private(t.Context(), scope(t, cfg, tc.scope))
 			if got != tc.want || (err != nil) != tc.fails || (tc.is != nil && !errors.Is(err, tc.is)) {
 				t.Errorf("Private = %v, %v; want %v, error %v matching %v", got, err, tc.want, tc.fails, tc.is)
 			}
@@ -200,59 +179,11 @@ func TestPrivateCutShortCountsOnlyADeadline(t *testing.T) {
 				case <-time.After(10 * time.Second):
 				}
 			})
-			if _, err := r.Private(ctx, scope(t, cfg, "acme/app")); err == nil {
+			if _, err := r.private(ctx, scope(t, cfg, "acme/app")); err == nil {
 				t.Fatal("Private answered a read cut short")
 			}
 			if got := sample(t, m, `manade_github_errors_total{op="visibility"}`); got != tc.errors {
 				t.Errorf("visibility errors = %v, want %v", got, tc.errors)
-			}
-		})
-	}
-}
-
-// The runner-group list follows its Link pages on the API origin, up to
-// its bound of 10.
-func TestPrivatePagesRunnerGroups(t *testing.T) {
-	const groups = "/orgs/acme/actions/runner-groups"
-	page := func(f *fakeGitHub, n int, names ...string) http.HandlerFunc {
-		var body []string
-		for _, g := range names {
-			body = append(body, fmt.Sprintf(`{"name":%q,"allows_public_repositories":false}`, g))
-		}
-		link := fmt.Sprintf(`<%s%s?per_page=100&page=%d>; rel="next"`, f.srv.URL, groups, n+1)
-		return reply(http.StatusOK, `{"runner_groups":[`+strings.Join(body, ",")+`]}`, "Link", link)
-	}
-	for _, tc := range []struct {
-		route func(f *fakeGitHub)
-		name  string
-		reads int
-		want  bool
-	}{
-		{name: "groupOnPageTwo", reads: 2, want: true, route: func(f *fakeGitHub) {
-			f.route(groups+"?per_page=100", page(f, 1, "Default"))
-			f.route(groups+"?per_page=100&page=2", jsonOK(`{"runner_groups":[{"name":"Default"},{"name":"ci","allows_public_repositories":false}]}`))
-		}},
-		{name: "endlessListFails", reads: 10, route: func(f *fakeGitHub) {
-			f.fallback = func(w http.ResponseWriter, r *http.Request) {
-				n, _ := strconv.Atoi(r.URL.Query().Get("page"))
-				page(f, max(n, 1), "Default")(w, r)
-			}
-		}},
-		{name: "linkOffOriginFails", reads: 1, route: func(f *fakeGitHub) {
-			f.route(groups+"?per_page=100", reply(http.StatusOK, `{"runner_groups":[]}`, "Link", `<https://elsewhere.example/next>; rel="next"`))
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFake(t)
-			cfg, gh := load(t, false, patLayout)
-			r, _, _ := newTestREST(t, f, gh)
-			tc.route(f)
-			got, err := r.Private(t.Context(), scope(t, cfg, "acme"))
-			if got != tc.want || (err == nil) != tc.want {
-				t.Errorf("Private = %v, %v; want %v", got, err, tc.want)
-			}
-			if n := len(f.seen(groups)); n != tc.reads {
-				t.Errorf("group list reads = %d, want %d", n, tc.reads)
 			}
 		})
 	}

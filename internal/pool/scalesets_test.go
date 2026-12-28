@@ -247,9 +247,9 @@ func (g *fakeGitHub) ensureCount() int {
 	return g.ensures
 }
 
-// A record write that fails after an ensure is retried at the ensure
-// loop's next tick, with no second ensure, and an ensure answering the
-// recorded scale set writes nothing. Once a settings change drops the
+// A scale set that was made is not served before the store has its number: the
+// next tick writes it and finds the set by it. An ensure answering the recorded
+// scale set writes nothing. Once a settings change drops the
 // scope, its scale set reads orphaned under the ID GitHub answered, both
 // before the write succeeds and after, and its dropped record is not
 // written again, whether its write was retried or not.
@@ -263,19 +263,12 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 	r.records.mu.Unlock()
 	r.reg.Lost(lost)
 	r.pass()
-	if id := r.small().ss.ID; id != 41 {
-		t.Fatalf("held ID %d after the ensure, want 41", id)
+	if b, rec := r.small(), r.storedSet(app, "small"); b.ss.ID != 1 || !r.p.sets[b].lost || rec.ID != 1 {
+		t.Fatalf("scale set %+v and record %+v with the write refused, want the lost one in both", b.ss, rec)
 	}
-	if rec := r.storedSet(app, "small"); rec.ID != 1 {
-		t.Fatalf("record %+v with the write refused, want the old ID 1 still stored", rec)
-	}
-	ensures := r.gh.ensureCount()
 	r.tick()
-	if rec := r.storedSet(app, "small"); rec.ID != 41 {
-		t.Errorf("record %+v after the next tick, want the new ID 41", rec)
-	}
-	if n := r.gh.ensureCount() - ensures; n != 0 {
-		t.Errorf("%d ensures at the tick, want the record written without one", n)
+	if b, rec := r.small(), r.storedSet(app, "small"); b.ss.ID != 41 || r.p.sets[b].lost || rec.ID != 41 {
+		t.Errorf("scale set %+v and record %+v after the next tick, want 41 in both", b.ss, rec)
 	}
 	r.records.mu.Lock()
 	writes := r.records.writes
@@ -325,29 +318,28 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 	}
 }
 
-// An ensure whose record read fails has its scale sets written at the
-// ensure loop's next tick once a read succeeds, with no second ensure.
-func TestAnEnsureUnrecordedForAFailedReadIsWrittenAtTheNextTick(t *testing.T) {
+// While the store does not say which scale sets manade has, none is made: it can be
+// at GitHub already. The next tick that reads the record goes on.
+func TestNoScaleSetIsMadeWhileItsRecordCannotBeRead(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, oneHost())
 	r.gh.set(func(g *fakeGitHub) { g.idBase = 40 })
-	r.records.mu.Lock()
-	r.records.fail = true
-	r.records.mu.Unlock()
-	r.restart()
-	if id := r.small().ss.ID; id != 41 {
-		t.Fatalf("held ID %d after the boot's ensure, want 41", id)
+	fail := func(on bool) {
+		r.records.mu.Lock()
+		r.records.fail = on
+		r.records.mu.Unlock()
 	}
-	r.records.mu.Lock()
-	r.records.fail = false
-	r.records.mu.Unlock()
+	fail(true)
 	ensures := r.gh.ensureCount()
+	r.restart()
 	r.tick()
-	if rec := r.storedSet(app, "small"); rec.ID != 41 {
-		t.Errorf("record %+v after the next tick, want the boot's ensured ID 41", rec)
+	if n := r.gh.ensureCount() - ensures; n != 0 || r.small() != nil {
+		t.Fatalf("%d ensures with the record unread, and the scale set %+v; want none", n, r.small())
 	}
-	if n := r.gh.ensureCount() - ensures; n != 0 {
-		t.Errorf("%d ensures at the tick, want the record written without one", n)
+	fail(false)
+	r.tick()
+	if b, rec := r.small(), r.storedSet(app, "small"); b == nil || b.ss.ID != 41 || rec.ID != 41 {
+		t.Errorf("scale set %+v and its record %+v after the next tick, want 41 in both", b, rec)
 	}
 }
 

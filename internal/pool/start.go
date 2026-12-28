@@ -69,7 +69,7 @@ func (g *generation) owed() []launch {
 	now := g.now()
 	var out []launch
 	for _, b := range g.l.books {
-		if g.stopping || now.Before(g.sets[b].retryAt) || g.sets[b].scope.refused() {
+		if g.stopping || now.Before(g.sets[b].retryAt) || g.sets[b].barred(now) {
 			continue
 		}
 		for {
@@ -92,9 +92,9 @@ func (g *generation) start(parent context.Context, j launch) {
 	defer cancel()
 	b, r := j.b, j.r
 	g.mu.Lock()
-	scope := g.sets[b].scope.cfg
+	scope, ss := g.sets[b].scope.cfg, b.ss
 	g.mu.Unlock()
-	jit, err := g.side(&scope.Place).ScaleSets.JIT(ctx, scope, b.ss, r.name)
+	jit, err := g.side(&scope.Place).ScaleSets.JIT(ctx, scope, ss, r.name)
 	if err != nil {
 		g.mu.Lock()
 		g.l.end(b, r.name, g.now())
@@ -120,16 +120,19 @@ func (g *generation) start(parent context.Context, j launch) {
 // refusal means the host created nothing, so the registration goes and
 // the slot frees at once; any other failure decides nothing, and the
 // reconciler repeats the POST by name until a list judges it. Nothing is
-// sent, or sent again, for a scope not proven private.
+// sent, or sent again, for a scope not proven private or while a foreign job
+// waits for it.
 func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	g.mu.Lock()
-	sc := g.sets[b].scope
+	s := g.sets[b]
 	g.mu.Unlock()
-	if !g.look(ctx, sc) {
+	private := g.look(ctx, s.scope)
+	g.mu.Lock()
+	if !private || s.barred(g.now()) {
+		g.mu.Unlock()
 		g.giveUp(ctx, b, r)
 		return
 	}
-	g.mu.Lock()
 	hi := r.host
 	h := g.hosts[hi]
 	req := r.req
@@ -170,7 +173,7 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	g.poke()
 }
 
-// giveUp ends r's start, its scope refused or the start's time over: record
+// giveUp ends r's start, its scale set barred or the start's time over: record
 // and registration go. Its assignment starts anew after the next good read.
 func (g *generation) giveUp(ctx context.Context, b *book, r *runner) {
 	g.mu.Lock()
@@ -178,7 +181,7 @@ func (g *generation) giveUp(ctx context.Context, b *book, r *runner) {
 		g.l.end(b, r.name, g.now())
 	}
 	g.mu.Unlock()
-	g.log.Info("A runner is not started, its scope not proven private",
+	g.log.Info("A runner is not started, its scope not proven private or a foreign job waiting for it",
 		"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name)
 	g.unregister(ctx, b.ss.Scope, r.name, r.id)
 	g.poke()

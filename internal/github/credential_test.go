@@ -6,30 +6,30 @@ import (
 	"time"
 )
 
-// A scale set is its repository's, not the credential's: one created under
-// a token is found under an App by name, and none is created (check 6).
-func TestEnsureUnderASecondCredentialFindsTheScaleSetByName(t *testing.T) {
+// A scale set is its repository's, not the key's: one made under a token is found
+// by its number under an App, and none is made.
+func TestEnsureUnderASecondKeyFindsTheScaleSet(t *testing.T) {
 	f := newFake(t)
 	b := newBroker(t, f, "acme/app")
+	f.app(42)
 	f.route("/api/v3/app/installations/42/access_tokens", reply(http.StatusCreated,
 		`{"token":"ghs_scaleset42","expires_at":"`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`"}`))
-	cfg, token := load(t, false, sessionLayout)
-	byToken, _, _ := newTestScaleSets(t, f, token, &clock{t: time.Now()})
-	first, err := byToken.Ensure(t.Context(), cfg, scope(t, cfg, "acme/app"))
-	if err != nil || len(first) != 1 {
-		t.Fatalf("Ensure under the token = %+v, %v", first, err)
-	}
-	cfg, app := load(t, true, sessionLayout)
-	byApp, _, _ := newTestScaleSets(t, f, app, &clock{t: time.Now()})
-	second, err := byApp.Ensure(t.Context(), cfg, scope(t, cfg, "acme/app"))
-	if err != nil || len(second) != 1 || second[0] != first[0] {
-		t.Errorf("Ensure under the App = %+v, %v; want the token's %+v", second, err, first)
-	}
-	b.do(func(b *broker) {
-		if len(b.sets) != 1 {
-			t.Errorf("scale sets on GitHub = %d, want the one the token created", len(b.sets))
+	made := map[string]ScaleSet{}
+	var sets [2][]ScaleSet
+	for i, app := range []bool{false, true} {
+		cfg, key := load(t, app, sessionLayout)
+		s, _, _ := newTestScaleSets(t, f, key, &clock{t: time.Now()})
+		var err error
+		if sets[i], _, err = s.Ensure(t.Context(), cfg, &Stand{Scope: scope(t, cfg, "acme/app"), Made: made}, func(ss ScaleSet) error {
+			made[ss.Profile] = ss
+			return nil
+		}); err != nil || len(sets[i]) != 1 {
+			t.Fatalf("Ensure with an App %v = %+v, %v", app, sets[i], err)
 		}
-	})
+	}
+	if sets[0][0] != sets[1][0] || len(b.sets) != 1 {
+		t.Errorf("under the App %+v, want the token's %+v; %d scale sets at GitHub, want that one", sets[1], sets[0], len(b.sets))
+	}
 }
 
 // The sweep serves each revision's settings: a scope a revision drops is
