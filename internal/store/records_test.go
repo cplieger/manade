@@ -88,17 +88,117 @@ func TestAScaleSetIsDroppedWithItsJournalRow(t *testing.T) {
 	}
 }
 
+// answers is the next of a save that puts rows in the place of all before.
+func answers(rows ...serving.Row) func([]serving.Row, []serving.Repository) []serving.Row {
+	return func([]serving.Row, []serving.Repository) []serving.Row { return rows }
+}
+
 func TestWhomThePoolServesIsKeptWhole(t *testing.T) {
 	s := newStore(t)
 	first := []serving.Row{{Account: 1, Repository: 11, Profile: "small"}, {Account: 1, Repository: 12, Profile: "small"}}
 	leaves := []serving.Row{{Account: 1, Repository: 12, Profile: "small", Leaving: at.Add(time.Hour)}, {Account: 2, Repository: 11, Profile: "large"}}
+	var before []serving.Row
 	for _, want := range [][]serving.Row{first, leaves, nil} {
-		if err := s.SaveServes(t.Context(), want); err != nil {
+		if err := s.Reserve(t.Context(), func(had []serving.Row, _ []serving.Repository) []serving.Row {
+			if !slices.Equal(had, before) {
+				t.Errorf("the rows before are %+v, want %+v", had, before)
+			}
+			return want
+		}); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := s.Serves(t.Context()); err != nil || !slices.Equal(got, want) {
 			t.Errorf("serves = %+v, %v\nwant %+v", got, err, want)
 		}
+		before = want
+	}
+}
+
+func reading(id int64, name string, began time.Time) *Account {
+	return &Account{ID: id, Name: name, Credential: "key", ReadAt: began}
+}
+
+// A repository moves from alice to acme. Whichever reading comes in last, the one
+// that began later counts.
+func TestTheLaterReadingOfARepositoryCounts(t *testing.T) {
+	later := at.Add(time.Second)
+	repo := func(name string) []serving.Repository {
+		return []serving.Repository{{ID: 11, Name: name, Private: true}}
+	}
+	for name, tc := range map[string]struct {
+		readings []func(*Store) error
+		want     []serving.Repository
+	}{
+		"in order": {[]func(*Store) error{
+			func(s *Store) error {
+				return s.SaveReading(t.Context(), reading(1, "alice", at), repo("app"), answers())
+			},
+			func(s *Store) error {
+				return s.SaveReading(t.Context(), reading(2, "acme", later), repo("moved"), answers())
+			},
+			func(s *Store) error {
+				return s.SaveReading(t.Context(), reading(1, "alice", later.Add(1e9)), nil, answers())
+			},
+		}, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}}},
+		"the older one last": {[]func(*Store) error{
+			func(s *Store) error {
+				return s.SaveReading(t.Context(), reading(2, "acme", later), repo("moved"), answers())
+			},
+			func(s *Store) error {
+				return s.SaveReading(t.Context(), reading(1, "alice", at), repo("app"), answers())
+			},
+		}, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}}},
+		"an older one without it": {[]func(*Store) error{
+			func(s *Store) error {
+				return s.SaveReading(t.Context(), reading(1, "alice", later), repo("app"), answers())
+			},
+			func(s *Store) error { return s.SaveReading(t.Context(), reading(1, "alice", at), nil, answers()) },
+		}, []serving.Repository{{ID: 11, Account: 1, Name: "app", Private: true}}},
+		"not to be seen any more": {[]func(*Store) error{
+			func(s *Store) error {
+				return s.SaveReading(t.Context(), reading(1, "alice", at), repo("app"), answers())
+			},
+			func(s *Store) error { return s.SaveReading(t.Context(), reading(1, "alice", later), nil, answers()) },
+		}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t)
+			for _, read := range tc.readings {
+				if err := read(s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got, err := s.Repositories(t.Context()); err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("repositories %+v, %v\nwant %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// A removed key leaves what it reached, for a new one of the same accounts.
+func TestAKeyAndWhatItReached(t *testing.T) {
+	s := newStore(t)
+	key := Credential{Key: "key", Name: "my App", Kind: CredentialApp, Binding: 7, Sealed: "sealed"}
+	if err := errors.Join(s.PutCredential(t.Context(), &key), s.SaveReading(t.Context(), reading(1, "alice", at), nil, answers()), s.NoteCredential(t.Context(), "key", "reconnect")); err != nil {
+		t.Fatal(err)
+	}
+	key.Problem = "reconnect"
+	if got, err := s.Credentials(t.Context()); err != nil || !slices.Equal(got, []Credential{key}) {
+		t.Errorf("keys %+v, %v\nwant %+v", got, err, key)
+	}
+	if ok, err := s.ResealCredential(t.Context(), "key", 8, "other"); ok || err != nil {
+		t.Errorf("a text for another binding = %v, %v; want it refused", ok, err)
+	}
+	a := reading(1, "alice", at)
+	a.Problem, a.Installation = "not_installed", 5
+	if err := errors.Join(s.NoteAccount(t.Context(), a), s.DropCredential(t.Context(), "key")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Accounts(t.Context()); err != nil || !slices.Equal(got, []Account{*a}) {
+		t.Errorf("accounts %+v, %v\nwant %+v", got, err, *a)
+	}
+	if _, found, err := s.Credential(t.Context(), "key"); found || err != nil {
+		t.Errorf("the removed key is there: %v, %v", found, err)
 	}
 }
 
