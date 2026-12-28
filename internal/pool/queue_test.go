@@ -276,16 +276,31 @@ func TestUnassignableJobs(t *testing.T) {
 			t.Errorf("open after 10 minutes = %d, want the job queued again", n)
 		}
 	})
-	t.Run("theLastRoomIsItsBeforeAnIdleScaleSets", func(t *testing.T) {
+	// One room is left. app and lib have a job that GitHub passed over, and a third
+	// scale set has none.
+	t.Run("theLastRoomGoesRound", func(t *testing.T) {
 		t.Parallel()
 		ly := setup()
-		idlePoll(ly, 50*time.Second)
-		idlePoll(ly, 50*time.Second)
-		ly.l.reread(ly.app, lint, ly.at)
+		ly.l.reread(ly.lib, lint, ly.at)
+		for _, b := range []*book{ly.app, ly.lib} {
+			b.skipped = map[jobKey]skip{{"lint", 1}: {until: ly.at.Add(time.Hour), wait: skipFirst}}
+		}
 		ly.l.hosts[0].budget = ly.l.slot(ly.app.profile, 0)
-		ly.lib.lastAssigned = ly.at
-		if app, lib := ly.capacity(ly.app), ly.capacity(ly.lib); app != 1 || lib != 0 {
-			t.Errorf("app is offered %d and lib %d, want the one slot to go to app, whose job waits", app, lib)
+		idle := ly.other
+		idle.lastAssigned, ly.app.lastAssigned = ly.at, ly.at.Add(-time.Minute)
+		turns := map[*book]int{}
+		for range 12 {
+			start := ly.at
+			for _, b := range []*book{idle, ly.app, ly.lib} {
+				turns[b] += ly.capacity(b)
+			}
+			ly.advance(50 * time.Second)
+			for _, b := range []*book{idle, ly.app, ly.lib} {
+				ly.polled(b, start, nil)
+			}
+		}
+		if turns[ly.app] < 2 || turns[ly.lib] < 2 || turns[idle] < 2 {
+			t.Errorf("in 10 minutes app was offered the room %d times, lib %d and the one without a job %d, want at least 2 each", turns[ly.app], turns[ly.lib], turns[idle])
 		}
 	})
 	t.Run("theHoldDoubles", func(t *testing.T) {

@@ -14,6 +14,10 @@ const (
 	countedPoll = 30 * time.Second
 	skipFirst   = 10 * time.Minute
 	skipMax     = 24 * time.Hour
+	// standAgain is how long after its last standing slot a scale set with an
+	// unassignable job comes first again. A poll with one lasts about 50 seconds, so
+	// the others have their turn in between.
+	standAgain = 5 * time.Minute
 )
 
 // allocation is one pass over the queue: what it funds each book beyond

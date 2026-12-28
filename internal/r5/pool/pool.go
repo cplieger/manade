@@ -206,6 +206,8 @@ type set struct {
 	// standSince is when the first poll carrying its standing slot began,
 	// zero without one; standEnded is when its last standing slot ended.
 	standSince, standEnded time.Time
+	// stood is when its last poll carrying a standing slot began.
+	stood time.Time
 	// retryAt holds starts back after a failed one.
 	retryAt time.Time
 	// spent holds when each runner that ended with no JobCompleted naming
@@ -463,19 +465,24 @@ func (p *Pool) view(s *set, now time.Time) view {
 // allocate runs one allocation at now over every scale set, in the order
 // standing slots are offered: organization and enterprise scale sets by
 // when their last standing slot ended, never-held first, then repo scale
-// sets, those with an unassignable job first, since such a slot is all that
-// job can still get, then most recently assigned first.
+// sets, most recently assigned first, but before them each with an
+// unassignable job in its turn, since such a slot is all that job can still
+// get.
 func (p *Pool) allocate(now time.Time) (allocation, []*set, []view) {
 	order := slices.Clone(p.sets)
-	of := make(map[*set]view, len(order))
+	of, turn := make(map[*set]view, len(order)), map[*set]bool{}
 	for _, s := range order {
 		of[s] = p.view(s, now)
+		turn[s] = of[s].skipped > 0 && now.Sub(s.stood) >= standAgain
 	}
 	slices.SortStableFunc(order, func(x, y *set) int {
 		if c := cmp.Compare(b2i(y.org()), b2i(x.org())); c != 0 || x.org() {
 			return cmp.Or(c, x.standEnded.Compare(y.standEnded))
 		}
-		return cmp.Or(cmp.Compare(b2i(of[y].skipped > 0), b2i(of[x].skipped > 0)), y.lastAssigned.Compare(x.lastAssigned))
+		if turn[x] && turn[y] {
+			return x.stood.Compare(y.stood)
+		}
+		return cmp.Or(b2i(turn[y])-b2i(turn[x]), y.lastAssigned.Compare(x.lastAssigned))
 	})
 	views := make([]view, len(order))
 	cs := make([]claim, len(order))

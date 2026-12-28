@@ -36,6 +36,9 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 	if above && !fresh {
 		figure, grants = owed, nil
 	}
+	if len(grants) > len(a.grants[i]) {
+		b.stood = start
+	}
 	room, open := max(0, figure-owed), len(l.open(b, start))
 	for _, h := range grants {
 		b.pend[h]++

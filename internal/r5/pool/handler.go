@@ -16,6 +16,10 @@ const (
 	countedPoll = 30 * time.Second
 	skipFirst   = 10 * time.Minute
 	skipMax     = 24 * time.Hour
+	// standAgain is how long after its last standing slot a repo scale set with
+	// an unassignable job comes first again. A poll with one lasts about 50
+	// seconds, so the others have their turn in between.
+	standAgain = 5 * time.Minute
 )
 
 // Capacity answers the poll's maxCapacity: the scale set's slots, plus the
@@ -56,6 +60,9 @@ func (p *Pool) Capacity(ss github.ScaleSet, start time.Time) int {
 			}
 			f = flight{figure: owed, active: true}
 		}
+	}
+	if f.standing {
+		s.stood = start
 	}
 	switch {
 	case f.standing && s.standSince.IsZero():

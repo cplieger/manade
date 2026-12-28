@@ -135,6 +135,7 @@ func newLedger(cfg *config.Config) *ledger {
 type book struct {
 	unplacedSince time.Time
 	lastAssigned  time.Time
+	stood         time.Time // when its last poll with a standing slot began
 	asg           *assignments
 	runners       map[string]*runner
 	skipped       map[jobKey]skip
@@ -327,20 +328,20 @@ func sum(xs []int) int {
 	return n
 }
 
-// standOrder is the order standing slots are offered in: first the scale sets with an
-// unassignable job, since such a slot is all that job can still get, then those most
-// recently assigned a job.
+// standOrder is the order standing slots are offered in: those most recently assigned
+// a job first, but before them each scale set with an unassignable job in its turn,
+// since such a slot is all that job can still get.
 func (l *ledger) standOrder(now time.Time) []int {
-	order := make([]int, len(l.books))
-	for i := range order {
-		order[i] = i
-	}
-	rank := func(i int) int { // -1 comes first
-		b := l.books[i]
-		return cmp.Compare(len(l.open(b, now)), len(b.asg.waiting(b.jobs)))
+	order, turn := make([]int, len(l.books)), make([]bool, len(l.books))
+	for i, b := range l.books {
+		order[i], turn[i] = i, len(l.open(b, now)) < len(b.asg.waiting(b.jobs)) && now.Sub(b.stood) >= standAgain
 	}
 	slices.SortStableFunc(order, func(i, j int) int {
-		return cmp.Or(cmp.Compare(rank(i), rank(j)), l.books[j].lastAssigned.Compare(l.books[i].lastAssigned))
+		a, b := l.books[i], l.books[j]
+		if turn[i] && turn[j] {
+			return a.stood.Compare(b.stood)
+		}
+		return cmp.Or(b2i(turn[j])-b2i(turn[i]), b.lastAssigned.Compare(a.lastAssigned))
 	})
 	return order
 }
