@@ -47,7 +47,9 @@ func (b *syncBuffer) String() string {
 // paths and its TLS host listener at a free loopback port.
 func useSocket(t *testing.T) string {
 	t.Helper()
-	t.Setenv("HOSTS_LISTEN_ADDR", "127.0.0.1:0")
+	for _, name := range []string{"HOSTS_LISTEN_ADDR", "LISTEN_ADDR", "PLAIN_LISTEN_ADDR"} {
+		t.Setenv(name, "127.0.0.1:0")
+	}
 	useAdminSocket(t)
 	old := hostsSocket
 	hostsSocket = filepath.Join(t.TempDir(), "hosts.sock")

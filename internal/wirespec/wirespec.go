@@ -4,10 +4,21 @@
 package wirespec
 
 import (
+	"context"
+	"errors"
+	"log/slog"
+
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/manade/internal/admin"
+	"github.com/cplieger/manade/internal/api"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/store"
 )
 
 // The tables' documents and reference pages, relative to the module root.
@@ -20,6 +31,12 @@ const (
 	AdminDocument      = "internal/admin/openapi.gen.json"
 	AdminReferenceHTML = "internal/admin/api-reference.gen.html"
 	AdminReferenceMD   = "internal/admin/api-reference.gen.md"
+
+	// The product's document stands in docs too, where people look for it.
+	ProductDocument       = "internal/api/openapi.gen.json"
+	ProductPublicDocument = "docs/openapi.json"
+	ProductReferenceHTML  = "internal/api/api-reference.gen.html"
+	ProductReferenceMD    = "docs/api-reference.gen.md"
 )
 
 // HostEnums are the lists of values the host API's types declare.
@@ -42,6 +59,40 @@ func Admin() (*wiregen.Registry, error) {
 		Title:       "manade admin socket",
 		Description: "The host-only verbs the control plane serves on its admin socket to `manade admin`.",
 	})
+}
+
+// productEnums are the lists of values the product API's types declare.
+var productEnums = []wiregen.EnumRef{wiregen.StringEnum[config.LogLevel](), wiregen.StringEnum[settingsapi.SecretState]()}
+
+// Product answers the registry of the product API's derived table. The table is made
+// from the running pieces, so it is asked for over a new store in dir.
+func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
+	st, err := store.Open(ctx, dir, store.Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	db, err := st.People()
+	if err != nil {
+		return nil, err
+	}
+	people, err := signin.Open(ctx, &signin.Options{DB: db, Secrets: settings.NewSecrets(sealed.NewEphemeral()), Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, people.Close(ctx)) }()
+	t, _, guard, err := api.Table(&api.Options{People: people, Store: st})
+	if err != nil {
+		return nil, err
+	}
+	d, err := httpwire.Derive(t, guard.Codes)
+	if err != nil {
+		return nil, err
+	}
+	return &wiregen.Registry{Table: d, Enums: productEnums, OpenAPI: wiregen.OpenAPIInfo{
+		Title:       "manade",
+		Description: "The API of manade: everything a person can do has a call, and a program does the same with an API key.",
+	}}, nil
 }
 
 // goOnly answers t's registry. Only manade's Go clients call these tables,

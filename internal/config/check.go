@@ -15,6 +15,13 @@ import (
 	"github.com/cplieger/go/urlform"
 )
 
+// Codes are those a finding can have beside the ones every field knows.
+func Codes() []errcode.Code {
+	return []errcode.Code{
+		codeAccessAllElevated, codeAddressNotPrivate, codeBesideOpen, codeHoldsControlPlane, codeHostForbids, codeHostBlocks, codeHostUnknown, codeHostInUse, codeImageNeeds, codeImageForbids, codeNeedsIPv6, codeNeedsOpenHost, codeNeedsSetuid, codeOverRoom, codeProfileRefuses, codeProfileUnknown, codeProfileInUse, codeProtectedPath, codeRegistryUnreachable, codeStarAlone, codeSubnetTaken, codeWritableAbove, codeRepositoryLeaving,
+	}
+}
+
 // Finding is what a rule has against the settings. It holds facts and no words.
 type Finding struct {
 	// Stops names the profile that runs nowhere until this is repaired, set
@@ -287,7 +294,7 @@ func (f *findings) pool(s *Settings) {
 	}
 	f.within("pool.head_reserve_ms", int64(s.Pool.HeadReserve), 1, maxReserve.Milliseconds())
 	f.within("pool.image_refresh_ms", int64(s.Pool.ImageRefresh), minRefresh.Milliseconds(), maxRefresh.Milliseconds())
-	if !slices.Contains([]LogLevel{logDebug, logInfo, logWarn, logError}, s.Log.Level) {
+	if !slices.Contains(s.Log.Level.Values(), string(s.Log.Level)) {
 		f.refuse("log.level", errcode.FieldEnum)
 	}
 	f.within("history.runs_days", int64(s.History.Runs), 7, 400)

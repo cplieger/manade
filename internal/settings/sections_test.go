@@ -16,11 +16,11 @@ func TestANewFindingIsRefused(t *testing.T) {
 		return config.Finding{Path: path, Code: errcode.FieldRange, RestsOn: on}
 	}
 	old, other := of("pool.name", "pool.name"), of("history.runs_days", "history.runs_days")
-	got := refused([]config.Finding{old}, []config.Finding{old, other}, []string{"log.level"})
+	got := Refused([]config.Finding{old}, []config.Finding{old, other}, []string{"log.level"})
 	if want := (errcode.FieldErrors{other.Field}); !slices.Equal(got, want) {
 		t.Errorf("refused = %v, want %v", got, want)
 	}
-	if got := refused([]config.Finding{old}, []config.Finding{old}, []string{"pool.name"}); len(got) != 1 {
+	if got := Refused([]config.Finding{old}, []config.Finding{old}, []string{"pool.name"}); len(got) != 1 {
 		t.Errorf("an old fault where it is touched: %v, want it refused", got)
 	}
 }

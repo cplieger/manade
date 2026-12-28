@@ -46,6 +46,11 @@ const (
 	logError LogLevel = "error"
 )
 
+// Values are the log levels.
+func (LogLevel) Values() []string {
+	return []string{string(logDebug), string(logInfo), string(logWarn), string(logError)}
+}
+
 // Slog is l for slog, info for one that is none.
 func (l LogLevel) Slog() slog.Level {
 	level, _ := slogx.ParseLevel(string(l), slog.LevelInfo)
@@ -206,11 +211,23 @@ func (m Millis) Duration() time.Duration {
 	return time.Duration(min(int64(m), math.MaxInt64/int64(time.Millisecond))) * time.Millisecond
 }
 
+// Range is what a call may carry at all: up to a year. Each field has a narrower rule
+// of its own.
+//
+//deadset:ignore DS1102 -- httpwire asks each type of a call for it by reflection
+func (Millis) Range() (least, most int64) { return 0, 365 * 24 * 60 * 60 * 1000 }
+
 // MillisOf answers d in whole milliseconds.
 func MillisOf(d time.Duration) Millis { return Millis(d.Milliseconds()) }
 
 // Days is a duration in whole days.
 type Days int64
+
+// Range is what a call may carry at all: up to ten years. Each field has a narrower rule
+// of its own.
+//
+//deadset:ignore DS1102 -- httpwire asks each type of a call for it by reflection
+func (Days) Range() (least, most int64) { return 0, 3650 }
 
 // Duration answers d, at most the longest a time.Duration holds.
 func (d Days) Duration() time.Duration {

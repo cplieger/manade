@@ -5,6 +5,7 @@ package codes
 import (
 	"net/http"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
@@ -88,7 +89,7 @@ var own = map[errcode.Code]httpwire.Spec{
 var Catalog = build()
 
 func build() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(sse.CodeSpecs()), own)
+	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(sse.CodeSpecs()), accesswire.Specs(), accesswire.RouteSpecs(), rules(), own)
 	if err != nil {
 		panic(err)
 	}

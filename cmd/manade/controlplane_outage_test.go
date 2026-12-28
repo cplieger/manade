@@ -168,7 +168,7 @@ func TestControlPlaneEndsWithItsStore(t *testing.T) {
 	close(end)
 	select {
 	case c := <-code:
-		if c != 1 || !strings.Contains(out.String(), "nobody knows whether its store's last save is on the disk") {
+		if c != 1 || !strings.Contains(out.String(), "nobody knows whether the last save is on the disk") {
 			t.Errorf("serveControlPlane = %d, want 1 and the reason; log:\n%s", c, out.String())
 		}
 	case <-time.After(30 * time.Second):

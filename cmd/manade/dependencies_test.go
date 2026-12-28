@@ -21,7 +21,7 @@ var allowedModules = []string{
 	"github.com/valyala/fastrand",  // apptest
 	"github.com/valyala/histogram", // apptest
 	"go.yaml.in/yaml/v4",
-	"golang.org/x/mod", // wiregen/v3
+	"golang.org/x/crypto", "golang.org/x/mod", // wiregen/v3
 	"golang.org/x/net", // httpserver/v3, which parses a page shell's HTML
 	"golang.org/x/sync",
 	"golang.org/x/sys",
