@@ -484,12 +484,11 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 // it fails.
 func (r *Registry) prune(ctx context.Context, g *generation) {
 	for _, ss := range r.orphaned(g.cfg) {
-		var found bool
-		var err error
-		// One whose repository is not to be seen any more went with it.
-		if scope := g.scopeConfig(ss.Scope); scope != nil {
-			found, err = g.gh.ScaleSets.Exists(ctx, scope, ss)
+		scope := g.scopeConfig(ss.Scope)
+		if scope == nil { // not to be seen now, which is not gone
+			continue
 		}
+		found, err := g.gh.ScaleSets.Exists(ctx, scope, ss)
 		if ctx.Err() != nil {
 			return
 		}

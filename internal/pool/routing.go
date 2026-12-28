@@ -139,10 +139,26 @@ func (g *generation) route(ctx context.Context, scope *config.Scope, want Route,
 	if err := g.dropRenamed(ctx, scope, want, prev); err != nil {
 		return st, err
 	}
-	if prev == nil || *prev != want {
-		return st, g.reg.recordRoute(ctx, want)
+	if now, changed := ours(want, prev, !holds); changed {
+		return st, g.reg.recordRoute(ctx, now)
 	}
 	return st, nil
+}
+
+// ours is the record of the pool's own value once the variable is want, and
+// whether it differs from prev, the one before. Where the pool wrote nothing,
+// somebody else set the very value, and the pool has none.
+func ours(want Route, prev *Route, wrote bool) (now Route, changed bool) {
+	if prev != nil && *prev == want {
+		return want, false
+	}
+	if !wrote {
+		want.Value = ""
+	}
+	if prev == nil {
+		return want, want.Value != ""
+	}
+	return want, *prev != want
 }
 
 // theirs reports that a user set cur, a value that is not want: the pool's last

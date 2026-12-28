@@ -133,10 +133,10 @@ func TestWhomThePoolServesOutlastsARestart(t *testing.T) {
 			}
 		}
 	}
-	check("ticked", []config.Scope{{Key: "repo/11", Name: "acme/app", Profiles: []string{"default"}}})
+	check("ticked", []config.Scope{{Key: "repo/1/11", Name: "acme/app", Profiles: []string{"default"}}})
 	clear(set.Repositories)
-	check("unticked", []config.Scope{{Key: "repo/11", Name: "acme/app", Leaving: []string{"default"}}})
-	check("a start later", []config.Scope{{Key: "repo/11", Name: "acme/app", Leaving: []string{"default"}}})
+	check("unticked", []config.Scope{{Key: "repo/1/11", Name: "acme/app", Leaving: []string{"default"}}})
+	check("a start later", []config.Scope{{Key: "repo/1/11", Name: "acme/app", Leaving: []string{"default"}}})
 	seen.repositories[0].Private = false
 	check("public", nil)
 	if rows, err := st.Serves(t.Context()); err != nil || len(rows) != 0 {

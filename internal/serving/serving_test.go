@@ -96,8 +96,8 @@ func TestScopes(t *testing.T) {
 	want := []config.Scope{
 		{Key: "org/2/build", Name: "acme", Owner: "acme", RunnerGroup: "manade-build", Account: acme, InstallationID: 7, Kind: config.ScopeOrg, Profiles: []string{"build"}, Leaving: []string{}},
 		{Key: "org/2/deploy", Name: "acme", Owner: "acme", RunnerGroup: "manade-deploy", Account: acme, InstallationID: 7, Kind: config.ScopeOrg, Leaving: []string{"deploy"}},
-		{Key: "repo/11", Name: "alice/app", Owner: "alice", Repository: app, Account: alice, Kind: config.ScopeRepo, Profiles: []string{"build"}, Leaving: []string{"deploy"}, DefaultProfile: "build", WriteVariable: true},
-		{Key: "repo/12", Name: "alice/web", Owner: "alice", Repository: web, Account: alice, Kind: config.ScopeRepo, Leaving: []string{"build"}, WriteVariable: true},
+		{Key: "repo/1/11", Name: "alice/app", Owner: "alice", Repository: app, Account: alice, Kind: config.ScopeRepo, Profiles: []string{"build"}, Leaving: []string{"deploy"}, DefaultProfile: "build", WriteVariable: true},
+		{Key: "repo/1/12", Name: "alice/web", Owner: "alice", Repository: web, Account: alice, Kind: config.ScopeRepo, Leaving: []string{"build"}, WriteVariable: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Scopes =\n%+v\nwant\n%+v", got, want)
@@ -107,7 +107,7 @@ func TestScopes(t *testing.T) {
 func TestAPlaceNobodyKnows(t *testing.T) {
 	t.Parallel()
 	p := NewPlaces(accounts, repos, "manade")
-	for _, key := range []string{"", "repo/99", "repo/x", "org/1/build", "org/99/build", "user/11", "acme/app"} {
+	for _, key := range []string{"", "repo/11", "repo/1/99", "repo/1/x", "repo/2/11", "repo/9/11", "org/1/build", "org/99/build", "user/11", "acme/app"} {
 		if sc, ok := p.Scope(key); ok {
 			t.Errorf("Scope(%q) = %+v, want none", key, sc)
 		}

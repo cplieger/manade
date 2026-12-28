@@ -149,6 +149,6 @@ type settleLog struct{ log *slog.Logger }
 
 func (s settleLog) Settle(rev uint64, ended []pool.Stop) {
 	for _, st := range ended {
-		s.log.Info("A stopping scope or profile has no queued or assigned job left", "revision", rev, "scope", st.Scope, "profile", st.Profile)
+		s.log.Info("A stopping scope or profile has no queued or assigned job left", "revision", rev, "scope", st.Name, "profile", st.Profile)
 	}
 }

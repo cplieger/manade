@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -108,7 +108,7 @@ func (a *auth) limit(s *config.Scope) string {
 	if !a.app() {
 		return ""
 	}
-	return urlform.FoldHostASCII(s.Owner)
+	return strconv.FormatInt(s.Account, 10)
 }
 
 func selector(s *config.Scope) creds.Installation {

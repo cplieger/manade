@@ -86,6 +86,18 @@ func TestAVariableThatIsNotThePoolsStays(t *testing.T) {
 			t.Errorf("settled %+v, want the stop to end beside a variable that is not the pool's", calls)
 		}
 	})
+	t.Run("set by hand to the very value", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		delete(r.records.routes, app)
+		r.handSet(app, runnerV, "small")
+		r.restart()
+		r.gh.takeOps()
+		r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
+		if got, _ := r.gh.variable(app, runnerV); got != "small" || len(r.gh.takeOps()) != 0 {
+			t.Errorf("the variable reads %q, want it as it was set by hand", got)
+		}
+	})
 	t.Run("never the pool's", func(t *testing.T) {
 		t.Parallel()
 		cfg := oneHost()

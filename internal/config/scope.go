@@ -15,7 +15,8 @@ const (
 // they are of.
 type Scope struct {
 	// Key names the scope in every record, by GitHub's own numbers:
-	// repo/<repository>, or org/<account>/<profile>.
+	// repo/<account>/<repository>, or org/<account>/<profile>. A repository
+	// that moves to another account is another place.
 	Key string
 	// Name is what a person calls it, owner/repo or the organization, and the
 	// registration URL's path. GitHub may change it.

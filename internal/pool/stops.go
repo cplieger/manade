@@ -11,7 +11,8 @@ import (
 // reports that every one of them has run, read from statistics GitHub sent
 // and a queue read that both came after this generation was built.
 type Stop struct {
-	Scope, Profile   string
+	Scope, Name      string
+	Profile          string
 	Jobs             []github.QueuedJob
 	Queued, Assigned int
 	Ended            bool
@@ -36,7 +37,7 @@ func (g *generation) stops() []Stop {
 	for i := range g.cfg.Scopes {
 		sc := &g.cfg.Scopes[i]
 		for _, profile := range sc.Leaving {
-			st := Stop{Scope: sc.Key, Profile: profile, Ended: true}
+			st := Stop{Scope: sc.Key, Name: sc.Name, Profile: profile, Ended: true}
 			g.count(&st, sc.Key, profile)
 			out = append(out, st)
 		}

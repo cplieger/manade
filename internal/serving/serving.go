@@ -120,7 +120,9 @@ func NewPlaces(accounts []Account, repos []Repository, pool string) *Places {
 	return p
 }
 
-func repoKey(id int64) string { return "repo/" + strconv.FormatInt(id, 10) }
+func repoKey(account, id int64) string {
+	return "repo/" + strconv.FormatInt(account, 10) + "/" + strconv.FormatInt(id, 10)
+}
 
 func orgKey(id int64, profile string) string {
 	return "org/" + strconv.FormatInt(id, 10) + "/" + profile
@@ -130,24 +132,21 @@ func orgKey(id int64, profile string) string {
 // readings do not know.
 func (p *Places) Scope(key string) (config.Scope, bool) {
 	kind, rest, _ := strings.Cut(key, "/")
-	number, profile, _ := strings.Cut(rest, "/")
-	id, err := strconv.ParseInt(number, 10, 64)
-	if err != nil {
+	number, last, _ := strings.Cut(rest, "/")
+	account, err := strconv.ParseInt(number, 10, 64)
+	a, ok := p.accounts[account]
+	if err != nil || !ok {
 		return config.Scope{}, false
 	}
+	sc := config.Scope{Key: key, Name: a.Name, Owner: a.Name, Account: a.ID, InstallationID: a.Installation}
 	if kind == "org" {
-		a, ok := p.accounts[id]
-		return config.Scope{
-			Key: key, Name: a.Name, Owner: a.Name, Account: a.ID, InstallationID: a.Installation,
-			Kind: config.ScopeOrg, RunnerGroup: p.pool + "-" + profile,
-		}, ok && a.Organization
+		sc.Kind, sc.RunnerGroup = config.ScopeOrg, p.pool+"-"+last
+		return sc, a.Organization
 	}
+	id, err := strconv.ParseInt(last, 10, 64)
 	r, ok := p.repos[id]
-	a, known := p.accounts[r.Account]
-	return config.Scope{
-		Key: key, Name: a.Name + "/" + r.Name, Owner: a.Name, Repository: r.ID, Account: a.ID, InstallationID: a.Installation,
-		Kind: config.ScopeRepo,
-	}, kind == "repo" && ok && known
+	sc.Kind, sc.Name, sc.Repository = config.ScopeRepo, a.Name+"/"+r.Name, r.ID
+	return sc, kind == "repo" && err == nil && ok && r.Account == a.ID
 }
 
 // Scopes answers where rows need scale sets, by key: a repository of a person
@@ -187,7 +186,7 @@ func (p *Places) of(r Row, set *config.Settings) *config.Scope {
 		sc, _ := p.Scope(orgKey(r.Account, r.Profile))
 		return &sc
 	}
-	sc, ok := p.Scope(repoKey(r.Repository))
+	sc, ok := p.Scope(repoKey(r.Account, r.Repository))
 	if !ok {
 		return &config.Scope{}
 	}

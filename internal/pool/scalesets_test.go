@@ -401,16 +401,17 @@ func TestASnapshotWaitingOnARecordWriteLeavesHealthFree(t *testing.T) {
 // of each orphaned scale set GitHub no longer has, reading one of a scope
 // the settings dropped under the scope its key names. A served one, one
 // GitHub still has and one whose read fails are kept.
-// A scale set whose repository is not to be seen any more went with it.
-func TestARecordOfAnUnseenRepositoryIsDropped(t *testing.T) {
+// A repository that is not to be seen may come back, so the record of its
+// scale set stays.
+func TestARecordOfAnUnseenRepositoryStays(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, oneHost())
 	old := github.ScaleSet{Scope: "unknown/old", Profile: "small", ID: 7}
 	r.records.sets[keyOf(old)] = old
 	r.restart()
 	r.recheck()
-	if got := r.reg.Snapshot().Orphaned; len(got) != 0 {
-		t.Errorf("orphaned %+v, want the record dropped", got)
+	if got := r.reg.Snapshot().Orphaned; len(got) != 1 {
+		t.Errorf("orphaned %+v, want the record kept", got)
 	}
 }
 
