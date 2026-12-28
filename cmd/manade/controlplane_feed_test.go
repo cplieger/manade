@@ -70,6 +70,19 @@ func saveTokenAt(t *testing.T, dataDir, keyPath, text string, change func(*setti
 	keys := openKeys(t.Context(), keyPath, st, slog.New(slog.DiscardHandler))
 	saveToken(t, st, secretsOf(keys), "key", text)
 	closeKeys(keys, slog.New(slog.DiscardHandler))
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	settingsAt(t, dataDir, change)
+}
+
+// settingsAt saves what change answers below dataDir, where nothing runs.
+func settingsAt(t *testing.T, dataDir string, change func(*settings.State) *settings.Change) {
+	t.Helper()
+	st, err := openStoreAt(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	now, err := st.Settings(t.Context())
 	if err == nil {
 		err = st.SaveSettings(t.Context(), change(now))
@@ -324,4 +337,61 @@ func TestWhomThePoolServesOutlastsARestart(t *testing.T) {
 	check("a start later", leaves)
 	reading(false)
 	check("public", nil)
+}
+
+// What the pool has read of a repository that leaves is saved, and the pool gets what
+// follows: first it is out, then it is gone. What comes from before the pool was
+// given something else does not count, and a save that fails is made again.
+func TestARepositoryThatLeavesIsWrittenOff(t *testing.T) {
+	st := openStore(t)
+	if _, err := st.SaveReading(t.Context(), &store.Account{ID: 1, Name: "acme", Credential: "key", ReadAt: time.Now()},
+		[]serving.Repository{{ID: 11, Account: 1, Name: "app", Private: true}}); err != nil {
+		t.Fatal(err)
+	}
+	serveIn(t, st, 11)
+	serveIn(t, st)
+	a, _ := feedOver(t, st, settings.NewSecrets(sealed.NewEphemeral()))
+	first, err := a.first(t.Context())
+	if err != nil || len(first.Config.Repos) != 1 || len(first.Out) != 0 {
+		t.Fatalf("first = %+v, %v; want the repository leaving", first, err)
+	}
+	app := []serving.Out{{Profile: "default", Scope: "repo/1/11", Repository: 11, Account: 1}}
+	a.Settle(first.Turn, app, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := a.settle(ctx); err == nil {
+		t.Fatal("a save under a call that has ended = nil, want an error")
+	}
+
+	given, ended := make(chan *pool.Settings, 9), make(chan struct{})
+	a.apply = func(s *pool.Settings) <-chan struct{} { given <- s; return nil }
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go func() {
+		defer close(ended)
+		a.run(ctx)
+	}()
+	next := func(when string, out []serving.Out) uint64 {
+		t.Helper()
+		select {
+		case s := <-given:
+			if len(s.Config.Repos) != 0 || !slices.Equal(s.Out, out) || s.Turn <= first.Turn {
+				t.Errorf("%s: %d repositories, out %+v in turn %d; want none and %+v in a later one", when, len(s.Config.Repos), s.Out, s.Turn, out)
+			}
+			return s.Turn
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s: the pool was given nothing", when)
+			return 0
+		}
+	}
+	a.Settle(first.Turn, nil, nil) // what failed is still there
+	turn := next("its last job has run", app)
+	a.Settle(first.Turn, nil, app)
+	a.Settle(turn, nil, app)
+	next("GitHub has taken it out", nil)
+	stop()
+	<-ended
+	if known, err := st.GitHub(t.Context()); err != nil || len(known.Serves) != 0 {
+		t.Errorf("rows %+v, %v; want none", known.Serves, err)
+	}
 }

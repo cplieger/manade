@@ -266,3 +266,47 @@ func TestNothingFollowsAGroupTheStoreDidNotTake(t *testing.T) {
 		t.Errorf("Ensure = %+v, %v with %d scale sets at GitHub; want an error and none", sets, err, len(o.sets.sets))
 	}
 }
+
+// An organization's scale set takes its runner group with it, unless somebody else's
+// scale set stands in there.
+func TestADeletedScaleSetTakesItsGroup(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		arrange func(*org, ScaleSet)
+		group   bool
+	}{
+		"alone":                    {func(*org, ScaleSet) {}, false},
+		"its set is gone already":  {func(o *org, ss ScaleSet) { delete(o.sets.sets, ss.ID) }, false},
+		"another set stands in it": {func(o *org, ss ScaleSet) { o.sets.set(77, fakeSet{name: "theirs", group: int(ss.Group)}) }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			o := newOrg(t)
+			ss := o.ensure()
+			tc.arrange(o, ss)
+			for range 2 { // the first answer can be lost
+				if err := o.Delete(t.Context(), o.at.Scope, ss); err != nil {
+					t.Fatalf("Delete = %v", err)
+				}
+			}
+			_, group := o.api.Actions.RunnerGroup("acme", ss.Group)
+			if o.sets.sets[ss.ID] != nil || group != tc.group {
+				t.Errorf("the scale set %+v, its group there %t; want the set gone and the group %t", o.sets.sets[ss.ID], group, tc.group)
+			}
+			if _, ok := o.api.Actions.RunnerGroup("acme", 1); !ok {
+				t.Error("the organization's own group is gone")
+			}
+		})
+	}
+	t.Run("a group alone", func(t *testing.T) {
+		t.Parallel()
+		o := newOrg(t)
+		ss := o.ensure()
+		if err := o.Delete(t.Context(), o.at.Scope, ScaleSet{Scope: ss.Scope, Name: ss.Name, Profile: ss.Profile, Group: ss.Group}); err != nil {
+			t.Fatal(err)
+		}
+		if _, group := o.api.Actions.RunnerGroup("acme", ss.Group); !group || o.sets.sets[ss.ID] == nil {
+			t.Error("a group whose scale set the record does not name is gone, want both kept")
+		}
+	})
+}

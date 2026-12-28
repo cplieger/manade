@@ -53,13 +53,14 @@ func gives(before, after *Settings, name string) (paths []string) {
 			paths = append(paths, HostPath(host)+".network.egress")
 		}
 	}
-	for _, field := range now.Container.beyond(&was.Container) {
+	for _, field := range now.beyond(&was.Container) {
 		paths = append(paths, profilePath(name)+".container."+field)
 	}
 	return paths
 }
 
-// beyond names the rights a job of c has that one of b has not.
+// beyond names the fields by which a job of c has rights that one of b has not, in
+// the order of the elevated-access table.
 func (c *Container) beyond(b *Container) (fields []string) {
 	for _, x := range []struct {
 		name string

@@ -272,7 +272,7 @@ func TestAStopHoldsUntilItsVariableIsDeleted(t *testing.T) {
 			r.now = r.now.Add(time.Second)
 			r.quiet(r.small())
 			r.pass()
-			if calls := r.settler.take(); len(calls) != 1 || calls[0].ended[0].Repo != app {
+			if calls := r.settler.take(); len(calls) != 1 || calls[0].ran[0].Scope != app {
 				t.Errorf("settled %+v, want the scope's stop once its variable was deleted", calls)
 			}
 			if _, set := r.gh.variable(app, runnerV); set {

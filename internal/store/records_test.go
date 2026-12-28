@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,6 +107,58 @@ func serve(t *testing.T, s *Store, ids ...int64) error {
 	return s.SaveSettings(t.Context(), &settings.Change{Who: "test", Repositories: &settings.Edit[map[string]config.Repository]{Tag: st.Tags["repositories"], Value: repos}})
 }
 
+func stateOf(r *serving.Row) string {
+	switch {
+	case !r.Out.IsZero():
+		return "is out"
+	case !r.Leaving.IsZero():
+		return "leaves"
+	}
+	return "serves"
+}
+
+// What the pool has read moves a row on by one state, and one that came back since
+// stays.
+func TestARepositoryLeavesInSteps(t *testing.T) {
+	s := newStore(t)
+	if err := errors.Join(serve(t, s, 11, 12), saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}}))); err != nil {
+		t.Fatal(err)
+	}
+	app := []serving.Out{{Profile: "default", Repository: 11, Account: 1}}
+	settle := func(ran, gone []serving.Out) func() error {
+		return func() error { return s.Settle(t.Context(), ran, gone, at) }
+	}
+	for i, step := range []struct {
+		do   func() error
+		want string
+	}{
+		{settle(app, app), "11 serves, 12 serves"},
+		{func() error { return serve(t, s, 12) }, "11 leaves, 12 serves"},
+		{settle(nil, app), "11 leaves, 12 serves"},
+		{settle(app, nil), "11 is out, 12 serves"},
+		{func() error { return s.Serve(t.Context()) }, "11 is out, 12 serves"},
+		{func() error { return serve(t, s, 11, 12) }, "11 serves, 12 serves"},
+		{func() error { return serve(t, s, 12) }, "11 leaves, 12 serves"},
+		{settle(app, nil), "11 is out, 12 serves"},
+		{settle(nil, app), "12 serves"},
+	} {
+		if err := step.do(); err != nil {
+			t.Fatal(err)
+		}
+		known, err := s.GitHub(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for i := range known.Serves {
+			got = append(got, fmt.Sprintf("%d %s", known.Serves[i].Repository, stateOf(&known.Serves[i])))
+		}
+		if got := strings.Join(got, ", "); got != step.want {
+			t.Errorf("step %d: %s, want %s", i, got, step.want)
+		}
+	}
+}
+
 // Whom the pool serves follows from the settings and the readings, and is saved with
 // whichever of them changed.
 func TestWhomThePoolServesIsSavedWithItsGrounds(t *testing.T) {
@@ -124,7 +177,7 @@ func TestWhomThePoolServesIsSavedWithItsGrounds(t *testing.T) {
 		{func() error { return serve(t, s, 11, 12) }, []string{"11 serves", "12 serves"}},
 		{func() error { return serve(t, s, 12) }, []string{"11 leaves", "12 serves"}},
 		{func() error { return s.Serve(t.Context()) }, []string{"11 leaves", "12 serves"}},
-		{read(false), []string{"12 serves"}},
+		{read(false), []string{"11 is out", "12 serves"}},
 	} {
 		if err := step.do(); err != nil {
 			t.Fatal(err)
@@ -135,7 +188,7 @@ func TestWhomThePoolServesIsSavedWithItsGrounds(t *testing.T) {
 		}
 		var got []string
 		for _, r := range known.Serves {
-			got = append(got, fmt.Sprintf("%d %s", r.Repository, map[bool]string{true: "serves", false: "leaves"}[r.Leaving.IsZero()]))
+			got = append(got, fmt.Sprintf("%d %s", r.Repository, stateOf(&r)))
 		}
 		if !slices.Equal(got, step.want) {
 			t.Errorf("step %d: %q, want %q", i, got, step.want)

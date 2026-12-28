@@ -56,7 +56,9 @@ func realSettings(address string, repo int64) *config.Settings {
 // Two real jobs of a private repository wait at GitHub, "closed" and "open",
 // in the same workflow run as this test. manade takes them, each on a machine
 // of its own that joined over TLS, and leaves no runner at GitHub and no
-// container behind. The jobs check for themselves what they reach.
+// container behind. The jobs check for themselves what they reach. Then the
+// repository is served no more, and manade takes its scale sets and its variable
+// away at GitHub.
 func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	gh := realGitHub{repo: need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), key: need(t, "MANADE_TEST_TOKEN")}
 	before := gh.runners(t) // a key that has run out ends the test here, with its sentence
@@ -113,12 +115,12 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 		}
 		return strings.Join(left, ", ")
 	}
-	left := gone()
-	for deadline := time.Now().Add(3 * time.Minute); left != "" && time.Now().Before(deadline); left = gone() {
+	behind := gone()
+	for deadline := time.Now().Add(3 * time.Minute); behind != "" && time.Now().Before(deadline); behind = gone() {
 		time.Sleep(10 * time.Second)
 	}
-	if left != "" {
-		t.Errorf("left behind: %s", left)
+	if behind != "" {
+		t.Errorf("left behind: %s", behind)
 	}
 	if code := stop(); code != 0 {
 		t.Errorf("the control plane ended with %d, want 0", code)
@@ -128,6 +130,33 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	if maskedtest.Leak(out.String(), gh.key) {
 		t.Error("the control plane's log shows the key")
+	}
+	if n := len(gh.sets(t)); n != 2 {
+		t.Errorf("the repository has %d scale sets of the test after a stop, want both kept", n)
+	}
+
+	settingsAt(t, dir, func(now *settings.State) *settings.Change { return changeTo(now) })
+	later, stop := startControlPlane(t)
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the log of its second start:\n%s", later.String())
+		}
+	})
+	left := func() (sets, kinds int) {
+		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg="A repository has left a profile"`)
+	}
+	sets, kinds := left()
+	for deadline := time.Now().Add(6 * time.Minute); sets+kinds > 0 && time.Now().Before(deadline); sets, kinds = left() {
+		time.Sleep(10 * time.Second)
+	}
+	if sets+kinds > 0 {
+		t.Errorf("a repository that is served no more has %d scale sets at GitHub and %d profiles to leave, want none", sets, kinds)
+	}
+	if status, body, err := gh.ask(t.Context(), "/actions/variables/MANADE_RUNNER"); err != nil || status != http.StatusNotFound {
+		t.Errorf("GitHub answers %d to its variable: %v %.300s; want it gone", status, err, body)
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("the control plane ended with %d the second time, want 0", code)
 	}
 }
 
@@ -184,6 +213,25 @@ func (g *realGitHub) dropSets(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Minute)
 	defer cancel()
+	c, sets := g.read(ctx, t)
+	for i := range sets {
+		if err := c.DeleteRunnerScaleSet(ctx, sets[i].ID); err != nil {
+			t.Errorf("deleting the test's scale sets: %v", err)
+		}
+	}
+}
+
+// sets are the scale sets the test's profiles have at the repository.
+func (g *realGitHub) sets(t *testing.T) []scaleset.RunnerScaleSet {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	_, sets := g.read(ctx, t)
+	return sets
+}
+
+func (g *realGitHub) read(ctx context.Context, t *testing.T) (*scaleset.Client, []scaleset.RunnerScaleSet) {
+	t.Helper()
 	c, err := scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{
 		GitHubConfigURL: "https://github.com/" + g.repo, PersonalAccessToken: g.key, SystemInfo: scaleset.SystemInfo{System: "manade", Subsystem: "test"},
 	})
@@ -191,14 +239,10 @@ func (g *realGitHub) dropSets(t *testing.T) {
 	if err == nil {
 		sets, err = c.ListRunnerScaleSets(ctx, 1)
 	}
-	for i := range sets {
-		if err == nil && strings.HasPrefix(sets[i].Name, "manade-") {
-			err = c.DeleteRunnerScaleSet(ctx, sets[i].ID)
-		}
-	}
 	if err != nil {
-		t.Errorf("deleting the test's scale sets: %v", err)
+		t.Errorf("reading the test's scale sets: %v", err)
 	}
+	return c, slices.DeleteFunc(sets, func(s scaleset.RunnerScaleSet) bool { return !strings.HasPrefix(s.Name, "manade-") })
 }
 
 // number is the repository's number.

@@ -301,11 +301,10 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 	if snap := r.reg.Snapshot(); !slices.Equal(snap.Orphaned, want) {
 		t.Errorf("orphaned %+v once the scope is dropped, want %+v", snap.Orphaned, want)
 	}
-	r.gh.set(func(g *fakeGitHub) { g.gone[goneKey(app, 41)] = true })
 	r.recheck()
 	r.tick()
 	if rec := r.storedSet(app, "small"); rec != (github.ScaleSet{}) {
-		t.Errorf("record %+v after GitHub lost the orphan, want it dropped and not written again", rec)
+		t.Errorf("record %+v after the orphan was deleted, want it dropped and not written again", rec)
 	}
 
 	r = quietRig(t, oneHost())
@@ -313,11 +312,10 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 	r.reg.Lost(r.small().ss)
 	r.pass()
 	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
-	r.gh.set(func(g *fakeGitHub) { g.gone[goneKey(app, 41)] = true })
 	r.recheck()
 	r.tick()
 	if rec := r.storedSet(app, "small"); rec != (github.ScaleSet{}) {
-		t.Errorf("record %+v after a written orphan GitHub lost was dropped, want it not written again", rec)
+		t.Errorf("record %+v after a written orphan was deleted, want it dropped and not written again", rec)
 	}
 
 	r = quietRig(t, oneHost())
@@ -404,10 +402,6 @@ func TestASnapshotWaitingOnARecordWriteLeavesHealthFree(t *testing.T) {
 	}
 }
 
-// At the visibility check the pool drops, with its journal row, the record
-// of each orphaned scale set GitHub no longer has, reading one of a scope
-// the settings dropped under the scope its key names. A served one, one
-// GitHub still has and one whose read fails are kept.
 // A renamed repository's old name can be somebody's public one, so no scale set
 // is looked for or made at it until its account was read again.
 func TestNoScaleSetIsMadeWhereNothingIsProven(t *testing.T) {
@@ -458,58 +452,5 @@ func TestARecordOfAnUnseenRepositoryStays(t *testing.T) {
 	r.recheck()
 	if got := r.reg.Snapshot().Orphaned; len(got) != 1 {
 		t.Errorf("orphaned %+v, want the record kept", got)
-	}
-}
-
-func TestTheVisibilityCheckDropsRecordsGitHubNoLongerHas(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, oneHost())
-	served := r.small().ss
-	for _, ss := range []github.ScaleSet{{Scope: app, Profile: "old", ID: 7}, {Scope: "acme/web", Profile: "small", ID: 3}, {Scope: "acme/lib", Profile: "small", ID: 5}} {
-		r.records.sets[keyOf(ss)] = ss
-	}
-	r.gh.set(func(g *fakeGitHub) {
-		g.gone[goneKey(app, served.ID)], g.gone[goneKey(app, 7)] = true, true
-		g.existsErr["acme/lib"] = true
-	})
-	r.restart()
-	r.recheck()
-	r.recheck()
-	r.records.mu.Lock()
-	kept := slices.Collect(func(yield func(github.ScaleSet) bool) {
-		for _, ss := range r.records.sets {
-			if !yield(ss) {
-				return
-			}
-		}
-	})
-	drops := slices.Clone(r.records.drops)
-	r.records.mu.Unlock()
-	slices.SortFunc(kept, func(a, b github.ScaleSet) int { return strings.Compare(a.Scope+a.Profile, b.Scope+b.Profile) })
-	if want := []github.ScaleSet{served, {Scope: "acme/lib", Profile: "small", ID: 5}, {Scope: "acme/web", Profile: "small", ID: 3}}; !slices.Equal(kept, want) {
-		t.Errorf("records %+v, want %+v kept", kept, want)
-	}
-	if want := []github.ScaleSet{{Scope: app, Name: "the " + app, Profile: "old", ID: 7}}; !slices.Equal(drops, want) {
-		t.Errorf("drops %+v, want only the orphan GitHub no longer has", drops)
-	}
-	r.gh.mu.Lock()
-	asked := slices.Clone(r.gh.asked)
-	r.gh.mu.Unlock()
-	if i := slices.IndexFunc(asked, func(s config.Scope) bool { return s.Key == "acme/web" }); i < 0 ||
-		asked[i].Name != "the acme/web" {
-		t.Errorf("reads %+v, want acme/web read under the name it has now", asked)
-	}
-	r.gh.mu.Lock()
-	readSets := slices.Clone(r.gh.askedSets)
-	r.gh.mu.Unlock()
-	if slices.Contains(readSets, served) {
-		t.Errorf("reads %+v, want no read of a served scale set, whose loss its session finds", readSets)
-	}
-	if n := strings.Count(r.log.String(), "Reading a recorded scale set failed"); n != 1 {
-		t.Errorf("failed-read WARN lines = %d over the boot's check and two more, want 1 while it fails", n)
-	}
-	snap := r.reg.Snapshot()
-	if slices.ContainsFunc(snap.Orphaned, func(o Orphan) bool { return o.Profile == "old" }) {
-		t.Errorf("orphans %+v, want the dropped record gone", snap.Orphaned)
 	}
 }

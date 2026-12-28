@@ -289,32 +289,39 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 // has one that no other scale set stands in. What is gone already counts as deleted.
 // A failure is counted as a scale set error.
 func (s *ScaleSets) Delete(ctx context.Context, scope *config.Scope, ss ScaleSet) error {
-	err := s.remove(ctx, scope, ss)
+	err := s.named(ctx, scope)
+	if err == nil {
+		if err = s.remove(ctx, scope, ss); err != nil {
+			err = failed("deleting scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
+		}
+	}
 	if err != nil {
 		s.rest.failure(ctx, opScaleSet)
-		return failed("deleting scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
 	}
-	return nil
+	return err
+}
+
+// named answers an error where another repository can have scope's name now, at which
+// a scale set's number would be one of that.
+func (s *ScaleSets) named(ctx context.Context, scope *config.Scope) error {
+	if scope.Kind != config.ScopeRepo {
+		return nil
+	}
+	_, name, err := s.rest.repository(ctx, scope)
+	if err == nil && !urlform.EqualASCIIFold(name, scope.Name) {
+		err = errRenamed
+	}
+	return err
 }
 
 func (s *ScaleSets) remove(ctx context.Context, scope *config.Scope, ss ScaleSet) error {
-	if scope.Kind == config.ScopeRepo {
-		// The number is one of the repository at that name, which can be another now.
-		_, name, err := s.rest.repository(ctx, scope)
-		if err == nil && !urlform.EqualASCIIFold(name, scope.Name) {
-			err = errRenamed
-		}
-		if err != nil {
-			return err
-		}
-	}
 	c, err := s.client(ctx, s.scope(scope))
 	if err != nil {
 		return err
 	}
 	if ss.ID != 0 {
-		found, err := still(ctx, c, ss.ID)
-		if found {
+		var found bool
+		if found, err = still(ctx, c, ss.ID); found {
 			err = c.DeleteRunnerScaleSet(ctx, ss.ID)
 		}
 		if err != nil {

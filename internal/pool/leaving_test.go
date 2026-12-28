@@ -1,0 +1,183 @@
+package pool
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/github"
+	"github.com/cplieger/manade/internal/serving"
+)
+
+// outOf is repository 12, which has left profile small at scope.
+func outOf(scope string) serving.Out {
+	return serving.Out{Profile: "small", Scope: scope, Repository: 12}
+}
+
+// minute lets the next look for scale sets nobody needs be due, and makes it.
+func (r *rig) minute() {
+	r.now = r.now.Add(pruneEvery)
+	r.pass()
+	r.pass() // what it changed is read by the next step
+}
+
+func (r *rig) deletions() []github.ScaleSet {
+	r.gh.mu.Lock()
+	defer r.gh.mu.Unlock()
+	return slices.Clone(r.gh.deleted)
+}
+
+// takeGone answers what the pool has handed over as gone, each time it did.
+func (r *rig) takeGone() (gone []serving.Out) {
+	for _, c := range r.settler.take() {
+		gone = append(gone, c.gone...)
+	}
+	return gone
+}
+
+// A person's repository has scale sets of its own. Once it is out, its set is
+// deleted at GitHub and its record goes, and only then is it gone.
+func TestAScaleSetNobodyNeedsIsDeleted(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	made := r.small().ss
+	r.out = []serving.Out{outOf(app)}
+	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
+	r.gh.set(func(g *fakeGitHub) { g.deleteErr[app] = true })
+	r.minute()
+	r.minute()
+	if got := r.takeGone(); len(r.deletions()) != 2 || got != nil || r.storedSet(app, "small").ID != made.ID {
+		t.Errorf("%d tries, gone %+v, record %+v; want two tries that failed and all of it kept", len(r.deletions()), got, r.storedSet(app, "small"))
+	}
+	if n := strings.Count(r.log.String(), "Deleting a scale set that nobody needs any more failed"); n > 1 {
+		t.Errorf("the failure is logged %d times while it lasts, want once", n)
+	}
+	r.gh.set(func(g *fakeGitHub) { g.deleteErr[app] = false })
+	r.minute()
+	if got := r.deletions(); len(got) != 3 || got[2] != made || r.storedSet(app, "small") != (github.ScaleSet{}) {
+		t.Errorf("deletions %+v, record %+v; want %+v deleted and its record gone", got, r.storedSet(app, "small"), made)
+	}
+	if got := r.takeGone(); !slices.Equal(got, r.out) {
+		t.Errorf("gone %+v, want %+v once", got, r.out)
+	}
+	r.minute()
+	if got := r.takeGone(); got != nil || len(r.deletions()) != 3 {
+		t.Errorf("gone %+v again, %d deletions; want it told once", got, len(r.deletions()))
+	}
+}
+
+// The last job of a repository that turned public goes on, so its scale set stays
+// until that has ended.
+func TestAScaleSetStaysForItsLastRunner(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.busy(r.small())
+	r.pass()
+	name := r.hosts[0].running()[0]
+	r.gh.set(func(g *fakeGitHub) { g.busy[int64(r.hosts[0].runs[name].RunnerID)] = true })
+	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
+	r.minute()
+	if got := r.deletions(); len(got) != 0 {
+		t.Fatalf("deleted %+v under a job that runs", got)
+	}
+	r.hosts[0].exit(name, 0)
+	r.pass()
+	r.minute()
+	if got := r.deletions(); len(got) != 1 {
+		t.Errorf("deletions %+v once the job has ended, want one", got)
+	}
+}
+
+// Where other repositories of an organization go on, one is gone once the group's
+// list was read without it, a minute after it was last written, and a question for
+// new jobs that began after that has come back.
+func TestARepositoryIsReadOffItsRunnerGroup(t *testing.T) {
+	t.Parallel()
+	setup := func(t *testing.T) *rig {
+		r := quietRig(t, numbered())
+		r.pass()
+		r.out = []serving.Out{outOf("orga/small")}
+		r.commit(func(cfg *config.Config) { takeAway(cfg, "small", orgCLI); cfg.Repos = cfg.Repos[:1]; seat(cfg) })
+		r.pass()
+		if got := r.list(); !slices.Equal(got, []int64{11}) {
+			t.Fatalf("the group's list is %v, want 11 alone", got)
+		}
+		return r
+	}
+	ask := func(r *rig) {
+		r.now = r.now.Add(time.Second)
+		r.poll(r.shared(), github.Stats{})
+		r.pass()
+	}
+	t.Run("in its turn", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t)
+		r.now = r.now.Add(outAfter - 5*time.Second)
+		ask(r)
+		if got := r.takeGone(); got != nil {
+			t.Fatalf("gone %+v before the minute is over", got)
+		}
+		r.now = r.now.Add(10 * time.Second)
+		r.pass()
+		if got := r.takeGone(); got != nil {
+			t.Fatalf("gone %+v with no question asked since the list was read", got)
+		}
+		ask(r)
+		if got := r.takeGone(); !slices.Equal(got, r.out) || len(r.deletions()) != 0 {
+			t.Errorf("gone %+v, deleted %+v; want the repository gone and the set kept", got, r.deletions())
+		}
+	})
+	t.Run("a job of it still came", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t)
+		r.now = r.now.Add(outAfter + 5*time.Second)
+		r.pass()
+		r.now = r.now.Add(time.Second)
+		r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, RequestID: 2, Repository: "the " + orgCLI})
+		r.pass()
+		if got := r.takeGone(); got != nil {
+			t.Fatalf("gone %+v while a job of it waits there", got)
+		}
+		r.now = r.now.Add(proofAge)
+		r.pass()
+		ask(r)
+		if got := r.takeGone(); !slices.Equal(got, r.out) {
+			t.Errorf("gone %+v once GitHub has taken the job back, want it", got)
+		}
+	})
+	t.Run("the minute begins anew with a start", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t)
+		r.now = r.now.Add(outAfter - 5*time.Second)
+		r.restart()
+		r.now = r.now.Add(10 * time.Second)
+		r.pass()
+		ask(r)
+		if got := r.takeGone(); got != nil {
+			t.Errorf("gone %+v ten seconds after a start, want the minute counted from it", got)
+		}
+	})
+}
+
+// Where nobody can ask GitHub, no job can run here either.
+func TestARepositoryNobodyCanAskAboutIsGone(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(*rig){
+		"no key":         func(r *rig) { r.sides = map[int64]*GitHub{} },
+		"not to be seen": func(r *rig) { r.unseen = app },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := quietRig(t, oneHost())
+			r.out = []serving.Out{outOf(app)}
+			change(r)
+			r.commit(func(cfg *config.Config) { cfg.Repos = nil })
+			r.pass()
+			if got := r.takeGone(); !slices.Equal(got, r.out) || len(r.deletions()) != 0 || r.storedSet(app, "small").ID == 0 {
+				t.Errorf("gone %+v, deleted %+v, record %+v; want it gone and the record kept", got, r.deletions(), r.storedSet(app, "small"))
+			}
+		})
+	}
+}

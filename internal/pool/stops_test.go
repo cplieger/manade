@@ -74,7 +74,7 @@ func TestAStoppingScopeServesItsJobsBeforeItEnds(t *testing.T) {
 	r.pass()
 	r.pass()
 	calls := r.settler.take()
-	if len(calls) != 1 || calls[0].rev != r.rev || len(calls[0].ended) != 1 || calls[0].ended[0].Repo != app {
+	if len(calls) != 1 || calls[0].turn != r.rev || len(calls[0].ran) != 1 || calls[0].ran[0].Scope != app {
 		t.Fatalf("settled %+v, want the scope's stop once at revision %d", calls, r.rev)
 	}
 	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
@@ -128,7 +128,7 @@ func TestAStoppingScopeResumesAfterAControlPlaneRestart(t *testing.T) {
 	}
 	r.quiet(r.small())
 	r.pass()
-	if calls := r.settler.take(); len(calls) != 1 || calls[0].ended[0].Repo != app {
+	if calls := r.settler.take(); len(calls) != 1 || calls[0].ran[0].Scope != app {
 		t.Errorf("settled %+v, want the scope's stop after the restart", calls)
 	}
 }
@@ -223,7 +223,7 @@ func TestALeavingProfileStopsOnlyItsScope(t *testing.T) {
 	r.listed(app, "small", 1)
 	r.pass()
 	calls := r.settler.take()
-	if len(calls) != 1 || len(calls[0].ended) != 1 || calls[0].ended[0].Repo != "acme/web" {
+	if len(calls) != 1 || len(calls[0].ran) != 1 || calls[0].ran[0].Scope != "acme/web" {
 		t.Fatalf("settled %+v, want acme/web's stop alone", calls)
 	}
 	r.commit(func(cfg *config.Config) { takeAway(cfg, "small", "acme/web") })
