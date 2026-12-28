@@ -104,6 +104,24 @@ func TestAHostLeavesOutWhatARuleStops(t *testing.T) {
 	}
 }
 
+// A name no profile may have is left out and quoted nowhere: it would name a
+// container's label and a scale set.
+func TestAHostLeavesOutANameNoProfileMayHave(t *testing.T) {
+	t.Parallel()
+	s := valid()
+	s.Profiles["P Q"] = s.Profiles["p"]
+	cfg, err := ParsePart(&Self{Name: "h"}, partOf(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Profiles) != 1 || cfg.Profiles[0].Name != "p" {
+		t.Errorf("profiles = %+v, want p alone", cfg.Profiles)
+	}
+	if len(cfg.Findings) != 1 || cfg.Findings[0].String() != "containers: pattern" || cfg.Findings[0].Stops != "P Q" {
+		t.Errorf("findings = %+v", cfg.Findings)
+	}
+}
+
 func TestAPartThatIsRefused(t *testing.T) {
 	t.Parallel()
 	const good = `"network": {"dns": ["1.1.1.1"]}, "image_refresh_ms": 3600000`

@@ -33,6 +33,7 @@ func TestRulesOfAContainer(t *testing.T) {
 		"negative swap":           {func(_ *Host, p *Profile) { p.Swap = -1 }, c + ".swap_bytes: range"},
 		"no process":              {func(_ *Host, p *Profile) { p.PIDs = 0 }, c + ".pids: range"},
 		"too many processes":      {func(_ *Host, p *Profile) { p.PIDs = 4194305 }, c + ".pids: range"},
+		"a negative disk":         {func(_ *Host, p *Profile) { p.Disk = -1 }, c + ".disk_bytes: range"},
 		"negative shm":            {func(_ *Host, p *Profile) { p.ShmSize = -1 }, c + ".shm_bytes: range"},
 		"no lifetime":             {func(_ *Host, p *Profile) { p.MaxLifetime = 0 }, c + ".max_lifetime_ms: range"},
 		"five days":               {func(_ *Host, p *Profile) { p.MaxLifetime = MillisOf(120 * time.Hour) }, ""},
