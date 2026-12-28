@@ -262,6 +262,30 @@ func TestASaveGoesToThePool(t *testing.T) {
 	}
 }
 
+// A reading can hand over what a save saved before the save itself does. The save
+// still waits for the pool.
+func TestASaveWaitsForWhatAReadingHandedOver(t *testing.T) {
+	st := openStore(t)
+	a, _ := feedOver(t, st, settings.NewSecrets(sealed.NewEphemeral()))
+	if _, err := a.first(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	running := make(chan struct{})
+	a.apply = func(*pool.Settings) <-chan struct{} { return running }
+	serveIn(t, st, 11)
+	for _, who := range []string{"the reading", "the save"} {
+		done, err := a.publish(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-done:
+			t.Errorf("%s: the pool runs by the settings, want it not yet", who)
+		default:
+		}
+	}
+}
+
 // Who is served is worked out against what the store kept from the last start,
 // so a repository somebody unticked while the control plane was down leaves in
 // its turn.

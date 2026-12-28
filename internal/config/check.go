@@ -238,7 +238,7 @@ func (f *findings) repository(key string, s *Settings) {
 	case name == "":
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
-		f.refuse(at, codeProfileUnknown, "profiles")
+		f.refuse(at, codeProfileUnknown, profilePath(name))
 	case !slices.Contains(p.Access, everyRepository) && !slices.Contains(p.Access, key):
 		f.refuse(at, codeProfileRefuses, profilePath(name)+".access")
 	}
@@ -296,7 +296,7 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 		case slices.Index(p.Hosts, hn) < i:
 			f.refuse(entry(at+".hosts", i), errcode.FieldDuplicate, at+".hosts")
 		case !ok:
-			f.refuse(entry(at+".hosts", i), codeHostUnknown, at+".hosts")
+			f.refuse(entry(at+".hosts", i), codeHostUnknown, at+".hosts", HostPath(hn))
 		default:
 			f.fits(&p.Container, in, pl, at+".hosts")
 			f.placed(name, &p.Container, in, pl, at+".hosts")

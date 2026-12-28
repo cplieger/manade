@@ -247,9 +247,9 @@ func (r *Registry) Apply(s *Settings) <-chan struct{} {
 func (r *Registry) take() (next *Settings, told []chan struct{}) {
 	r.pmu.Lock()
 	defer r.pmu.Unlock()
-	s, waiting := r.pending, r.waiting
+	next, told = r.pending, r.waiting
 	r.pending, r.waiting = nil, nil
-	return s, waiting
+	return next, told
 }
 
 // listenUnder runs every session the registry opens under ctx.

@@ -56,6 +56,8 @@ type feed struct {
 	// sides holds the pool's side of each key in use.
 	sides map[keyText]*pool.GitHub
 	last  *served
+	// running closes once the pool runs by last.
+	running <-chan struct{}
 	// stopped names the profiles that run nowhere under last's revision.
 	stopped map[string]bool
 }
@@ -95,6 +97,9 @@ func (a *feed) first(ctx context.Context) (*pool.Settings, error) {
 	if err := a.store.Serve(ctx); err != nil {
 		return nil, err
 	}
+	begun := make(chan struct{})
+	close(begun)
+	a.running = begun
 	s, _, err := a.settings(ctx)
 	return s, err
 }
@@ -161,13 +166,11 @@ func (a *feed) publish(ctx context.Context) (<-chan struct{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !changed {
-		done := make(chan struct{})
-		close(done)
-		return done, nil
+	if changed {
+		a.r.log.Info("The pool takes over what changed", "revision", s.Revision, "accounts", len(s.Sides), "repositories", len(s.Config.Repos))
+		a.running = a.apply(s)
 	}
-	a.r.log.Info("The pool takes over what changed", "revision", s.Revision, "accounts", len(s.Sides), "repositories", len(s.Config.Repos))
-	return a.apply(s), nil
+	return a.running, nil
 }
 
 // readAgain asks for a reading now.
