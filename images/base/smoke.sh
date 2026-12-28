@@ -23,6 +23,11 @@ for d in /home/runner/externals/node*/; do
   [ -s "/usr/share/licenses/nodejs/$(basename "$d")/LICENSE" ] || fail "no licence text for the runner's $(basename "$d")"
 done
 
+# What the runner starts for a JavaScript action.
+for n in /home/runner/externals/node[0-9][0-9]/bin/node; do
+  [ "$("$n" -e 'console.log(6 * 7)')" = 42 ] || fail "$n did not run"
+done
+
 w=$(mktemp -d)
 cd "$w"
 head -c 1048576 /dev/urandom >in
