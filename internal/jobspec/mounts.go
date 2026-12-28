@@ -28,7 +28,7 @@ var errMountRefused = errors.New("jobspec: a mount source is refused")
 func (h *Host) mounts(p *config.Profile) ([]docker.Mount, error) {
 	var out []docker.Mount
 	for k, m := range p.Mounts {
-		if !m.Bind {
+		if !m.Bind() {
 			out = append(out, docker.Mount{Type: "volume", Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly})
 			continue
 		}

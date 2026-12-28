@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/manade/internal/admin"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
 )
@@ -34,16 +34,23 @@ const (
 )
 
 // realSettings are two machines that differ in one word, the internet, each
-// with one kind of job named after it, for one repository.
-const realSettings = `{
-	"pool": {"host_address": %[1]q},
-	"scopes": [{"repo": %[2]q, "default_profile": "manade-closed"}],
-	"hosts": {"closed": {}, "open": {"egress": {"internet": true}}},
-	"profiles": {
-		"manade-closed": {"hosts": ["closed"], "scopes": [%[2]q], "runner_image": "base", "cpus": 1, "memory": "2GiB"},
-		"manade-open": {"hosts": ["open"], "scopes": [%[2]q], "runner_image": "base", "cpus": 1, "memory": "2GiB"}
+// with one kind of job named after it, for the one repository scope.
+func realSettings(address, repo string) (*config.Settings, []config.Scope) {
+	set := config.Defaults()
+	host, job := set.Hosts["default"], set.Profiles["default"]
+	clear(set.Hosts)
+	clear(set.Profiles)
+	set.Installation.HostAddress = address
+	sc := config.ScopeOf(repo)
+	for _, name := range []string{"closed", "open"} {
+		host.Egress.Internet = name == "open"
+		job.Hosts, job.MilliCPUs, job.Memory = []string{name}, 1000, 2<<30
+		set.Hosts[name], set.Profiles["manade-"+name] = host, job
+		sc.Profiles = append(sc.Profiles, "manade-"+name)
 	}
-}`
+	sc.DefaultProfile = "manade-closed"
+	return set, []config.Scope{sc}
+}
 
 // Two real jobs of a private repository wait at GitHub, "closed" and "open",
 // in the same workflow run as this test. manade takes them, each on a machine
@@ -62,7 +69,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	t.Cleanup(func() { _ = other.Close() })
 
 	old := firstBoot
-	firstBoot = fmt.Sprintf(realSettings, realGateway+":"+realPort, gh.repo)
+	firstBoot = func() (*config.Settings, []config.Scope) { return realSettings(realGateway+":"+realPort, gh.repo) }
 	t.Cleanup(func() { firstBoot = old })
 	t.Setenv("DATA_DIR", t.TempDir())
 	useSocket(t)

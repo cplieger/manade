@@ -13,7 +13,7 @@ import (
 )
 
 // holdProfile holds 64 MiB in a shell variable for 3 seconds, then exits.
-const holdProfile = `"hold": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"],` +
+const holdProfile = `"hold": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000,` +
 	` "command": ["/bin/bash", "-c", "x=$(head -c 67108864 /dev/zero | tr '\\0' a); sleep 3; echo ${#x}"]}`
 
 // An exited runner reports the usage its own cgroup kept, read after its
@@ -21,13 +21,13 @@ const holdProfile = `"hold": {"runner_image": "base", "cpus": 1, "memory": "512M
 func TestARunnersUsage(t *testing.T) {
 	cp := newControlPlane(t)
 	h := startHost(t, cp, []string{"MANADE_ALLOW_OPEN=true"})
-	boot := settings(`{"egress": {"open": true}}`)
+	boot := settings(`{"egress": {"open": true, "internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)
 	}
 	h.up(hashOf(t, boot))
 	h.load("base")
-	withHold := settings(`{"egress": {"open": true}}`, holdProfile)
+	withHold := settings(`{"egress": {"open": true, "internet": true}}`, holdProfile)
 	if _, err := h.deliver(2, withHold); err != nil {
 		t.Fatal(err)
 	}

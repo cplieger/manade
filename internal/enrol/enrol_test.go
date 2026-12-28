@@ -118,13 +118,13 @@ func TestATokenExpiringBeforeItsSpendIsRefused(t *testing.T) {
 func TestAnUnusableHostAddressNamesTheSettingNotItsValue(t *testing.T) {
 	f := newEnrol(t)
 	for addr, want := range map[string]string{
-		"":             "pool.host_address is empty: set it to the control plane's IP",
-		"0.0.0.0:7464": "pool.host_address is not an address a host dials: want the control plane's own IP, not a wildcard address",
+		"":             "installation.host_address is empty: set it to the control plane's IP",
+		"0.0.0.0:7464": "installation.host_address is not an address a host dials: want the control plane's own IP, not a wildcard address",
 	} {
 		_, err := f.e.CreateToken(t.Context(), &TokenRequest{Name: "new", Address: addr})
 		he, ok := errors.AsType[*httpwire.Error](err)
 		if !ok || !strings.HasPrefix(he.Message, want) || (addr != "" && strings.Contains(he.Message, addr)) {
-			t.Errorf("CreateToken with pool.host_address %q = %v, want a message starting %q that does not quote the value", addr, err, want)
+			t.Errorf("CreateToken with installation.host_address %q = %v, want a message starting %q that does not quote the value", addr, err, want)
 		}
 	}
 }

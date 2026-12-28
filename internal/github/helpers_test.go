@@ -11,7 +11,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,7 +24,6 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/manade/internal/config"
-	"go.yaml.in/yaml/v4"
 )
 
 const testToken = "test-token"
@@ -44,25 +42,30 @@ var testPEM = sync.OnceValue(func() string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 })
 
-// load parses layout, a settings document in YAML flow notation, on one
-// host, default, and answers it with the App key when app is set and
-// testToken otherwise.
-func load(t *testing.T, app bool, layout string) (*config.Config, *config.GitHub) {
+// served is the scope key names with profiles, the first its default.
+func served(key string, profiles ...string) config.Scope {
+	s := config.ScopeOf(key)
+	s.Profiles, s.DefaultProfile = profiles, profiles[0]
+	return s
+}
+
+func installedAs(id int64, s config.Scope) config.Scope   { s.InstallationID = id; return s }
+func grouped(group string, s config.Scope) config.Scope   { s.RunnerGroup = group; return s }
+func leaving(profile string, s config.Scope) config.Scope { s.Leaving = []string{profile}; return s }
+
+// load answers settings with each profile scopes serve, and the App key when
+// app is set and testToken otherwise.
+func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *config.GitHub) {
 	t.Helper()
-	var doc map[string]any
-	if err := yaml.Unmarshal([]byte(layout), &doc); err != nil {
-		t.Fatalf("layout: %v", err)
+	set := config.Defaults()
+	usual := set.Profiles["default"]
+	clear(set.Profiles)
+	for i := range scopes {
+		for _, name := range slices.Concat(scopes[i].Profiles, scopes[i].Leaving) {
+			set.Profiles[name] = usual
+		}
 	}
-	doc["hosts"] = map[string]any{"default": map[string]any{"capacity": map[string]any{"cpus": 16, "memory": "64GiB"}}}
-	fillDefaults(doc)
-	data, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := config.Parse(data, nil, nil)
-	if err != nil {
-		t.Fatalf("config.Parse: %v", err)
-	}
+	cfg := set.Config(slices.Clone(scopes))
 	env := map[string]string{
 		"GITHUB_TOKEN": testToken, "GITHUB_APP_CLIENT_ID": "", "GITHUB_APP_PRIVATE_KEY": "",
 		"GITHUB_APP_PRIVATE_KEY_FILE": "", "GITHUB_TOKEN_FILE": "", "GITHUB_PROXY": "", "DATA_DIR": "",
@@ -297,35 +300,6 @@ func (r *recorder) QueueRead(res ReadResult) {
 }
 
 var _ Recorder = (*recorder)(nil)
-
-// fillDefaults gives each scope with no default_profile the first profile
-// by name it may use, since the parser refuses a served scope without one.
-func fillDefaults(doc map[string]any) {
-	profiles, _ := doc["profiles"].(map[string]any)
-	names := slices.Sorted(maps.Keys(profiles))
-	scopes, _ := doc["scopes"].([]any)
-	for _, sc := range scopes {
-		m, _ := sc.(map[string]any)
-		if _, set := m["default_profile"]; set {
-			continue
-		}
-		key, _ := m["repo"].(string)
-		if org, ok := m["org"].(string); ok {
-			key = org
-		}
-		if ent, ok := m["enterprise"].(string); ok {
-			key = "enterprises/" + ent
-		}
-		for _, n := range names {
-			body, _ := profiles[n].(map[string]any)
-			allowed, limited := body["scopes"].([]any)
-			if !limited || slices.ContainsFunc(allowed, func(a any) bool { return strings.EqualFold(fmt.Sprint(a), key) }) {
-				m["default_profile"] = n
-				break
-			}
-		}
-	}
-}
 
 // sample reads one series from r: a counter never counted is 0, any other
 // series never set -1.

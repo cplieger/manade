@@ -59,7 +59,7 @@ func (g enterpriseRefusing) Ensure(ctx context.Context, cfg *config.Config, sc *
 
 func TestEnterpriseScopeUnderAnAppIsNotServed(t *testing.T) {
 	cfg := oneHost()
-	cfg.Scopes = append(cfg.Scopes, config.Scope{Key: "enterprises/big", Owner: "big", Kind: config.ScopeEnterprise, RunnerGroup: "Default"})
+	cfg.Scopes = append(cfg.Scopes, scopeOf(cfg, "enterprises/big"))
 	r := quietRig(t, cfg)
 	r.side = &GitHub{ScaleSets: enterpriseRefusing{r.gh}, REST: r.gh, Sweep: r.gh}
 	r.restart()

@@ -458,12 +458,12 @@ func (g *generation) judgeRunning(b *book, r *runner, spare bool) *action {
 	}
 	pr, now := &g.cfg.Profiles[b.profile], g.now()
 	switch {
-	case r.closing == exitLifetime || now.Sub(r.created) > pr.MaxLifetime:
+	case r.closing == exitLifetime || now.Sub(r.created) > pr.MaxLifetime.Duration():
 		return &action{kind: actExpire, b: b, r: r}
 	case r.state == busy:
 		return nil
 	case r.closing == exitIdle || spare || r.stale || g.stopping || g.sets[b].scope.refused() || !g.hosts[r.host].cfg.Accepting || g.hosts[r.host].stopping() ||
-		now.Sub(r.created) > pr.IdleTimeout:
+		now.Sub(r.created) > pr.IdleTimeout.Duration():
 		return &action{kind: actRetire, b: b, r: r}
 	}
 	return nil
@@ -475,7 +475,7 @@ func (g *generation) lifetime(profile int) time.Duration {
 	if profile < 0 {
 		return config.DefaultMaxLifetime
 	}
-	return g.cfg.Profiles[profile].MaxLifetime
+	return g.cfg.Profiles[profile].MaxLifetime.Duration()
 }
 
 // stopExitCode is a runner's exit code after its host's SIGTERM stop

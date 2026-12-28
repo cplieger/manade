@@ -185,7 +185,7 @@ func setsOf(cfg *config.Config) labelSets {
 		p := &cfg.Profiles[i]
 		s.profiles[p.Name] = true
 		for j := range cfg.Scopes {
-			if !p.Serves(cfg.Scopes[j].Key) {
+			if !cfg.Scopes[j].Serves(p.Name) {
 				continue
 			}
 			for _, h := range p.Hosts {

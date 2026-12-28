@@ -24,19 +24,19 @@ func TestSectionHash(t *testing.T) {
 		}
 		return h
 	}
-	base := hash(t, `{"hosts": {"nas": {"dns": ["9.9.9.9"]}}, "images": {"refresh": "1h"}}`, 1)
+	base := hash(t, `{"network": {"dns": ["9.9.9.9"]}, "image_refresh_ms": 1}`, 1)
 	t.Run("keyOrderAndSpacing", func(t *testing.T) {
-		if got := hash(t, `{"images":{"refresh":"1h"},"hosts":{"nas":{"dns":["9.9.9.9"]}}}`, 1); got != base {
+		if got := hash(t, `{"image_refresh_ms":1,"network":{"dns":["9.9.9.9"]}}`, 1); got != base {
 			t.Errorf("hash %s, want %s: the canonical form ignores order and spacing", got, base)
 		}
 	})
 	t.Run("revision", func(t *testing.T) {
-		if got := hash(t, `{"hosts": {"nas": {"dns": ["9.9.9.9"]}}, "images": {"refresh": "1h"}}`, 9); got != base {
+		if got := hash(t, `{"network": {"dns": ["9.9.9.9"]}, "image_refresh_ms": 1}`, 9); got != base {
 			t.Errorf("hash %s, want %s: a revision is not the settings", got, base)
 		}
 	})
 	t.Run("aValue", func(t *testing.T) {
-		if got := hash(t, `{"hosts": {"nas": {"dns": ["9.9.9.10"]}}, "images": {"refresh": "1h"}}`, 1); got == base {
+		if got := hash(t, `{"network": {"dns": ["9.9.9.10"]}, "image_refresh_ms": 1}`, 1); got == base {
 			t.Error("another resolver hashes the same")
 		}
 	})
@@ -60,22 +60,22 @@ func TestDeliverSection(t *testing.T) {
 			return SectionAnswer{Hash: "h1", Applies: SectionPendingDrain, Waiting: []string{"r1"}}, nil
 		}}
 		c := linkClient(t, b)
-		ans, err := c.DeliverSection(t.Context(), &Section{Settings: []byte(`{"hosts": {"nas": {}}}`), Revision: 4})
+		ans, err := c.DeliverSection(t.Context(), &Section{Settings: []byte(`{"network": {}}`), Revision: 4})
 		if err != nil || ans.Applies != SectionPendingDrain || ans.Hash != "h1" || len(ans.Waiting) != 1 {
 			t.Errorf("answer = %+v, %v", ans, err)
 		}
-		if len(b.sections) != 1 || b.sections[0].Revision != 4 || !strings.Contains(string(b.sections[0].Settings), `"nas"`) {
+		if len(b.sections) != 1 || b.sections[0].Revision != 4 || !strings.Contains(string(b.sections[0].Settings), `"network"`) {
 			t.Errorf("the backend got %+v", b.sections)
 		}
 	})
 	t.Run("aRefusalNamesEachField", func(t *testing.T) {
 		b := &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{
-			{Path: "hosts[nas].egress.allow[0].to", Message: "outside MANADE_ALLOW_PRIVATE"},
-			{Path: "profiles[p.v1].memory", Message: "not a size"},
+			{Path: "network.egress.allow[0].to", Message: "host_forbids"},
+			{Path: "containers[p.v1].memory_bytes", Message: "range"},
 		}}}
 		_, err := linkClient(t, b).DeliverSection(t.Context(), &Section{Settings: []byte(`{}`)})
 		sr, ok := errors.AsType[*SectionRefusedError](err)
-		if !ok || len(sr.Errors) != 2 || sr.Errors[0].Path != "hosts[nas].egress.allow[0].to" || sr.Errors[1].Path != "profiles[p.v1].memory" {
+		if !ok || len(sr.Errors) != 2 || sr.Errors[0].Path != "network.egress.allow[0].to" || sr.Errors[1].Path != "containers[p.v1].memory_bytes" {
 			t.Fatalf("err = %#v", err)
 		}
 		for _, fe := range sr.Errors {
@@ -85,7 +85,7 @@ func TestDeliverSection(t *testing.T) {
 		}
 	})
 	t.Run("aRefusalIs422", func(t *testing.T) {
-		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{{Path: "hosts", Message: "x"}}}})
+		srv := serve(t, &fakeBackend{err: &SectionRefusedError{Errors: []SectionProblem{{Path: "network", Message: "x"}}}})
 		r, body := do(t, http.MethodPost, srv.URL+"/section/deliver", `{"settings": {}, "revision": 1}`)
 		if e := errorOf(t, body); r.StatusCode != http.StatusUnprocessableEntity || e.Code != codes.SectionRefused || len(e.Fields) != 1 {
 			t.Errorf("status %d, body %s", r.StatusCode, body)

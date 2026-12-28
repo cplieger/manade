@@ -85,8 +85,7 @@ func TestHealthAppliedFollowsTheApply(t *testing.T) {
 		}
 	})
 	next := cloneConfig(r.cfg)
-	next.Scopes = append(next.Scopes, poolConfig(nil, nil, "acme/web").Scopes[0])
-	next.Scopes[1].DefaultProfile = "small"
+	next.Scopes = append(next.Scopes, scopeOf(next, "acme/web"))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -119,8 +118,7 @@ func TestEnsuresThatHangShareOneTimeout(t *testing.T) {
 		next := cloneConfig(r.cfg)
 		var added []string
 		for i := range 12 {
-			sc := poolConfig(nil, nil, fmt.Sprintf("acme/repo%d", i)).Scopes[0]
-			sc.DefaultProfile = "small"
+			sc := scopeOf(next, fmt.Sprintf("acme/repo%d", i))
 			next.Scopes = append(next.Scopes, sc)
 			added = append(added, sc.Key)
 		}

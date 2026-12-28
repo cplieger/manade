@@ -18,7 +18,7 @@ import (
 type Options struct {
 	// CreateToken makes a join token, the enrolment's.
 	CreateToken func(context.Context, *enrol.TokenRequest) (enrol.JoinToken, error)
-	// HostAddress answers pool.host_address, which a token's host dials
+	// HostAddress answers installation.host_address, which a token's host dials
 	// first.
 	HostAddress func() string
 	// Log is nil for slog.Default().

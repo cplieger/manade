@@ -75,7 +75,7 @@ func TestAHostServesOnlyTheSectionOfTheCurrentRevision(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
 	cfg := cloneConfig(r.cfg)
-	cfg.HeadReserveAfter = time.Minute
+	cfg.Pool.HeadReserve = config.MillisOf(time.Minute)
 	r.apply(cfg, "default")
 	r.assign(r.small(), 1, 0)
 	if r.hosts[0].posts != 0 {
@@ -186,7 +186,7 @@ func TestRunKeepsSessionsAcrossARevisionAndClosesThemAtShutdown(t *testing.T) {
 			t.Fatalf("sessions open %d once the registry runs, want 1", open)
 		}
 		next := cloneConfig(cfg)
-		next.HeadReserveAfter = time.Minute
+		next.Pool.HeadReserve = config.MillisOf(time.Minute)
 		reg.Apply(&Settings{Config: next, GitHub: side, Revision: 2, Sections: map[string]Section{"default": section(2)}})
 		synctest.Wait()
 		if rev := reg.Snapshot().Revision; rev != 2 {

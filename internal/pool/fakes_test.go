@@ -25,26 +25,50 @@ import (
 // name, and each profile's lifetimes.
 func poolConfig(hosts []hostSpec, profiles []profileSpec, scopes ...string) *config.Config {
 	cfg := testConfig(hosts, profiles)
-	cfg.PoolName, cfg.RunnerVariable = "manade", "MANADE_RUNNER"
+	cfg.Pool.Name, cfg.Pool.RunnerVariable, cfg.Pool.ImageRefresh = "manade", "MANADE_RUNNER", config.MillisOf(time.Hour)
 	for i := range cfg.Profiles {
-		cfg.Profiles[i].MaxLifetime, cfg.Profiles[i].IdleTimeout = 2*time.Hour, idleFor
+		cfg.Profiles[i].MaxLifetime, cfg.Profiles[i].IdleTimeout = config.MillisOf(2*time.Hour), config.MillisOf(idleFor)
 	}
 	for _, key := range scopes {
-		owner, repo, _ := strings.Cut(key, "/")
-		cfg.Scopes = append(cfg.Scopes, config.Scope{Key: key, Owner: owner, Repo: repo, Kind: config.ScopeRepo, DefaultProfile: defaultOf(cfg, key)})
+		cfg.Scopes = append(cfg.Scopes, scopeOf(cfg, key))
 	}
 	return cfg
 }
 
-// defaultOf is the first profile by name the scope with key may use, as
-// the parser asks of a served scope.
-func defaultOf(cfg *config.Config, key string) string {
+// scopeOf is the scope key names, served every profile of cfg, the first its
+// default.
+func scopeOf(cfg *config.Config, key string) config.Scope {
+	sc := config.ScopeOf(key)
 	for i := range cfg.Profiles {
-		if cfg.Profiles[i].Usable(key) {
-			return cfg.Profiles[i].Name
+		sc.Profiles = append(sc.Profiles, cfg.Profiles[i].Name)
+	}
+	if len(sc.Profiles) > 0 {
+		sc.DefaultProfile = sc.Profiles[0]
+	}
+	return sc
+}
+
+// leave has profile leave each scope of cfg among keys, whose new jobs may no
+// longer use it.
+func leave(cfg *config.Config, profile string, keys ...string) {
+	for _, sc := range takeAway(cfg, profile, keys...) {
+		sc.Leaving = append(slices.Clone(sc.Leaving), profile)
+	}
+}
+
+// takeAway has each scope of cfg among keys serve profile no more, and answers
+// the scopes.
+func takeAway(cfg *config.Config, profile string, keys ...string) []*config.Scope {
+	var out []*config.Scope
+	other := func(p string) bool { return p == profile }
+	for i := range cfg.Scopes {
+		if sc := &cfg.Scopes[i]; slices.Contains(keys, sc.Key) {
+			sc.Profiles = slices.DeleteFunc(slices.Clone(sc.Profiles), other)
+			sc.Leaving = slices.DeleteFunc(slices.Clone(sc.Leaving), other)
+			out = append(out, sc)
 		}
 	}
-	return ""
+	return out
 }
 
 // cloneConfig copies cfg deep enough that editing the copy's hosts,
@@ -52,6 +76,12 @@ func defaultOf(cfg *config.Config, key string) string {
 func cloneConfig(cfg *config.Config) *config.Config {
 	c := *cfg
 	c.Hosts = slices.Clone(cfg.Hosts)
+	for i := range c.Hosts {
+		if r := c.Hosts[i].Room; r != nil {
+			room := *r
+			c.Hosts[i].Room = &room
+		}
+	}
 	c.Scopes = slices.Clone(cfg.Scopes)
 	c.Profiles = slices.Clone(cfg.Profiles)
 	for i := range c.Profiles {
@@ -167,7 +197,7 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	st := hostapi.Status{
 		InstanceID: f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
 		Section:       sec,
-		Limits:        hostapi.HostLimits{MilliCPUs: hostapi.Quantity(max(h.Capacity.MilliCPUs, 64000)), Memory: 1 << 50},
+		Limits:        hostapi.HostLimits{MilliCPUs: hostapi.Quantity(max(h.Budget().MilliCPUs, 64000)), Memory: 1 << 50},
 		Memory:        hostapi.MemoryStatus{Limit: 1 << 50, Admissible: 1 << 49, Reserve: 1 << 28},
 		Data:          hostapi.DataStatus{Size: 1 << 50, Free: 1 << 49},
 		ProbeDeadline: hostapi.MillisOf(time.Minute),
@@ -534,7 +564,7 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, sc *config.Sc
 	}
 	var out []github.ScaleSet
 	for i := range g.cfg.Profiles {
-		if pr := &g.cfg.Profiles[i]; pr.Serves(sc.Key) {
+		if pr := &g.cfg.Profiles[i]; sc.Serves(pr.Name) {
 			id := g.idBase + i + 1
 			if v, ok := g.ids[setKey{sc.Key, pr.Name}]; ok {
 				id = v

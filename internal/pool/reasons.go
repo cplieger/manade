@@ -301,7 +301,7 @@ func (g *generation) unensured() []Waiting {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
 		for j := range g.cfg.Profiles {
 			pr := &g.cfg.Profiles[j]
-			if !pr.Serves(sc.cfg.Key) || g.bookOf(sc.cfg.Key, pr.Name) != nil {
+			if !sc.cfg.Serves(pr.Name) || g.bookOf(sc.cfg.Key, pr.Name) != nil {
 				continue
 			}
 			for _, job := range sc.jobsOf(pr.Name) {

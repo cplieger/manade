@@ -48,8 +48,8 @@ func hostAt(root string, open bool, plat Platform, profiles ...config.Profile) *
 
 func profile() *config.Profile {
 	return &config.Profile{
-		Name: "small", RunnerImage: "base", Command: []string{"/home/runner/run.sh"},
-		MilliCPUs: 2000, Memory: 4 << 30, PIDs: 4096, Capabilities: []string{"NET_ADMIN"},
+		Name:  "small",
+		Image: "base", Command: []string{"/home/runner/run.sh"}, MilliCPUs: 2000, Memory: 4 << 30, PIDs: 4096, Capabilities: []string{"NET_ADMIN"},
 	}
 }
 
@@ -146,7 +146,7 @@ func TestRunnerRequest(t *testing.T) {
 	t.Run("host-socket gets its host's daemon socket and group", func(t *testing.T) {
 		h, _ := testHost(t, true, Platform{SocketGID: 991})
 		p := profile()
-		p.Docker = config.DockerHostSocket
+		p.DockerSocket = true
 		req, err := h.Runner(p, runner())
 		if err != nil {
 			t.Fatal(err)
@@ -161,7 +161,7 @@ func TestRunnerRequest(t *testing.T) {
 func TestRunnerDockerVolume(t *testing.T) {
 	h, _ := testHost(t, true, Platform{})
 	dk := profile()
-	dk.RunnerImage = config.ShippedDocker
+	dk.Image = config.ShippedDocker
 	t.Run("the docker image gets its volume at /var/lib/docker", func(t *testing.T) {
 		r := runner()
 		r.DockerVolume = "vol1"
@@ -190,7 +190,7 @@ func TestRunnerDockerVolume(t *testing.T) {
 func TestRunnerMounts(t *testing.T) {
 	bind := func(src string) *config.Profile {
 		p := profile()
-		p.Mounts = []config.Mount{{Source: src, Target: "/cache", Bind: true}, {Source: "named", Target: "/named"}}
+		p.Mounts = []config.Mount{{Source: src, Target: "/cache"}, {Source: "named", Target: "/named"}}
 		return p
 	}
 	t.Run("a source under a mount is accepted and passed resolved", func(t *testing.T) {
@@ -348,10 +348,10 @@ func TestRunnerMountNesting(t *testing.T) {
 	serve := func(root, src string, writable bool, other string, otherWritable bool) (*Host, *config.Profile) {
 		small := profile()
 		small.Hosts = []string{"nas"}
-		small.Mounts = []config.Mount{{Source: src, Target: "/cache", Bind: true, ReadOnly: !writable}}
+		small.Mounts = []config.Mount{{Source: src, Target: "/cache", ReadOnly: !writable}}
 		big := profile()
 		big.Name, big.Hosts = "big", []string{"nas"}
-		big.Mounts = []config.Mount{{Source: other, Target: "/work", Bind: true, ReadOnly: !otherWritable}}
+		big.Mounts = []config.Mount{{Source: other, Target: "/work", ReadOnly: !otherWritable}}
 		return hostAt(root, false, Platform{}, *small, *big), small
 	}
 	mkdirs := func(t *testing.T, dirs ...string) {

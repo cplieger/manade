@@ -103,11 +103,11 @@ func settings() *config.Config {
 		Hosts: []config.Host{{Name: "default", Accepting: true}, {Name: "nas", Accepting: true}},
 		Profiles: []config.Profile{
 			{Name: "small", Hosts: []string{"default", "nas"}},
-			{Name: "large", Hosts: []string{"default"}, Scopes: []string{"acme/app"}},
+			{Name: "large", Hosts: []string{"default"}},
 		},
 		Scopes: []config.Scope{
-			{Key: "acme/app", Owner: "acme", Repo: "app", Kind: config.ScopeRepo},
-			{Key: "acme", Owner: "acme", Kind: config.ScopeOrg},
+			{Key: "acme/app", Owner: "acme", Repo: "app", Kind: config.ScopeRepo, Profiles: []string{"small", "large"}},
+			{Key: "acme", Owner: "acme", Kind: config.ScopeOrg, Profiles: []string{"small"}},
 		},
 	}
 }
@@ -532,7 +532,8 @@ func TestRecordedSeriesFollowTheGenerations(t *testing.T) {
 	next := settings()
 	next.Hosts = next.Hosts[:1]
 	next.Profiles[0].Hosts = []string{"default"}
-	next.Profiles = append(next.Profiles[:1], config.Profile{Name: "gpu", Hosts: []string{"default"}, Scopes: []string{"acme"}})
+	next.Profiles = append(next.Profiles[:1], config.Profile{Name: "gpu", Hosts: []string{"default"}})
+	next.Scopes[0].Profiles, next.Scopes[1].Profiles = []string{"small"}, []string{"small", "gpu"}
 	m.Generation(next, at.Add(time.Hour))
 	t.Run("a later generation adds and deletes", func(t *testing.T) {
 		fams := gather(t, m)
@@ -574,11 +575,11 @@ func TestRecordedSeriesFollowTheGenerations(t *testing.T) {
 
 // A profile leaving a scope keeps that scope's series while it finishes
 // the scope's jobs, since it still serves it.
-func TestARetiringProfileKeepsItsSeries(t *testing.T) {
+func TestALeavingProfileKeepsItsSeries(t *testing.T) {
 	snap := fixture()
 	m := newMetrics(t, &snap)
 	cfg := settings()
-	cfg.Profiles[1].Scopes, cfg.Profiles[1].Retiring = []string{"acme"}, []string{"acme/app"}
+	cfg.Scopes[0].Profiles, cfg.Scopes[0].Leaving, cfg.Scopes[1].Profiles = []string{"small"}, []string{"large"}, []string{"small", "large"}
 	m.Generation(cfg, at)
 	fams := gather(t, m)
 	wantValue(t, fams, 0, "manade_runner_starts_total", "default", "acme/app", "large", "ok")

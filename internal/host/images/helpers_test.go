@@ -406,11 +406,14 @@ func (d *fakeDaemon) forget(id string) {
 }
 
 func profileOf(name, runnerImage string) *config.Profile {
-	return &config.Profile{Name: name, RunnerImage: runnerImage}
+	return &config.Profile{Name: name, Image: runnerImage}
 }
 
+// testRefresh is how often the tests' host looks for newer images.
+const testRefresh = time.Hour
+
 func internetHost() *config.Host {
-	return &config.Host{Name: "default", ImageRefresh: time.Hour, Egress: config.Egress{Internet: true}}
+	return &config.Host{Name: "default", Egress: config.Egress{Internet: true}}
 }
 
 // keep is a Keep with its records held by the test.
@@ -448,7 +451,7 @@ func newHarness(t *testing.T, h *config.Host, profiles ...*config.Profile) *harn
 	}
 	hs := &harness{d: newFake(), k: newKeep()}
 	hs.cfg = &Config{
-		Daemon: hs.d, Host: h, Profiles: profiles, Version: testVersion, Binary: bin,
+		Daemon: hs.d, Host: h, Refresh: testRefresh, Profiles: profiles, Version: testVersion, Binary: bin,
 		StateDir: t.TempDir(), Log: slog.New(slog.DiscardHandler), Keep: hs.k.Keep(),
 		Lookup: func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no lookup") },
 	}

@@ -52,10 +52,9 @@ var (
 	drainHook   = func() {}
 )
 
-// firstBoot is the settings a first boot creates, the local host and the
-// default profile at their defaults, and the only settings the control
-// plane serves until the settings store holds a document; a test seam.
-var firstBoot = `{"hosts": {"default": {}}, "profiles": {"default": {}}}`
+// firstBoot answers the only settings the control plane serves until it stores
+// any, and what it serves at GitHub, which is nothing; a test seam.
+var firstBoot = func() (*config.Settings, []config.Scope) { return config.Defaults(), nil }
 
 // serveControlPlane runs the control plane until ctx ends. The ops
 // listener binds first and stops last, so /healthz and /readyz answer
@@ -168,9 +167,10 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		r.log.Error("The control plane could not build its GitHub client", "error", err)
 		return 1
 	}
-	first, err := poolSettings(firstBoot, 1, gh)
+	set, scopes := firstBoot()
+	first, err := poolSettings(set, scopes, 1, gh, r.log)
 	if err != nil {
-		r.log.Error("The first run's settings do not validate", "error", err)
+		r.log.Error("The hosts' parts of the settings cannot be written", "error", err)
 		return 1
 	}
 	ln, err := listenHosts(hostsSocket)
@@ -209,7 +209,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	settings := func() *config.Config { return first.Config }
 	keeper := history.NewHousekeeper(st, settings, r.log)
 	adm := httpserver.New(admin.Handler(&admin.Options{
-		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return settings().HostAddress }, Log: r.log,
+		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return settings().Installation.HostAddress }, Log: r.log,
 	}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})

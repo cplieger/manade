@@ -62,7 +62,7 @@ func TestSweepFollowsTheSettingsItIsGiven(t *testing.T) {
 	if q := s.sweep(t.Context(), s.cfg, false); len(q) != 1 || names(q[0]) != "test:small" {
 		t.Fatalf("sweep = %+v, want acme/app's job", q)
 	}
-	none, _ := load(t, false, "profiles: {small: {}}\n")
+	none, _ := load(t, false, nil)
 	if q := s.sweep(t.Context(), none, false); len(q) != 0 {
 		t.Errorf("sweep with no scope = %+v, want no read", q)
 	}

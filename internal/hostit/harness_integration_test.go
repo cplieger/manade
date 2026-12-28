@@ -260,7 +260,7 @@ func (h *host) load(name string) {
 	if err := save.Wait(); err != nil || loadErr != nil {
 		h.t.Fatalf("loading %s into host %s: save %v: %s; load %v: %s", name, h.ctr, err, saveErr.Bytes(), loadErr, loadOut.Bytes())
 	}
-	ref := jobspec.ImageRef(&config.Profile{RunnerImage: name}, "dev")
+	ref := jobspec.ImageRef(&config.Profile{Image: name}, "dev")
 	h.inner("tag", baked(name), ref)
 	h.inner("image", "rm", baked(name))
 }
@@ -311,14 +311,14 @@ func (h *host) run(t *testing.T, profile string, within time.Duration) (exited h
 	return hostapi.Runner{}, ""
 }
 
-// settings is host default's section: its hosts entry host, serving
-// profiles, each a "name": {...} member.
-func settings(host string, profiles ...string) string { return sectionOf("default", host, profiles...) }
-
-// sectionOf is the section of the host named name, as settings is
-// default's.
-func sectionOf(name, host string, profiles ...string) string {
-	return `{"hosts": {"` + name + `": ` + host + `}, "profiles": {` + strings.Join(profiles, ", ") + `}}`
+// settings is a host's section: its network network, on the default resolvers,
+// serving profiles, each a "name": {...} member.
+func settings(network string, profiles ...string) string {
+	more := strings.TrimPrefix(network, "{")
+	if more != "}" {
+		more = ", " + more
+	}
+	return `{"image_refresh_ms": 3600000, "network": {"dns": ["1.1.1.1", "8.8.8.8"]` + more + `, "containers": {` + strings.Join(profiles, ", ") + `}}`
 }
 
 // hashOf is the hash a host reports for settings.

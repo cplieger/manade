@@ -10,34 +10,34 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// errCapacity is a host's configured capacity above what its status says
+// errCapacity is a host's room above what its status says
 // its kernel and volume give jobs.
-var errCapacity = errors.New("pool: the host cannot give its configured capacity")
+var errCapacity = errors.New("pool: the host cannot give the room set for it")
 
-// admit refuses host h's capacity where it is above the CPU limit, the
+// admit refuses host h's room where it is above the CPU limit, the
 // admissible memory (the cgroup limit less the host reserve) or the data
 // volume's size the host reports. The error names each refused figure and
 // what bounds it.
 func admit(h *config.Host, st *hostapi.Status) error {
-	c := &h.Capacity
-	at := config.HostPath(h.Name) + ".capacity"
+	c := h.Budget()
+	at := config.HostPath(h.Name) + ".room"
 	var why []error
 	refuse := func(format string, args ...any) {
 		why = append(why, fmt.Errorf("%w: %s", errCapacity, fmt.Sprintf(format, args...)))
 	}
 	if c.MilliCPUs > int64(st.Limits.MilliCPUs) {
-		refuse("%s.cpus %s is more than the host's CPU limit %s", at, cpus(c.MilliCPUs), cpus(int64(st.Limits.MilliCPUs)))
+		refuse("%s.milli_cpus %s is more than the host's CPU limit %s", at, cpus(c.MilliCPUs), cpus(int64(st.Limits.MilliCPUs)))
 	}
 	switch m := &st.Memory; {
 	case m.Limit == 0:
-		refuse("%s.memory: the host's container has no memory limit, which admits no job memory; give it %s.memory plus its reserve of %d bytes",
+		refuse("%s.memory_bytes: the host's container has no memory limit, which admits no job memory; give it %s.memory_bytes plus its reserve of %d bytes",
 			at, at, m.Reserve)
 	case c.Memory > int64(m.Admissible):
-		refuse("%s.memory %d bytes is more than the %d bytes jobs may use: the host's memory limit of %d bytes less its reserve of %d bytes",
+		refuse("%s.memory_bytes %d bytes is more than the %d bytes jobs may use: the host's memory limit of %d bytes less its reserve of %d bytes",
 			at, c.Memory, m.Admissible, m.Limit, m.Reserve)
 	}
 	if c.Disk > 0 && c.Disk > int64(st.Data.Size) {
-		refuse("%s.disk %d bytes is more than the host's data volume holds (%d bytes)", at, c.Disk, st.Data.Size)
+		refuse("%s.disk_bytes %d bytes is more than the host's data volume holds (%d bytes)", at, c.Disk, st.Data.Size)
 	}
 	return errors.Join(why...)
 }
