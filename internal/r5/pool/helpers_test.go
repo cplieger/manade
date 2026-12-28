@@ -616,32 +616,10 @@ func jobs(profile string, run int64, n, minute int) []github.QueuedJob {
 	return out
 }
 
-// owed answers the owed starts once the visibility reads they ask for are
-// done, as the proofs loop does them at once.
-func (fx *fixture) owed(tb testing.TB) []*runner {
-	tb.Helper()
-	rs := fx.p.owed()
-	asked := false
-	for _, sc := range fx.p.scopes {
-		if !sc.wanted || sc.public {
-			continue
-		}
-		asked = true
-		private, err := fx.p.rest.Private(tb.Context(), sc.cfg)
-		fx.p.mu.Lock()
-		fx.p.prove(sc, private, err, fx.at)
-		fx.p.mu.Unlock()
-	}
-	if asked {
-		rs = append(rs, fx.p.owed()...)
-	}
-	return rs
-}
-
 // startAll runs every owed start synchronously and reports how many ran.
 func (fx *fixture) startAll(tb testing.TB) int {
 	tb.Helper()
-	rs := fx.owed(tb)
+	rs := fx.p.owed()
 	for _, r := range rs {
 		fx.p.start(tb.Context(), r)
 	}

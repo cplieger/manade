@@ -406,7 +406,7 @@ func TestReconcileKeepsARunnerStartedAfterTheList(t *testing.T) {
 func TestReconcileLeavesAStartInFlight(t *testing.T) {
 	fx := newFixture(t)
 	fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
-	r := fx.owed(t)[0]
+	r := fx.p.owed()[0]
 	fx.dk.mu.Lock()
 	fx.dk.add(orphan("c-"+r.name, "acme/app", "default", r.name, "created"))
 	fx.dk.mu.Unlock()

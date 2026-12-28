@@ -73,7 +73,7 @@ func (p *Pool) owed() []*runner {
 	var out []*runner
 	for _, s := range p.sets {
 		img := p.images[s.profile]
-		if p.stopping || s.scope.public || img == "" || now.Before(s.retryAt) {
+		if p.stopping || s.scope.refused() || img == "" || now.Before(s.retryAt) {
 			continue
 		}
 		if s.asg.unbacked > 0 {
@@ -81,9 +81,6 @@ func (p *Pool) owed() []*runner {
 			s.asg.unbacked -= min(s.asg.unbacked, max(0, p.fits(s, pending+s.asg.unbacked)-pending))
 		}
 		n := s.asg.stats.Assigned - s.asg.unbacked - len(s.runners) - s.spending(now)
-		if n > 0 && !p.fresh(s.scope, now) {
-			continue
-		}
 		for range n {
 			r := &runner{set: s, name: p.runnerName(s), image: img, res: p.slot(s.profile), created: now}
 			s.runners[r.name] = r
@@ -97,16 +94,6 @@ func (p *Pool) owed() []*runner {
 		}
 	}
 	return out
-}
-
-// fresh reports that sc is proven private under proofAge ago. An older proof is
-// read again at once, and its read pokes; a failed read is retried on its own
-// clock (proofRetry).
-func (p *Pool) fresh(sc *scope, now time.Time) bool {
-	if sc.private() && !sc.proven(now) {
-		p.wantProof(sc)
-	}
-	return sc.proven(now)
 }
 
 // runnerName is a new runner's name, unique within its scale set, and its
@@ -158,15 +145,11 @@ func (p *Pool) start(parent context.Context, r *runner) {
 		p.startFailed(parent, r, "Creating a runner's container failed", err)
 		return
 	}
-	// The start can have waited in the queue, or on the daemon.
-	p.mu.Lock()
-	fresh := p.fresh(s.scope, p.now())
-	p.mu.Unlock()
-	if !fresh {
+	if !p.look(ctx, s.scope) {
 		p.removeContainer(ctx, r, id)
 		p.unregister(ctx, s.ss.Scope, jit.RunnerID, r.name)
 		p.drop(r)
-		p.log.Info("A start outlasted its scope's visibility read, so it begins anew after the next one", "scope", s.ss.Scope, "profile", s.ss.Profile, "runner", r.name)
+		p.log.Info("A runner is not started, its scope not proven private", "scope", s.ss.Scope, "profile", s.ss.Profile, "runner", r.name)
 		p.poke()
 		return
 	}

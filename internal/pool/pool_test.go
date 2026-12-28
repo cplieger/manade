@@ -754,8 +754,18 @@ func TestAPublicScopeIsNotServedAtBootOrAtRunTime(t *testing.T) {
 
 // A job GitHub has assigned already gets no runner on an old proof: the
 // repository can have turned public since, or while manade was down.
-func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
+func TestARunnerStartsOnlyAfterAFreshReading(t *testing.T) {
 	t.Parallel()
+	t.Run("a fresh proof is enough", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.p.visibility(t.Context())
+		before := r.gh.privateReads
+		r.assign(r.small(), 1, 0)
+		if got := r.hosts[0].running(); len(got) != 1 || r.gh.privateReads != before {
+			t.Errorf("running %v after %d reads, want one runner and no read", got, r.gh.privateReads-before)
+		}
+	})
 	t.Run("an old proof is read again, once", func(t *testing.T) {
 		t.Parallel()
 		r := quietRig(t, oneHost())
@@ -772,23 +782,20 @@ func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
 		r.gh.set(func(g *fakeGitHub) { g.public[app] = true })
 		r.now = r.now.Add(proofAge)
 		r.assign(r.small(), 1, 0)
-		if got := r.hosts[0].running(); len(got) != 0 {
-			t.Errorf("running %v for a public repository", got)
+		if got := r.hosts[0].running(); len(got) != 0 || !r.gh.wasRemoved(1) || r.runners(r.small()) != 0 {
+			t.Errorf("running %v, registration removed %v, %d records; want nothing kept", got, r.gh.wasRemoved(1), r.runners(r.small()))
 		}
 	})
-	t.Run("a restart that cannot read", func(t *testing.T) {
+	t.Run("GitHub cannot be asked", func(t *testing.T) {
 		t.Parallel()
 		r := quietRig(t, oneHost())
 		r.gh.set(func(g *fakeGitHub) { g.privateFail = true })
-		r.restart()
-		reads := r.gh.privateReads
+		r.now = r.now.Add(proofAge)
+		before := r.gh.privateReads
 		r.assign(r.small(), 1, 0)
 		r.starts()
-		if got := r.hosts[0].running(); len(got) != 0 || r.gh.wasRemoved(1) {
-			t.Errorf("running %v, a runner registered %v, with nothing proven", got, r.gh.wasRemoved(1))
-		}
-		if r.gh.privateReads != reads {
-			t.Error("a failed read is repeated at each start, not a minute later")
+		if got := r.hosts[0].running(); len(got) != 0 || r.gh.privateReads != before+1 {
+			t.Errorf("running %v after %d reads, want none and one read: the next is a minute later", got, r.gh.privateReads-before)
 		}
 		r.gh.set(func(g *fakeGitHub) { g.privateFail = false })
 		r.now = r.now.Add(proofRetry)
@@ -798,29 +805,7 @@ func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
 			t.Errorf("running %v once a read succeeded, want the job's runner", got)
 		}
 	})
-}
-
-func TestAStartThatOutlastsItsReadingBeginsAnew(t *testing.T) {
-	t.Parallel()
-	t.Run("in the queue", func(t *testing.T) {
-		t.Parallel()
-		r := quietRig(t, oneHost())
-		r.reg.Opened(r.small().ss, github.Stats{Assigned: 1})
-		late := r.p.owed()
-		if len(late) != 1 {
-			t.Fatalf("%d starts owed, want the job's", len(late))
-		}
-		r.now = r.now.Add(proofAge)
-		r.p.start(t.Context(), late[0])
-		if got := r.hosts[0].running(); len(got) != 0 || !r.gh.wasRemoved(1) {
-			t.Errorf("running %v, registration removed %v; want none kept", got, r.gh.wasRemoved(1))
-		}
-		r.starts()
-		if got := r.hosts[0].running(); len(got) != 1 {
-			t.Errorf("running %v after the read, want the job's runner", got)
-		}
-	})
-	t.Run("sent again", func(t *testing.T) {
+	t.Run("a start sent again for a repository that turned public", func(t *testing.T) {
 		t.Parallel()
 		r := quietRig(t, oneHost())
 		r.hosts[0].set(func(f *fakeHost) { f.down = true })
@@ -831,7 +816,7 @@ func TestAStartThatOutlastsItsReadingBeginsAnew(t *testing.T) {
 		posts := r.hosts[0].posts
 		r.pass()
 		if got := r.hosts[0].running(); r.hosts[0].posts != posts || len(got) != 0 || !r.gh.wasRemoved(1) {
-			t.Errorf("%d POSTs, running %v, registration removed %v for a public repository",
+			t.Errorf("%d POSTs, running %v, registration removed %v; want none and the registration gone",
 				r.hosts[0].posts-posts, got, r.gh.wasRemoved(1))
 		}
 	})

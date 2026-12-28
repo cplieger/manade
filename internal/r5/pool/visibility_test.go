@@ -123,45 +123,53 @@ func TestAStaleProofIsReadBeforeFunding(t *testing.T) {
 
 // A job GitHub has assigned already gets no runner on an old proof: the
 // repository can have turned public since.
-func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
-	t.Run("an old proof is read again", func(t *testing.T) {
+func TestARunnerStartsOnlyAfterAFreshReading(t *testing.T) {
+	old := func(t *testing.T) *fixture {
 		fx := newFixture(t)
 		fx.advance(proofAge)
 		fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
-		if got := fx.p.owed(); len(got) != 0 {
-			t.Fatalf("%d starts on a stale proof, want none", len(got))
-		}
-		if got := fx.startAll(t); got != 1 {
-			t.Errorf("%d starts after the read, want the job's", got)
+		return fx
+	}
+	t.Run("a fresh proof is enough", func(t *testing.T) {
+		fx := newFixture(t)
+		fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
+		fx.reads()
+		fx.startAll(t)
+		if got := fx.reads(); len(got) != 0 || len(fx.dk.started) != 1 {
+			t.Errorf("started %v after reads %v, want the job's runner and no read", fx.dk.started, got)
 		}
 	})
-	t.Run("a failed read starts nothing", func(t *testing.T) {
-		fx := newFixture(t)
-		fx.advance(proofAge)
+	t.Run("an old proof is read again, once", func(t *testing.T) {
+		fx := old(t)
+		fx.reads()
+		fx.startAll(t)
+		if got := len(fx.reads()); got != 1 || len(fx.dk.started) != 1 {
+			t.Errorf("started %v after %d reads, want the job's runner after one", fx.dk.started, got)
+		}
+	})
+	t.Run("a repository that turned public", func(t *testing.T) {
+		fx := old(t)
+		fx.gh.public = map[string]bool{"acme/app": true}
+		fx.startAll(t)
+		if len(fx.dk.started) != 0 || len(fx.dk.removed) != 1 || len(fx.gh.removed) != 1 || len(fx.runners(appDefault)) != 0 {
+			t.Errorf("started %v, containers %v and registrations %v removed, records %v; want none started and nothing kept",
+				fx.dk.started, fx.dk.removed, fx.gh.removed, fx.runners(appDefault))
+		}
+	})
+	t.Run("GitHub cannot be asked", func(t *testing.T) {
+		fx := old(t)
 		fx.gh.private = map[string]error{"acme/app": errFake}
-		fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
-		if got := fx.startAll(t); got != 0 {
-			t.Errorf("%d starts with nothing proven, want none", got)
+		fx.startAll(t)
+		if got := fx.startAll(t); got != 0 || len(fx.dk.started) != 0 {
+			t.Errorf("%d starts after a failed read, started %v, want none", got, fx.dk.started)
+		}
+		fx.gh.private = nil
+		fx.advance(proofRetry)
+		fx.p.proofs(t.Context())
+		if got := fx.startAll(t); got != 1 || len(fx.dk.started) != 1 {
+			t.Errorf("%d starts once a read succeeded, started %v, want the job's", got, fx.dk.started)
 		}
 	})
-}
-
-func TestAStartThatOutlastsItsReadingBeginsAnew(t *testing.T) {
-	fx := newFixture(t)
-	fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
-	late := fx.p.owed()
-	if len(late) != 1 {
-		t.Fatalf("%d starts owed, want the job's", len(late))
-	}
-	fx.advance(proofAge)
-	fx.p.start(t.Context(), late[0])
-	if len(fx.dk.started) != 0 || len(fx.dk.removed) != 1 || len(fx.gh.removed) != 1 {
-		t.Errorf("started %v, removed containers %v and registrations %v; want none started and one of each removed",
-			fx.dk.started, fx.dk.removed, fx.gh.removed)
-	}
-	if got := fx.startAll(t); got != 1 || len(fx.dk.started) != 1 {
-		t.Errorf("%d starts after the read, started %v, want the job's", got, fx.dk.started)
-	}
 }
 
 func TestAnIdleRunnerGoesOnceAReadingFails(t *testing.T) {

@@ -57,20 +57,47 @@ func (p *Pool) proofs(ctx context.Context) {
 	}
 	p.mu.Unlock()
 	for _, sc := range due {
-		at := p.now()
-		private, err := p.rest.Private(ctx, sc.cfg)
-		if ctx.Err() != nil {
+		if !p.read(ctx, sc) {
 			return
 		}
-		p.mu.Lock()
-		p.prove(sc, private, err, at)
-		p.mu.Unlock()
 	}
 	if all {
 		if err := p.gh.Recheck(ctx); err != nil && ctx.Err() == nil {
 			p.log.Warn("Resolving the scopes' installations failed, so their clients stay as they are until the next pass", "error", err)
 		}
 	}
+}
+
+// read reads sc's visibility outside the lock; it reports false, and records
+// nothing, once ctx ended.
+func (p *Pool) read(ctx context.Context, sc *scope) bool {
+	at := p.now()
+	private, err := p.rest.Private(ctx, sc.cfg)
+	if ctx.Err() != nil {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.prove(sc, private, err, at)
+	return true
+}
+
+// look reports whether sc is private, by its proof or else by a read now: the
+// last thing before a runner starts, since a start can have waited in the
+// queue, on GitHub or on the daemon.
+func (p *Pool) look(ctx context.Context, sc *scope) bool {
+	p.mu.Lock()
+	proven := sc.proven(p.now())
+	p.mu.Unlock()
+	if proven {
+		return true
+	}
+	if !p.read(ctx, sc) {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return sc.private()
 }
 
 // refresh reports that a poll within proofAge reported capacity above sc's

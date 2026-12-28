@@ -113,7 +113,7 @@ func (fx *fixture) assign(t *testing.T, ss github.ScaleSet, n int) []*runner {
 	st := github.Stats{Assigned: s.asg.stats.Assigned + n}
 	fx.p.mu.Unlock()
 	fx.p.Opened(ss, st)
-	rs := fx.owed(t)
+	rs := fx.p.owed()
 	for _, r := range rs {
 		fx.p.start(t.Context(), r)
 	}
@@ -532,7 +532,7 @@ func TestImageSupersededRemoval(t *testing.T) {
 		fx.stale(baseRef)
 		fx.boot(t)
 		fx.p.Opened(appDefault, github.Stats{Assigned: 1})
-		rs := fx.owed(t)
+		rs := fx.p.owed()
 		fx.dk.registry[baseRef] = shippedImage("sha256:base2")
 		fx.refreshDue(t)
 		fx.p.tidyImages(t.Context())

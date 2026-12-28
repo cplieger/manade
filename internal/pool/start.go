@@ -69,10 +69,7 @@ func (g *generation) owed() []launch {
 	now := g.now()
 	var out []launch
 	for _, b := range g.l.books {
-		if g.stopping || now.Before(g.sets[b].retryAt) || !b.serve || g.l.demand(b) == 0 {
-			continue
-		}
-		if !g.fresh(g.sets[b].scope, now) {
+		if g.stopping || now.Before(g.sets[b].retryAt) || g.sets[b].scope.refused() {
 			continue
 		}
 		for {
@@ -87,16 +84,6 @@ func (g *generation) owed() []launch {
 		}
 	}
 	return out
-}
-
-// fresh reports that sc is proven private under proofAge ago. An older proof is
-// read again at once, and its read pokes; a failed read is retried on its own
-// clock (proofRetry).
-func (g *generation) fresh(sc *scope, now time.Time) bool {
-	if sc.private() && !sc.proven(now) {
-		g.wantProof(sc)
-	}
-	return sc.proven(now)
 }
 
 // start registers j's runner with GitHub, then asks its host to start it.
@@ -132,9 +119,11 @@ func (g *generation) start(parent context.Context, j launch) {
 // post sends r's POST. An answer makes the host the runner's keeper; a
 // refusal means the host created nothing, so the registration goes and
 // the slot frees at once; any other failure decides nothing, and the
-// reconciler repeats the POST by name until a list judges it.
+// reconciler repeats the POST by name until a list judges it. Nothing is
+// sent, or sent again, for a scope not proven private.
 func (g *generation) post(ctx context.Context, b *book, r *runner) {
-	if g.outlasted(ctx, b, r) {
+	if !g.look(ctx, b) {
+		g.giveUp(ctx, b, r)
 		return
 	}
 	g.mu.Lock()
@@ -178,25 +167,18 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	g.poke()
 }
 
-// outlasted reports that r waited past its scope's visibility proof, in the
-// queue or for its host. Its record and registration then go, and the start
-// begins anew after the next good read.
-func (g *generation) outlasted(ctx context.Context, b *book, r *runner) bool {
+// giveUp ends r's start, its scope refused or the start's time over: record
+// and registration go. Its assignment starts anew after the next good read.
+func (g *generation) giveUp(ctx context.Context, b *book, r *runner) {
 	g.mu.Lock()
-	now := g.now()
-	fresh := g.fresh(g.sets[b].scope, now)
-	if !fresh && b.runners[r.name] == r {
-		g.l.end(b, r.name, now)
+	if b.runners[r.name] == r {
+		g.l.end(b, r.name, g.now())
 	}
 	g.mu.Unlock()
-	if fresh {
-		return false
-	}
-	g.log.Info("A start outlasted its scope's visibility read, so it begins anew after the next one",
+	g.log.Info("A runner is not started, its scope not proven private",
 		"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name)
 	g.unregister(ctx, b.ss.Scope, r.name, r.id)
 	g.poke()
-	return true
 }
 
 // unregister removes registration id of runner name in scope. One GitHub
