@@ -146,8 +146,8 @@ func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (bef
 		func() error { return set(ctx, tx, s.installation, c.Installation, c, &changed) },
 		func() error { return set(ctx, tx, s.log, c.Log, c, &changed) },
 	} {
-		if err = one(); err != nil {
-			return nil, nil, err
+		if fault := one(); fault != nil {
+			return nil, nil, fault
 		}
 	}
 	if after, err = s.Read(ctx, tx); err != nil {
