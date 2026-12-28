@@ -38,12 +38,15 @@ func githubSide(gh *config.GitHub, m *obs.Metrics, log *slog.Logger) (*pool.GitH
 func poolSettings(set *config.Settings, scopes []config.Scope, revision uint64, gh *pool.GitHub, log *slog.Logger) (*pool.Settings, error) {
 	cfg := set.Config(scopes)
 	for _, f := range config.Check(set, nil) {
-		if f.Stops == "" {
+		switch {
+		case f.Stops != "":
+			log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
+			cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return p.Name == f.Stops })
+		case f.StopsHost():
+			log.Error("A host takes no job until its settings are repaired", "finding", f.String())
+		default:
 			log.Warn("A setting is outside what this version takes, so somebody should look at it", "finding", f.String())
-			continue
 		}
-		log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
-		cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return p.Name == f.Stops })
 	}
 	sections := make(map[string]pool.Section, len(cfg.Hosts))
 	for i := range cfg.Hosts {

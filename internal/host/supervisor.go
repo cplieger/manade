@@ -164,7 +164,7 @@ func Run(ctx context.Context, self *config.Self, opts *Options) error {
 		return err
 	}
 	// The run's name is the naming rule's, which a join's token or
-	// the identity may set, and which the section must name.
+	// the identity may set.
 	named := *self
 	named.Name = l.name()
 	s := newSupervisor(&named, opts, sectionPath, systemSeams(&named, opts.Log))

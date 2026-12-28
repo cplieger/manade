@@ -29,7 +29,7 @@ func TestRulesOfAContainer(t *testing.T) {
 		}, ""},
 		"no processors":           {func(_ *Host, p *Profile) { p.MilliCPUs = 0 }, "p! " + c + ".milli_cpus: range"},
 		"memory below Docker's":   {func(_ *Host, p *Profile) { p.Memory = 1 << 20 }, "p! " + c + ".memory_bytes: range"},
-		"memory past every bound": {func(h *Host, p *Profile) { h.Room = nil; p.Memory = 1 << 62 }, c + ".memory_bytes: range"},
+		"memory past every bound": {func(h *Host, p *Profile) { h.Room = nil; p.Memory = 1 << 62 }, "p! " + c + ".memory_bytes: range"},
 		"negative swap":           {func(_ *Host, p *Profile) { p.Swap = -1 }, "p! " + c + ".swap_bytes: range"},
 		"no process":              {func(_ *Host, p *Profile) { p.PIDs = 0 }, "p! " + c + ".pids: range"},
 		"too many processes":      {func(_ *Host, p *Profile) { p.PIDs = 4194305 }, c + ".pids: range"},

@@ -60,6 +60,10 @@ func TestRulesOfTheEgress(t *testing.T) {
 		"allow every private range": {func(h *Host, _ *Profile) {
 			h.Egress.Allow = []Allow{open("10.0.0.0/8", 1, 1), open("100.64.0.0/10", 1, 1), open("169.254.169.254", 80, 80), open("172.16.0.0/12", 1, 1), open("192.168.1.0/24", 1, 1)}
 		}, ""},
+		"allow port null": {func(h *Host, _ *Profile) {
+			h.Egress.Allow = []Allow{open("10.0.0.5", 22, 22)}
+			h.Egress.Allow[0].Ports = append(h.Egress.Allow[0].Ports, PortRange{})
+		}, e + ".allow[0].ports[1]: pattern"},
 		"allow nothing at all": {func(h *Host, _ *Profile) { h.Egress.Allow = []Allow{{}} }, e + ".allow[0].ports: required\n" + e + ".allow[0].protocol: enum\n" + e + ".allow[0].to: required"},
 	})
 }
@@ -230,6 +234,32 @@ func TestWhomAProfileServes(t *testing.T) {
 			t.Errorf("findings %+v, want one that rests on %q", got, want)
 		}
 	})
+}
+
+// A profile lists hosts there are, each once: the pool looks each up by name.
+func TestConfigListsTheHostsThereAre(t *testing.T) {
+	t.Parallel()
+	s := changed(func(_ *Host, p *Profile) { p.Hosts = []string{"gone", "h", "h"} })
+	if p, _ := s.Config(nil).Profile("p"); !slices.Equal(p.Hosts, []string{"h"}) {
+		t.Errorf("hosts = %q, want h once", p.Hosts)
+	}
+	if got := s.Profiles["p"].Hosts; len(got) != 3 {
+		t.Errorf("the settings' own list became %q", got)
+	}
+}
+
+func TestWhichFindingStopsAHost(t *testing.T) {
+	t.Parallel()
+	s := changed(func(h *Host, p *Profile) { h.DNS, h.Room.Memory, p.MaxRunners = nil, 0, -1 })
+	s.Installation.HostAddress = "cp.example:7464"
+	stops := map[string]bool{}
+	for _, f := range Check(s, nil) {
+		stops[f.Path] = f.StopsHost()
+	}
+	want := map[string]bool{"installation.host_address": true, "hosts[h].network.dns": true, "hosts[h].room.memory_bytes": false, "profiles[p].max_runners": false}
+	if !maps.Equal(stops, want) {
+		t.Errorf("findings that stop a host = %v, want %v", stops, want)
+	}
 }
 
 // Settings answer their hosts and profiles in name order, each with its name.

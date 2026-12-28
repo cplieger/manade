@@ -184,6 +184,26 @@ func TestADeletedProfileStoppedNowFreesItsName(t *testing.T) {
 	}
 }
 
+// A profile that a rule stops while it leaves a scope has not left it: its jobs
+// still wait at GitHub, and nothing counts them.
+func TestAStoppedProfileHasNotLeft(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, twoProfiles())
+	r.listed(app, "small", 1)
+	r.commit(func(cfg *config.Config) {
+		leave(cfg, "small", app)
+		cfg.Profiles = slices.DeleteFunc(slices.Clone(cfg.Profiles), func(p config.Profile) bool { return p.Name == "small" })
+	})
+	r.pass()
+	snap := r.reg.Snapshot()
+	if st := stopOf(t, &snap, app, "small"); st.Ended {
+		t.Errorf("stop %+v, want it not ended", st)
+	}
+	if calls := r.settler.take(); len(calls) != 0 {
+		t.Errorf("settled %+v, want nothing", calls)
+	}
+}
+
 // A profile leaving one scope while it serves another keeps the other's
 // scale set out of the stop and out of the orphans.
 func TestALeavingProfileStopsOnlyItsScope(t *testing.T) {

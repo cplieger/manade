@@ -27,6 +27,15 @@ type Finding struct {
 	errcode.Field
 }
 
+// StopsHost reports a finding every host it concerns refuses its part for: one
+// in its network, or in the address all of them dial.
+func (f *Finding) StopsHost() bool {
+	return f.Path == hostAddress || strings.HasPrefix(f.Path, "hosts[") && strings.Contains(f.Path, "].network.")
+}
+
+// hostAddress is the path of Installation.HostAddress.
+const hostAddress = "installation.host_address"
+
 // The codes of the rules that are the settings' own.
 const (
 	// CodeAccessAllElevated is a profile for every repository whose jobs get
@@ -127,10 +136,10 @@ func (f *findings) within(path string, v, lo, hi int64) {
 }
 
 // limit is within for a limit of profile's container, which a v below lo would
-// lift: Docker reads 0 and less as none.
+// lift, since Docker reads 0 and less as none, and one past every size could.
 func (f *findings) limit(profile, path string, v, lo, hi int64) {
 	f.within(path, v, lo, hi)
-	if v < lo {
+	if v < lo || v > maxBytes {
 		f.all[len(f.all)-1].Stops = profile
 	}
 }
@@ -211,7 +220,7 @@ func (f *findings) pool(s *Settings) {
 	f.within("history.runs_days", int64(s.History.Runs), 7, 400)
 	f.within("history.evidence_days", int64(s.History.Evidence), 1, 30)
 	if a := s.Installation.HostAddress; a != "" && CheckDialAddress(a) != nil {
-		f.refuse("installation.host_address", errcode.FieldPattern)
+		f.refuse(hostAddress, errcode.FieldPattern)
 	}
 }
 
@@ -381,6 +390,11 @@ func (f *findings) allow(a *Allow, p string, e *Egress, at string, controlPlane 
 	if len(a.Ports) == 0 {
 		f.refuse(p+".ports", errcode.FieldRequired, list)
 	}
+	for i, r := range a.Ports { // a null in the list is no port and reads as 0
+		if r.First == 0 {
+			f.refuse(entry(p+".ports", i), errcode.FieldPattern, list)
+		}
+	}
 	if !slices.Contains(Protocol("").Values(), string(a.Protocol)) {
 		f.refuse(p+".protocol", errcode.FieldEnum, list)
 	}
@@ -393,7 +407,7 @@ func (f *findings) allow(a *Allow, p string, e *Egress, at string, controlPlane 
 	case to.Addr().Is6() && !e.IPv6 && !e.Open:
 		f.refuse(p+".to", CodeNeedsIPv6, list, at+".egress.ipv6")
 	case slices.ContainsFunc(controlPlane, to.Contains):
-		f.refuse(p+".to", CodeHoldsControlPlane, list, "installation.host_address")
+		f.refuse(p+".to", CodeHoldsControlPlane, list, hostAddress)
 	case c != nil:
 		c.checkAllow(f, to, p+".to", list)
 	}

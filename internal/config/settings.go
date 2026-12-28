@@ -212,7 +212,8 @@ type Config struct {
 }
 
 // Config answers s for a pool that serves scopes, without the hosts and
-// profiles whose names none may have.
+// profiles whose names none may have. A profile lists hosts there are, each
+// once.
 func (s *Settings) Config(scopes []Scope) *Config {
 	c := &Config{Scopes: scopes, Pool: s.Pool, Installation: s.Installation, History: s.History}
 	for _, name := range slices.Sorted(maps.Keys(s.Hosts)) {
@@ -229,6 +230,13 @@ func (s *Settings) Config(scopes []Scope) *Config {
 		}
 		p := s.Profiles[name]
 		p.Name = name
+		listed := p.Hosts
+		p.Hosts = nil
+		for _, h := range listed {
+			if _, ok := c.Host(h); ok && !slices.Contains(p.Hosts, h) {
+				p.Hosts = append(p.Hosts, h)
+			}
+		}
 		c.Profiles = append(c.Profiles, p)
 	}
 	return c
