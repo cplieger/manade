@@ -318,22 +318,19 @@ func (m *Metrics) emitStatus(e *measure.Emitter, v *pool.HostView) {
 // failing read leaves its series off the page, warned once while it fails.
 func (m *Metrics) emitStore(e *measure.Emitter, src *Sources) {
 	d := &m.d
-	if size, err := src.Store.Size(); m.readOK(&m.sizeFailing, "size", err) {
+	if size, free, err := src.Store.Space(context.Background()); m.readOK(&m.spaceFailing, err) {
 		e.Emit(d.storeSize, float64(size))
-	}
-	if free, err := src.Store.VolumeFree(); m.readOK(&m.freeFailing, "free space", err) {
 		e.Emit(d.storeFree, float64(free))
 	}
 	e.Emit(d.writeFailures, float64(src.Store.WriteFailures()))
 	e.Emit(d.housekeepingDue, unixSeconds(src.Housekeeping()))
 }
 
-// readOK reports err nil, warning once when a read of what starts
-// failing.
-func (m *Metrics) readOK(failing *atomic.Bool, what string, err error) bool {
+// readOK reports err nil, warning once when the read starts failing.
+func (m *Metrics) readOK(failing *atomic.Bool, err error) bool {
 	if err != nil {
 		if !failing.Swap(true) {
-			m.log.Warn("Reading the store's "+what+" failed, so its series is absent until a read succeeds", "error", err)
+			m.log.Warn("Reading the store's size and free space failed, so both series are absent until a read succeeds", "error", err)
 		}
 		return false
 	}

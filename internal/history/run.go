@@ -151,6 +151,9 @@ func exit(h *store.HistoryTx, r *store.Run, x *store.Exit) error {
 	if x.Log == "" && x.Diag == nil {
 		return nil
 	}
+	if err := h.PutRun(r); err != nil {
+		return err
+	}
 	return h.PutBlob(r.ID, &store.Blob{StoredAt: x.At, Log: x.Log, Diag: x.Diag})
 }
 
@@ -195,21 +198,21 @@ func usage(u *hostapi.Usage) *store.Usage {
 // listed closes as lost every open run of host whose runner runners does
 // not hold, at at.
 func listed(h *store.HistoryTx, host string, runners []string, at time.Time) error {
-	var lost []store.Run
-	err := h.OpenRuns(host, func(r *store.Run) (bool, error) {
-		if !slices.Contains(runners, r.Runner) {
-			lost = append(lost, *r)
+	open, err := h.OpenRuns(host)
+	if err != nil {
+		return err
+	}
+	for i := range open {
+		r := &open[i]
+		if slices.Contains(runners, r.Runner) {
+			continue
 		}
-		return true, nil
-	})
-	for i := range lost {
-		if err != nil {
-			break
+		if err := exit(h, r, &store.Exit{At: at, Host: host, Reason: string(pool.ExitLost)}); err != nil {
+			return err
 		}
-		r := &lost[i]
-		if err = exit(h, r, &store.Exit{At: at, Host: host, Reason: string(pool.ExitLost)}); err == nil {
-			err = h.PutRun(r)
+		if err := h.PutRun(r); err != nil {
+			return err
 		}
 	}
-	return err
+	return nil
 }

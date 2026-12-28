@@ -1,15 +1,16 @@
 package main
 
 import (
-	"cmp"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
 
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/pool"
 )
 
@@ -129,19 +130,22 @@ func TestControlPlaneHealthWhileStarting(t *testing.T) {
 // starting, and with draining once the shutdown begins.
 func TestControlPlaneHealthInTheStoresOutage(t *testing.T) {
 	for _, tc := range []struct {
-		class httpserver.OutageClass
-		want  string
+		name string
+		err  error
+		want string
 	}{
-		{httpserver.OutageDamaged, "the store cannot open: its file is damaged"},
-		{httpserver.OutageFormat, "the store cannot open: its file was written by another version of manade, or is not manade's file"},
-		{httpserver.OutageNewer, "the store cannot open: its file was written by a newer version of manade"},
-		{httpserver.OutageUnreadable, "the store cannot open: its file cannot be read"},
-		{httpserver.OutageUnwritable, "the store cannot open"},
-		{"", "the store cannot open"},
+		{"damaged", sqlitestore.ErrDamaged, "the store cannot open: its file is damaged, so a backup has to take its place"},
+		{"newer", sqlitestore.ErrNewer, "the store cannot open: its file was written by a newer version of manade"},
+		{"on a share", sqlitestore.ErrNetworkFolder, "the store cannot open: its folder is on a network share, so it has to move to a local disk"},
+		{"missing", sqlitestore.ErrMissing, "the store cannot open: one of its files is missing"},
+		{"copied", sqlitestore.ErrCopied, "the store cannot open: its file was copied while manade ran, so a backup has to take its place"},
+		{"without its log", sqlitestore.ErrLogMissing, "the store cannot open: manade.db-wal, which holds its newest saves, is missing or empty"},
+		{"no room", sqlitestore.ErrNoRoom, "the store cannot open: the disk has too little room for its update"},
+		{"any other", errors.New("test: a disk that fails"), "the store cannot open: the log says why"},
 	} {
-		t.Run(cmp.Or(string(tc.class), "unclassed"), func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			var h cpHealth
-			h.outage(tc.class)
+			h.outage(fmt.Errorf("manade.db: %w", tc.err))
 			if code, reasons := healthz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{tc.want}) {
 				t.Errorf("/healthz = %d %q, want 503 with only %q", code, reasons, tc.want)
 			}
@@ -206,7 +210,7 @@ func TestControlPlaneReadiness(t *testing.T) {
 	})
 	t.Run("outage", func(t *testing.T) {
 		var h cpHealth
-		h.outage(httpserver.OutageDamaged)
+		h.outage(sqlitestore.ErrDamaged)
 		if code, reasons := readyz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{readyOutage}) {
 			t.Errorf("/readyz = %d %q, want 503 with only %q", code, reasons, readyOutage)
 		}

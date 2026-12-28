@@ -2,6 +2,7 @@ package obs
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"maps"
@@ -113,14 +114,15 @@ func settings() *config.Config {
 
 // fakeStore is the store's usage as a test sets it.
 type fakeStore struct {
-	sizeErr, freeErr error
-	size             int64
-	free, failures   uint64
+	err        error
+	size, free int64
+	failures   uint64
 }
 
-func (f *fakeStore) Size() (int64, error)        { return f.size, f.sizeErr }
-func (f *fakeStore) VolumeFree() (uint64, error) { return f.free, f.freeErr }
-func (f *fakeStore) WriteFailures() uint64       { return f.failures }
+func (f *fakeStore) Space(context.Context) (size, free int64, err error) {
+	return f.size, f.free, f.err
+}
+func (f *fakeStore) WriteFailures() uint64 { return f.failures }
 
 // newMetrics answers Metrics over a snapshot the test sets, an empty
 // store and no housekeeper run.
@@ -634,13 +636,9 @@ func TestStoreAndHousekeepingSeries(t *testing.T) {
 	wantValue(t, fams, 40<<30, "manade_store_free_bytes")
 	wantValue(t, fams, 2, "manade_store_write_failures_total")
 	wantValue(t, fams, unix(due), "manade_housekeeping_deadline_timestamp_seconds")
-	st.sizeErr = errors.New("test: the file is gone")
+	st.err = errors.New("test: the file is gone")
 	fams = gather(t, m)
 	wantAbsent(t, fams, "manade_store_size_bytes")
-	wantValue(t, fams, 40<<30, "manade_store_free_bytes")
-	st.sizeErr, st.freeErr = nil, errors.New("test: statfs failed")
-	fams = gather(t, m)
-	wantValue(t, fams, 3<<20, "manade_store_size_bytes")
 	wantAbsent(t, fams, "manade_store_free_bytes")
 	wantValue(t, fams, 2, "manade_store_write_failures_total")
 }
@@ -654,7 +652,7 @@ func TestHousekeepingDeadlineIsZeroBeforeItsRun(t *testing.T) {
 // fails after a good read.
 func TestAFailingStoreReadIsWarnedOncePerStreak(t *testing.T) {
 	var log bytes.Buffer
-	st := &fakeStore{sizeErr: errors.New("test: the file is gone")}
+	st := &fakeStore{err: errors.New("test: the file is gone")}
 	m, err := New("v1.0.0-test", slog.New(slog.NewTextHandler(&log, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -662,15 +660,15 @@ func TestAFailingStoreReadIsWarnedOncePerStreak(t *testing.T) {
 	m.Ready(&Sources{
 		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: st, Housekeeping: func() time.Time { return time.Time{} },
 	})
-	const line = "Reading the store's size failed"
+	const line = "Reading the store's size and free space failed"
 	gather(t, m)
 	gather(t, m)
 	if n := strings.Count(log.String(), line); n != 1 {
 		t.Errorf("warnings over two failing reads = %d, want 1", n)
 	}
-	st.sizeErr = nil
+	st.err = nil
 	gather(t, m)
-	st.sizeErr = errors.New("test: the file is gone again")
+	st.err = errors.New("test: the file is gone again")
 	gather(t, m)
 	if n := strings.Count(log.String(), line); n != 2 {
 		t.Errorf("warnings after a good read and a new failure = %d, want 2", n)

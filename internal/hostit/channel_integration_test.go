@@ -184,8 +184,11 @@ func TestControlPlaneImageSocket(t *testing.T) {
 			awaitOps(t, cpCtr)
 			// The host image has a shell; the control plane's has none.
 			got := docker(t, "run", "--rm", "--entrypoint", "stat", "-v", sock+":/s", "-v", data+":/d", baked("host"),
-				"-c", "%n %u:%g %A", "/s", "/s/hosts.sock", "/d", "/d/manade.db")
-			want := []string{"/s 65532:65532 drwxr-xr-x", "/s/hosts.sock 65532:65532 srw-------", "/d 65532:65532 drwxr-xr-x", "/d/manade.db 65532:65532 -rw-------"}
+				"-c", "%n %u:%g %A", "/s", "/s/hosts.sock", "/d", "/d/sqlite-live", "/d/sqlite-live/manade.db")
+			want := []string{
+				"/s 65532:65532 drwxr-xr-x", "/s/hosts.sock 65532:65532 srw-------",
+				"/d 65532:65532 drwxr-xr-x", "/d/sqlite-live 65532:65532 drwx------", "/d/sqlite-live/manade.db 65532:65532 -rw-------",
+			}
 			if lines := strings.Split(got, "\n"); !slices.Equal(lines, want) {
 				t.Errorf("the volumes hold\n%s\nwant\n%s", got, strings.Join(want, "\n"))
 			}

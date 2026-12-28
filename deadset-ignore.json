@@ -147,15 +147,9 @@
     },
     {
       "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/store#HistoryTx.Runs",
+      "symbol": "go://github.com/cplieger/manade/internal/store#HistoryTx.Blob",
       "path": "internal/store/history.go",
-      "reason": "staging: the API's run history (GET /api/runs) reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/manade/internal/store#HistoryTx.Runs",
-      "path": "internal/store/history.go",
-      "reason": "staging: the API's run history (GET /api/runs) reads it; delete this entry when it does"
+      "reason": "staging: the API's evidence of a failed run (its log and diagnostics) reads it; delete this entry when it does"
     },
     {
       "code": "DS1102",
@@ -168,18 +162,6 @@
       "symbol": "go://github.com/cplieger/manade/internal/store#HistoryTx.Probes",
       "path": "internal/store/hosts.go",
       "reason": "staging: the API's hosts resource (GET /api/hosts), which shows each host's last probes, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1002",
-      "symbol": "go://github.com/cplieger/manade/internal/store#hostEventsByHost",
-      "path": "internal/store/schema.go",
-      "reason": "staging: HistoryTx.HostEvents, for the host page's state history, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1002",
-      "symbol": "go://github.com/cplieger/manade/internal/store#probesByHost",
-      "path": "internal/store/schema.go",
-      "reason": "staging: HistoryTx.Probes, for the API's hosts resource, reads it; delete this entry when it does"
     }
   ]
 }

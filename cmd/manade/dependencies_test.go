@@ -21,11 +21,18 @@ var allowedModules = []string{
 	"github.com/valyala/fastrand",  // apptest
 	"github.com/valyala/histogram", // apptest
 	"go.yaml.in/yaml/v4",
-	"go.etcd.io/bbolt",   // bolttable
-	"golang.org/x/mod",   // wiregen/v3
-	"golang.org/x/net",   // httpserver/v3, which parses a page shell's HTML
-	"golang.org/x/sync",  // bolttable
-	"golang.org/x/sys",   // bolttable
+	"golang.org/x/mod", // wiregen/v3
+	"golang.org/x/net", // httpserver/v3, which parses a page shell's HTML
+	"golang.org/x/sync",
+	"golang.org/x/sys",
+	"modernc.org/sqlite", // sqlitestore, and the seven below with it
+	"modernc.org/libc",
+	"modernc.org/mathutil",
+	"modernc.org/memory",
+	"github.com/dustin/go-humanize",
+	"github.com/mattn/go-isatty",
+	"github.com/ncruces/go-strftime",
+	"github.com/remyoudompheng/bigfft",
 	"golang.org/x/text",  // httpclient/v2's proxy rules, through x/net's httpproxy and idna
 	"golang.org/x/tools", // wiregen/v3, which reads the wire types from source
 }
@@ -49,8 +56,8 @@ func TestAllowedModule(t *testing.T) {
 		"go.escarcelle.dev/x":          true,
 		"go.escarcelle.dev.evil/x":     false,
 		"github.com/cplieger-evil/x":   false,
-		"go.etcd.io/bbolt":             true,
-		"go.etcd.io/bbolt-evil":        false,
+		"modernc.org/sqlite":           true,
+		"modernc.org/sqlite-evil":      false,
 	} {
 		if got := allowedModule(mod); got != want {
 			t.Errorf("allowedModule(%q) = %v, want %v", mod, got, want)

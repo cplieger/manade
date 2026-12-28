@@ -1,12 +1,12 @@
 package main
 
 import (
+	"errors"
 	"net/http"
-	"slices"
 	"sync/atomic"
 
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/pool"
 )
 
@@ -28,31 +28,42 @@ type cpParts struct {
 // starting reason stands alone.
 type cpHealth struct {
 	parts atomic.Pointer[cpParts]
-	// failed is why the store cannot open, nil while it has not failed.
-	failed   atomic.Pointer[httpserver.OutageClass]
+	// failed is why the store cannot open, one of outageReasons, nil while
+	// it has not failed.
+	failed   atomic.Pointer[string]
 	draining atomic.Bool
 }
 
 // ready hands the checks their parts.
 func (h *cpHealth) ready(p *cpParts) { h.parts.Store(p) }
 
-// outage holds the control plane in its store's outage, class the reason
-// the file cannot open; the starting reason gives way to it.
-func (h *cpHealth) outage(class httpserver.OutageClass) { h.failed.Store(&class) }
-
-// outageReason is one stored outage class's fixed /healthz reason.
-type outageReason struct {
-	class  httpserver.OutageClass
-	reason string
+// outage holds the control plane in its store's outage, err why the store
+// cannot open; the starting reason gives way to it.
+func (h *cpHealth) outage(err error) {
+	reason := outageReasons[len(outageReasons)-1].reason
+	for _, o := range outageReasons {
+		if o.err != nil && errors.Is(err, o.err) {
+			reason = o.reason
+			break
+		}
+	}
+	h.failed.Store(&reason)
 }
 
-// outageReasons is the fixed reason of each class an open of the store
-// fails with; any other class answers the unclassed reason.
-var outageReasons = []outageReason{
-	{httpserver.OutageDamaged, "the store cannot open: its file is damaged"},
-	{httpserver.OutageFormat, "the store cannot open: its file was written by another version of manade, or is not manade's file"},
-	{httpserver.OutageNewer, "the store cannot open: its file was written by a newer version of manade"},
-	{httpserver.OutageUnreadable, "the store cannot open: its file cannot be read"},
+// outageReasons is the fixed /healthz reason of each error an open of the
+// store fails with; the last stands for any other.
+var outageReasons = []struct {
+	err    error
+	reason string
+}{
+	{sqlitestore.ErrDamaged, "the store cannot open: its file is damaged, so a backup has to take its place"},
+	{sqlitestore.ErrNewer, "the store cannot open: its file was written by a newer version of manade"},
+	{sqlitestore.ErrNetworkFolder, "the store cannot open: its folder is on a network share, so it has to move to a local disk"},
+	{sqlitestore.ErrMissing, "the store cannot open: one of its files is missing"},
+	{sqlitestore.ErrCopied, "the store cannot open: its file was copied while manade ran, so a backup has to take its place"},
+	{sqlitestore.ErrLogMissing, "the store cannot open: manade.db-wal, which holds its newest saves, is missing or empty"},
+	{sqlitestore.ErrNoRoom, "the store cannot open: the disk has too little room for its update"},
+	{nil, "the store cannot open: the log says why"},
 }
 
 // beginDrain makes /healthz and /readyz answer 503 for good; call it when
@@ -97,19 +108,13 @@ func (h *cpHealth) checks() []health.Check {
 			return !ph.Booted || read(ph)
 		})
 	}
-	outage := make([]health.Check, 0, len(outageReasons)+1)
+	outage := make([]health.Check, 0, len(outageReasons))
 	for _, o := range outageReasons {
 		outage = append(outage, health.Check{Signal: health.SignalFunc(func() bool {
-			c := h.failed.Load()
-			return c == nil || *c != o.class
+			why := h.failed.Load()
+			return why == nil || *why != o.reason
 		}), Reason: o.reason})
 	}
-	// Fails closed: a class bolttable adds, or none, would otherwise pass
-	// every check while the control plane serves nothing.
-	outage = append(outage, health.Check{Signal: health.SignalFunc(func() bool {
-		c := h.failed.Load()
-		return c == nil || slices.ContainsFunc(outageReasons, func(o outageReason) bool { return o.class == *c })
-	}), Reason: "the store cannot open"})
 	return append([]health.Check{
 		{Signal: health.SignalFunc(func() bool {
 			if h.failed.Load() != nil {

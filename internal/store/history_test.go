@@ -1,147 +1,153 @@
 package store
 
 import (
-	"slices"
+	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
-
-	"github.com/cplieger/bolttable"
 )
 
-var t0 = time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-
-func update(t *testing.T, s *Store, fn func(*HistoryTx) error) {
-	t.Helper()
-	if err := s.UpdateHistory(t.Context(), fn); err != nil {
-		t.Fatalf("UpdateHistory: %v", err)
+func TestARunComesBackAsItWasWritten(t *testing.T) {
+	s := newStore(t)
+	code := 137
+	want := []Run{
+		{ID: 1, SeenAt: at, Scope: "acme/app", Profile: "small"},
+		{
+			ID: 1<<63 - 1, RunID: 8, Scope: "acme", Repository: "acme/app", WorkflowRef: "ci.yaml@main", Job: "test", Event: "push", Profile: "small",
+			Host: "nas", Runner: "r-1", Result: "failed", ResultText: "Failed", Exit: "oom", ExitCode: &code, WaitReason: "no_capacity", WaitMS: 1, DurationMS: 2,
+			QueuedAt: at, AssignedAt: at.Add(1 * time.Millisecond), StartedAt: at.Add(2 * time.Millisecond), FinishedAt: at.Add(3 * time.Millisecond),
+			ExitedAt: at.Add(4 * time.Millisecond), EndedAt: at.Add(3 * time.Millisecond), SeenAt: at.Add(5 * time.Millisecond), Usage: &Usage{CPUMS: 1, RanMS: 2},
+		},
 	}
-}
-
-func agedIDs(t *testing.T, s *Store, from time.Time) []uint64 {
-	t.Helper()
-	var ids []uint64
-	update(t, s, func(h *HistoryTx) error {
-		return h.Runs(from, func(r *Run) (bool, error) {
-			ids = append(ids, r.ID)
-			return true, nil
-		})
-	})
-	return ids
-}
-
-// A run is found by the runner that took it, listed open on its host
-// until it has an exit, and ordered by its end, or its first message while
-// open.
-func TestRunIndexes(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
-	defer mustClose(t, s)
-	update(t, s, func(h *HistoryTx) error {
-		for _, r := range []Run{
-			{ID: 1, SeenAt: t0, Runner: "r1", Host: "nas"},
-			{ID: 2, SeenAt: t0.Add(-time.Hour), EndedAt: t0.Add(2 * time.Hour), Runner: "r2", Host: "nas", Exit: "completed"},
-			{ID: 3, SeenAt: t0.Add(time.Minute)},
-			{ID: 4, SeenAt: t0, Runner: "r4", Host: "box"},
-		} {
-			if err := h.PutRun(&r); err != nil {
+	history(t, s, func(h *HistoryTx) error {
+		for i := range want {
+			if err := errors.Join(h.PutRun(&want[i]), h.PutRun(&want[i])); err != nil {
 				return err
 			}
+			if got, found, err := h.Run(want[i].ID); err != nil || !found || !reflect.DeepEqual(got, want[i]) {
+				t.Errorf("run %d = %+v, %v, %v\nwant %+v", want[i].ID, got, found, err, want[i])
+			}
+		}
+		if _, found, err := h.Run(2); found || err != nil {
+			t.Errorf("a run nobody wrote = %v, %v", found, err)
 		}
 		return nil
 	})
-	t.Run("byRunner", func(t *testing.T) {
-		update(t, s, func(h *HistoryTx) error {
-			r, found, err := h.RunOfRunner("r2")
-			if !found || r.ID != 2 {
-				t.Errorf("run of r2 = %+v, %v; want run 2", r, found)
-			}
-			if _, found, _ := h.RunOfRunner("r3"); found {
-				t.Error("found a run of r3, which took none")
-			}
-			return err
-		})
-	})
-	t.Run("openOnAHost", func(t *testing.T) {
-		var got []uint64
-		update(t, s, func(h *HistoryTx) error {
-			return h.OpenRuns("nas", func(r *Run) (bool, error) {
-				got = append(got, r.ID)
-				return true, nil
-			})
-		})
-		if !slices.Equal(got, []uint64{1}) {
-			t.Errorf("open runs on nas = %v, want [1]: run 2 has an exit and run 4 is on box", got)
-		}
-	})
-	t.Run("byAge", func(t *testing.T) {
-		if got := agedIDs(t, s, t0); !slices.Equal(got, []uint64{1, 4, 3, 2}) {
-			t.Errorf("runs from t0 = %v, want [1 4 3 2]: ended run 2 by its end", got)
-		}
-	})
 }
 
-// Deleting runs by age takes their evidence with them and leaves younger
-// runs and their evidence.
-func TestDeleteRunsBeforeTakesTheirEvidence(t *testing.T) {
-	s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
-	defer mustClose(t, s)
-	update(t, s, func(h *HistoryTx) error {
-		for _, r := range []Run{{ID: 1, SeenAt: t0.Add(-48 * time.Hour), EndedAt: t0.Add(-25 * time.Hour)}, {ID: 2, SeenAt: t0.Add(-48 * time.Hour), EndedAt: t0}} {
-			if err := h.PutRun(&r); err != nil {
-				return err
-			}
-			if err := h.PutBlob(r.ID, &Blob{StoredAt: r.EndedAt, Log: "tail"}); err != nil {
-				return err
-			}
+func TestRunsByTheirRunner(t *testing.T) {
+	s := newStore(t)
+	history(t, s, func(h *HistoryTx) error {
+		return errors.Join(
+			h.PutRun(&Run{ID: 1, SeenAt: at, Host: "nas", Runner: "r-b"}), h.PutRun(&Run{ID: 2, SeenAt: at, Host: "nas", Runner: "r-a"}),
+			h.PutRun(&Run{ID: 3, SeenAt: at, Host: "nas", Runner: "r-c", Exit: "completed"}), h.PutRun(&Run{ID: 4, SeenAt: at, Host: "other", Runner: "r-d"}),
+			h.PutRun(&Run{ID: 5, SeenAt: at, Host: "nas"}), h.PutRun(&Run{ID: 6, SeenAt: at, Host: "nas"}),
+		)
+	})
+	history(t, s, func(h *HistoryTx) error {
+		if r, found, err := h.RunOfRunner("r-c"); err != nil || !found || r.ID != 3 {
+			t.Errorf("the run of r-c = %d, %v, %v", r.ID, found, err)
 		}
-		return h.DeleteRunsBefore(t0.Add(-24 * time.Hour))
+		if _, found, err := h.RunOfRunner(""); found || err != nil {
+			t.Errorf("a run of no runner = %v, %v; two have none", found, err)
+		}
+		open, err := h.OpenRuns("nas")
+		var ids []uint64
+		for i := range open {
+			ids = append(ids, open[i].ID)
+		}
+		if err != nil || fmt.Sprint(ids) != "[2 1]" {
+			t.Errorf("open runs of nas = %v, %v; want 2 and 1, by runner", ids, err)
+		}
+		return nil
 	})
-	if got := agedIDs(t, s, time.Time{}); !slices.Equal(got, []uint64{2}) {
-		t.Errorf("runs = %v, want [2]", got)
-	}
-	var kept []uint64
-	update(t, s, func(h *HistoryTx) error {
-		return h.Blobs(func(id uint64, _ *Blob) (bool, error) {
-			kept = append(kept, id)
-			return true, nil
-		})
-	})
-	if !slices.Equal(kept, []uint64{2}) {
-		t.Errorf("evidence of runs %v, want [2]", kept)
+	if err := s.UpdateHistory(t.Context(), func(h *HistoryTx) error { return h.PutRun(&Run{ID: 9, SeenAt: at, Runner: "r-a"}) }); err == nil {
+		t.Error("two runs took one runner")
 	}
 }
 
-// The journal keeps rows younger than its cutoff, and at most its newest
-// keep.
-func TestTrimJournal(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		want []string
-		keep int64
-	}{
-		{name: "byAge", keep: 10, want: []string{"c", "d"}},
-		{name: "byCount", keep: 1, want: []string{"d"}},
+func TestEvidenceGoesWithItsRun(t *testing.T) {
+	s := newStore(t)
+	if err := s.UpdateHistory(t.Context(), func(h *HistoryTx) error { return h.PutBlob(1, &Blob{StoredAt: at}) }); err == nil {
+		t.Error("evidence of a run that is not there was kept")
+	}
+	history(t, s, func(h *HistoryTx) error {
+		return errors.Join(h.PutRun(&Run{ID: 1, SeenAt: at}), h.PutBlob(1, &Blob{StoredAt: at, Log: "old"}), h.PutBlob(1, &Blob{StoredAt: at, Log: "new"}))
+	})
+	if n := count(t, s, "run_evidence where log = 'new'"); n != 1 {
+		t.Errorf("%d rows of the newest evidence, want 1", n)
+	}
+	history(t, s, func(h *HistoryTx) error { return h.DeleteRun(1) })
+	if n := count(t, s, "run_evidence"); n != 0 {
+		t.Errorf("%d evidence rows outlived their run", n)
+	}
+}
+
+func TestAnExitIsKeptUntilItIsDropped(t *testing.T) {
+	s := newStore(t)
+	code := 1
+	want := Exit{Runner: "r-1", Host: "nas", At: at, Reason: "failed", Code: &code, Usage: &Usage{CPUMS: 1, RanMS: 2, PeakMemory: 3}, Log: "log", Diag: []byte("tar")}
+	history(t, s, func(h *HistoryTx) error { return h.PutExit(&want) })
+	history(t, s, func(h *HistoryTx) error {
+		if got, found, err := h.Exit("r-1"); err != nil || !found || !reflect.DeepEqual(got, want) {
+			t.Errorf("exit = %+v, %v, %v", got, found, err)
+		}
+		return h.DeleteExit("r-1")
+	})
+	if n := count(t, s, "early_exits"); n != 0 {
+		t.Errorf("%d exits left", n)
+	}
+}
+
+// Every kind of row goes at its own time, whatever the number of rows, and a
+// row that is exactly that old stays.
+func TestRetain(t *testing.T) {
+	s := newStore(t)
+	const many = 1200 // more than two pieces
+	old, young := at.Add(-time.Hour), at
+	history(t, s, func(h *HistoryTx) error {
+		for i := range uint64(many) {
+			if err := h.PutRun(&Run{ID: 1000 + i, SeenAt: old, EndedAt: old}); err != nil {
+				return err
+			}
+			if err := h.PutHostEvent(&HostEvent{Host: "nas", At: old, Kind: HostEventState}); err != nil {
+				return err
+			}
+			if err := write(h.t, &entry{At: young, Action: "a"}); err != nil {
+				return err
+			}
+		}
+		return errors.Join(
+			h.PutBlob(1000, &Blob{StoredAt: young}), // young evidence of an old run
+			h.PutRun(&Run{ID: 1, SeenAt: old, EndedAt: young}), h.PutBlob(1, &Blob{StoredAt: old}),
+			h.PutRun(&Run{ID: 2, SeenAt: young}), h.PutBlob(2, &Blob{StoredAt: young}),
+			h.PutExit(&Exit{Runner: "old", At: old}), h.PutExit(&Exit{Runner: "young", At: young}),
+			h.PutHostEvent(&HostEvent{Host: "nas", At: young, Kind: HostEventState}),
+			h.PutProbe(&Probe{Host: "nas", At: old}), h.PutProbe(&Probe{Host: "nas", At: young}),
+			h.PutHostSeen("nas", &HostSeen{}), h.PutHostSeen("gone", &HostSeen{}),
+			write(h.t, &entry{At: old, Action: "old"}),
+		)
+	})
+	if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
+		return errors.Join(e.PutJoin([]byte("old"), &Join{CreatedAt: old, ExpiresAt: old}), e.PutJoin([]byte("young"), &Join{CreatedAt: old, ExpiresAt: young}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Retention{Runs: at, Evidence: at, Exits: at, Hosts: at, Joins: at, Journal: at, JournalRows: 700, Held: []string{"nas"}}
+	if err := s.Retain(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	for table, want := range map[string]int{
+		"runs": 2, "runs where request in (1, 2)": 2, "run_evidence": 1, "run_evidence where request = 2": 1, "early_exits": 1, "early_exits where runner = 'young'": 1,
+		"host_events": 1, "probes": 1, "joins": 1, "joins where hash = x'796f756e67'": 1, "host_seen": 1, "host_seen where host = 'nas'": 1, "journal": 700, "journal where action = 'old'": 0,
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := mustOpen(t, testPath(t), "v1.0.0-dev.1")
-			defer mustClose(t, s)
-			if err := s.live.Update(t.Context(), func(tx *bolttable.Tx) error {
-				for i, subject := range []string{"a", "b", "c", "d"} {
-					if err := write(tx, &entry{At: t0.Add(time.Duration(i) * time.Hour), Subject: subject, Action: actionScaleSetRecordDropped}); err != nil {
-						return err
-					}
-				}
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-			update(t, s, func(h *HistoryTx) error { return h.TrimJournal(t0.Add(2*time.Hour), tc.keep) })
-			var got []string
-			for _, e := range journalRows(t, s) {
-				got = append(got, e.Subject)
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("journal = %v, want %v", got, tc.want)
-			}
-		})
+		if n := count(t, s, table); n != want {
+			t.Errorf("%s: %d rows, want %d", table, n, want)
+		}
+	}
+	r.Held = nil
+	if err := s.Retain(t.Context(), r); err != nil || count(t, s, "host_seen") != 0 {
+		t.Errorf("with no machine held: %v, %d seen", err, count(t, s, "host_seen"))
 	}
 }

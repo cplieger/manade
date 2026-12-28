@@ -208,7 +208,7 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 			if after, _ := os.ReadFile(key); !bytes.Equal(after, before) {
 				t.Error("the start replaced the key file")
 			}
-			st, err := openStoreAt(filepath.Join(dir, store.File))
+			st, err := openStoreAt(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -317,7 +317,7 @@ func TestControlPlaneRefusesAHostsListenerThatCannotBind(t *testing.T) {
 			if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "HOSTS_LISTEN_ADDR") {
 				t.Errorf("serveControlPlane = %d, want 1 naming HOSTS_LISTEN_ADDR; log:\n%s", code, out.String())
 			}
-			if _, err := os.Stat(filepath.Join(dir, store.File)); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Stat(filepath.Join(dir, store.Folder)); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("the refused start made the store: %v", err)
 			}
 		})
@@ -328,7 +328,7 @@ func TestControlPlaneRefusesAHostsListenerThatCannotBind(t *testing.T) {
 func TestControlPlaneRefusesASocketHostAnEnrolledName(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
-	st, err := openStoreAt(filepath.Join(dir, store.File))
+	st, err := openStoreAt(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

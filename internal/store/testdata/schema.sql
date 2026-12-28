@@ -1,0 +1,127 @@
+CREATE TABLE ca(
+	name text not null primary key check(name = 'pool'),
+	created_at integer not null,
+	certificate blob not null,
+	sealed_key text
+) strict;
+CREATE TABLE early_exits(
+	runner text not null primary key,
+	host text not null,
+	exited_at integer not null,
+	reason text not null,
+	exit_code integer,
+	cpu_ms integer,
+	ran_ms integer,
+	peak_memory_bytes integer,
+	log text not null,
+	archive blob
+) strict;
+CREATE TABLE host_events(
+	id integer primary key autoincrement,
+	host text not null,
+	happened_at integer not null,
+	kind text not null,
+	state text not null,
+	detail text not null,
+	outcome text not null,
+	instance text not null,
+	profile text not null,
+	image text not null,
+	digest text not null,
+	count integer not null
+) strict;
+CREATE TABLE host_seen(
+	host text not null primary key,
+	seen text not null check(json_valid(seen))
+) strict, without rowid;
+CREATE TABLE hosts(
+	name text not null primary key,
+	key blob,
+	enrolled_at integer not null,
+	presented_at integer
+) strict, without rowid;
+CREATE TABLE joins(
+	hash blob not null primary key,
+	host text not null,
+	created_at integer not null,
+	expires_at integer not null,
+	used_at integer
+) strict, without rowid;
+CREATE TABLE journal(
+	id integer primary key autoincrement,
+	done_at integer not null,
+	actor_kind text not null,
+	actor_id text not null,
+	action text not null,
+	subject text not null,
+	outcome text not null,
+	facts text not null check(json_valid(facts))
+) strict;
+CREATE TABLE probes(
+	id integer primary key autoincrement,
+	host text not null,
+	ended_at integer not null,
+	instance text not null,
+	proven integer not null check(proven in (0, 1)),
+	unproven text not null,
+	failure text not null,
+	checks text not null check(json_valid(checks)),
+	dropped integer not null
+) strict;
+CREATE TABLE routes(
+	scope text not null collate nocase primary key,
+	variable text not null,
+	value text not null,
+	written_at integer not null
+) strict, without rowid;
+CREATE TABLE run_evidence(
+	request integer primary key references runs(request) on delete cascade,
+	stored_at integer not null,
+	log text not null,
+	archive blob
+) strict;
+CREATE TABLE runs(
+	request integer primary key, -- GitHub's number for one attempt of a job
+	run_id integer not null,
+	scope text not null,
+	repository text not null,
+	workflow_ref text not null,
+	job text not null,
+	event text not null,
+	profile text not null,
+	host text not null,
+	runner text not null,
+	result text not null,
+	result_text text not null,
+	exit text not null,
+	exit_code integer,
+	wait_reason text not null,
+	wait_ms integer not null,
+	duration_ms integer not null,
+	queued_at integer,
+	assigned_at integer,
+	started_at integer,
+	finished_at integer,
+	exited_at integer,
+	ended_at integer,
+	seen_at integer not null,
+	cpu_ms integer,
+	ran_ms integer,
+	peak_memory_bytes integer
+) strict;
+CREATE TABLE scale_sets(
+	scope text not null collate nocase,
+	profile text not null,
+	github_id integer not null,
+	ensured_at integer not null,
+	primary key(scope, profile)
+) strict, without rowid;
+CREATE INDEX host_events_happened on host_events(happened_at);
+CREATE INDEX host_events_host on host_events(host, happened_at);
+CREATE INDEX journal_done on journal(done_at);
+CREATE INDEX probes_ended on probes(ended_at);
+CREATE INDEX probes_host on probes(host, ended_at);
+CREATE INDEX run_evidence_stored on run_evidence(stored_at);
+CREATE INDEX runs_age on runs(coalesce(ended_at, seen_at));
+CREATE INDEX runs_open on runs(host, runner) where runner <> '' and exit = '';
+CREATE UNIQUE INDEX runs_runner on runs(runner) where runner <> '';
