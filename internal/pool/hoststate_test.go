@@ -143,6 +143,21 @@ func TestARemovedHostEndsItsJobs(t *testing.T) {
 			t.Errorf("nas's states = %v, want its end last", got)
 		}
 	})
+	t.Run("made anew meanwhile", func(t *testing.T) {
+		t.Parallel()
+		r, cfg := setup(t)
+		r.apply(cfg)
+		r.hosts[1].set(func(f *fakeHost) { f.notUp = hostapi.ErrWaitingForSection })
+		r.pass()
+		s, _ := r.reg.take()
+		if s == nil {
+			t.Fatal("a host with no settings waits for some that never come")
+		}
+		r.install(s)
+		if got := hosts(r); !slices.Equal(got, []string{"default"}) {
+			t.Errorf("hosts %v, want one that has lost what ran on it gone", got)
+		}
+	})
 	t.Run("dead", func(t *testing.T) {
 		t.Parallel()
 		r, cfg := setup(t)

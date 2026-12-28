@@ -66,6 +66,11 @@ type host struct {
 	current, reachable, up, judged, waiting, settled bool
 }
 
+// tells reports a host that can say what runs on it.
+func (h *host) tells() bool {
+	return h.reachable && (h.st == nil || h.st.Section.State != hostapi.SectionWaiting)
+}
+
 // serving reports whether the host takes new slots at now: reachable,
 // settled, accepting, running its delivered section, its capacity
 // admitted and a proof holding for its status.
