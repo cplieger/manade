@@ -189,6 +189,9 @@ func (r *rig) want(when string, problems map[string]string, repos []string, serv
 	}
 	var ids []int64
 	for _, row := range known.Serves {
+		if !row.Out.IsZero() { // GitHub still has to take it out
+			continue
+		}
 		ids = append(ids, row.Repository)
 	}
 	if !slices.Equal(ids, serves) {

@@ -140,11 +140,60 @@ func TestARepositoryIsReadOffItsRunnerGroup(t *testing.T) {
 		if got := r.takeGone(); got != nil {
 			t.Fatalf("gone %+v while a job of it waits there", got)
 		}
-		r.now = r.now.Add(proofAge)
+		r.now = r.now.Add(outAfter)
 		r.pass()
+		r.now = r.now.Add(time.Second)
+		r.poll(r.shared(), github.Stats{Assigned: 1})
+		r.pass()
+		if got := r.takeGone(); got != nil {
+			t.Fatalf("gone %+v while the job still waits there", got)
+		}
 		ask(r)
 		if got := r.takeGone(); !slices.Equal(got, r.out) {
 			t.Errorf("gone %+v once GitHub has taken the job back, want it", got)
+		}
+	})
+	t.Run("the minute begins anew with other settings", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t)
+		r.now = r.now.Add(outAfter - 5*time.Second)
+		r.commit(func(cfg *config.Config) { cfg.Profiles[0].MaxRunners = 5 })
+		r.now = r.now.Add(10 * time.Second)
+		r.pass()
+		ask(r) // which has the list read again
+		ask(r)
+		if got := r.takeGone(); got != nil {
+			t.Errorf("gone %+v ten seconds after the pool was built anew, want the minute counted from it", got)
+		}
+	})
+	t.Run("the minute begins with the writing", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, numbered())
+		r.pass()
+		r.gh.set(func(g *fakeGitHub) { g.ensureFail = true })
+		r.out = []serving.Out{outOf("orga/small")}
+		r.commit(func(cfg *config.Config) { takeAway(cfg, "small", orgCLI); cfg.Repos = cfg.Repos[:1]; seat(cfg) })
+		r.now = r.now.Add(2 * outAfter)
+		r.pass()
+		r.gh.set(func(g *fakeGitHub) { g.ensureFail = false })
+		r.pass()
+		if got := r.list(); !slices.Equal(got, []int64{11}) {
+			t.Fatalf("the group's list is %v once GitHub answers, want 11 alone", got)
+		}
+		r.p.mu.Lock()
+		r.p.wantProof(r.p.scopes["orga/small"]) // it is read at once
+		r.p.mu.Unlock()
+		r.now = r.now.Add(10 * time.Second)
+		r.pass()
+		ask(r)
+		if got := r.takeGone(); got != nil {
+			t.Fatalf("gone %+v ten seconds after the list was written, want the minute counted from it", got)
+		}
+		r.now = r.now.Add(outAfter)
+		r.pass()
+		ask(r)
+		if got := r.takeGone(); !slices.Equal(got, r.out) {
+			t.Errorf("gone %+v after the minute, want %+v", got, r.out)
 		}
 	})
 	t.Run("the minute begins anew with a start", func(t *testing.T) {

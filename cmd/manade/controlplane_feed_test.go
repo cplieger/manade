@@ -387,6 +387,12 @@ func TestARepositoryThatLeavesIsWrittenOff(t *testing.T) {
 	a.Settle(first.Turn, nil, nil) // what failed is still there
 	turn := next("its last job has run", app)
 	a.Settle(first.Turn, nil, app)
+	if err := a.settle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if known, err := st.GitHub(t.Context()); err != nil || len(known.Serves) != 1 {
+		t.Errorf("rows %+v, %v after what the pool read before; want the repository still out", known.Serves, err)
+	}
 	a.Settle(turn, nil, app)
 	next("GitHub has taken it out", nil)
 	stop()
