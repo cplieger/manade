@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -78,7 +77,8 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	t.Cleanup(drop)
 	dir, set := t.TempDir(), realSettings(realGateway+":"+realPort, gh.number(t))
 	t.Setenv("DATA_DIR", dir)
-	saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), gh.key, func(now *settings.State) *settings.Change {
+	code := setupCode(t, dir)
+	settingsAt(t, dir, func(now *settings.State) *settings.Change {
 		return &settings.Change{
 			Who:          "test",
 			Installation: &settings.Edit[config.Installation]{Tag: now.Tags["installation"], Value: set.Installation},
@@ -99,6 +99,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 			t.Logf("the control plane's log:\n%s", out.String())
 		}
 	})
+	setUp(t, out, dir, code).connect(t, "test", "test repository", gh.key)
 	hosts := []string{realHost(t, "closed"), realHost(t, "open")}
 
 	for name, runner := range gh.await(t, "closed", "open") {

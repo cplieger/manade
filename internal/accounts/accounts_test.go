@@ -230,6 +230,16 @@ func (f *failing) ResealCredential(ctx context.Context, key string, binding int6
 	return f.Store.ResealCredential(ctx, key, binding, text)
 }
 
+// drop removes the key named key.
+func drop(ctx context.Context, st *store.Store, key string) error {
+	c, _, err := st.Credential(ctx, key)
+	if err != nil {
+		return err
+	}
+	_, err = st.RemoveConnection(ctx, key, c.Binding)
+	return err
+}
+
 func TestTheKeeper(t *testing.T) {
 	credstest.TestKeeper(t, func(t *testing.T) credstest.Subject {
 		dir := t.TempDir()
@@ -240,7 +250,7 @@ func TestTheKeeper(t *testing.T) {
 			Put: func(ctx context.Context, key string, s creds.Stored) error {
 				return k.save(ctx, &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: s.Binding}, s.Text)
 			},
-			Remove: f.DropCredential,
+			Remove: func(ctx context.Context, key string) error { return drop(ctx, f.Store, key) },
 			Spoil: func(ctx context.Context, key string) error {
 				c, _, err := f.Credential(ctx, key)
 				c.Sealed = ""
@@ -322,7 +332,7 @@ func TestASecondKeyIsToldThatTheAccountsHaveOne(t *testing.T) {
 	if app, token := r.problem("app-key"), r.problem("token-key"); app != problemOthers || token != "" {
 		t.Errorf("the App says %q and the token %q, want %q and nothing", app, token, problemOthers)
 	}
-	if err := r.st.DropCredential(t.Context(), "token-key"); err != nil {
+	if err := drop(t.Context(), r.st, "token-key"); err != nil {
 		t.Fatal(err)
 	}
 	r.read()

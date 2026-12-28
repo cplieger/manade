@@ -45,14 +45,14 @@ type apiPorts struct {
 // openAPI opens both ports. Where the file of the people or its key does not open they
 // answer that nobody can sign in, and where the certificates do not there are none: a new
 // start would repair neither, and the jobs run all the same.
-func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets) (p *apiPorts, err error) {
+func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, github api.GitHub) (p *apiPorts, err error) {
 	p = &apiPorts{}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, p.close(ctx))
 		}
 	}()
-	a, names, err := p.api(ctx, r, st, secrets)
+	a, names, err := p.api(ctx, r, st, secrets, github)
 	if err != nil {
 		return p, err
 	}
@@ -99,7 +99,7 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 
 // api answers the calls and the names of the credentials they take, no calls where
 // nobody can sign in.
-func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets) (*httpwire.API, httpserver.CredentialNames, error) {
+func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, github api.GitHub) (*httpwire.API, httpserver.CredentialNames, error) {
 	db, err := st.People()
 	var people *signin.Service
 	if err == nil {
@@ -110,7 +110,7 @@ func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *
 		return nil, httpserver.CredentialNames{}, nil
 	}
 	p.people = people
-	return api.New(&api.Options{People: people, Store: st, Secrets: secrets, Log: r.log}, version)
+	return api.New(&api.Options{People: people, Store: st, Secrets: secrets, GitHub: github, Log: r.log}, version)
 }
 
 func productServer(routes http.Handler, errs httpserver.ErrorResponder, gate httpserver.Middleware) *http.Server {

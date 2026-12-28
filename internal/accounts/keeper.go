@@ -4,9 +4,14 @@ package accounts
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
+	"github.com/cplieger/forgeapi/forgewire"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -16,6 +21,8 @@ type rows interface {
 	Credential(ctx context.Context, key string) (c store.Credential, found bool, err error)
 	PutCredential(ctx context.Context, c *store.Credential) error
 	ResealCredential(ctx context.Context, key string, binding int64, text string) (found bool, err error)
+	SaveConnection(ctx context.Context, c *store.Credential, expected int64) (ok bool, err error)
+	RemoveConnection(ctx context.Context, key string, expected int64) (ok bool, err error)
 }
 
 var _ rows = (*store.Store)(nil)
@@ -69,4 +76,40 @@ func (k Keeper) save(ctx context.Context, c *store.Credential, text masked.Secre
 		return err
 	}
 	return k.Store.PutCredential(ctx, c)
+}
+
+// SaveConnection saves what forgewire has checked, called name.
+func (k Keeper) SaveConnection(ctx context.Context, s *forgewire.Saving, name string) error {
+	c := &store.Credential{Key: s.Key, Name: name, Kind: store.CredentialToken}
+	if s.Record.Kind == forgeapi.CredKindAppJWT {
+		c.Kind = store.CredentialApp
+	}
+	if s.Stored != nil {
+		c.Binding = s.Stored.Binding
+		var err error
+		if c.Sealed, err = k.Secrets.SealText(settings.PurposeGitHubKey, s.Stored.Text); err != nil {
+			return fmt.Errorf("%w: %w", forgewire.ErrNothingSaved, err)
+		}
+	}
+	ok, err := k.Store.SaveConnection(ctx, c, s.Expected)
+	return outcome(ok, err)
+}
+
+// RemoveConnection removes the key r names.
+func (k Keeper) RemoveConnection(ctx context.Context, r *forgewire.Removing) error {
+	ok, err := k.Store.RemoveConnection(ctx, r.Key, r.Expected)
+	return outcome(ok, err)
+}
+
+// outcome is a save's for forgewire, which has to know where nothing was saved.
+func outcome(ok bool, err error) error {
+	switch {
+	case errors.Is(err, sqlitestore.ErrUnknown):
+		return err
+	case err != nil:
+		return fmt.Errorf("%w: %w", forgewire.ErrNothingSaved, err)
+	case !ok:
+		return forgewire.ErrConnectionChanged
+	}
+	return nil
 }

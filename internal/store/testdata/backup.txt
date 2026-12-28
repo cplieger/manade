@@ -8,6 +8,7 @@ hosts: no rows
 joins: no rows
 journal: id, done_at, actor_kind, actor_id, action, subject, outcome, facts
 probes: no rows
+reached: no rows
 repositories: number, account, name, private
 routes: repo, variable, value, written_at
 run_evidence: no rows

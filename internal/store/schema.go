@@ -14,7 +14,7 @@ var part = sqlitestore.Part{
 	Steps: []sqlitestore.Step{{SQL: tables}},
 	// A restore must not bring back a machine that was let go, a join code or
 	// what a failed job printed.
-	NoBackup: []string{"joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
+	NoBackup: []string{"reached", "joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
 	Secret:   []string{"ca.sealed_key", "credentials.sealed_text"},
 }
 
@@ -39,6 +39,15 @@ create table accounts(
 	read_at integer, -- when its last whole reading began
 	problem text not null
 ) strict;
+
+create table reached( -- the accounts a key reaches too, though another serves them
+	credential text not null,
+	account integer not null,
+	name text not null,
+	organization integer not null check(organization in (0, 1)),
+	installation integer not null,
+	primary key(credential, account)
+) strict, without rowid;
 
 create table repositories(
 	number integer primary key, -- GitHub's

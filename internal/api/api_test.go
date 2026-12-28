@@ -36,6 +36,7 @@ type app struct {
 	people *signin.Service
 	api    *httpwire.API
 	keys   *sealed.KeyFile
+	github *gitHub
 	names  httpserver.CredentialNames
 	dir    string
 	key    string
@@ -112,12 +113,17 @@ func (a *app) start(t *testing.T) {
 	if a.people, err = signin.Open(t.Context(), &signin.Options{DB: db, Secrets: secrets, Log: log}); err != nil {
 		t.Fatal(err)
 	}
-	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}}, "v0.0.0-test"); err != nil {
+	if a.github == nil {
+		a.github = &gitHub{t: t, fake: usualGitHub(t)}
+	}
+	a.github.open(a.store, secrets)
+	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}}, "v0.0.0-test"); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (a *app) stop(ctx context.Context) error {
+	a.github.close(ctx)
 	return errors.Join(a.people.Close(ctx), a.store.Close(), a.keys.Close())
 }
 
@@ -163,12 +169,12 @@ const pool = `{"value":{"name":"%","runner_variable":"MANADE_RUNNER","head_reser
 // The guard decides each call by its right, for people and for keys.
 func TestEveryCallAsksForItsRight(t *testing.T) {
 	a := newApp(t)
-	table, opts, _, err := api.Table(&api.Options{People: a.people, Store: a.store})
+	table, _, opts, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github})
 	if err != nil {
 		t.Fatal(err)
 	}
 	opts = append(opts, httpwire.WithSchema([]byte(`{"openapi":"3.1.0"}`)), httpwire.WithSealer(sealed.NewEphemeral()))
-	table.Adapters = table.Adapters[:2] // the description's rows are for everybody
+	table.Adapters = table.Adapters[:3] // the description's rows are for everybody
 	httpwiretest.AccessMatrix(t, table, accesswiretest.Guard(t, signin.Rights()), accesswiretest.Credentials(t, signin.Rights()), accesswiretest.Expect, opts...)
 }
 

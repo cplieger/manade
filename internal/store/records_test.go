@@ -281,7 +281,7 @@ func TestAnAccountKeepsItsKey(t *testing.T) {
 		}
 	}
 	check("both there", "key", 1, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil)))
-	if err := s.DropCredential(t.Context(), "key"); err != nil {
+	if err := saved(s.RemoveConnection(t.Context(), "key", 7)); err != nil {
 		t.Fatal(err)
 	}
 	check("the first gone", "second", 0, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil)))
@@ -306,7 +306,7 @@ func TestAKeyAndWhatItReached(t *testing.T) {
 	}
 	a := reading(1, "alice", at)
 	a.Problem, a.Installation = "not_installed", 5
-	if err := errors.Join(saved(s.NoteAccount(t.Context(), a)), s.DropCredential(t.Context(), "key")); err != nil {
+	if err := errors.Join(saved(s.NoteAccount(t.Context(), a)), saved(s.RemoveConnection(t.Context(), "key", key.Binding))); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := s.Accounts(t.Context()); err != nil || !slices.Equal(got, []Account{*a}) {

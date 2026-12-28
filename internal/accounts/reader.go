@@ -95,14 +95,13 @@ func (r *Reader) readApp(ctx context.Context, key *store.Credential) (problem st
 	if err != nil {
 		return problemOf(err), nil
 	}
-	seen, owns := map[int64]bool{}, false
+	got := found{seen: map[int64]bool{}}
 	for i := range installations {
 		in := &installations[i]
 		a := &store.Account{Credential: key.Key, ReadAt: began, ID: in.Owner.ForgeID, Name: in.Owner.Login, Organization: in.Owner.Kind == forgeapi.OwnerOrg, Installation: in.ID}
 		if in.Enterprise || a.ID == 0 { // manade serves people and organizations
 			continue
 		}
-		seen[a.ID] = true
 		var own bool
 		if in.SuspendedAt.IsZero() {
 			own, err = r.readInstallation(ctx, app, a)
@@ -113,17 +112,36 @@ func (r *Reader) readApp(ctx context.Context, key *store.Credential) (problem st
 		if err != nil {
 			return "", err
 		}
-		owns = owns || own
+		got.add(a, own)
 	}
-	return none(seen, owns), r.absent(ctx, key, seen, ProblemNotInstalled)
+	return r.finish(ctx, key, &got, ProblemNotInstalled)
 }
 
-// none is the problem of a key that reaches accounts and has none of them.
-func none(seen map[int64]bool, owns bool) string {
-	if len(seen) > 0 && !owns {
-		return problemOthers
+// found is what one reading of a key has found.
+type found struct {
+	seen map[int64]bool
+	// also are the accounts that it can read and another key serves.
+	also []store.Account
+	owns bool
+}
+
+func (f *found) add(a *store.Account, own bool) {
+	f.seen[a.ID], f.owns = true, f.owns || own
+	if !own && a.Problem == "" {
+		f.also = append(f.also, *a)
 	}
-	return ""
+}
+
+// finish ends a reading of key that found got, problem being what an account has that
+// is no longer in it, and answers why the key serves nobody.
+func (r *Reader) finish(ctx context.Context, key *store.Credential, got *found, problem string) (string, error) {
+	if err := errors.Join(r.store.SetReached(ctx, key.Key, got.also), r.absent(ctx, key, got.seen, problem)); err != nil {
+		return "", err
+	}
+	if len(got.seen) > 0 && !got.owns {
+		return problemOthers, nil
+	}
+	return "", nil
 }
 
 func (r *Reader) readInstallation(ctx context.Context, app *creds.AppKey, a *store.Account) (own bool, err error) {
@@ -152,27 +170,26 @@ func (r *Reader) readToken(ctx context.Context, key *store.Credential) (problem 
 		return problemOf(err), nil
 	}
 	began := r.began()
-	found, err := list(ctx, r, src, func(ctx context.Context, c *forgeapi.Client, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
+	repos, err := list(ctx, r, src, func(ctx context.Context, c *forgeapi.Client, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
 		return c.ListRepos(ctx, opts...)
 	}, repositoryID)
 	if err != nil {
 		return problemOf(err), nil
 	}
-	owners, seen, owns := map[int64][]forgeapi.Repository{}, map[int64]bool{}, false
-	for _, repo := range found {
+	owners, got := map[int64][]forgeapi.Repository{}, found{seen: map[int64]bool{}}
+	for _, repo := range repos {
 		owners[repo.Owner.ForgeID] = append(owners[repo.Owner.ForgeID], repo)
 	}
 	for id, repos := range owners {
-		seen[id] = true
 		owner := &repos[0].Owner
 		a := &store.Account{Credential: key.Key, ReadAt: began, ID: id, Name: owner.Login, Organization: owner.Kind == forgeapi.OwnerOrg}
 		own, err := r.store.SaveReading(ctx, a, repositoriesOf(repos))
 		if err != nil {
 			return "", err
 		}
-		owns = owns || own
+		got.add(a, own)
 	}
-	return none(seen, owns), r.absent(ctx, key, seen, "")
+	return r.finish(ctx, key, &got, "")
 }
 
 // absent goes through the accounts key reached before and not in this reading.

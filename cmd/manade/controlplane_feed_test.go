@@ -188,8 +188,12 @@ func TestThePoolFollowsWhatTheKeysReach(t *testing.T) {
 	saveToken(t, st, secrets, "key", "second")
 	check("another text", "alice/renamed", false)
 
-	if err := st.DropCredential(t.Context(), "key"); err != nil {
+	now, _, err := st.Credential(t.Context(), "key")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if ok, err := st.RemoveConnection(t.Context(), "key", now.Binding); !ok || err != nil {
+		t.Fatal(ok, err)
 	}
 	*given = nil
 	if err := a.read(t.Context()); err != nil || len(*given) != 1 || len((*given)[0].Sides) != 0 || len((*given)[0].Config.Repos) != 1 {
@@ -231,7 +235,7 @@ func TestAReadingComesWhenAskedFor(t *testing.T) {
 	}
 	next(1)
 	gh.AddRepo(&githubtest.Repo{ID: 12, Name: "second", Owner: aliceOwner, Private: true})
-	a.readAgain()
+	a.signal()
 	next(2)
 	stop()
 	<-ended
@@ -424,5 +428,32 @@ func TestAnAccountWithoutTheAppHasNoSide(t *testing.T) {
 		if s, _, err := a.settings(t.Context()); err != nil || len(s.Sides) != want || len(s.Config.Repos) != 1 {
 			t.Errorf("with the problem %q: %d sides, %d repositories, %v; want %d and the repository kept", problem, len(s.Sides), len(s.Config.Repos), err, want)
 		}
+	}
+}
+
+// A reading that somebody asks for ends with the next one of its key that began after
+// that.
+func TestAReadingSomebodyAskedForEnds(t *testing.T) {
+	a := &feed{readings: map[string]reading{}, again: make(chan struct{}, 1)}
+	if asked, _ := a.Reading("key"); !asked.IsZero() {
+		t.Errorf("asked at %v before anybody did", asked)
+	}
+	early := time.Now().Add(-time.Second)
+	a.ReadAgain("key")
+	a.noteReading("key", early)
+	if _, ended := a.Reading("key"); !ended.IsZero() {
+		t.Error("ended by a reading that had begun before somebody asked")
+	}
+	a.noteReading("key", time.Now())
+	asked, ended := a.Reading("key")
+	if asked.IsZero() || ended.Before(asked) {
+		t.Errorf("asked at %v and ended at %v, want the end after it", asked, ended)
+	}
+	a.noteReading("key", time.Now().Add(time.Hour))
+	if _, again := a.Reading("key"); !again.Equal(ended) {
+		t.Error("the end moved with a reading nobody asked for")
+	}
+	if len(a.again) != 1 {
+		t.Error("nothing was told to read")
 	}
 }

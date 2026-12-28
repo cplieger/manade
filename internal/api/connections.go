@@ -1,0 +1,173 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/forgeapi/forgewire"
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
+)
+
+// GitHub is the way to GitHub that the pool works with.
+type GitHub interface {
+	// Connection is GitHub, with no credential.
+	Connection() forgeapi.Connection
+	// Connector checks a key and saves it.
+	Connector() *forgewire.Connector
+	SaveConnection(ctx context.Context, s *forgewire.Saving, name string) error
+	RemoveConnection(ctx context.Context, r *forgewire.Removing) error
+	// ReadAgain has what the key named key reaches read soon, and Reading answers when
+	// somebody asked for that last, and when it ended, zero while it goes on.
+	ReadAgain(key string)
+	Reading(key string) (asked, ended time.Time)
+}
+
+// connector is the calls that check, save and remove a key for GitHub. manade names no
+// OAuth application, so nobody signs in from a device, and GitHub needs no detecting.
+func connector(o *Options) (*httpwire.Adapter, error) {
+	return forgewire.Adapter(o.GitHub.Connector(), forgewire.Rows[wire.Connection]{
+		Access: scoped(access.RightConnections), Change: scoped(access.RightConnections),
+		Caller: func(ctx context.Context) (forgewire.Caller, error) {
+			p, ok := accesswire.Principal(ctx)
+			if !ok || p.User == nil {
+				return forgewire.Caller{}, errors.New("api: nobody is signed in")
+			}
+			return forgewire.Caller{Principal: strconv.FormatInt(p.User.ID, 10), Session: httpwire.PrincipalOf(ctx).Credential()}, nil
+		},
+		Draft: func(_ context.Context, _ string, c *wire.Connection) (*forgewire.Draft, error) {
+			return &forgewire.Draft{Connection: o.GitHub.Connection(), Keep: forgewire.Keep{Credential: c.Keep}}, nil
+		},
+		Save: func(ctx context.Context, s *forgewire.Saving, c *wire.Connection) error {
+			err := o.GitHub.SaveConnection(ctx, s, string(c.Name))
+			if err == nil && s.Stored != nil {
+				o.GitHub.ReadAgain(s.Key)
+			}
+			return err
+		},
+		Remove: func(ctx context.Context, r *forgewire.Removing) error {
+			r.Connection = o.GitHub.Connection()
+			return o.GitHub.RemoveConnection(ctx, r)
+		},
+	})
+}
+
+// connections are manade's own calls for its keys for GitHub.
+func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
+	params, view, owners := reflect.TypeFor[wire.ConnectionParams](), reflect.TypeFor[wire.ConnectionView](), []*httpwire.Owner{storewire.Owner()}
+	unknown := []errcode.Code{httpwire.CodeNotFound}
+	return []httpwire.Endpoint{
+		{
+			Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: scoped(access.RightView), Owners: owners, List: true,
+			Summary: "List the keys for GitHub", Description: "Answers each key by name, never its text: what is wrong with it, the accounts it serves, and those it reaches too.",
+			Query: reflect.TypeFor[wire.ConnectionsQuery](), Response: reflect.TypeFor[httpwire.List[wire.ConnectionView]](),
+		},
+		{
+			Name: "connections.get", Method: http.MethodGet, Path: "/connections/{key}", Access: scoped(access.RightView), Owners: owners,
+			Summary: "Read a key for GitHub", Description: "Answers one key as connections.list does.",
+			Params: params, Response: view, Codes: unknown,
+		},
+		{
+			Name: "connections.read", Method: http.MethodPost, Path: "/connections/{key}/read", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusAccepted,
+			Summary: "Read what a key reaches", Description: "Has the accounts and repositories that the key reaches read again now. The answer comes at once, and reading in connections.get says when it ended. A repeat asks once more.",
+			Params: params, Codes: unknown,
+		},
+		{
+			Name: "connections.take_account", Method: http.MethodPost, Path: "/connections/{key}/take-account", Access: scoped(access.RightConnections), Owners: owners,
+			Summary: "Serve an account with this key", Description: "Gives the key an account that it reaches too and another key serves. The other key keeps its other accounts. A repeat changes nothing.",
+			Params: params, Request: reflect.TypeFor[wire.TakeAccount](), Response: view, Codes: []errcode.Code{httpwire.CodeNotFound, codes.AccountNotReached},
+		},
+	}, []httpwire.Binding{
+		httpwire.Bind("connections.list", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.ConnectionsQuery, httpwire.None, httpwire.None]) (httpwire.List[wire.ConnectionView], error) {
+			all, err := views(ctx, o)
+			if err != nil {
+				return httpwire.List[wire.ConnectionView]{}, err
+			}
+			return page(c, "connections.list", all)
+		}),
+		httpwire.Bind("connections.get", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (wire.ConnectionView, error) {
+			return viewOf(ctx, o, c.Params.Key)
+		}),
+		httpwire.Bind("connections.read", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
+			if _, err := viewOf(ctx, o, c.Params.Key); err != nil {
+				return httpwire.None{}, err
+			}
+			o.GitHub.ReadAgain(string(c.Params.Key))
+			return httpwire.None{}, nil
+		}),
+		httpwire.Bind("connections.take_account", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, wire.TakeAccount, httpwire.None]) (wire.ConnectionView, error) {
+			if v, err := viewOf(ctx, o, c.Params.Key); err != nil {
+				return v, err
+			}
+			ok, err := o.Store.TakeAccount(ctx, string(c.Params.Key), int64(c.Body.Account))
+			if err != nil {
+				return wire.ConnectionView{}, err
+			}
+			if !ok {
+				return wire.ConnectionView{}, &httpwire.Error{Code: codes.AccountNotReached}
+			}
+			o.GitHub.ReadAgain(string(c.Params.Key))
+			return viewOf(ctx, o, c.Params.Key)
+		}),
+	}
+}
+
+func viewOf(ctx context.Context, o *Options, key wire.ConnectionKey) (wire.ConnectionView, error) {
+	all, err := views(ctx, o)
+	if err != nil {
+		return wire.ConnectionView{}, err
+	}
+	i := slices.IndexFunc(all, func(v wire.ConnectionView) bool { return v.Key == key })
+	if i < 0 {
+		return wire.ConnectionView{}, &httpwire.Error{Code: httpwire.CodeNotFound, Message: "there is no key for GitHub of this name"}
+	}
+	return all[i], nil
+}
+
+func views(ctx context.Context, o *Options) ([]wire.ConnectionView, error) {
+	known, err := o.Store.Connections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, serves := make([]wire.ConnectionView, len(known.Credentials)), map[int64]string{}
+	for _, a := range known.Accounts {
+		serves[a.ID] = a.Credential
+	}
+	for i := range known.Credentials {
+		out[i] = view(&known.Credentials[i], &known, serves)
+		if asked, ended := o.GitHub.Reading(known.Credentials[i].Key); !asked.IsZero() {
+			out[i].Reading = &wire.Reading{AskedAt: asked, EndedAt: ended}
+		}
+	}
+	return out, nil
+}
+
+func view(c *store.Credential, known *store.Connections, serves map[int64]string) wire.ConnectionView {
+	v := wire.ConnectionView{
+		Key: wire.ConnectionKey(c.Key), Name: c.Name, Kind: wire.ConnectionKind(c.Kind), Version: forgewire.VersionOf(c.Binding).String(), Problem: c.Problem,
+		Accounts: []wire.ConnectionAccount{}, AlsoReaches: []wire.ReachedAccount{},
+	}
+	for i := range known.Accounts {
+		if a := &known.Accounts[i]; a.Credential == c.Key {
+			v.Accounts = append(v.Accounts, wire.ConnectionAccount{ID: wire.GitHubID(a.ID), Name: a.Name, Organization: a.Organization, Problem: a.Problem, ReadAt: a.ReadAt})
+		}
+	}
+	for i := range known.Also {
+		if a := &known.Also[i]; a.Credential == c.Key {
+			v.AlsoReaches = append(v.AlsoReaches, wire.ReachedAccount{ID: wire.GitHubID(a.ID), Name: a.Name, Organization: a.Organization, Connection: wire.ConnectionKey(serves[a.ID])})
+		}
+	}
+	return v
+}

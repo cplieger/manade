@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -72,11 +74,13 @@ func (s *Store) Credential(ctx context.Context, key string) (c Credential, found
 
 // PutCredential saves c in the place of the one with its key.
 func (s *Store) PutCredential(ctx context.Context, c *Credential) error {
-	return s.save(ctx, func(t tx) error {
-		return t.exec(`insert into credentials(key, name, kind, binding, sealed_text, problem) values(?, ?, ?, ?, nullif(?, ''), ?)
-			on conflict(key) do update set name = excluded.name, kind = excluded.kind, binding = excluded.binding, sealed_text = excluded.sealed_text, problem = excluded.problem`,
-			c.Key, c.Name, c.Kind, c.Binding, c.Sealed, c.Problem)
-	})
+	return s.save(ctx, func(t tx) error { return putCredential(t, c) })
+}
+
+func putCredential(t tx, c *Credential) error {
+	return t.exec(`insert into credentials(key, name, kind, binding, sealed_text, problem) values(?, ?, ?, ?, nullif(?, ''), ?)
+		on conflict(key) do update set name = excluded.name, kind = excluded.kind, binding = excluded.binding, sealed_text = excluded.sealed_text, problem = excluded.problem`,
+		c.Key, c.Name, c.Kind, c.Binding, c.Sealed, c.Problem)
 }
 
 // ResealCredential writes the text of the key named key where it still has
@@ -91,10 +95,35 @@ func (s *Store) ResealCredential(ctx context.Context, key string, binding int64,
 	return found, err
 }
 
-// DropCredential removes the key named key. What it reached stays, for a new key
-// of the same accounts to go on with.
-func (s *Store) DropCredential(ctx context.Context, key string) error {
-	return s.save(ctx, func(t tx) error { return t.exec(`delete from credentials where key = ?`, key) })
+// SaveConnection saves the key c in the place of the one with its name in the store,
+// which has to have the binding expected, 0 for none, and reports whether it had. One
+// without a text keeps the saved one.
+func (s *Store) SaveConnection(ctx context.Context, c *Credential, expected int64) (ok bool, err error) {
+	err = s.save(ctx, func(t tx) error {
+		now, _, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, c.Key)
+		if ok = fault == nil && now.Binding == expected; !ok {
+			return fault
+		}
+		if c.Sealed == "" {
+			return t.exec(`update credentials set name = ? where key = ?`, c.Name, c.Key)
+		}
+		return putCredential(t, c)
+	})
+	return ok && err == nil, err
+}
+
+// RemoveConnection removes the key named key, which has to have the binding expected,
+// and reports whether it had or was gone already. The accounts it served stay, for
+// another key of theirs to go on with.
+func (s *Store) RemoveConnection(ctx context.Context, key string, expected int64) (ok bool, err error) {
+	err = s.save(ctx, func(t tx) error {
+		now, found, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, key)
+		if ok = fault == nil && (!found || now.Binding == expected); !ok || !found {
+			return fault
+		}
+		return errors.Join(t.exec(`delete from reached where credential = ?`, key), t.exec(`delete from credentials where key = ?`, key))
+	})
+	return ok && err == nil, err
 }
 
 // NoteCredential records why the key named key reaches nothing, "" for a key
@@ -224,4 +253,85 @@ func (s *Store) SaveReading(ctx context.Context, a *Account, repos []serving.Rep
 		}
 		return s.serveNow(t)
 	})
+}
+
+// SetReached saves the accounts that key reaches too though another key serves them, in
+// the place of those of its last reading.
+func (s *Store) SetReached(ctx context.Context, key string, also []Account) error {
+	return s.save(ctx, func(t tx) error {
+		if err := t.exec(`delete from reached where credential = ?`, key); err != nil {
+			return err
+		}
+		for i := range also {
+			if err := reach(t, key, &also[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func reach(t tx, key string, a *Account) error {
+	return t.exec(`insert into reached(credential, account, name, organization, installation) values(?, ?, ?, ?, ?)`, key, a.ID, a.Name, a.Organization, a.Installation)
+}
+
+func reached(t tx) ([]Account, error) {
+	return sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (a Account, err error) {
+		err = rows.Scan(&a.Credential, &a.ID, &a.Name, &a.Organization, &a.Installation)
+		return a, err
+	}, `select credential, account, name, organization, installation from reached order by credential, name, account`)
+}
+
+// TakeAccount has key serve account number in the place of the key that serves it, and
+// reports whether key's last reading reached it. The other key keeps its other accounts.
+func (s *Store) TakeAccount(ctx context.Context, key string, number int64) (ok bool, err error) {
+	err = s.save(ctx, func(t tx) error {
+		known, fault := accounts(t)
+		if fault != nil {
+			return fault
+		}
+		also, fault := reached(t)
+		if fault != nil {
+			return fault
+		}
+		was := slices.IndexFunc(known, func(a Account) bool { return a.ID == number })
+		if ok = was >= 0 && known[was].Credential == key; ok {
+			return nil
+		}
+		next := slices.IndexFunc(also, func(a Account) bool { return a.ID == number && a.Credential == key })
+		if ok = was >= 0 && next >= 0; !ok {
+			return nil
+		}
+		return errors.Join(
+			t.exec(`delete from reached where credential = ? and account = ?`, key, number),
+			t.exec(`update accounts set credential = ?, installation = ?, problem = '' where number = ?`, key, also[next].Installation, number),
+			t.exec(`insert into reached(credential, account, name, organization, installation)
+				select key, ?, ?, ?, ? from credentials where key = ?`, number, known[was].Name, known[was].Organization, known[was].Installation, known[was].Credential),
+			s.serveNow(t),
+		)
+	})
+	return ok && err == nil, err
+}
+
+// Connections is every key for GitHub with what it reaches, at one moment.
+type Connections struct {
+	Credentials []Credential
+	// Accounts are served by their Credential, and Also are reached by theirs and
+	// served by another.
+	Accounts, Also []Account
+}
+
+// Connections answers all of it from one read.
+func (s *Store) Connections(ctx context.Context) (c Connections, err error) {
+	err = s.read(ctx, func(t tx) error {
+		if c.Credentials, err = credentials(t); err != nil {
+			return err
+		}
+		if c.Accounts, err = accounts(t); err != nil {
+			return err
+		}
+		c.Also, err = reached(t)
+		return err
+	})
+	return c, err
 }

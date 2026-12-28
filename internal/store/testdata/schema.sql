@@ -85,6 +85,14 @@ CREATE TABLE probes(
 	checks text not null check(json_valid(checks)),
 	dropped integer not null
 ) strict;
+CREATE TABLE reached( -- the accounts a key reaches too, though another serves them
+	credential text not null,
+	account integer not null,
+	name text not null,
+	organization integer not null check(organization in (0, 1)),
+	installation integer not null,
+	primary key(credential, account)
+) strict, without rowid;
 CREATE TABLE repositories(
 	number integer primary key, -- GitHub's
 	account integer not null references accounts(number),

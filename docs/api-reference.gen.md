@@ -58,11 +58,20 @@ Version\: `1.0`
   - [`POST /api/auth/users/{id}/set-owner` auth.users.set\_owner](#post-apiauthusersidset-owner-authusersset_owner)
   - [`POST /api/auth/users/{id}/temporary-password` auth.users.temporary\_password](#post-apiauthusersidtemporary-password-authuserstemporary_password)
   - [`POST /api/auth/users/{id}/update` auth.users.update](#post-apiauthusersidupdate-authusersupdate)
+- [Area `connections`](#area-connections)
+  - [`GET /api/connections/{key}` connections.get](#get-apiconnectionskey-connectionsget)
+  - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist)
+  - [`POST /api/connections/{key}/read` connections.read](#post-apiconnectionskeyread-connectionsread)
+  - [`POST /api/connections/{key}/take-account` connections.take\_account](#post-apiconnectionskeytake-account-connectionstake_account)
 - [Area `document`](#area-document)
   - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog)
   - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget)
   - [`GET /api/reference` document.reference](#get-apireference-documentreference)
   - [`GET /api/version` document.version](#get-apiversion-documentversion)
+- [Area `forge`](#area-forge)
+  - [`POST /api/forges/check` forge.check](#post-apiforgescheck-forgecheck)
+  - [`POST /api/forges/connect` forge.connect](#post-apiforgesconnect-forgeconnect)
+  - [`DELETE /api/forges/{key}` forge.delete](#delete-apiforgeskey-forgedelete)
 - [Area `settings`](#area-settings)
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
   - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport)
@@ -82,20 +91,44 @@ Version\: `1.0`
   - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
 - [Errors](#errors)
 - [Shapes](#shapes)
+  - [Shape `AccountDetail`](#shape-accountdetail)
   - [Shape `AccountView`](#shape-accountview)
+  - [Shape `AppRequest`](#shape-apprequest)
+  - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
+  - [Shape `CheckAnswer`](#shape-checkanswer)
+  - [Shape `CheckResult`](#shape-checkresult)
   - [Shape `Checked`](#shape-checked)
   - [Shape `CheckedField`](#shape-checkedfield)
   - [Shape `CheckedWarning`](#shape-checkedwarning)
   - [Shape `ClosedValue`](#shape-closedvalue)
   - [Shape `CodeRequest`](#shape-coderequest)
+  - [Shape `Connection`](#shape-connection)
+  - [Shape `ConnectionAccount`](#shape-connectionaccount)
+  - [Shape `ConnectionKind`](#shape-connectionkind)
+  - [Shape `ConnectionView`](#shape-connectionview)
   - [Shape `CredentialSetResponse`](#shape-credentialsetresponse)
   - [Shape `CurrentSessionView`](#shape-currentsessionview)
+  - [Shape `DraftRequest_Connection`](#shape-draftrequest_connection)
   - [Shape `EnrolledResponse`](#shape-enrolledresponse)
   - [Shape `EnrolmentOutcome`](#shape-enrolmentoutcome)
   - [Shape `Envelope`](#shape-envelope)
+  - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
+  - [Shape `Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed)
+  - [Shape `Envelope.connection_changed`](#shape-envelopeconnection_changed)
+  - [Shape `Envelope.connection_invalid`](#shape-envelopeconnection_invalid)
+  - [Shape `Envelope.connection_refused`](#shape-envelopeconnection_refused)
+  - [Shape `Envelope.forge_caps_insufficient`](#shape-envelopeforge_caps_insufficient)
+  - [Shape `Envelope.forge_device_denied`](#shape-envelopeforge_device_denied)
+  - [Shape `Envelope.forge_device_pending`](#shape-envelopeforge_device_pending)
+  - [Shape `Envelope.forge_refused`](#shape-envelopeforge_refused)
+  - [Shape `Envelope.grant_consumed`](#shape-envelopegrant_consumed)
+  - [Shape `Envelope.reconnect_required`](#shape-envelopereconnect_required)
+  - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
   - [Shape `EnvelopeRange`](#shape-enveloperange)
+  - [Shape `Evidence`](#shape-evidence)
+  - [Shape `EvidenceSource`](#shape-evidencesource)
   - [Shape `FactorRemovalRequest`](#shape-factorremovalrequest)
   - [Shape `Fault`](#shape-fault)
   - [Shape `History`](#shape-history)
@@ -108,6 +141,7 @@ Version\: `1.0`
   - [Shape `KeyCreatedResponse`](#shape-keycreatedresponse)
   - [Shape `KeyView`](#shape-keyview)
   - [Shape `List_Change`](#shape-list_change)
+  - [Shape `List_ConnectionView`](#shape-list_connectionview)
   - [Shape `Log`](#shape-log)
   - [Shape `LogActorView`](#shape-logactorview)
   - [Shape `LogClassView`](#shape-logclassview)
@@ -122,6 +156,8 @@ Version\: `1.0`
   - [Shape `NewKeyRequest`](#shape-newkeyrequest)
   - [Shape `NewUserRequest`](#shape-newuserrequest)
   - [Shape `NoSecrets`](#shape-nosecrets)
+  - [Shape `Owner`](#shape-owner)
+  - [Shape `OwnerKind`](#shape-ownerkind)
   - [Shape `OwnerRequest`](#shape-ownerrequest)
   - [Shape `PasswordChangeRequest`](#shape-passwordchangerequest)
   - [Shape `PasswordLengthView`](#shape-passwordlengthview)
@@ -131,14 +167,20 @@ Version\: `1.0`
   - [Shape `PendingTOTPBeginResponse`](#shape-pendingtotpbeginresponse)
   - [Shape `Pool`](#shape-pool)
   - [Shape `PoolInput`](#shape-poolinput)
+  - [Shape `ProbeRequest`](#shape-proberequest)
   - [Shape `ProfileRequest`](#shape-profilerequest)
   - [Shape `RangeUnit`](#shape-rangeunit)
+  - [Shape `ReachedAccount`](#shape-reachedaccount)
+  - [Shape `Reading`](#shape-reading)
   - [Shape `RecoveryCodeIssuedResponse`](#shape-recoverycodeissuedresponse)
   - [Shape `RecoveryCodeResponse`](#shape-recoverycoderesponse)
   - [Shape `RegisterPasswordRequest`](#shape-registerpasswordrequest)
   - [Shape `RegistrationOutcome`](#shape-registrationoutcome)
+  - [Shape `RemoveResult`](#shape-removeresult)
   - [Shape `Right`](#shape-right)
   - [Shape `RightView`](#shape-rightview)
+  - [Shape `SaveRequest_Connection`](#shape-saverequest_connection)
+  - [Shape `SaveResult`](#shape-saveresult)
   - [Shape `Save_History_NoSecrets`](#shape-save_history_nosecrets)
   - [Shape `Save_Installation_NoSecrets`](#shape-save_installation_nosecrets)
   - [Shape `Save_Log_NoSecrets`](#shape-save_log_nosecrets)
@@ -156,14 +198,19 @@ Version\: `1.0`
   - [Shape `SignedInResponse`](#shape-signedinresponse)
   - [Shape `StateResponse`](#shape-stateresponse)
   - [Shape `StepUpCodeRequest`](#shape-stepupcoderequest)
+  - [Shape `Support`](#shape-support)
+  - [Shape `SupportEntry`](#shape-supportentry)
   - [Shape `TOTPBeginResponse`](#shape-totpbeginresponse)
   - [Shape `TOTPFinishRequest`](#shape-totpfinishrequest)
   - [Shape `TOTPView`](#shape-totpview)
+  - [Shape `TakeAccount`](#shape-takeaccount)
   - [Shape `TemporaryPasswordRequest`](#shape-temporarypasswordrequest)
   - [Shape `TemporaryPasswordResponse`](#shape-temporarypasswordresponse)
   - [Shape `TemporaryPasswordView`](#shape-temporarypasswordview)
   - [Shape `TicketRequest`](#shape-ticketrequest)
+  - [Shape `TokenKind`](#shape-tokenkind)
   - [Shape `TokenResponse`](#shape-tokenresponse)
+  - [Shape `TokenResult`](#shape-tokenresult)
   - [Shape `TokenView`](#shape-tokenview)
   - [Shape `Upstream`](#shape-upstream)
   - [Shape `UserMethodsView`](#shape-usermethodsview)
@@ -2620,6 +2667,175 @@ Errors of auth.users.update
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
+## Area `connections`
+
+The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve.
+
+### `GET /api/connections/{key}` connections.get
+
+Read a key for GitHub
+
+Answers one key as connections.list does.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of connections.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `key` | path | yes | string | `1` to `256` bytes | |
+
+Answers of connections.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ConnectionView`](#shape-connectionview) |
+
+Errors of connections.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/connections` connections.list
+
+List the keys for GitHub
+
+Answers each key by name, never its text\: what is wrong with it, the accounts it serves, and those it reaches too.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of connections.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of connections.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_ConnectionView`](#shape-list_connectionview) |
+
+Errors of connections.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/connections/{key}/read` connections.read
+
+Read what a key reaches
+
+Has the accounts and repositories that the key reaches read again now. The answer comes at once, and reading in connections.get says when it ended. A repeat asks once more.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of connections.read
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `key` | path | yes | string | `1` to `256` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.read
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | no body |
+
+Errors of connections.read
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/connections/{key}/take-account` connections.take\_account
+
+Serve an account with this key
+
+Gives the key an account that it reaches too and another key serves. The other key keeps its other accounts. A repeat changes nothing.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`TakeAccount`](#shape-takeaccount)
+
+Parameters of connections.take\_account
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `key` | path | yes | string | `1` to `256` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.take\_account
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ConnectionView`](#shape-connectionview) |
+
+Errors of connections.take\_account
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_not_reached`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Area `document`
 
 The API's own description\: its version, its OpenAPI document, its reference page and its API catalog.
@@ -2730,6 +2946,194 @@ Errors of document.version
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+## Area `forge`
+
+Connects a forge account\: detects the forge, runs a device sign-in, checks what a credential can do, and saves or removes the connection.
+
+### `POST /api/forges/check` forge.check
+
+Check a connection's credential
+
+Reads what the draft's credential can do at its destination\: the account and its owners, every grant key's verdict, the probe's reach and permissions and the consumer's own checks, with the check\_ticket forge.connect takes back. A draft keeping a saved secret at another destination is the person action secret\_retarget.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+
+Adapter\: `forgewire`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`DraftRequest_Connection`](#shape-draftrequest_connection)
+
+Parameters of forge.check
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of forge.check
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`CheckResult`](#shape-checkresult) |
+
+Reasons of forge.check
+
+| Code | Reasons |
+| --- | --- |
+| `connection_invalid` | , and reasons not listed here |
+| `connection_refused` | , and reasons not listed here |
+| `forge_app_key_invalid` | , and reasons not listed here |
+| `forge_device_denied` | , and reasons not listed here |
+| `forge_device_expired` | , and reasons not listed here |
+| `forge_rate_limited` | , and reasons not listed here |
+| `forge_refused` | , and reasons not listed here |
+| `forge_token_invalid` | , and reasons not listed here |
+| `forge_unknown_product` | , and reasons not listed here |
+| `forge_unreachable` | , and reasons not listed here |
+| `reconnect_required` | , and reasons not listed here |
+
+Errors of forge.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`forge_unknown_product`](#errors), [`forge_token_invalid`](#errors), [`forge_app_key_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`connection_forbidden`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`connection_changed`](#errors), [`reconnect_required`](#errors), [`forge_device_pending`](#errors), [`grant_consumed`](#errors), [`forge_device_denied`](#errors), [`connection_account_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 410 Gone | [`forge_device_expired`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`forge_refused`](#errors), [`connection_invalid`](#errors), [`connection_refused`](#errors) |
+| 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`forge_unreachable`](#errors) |
+| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`accounts_unavailable`](#errors) |
+
+### `POST /api/forges/connect` forge.connect
+
+Save a checked connection
+
+Checks the draft again and saves it with the app's own data where the key still holds the credential forge.check saw, answering the saved connection's version. The check\_ticket is the precondition\: a credential changed since the check answers connection\_changed with nothing sent or written, and a save whose answer was lost answers the same version when sent again.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+
+Adapter\: `forgewire`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`SaveRequest_Connection`](#shape-saverequest_connection)
+
+Parameters of forge.connect
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of forge.connect
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SaveResult`](#shape-saveresult) |
+
+Reasons of forge.connect
+
+| Code | Reasons |
+| --- | --- |
+| `connection_invalid` | , and reasons not listed here |
+| `connection_refused` | , and reasons not listed here |
+| `forge_app_key_invalid` | , and reasons not listed here |
+| `forge_device_denied` | , and reasons not listed here |
+| `forge_device_expired` | , and reasons not listed here |
+| `forge_rate_limited` | , and reasons not listed here |
+| `forge_refused` | , and reasons not listed here |
+| `forge_token_invalid` | , and reasons not listed here |
+| `forge_unknown_product` | , and reasons not listed here |
+| `forge_unreachable` | , and reasons not listed here |
+| `reconnect_required` | , and reasons not listed here |
+
+Errors of forge.connect
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`forge_unknown_product`](#errors), [`forge_token_invalid`](#errors), [`forge_app_key_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`connection_forbidden`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_recent_auth_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`connection_changed`](#errors), [`reconnect_required`](#errors), [`forge_device_pending`](#errors), [`grant_consumed`](#errors), [`forge_device_denied`](#errors), [`connection_account_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 410 Gone | [`forge_device_expired`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`forge_refused`](#errors), [`connection_invalid`](#errors), [`connection_refused`](#errors), [`forge_caps_insufficient`](#errors) |
+| 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`forge_unreachable`](#errors), [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`accounts_unavailable`](#errors) |
+
+### `DELETE /api/forges/{key}` forge.delete
+
+Remove a connection
+
+Removes the connection where it is still at the version the person confirmed, then asks the forge, once, to end its token; revoked says whether it did. A version the key no longer holds answers connection\_changed with nothing removed, and a removal already done answers success.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+Adapter\: `forgewire`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of forge.delete
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `key` | path | yes | string | `1` to `256` bytes | |
+| `version` | query | yes | string | `1` to `19` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of forge.delete
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`RemoveResult`](#shape-removeresult) |
+
+Reasons of forge.delete
+
+| Code | Reasons |
+| --- | --- |
+| `connection_invalid` | , and reasons not listed here |
+| `connection_refused` | , and reasons not listed here |
+
+Errors of forge.delete
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`connection_forbidden`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`connection_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 422 Unprocessable Entity | [`connection_invalid`](#errors), [`connection_refused`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`accounts_unavailable`](#errors) |
 
 ## Area `settings`
 
@@ -3460,6 +3864,7 @@ Every error code
 | --- | --- | --- | --- | --- | --- | --- |
 | `access_all_elevated` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Name the repositories one by one\: a kind of job with more than the usual rights serves nobody else. |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| `account_not_reached` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Have the key read what it reaches, and choose an account that it then lists. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_not_private` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give an address of a private network. |
 | `auth_assertion_failed` | 401 | no | no | | [the error envelope](#the-error-envelope) | The passkey could not be verified. |
@@ -3498,9 +3903,25 @@ Every error code
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `beside_open` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the rule away, or close the network again\: an open network has no rules. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
+| `connection_account_changed` | 409 | yes | no | `forgewire` | [`Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed) | Use a credential of the account the connection acts as, or add the other account as a connection of its own. |
+| `connection_changed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection again, check it, then save or remove it. |
+| `connection_forbidden` | 403 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Ask an account that may change the app's forge connections to make this change. |
+| `connection_invalid` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the connection the reason names, then check it again. |
+| `connection_refused` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | This app does not take the connection, for the reason it names. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| `forge_app_key_invalid` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the App key or its App id, then check it again. |
+| `forge_caps_insufficient` | 422 | yes | no | `forgewire` | [`Envelope.forge_caps_insufficient`](#shape-envelopeforge_caps_insufficient) | Use a credential that holds the grants the detail names. |
+| `forge_device_denied` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Start the sign-in again and approve it on the forge. |
+| `forge_device_expired` | 410 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Start the sign-in again. |
+| `forge_device_pending` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Approve the sign-in on the forge, then send the request again. |
+| `forge_rate_limited` | 429 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | The forge limits this credential's requests; send the request again after the Retry-After delay. |
+| `forge_refused` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | The forge refused the request the reason names; fix the credential's access, then check it again. |
+| `forge_token_invalid` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Use a token the forge accepts\: this one was refused as not signed in. |
+| `forge_unknown_product` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Check the address\: it names no forge this app can connect. |
+| `forge_unreachable` | 502 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Check that the forge is reachable from the app, then send the request again. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
+| `grant_consumed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection\: an earlier request saved this sign-in. |
 | `holds_control_plane` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open a smaller range that leaves out manade's own address. |
 | `host_blocks` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the address out\: the machine's own start file blocks it. |
 | `host_forbids` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Allow it in the machine's own start file first. |
@@ -3516,6 +3937,7 @@ Every error code
 | `internal_error` | 500 | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | `internal_not_run` | 500 | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | `invalid_body` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
+| `invalid_path` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `needs_ipv6` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Turn on IPv6 for the jobs of this machine first. |
@@ -3532,6 +3954,7 @@ Every error code
 | `profile_unknown` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Add the kind of job first, or choose another. |
 | `protected_path` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose another folder\: this one is, holds or lies in one of the machine's own. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
+| `reconnect_required` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Connect the forge account again\: its saved credential can no longer be used. |
 | `registry_unreachable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Allow the internet on this machine, or take an image it can reach. |
 | `repository_leaving` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Wait until the last jobs of the repository that leaves have ended, or stop them. |
 | `repository_public` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the repository private at GitHub first\: anybody can start a job in a public one. |
@@ -3542,6 +3965,7 @@ Every error code
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | `star_alone` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Keep the star alone, or name the repositories without it. |
 | `store_damaged` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot read its data. Restore a backup, then send the request again. |
+| `store_failed` | 503 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Nothing was written\: the app is stopping or its store failed; send the request again once it runs. |
 | `store_full` | 507 | yes | no | | [the error envelope](#the-error-envelope) | The disk with the server's data is full. Free some space on it, then send the request again. |
 | `store_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 | `subnet_taken` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose another network for the jobs\: this one holds an address they need. |
@@ -3551,6 +3975,17 @@ Every error code
 | `writable_above` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Let the jobs only read the upper folder, or take the other one out. |
 
 ## Shapes
+
+### Shape `AccountDetail`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of AccountDetail
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `found` | string | yes | |
+| `saved` | string | yes | |
 
 ### Shape `AccountView`
 
@@ -3569,6 +4004,27 @@ Members of AccountView
 | `rights` | array of [`RightView`](#shape-rightview) or null | yes | |
 | `username` | string | yes | |
 
+### Shape `AppRequest`
+
+A member not listed here is refused.
+
+Members of AppRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `issuer` | string | yes | `1` to `128` bytes |
+| `private_key` | string | yes | `1` to `16384` bytes |
+
+### Shape `CapsDetail`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of CapsDetail
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `missing` | array of string or null | yes | |
+
 ### Shape `Change`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3582,6 +4038,36 @@ Members of Change
 | `fields` | array of string or null | yes | |
 | `id` | string | yes | |
 | `section` | string | yes | |
+
+### Shape `CheckAnswer`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of CheckAnswer
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `check` | string | yes | |
+| `value` | any JSON value | yes | |
+
+### Shape `CheckResult`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of CheckResult
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `account` | string | yes | |
+| `check_ticket` | string | yes | |
+| `checks` | array of [`CheckAnswer`](#shape-checkanswer) or null | yes | |
+| `credential` | [`TokenKind`](#shape-tokenkind) | yes | |
+| `grant` | array of [`SupportEntry`](#shape-supportentry) or null | yes | |
+| `owners` | array of [`Owner`](#shape-owner) or null | yes | |
+| `owners_partial` | boolean | yes | |
+| `permissions` | array of [`SupportEntry`](#shape-supportentry) or null | yes | |
+| `reach` | [`SupportEntry`](#shape-supportentry) | no | |
+| `token` | [`TokenResult`](#shape-tokenresult) | no | |
 
 ### Shape `Checked`
 
@@ -3639,6 +4125,52 @@ Members of CodeRequest
 | `code` | string | yes | |
 | `ticket` | string | yes | |
 
+### Shape `Connection`
+
+A member not listed here is refused.
+
+Members of Connection
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `keep` | boolean | yes | |
+| `name` | string | yes | `1` to `128` bytes |
+
+### Shape `ConnectionAccount`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ConnectionAccount
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `name` | string | yes | |
+| `organization` | boolean | yes | |
+| `problem` | string | no | |
+| `read_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `ConnectionKind`
+
+Type\: one of `"app"`, `"token"`
+
+### Shape `ConnectionView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ConnectionView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `accounts` | array of [`ConnectionAccount`](#shape-connectionaccount) or null | yes | |
+| `also_reaches` | array of [`ReachedAccount`](#shape-reachedaccount) or null | yes | |
+| `key` | string | yes | `1` to `256` bytes |
+| `kind` | [`ConnectionKind`](#shape-connectionkind) | yes | |
+| `name` | string | yes | |
+| `problem` | string | no | |
+| `reading` | [`Reading`](#shape-reading) | no | |
+| `version` | string | yes | |
+
 ### Shape `CredentialSetResponse`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3664,6 +4196,21 @@ Members of CurrentSessionView
 | `method` | string | yes | |
 | `step_up_time` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `trusted_device` | boolean | yes | |
+
+### Shape `DraftRequest_Connection`
+
+A member not listed here is refused.
+
+Members of DraftRequest\_Connection
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `app` | [`AppRequest`](#shape-apprequest) | no | |
+| `connection` | [`Connection`](#shape-connection) | yes | |
+| `device` | string | no | `1` to `64` bytes |
+| `key` | string | yes | `1` to `256` bytes |
+| `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
+| `token` | string | no | `1` to `8192` bytes |
 
 ### Shape `EnrolledResponse`
 
@@ -3708,6 +4255,222 @@ Members of Envelope
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.account_mismatch`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.account\_mismatch
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"account_mismatch"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.connection_account_changed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.connection\_account\_changed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"connection_account_changed"` | yes | |
+| `detail` | [`AccountDetail`](#shape-accountdetail) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.connection_changed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.connection\_changed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"connection_changed"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.connection_invalid`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.connection\_invalid
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"connection_invalid"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.connection_refused`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.connection\_refused
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"connection_refused"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.forge_caps_insufficient`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.forge\_caps\_insufficient
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"forge_caps_insufficient"` | yes | |
+| `detail` | [`CapsDetail`](#shape-capsdetail) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.forge_device_denied`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.forge\_device\_denied
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"forge_device_denied"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.forge_device_pending`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.forge\_device\_pending
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"forge_device_pending"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.forge_refused`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.forge\_refused
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"forge_refused"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.grant_consumed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.grant\_consumed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"grant_consumed"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.reconnect_required`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.reconnect\_required
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"reconnect_required"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.wire_mismatch`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.wire\_mismatch
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"wire_mismatch"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `EnvelopeField`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3732,6 +4495,23 @@ Members of EnvelopeRange
 | `max` | integer | no | `-9007199254740991` to `9007199254740991` |
 | `min` | integer | no | `-9007199254740991` to `9007199254740991` |
 | `of` | [`RangeUnit`](#shape-rangeunit) | yes | |
+
+### Shape `Evidence`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Evidence
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `detail` | string | yes | |
+| `floor` | string | yes | |
+| `needs` | array of string or null | yes | |
+| `source` | [`EvidenceSource`](#shape-evidencesource) | yes | |
+
+### Shape `EvidenceSource`
+
+Type\: one of `"unknown"`, `"default"`, `"metadata"`, `"probe"`, `"response-body"`, `"response-header"`, `"swagger"`, `"version"`, or a value a later version adds
 
 ### Shape `FactorRemovalRequest`
 
@@ -3880,6 +4660,20 @@ Members of List\_Change
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`Change`](#shape-change) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_ConnectionView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_ConnectionView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`ConnectionView`](#shape-connectionview) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -4060,6 +4854,23 @@ Members of NewUserRequest
 
 A member not listed here is refused.
 
+### Shape `Owner`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Owner
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `forge_id` | integer | yes | `0` to `9007199254740991` |
+| `kind` | [`OwnerKind`](#shape-ownerkind) | yes | |
+| `login` | string | yes | |
+| `web_url` | string | yes | |
+
+### Shape `OwnerKind`
+
+Type\: one of `"unknown"`, `"user"`, `"org"`
+
 ### Shape `OwnerRequest`
 
 A member not listed here is refused.
@@ -4162,6 +4973,17 @@ Members of PoolInput
 | `name` | string | yes | |
 | `runner_variable` | string | yes | |
 
+### Shape `ProbeRequest`
+
+A member not listed here is refused.
+
+Members of ProbeRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `needs` | array of string or null | no | `0` to `32` items |
+| `owner` | string | yes | `1` to `255` bytes |
+
 ### Shape `ProfileRequest`
 
 A member not listed here is refused.
@@ -4175,6 +4997,30 @@ Members of ProfileRequest
 ### Shape `RangeUnit`
 
 Type\: one of `"value"`, `"characters"`, `"bytes"`, `"items"`
+
+### Shape `ReachedAccount`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ReachedAccount
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `connection` | string | yes | `1` to `256` bytes |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `name` | string | yes | |
+| `organization` | boolean | yes | |
+
+### Shape `Reading`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Reading
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `asked_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `ended_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `RecoveryCodeIssuedResponse`
 
@@ -4219,6 +5065,16 @@ Members of RegistrationOutcome
 | `signed_in` | [`SignedInResponse`](#shape-signedinresponse) | no | |
 | `waiting_approval` | boolean | no | |
 
+### Shape `RemoveResult`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RemoveResult
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `revoked` | boolean | yes | |
+
 ### Shape `Right`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4242,6 +5098,32 @@ Members of RightView
 | --- | --- | --- | --- |
 | `counts` | boolean | yes | |
 | `name` | string | yes | |
+
+### Shape `SaveRequest_Connection`
+
+A member not listed here is refused.
+
+Members of SaveRequest\_Connection
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `app` | [`AppRequest`](#shape-apprequest) | no | |
+| `check_ticket` | string | yes | `1` to `2048` bytes |
+| `connection` | [`Connection`](#shape-connection) | yes | |
+| `device` | string | no | `1` to `64` bytes |
+| `key` | string | yes | `1` to `256` bytes |
+| `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
+| `token` | string | no | `1` to `8192` bytes |
+
+### Shape `SaveResult`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SaveResult
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `version` | string | yes | `1` to `19` bytes |
 
 ### Shape `Save_History_NoSecrets`
 
@@ -4454,6 +5336,22 @@ Members of StepUpCodeRequest
 | --- | --- | --- | --- |
 | `code` | string | yes | |
 
+### Shape `Support`
+
+Type\: one of `"unknown"`, `"yes"`, `"no"`
+
+### Shape `SupportEntry`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SupportEntry
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `evidence` | [`Evidence`](#shape-evidence) | yes | |
+| `key` | string | yes | |
+| `support` | [`Support`](#shape-support) | yes | |
+
 ### Shape `TOTPBeginResponse`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4490,6 +5388,16 @@ Members of TOTPView
 | `removable` | boolean | yes | |
 | `since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `usable` | boolean | yes | |
+
+### Shape `TakeAccount`
+
+A member not listed here is refused.
+
+Members of TakeAccount
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `account` | integer | yes | `1` to `9007199254740991` |
 
 ### Shape `TemporaryPasswordRequest`
 
@@ -4532,6 +5440,10 @@ Members of TicketRequest
 | --- | --- | --- | --- |
 | `ticket` | string | yes | |
 
+### Shape `TokenKind`
+
+Type\: one of `"unknown"`, `"classic"`, `"fine_grained"`, `"oauth"`, `"app_user"`, `"app_installation"`, `"app"`, or a value a later version adds
+
 ### Shape `TokenResponse`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4542,6 +5454,19 @@ Members of TokenResponse
 | --- | --- | --- | --- |
 | `expires_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `token` | string | yes | |
+
+### Shape `TokenResult`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of TokenResult
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `created_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `expires_at` | string or null | yes | |
+| `last_used_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `last_used_ips` | array of string or null | yes | |
 
 ### Shape `TokenView`
 

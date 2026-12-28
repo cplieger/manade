@@ -1,0 +1,101 @@
+// Package wire holds what the product API's own calls take and answer.
+package wire
+
+import (
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+)
+
+// Connection is what somebody gives a key for GitHub beside the key itself.
+type Connection struct {
+	// Name is what people call it.
+	Name ConnectionName `json:"name"`
+	// Keep keeps the saved key: only the name changes.
+	Keep bool `json:"keep"`
+}
+
+// ConnectionName is what people call a key for GitHub.
+type ConnectionName string
+
+// Bytes bounds a name.
+func (ConnectionName) Bytes() (least, most int) { return 1, 128 }
+
+// ConnectionKey names a key for GitHub for good. Whoever connects it chooses it.
+type ConnectionKey string
+
+// Bytes is forgewire's bound for a key.
+func (ConnectionKey) Bytes() (least, most int) { return 1, 256 }
+
+// ConnectionKind is what a key for GitHub is.
+type ConnectionKind string
+
+// Values are a GitHub App and a personal access token.
+func (ConnectionKind) Values() []string { return []string{"app", "token"} }
+
+// GitHubID is GitHub's number of an account or a repository.
+type GitHubID int64
+
+// Range is what a page can hold exactly.
+func (GitHubID) Range() (least, most int64) { return 1, 1<<53 - 1 }
+
+// ConnectionParams names a key for GitHub in a path.
+type ConnectionParams struct {
+	Key ConnectionKey `json:"key"`
+}
+
+// ConnectionsQuery is a page of the keys for GitHub.
+type ConnectionsQuery struct {
+	httpwire.Page
+}
+
+// ConnectionView is a key for GitHub as everybody may see it: never its text.
+type ConnectionView struct {
+	Key  ConnectionKey  `json:"key"`
+	Name string         `json:"name"`
+	Kind ConnectionKind `json:"kind"`
+	// Version changes with each new text. Removing the key takes it.
+	Version string `json:"version"`
+	// Problem is a code that says why the key reaches nothing, left out for one
+	// that works.
+	Problem string `json:"problem,omitempty"`
+	// Accounts are those it serves, and AlsoReaches those it reaches too, which
+	// another key serves.
+	Accounts    []ConnectionAccount `json:"accounts"`
+	AlsoReaches []ReachedAccount    `json:"also_reaches"`
+	// Reading is the last time somebody asked for what it reaches, left out where
+	// nobody has since manade started.
+	Reading *Reading `json:"reading,omitempty"`
+}
+
+// ConnectionAccount is a person or an organization at GitHub that a key serves.
+type ConnectionAccount struct {
+	// ReadAt is when its repositories were last read whole, left out before that.
+	ReadAt time.Time `json:"read_at,omitzero"`
+	Name   string    `json:"name"`
+	// Problem is a code that says why it cannot be read now, left out where it can.
+	Problem      string   `json:"problem,omitempty"`
+	ID           GitHubID `json:"id"`
+	Organization bool     `json:"organization"`
+}
+
+// ReachedAccount is a person or an organization that a key reaches and another serves.
+type ReachedAccount struct {
+	Name string `json:"name"`
+	// Connection is the key that serves it.
+	Connection   ConnectionKey `json:"connection"`
+	ID           GitHubID      `json:"id"`
+	Organization bool          `json:"organization"`
+}
+
+// Reading is an act that goes on after its answer.
+type Reading struct {
+	AskedAt time.Time `json:"asked_at"`
+	// EndedAt is left out while it runs.
+	EndedAt time.Time `json:"ended_at,omitzero"`
+}
+
+// TakeAccount names an account for a key to serve.
+type TakeAccount struct {
+	Account GitHubID `json:"account"`
+}

@@ -19,12 +19,14 @@ import (
 
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // caller is somebody who calls the API: a person's page with its cookies, or a program
@@ -288,4 +290,27 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 			}
 		})
 	}
+}
+
+// setUp makes the control plane somebody's, by the code from the server, and answers a
+// program of theirs that may do everything.
+func setUp(t *testing.T, out *syncBuffer, dir, code string) *caller {
+	t.Helper()
+	person, _ := ports(t, out, dir)
+	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""), http.StatusOK)
+	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	var rights []string
+	for _, r := range signin.Rights() {
+		rights = append(rights, r.Name)
+	}
+	made := read[accesshttp.KeyCreatedResponse](t, person.call(t, http.MethodPost, "/api/auth/apikeys", map[string]any{"label": "test", "rights": rights}, "Account-Expect", hint), http.StatusCreated)
+	return &caller{Client: withoutCookies(person.Client), base: person.base, key: made.Key}
+}
+
+// connect checks a pasted key for GitHub and saves it.
+func (c *caller) connect(t *testing.T, key, name, text string) {
+	t.Helper()
+	draft := map[string]any{"key": key, "token": text, "connection": wire.Connection{Name: wire.ConnectionName(name)}}
+	draft["check_ticket"] = read[forgewire.CheckResult](t, c.call(t, http.MethodPost, "/api/forges/check", draft), http.StatusOK).Ticket
+	read[any](t, c.call(t, http.MethodPost, "/api/forges/connect", draft), http.StatusOK)
 }
