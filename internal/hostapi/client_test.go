@@ -160,6 +160,23 @@ func TestClientTypedErrors(t *testing.T) {
 			t.Errorf("err = %#v", err)
 		}
 	})
+	t.Run("a refusal only a newer host knows", func(t *testing.T) {
+		const envelope = `{"code":"disk_encrypted","message":"m","remediation":"r","request_id":"q1"}`
+		for _, tc := range []struct {
+			body   string
+			status int
+			want   bool
+		}{{envelope, http.StatusConflict, true}, {envelope, http.StatusInternalServerError, false}, {"no such page", http.StatusNotFound, false}} {
+			c := rawHost(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			})
+			if _, err := c.LaunchRunner(t.Context(), &req); err == nil || errors.Is(err, ErrRefused) != tc.want {
+				t.Errorf("%d %s: err = %v, a refusal %t, want %t", tc.status, tc.body, err, !tc.want, tc.want)
+			}
+		}
+	})
 	t.Run("probe past its deadline", func(t *testing.T) {
 		c := linkClient(t, &fakeBackend{deadline: 50 * time.Millisecond, probe: func(ctx context.Context) (ProbeReport, error) {
 			<-ctx.Done()
@@ -239,20 +256,18 @@ func TestClientEventsRefusesAMalformedFrame(t *testing.T) {
 		want  error
 		frame string
 	}{
-		"not UTF-8":                                    {want: sse.ErrInvalidUTF8, frame: "event: runner\ndata: {\"type\":\"runner\",\"x\":\"\xff\"}\n\n"},
-		"above the frame bound":                        {want: sse.ErrFrameTooLarge, frame: "event: runner\ndata: " + strings.Repeat("x", sse.MaxFrameBytes) + "\n\n"},
-		"cut inside a frame":                           {want: io.ErrUnexpectedEOF, frame: "event: runner\ndata: {"},
-		"data that is not an event":                    {frame: "event: runner\ndata: {\n\n"},
-		"a name that is not its type":                  {frame: "event: heartbeat\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\"}\n\n"},
-		"an unnamed null":                              {frame: "data: null\n\n"},
-		"a type named as itself that is no event type": {frame: "event: " + canary + "\ndata: {\"type\":\"" + canary + "\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"},
-		"a name that is not its type, both canaries":   {frame: "event: " + canary + "\ndata: {\"type\":\"" + canary + "x\",\"instance_id\":\"inst-1\"}\n\n"},
-		"a time that is no time":                       {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\",\"time\":\"" + canary + "\"}\n\n"},
-		"a runner event with no runner":                {frame: "event: runner\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"},
-		"a runner event whose runner has no name":      {frame: "event: runner\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\",\"runner\":{\"state\":\"running\"}}\n\n"},
-		"a heartbeat carrying a runner":                {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\",\"runner\":{\"name\":\"r1\"}}\n\n"},
-		"an event with no time":                        {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\"}\n\n"},
-		"an event with no instance":                    {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"},
+		"not UTF-8":                               {want: sse.ErrInvalidUTF8, frame: "event: runner\ndata: {\"type\":\"runner\",\"x\":\"\xff\"}\n\n"},
+		"above the frame bound":                   {want: sse.ErrFrameTooLarge, frame: "event: runner\ndata: " + strings.Repeat("x", sse.MaxFrameBytes) + "\n\n"},
+		"cut inside a frame":                      {want: io.ErrUnexpectedEOF, frame: "event: runner\ndata: {"},
+		"data that is not an event":               {frame: "event: runner\ndata: {\n\n"},
+		"a name that is not its type":             {frame: "event: heartbeat\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\"}\n\n"},
+		"an unnamed null":                         {frame: "data: null\n\n"},
+		"a time that is no time":                  {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\",\"time\":\"" + canary + "\"}\n\n"},
+		"a runner event with no runner":           {frame: "event: runner\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"},
+		"a runner event whose runner has no name": {frame: "event: runner\ndata: {\"type\":\"runner\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\",\"runner\":{\"state\":\"running\"}}\n\n"},
+		"a heartbeat carrying a runner":           {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\",\"runner\":{\"name\":\"r1\"}}\n\n"},
+		"an event with no time":                   {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"instance_id\":\"inst-1\"}\n\n"},
+		"an event with no instance":               {frame: "event: heartbeat\ndata: {\"type\":\"heartbeat\",\"time\":\"2026-12-10T00:00:00Z\"}\n\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -279,6 +294,23 @@ func TestClientEventsRefusesAMalformedFrame(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A host of a later Minor may send events this client does not know.
+func TestClientEventsSkipsANewerHostsEvent(t *testing.T) {
+	event := func(typ, rest string) string {
+		return "event: " + typ + "\ndata: {\"type\":\"" + typ + "\",\"instance_id\":\"inst-1\",\"time\":\"2026-12-10T00:00:00Z\"" + rest + "}\n\n"
+	}
+	c := rawHost(t, func(w http.ResponseWriter, _ *http.Request) {
+		writeRaw(w, event("heartbeat", ""), event("disk", ",\"free\":1"), event("runner", ",\"runner\":{\"name\":\"r1\"}"))
+	})
+	var got []EventType
+	if err := c.Events(t.Context(), func(ev *Event) { got = append(got, ev.Type) }); err != nil {
+		t.Errorf("Events = %v, want the stream read to its end", err)
+	}
+	if !slices.Equal(got, []EventType{eventHeartbeat, EventRunner}) {
+		t.Errorf("events read %v, want the two known ones", got)
 	}
 }
 

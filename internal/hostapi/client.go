@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -30,6 +31,16 @@ type apiError struct {
 	Message string
 	Fields  []httpwire.EnvelopeField
 	Status  int
+}
+
+// ErrRefused is a host's refusal by a code this package gives no error of its
+// own, one a host of a later Minor brings among them.
+var ErrRefused = errors.New("the host refused")
+
+// Is reports e as ErrRefused when the host answered it in an envelope of a
+// 4xx: it then did nothing of what it was asked.
+func (e *apiError) Is(target error) bool {
+	return target == ErrRefused && e.Code != codeUnknown && e.Status >= 400 && e.Status < 500
 }
 
 func (e *apiError) Error() string {
@@ -168,11 +179,14 @@ func (c *Client) Events(ctx context.Context, fn func(*Event)) error {
 		if err != nil {
 			return fmt.Errorf("host API events: %w", err)
 		}
+		watchdog.Reset(3 * heartbeatEvery)
+		if f.Event != "" && !slices.Contains(EventType("").Values(), f.Event) {
+			continue // a newer host's
+		}
 		var ev Event
 		if err := decodeEvent(f, &ev); err != nil {
 			return err
 		}
-		watchdog.Reset(3 * heartbeatEvery)
 		fn(&ev)
 	}
 }
@@ -183,22 +197,14 @@ var (
 	errBadEvent = errors.New("host API events: a frame is not an event of its name")
 )
 
-// decodeEvent reads f's data into ev: a known type that names f, a time, the
-// instance, and a named runner on a runner event alone.
+// decodeEvent reads the data of f, an event of a known type, into ev: the type
+// that names f, a time, the instance, and a named runner on a runner event
+// alone.
 func decodeEvent(f sse.Frame, ev *Event) error {
 	if json.Unmarshal(f.Data, ev) != nil || f.Event != string(ev.Type) || ev.Time.IsZero() || ev.InstanceID == "" {
 		return errBadEvent
 	}
-	switch ev.Type {
-	case EventRunner:
-		if ev.Runner == nil || ev.Runner.Name == "" {
-			return errBadEvent
-		}
-	case eventHeartbeat, EventRestarting:
-		if ev.Runner != nil {
-			return errBadEvent
-		}
-	default:
+	if ev.Type != EventRunner && ev.Runner != nil || ev.Type == EventRunner && (ev.Runner == nil || ev.Runner.Name == "") {
 		return errBadEvent
 	}
 	return nil

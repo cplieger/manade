@@ -351,7 +351,7 @@ func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request, c httpwire
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	s.writeBytes(w, r, "application/x-tar", diag, DiagLimit)
+	writeBytes(w, "application/x-tar", diag)
 	return nil
 }
 
@@ -372,7 +372,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, c httpwire.Call[ru
 			_, b, _ = bytes.Cut(b, []byte("\n"))
 		}
 	}
-	s.writeBytes(w, r, "text/plain; charset=utf-8", b, logLimit)
+	writeBytes(w, "text/plain; charset=utf-8", b)
 	return nil
 }
 
@@ -498,13 +498,7 @@ func sectionFields(ps []SectionProblem) []errcode.Field {
 	return out
 }
 
-// writeBytes answers b, refusing one over limit rather than cutting it: a
-// cut tar would read as a whole one.
-func (s *Server) writeBytes(w http.ResponseWriter, r *http.Request, contentType string, b []byte, limit int) {
-	if len(b) > limit {
-		codes.Catalog.WriteError(w, r, s.refusal(r.Context(), fmt.Errorf("the answer passes %d bytes", limit)))
-		return
-	}
+func writeBytes(w http.ResponseWriter, contentType string, b []byte) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.Itoa(len(b)))

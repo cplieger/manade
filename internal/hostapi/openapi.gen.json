@@ -290,7 +290,7 @@
             "type": "string"
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/EventType"
           }
         },
         "required": [
@@ -299,6 +299,17 @@
           "instance_id"
         ],
         "type": "object"
+      },
+      "EventType": {
+        "maxLength": 64,
+        "type": "string",
+        "x-extensible-enum": [
+          "runner",
+          "heartbeat",
+          "restarting"
+        ],
+        "x-max-bytes": 64,
+        "x-min-bytes": 1
       },
       "GitHubStatus": {
         "additionalProperties": true,
@@ -684,7 +695,7 @@
             "type": "boolean"
           },
           "reason": {
-            "type": "string"
+            "$ref": "#/components/schemas/Reason"
           }
         },
         "required": [
@@ -703,6 +714,23 @@
           "items"
         ],
         "type": "string"
+      },
+      "Reason": {
+        "maxLength": 64,
+        "type": "string",
+        "x-extensible-enum": [
+          "pulling",
+          "image_missing",
+          "refused",
+          "data_full",
+          "egress_change_pending",
+          "egress_change_failed",
+          "restart_pending",
+          "own_address_unknown",
+          "stopping"
+        ],
+        "x-max-bytes": 64,
+        "x-min-bytes": 1
       },
       "RulesStatus": {
         "additionalProperties": true,
@@ -781,7 +809,7 @@
             "type": "string"
           },
           "state": {
-            "type": "string"
+            "$ref": "#/components/schemas/RunnerState"
           },
           "usage": {
             "$ref": "#/components/schemas/Usage"
@@ -866,6 +894,16 @@
         ],
         "type": "object"
       },
+      "RunnerState": {
+        "enum": [
+          "creating",
+          "starting",
+          "running",
+          "exited",
+          "failed"
+        ],
+        "type": "string"
+      },
       "Section": {
         "additionalProperties": false,
         "properties": {
@@ -886,7 +924,7 @@
         "additionalProperties": true,
         "properties": {
           "applies": {
-            "type": "string"
+            "$ref": "#/components/schemas/SectionApplies"
           },
           "detail": {
             "type": "string"
@@ -906,6 +944,18 @@
           "applies"
         ],
         "type": "object"
+      },
+      "SectionApplies": {
+        "maxLength": 64,
+        "type": "string",
+        "x-extensible-enum": [
+          "applied",
+          "pending_drain",
+          "pending_restart",
+          "failed"
+        ],
+        "x-max-bytes": 64,
+        "x-min-bytes": 1
       },
       "SectionProblem": {
         "additionalProperties": true,
@@ -952,6 +1002,17 @@
         ],
         "type": "object"
       },
+      "SectionState": {
+        "enum": [
+          "waiting_for_section",
+          "applied",
+          "section_refused",
+          "egress_change_pending",
+          "restart_pending",
+          "egress_change_failed"
+        ],
+        "type": "string"
+      },
       "SectionStatus": {
         "additionalProperties": true,
         "properties": {
@@ -995,7 +1056,7 @@
             "type": "integer"
           },
           "state": {
-            "type": "string"
+            "$ref": "#/components/schemas/SectionState"
           },
           "waiting": {
             "items": {
@@ -2127,7 +2188,8 @@
               "restart_pending",
               "own_address_unknown",
               "stopping"
-            ]
+            ],
+            "open": true
           }
         }
       }

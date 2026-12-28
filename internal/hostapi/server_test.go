@@ -404,6 +404,16 @@ func TestLogs(t *testing.T) {
 			}
 		}
 	})
+	t.Run("the host is asked for the runner's last lines", func(t *testing.T) {
+		f := &fakeBackend{logs: []byte("a\n")}
+		srv := serve(t, f)
+		for q, want := range map[string]string{"": "r1 50", "?tail=200": "r1 200"} {
+			do(t, http.MethodGet, srv.URL+"/runners/r1/logs"+q, "")
+			if f.logAsk != want {
+				t.Errorf("logs%s asked for %q, want %q", q, f.logAsk, want)
+			}
+		}
+	})
 	t.Run("tail bounds", func(t *testing.T) {
 		srv := serve(t, &fakeBackend{logs: []byte("a\n")})
 		for _, q := range []string{"0", "1001", "x", "-1"} {
