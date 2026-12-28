@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/serving"
+	"github.com/cplieger/manade/internal/settings"
 )
 
 // Credential is a key for GitHub. Its text is sealed, and empty where the row
@@ -129,8 +130,9 @@ func repositories(t tx) ([]serving.Repository, error) {
 	}, `select number, account, name, private from repositories order by number`)
 }
 
-// GitHub is what the store knows of GitHub at one moment.
+// GitHub is what the store knows of GitHub at one moment, with the settings.
 type GitHub struct {
+	Settings     *settings.State
 	Credentials  []Credential
 	Accounts     []Account
 	Repositories []serving.Repository
@@ -140,6 +142,9 @@ type GitHub struct {
 // GitHub answers all of it from one read.
 func (s *Store) GitHub(ctx context.Context) (g GitHub, err error) {
 	err = s.read(ctx, func(t tx) (err error) {
+		if g.Settings, err = s.settings.Read(t.ctx, t); err != nil {
+			return err
+		}
 		if g.Credentials, err = credentials(t); err != nil {
 			return err
 		}
@@ -195,11 +200,11 @@ func (s *Store) own(ctx context.Context, a *Account, save func(tx) error) (own b
 }
 
 // SaveReading saves one whole reading of a in the place of the one before, and
-// with it the rows next answers from those before and every repository now known.
+// with it whom the pool serves then.
 // Readings are saved one after another as they were made, so a repository that
 // moved is the account's that was read last. It saves nothing and reports false
 // where the account has another key.
-func (s *Store) SaveReading(ctx context.Context, a *Account, repos []serving.Repository, next func([]serving.Row, []serving.Repository) []serving.Row) (own bool, err error) {
+func (s *Store) SaveReading(ctx context.Context, a *Account, repos []serving.Repository) (own bool, err error) {
 	return s.own(ctx, a, func(t tx) error {
 		if err := t.exec(`insert into accounts(number, credential, name, organization, installation, read_at, problem) values(?, ?, ?, ?, ?, ?, '')
 			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
@@ -217,6 +222,6 @@ func (s *Store) SaveReading(ctx context.Context, a *Account, repos []serving.Rep
 				return err
 			}
 		}
-		return reserve(t, next)
+		return s.serveNow(t)
 	})
 }

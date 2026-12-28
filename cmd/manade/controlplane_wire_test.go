@@ -8,10 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -89,7 +91,7 @@ func TestHostLinksOfAnUnconnectedHost(t *testing.T) {
 // Every host of the settings has the section the pool delivers it, under the
 // hash the host will report for it.
 func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
-	s, err := poolSettings(config.Defaults(), &served{}, 3, nil)
+	s, err := poolSettings(config.Defaults(), &served{revision: 3}, stops{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +110,29 @@ func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
 	}
 }
 
+// A host whose block list this version cannot read gets no settings, so it takes no
+// job with a wider network than somebody chose; the others go on.
+func TestAHostWithAFieldThatWasLostGetsNoSettings(t *testing.T) {
+	for path, want := range map[string]int{"hosts[nas].network.dns": 1, "hosts[nas].network.egress.block6[0]": 1, "hosts[nas].room": 1, "installation.host_address": 0, "profiles[default].container.pids": 2} {
+		set := config.Defaults()
+		h := set.Hosts["default"]
+		h.DNS = nil // what the field that was lost has now
+		set.Hosts["nas"] = h
+		st := &settings.State{Settings: set, Lost: []config.Finding{config.Unread(path, errcode.FieldMalformed)}}
+		log := &syncBuffer{}
+		s, err := poolSettings(set, &served{}, stoppedBy(st, slog.New(slog.NewTextHandler(log, nil))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(log.String(), path); n != 2-min(want, 1) {
+			t.Errorf("%s is logged %d times, want once for each host:\n%s", path, n, log)
+		}
+		if _, ok := s.Sections["nas"]; len(s.Sections) != want || ok != (want == 2) || len(s.Config.Hosts) != 2 {
+			t.Errorf("%s: %d of %d hosts have settings, nas %t; want %d", path, len(s.Sections), len(s.Config.Hosts), ok, want)
+		}
+	}
+}
+
 // A profile that could get out of its host's job rules is in no part and in
 // nothing the pool serves, whatever let it into the settings, and the log
 // names it. One whose number is only too large keeps running.
@@ -118,7 +143,7 @@ func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 	set.Profiles["escapes"], set.Profiles["long"] = escapes, long
 	set.Installation.HostAddress = "cp.example:7464"
 	log := &syncBuffer{}
-	s, err := poolSettings(set, &served{}, 1, stoppedBy(set, slog.New(slog.NewTextHandler(log, nil))))
+	s, err := poolSettings(set, &served{}, stoppedBy(&settings.State{Settings: set}, slog.New(slog.NewTextHandler(log, nil))))
 	if err != nil {
 		t.Fatal(err)
 	}

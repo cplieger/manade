@@ -40,11 +40,12 @@ func (g *generation) capacity(ss github.ScaleSet, start time.Time) int {
 // keeps polling.
 func (g *generation) opened(ss github.ScaleSet, st github.Stats) {
 	g.mu.Lock()
-	b, _ := g.book(ss)
+	b, s := g.book(ss)
 	if b == nil {
 		g.mu.Unlock()
 		return
 	}
+	s.held, s.holder = false, "" // a new key's session says nothing of an old one's
 	g.gate()
 	g.l.opened(b, st, g.now())
 	g.mu.Unlock()

@@ -244,3 +244,47 @@ func TestARemovedKeyTakesItsWaitingRunnersAlong(t *testing.T) {
 		}
 	}
 }
+
+// A save changes a profile while GitHub does not answer. Nothing starts by the old
+// settings any more, and nobody waits for GitHub.
+func TestAChangeOverDoesNotWaitForGitHub(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, stop := startCredentialRun(t)
+		defer stop()
+		synctest.Wait()
+		old := c.reg.current()
+		hold := make(chan struct{})
+		c.next.ensureHold = func() { <-hold }
+		running := c.reg.Apply(&Settings{Config: cloneConfig(c.cfg), Sides: map[int64]*GitHub{0: sideOf(c.next)}, Revision: 2, Sections: c.sections})
+		began := time.Now()
+		<-running
+		if g := c.reg.current(); g == old || g.rev != 2 || time.Since(began) > time.Second {
+			t.Errorf("revision %d after %s, want the new one at once", g.rev, time.Since(began))
+		}
+		close(hold)
+		time.Sleep(closeAfter)
+		synctest.Wait()
+		if n := c.count("open new"); n != 2 {
+			t.Errorf("%d sessions under the new settings once GitHub answers, want 2", n)
+		}
+	})
+}
+
+// Settings that take the place of the first ones before the pool runs say so too,
+// once it does.
+func TestSettingsBeforeTheFirstRunSayWhenTheyRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newCredentialRun()
+		running := c.reg.Apply(&Settings{Config: cloneConfig(c.cfg), Sides: map[int64]*GitHub{0: sideOf(c.next)}, Revision: 2, Sections: c.sections})
+		defer c.start(t)()
+		synctest.Wait()
+		select {
+		case <-running:
+		default:
+			t.Error("the pool runs and nobody has said so")
+		}
+		if g := c.reg.current(); g.rev != 2 {
+			t.Errorf("revision %d runs, want 2", g.rev)
+		}
+	})
+}

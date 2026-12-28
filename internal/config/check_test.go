@@ -255,7 +255,7 @@ func TestWhomAProfileServes(t *testing.T) {
 	t.Run("what it rests on", func(t *testing.T) {
 		t.Parallel()
 		got := Check(changed(openHost(func(p *Profile) { p.Privileged = true })), nil)
-		want := []string{"profiles[p].access", "profiles[p].container.privileged", "profiles[p].hosts", "hosts[h].network.egress"}
+		want := []string{"profiles[p].access", "profiles[p].container.privileged", "profiles[p].hosts", "hosts[h].network.egress.open", "hosts[h].network.egress.allow"}
 		if len(got) != 1 || !slices.Equal(got[0].RestsOn, want) {
 			t.Errorf("findings %+v, want one that rests on %q", got, want)
 		}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/settings"
 )
 
 // Folder is the store's folder under DATA_DIR. It holds nothing else, and a
@@ -41,9 +42,10 @@ type Options struct {
 
 // Store is the open database.
 type Store struct {
-	set    *sqlitestore.Set
-	db     *sqlitestore.DB
-	writes writes
+	set      *sqlitestore.Set
+	db       *sqlitestore.DB
+	settings *settings.Sections
+	writes   writes
 }
 
 // Open opens the store under dataDir. It makes a new one only where nothing of
@@ -51,9 +53,13 @@ type Store struct {
 // error is sqlitestore.ErrMissing. An error leaves the files as they were.
 func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	log := cmp.Or(o.Log, slog.Default())
+	sections, err := settings.NewSections()
+	if err != nil {
+		return nil, err
+	}
 	c := sqlitestore.Config{
 		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: log,
-		Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{part}}},
+		Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{sections.Part(), part}}},
 	}
 	set, err := sqlitestore.Open(ctx, c)
 	if errors.Is(err, sqlitestore.ErrMissing) {
@@ -66,7 +72,7 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(err, set.Close(ctx))
 	}
-	return &Store{set: set, db: db}, nil
+	return &Store{set: set, db: db, settings: sections}, nil
 }
 
 // first makes the store of a first start; missing is why it did not open.
@@ -132,11 +138,19 @@ func (s *Store) read(ctx context.Context, fn func(tx) error) error {
 }
 
 // save runs fn in one save and records how it ended. One that changed nothing
-// says nothing about the disk.
+// says nothing about the disk, nor does one that fn refused.
 func (s *Store) save(ctx context.Context, fn func(tx) error) error {
-	wrote := false
-	err := s.db.Save(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t, wrote: &wrote}) })
-	if err != nil || wrote {
+	wrote, refused := false, false
+	err := s.db.Save(ctx, func(ctx context.Context, t *sqlitestore.Tx) error {
+		err := fn(tx{ctx: ctx, Tx: t, wrote: &wrote})
+		if err != nil {
+			// A transaction is dead once a statement of it has failed.
+			_, dead := t.ExecContext(context.WithoutCancel(ctx), `select 1`)
+			refused = dead == nil
+		}
+		return err
+	})
+	if !refused && (err != nil || wrote) {
 		s.writes.note(err, time.Now())
 	}
 	return err

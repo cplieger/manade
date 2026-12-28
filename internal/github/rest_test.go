@@ -103,17 +103,18 @@ func TestNewRESTAppBehindPrivateProxy(t *testing.T) {
 	}
 }
 
-// The connection keeps forgeapi's refusal of a private forge, behind
-// GITHUB_PROXY or not.
-func TestConnectionRefusesPrivateForge(t *testing.T) {
+// The connection is GitHub's and nobody else's, behind GITHUB_PROXY or not, and it
+// is reached at whatever address the house's resolver gives.
+func TestConnectionIsGitHubsAtAnyAddress(t *testing.T) {
 	_, gh := load(t, true, appLayout)
 	for _, proxy := range []string{"", "http://10.1.2.3:3128"} {
 		conn, opts := Connection(masked.NewSecret(proxy), slog.New(slog.DiscardHandler))
-		conn.WebBaseURL = "https://10.9.8.7"
-		_, err := creds.NewAppSource(conn, gh.App, creds.AppSourceConfig{Installation: creds.InstallationOfOrg("acme"), Grant: creds.AppGrant{Permissions: orgGrant}}, opts...)
-		var fe *forgeapi.Error
-		if !errors.As(err, &fe) || fe.Code != forgeapi.CodePrivateAddressRefused {
-			t.Errorf("NewAppSource behind %q = %v, want %s", proxy, err, forgeapi.CodePrivateAddressRefused)
+		if conn.WebBaseURL != "https://github.com" {
+			t.Errorf("behind %q the connection is %s's, want GitHub's", proxy, conn.WebBaseURL)
+		}
+		conn.WebBaseURL = "https://127.0.0.2" // as a relay's address stands for GitHub's
+		if _, err := creds.NewAppSource(conn, gh.App, creds.AppSourceConfig{Installation: creds.InstallationOfOrg("acme"), Grant: creds.AppGrant{Permissions: orgGrant}}, opts...); err != nil {
+			t.Errorf("an address in the house behind %q = %v, want it taken", proxy, err)
 		}
 	}
 }

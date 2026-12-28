@@ -2,12 +2,16 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
+	"github.com/cplieger/manade/internal/settings"
 )
 
 func TestWhatAMachineDid(t *testing.T) {
@@ -88,29 +92,77 @@ func TestAScaleSetIsDroppedWithItsJournalRow(t *testing.T) {
 	}
 }
 
-// answers is the next of a save that puts rows in the place of all before.
-func answers(rows ...serving.Row) func([]serving.Row, []serving.Repository) []serving.Row {
-	return func([]serving.Row, []serving.Repository) []serving.Row { return rows }
+// serve saves settings that serve the repositories ids with the usual profile.
+func serve(t *testing.T, s *Store, ids ...int64) error {
+	t.Helper()
+	st, err := s.Settings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repos := map[string]config.Repository{}
+	for _, id := range ids {
+		repos[config.RepositoryKey(id)] = config.Repository{DefaultProfile: "default"}
+	}
+	return s.SaveSettings(t.Context(), &settings.Change{Who: "test", Repositories: &settings.Edit[map[string]config.Repository]{Tag: st.Tags["repositories"], Value: repos}})
 }
 
-func TestWhomThePoolServesIsKeptWhole(t *testing.T) {
+// Whom the pool serves follows from the settings and the readings, and is saved with
+// whichever of them changed.
+func TestWhomThePoolServesIsSavedWithItsGrounds(t *testing.T) {
 	s := newStore(t)
-	first := []serving.Row{{Account: 1, Repository: 11, Profile: "small"}, {Account: 1, Repository: 12, Profile: "small"}}
-	leaves := []serving.Row{{Account: 1, Repository: 12, Profile: "small", Leaving: at.Add(time.Hour)}, {Account: 2, Repository: 11, Profile: "large"}}
-	var before []serving.Row
-	for _, want := range [][]serving.Row{first, leaves, nil} {
-		if err := s.Reserve(t.Context(), func(had []serving.Row, _ []serving.Repository) []serving.Row {
-			if !slices.Equal(had, before) {
-				t.Errorf("the rows before are %+v, want %+v", had, before)
-			}
-			return want
-		}); err != nil {
+	read := func(private bool) func() error {
+		return func() error {
+			return saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: private}, {ID: 12, Name: "web", Private: true}}))
+		}
+	}
+	for i, step := range []struct {
+		do   func() error
+		want []string
+	}{
+		{func() error { return serve(t, s, 11) }, nil},
+		{read(true), []string{"11 serves"}},
+		{func() error { return serve(t, s, 11, 12) }, []string{"11 serves", "12 serves"}},
+		{func() error { return serve(t, s, 12) }, []string{"11 leaves", "12 serves"}},
+		{func() error { return s.Serve(t.Context()) }, []string{"11 leaves", "12 serves"}},
+		{read(false), []string{"12 serves"}},
+	} {
+		if err := step.do(); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := s.GitHub(t.Context()); err != nil || !slices.Equal(got.Serves, want) {
-			t.Errorf("serves = %+v, %v\nwant %+v", got.Serves, err, want)
+		known, err := s.GitHub(t.Context())
+		if err != nil {
+			t.Fatal(err)
 		}
-		before = want
+		var got []string
+		for _, r := range known.Serves {
+			got = append(got, fmt.Sprintf("%d %s", r.Repository, map[bool]string{true: "serves", false: "leaves"}[r.Leaving.IsZero()]))
+		}
+		if !slices.Equal(got, step.want) {
+			t.Errorf("step %d: %q, want %q", i, got, step.want)
+		}
+	}
+}
+
+// A save that a rule refuses leaves everything as it was, what follows from it too.
+func TestARefusedSaveChangesNothing(t *testing.T) {
+	s := newStore(t)
+	if err := errors.Join(serve(t, s, 11), saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}}))); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.GitHub(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.SaveSettings(t.Context(), &settings.Change{
+		Who:          "test",
+		Repositories: &settings.Edit[map[string]config.Repository]{Tag: before.Settings.Tags["repositories"], Value: map[string]config.Repository{}},
+		History:      &settings.Edit[config.History]{Tag: before.Settings.Tags["history"], Value: config.History{Runs: 1, Evidence: 7}},
+	})
+	if bad, ok := errors.AsType[errcode.FieldErrors](err); !ok || len(bad) != 1 || bad[0].Path != "history.runs_days" {
+		t.Errorf("SaveSettings = %v, want history.runs_days refused", err)
+	}
+	if after, err := s.GitHub(t.Context()); err != nil || !reflect.DeepEqual(after, before) {
+		t.Errorf("after the refusal %+v, %v\nwant %+v", after, err, before)
 	}
 }
 
@@ -141,7 +193,7 @@ func TestAReadingTakesThePlaceOfTheOneBefore(t *testing.T) {
 		{2, []serving.Repository{{ID: 11, Name: "moved", Private: true}}, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}, {ID: 12, Account: 1, Name: "web"}}},
 		{1, nil, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}}},
 	} {
-		if err := saved(s.SaveReading(t.Context(), reading(step.account, "anybody", at), step.repos, answers())); err != nil {
+		if err := saved(s.SaveReading(t.Context(), reading(step.account, "anybody", at), step.repos)); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := s.GitHub(t.Context()); err != nil || !slices.Equal(got.Repositories, step.want) {
@@ -157,7 +209,7 @@ func TestAnAccountKeepsItsKey(t *testing.T) {
 		return s.PutCredential(t.Context(), &Credential{Key: key, Name: key, Kind: CredentialToken, Binding: 7, Sealed: "sealed"})
 	}
 	app := []serving.Repository{{ID: 11, Name: "app", Private: true}}
-	if err := errors.Join(put("key"), put("second"), saved(s.SaveReading(t.Context(), reading(1, "alice", at), app, answers()))); err != nil {
+	if err := errors.Join(put("key"), put("second"), saved(s.SaveReading(t.Context(), reading(1, "alice", at), app))); err != nil {
 		t.Fatal(err)
 	}
 	second := reading(1, "alice", at.Add(time.Hour))
@@ -175,18 +227,18 @@ func TestAnAccountKeepsItsKey(t *testing.T) {
 			t.Errorf("%s: %+v, %v; want the account under %s with %d repositories", when, g, err, key, repos)
 		}
 	}
-	check("both there", "key", 1, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil, answers())))
+	check("both there", "key", 1, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil)))
 	if err := s.DropCredential(t.Context(), "key"); err != nil {
 		t.Fatal(err)
 	}
-	check("the first gone", "second", 0, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil, answers())))
+	check("the first gone", "second", 0, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil)))
 }
 
 // A removed key leaves what it reached, for a new one of the same accounts.
 func TestAKeyAndWhatItReached(t *testing.T) {
 	s := newStore(t)
 	key := Credential{Key: "key", Name: "my App", Kind: CredentialApp, Binding: 7, Sealed: "sealed"}
-	if err := errors.Join(s.PutCredential(t.Context(), &key), saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil, answers())), s.NoteCredential(t.Context(), "key", "reconnect")); err != nil {
+	if err := errors.Join(s.PutCredential(t.Context(), &key), saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil)), s.NoteCredential(t.Context(), "key", "reconnect")); err != nil {
 		t.Fatal(err)
 	}
 	key.Problem = "reconnect"

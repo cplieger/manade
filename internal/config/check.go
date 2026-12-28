@@ -27,10 +27,51 @@ type Finding struct {
 	errcode.Field
 }
 
+// Unread is the finding against the stored field at path, which this version cannot
+// read and which has its default now. Nobody chose that, so until somebody saves it
+// its profile runs nowhere, and a host it is of takes no job ([Finding.OfHost]).
+func Unread(path string, code errcode.Code) Finding {
+	f := Finding{Path: path, Code: code, RestsOn: []string{path}}
+	if name, _, ok := strings.Cut(strings.TrimPrefix(path, "profiles["), "]"); ok && strings.HasPrefix(path, "profiles[") {
+		f.Stops = name
+	}
+	return f
+}
+
+// Against is f for a save that touched on, one of the fields f rests on. Where that
+// is in another section than f's own, f is said there, which is what whoever saves
+// is looking at.
+func (f *Finding) Against(on string) errcode.Field {
+	if section(on) == section(f.Path) {
+		return f.Field
+	}
+	out := errcode.Field{Path: on, Code: f.Code, Range: f.Range}
+	switch f.Code {
+	case codeHostUnknown:
+		out.Code = codeHostInUse
+	case codeProfileUnknown, codeProfileRefuses:
+		out.Code = codeProfileInUse
+	}
+	return out
+}
+
+func section(path string) string {
+	if i := strings.IndexAny(path, ".["); i >= 0 {
+		return path[:i]
+	}
+	return path
+}
+
 // StopsHost reports a finding every host it concerns refuses its part for: one
 // in its network, or in the address all of them dial.
 func (f *Finding) StopsHost() bool {
 	return f.Path == hostAddress || strings.HasPrefix(f.Path, "hosts[") && strings.Contains(f.Path, "].network.")
+}
+
+// OfHost reports a finding against a field of the host name, or against the address
+// all of them dial.
+func (f *Finding) OfHost(name string) bool {
+	return f.Path == hostAddress || strings.HasPrefix(f.Path, HostPath(name))
 }
 
 // hostAddress is the path of Installation.HostAddress.
@@ -54,8 +95,10 @@ const (
 	// allow, and codeHostBlocks an address they drop.
 	codeHostForbids errcode.Code = "host_forbids"
 	codeHostBlocks  errcode.Code = "host_blocks"
-	// codeHostUnknown is a host the settings do not have.
+	// codeHostUnknown is a host the settings do not have, and codeHostInUse
+	// one that a save takes away while a profile lists it.
 	codeHostUnknown errcode.Code = "host_unknown"
+	codeHostInUse   errcode.Code = "host_in_use"
 	// codeImageNeeds is what the shipped docker image cannot do without, and
 	// codeImageForbids what it cannot have.
 	codeImageNeeds   errcode.Code = "image_needs"
@@ -71,9 +114,11 @@ const (
 	// codeOverRoom is a job larger than its host's budget.
 	codeOverRoom errcode.Code = "over_room"
 	// codeProfileRefuses is a repository's default profile that may not run its
-	// jobs, and codeProfileUnknown one the settings do not have.
+	// jobs, codeProfileUnknown one the settings do not have, and
+	// codeProfileInUse what a save takes away from such a repository.
 	codeProfileRefuses errcode.Code = "profile_refuses"
 	codeProfileUnknown errcode.Code = "profile_unknown"
+	codeProfileInUse   errcode.Code = "profile_in_use"
 	// codeProtectedPath is a folder that is, holds or lies in one of the
 	// host's own.
 	codeProtectedPath errcode.Code = "protected_path"
@@ -227,7 +272,7 @@ func (f *findings) repository(key string, s *Settings) {
 	case name == "":
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
-		f.refuse(at, codeProfileUnknown, "profiles")
+		f.refuse(at, codeProfileUnknown, profilePath(name))
 	case !slices.Contains(p.Access, everyRepository) && !slices.Contains(p.Access, key):
 		f.refuse(at, codeProfileRefuses, profilePath(name)+".access")
 	}
@@ -242,6 +287,9 @@ func (f *findings) pool(s *Settings) {
 	}
 	f.within("pool.head_reserve_ms", int64(s.Pool.HeadReserve), 1, maxReserve.Milliseconds())
 	f.within("pool.image_refresh_ms", int64(s.Pool.ImageRefresh), minRefresh.Milliseconds(), maxRefresh.Milliseconds())
+	if !slices.Contains([]LogLevel{logDebug, logInfo, logWarn, logError}, s.Log.Level) {
+		f.refuse("log.level", errcode.FieldEnum)
+	}
 	f.within("history.runs_days", int64(s.History.Runs), 7, 400)
 	f.within("history.evidence_days", int64(s.History.Evidence), 1, 30)
 	if a := s.Installation.HostAddress; a != "" && CheckDialAddress(a) != nil {
@@ -285,7 +333,7 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 		case slices.Index(p.Hosts, hn) < i:
 			f.refuse(entry(at+".hosts", i), errcode.FieldDuplicate, at+".hosts")
 		case !ok:
-			f.refuse(entry(at+".hosts", i), codeHostUnknown, at+".hosts")
+			f.refuse(entry(at+".hosts", i), codeHostUnknown, at+".hosts", HostPath(hn))
 		default:
 			f.fits(&p.Container, in, pl, at+".hosts")
 			f.placed(name, &p.Container, in, pl, at+".hosts")
@@ -317,7 +365,7 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 	}
 	for _, hn := range p.Hosts {
 		if pl := hosts[hn]; pl != nil && pl.net.elevated() {
-			why = append(why, profilePath(name)+".hosts", pl.at+".egress")
+			why = append(why, profilePath(name)+".hosts", pl.at+".egress.open", pl.at+".egress.allow")
 		}
 	}
 	if len(why) > 0 {
@@ -368,7 +416,7 @@ func (f *findings) network(pl *placement, controlPlane []netip.Addr, c *Ceiling)
 		case !b.IsValid() || !b.Addr().Is6() || b != b.Masked():
 			f.refuse(p, errcode.FieldPattern, at+".egress.block6")
 		case !e.IPv6 && !e.Open:
-			f.refuse(p, codeNeedsIPv6, at+".egress.ipv6", at+".egress.block6")
+			f.refuse(p, codeNeedsIPv6, at+".egress.ipv6", at+".egress.open", at+".egress.block6")
 		}
 	}
 	f.resolvers(n, at)
@@ -405,7 +453,7 @@ func (f *findings) resolvers(n *Network, at string) {
 		case r.Zone() != "" || r.Is4In6() || !r.IsGlobalUnicast():
 			f.refuse(p, errcode.FieldPattern, at+".dns")
 		case r.Is6() && !n.Egress.IPv6 && !n.Egress.Open:
-			f.refuse(p, codeNeedsIPv6, at+".dns", at+".egress.ipv6")
+			f.refuse(p, codeNeedsIPv6, at+".dns", at+".egress.ipv6", at+".egress.open")
 		}
 	}
 }
@@ -430,7 +478,7 @@ func (f *findings) allow(a *Allow, p string, e *Egress, at string, controlPlane 
 	case to.Addr().Is4() && !within(to, PrivateRanges), to.Addr().Is6() && !within(to, ipv6AllowRanges):
 		f.refuse(p+".to", codeAddressNotPrivate, list)
 	case to.Addr().Is6() && !e.IPv6 && !e.Open:
-		f.refuse(p+".to", codeNeedsIPv6, list, at+".egress.ipv6")
+		f.refuse(p+".to", codeNeedsIPv6, list, at+".egress.ipv6", at+".egress.open")
 	case slices.ContainsFunc(controlPlane, to.Contains):
 		f.refuse(p+".to", codeHoldsControlPlane, list, hostAddress)
 	case c != nil:

@@ -185,6 +185,7 @@ func (g *generation) step(ctx context.Context) {
 	g.watch(g.now())
 	g.mu.Unlock()
 	g.settle()
+	g.reg.leave(g)
 	uctx, cancel := context.WithTimeout(ctx, reconcileEvery)
 	defer cancel()
 	g.unregisterPending(uctx)
@@ -366,13 +367,19 @@ func (g *generation) planUnlisted(i int, listed map[string]bool, inst string, be
 
 // unlisted decides what a pass does to a record whose runner a list from
 // supervisor inst, begun at begin, does not carry. An unanswered POST is
-// sent again to the supervisor it was sent to. Missed by a list begun
+// sent again to the supervisor it was sent to, unless the settings have changed
+// since, which would start it under the old ones. Missed by a list begun
 // after the answer, a record whose end the pool decided closes for that
 // reason from any supervisor's list. Any other is gone from another
 // supervisor's list, and closes as removed when its own supervisor's list
 // misses it.
 func unlisted(b *book, r *runner, inst string, begin uint64) *action {
 	switch {
+	case r.answered == 0 && inst == r.instance && r.stale:
+		if r.state == busy { // the next list has it
+			return nil
+		}
+		return &action{kind: actRetire, b: b, r: r}
 	case r.answered == 0 && inst == r.instance:
 		r.posting = true
 		return &action{kind: actRepost, b: b, r: r}

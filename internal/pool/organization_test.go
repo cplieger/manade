@@ -327,6 +327,25 @@ func TestAForeignJobStopsItsScaleSet(t *testing.T) {
 	}
 }
 
+// A new key keeps the scale set, and what is known of the jobs that wait for it.
+func TestAForeignJobIsKnownUnderANewKey(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, numbered())
+	r.pass()
+	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+	before := r.shared().ss
+	r.side = sideOf(r.gh)
+	r.apply(cloneConfig(r.cfg))
+	r.pass()
+	if got := r.shared(); got == nil || got.ss != before || len(r.p.servedSets()) == 0 {
+		t.Fatalf("under the new key %+v, sessions %v; want %+v found again", got, r.p.servedSets(), before)
+	}
+	r.assign(r.shared(), 1, 0)
+	if got := len(r.hosts[0].running()); got != 0 {
+		t.Errorf("%d runners for a job of a repository that is not served, want none", got)
+	}
+}
+
 // GitHub gives the scale set a foreign job while a runner is being registered for
 // another: that runner never starts, and its registration goes.
 func TestAForeignJobStopsAStartUnderWay(t *testing.T) {

@@ -110,11 +110,16 @@ type credentialRun struct {
 // the run and waits for it.
 func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
 	t.Helper()
+	c = newCredentialRun()
+	return c, c.start(t)
+}
+
+func newCredentialRun() *credentialRun {
 	cfg := poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}},
 		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web")
 	log := &sessionLog{}
 	old := &credentialGitHub{fakeGitHub: newFakeGitHub(cfg), log: log, name: "old"}
-	c = &credentialRun{
+	c := &credentialRun{
 		cfg: cfg, log: log, next: &credentialGitHub{fakeGitHub: newFakeGitHub(cfg), log: log, name: "new"},
 		sections: map[string]Section{"default": section(1)},
 	}
@@ -123,13 +128,18 @@ func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
 		Links: &fakeLinks{hosts: []*fakeHost{h}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
 		Records: newRecords(), Routes: newRecords(), Reread: func() {}, Log: slog.New(slog.DiscardHandler),
 	})
+	return c
+}
+
+func (c *credentialRun) start(t *testing.T) (stop func()) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		c.reg.Run(ctx)
 	}()
-	return c, func() { cancel(); <-done }
+	return func() { cancel(); <-done }
 }
 
 func (c *credentialRun) change() {

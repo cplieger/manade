@@ -72,8 +72,8 @@ func TestHealthReconcilingCountsOnlyConnectedHosts(t *testing.T) {
 	}
 }
 
-// An apply is held by its ensure past the apply lease, and the verdict
-// comes back once the apply ends.
+// The first apply of a process is held by its ensure past the apply lease, and
+// the verdict comes back once it ends.
 func TestHealthAppliedFollowsTheApply(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
@@ -84,12 +84,10 @@ func TestHealthAppliedFollowsTheApply(t *testing.T) {
 			<-release
 		}
 	})
-	next := cloneConfig(r.cfg)
-	addRepo(next, "acme/web")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		r.apply(next)
+		r.restart()
 	}()
 	<-held
 	r.now = r.now.Add(applyLease)

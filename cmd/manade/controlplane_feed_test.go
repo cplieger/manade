@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"testing"
@@ -58,9 +59,9 @@ func saveToken(t *testing.T, st *store.Store, secrets *settings.Secrets, key, te
 	}
 }
 
-// saveTokenAt saves a token below dataDir, as if the control plane there had
-// saved it and stopped.
-func saveTokenAt(t *testing.T, dataDir, keyPath, text string) {
+// saveTokenAt saves a token and what change answers below dataDir, as if the
+// control plane there had saved them and stopped.
+func saveTokenAt(t *testing.T, dataDir, keyPath, text string, change func(*settings.State) *settings.Change) {
 	t.Helper()
 	st, err := openStoreAt(dataDir)
 	if err != nil {
@@ -69,32 +70,56 @@ func saveTokenAt(t *testing.T, dataDir, keyPath, text string) {
 	keys := openKeys(t.Context(), keyPath, st, slog.New(slog.DiscardHandler))
 	saveToken(t, st, secretsOf(keys), "key", text)
 	closeKeys(keys, slog.New(slog.DiscardHandler))
-	if err := st.Close(); err != nil {
+	now, err := st.Settings(t.Context())
+	if err == nil {
+		err = st.SaveSettings(t.Context(), change(now))
+	}
+	if err := errors.Join(err, st.Close()); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func ticked(ids ...int64) *config.Settings {
-	set := config.Defaults()
-	set.Repositories = map[string]config.Repository{}
-	for _, id := range ids {
-		set.Repositories[config.RepositoryKey(id)] = config.Repository{DefaultProfile: "default", WriteVariable: true}
+// serveIn saves settings in st that serve the repositories ids.
+func serveIn(t *testing.T, st *store.Store, ids ...int64) {
+	t.Helper()
+	now, err := st.Settings(t.Context())
+	if err == nil {
+		err = st.SaveSettings(t.Context(), changeTo(now, ids...))
 	}
-	return set
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
-func sideOver(t *testing.T, st *store.Store, secrets *settings.Secrets, set *config.Settings) *accountsSide {
+func changeTo(now *settings.State, ids ...int64) *settings.Change {
+	repos := map[string]config.Repository{}
+	for _, id := range ids {
+		repos[config.RepositoryKey(id)] = config.Repository{DefaultProfile: "default", WriteVariable: true}
+	}
+	return &settings.Change{Who: "test", Repositories: &settings.Edit[map[string]config.Repository]{Tag: now.Tags["repositories"], Value: repos}}
+}
+
+// feedOver is a feed over st, whose pool runs by what it is given at once and keeps
+// it in given.
+func feedOver(t *testing.T, st *store.Store, secrets *settings.Secrets) (f *feed, given *[]*pool.Settings) {
 	t.Helper()
 	m, err := obs.New(version, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAccountsSide(&cpRun{cfg: &config.ControlPlane{}, metrics: m, log: slog.New(slog.DiscardHandler)}, st, secrets, set)
+	f, err = newFeed(&cpRun{cfg: &config.ControlPlane{}, metrics: m, log: slog.New(slog.DiscardHandler), level: new(slog.LevelVar)}, st, secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { a.close(context.WithoutCancel(t.Context())) })
-	return a
+	t.Cleanup(func() { f.close(context.WithoutCancel(t.Context())) })
+	given = &[]*pool.Settings{}
+	f.apply = func(s *pool.Settings) <-chan struct{} {
+		*given = append(*given, s)
+		running := make(chan struct{})
+		close(running)
+		return running
+	}
+	return f, given
 }
 
 // The pool is told of what the keys reach only where that changed, and a key
@@ -103,7 +128,8 @@ func TestThePoolFollowsWhatTheKeysReach(t *testing.T) {
 	st, secrets, gh := openStore(t), settings.NewSecrets(sealed.NewEphemeral()), fakeAt(t, "app", "other")
 	connectTo(t, gh)
 	saveToken(t, st, secrets, "key", "first")
-	a := sideOver(t, st, secrets, ticked(11))
+	serveIn(t, st, 11)
+	a, given := feedOver(t, st, secrets)
 	first, err := a.first(t.Context())
 	if err != nil || len(first.Sides) != 0 || len(first.Config.Repos) != 0 {
 		t.Fatalf("before a reading: %+v, %v; want nothing served", first, err)
@@ -111,9 +137,13 @@ func TestThePoolFollowsWhatTheKeysReach(t *testing.T) {
 	var side *pool.GitHub
 	check := func(when, name string, same bool) {
 		t.Helper()
-		var got *pool.Settings
-		if err := a.read(t.Context(), func(s *pool.Settings) { got = s }); err != nil {
+		*given = nil
+		if err := a.read(t.Context()); err != nil {
 			t.Fatal(err)
+		}
+		var got *pool.Settings
+		if n := len(*given); n > 0 {
+			got = (*given)[n-1]
 		}
 		if name == "" {
 			if got != nil {
@@ -138,7 +168,7 @@ func TestThePoolFollowsWhatTheKeysReach(t *testing.T) {
 	gh.AddRepo(&githubtest.Repo{ID: 13, Name: "unticked", Owner: aliceOwner, Private: true})
 	check("a repository nobody serves", "", false)
 
-	o := accounts.Options{Store: st, Custody: a.custody, Next: a.next, Log: a.r.log}
+	o := accounts.Options{Store: st, Custody: a.custody, Log: a.r.log}
 	o.Connection, o.Options = fakeAt(t, "renamed", "other").Connection()
 	a.reader = accounts.NewReader(&o)
 	check("another name", "alice/renamed", true)
@@ -148,9 +178,9 @@ func TestThePoolFollowsWhatTheKeysReach(t *testing.T) {
 	if err := st.DropCredential(t.Context(), "key"); err != nil {
 		t.Fatal(err)
 	}
-	var got *pool.Settings
-	if err := a.read(t.Context(), func(s *pool.Settings) { got = s }); err != nil || got == nil || len(got.Sides) != 0 || len(got.Config.Repos) != 1 {
-		t.Errorf("the key gone: %+v, %v; want the repository kept, with no key", got, err)
+	*given = nil
+	if err := a.read(t.Context()); err != nil || len(*given) != 1 || len((*given)[0].Sides) != 0 || len((*given)[0].Config.Repos) != 1 {
+		t.Errorf("the key gone: %+v, %v; want the repository kept, with no key", *given, err)
 	}
 }
 
@@ -159,16 +189,21 @@ func TestAReadingComesWhenAskedFor(t *testing.T) {
 	st, secrets, gh := openStore(t), settings.NewSecrets(sealed.NewEphemeral()), fakeAt(t, "app")
 	connectTo(t, gh)
 	saveToken(t, st, secrets, "key", "text")
-	a := sideOver(t, st, secrets, ticked(11, 12))
+	serveIn(t, st, 11, 12)
+	a, _ := feedOver(t, st, secrets)
 	if _, err := a.first(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	given, ended := make(chan int), make(chan struct{})
+	a.apply = func(s *pool.Settings) <-chan struct{} {
+		given <- len(s.Config.Repos)
+		return nil
+	}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	go func() {
 		defer close(ended)
-		a.run(ctx, func(s *pool.Settings) { given <- len(s.Config.Repos) })
+		a.run(ctx)
 	}()
 	next := func(want int) {
 		t.Helper()
@@ -189,24 +224,88 @@ func TestAReadingComesWhenAskedFor(t *testing.T) {
 	<-ended
 }
 
+// A save takes effect in the running pool, with what follows from it, and says so.
+// One that a rule refuses gives the pool nothing.
+func TestASaveGoesToThePool(t *testing.T) {
+	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())
+	connectTo(t, fakeAt(t, "app"))
+	saveToken(t, st, secrets, "key", "text")
+	a, given := feedOver(t, st, secrets)
+	if _, err := a.first(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.read(t.Context()); err != nil || len(*given) != 1 {
+		t.Fatalf("Setup: %v, the pool got %d", err, len(*given))
+	}
+	now, err := st.Settings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := changeTo(now, 11)
+	c.Log = &settings.Edit[config.Log]{Tag: now.Tags["log"], Value: config.Log{Level: "debug"}}
+	c.Installation = &settings.Edit[config.Installation]{Tag: now.Tags["installation"], Value: config.Installation{HostAddress: "192.0.2.7:7464"}}
+	*given = nil
+	if running, err := a.save(t.Context(), c); err != nil || !running || len(*given) != 1 {
+		t.Fatalf("save = %v, %v, and the pool got %d; want it running by one", running, err, len(*given))
+	}
+	got := (*given)[0]
+	if got.Revision <= now.Revision || len(got.Config.Repos) != 1 || a.config.Load().Installation.HostAddress != "192.0.2.7:7464" {
+		t.Errorf("revision %d after %d, serving %+v at %q; want the save's", got.Revision, now.Revision, got.Config.Repos, a.config.Load().Installation.HostAddress)
+	}
+	if a.r.level.Level() != slog.LevelDebug {
+		t.Errorf("the log's level is %s, want the save's", a.r.level.Level())
+	}
+	for name, sec := range got.Sections {
+		if uint64(sec.Body.Revision) != got.Revision {
+			t.Errorf("the part of %s has revision %d, want %d", name, sec.Body.Revision, got.Revision)
+		}
+	}
+	*given = nil
+	if _, err := a.save(t.Context(), c); err == nil || len(*given) != 0 { // under the tags of before
+		t.Errorf("a save over somebody else's = %v, and the pool got %d; want it refused", err, len(*given))
+	}
+}
+
+// A reading can hand over what a save saved before the save itself does. The save
+// still waits for the pool.
+func TestASaveWaitsForWhatAReadingHandedOver(t *testing.T) {
+	st := openStore(t)
+	a, _ := feedOver(t, st, settings.NewSecrets(sealed.NewEphemeral()))
+	if _, err := a.first(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	running := make(chan struct{})
+	a.apply = func(*pool.Settings) <-chan struct{} { return running }
+	serveIn(t, st, 11)
+	for _, who := range []string{"the reading", "the save"} {
+		done, err := a.publish(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-done:
+			t.Errorf("%s: the pool runs by the settings, want it not yet", who)
+		default:
+		}
+	}
+}
+
 // Who is served is worked out against what the store kept from the last start,
 // so a repository somebody unticked while the control plane was down leaves in
 // its turn.
 func TestWhomThePoolServesOutlastsARestart(t *testing.T) {
 	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())
-	set := ticked(11)
-	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	reading := func(private bool) {
 		t.Helper()
-		at = at.Add(time.Minute)
-		if _, err := st.SaveReading(t.Context(), &store.Account{ID: 1, Name: "acme", Credential: "key", ReadAt: at},
-			[]serving.Repository{{ID: 11, Account: 1, Name: "app", Private: private}}, sideOver(t, st, secrets, set).next); err != nil {
+		if _, err := st.SaveReading(t.Context(), &store.Account{ID: 1, Name: "acme", Credential: "key", ReadAt: time.Now()},
+			[]serving.Repository{{ID: 11, Account: 1, Name: "app", Private: private}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	check := func(when string, want []config.Repo) {
 		t.Helper()
-		s, err := sideOver(t, st, secrets, set).first(t.Context())
+		f, _ := feedOver(t, st, secrets)
+		s, err := f.first(t.Context())
 		if err != nil || len(s.Config.Repos) != len(want) || len(s.Config.Scopes) != len(want) {
 			t.Fatalf("%s: %+v, %v; want %+v", when, s, err, want)
 		}
@@ -216,15 +315,13 @@ func TestWhomThePoolServesOutlastsARestart(t *testing.T) {
 			}
 		}
 	}
+	serveIn(t, st, 11)
 	reading(true)
 	check("ticked", []config.Repo{{Key: "repo/1/11", Name: "acme/app", Profiles: []string{"default"}}})
-	clear(set.Repositories)
+	serveIn(t, st)
 	leaves := []config.Repo{{Key: "repo/1/11", Name: "acme/app", Leaving: []string{"default"}}}
 	check("unticked", leaves)
 	check("a start later", leaves)
 	reading(false)
 	check("public", nil)
-	if known, err := st.GitHub(t.Context()); err != nil || len(known.Serves) != 0 {
-		t.Errorf("the store keeps %+v, %v; want nothing", known.Serves, err)
-	}
 }

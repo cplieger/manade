@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/url"
 	"os"
@@ -13,7 +12,6 @@ import (
 	"github.com/cplieger/go/envx/v3"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/slogx"
 )
 
 // defaultOpsAddr is OPS_LISTEN_ADDR's default, the port after the product's
@@ -40,10 +38,6 @@ type ControlPlane struct {
 	// AllowedHosts are ALLOWED_HOSTS's entries, blanks kept so a position
 	// counts the operator's commas; internal/hostcheck parses them.
 	AllowedHosts []string
-	LogLevel     slog.Level
-	// LogLevelInvalid reports a LOG_LEVEL that did not parse, so LogLevel is
-	// the default; the caller warns once its handler is installed.
-	LogLevelInvalid bool
 }
 
 // LoadControlPlane reads the control plane's environment.
@@ -55,9 +49,6 @@ func LoadControlPlane() (*ControlPlane, error) {
 	// The image's /data is 0755, so the key file gets a directory of its
 	// own, which sealed's Create makes at 0700.
 	cp.KeyPath = cmp.Or(envx.String(envx.K("KEY_PATH")), filepath.Join(cp.DataDir, "keys", "key"))
-	var ok bool
-	cp.LogLevel, ok = slogx.ParseLevel(envx.String(envx.K("LOG_LEVEL")), slog.LevelInfo)
-	cp.LogLevelInvalid = !ok
 	var errs []error
 	if !filepath.IsAbs(cp.DataDir) {
 		errs = append(errs, errors.New("config: DATA_DIR: want an absolute path"))

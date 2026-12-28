@@ -38,7 +38,6 @@ const listWait = 2 * time.Minute
 type Reader struct {
 	store   *store.Store
 	custody *creds.Custody
-	next    func([]serving.Row, []serving.Repository) []serving.Row
 	log     *slog.Logger
 	now     func() time.Time
 	conn    forgeapi.Connection
@@ -49,10 +48,7 @@ type Reader struct {
 type Options struct {
 	Store   *store.Store
 	Custody *creds.Custody
-	// Next answers whom the pool serves, of the rows before and every
-	// repository known.
-	Next func([]serving.Row, []serving.Repository) []serving.Row
-	Log  *slog.Logger
+	Log     *slog.Logger
 	// Connection is GitHub, with no credential, and Options how it is reached.
 	Connection forgeapi.Connection
 	Options    []forgeapi.Option
@@ -60,7 +56,7 @@ type Options struct {
 
 // NewReader answers a Reader over o. It reads nothing.
 func NewReader(o *Options) *Reader {
-	return &Reader{store: o.Store, custody: o.Custody, next: o.Next, log: o.Log, now: time.Now, conn: o.Connection, opts: o.Options}
+	return &Reader{store: o.Store, custody: o.Custody, log: o.Log, now: time.Now, conn: o.Connection, opts: o.Options}
 }
 
 // Read reads the accounts of key, and saves every one it read whole by itself.
@@ -144,7 +140,7 @@ func (r *Reader) readInstallation(ctx context.Context, app *creds.AppKey, a *sto
 		}
 		return r.store.NoteAccount(ctx, a)
 	}
-	return r.store.SaveReading(ctx, a, repositoriesOf(found), r.next)
+	return r.store.SaveReading(ctx, a, repositoriesOf(found))
 }
 
 // readToken reads the repositories the token reaches, whose owners are its
@@ -169,7 +165,7 @@ func (r *Reader) readToken(ctx context.Context, key *store.Credential) (problem 
 		seen[id] = true
 		owner := &repos[0].Owner
 		a := &store.Account{Credential: key.Key, ReadAt: began, ID: id, Name: owner.Login, Organization: owner.Kind == forgeapi.OwnerOrg}
-		own, err := r.store.SaveReading(ctx, a, repositoriesOf(repos), r.next)
+		own, err := r.store.SaveReading(ctx, a, repositoriesOf(repos))
 		if err != nil {
 			return "", err
 		}
@@ -195,7 +191,7 @@ func (r *Reader) absent(ctx context.Context, key *store.Credential, seen map[int
 			_, err = r.store.NoteAccount(ctx, a)
 		} else {
 			a.ReadAt = r.began()
-			_, err = r.store.SaveReading(ctx, a, nil, r.next)
+			_, err = r.store.SaveReading(ctx, a, nil)
 		}
 		if err != nil {
 			return err

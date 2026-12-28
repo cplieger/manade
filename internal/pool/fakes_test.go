@@ -1108,7 +1108,8 @@ func (r *rig) restart() {
 	r.reg.now = func() time.Time { return r.now }
 	r.reg.spawn = r.sessions.spawn
 	_ = r.reg.record(context.Background(), nil)
-	r.install(r.reg.take())
+	s, _ := r.reg.take()
+	r.install(s)
 }
 
 // apply commits cfg as the next revision: every host is delivered its new
@@ -1118,6 +1119,9 @@ func (r *rig) apply(cfg *config.Config, lagging ...string) {
 	r.cfg, r.rev = cfg, r.rev+1
 	r.gh.set(func(g *fakeGitHub) { g.cfg = cfg })
 	for _, h := range r.hosts {
+		if !slices.ContainsFunc(cfg.Hosts, func(c config.Host) bool { return c.Name == h.name }) {
+			continue // it goes on by what it was given last
+		}
 		h.set(func(f *fakeHost) {
 			f.cfg = cfg
 			if !slices.Contains(lagging, f.name) {
@@ -1130,7 +1134,10 @@ func (r *rig) apply(cfg *config.Config, lagging ...string) {
 
 // install installs s as Run does, then opens the sessions it serves.
 func (r *rig) install(s *Settings) {
+	r.reg.Apply(s)
+	s, _ = r.reg.take()
 	r.p = r.reg.install(context.Background(), s)
+	r.p.ensureTick(context.Background()) // the loop's first
 	r.p.visibility(context.Background())
 	r.prove()
 	r.reg.sync()

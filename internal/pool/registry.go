@@ -86,6 +86,8 @@ type Settings struct {
 	// Sides are the GitHub sides by account, none for one with no key.
 	Sides    map[int64]*GitHub
 	Sections map[string]Section
+	// ending names the hosts the settings hold no more, whose last jobs still run.
+	ending map[string]bool
 	// Place answers the scope a key names, also one that is no longer served,
 	// and false for one GitHub's last readings do not know.
 	Place    func(key string) (config.Scope, bool)
@@ -118,6 +120,10 @@ type Registry struct {
 	// spawn opens w's session; nil until Run.
 	spawn   func(w want) *session
 	pending *Settings
+	// given is what take answered last.
+	given *Settings
+	// waiting closes once the pool runs by pending or a later one.
+	waiting []chan struct{}
 	// sessions holds each open scale-set session by scope and profile.
 	sessions map[setKey]*session
 	// recorded holds the store's scale-set records once read, nil before;
@@ -137,6 +143,8 @@ type Registry struct {
 	// listed holds each host whose runners were listed in this process.
 	listed  map[string]bool
 	changed chan struct{}
+	// syncing holds one element while a sync runs.
+	syncing chan struct{}
 	now     func() time.Time
 	// applying is when the revision being installed began, zero while none
 	// is; pmu guards it with pending.
@@ -148,11 +156,11 @@ type Registry struct {
 	// mu guards cur: a handler call holds it for reading, so no call lands
 	// in a generation after its successor copied it. smu guards spawn,
 	// sessions and forgets, and is never held while a generation's lock is
-	// taken or a session's close is waited on; syncMu serializes sync across
+	// taken or a session's close is waited on; syncing serializes sync across
 	// that wait. rmu guards recorded, unrecorded and routeRecs and
 	// serializes their writes.
-	mu                         sync.RWMutex
-	smu, syncMu, pmu, rmu, lmu sync.Mutex
+	mu                 sync.RWMutex
+	smu, pmu, rmu, lmu sync.Mutex
 }
 
 // setKey names a scale set by scope and profile.
@@ -175,10 +183,25 @@ type want struct {
 	ss    github.ScaleSet
 }
 
+// with is s with hosts that it does not hold, but whose last jobs still run.
+func (s *Settings) with(hosts []config.Host) *Settings {
+	if len(hosts) == 0 {
+		return s
+	}
+	cfg, out := *s.Config, *s
+	out.ending = map[string]bool{}
+	for i := range hosts {
+		out.ending[hosts[i].Name] = true
+	}
+	cfg.Hosts = slices.SortedFunc(slices.Values(slices.Concat(cfg.Hosts, hosts)), func(a, b config.Host) int { return cmp.Compare(a.Name, b.Name) })
+	out.Config = &cfg
+	return &out
+}
+
 // NewRegistry builds the pool for its first settings revision. It calls
 // nothing until Run.
 func NewRegistry(s *Settings, d *Deps) *Registry {
-	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, unreadable: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), now: time.Now}
+	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, unreadable: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
 	r.d.Log = cmp.Or(r.d.Log, slog.Default())
 	r.pending = s
 	return r
@@ -205,8 +228,7 @@ func (r *Registry) Run(ctx context.Context) {
 	defer endSessions()
 	r.listenUnder(sessions)
 	_ = r.record(calls, nil)
-	r.install(calls, r.take()).run(calls)
-	r.sync()
+	r.follow(calls)
 	for {
 		select {
 		case <-ctx.Done():
@@ -216,30 +238,55 @@ func (r *Registry) Run(ctx context.Context) {
 			})
 			return
 		case <-r.changed:
-			if s := r.take(); s != nil {
-				r.install(calls, s).run(calls)
-				r.sync()
-			}
+			r.follow(calls)
 		}
 	}
 }
 
-// Apply hands the pool a committed settings revision. Changes are applied
-// one at a time, and revisions handed over meanwhile are applied together
-// from the latest.
-func (r *Registry) Apply(s *Settings) {
-	r.pmu.Lock()
-	r.pending = s
-	r.pmu.Unlock()
-	wake(r.changed)
+// follow has the pool run by the settings handed over last, if there are any.
+func (r *Registry) follow(ctx context.Context) {
+	s, waiting := r.take()
+	if s == nil {
+		return
+	}
+	r.install(ctx, s).run(ctx)
+	for _, w := range waiting {
+		close(w)
+	}
+	r.sync()
 }
 
-func (r *Registry) take() *Settings {
+// Apply hands the pool a committed settings revision. Changes are applied
+// one at a time, and revisions handed over meanwhile are applied together
+// from the latest. What it answers closes once the pool runs by s or a later one.
+func (r *Registry) Apply(s *Settings) <-chan struct{} {
+	running := make(chan struct{})
+	r.pmu.Lock()
+	r.pending, r.waiting = s, append(r.waiting, running)
+	r.pmu.Unlock()
+	wake(r.changed)
+	return running
+}
+
+func (r *Registry) take() (next *Settings, told []chan struct{}) {
 	r.pmu.Lock()
 	defer r.pmu.Unlock()
-	s := r.pending
-	r.pending = nil
-	return s
+	next, told = r.pending, r.waiting
+	r.pending, r.waiting = nil, nil
+	r.given = cmp.Or(next, r.given)
+	return next, told
+}
+
+// leave has the pool built anew once the last runner is gone from a host that the
+// settings hold no more, which then goes too.
+func (r *Registry) leave(g *generation) {
+	if !g.left() {
+		return
+	}
+	r.pmu.Lock()
+	r.pending = cmp.Or(r.pending, r.given)
+	r.pmu.Unlock()
+	wake(r.changed)
 }
 
 // listenUnder runs every session the registry opens under ctx.
@@ -265,10 +312,11 @@ func (r *Registry) current() *generation {
 
 // install builds the generation for s and makes it current. Where an
 // account's key is the same it keeps the current generation's scale sets that
-// s still serves; a new key ensures its scopes again, which finds the scale
-// sets by name and proves it reaches each scope. The ensures come first; then the current generation stops at a pass
-// boundary and the new one takes over its records and boots through the
-// boot path. The caller starts the new generation's loops.
+// s still serves. The current one stops at a pass boundary, so that nothing
+// starts by its settings any more, and the new one takes over its records and
+// boots through the boot path. What it lacks at GitHub it asks for once it
+// runs. The first of a process asks before, since the runners it finds belong to
+// scale sets. The caller starts the new generation's loops.
 func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 	r.pmu.Lock()
 	r.applying = r.now()
@@ -278,14 +326,17 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 		r.applying = time.Time{}
 		r.pmu.Unlock()
 	}()
-	g := newGeneration(r, s)
 	old := r.current()
-	if old != nil {
-		g.keepSets(old)
-	}
-	g.ensure(ctx)
-	if old != nil {
+	var g *generation
+	if old == nil {
+		g = newGeneration(r, s)
+		g.ensure(ctx)
+	} else {
 		old.stop()
+		s = s.with(old.occupied(s.Config))
+		g = newGeneration(r, s)
+		g.keepSets(old)
+		wake(g.reensure)
 	}
 	r.mu.Lock()
 	if old != nil {
@@ -306,8 +357,8 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 // and closes the rest. Under a new key a session is closed, and its close
 // done, before it opens again.
 func (r *Registry) sync() {
-	r.syncMu.Lock()
-	defer r.syncMu.Unlock()
+	r.syncing <- struct{}{}
+	defer func() { <-r.syncing }()
 	for {
 		if r.syncOnce() {
 			return
