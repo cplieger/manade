@@ -245,9 +245,9 @@ type set struct {
 	// polled is when its last good poll ended; retryAt holds starts back
 	// after a failed JIT config.
 	polled, retryAt time.Time
-	// foreign holds, by runner request, the assigned jobs of repositories that
-	// have no place here.
-	foreign map[int64]foreignJob
+	// assigned holds, by runner request, the jobs that wait here for a runner,
+	// where an organization's repositories share the scale set.
+	assigned map[int64]assignedJob
 	// holder is the owner GitHub named for a held session.
 	holder string
 	// held reports a session another process holds; lost, a scale set
@@ -356,7 +356,9 @@ func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 		err = errUnknown
 	// A runner group lets no other repository in from its first moment.
 	case !g.connected(&sc.cfg.Place) || sc.cfg.Kind == config.ScopeOrg || g.look(ectx, sc):
-		sets, taken, err = g.side(&sc.cfg.Place).ScaleSets.Ensure(ectx, g.cfg, at, func(ss github.ScaleSet) error { return g.reg.record(ctx, []github.ScaleSet{ss}) })
+		sets, taken, err = g.side(&sc.cfg.Place).ScaleSets.Ensure(ectx, g.cfg, at, func(ss github.ScaleSet) error {
+			return g.reg.record(context.WithoutCancel(ctx), []github.ScaleSet{ss})
+		})
 	default:
 		err = cmp.Or(ectx.Err(), errUnproven)
 	}
@@ -455,7 +457,7 @@ func (g *generation) retryEnsure(ctx context.Context) {
 func (g *generation) addSet(ss github.ScaleSet) {
 	sc := g.scopes[ss.Scope]
 	b := g.l.addBook(ss)
-	g.sets[b] = &set{scope: sc, foreign: map[int64]foreignJob{}}
+	g.sets[b] = &set{scope: sc, assigned: map[int64]assignedJob{}}
 }
 
 // book finds the scale set's records, nil for one this generation does
@@ -577,7 +579,7 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 	if nb != nil {
 		nb.carry(ob, at, g.l.profiles[nb.profile].hosts)
 		s, os := g.sets[nb], old.sets[ob]
-		s.polled, s.retryAt, s.held, s.lost, s.holder, s.foreign = os.polled, os.retryAt, os.held, os.lost, os.holder, os.foreign
+		s.polled, s.retryAt, s.held, s.lost, s.holder, s.assigned = os.polled, os.retryAt, os.held, os.lost, os.holder, os.assigned
 		if s.lost {
 			wake(g.reensure)
 		}
@@ -621,6 +623,7 @@ func sameSpec(a, b *config.Profile) bool {
 func (sc *scope) carry(o *scope) {
 	sc.proof, sc.read, sc.failed, sc.above = o.proof, o.read, o.failed, o.above
 	sc.unregister, sc.public, sc.wanted = o.unregister, o.public, o.wanted
+	sc.unsure = sc.unsure || o.unsure
 	if o.cfg.Name != sc.cfg.Name || !slices.Equal(o.cfg.Repos, sc.cfg.Repos) {
 		sc.proof, sc.wanted = time.Time{}, true
 	}

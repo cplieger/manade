@@ -81,7 +81,9 @@ func (r *REST) putGroup(ctx context.Context, at *Stand, number int64) (int64, *T
 	case other >= 0: // ours works as well under the name it has
 		name = groups[ours].Name
 	case ours < 0:
-		made, fault := actions.CreateRunnerGroup(ctx, c, org, &actions.NewRunnerGroup{Name: name, Visibility: selected, RepoIDs: at.Repos})
+		whole, cancel := making(ctx)
+		defer cancel()
+		made, fault := actions.CreateRunnerGroup(whole, c, org, &actions.NewRunnerGroup{Name: name, Visibility: selected, RepoIDs: at.Repos})
 		return made.ID, nil, fault
 	}
 	if g := &groups[ours]; g.Name != name || g.Visibility != selected || g.AllowsPublicRepos {
@@ -91,6 +93,12 @@ func (r *REST) putGroup(ctx context.Context, at *Stand, number int64) (int64, *T
 		}
 	}
 	return number, nil, putRepos(ctx, c, org, number, at.Repos)
+}
+
+// making is the context of a call that makes something: whoever waits for it can
+// go, but not its answer, which has the number.
+func making(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
 }
 
 // putRepos makes repos the list of runner group number, where it is another.
@@ -123,7 +131,11 @@ func (s *ScaleSets) Private(ctx context.Context, at *Stand) (bool, error) {
 	if at.Scope.Kind == config.ScopeRepo {
 		return s.rest.private(ctx, at.Scope)
 	}
-	err := s.closed(ctx, at)
+	// scaleset's own retries wait as long as GitHub says, and every other scope
+	// waits for this answer.
+	bounded, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	err := s.closed(bounded, at)
 	if err != nil {
 		s.rest.failure(ctx, opVisibility)
 	}

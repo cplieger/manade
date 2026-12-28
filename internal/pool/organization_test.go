@@ -343,3 +343,42 @@ func TestAForeignJobStopsAStartUnderWay(t *testing.T) {
 		t.Errorf("runners %v and registrations %v, want none", got, r.gh.regs)
 	}
 }
+
+// A job waits for its runner, and its repository turns public: its place goes, and
+// no runner starts for that job although the group is right again.
+func TestAnAssignedJobGoesWithItsRepository(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, numbered())
+	r.pass()
+	r.hosts[0].set(func(f *fakeHost) { f.section = "" }) // nothing starts yet
+	r.pass()
+	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 1, RequestID: 1, Repository: "the " + orgCLI})
+	r.commit(func(cfg *config.Config) { cfg.Repos = cfg.Repos[:1] })
+	r.pass()
+	r.pass()
+	if got := r.hosts[0].running(); len(got) != 0 {
+		t.Errorf("runners %v for the job of a repository that is served no more", got)
+	}
+	r.poll(r.shared(), github.Stats{})
+	r.assign(r.shared(), 1, 0)
+	if got := r.hosts[0].running(); len(got) != 1 {
+		t.Errorf("runners %v once GitHub has taken the job back, want the next one served", got)
+	}
+}
+
+// The pool changes over while a group is being put right: what comes after it does
+// the rest.
+func TestARepairOutlivesItsGeneration(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, numbered())
+	r.pass()
+	r.p.mu.Lock()
+	r.p.repair(r.p.scopes["orga/small"])
+	r.p.mu.Unlock()
+	r.gh.set(func(g *fakeGitHub) { g.lists["orga/small"] = []int64{11} })
+	r.commit(func(*config.Config) {})
+	r.pass()
+	if got := r.list(); !slices.Equal(got, []int64{11, 12}) {
+		t.Errorf("the group's list is %v, want it put right", got)
+	}
+}

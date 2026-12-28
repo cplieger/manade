@@ -81,12 +81,13 @@ func (g *generation) repair(sc *scope) {
 }
 
 // unread answers the scopes to read at now, every one with all, but none of an
-// organization before its group is made; g.mu is held.
+// organization before its group is made or while it is first put right, which asks
+// for a read itself; g.mu is held.
 func (g *generation) unread(now time.Time, all bool) []*scope {
 	var out []*scope
 	for i := range g.cfg.Scopes {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
-		if sc.cfg.Kind == config.ScopeOrg && g.lacksSets(sc) {
+		if sc.cfg.Kind == config.ScopeOrg && (g.lacksSets(sc) || sc.unsure && sc.ensureErr == nil) {
 			continue
 		}
 		if g.connected(&sc.cfg.Place) && (all || !sc.public && (sc.wanted || sc.refresh(now) || !sc.failed.IsZero() && now.Sub(sc.read) >= proofRetry)) {
