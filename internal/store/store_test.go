@@ -89,9 +89,10 @@ func full(t *testing.T, s *Store) {
 		t.Fatal(err)
 	}
 	if err := errors.Join(
+		serve(t, s, 11, 12),
 		s.PutCredential(t.Context(), &Credential{Key: "key", Name: "my App", Kind: CredentialApp, Binding: 1, Sealed: "sealed", Problem: "p"}),
-		saved(s.SaveReading(t.Context(), &Account{ID: 1, Name: "alice", Credential: "key", Installation: 5, ReadAt: at}, []serving.Repository{{ID: 11, Name: "app", Private: true}},
-			answers(serving.Row{Repository: 11, Account: 1, Profile: "small", Leaving: at}))),
+		saved(s.SaveReading(t.Context(), &Account{ID: 1, Name: "alice", Credential: "key", Installation: 5, ReadAt: at}, []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}})),
+		serve(t, s, 11), // the other one leaves
 		s.RecordRoute(t.Context(), &Route{Repo: "repo/11", Variable: "MANADE_RUNNER", Value: "small", WrittenAt: at}),
 		s.RecordScaleSets(t.Context(), []ScaleSet{{Scope: "repo/11", Profile: "small", ID: 3, EnsuredAt: at}}),
 	); err != nil {
@@ -105,6 +106,13 @@ func TestTheTablesAndWhatABackupHolds(t *testing.T) {
 	storetest.Schema(t, s.db, "testdata/schema.sql")
 	storetest.Queries(t, s.db, ".")
 	full(t, s)
+	// No setting here has a secret, and the library keeps its table all the same.
+	if err := s.save(t.Context(), func(t tx) error {
+		_, err := t.ExecContext(t.ctx, `insert into settings_secrets(section, name, binding, text, at) values('hosts', 'none', 1, 'sealed', 1)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	storetest.Backup(t, s.db, "testdata/backup.txt")
 }
 

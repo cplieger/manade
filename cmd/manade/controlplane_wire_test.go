@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -89,7 +90,7 @@ func TestHostLinksOfAnUnconnectedHost(t *testing.T) {
 // Every host of the settings has the section the pool delivers it, under the
 // hash the host will report for it.
 func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
-	s, err := poolSettings(config.Defaults(), &served{}, 3, nil)
+	s, err := poolSettings(config.Defaults(), &served{revision: 3}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +119,7 @@ func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 	set.Profiles["escapes"], set.Profiles["long"] = escapes, long
 	set.Installation.HostAddress = "cp.example:7464"
 	log := &syncBuffer{}
-	s, err := poolSettings(set, &served{}, 1, stoppedBy(set, slog.New(slog.NewTextHandler(log, nil))))
+	s, err := poolSettings(set, &served{}, stoppedBy(&settings.State{Settings: set}, slog.New(slog.NewTextHandler(log, nil))))
 	if err != nil {
 		t.Fatal(err)
 	}

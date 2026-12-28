@@ -139,6 +139,8 @@ type Registry struct {
 	// listed holds each host whose runners were listed in this process.
 	listed  map[string]bool
 	changed chan struct{}
+	// syncing holds one element while a sync runs.
+	syncing chan struct{}
 	now     func() time.Time
 	// applying is when the revision being installed began, zero while none
 	// is; pmu guards it with pending.
@@ -150,11 +152,11 @@ type Registry struct {
 	// mu guards cur: a handler call holds it for reading, so no call lands
 	// in a generation after its successor copied it. smu guards spawn,
 	// sessions and forgets, and is never held while a generation's lock is
-	// taken or a session's close is waited on; syncMu serializes sync across
+	// taken or a session's close is waited on; syncing serializes sync across
 	// that wait. rmu guards recorded, unrecorded and routeRecs and
 	// serializes their writes.
-	mu                         sync.RWMutex
-	smu, syncMu, pmu, rmu, lmu sync.Mutex
+	mu                 sync.RWMutex
+	smu, pmu, rmu, lmu sync.Mutex
 }
 
 // setKey names a scale set by scope and profile.
@@ -180,7 +182,7 @@ type want struct {
 // NewRegistry builds the pool for its first settings revision. It calls
 // nothing until Run.
 func NewRegistry(s *Settings, d *Deps) *Registry {
-	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, unreadable: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), now: time.Now}
+	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, unreadable: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
 	r.d.Log = cmp.Or(r.d.Log, slog.Default())
 	r.pending = s
 	return r
@@ -242,7 +244,7 @@ func (r *Registry) Apply(s *Settings) <-chan struct{} {
 	return running
 }
 
-func (r *Registry) take() (*Settings, []chan struct{}) {
+func (r *Registry) take() (next *Settings, told []chan struct{}) {
 	r.pmu.Lock()
 	defer r.pmu.Unlock()
 	s, waiting := r.pending, r.waiting
@@ -315,8 +317,8 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 // and closes the rest. Under a new key a session is closed, and its close
 // done, before it opens again.
 func (r *Registry) sync() {
-	r.syncMu.Lock()
-	defer r.syncMu.Unlock()
+	r.syncing <- struct{}{}
+	defer func() { <-r.syncing }()
 	for {
 		if r.syncOnce() {
 			return

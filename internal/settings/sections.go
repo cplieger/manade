@@ -44,6 +44,9 @@ func (s *Sections) Part() sqlitestore.Part { return s.all.Part() }
 // State are the settings at one moment.
 type State struct {
 	Settings *config.Settings
+	// Tags are the sections' own, by name: an Edit carries the one it was read
+	// with.
+	Tags map[string]string
 	// Lost is what this version could not read of them: a field of another type,
 	// which has its default now.
 	Lost []config.Finding
@@ -53,7 +56,7 @@ type State struct {
 
 // Read answers the settings of q.
 func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, error) {
-	st := &State{Settings: &config.Settings{}, Revision: 1}
+	st := &State{Settings: &config.Settings{}, Tags: map[string]string{}, Revision: 1}
 	for _, one := range []func() error{
 		func() error { return read(ctx, q, s.pool, &st.Settings.Pool, st) },
 		func() error { return read(ctx, q, s.hosts, &st.Settings.Hosts, st) },
@@ -78,7 +81,7 @@ func read[T any](ctx context.Context, q sqlitestore.Queryer, sec *settings.Secti
 	if err != nil {
 		return err
 	}
-	*into = got.Value
+	*into, st.Tags[sec.Name] = got.Value, got.Tag
 	for _, f := range got.Invalid {
 		st.Lost = append(st.Lost, config.Unread(settings.Join(sec.Name, f.Path), f.Code))
 	}

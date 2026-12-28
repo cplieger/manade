@@ -26,7 +26,6 @@ import (
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/manade/internal/config"
-	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -58,7 +57,6 @@ type rig struct {
 	gh     *githubtest.Fake
 	keeper Keeper
 	reader *Reader
-	set    *config.Settings
 	now    time.Time
 }
 
@@ -89,16 +87,19 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { _ = st.Close() })
 	r := &rig{
 		t: t, st: st, now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
-		keeper: Keeper{Store: st, Secrets: settings.NewSecrets(sealed.NewEphemeral())}, set: config.Defaults(),
+		keeper: Keeper{Store: st, Secrets: settings.NewSecrets(sealed.NewEphemeral())},
 	}
-	r.set.Repositories = map[string]config.Repository{
-		config.RepositoryKey(app): {DefaultProfile: "default"}, config.RepositoryKey(web): {DefaultProfile: "default"},
+	now, err := st.Settings(t.Context())
+	if err == nil {
+		err = st.SaveSettings(t.Context(), &settings.Change{Who: "test", Repositories: &settings.Edit[map[string]config.Repository]{Tag: now.Tags["repositories"], Value: map[string]config.Repository{
+			config.RepositoryKey(app): {DefaultProfile: "default"}, config.RepositoryKey(web): {DefaultProfile: "default"},
+		}}})
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 	r.reader = NewReader(&Options{
 		Store: st, Custody: creds.NewCustody(r.keeper), Log: slog.New(slog.DiscardHandler),
-		Next: func(before []serving.Row, known []serving.Repository) []serving.Row {
-			return serving.Next(before, r.set, known, r.now)
-		},
 	})
 	r.reader.now = func() time.Time { return r.now }
 	r.github(usual())

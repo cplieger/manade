@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
+	"github.com/cplieger/manade/internal/settings"
 )
 
 // The test's port for its machines and how long it waits for the jobs.
@@ -70,12 +71,17 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 
 	gh.dropSets(t) // of a run that was cut off
 	t.Cleanup(func() { gh.dropSets(t) })
-	old, dir := firstBoot, t.TempDir()
-	set := realSettings(realGateway+":"+realPort, gh.number(t))
-	firstBoot = func() *config.Settings { return set }
-	t.Cleanup(func() { firstBoot = old })
+	dir, set := t.TempDir(), realSettings(realGateway+":"+realPort, gh.number(t))
 	t.Setenv("DATA_DIR", dir)
-	saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), gh.key)
+	saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), gh.key, func(now *settings.State) *settings.Change {
+		return &settings.Change{
+			Who:          "test",
+			Installation: &settings.Edit[config.Installation]{Tag: now.Tags["installation"], Value: set.Installation},
+			Hosts:        &settings.Edit[map[string]config.Host]{Tag: now.Tags["hosts"], Value: set.Hosts},
+			Profiles:     &settings.Edit[map[string]config.Profile]{Tag: now.Tags["profiles"], Value: set.Profiles},
+			Repositories: &settings.Edit[map[string]config.Repository]{Tag: now.Tags["repositories"], Value: set.Repositories},
+		}
+	})
 	useSocket(t)
 	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
 	// Both hosts are one version behind, as after an update of the control
