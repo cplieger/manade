@@ -19,11 +19,7 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 	if !b.serve {
 		return 0, false
 	}
-	for _, o := range l.books {
-		if !o.turned.IsZero() && start.Sub(o.turned) >= standWait {
-			o.stood, o.turned = start, time.Time{}
-		}
-	}
+	l.lapse(start)
 	a := l.allocate(start)
 	l.keep(&a)
 	i := slices.Index(l.books, b)
@@ -61,6 +57,15 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 	b.flight = flight{figure: figure, funded: min(open, room), active: true}
 	l.settle(start)
 	return figure, above
+}
+
+// lapse ends each turn that nobody has used for standWait.
+func (l *ledger) lapse(start time.Time) {
+	for _, b := range l.books {
+		if !b.turned.IsZero() && start.Sub(b.turned) >= standWait {
+			b.stood, b.turned = start, time.Time{}
+		}
+	}
 }
 
 // keep records a's head reserve for settle: a refill GitHub assigns
