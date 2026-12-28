@@ -91,7 +91,16 @@ func (k *Housekeeper) keep(ctx context.Context, now time.Time) error {
 		held[i] = cfg.Hosts[i].Name
 	}
 	return k.st.Retain(ctx, &store.Retention{
-		Runs: now.Add(-cfg.History.Runs.Duration()), Evidence: now.Add(-cfg.History.Evidence.Duration()), Exits: now.Add(-exitsFor),
+		Runs: before(now, cfg.History.Runs), Evidence: before(now, cfg.History.Evidence), Exits: now.Add(-exitsFor),
 		Hosts: now.Add(-hostsFor), Joins: now.Add(-joinsFor), Journal: now.Add(-journalFor), JournalRows: journalMaxRows, Held: held,
 	})
+}
+
+// before is the time whose older rows go after d. None goes for fewer days than
+// one, which nobody can have meant.
+func before(now time.Time, d config.Days) time.Time {
+	if d < 1 {
+		return time.Time{}
+	}
+	return now.Add(-d.Duration())
 }

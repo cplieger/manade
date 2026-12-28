@@ -118,11 +118,20 @@ func (f *findings) stop(profile, path string, code errcode.Code, also ...string)
 	f.all[len(f.all)-1].Stops = profile
 }
 
-// within refuses v outside lo to hi, a number the limits manade chose.
+// within refuses v outside lo to hi.
 func (f *findings) within(path string, v, lo, hi int64) {
 	if v < lo || v > hi {
 		f.refuse(path, errcode.FieldRange)
 		f.all[len(f.all)-1].Range = &errcode.Range{Min: &lo, Max: &hi, Of: errcode.RangeValue}
+	}
+}
+
+// limit is within for a limit of profile's container, which a v below lo would
+// lift: Docker reads 0 and less as none.
+func (f *findings) limit(profile, path string, v, lo, hi int64) {
+	f.within(path, v, lo, hi)
+	if v < lo {
+		f.all[len(f.all)-1].Stops = profile
 	}
 }
 
@@ -153,7 +162,10 @@ const (
 	maxReserve  = 24 * time.Hour
 )
 
-// Check answers what every rule has against s. ceilings holds what each host
+// Check answers what every rule has against s. A name no host or profile may
+// have is refused at its table and quoted nowhere, since what a person typed or
+// pasted there reaches a log; nothing below it is judged, and Config leaves it
+// out. ceilings holds what each host
 // last reported its start file allows, by name; one that never has is judged
 // without.
 func Check(s *Settings, ceilings map[string]*Ceiling) []Finding {
@@ -163,16 +175,21 @@ func Check(s *Settings, ceilings map[string]*Ceiling) []Finding {
 	hosts := map[string]*placement{}
 	for _, name := range slices.Sorted(maps.Keys(s.Hosts)) {
 		h := s.Hosts[name]
-		at := HostPath(name)
 		if !IsHostName(name) {
-			f.refuse(at, errcode.FieldPattern)
+			f.refuse("hosts", errcode.FieldPattern)
+			continue
 		}
+		at := HostPath(name)
 		f.room(h.Room, at+".room")
 		pl := &placement{net: &h.Network, at: at + ".network", room: h.Room, roomAt: at + ".room", protected: fixedProtected}
 		f.network(pl, cp, ceilings[name])
 		hosts[name] = pl
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Profiles)) {
+		if !profileNameRe.MatchString(name) {
+			f.refuse("profiles", errcode.FieldPattern)
+			continue
+		}
 		p := s.Profiles[name]
 		f.profile(name, &p, hosts)
 	}
@@ -221,9 +238,6 @@ type placement struct {
 
 func (f *findings) profile(name string, p *Profile, hosts map[string]*placement) {
 	at := profilePath(name)
-	if !profileNameRe.MatchString(name) {
-		f.refuse(at, errcode.FieldPattern)
-	}
 	f.within(at+".max_runners", int64(p.MaxRunners), 0, maxRunners)
 	in := at + ".container"
 	f.container(name, &p.Container, in)
@@ -354,9 +368,9 @@ func (f *findings) resolvers(n *Network, at string) {
 	}
 	for i, r := range n.DNS {
 		switch p := entry(at+".dns", i); {
-		case r.Zone() != "" || !r.IsGlobalUnicast():
+		case r.Zone() != "" || r.Is4In6() || !r.IsGlobalUnicast():
 			f.refuse(p, errcode.FieldPattern, at+".dns")
-		case r.Unmap().Is6() && !n.Egress.IPv6 && !n.Egress.Open:
+		case r.Is6() && !n.Egress.IPv6 && !n.Egress.Open:
 			f.refuse(p, CodeNeedsIPv6, at+".dns", at+".egress.ipv6")
 		}
 	}
@@ -395,7 +409,7 @@ func (f *findings) subnet(n *Network, at string) {
 	case s == netip.Prefix{}:
 	case !s.IsValid() || !s.Addr().Is4() || s != s.Masked() || s.Bits() < 8 || s.Bits() > 28 || !within(s, PrivateRanges):
 		f.refuse(p, errcode.FieldPattern)
-	case slices.ContainsFunc(n.DNS, func(r netip.Addr) bool { return s.Contains(r.Unmap()) }):
+	case slices.ContainsFunc(n.DNS, s.Contains):
 		f.refuse(p, CodeSubnetTaken, at+".dns")
 	case slices.ContainsFunc(n.Egress.Allow, func(a Allow) bool { return a.To.IsValid() && s.Overlaps(a.To.Prefix) }):
 		f.refuse(p, CodeSubnetTaken, at+".egress.allow")

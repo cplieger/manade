@@ -211,15 +211,22 @@ type Config struct {
 	History      History
 }
 
-// Config answers s for a pool that serves scopes.
+// Config answers s for a pool that serves scopes, without the hosts and
+// profiles whose names none may have.
 func (s *Settings) Config(scopes []Scope) *Config {
 	c := &Config{Scopes: scopes, Pool: s.Pool, Installation: s.Installation, History: s.History}
 	for _, name := range slices.Sorted(maps.Keys(s.Hosts)) {
+		if !IsHostName(name) {
+			continue
+		}
 		h := s.Hosts[name]
 		h.Name = name
 		c.Hosts = append(c.Hosts, h)
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Profiles)) {
+		if !profileNameRe.MatchString(name) {
+			continue
+		}
 		p := s.Profiles[name]
 		p.Name = name
 		c.Profiles = append(c.Profiles, p)

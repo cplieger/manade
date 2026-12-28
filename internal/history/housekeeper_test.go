@@ -70,6 +70,29 @@ func TestRetention(t *testing.T) {
 
 // A finished run is due two hours after Run began or the last run
 // finished; a failed run moves nothing.
+// A stored number of days that no version ever took deletes nothing: read as
+// it stands, minus one day would clear the history up to tomorrow.
+func TestNoRetentionDeletesNothing(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	rec, st := recorder(t, &now)
+	write(t, rec, "nas", message(github.Started, 1, "r1", ""))
+	x := exitOf("r1", pool.ExitFailed, 1, now.Add(-300*day))
+	x.Log = []byte("tail")
+	rec.Exited(t.Context(), x)
+	for _, days := range []config.Days{0, -1} {
+		cfg := &config.Config{History: config.History{Runs: days, Evidence: days}}
+		if err := housekeeper(st, &cfg).keep(t.Context(), now); err != nil {
+			t.Fatal(err)
+		}
+		if _, found := run(t, st, 1); !found {
+			t.Errorf("%d days cleared the run", days)
+		}
+		if _, found := blob(t, st, 1); !found {
+			t.Errorf("%d days cleared its evidence", days)
+		}
+	}
+}
+
 func TestHousekeeperDue(t *testing.T) {
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 	cfg := settings(7*day, 2*day)
