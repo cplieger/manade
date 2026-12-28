@@ -65,12 +65,13 @@ func (g *generation) visibility(ctx context.Context) {
 	}
 	g.mu.Unlock()
 	for _, sc := range due {
+		at := g.now()
 		private, err := g.gh.REST.Private(ctx, sc.cfg)
 		if ctx.Err() != nil {
 			return
 		}
 		g.mu.Lock()
-		g.verdict(sc, private, err, now)
+		g.verdict(sc, private, err, at)
 		g.mu.Unlock()
 	}
 	g.routing(ctx, all, now)

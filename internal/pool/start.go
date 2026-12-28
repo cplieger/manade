@@ -61,9 +61,7 @@ type launch struct {
 }
 
 // owed takes a slot for each assignment that waits for a runner, on the
-// host the slot is reserved on, and records a starting runner there. A runner
-// starts only while its scope is proven private under proofAge ago: with an
-// older proof the visibility loop reads again at once, and pokes once it has.
+// host the slot is reserved on, and records a starting runner there.
 func (g *generation) owed() []launch {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -74,10 +72,7 @@ func (g *generation) owed() []launch {
 		if g.stopping || now.Before(g.sets[b].retryAt) || !b.serve || g.l.demand(b) == 0 {
 			continue
 		}
-		if sc := g.sets[b].scope; !sc.proven(now) {
-			if sc.private() {
-				g.wantProof(sc)
-			}
+		if !g.fresh(g.sets[b].scope, now) {
 			continue
 		}
 		for {
@@ -92,6 +87,16 @@ func (g *generation) owed() []launch {
 		}
 	}
 	return out
+}
+
+// fresh reports that sc is proven private under proofAge ago. An older proof is
+// read again at once, and its read pokes; a failed read is retried on its own
+// clock (proofRetry).
+func (g *generation) fresh(sc *scope, now time.Time) bool {
+	if sc.private() && !sc.proven(now) {
+		g.wantProof(sc)
+	}
+	return sc.proven(now)
 }
 
 // start registers j's runner with GitHub, then asks its host to start it.
@@ -129,6 +134,9 @@ func (g *generation) start(parent context.Context, j launch) {
 // the slot frees at once; any other failure decides nothing, and the
 // reconciler repeats the POST by name until a list judges it.
 func (g *generation) post(ctx context.Context, b *book, r *runner) {
+	if g.outlasted(ctx, b, r) {
+		return
+	}
 	g.mu.Lock()
 	hi := r.host
 	h := g.hosts[hi]
@@ -168,6 +176,27 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 			"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name, "error", err)
 	}
 	g.poke()
+}
+
+// outlasted reports that r waited past its scope's visibility proof, in the
+// queue or for its host. Its record and registration then go, and the start
+// begins anew after the next good read.
+func (g *generation) outlasted(ctx context.Context, b *book, r *runner) bool {
+	g.mu.Lock()
+	now := g.now()
+	fresh := g.fresh(g.sets[b].scope, now)
+	if !fresh && b.runners[r.name] == r {
+		g.l.end(b, r.name, now)
+	}
+	g.mu.Unlock()
+	if fresh {
+		return false
+	}
+	g.log.Info("A start outlasted its scope's visibility read, so it begins anew after the next one",
+		"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name)
+	g.unregister(ctx, b.ss.Scope, r.name, r.id)
+	g.poke()
+	return true
 }
 
 // unregister removes registration id of runner name in scope. One GitHub

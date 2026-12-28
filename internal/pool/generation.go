@@ -129,8 +129,15 @@ type scope struct {
 // private reports that sc's last visibility read proved it private.
 func (sc *scope) private() bool { return !sc.public && sc.failed.IsZero() && !sc.proof.IsZero() }
 
-// proven is private, by a read under proofAge before now.
-func (sc *scope) proven(now time.Time) bool { return sc.private() && now.Sub(sc.proof) < proofAge }
+// proven is private, by a read under proofAge before now. The wall clock counts
+// too: the monotonic one stands still while the machine sleeps.
+func (sc *scope) proven(now time.Time) bool {
+	return sc.private() && max(now.Sub(sc.proof), now.Round(0).Sub(sc.proof.Round(0))) < proofAge
+}
+
+// refused reports that sc's last visibility read proved it public or failed, so
+// no runner of it may wait for a job.
+func (sc *scope) refused() bool { return sc.public || !sc.failed.IsZero() }
 
 func (sc *scope) jobsOf(profile string) []github.QueuedJob {
 	var out []github.QueuedJob

@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"context"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/github"
 )
 
@@ -142,6 +144,86 @@ func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
 			t.Errorf("%d starts with nothing proven, want none", got)
 		}
 	})
+}
+
+func TestAStartThatOutlastsItsReadingBeginsAnew(t *testing.T) {
+	fx := newFixture(t)
+	fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
+	late := fx.p.owed()
+	if len(late) != 1 {
+		t.Fatalf("%d starts owed, want the job's", len(late))
+	}
+	fx.advance(proofAge)
+	fx.p.start(t.Context(), late[0])
+	if len(fx.dk.started) != 0 || len(fx.dk.removed) != 1 || len(fx.gh.removed) != 1 {
+		t.Errorf("started %v, removed containers %v and registrations %v; want none started and one of each removed",
+			fx.dk.started, fx.dk.removed, fx.gh.removed)
+	}
+	if got := fx.startAll(t); got != 1 || len(fx.dk.started) != 1 {
+		t.Errorf("%d starts after the read, started %v, want the job's", got, fx.dk.started)
+	}
+}
+
+func TestAnIdleRunnerGoesOnceAReadingFails(t *testing.T) {
+	fx := newFixture(t)
+	fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
+	fx.startAll(t)
+	fx.p.reconcile(t.Context())
+	if got := fx.runners(appDefault)[idle]; got != 1 {
+		t.Fatalf("%d idle runners, want one", got)
+	}
+	fx.gh.private = map[string]error{"acme/app": errFake}
+	fx.advance(recheckEvery)
+	fx.p.proofs(t.Context())
+	fx.p.reconcile(t.Context())
+	if got := fx.runners(appDefault); len(got) != 0 {
+		t.Errorf("runners %v once GitHub could not be asked, want none", got)
+	}
+}
+
+// slowReads takes a while for each reading.
+type slowReads struct {
+	*fakeGitHub
+	slow func()
+}
+
+func (s slowReads) Private(ctx context.Context, sc *config.Scope) (bool, error) {
+	private, err := s.fakeGitHub.Private(ctx, sc)
+	s.slow()
+	return private, err
+}
+
+func TestEachReadingIsAsOldAsItsOwnRequest(t *testing.T) {
+	fx := newFixture(t)
+	fx.p.rest = slowReads{fx.gh, func() { fx.advance(proofAge - time.Second) }}
+	fx.advance(recheckEvery)
+	fx.p.proofs(t.Context())
+	last := fx.p.scopes[fx.p.cfg.Scopes[len(fx.p.cfg.Scopes)-1].Key]
+	if len(fx.p.cfg.Scopes) < 2 || !last.proven(fx.at) {
+		t.Error("the last scope of a slow pass was read just now and counts as stale")
+	}
+}
+
+func TestEachReadingAtBootIsAsOldAsItsOwnRequest(t *testing.T) {
+	fx := newFixture(t)
+	fx.p.rest = slowReads{fx.gh, func() { fx.advance(proofAge - time.Second) }}
+	if err := fx.p.proveScopes(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if last := fx.p.scopes[fx.p.cfg.Scopes[len(fx.p.cfg.Scopes)-1].Key]; !last.proven(fx.at) {
+		t.Error("the last scope of a slow start was read just now and counts as stale")
+	}
+}
+
+func TestAReadingWakesTheStarts(t *testing.T) {
+	fx := newFixture(t)
+	fx.advance(recheckEvery)
+	fx.p.proofs(t.Context())
+	select {
+	case <-fx.p.kick:
+	default:
+		t.Error("no start is looked for after a good reading")
+	}
 }
 
 func TestAFailedVisibilityReadIsRetriedAMinuteLater(t *testing.T) {

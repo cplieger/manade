@@ -57,12 +57,13 @@ func (p *Pool) proofs(ctx context.Context) {
 	}
 	p.mu.Unlock()
 	for _, sc := range due {
+		at := p.now()
 		private, err := p.rest.Private(ctx, sc.cfg)
 		if ctx.Err() != nil {
 			return
 		}
 		p.mu.Lock()
-		p.prove(sc, private, err, now)
+		p.prove(sc, private, err, at)
 		p.mu.Unlock()
 	}
 	if all {

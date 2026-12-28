@@ -99,8 +99,9 @@ func (p *Pool) owed() []*runner {
 	return out
 }
 
-// fresh reports that a runner may start for sc: it is proven private under
-// proofAge ago. An older proof is read again at once, and its read pokes.
+// fresh reports that sc is proven private under proofAge ago. An older proof is
+// read again at once, and its read pokes; a failed read is retried on its own
+// clock (proofRetry).
 func (p *Pool) fresh(sc *scope, now time.Time) bool {
 	if sc.private() && !sc.proven(now) {
 		p.wantProof(sc)
@@ -155,6 +156,18 @@ func (p *Pool) start(parent context.Context, r *runner) {
 			p.imageGone(s.profile, r.image)
 		}
 		p.startFailed(parent, r, "Creating a runner's container failed", err)
+		return
+	}
+	// The start can have waited in the queue, or on the daemon.
+	p.mu.Lock()
+	fresh := p.fresh(s.scope, p.now())
+	p.mu.Unlock()
+	if !fresh {
+		p.removeContainer(ctx, r, id)
+		p.unregister(ctx, s.ss.Scope, jit.RunnerID, r.name)
+		p.drop(r)
+		p.log.Info("A start outlasted its scope's visibility read, so it begins anew after the next one", "scope", s.ss.Scope, "profile", s.ss.Profile, "runner", r.name)
+		p.poke()
 		return
 	}
 	if err := p.dk.StartContainer(ctx, id); err != nil {

@@ -143,7 +143,7 @@ func TestAHostClockSkewChangesNoVerdict(t *testing.T) {
 	})
 }
 
-func TestAnAdoptedRunnerStillStartingIsNotRemoved(t *testing.T) {
+func TestAnAdoptedRunnerStillStartingStaysWhileItsScopeIsPrivate(t *testing.T) {
 	t.Parallel()
 	cfg := oneHost()
 	r := newRig(t, cfg)
@@ -163,6 +163,12 @@ func TestAnAdoptedRunnerStillStartingIsNotRemoved(t *testing.T) {
 	}
 	if r.gh.wasRemoved(id) || len(r.hosts[0].deleted) != 0 {
 		t.Error("an adopted runner still being started was removed")
+	}
+	r.gh.set(func(g *fakeGitHub) { g.privateFail = true })
+	r.p.wantProof(r.p.scopes[app])
+	r.pass()
+	if !r.gh.wasRemoved(id) {
+		t.Error("a runner still being started stays once GitHub could not be asked")
 	}
 }
 
@@ -778,8 +784,8 @@ func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
 		reads := r.gh.privateReads
 		r.assign(r.small(), 1, 0)
 		r.starts()
-		if got := r.hosts[0].running(); len(got) != 0 {
-			t.Errorf("running %v with nothing proven", got)
+		if got := r.hosts[0].running(); len(got) != 0 || r.gh.wasRemoved(1) {
+			t.Errorf("running %v, a runner registered %v, with nothing proven", got, r.gh.wasRemoved(1))
 		}
 		if r.gh.privateReads != reads {
 			t.Error("a failed read is repeated at each start, not a minute later")
@@ -792,6 +798,93 @@ func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
 			t.Errorf("running %v once a read succeeded, want the job's runner", got)
 		}
 	})
+}
+
+func TestAStartThatOutlastsItsReadingBeginsAnew(t *testing.T) {
+	t.Parallel()
+	t.Run("in the queue", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.reg.Opened(r.small().ss, github.Stats{Assigned: 1})
+		late := r.p.owed()
+		if len(late) != 1 {
+			t.Fatalf("%d starts owed, want the job's", len(late))
+		}
+		r.now = r.now.Add(proofAge)
+		r.p.start(t.Context(), late[0])
+		if got := r.hosts[0].running(); len(got) != 0 || !r.gh.wasRemoved(1) {
+			t.Errorf("running %v, registration removed %v; want none kept", got, r.gh.wasRemoved(1))
+		}
+		r.starts()
+		if got := r.hosts[0].running(); len(got) != 1 {
+			t.Errorf("running %v after the read, want the job's runner", got)
+		}
+	})
+	t.Run("sent again", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.hosts[0].set(func(f *fakeHost) { f.down = true })
+		r.assign(r.small(), 1, 0)
+		r.hosts[0].set(func(f *fakeHost) { f.down = false })
+		r.gh.set(func(g *fakeGitHub) { g.public[app] = true })
+		r.now = r.now.Add(recheckEvery)
+		posts := r.hosts[0].posts
+		r.pass()
+		if got := r.hosts[0].running(); r.hosts[0].posts != posts || len(got) != 0 || !r.gh.wasRemoved(1) {
+			t.Errorf("%d POSTs, running %v, registration removed %v for a public repository",
+				r.hosts[0].posts-posts, got, r.gh.wasRemoved(1))
+		}
+	})
+}
+
+func TestAnIdleRunnerGoesOnceAReadingFails(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.assign(r.small(), 1, 0)
+	r.pass()
+	if got := r.hosts[0].running(); len(got) != 1 {
+		t.Fatalf("running %v, want one idle runner", got)
+	}
+	r.gh.set(func(g *fakeGitHub) { g.privateFail = true })
+	r.p.wantProof(r.p.scopes[app])
+	r.pass()
+	if got := r.hosts[0].running(); len(got) != 0 {
+		t.Errorf("running %v once GitHub could not be asked, want none", got)
+	}
+}
+
+// slowReads takes a while for each reading.
+type slowReads struct {
+	restAPI
+	slow func()
+}
+
+func (s slowReads) Private(ctx context.Context, sc *config.Scope) (bool, error) {
+	private, err := s.restAPI.Private(ctx, sc)
+	s.slow()
+	return private, err
+}
+
+func TestEachReadingIsAsOldAsItsOwnRequest(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}},
+		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web"))
+	r.p.gh.REST = slowReads{r.p.gh.REST, func() { r.now = r.now.Add(proofAge - time.Second) }}
+	r.now = r.now.Add(recheckEvery)
+	select {
+	case <-r.p.kick:
+	default:
+	}
+	r.p.visibility(t.Context())
+	last := r.p.scopes[r.p.cfg.Scopes[len(r.p.cfg.Scopes)-1].Key]
+	if len(r.p.cfg.Scopes) < 2 || !last.proven(r.now) {
+		t.Error("the last scope of a slow pass was read just now and counts as stale")
+	}
+	select {
+	case <-r.p.kick:
+	default:
+		t.Error("no start is looked for after a good reading")
+	}
 }
 
 func TestHealthIgnoresWhetherAnyHostServes(t *testing.T) {

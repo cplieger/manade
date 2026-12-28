@@ -49,11 +49,7 @@ func (p *Pool) Capacity(ss github.ScaleSet, start time.Time) int {
 	if owed := s.asg.owed(); f.figure > owed {
 		sc := s.scope
 		sc.above = start
-		if private := sc.private(); !private || start.Sub(sc.proof) >= proofAge {
-			// A failed read is retried on its own clock (proofRetry).
-			if private {
-				p.wantProof(sc)
-			}
+		if !p.fresh(sc, start) {
 			f = flight{figure: owed, active: true}
 		}
 	}
