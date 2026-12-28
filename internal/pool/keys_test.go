@@ -1,30 +1,42 @@
 package pool
 
 import (
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 )
 
-// Two accounts have a key each. A change of one leaves the other alone, and an
-// account with no key stands still by itself.
-func TestEachAccountGoesByItsOwnKey(t *testing.T) {
-	t.Parallel()
+// twoAccounts is a pool with one machine for alice and bob, each with a key and a
+// repository.
+func twoAccounts(t *testing.T) (r *rig, alice, bob *fakeGitHub) {
+	t.Helper()
 	cfg := poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}},
 		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, "alice/app", "bob/app")
 	cfg.Repos[0].Account, cfg.Repos[1].Account = 1, 2
 	seat(cfg)
-	r := quietRig(t, cfg)
-	alice, bob := newFakeGitHub(cfg), newFakeGitHub(cfg)
+	r = quietRig(t, cfg)
+	alice, bob = newFakeGitHub(cfg), newFakeGitHub(cfg)
+	r.sides = map[int64]*GitHub{1: sideOf(alice), 2: sideOf(bob)}
+	r.apply(cloneConfig(r.cfg))
+	r.now = r.now.Add(time.Second)
+	return r, alice, bob
+}
+
+// Two accounts have a key each. A change of one leaves the other alone, and an
+// account with no key stands still by itself.
+func TestEachAccountGoesByItsOwnKey(t *testing.T) {
+	t.Parallel()
+	r, alice, bob := twoAccounts(t)
+	cfg, first := r.cfg, r.sides
 	keys := func(sides map[int64]*GitHub) {
 		r.sides = sides
 		r.apply(cloneConfig(r.cfg))
 		r.now = r.now.Add(time.Second)
 	}
-	first := map[int64]*GitHub{1: sideOf(alice), 2: sideOf(bob)}
-	keys(first)
 	if alice.privateReads == 0 || bob.privateReads == 0 || len(r.p.servedSets()) != 2 {
 		t.Fatalf("reads %d and %d, sessions %v; want both accounts served, each under its key", alice.privateReads, bob.privateReads, r.p.servedSets())
 	}
@@ -49,8 +61,8 @@ func TestEachAccountGoesByItsOwnKey(t *testing.T) {
 	}
 	r.poll(r.book("alice/app", "small"), github.Stats{Assigned: 2})
 	r.starts()
-	if got := len(r.hosts[0].running()); got != 3 {
-		t.Errorf("%d runners, want alice served as before", got)
+	if got := len(r.hosts[0].running()); got != 2 {
+		t.Errorf("%d runners, want alice's two and bob's waiting one gone with his key", got)
 	}
 }
 
@@ -92,8 +104,8 @@ func TestARepositoryUnderAnotherNameIsAskedAboutAgain(t *testing.T) {
 	r.gh.set(func(g *fakeGitHub) { g.renamed = r.cfg.Scopes[0].Name })
 	r.now = r.now.Add(proofAge + time.Second)
 	r.assign(b, 1, 0)
-	if len(r.gh.regs) != 0 || r.renamed == 0 {
-		t.Fatalf("%d registrations and %d calls for a reading, want none and one", len(r.gh.regs), r.renamed)
+	if len(r.gh.regs) != 0 || r.rereads == 0 {
+		t.Fatalf("%d registrations and %d calls for a reading, want none and one", len(r.gh.regs), r.rereads)
 	}
 	next, asked := cloneConfig(r.cfg), r.gh.privateReads
 	next.Scopes[0].Name, next.Repos[0].Name = "the new name", "the new name"
@@ -101,5 +113,100 @@ func TestARepositoryUnderAnotherNameIsAskedAboutAgain(t *testing.T) {
 	r.starts()
 	if len(r.gh.regs) != 1 || r.gh.privateReads == asked {
 		t.Errorf("%d registrations after %d more reads, want one under the new name at once", len(r.gh.regs), r.gh.privateReads-asked)
+	}
+}
+
+// A repository that was public is looked at again with every pass over all of
+// them, since the accounts' next reading can have missed that it ever was, and it
+// is served once it is private.
+func TestARepositoryThatIsPrivateAgainIsServed(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	pass := func(public bool) {
+		r.gh.set(func(g *fakeGitHub) { g.public[app] = public })
+		r.now = r.now.Add(recheckEvery + time.Second)
+		r.pass()
+		r.pass()
+	}
+	pass(true)
+	r.assign(r.small(), 1, 0)
+	if len(r.p.servedSets()) != 0 || len(r.gh.regs) != 0 || r.rereads != 1 {
+		t.Fatalf("public: %d sessions, %d registrations, %d calls for a reading; want none, none and one", len(r.p.servedSets()), len(r.gh.regs), r.rereads)
+	}
+	pass(true)
+	pass(false)
+	if len(r.p.servedSets()) != 1 || r.rereads != 1 {
+		t.Fatalf("private again: %d sessions, %d calls for a reading, want one each", len(r.p.servedSets()), r.rereads)
+	}
+	r.assign(r.small(), 1, 0)
+	if len(r.gh.regs) != 1 {
+		t.Errorf("%d registrations, want one", len(r.gh.regs))
+	}
+}
+
+// An App that is installed anew has another installation, so its accounts'
+// sessions close and open again there.
+func TestAnotherInstallationReopensTheSessions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, stop := startCredentialRun(t)
+		defer stop()
+		synctest.Wait()
+		next := cloneConfig(c.cfg)
+		next.Scopes[0].InstallationID = 43
+		c.reg.Apply(&Settings{Config: next, Sides: c.reg.current().sides, Revision: 1, Sections: c.sections})
+		time.Sleep(time.Second)
+		synctest.Wait()
+		at := next.Scopes[0].Key
+		if got, want := c.log.all()[len(next.Scopes):], []string{"close old " + at, "open old " + at}; !slices.Equal(got, want) {
+			t.Errorf("after the first sessions: %v, want %v", got, want)
+		}
+	})
+}
+
+// Two accounts share a machine. One key is refused after a restart: the runner
+// that nobody can be asked about keeps its room, the other account's jobs go on,
+// and it is taken back once GitHub answers.
+func TestARefusedKeyStopsOnlyItsOwnAccount(t *testing.T) {
+	t.Parallel()
+	r, alice, bob := twoAccounts(t)
+	r.assign(r.book("alice/app", "small"), 1, 0)
+	alice.set(func(g *fakeGitHub) { g.refuses, g.busy[1] = true, true })
+	r.restart()
+	r.pass()
+	r.pass()
+	r.assign(r.book("bob/app", "small"), 1, 0)
+	if got := r.hosts[0].running(); len(got) != 2 || len(bob.regs) != 1 {
+		t.Fatalf("runners %v, bob's registrations %v; want bob's job beside alice's runner", got, bob.regs)
+	}
+	if used := r.p.l.used()[0]; used != 2 {
+		t.Errorf("room is held for %d runners, want 2", used)
+	}
+	alice.set(func(g *fakeGitHub) { g.refuses = false })
+	r.pass()
+	r.pass()
+	if b := r.book("alice/app", "small"); len(b.runners) != 1 || len(r.p.l.strays) != 0 || r.p.l.used()[0] != 2 {
+		t.Errorf("once GitHub answers: %d of alice's, %d strays, room for %d; want 1, none and 2", len(b.runners), len(r.p.l.strays), r.p.l.used()[0])
+	}
+}
+
+// With a key gone nobody reads any more whether its repositories are private, so
+// its waiting runners go, and one with a job ends it.
+func TestARemovedKeyTakesItsWaitingRunnersAlong(t *testing.T) {
+	t.Parallel()
+	for _, working := range []bool{false, true} {
+		r, _, bob := twoAccounts(t)
+		r.assign(r.book("alice/app", "small"), 1, 0)
+		if working {
+			for _, rr := range r.book("alice/app", "small").runners {
+				rr.state = busy
+			}
+		}
+		r.sides = map[int64]*GitHub{2: sideOf(bob)}
+		r.apply(cloneConfig(r.cfg))
+		r.pass()
+		r.pass()
+		if got := len(r.hosts[0].running()); got != map[bool]int{false: 0, true: 1}[working] {
+			t.Errorf("with a job %v: %d runners after the key went", working, got)
+		}
 	}
 }

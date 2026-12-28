@@ -158,12 +158,15 @@ func (s *Store) GitHub(ctx context.Context) (g GitHub, err error) {
 // others reports whether account number has another key than key: an account has
 // one, and keeps it while the store holds that key.
 func others(t tx, number int64, key string) (bool, error) {
-	_, found, err := sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (one int, err error) {
-		err = rows.Scan(&one)
-		return one, err
-	},
+	_, found, err := sqlitestore.One(t.ctx, t, one,
 		`select 1 from accounts join credentials on credentials.key = accounts.credential where accounts.number = ? and accounts.credential <> ?`, number, key)
 	return found, err
+}
+
+// one is the row of a question whether there is any.
+func one(rows *sql.Rows) (n int, err error) {
+	err = rows.Scan(&n)
+	return n, err
 }
 
 // NoteAccount records why a, which a key names, cannot be read now. What was
@@ -191,30 +194,28 @@ func (s *Store) own(ctx context.Context, a *Account, save func(tx) error) (own b
 	return own && err == nil, err
 }
 
-// SaveReading saves one whole reading of a, which began at a.ReadAt, and with it
-// the rows next answers from those before and every repository now known. Of two
-// readings of a repository the one that began later counts, since a repository
-// that moves can be in both, and an older one can come in last. It saves nothing
-// and reports false where the account has another key.
+// SaveReading saves one whole reading of a in the place of the one before, and
+// with it the rows next answers from those before and every repository now known.
+// Readings are saved one after another as they were made, so a repository that
+// moved is the account's that was read last. It saves nothing and reports false
+// where the account has another key.
 func (s *Store) SaveReading(ctx context.Context, a *Account, repos []serving.Repository, next func([]serving.Row, []serving.Repository) []serving.Row) (own bool, err error) {
 	return s.own(ctx, a, func(t tx) error {
 		if err := t.exec(`insert into accounts(number, credential, name, organization, installation, read_at, problem) values(?, ?, ?, ?, ?, ?, '')
 			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
-				installation = excluded.installation, read_at = excluded.read_at, problem = ''
-			where excluded.read_at >= coalesce(accounts.read_at, 0)`,
+				installation = excluded.installation, read_at = excluded.read_at, problem = ''`,
 			a.ID, a.Credential, a.Name, a.Organization, a.Installation, ms(a.ReadAt)); err != nil {
 			return err
 		}
+		if err := t.exec(`delete from repositories where account = ?`, a.ID); err != nil {
+			return err
+		}
 		for _, r := range repos {
-			if err := t.exec(`insert into repositories(number, account, name, private, read_at) values(?, ?, ?, ?, ?)
-				on conflict(number) do update set account = excluded.account, name = excluded.name, private = excluded.private, read_at = excluded.read_at
-				where excluded.read_at >= repositories.read_at`,
-				r.ID, a.ID, r.Name, r.Private, ms(a.ReadAt)); err != nil {
+			if err := t.exec(`insert into repositories(number, account, name, private) values(?, ?, ?, ?)
+				on conflict(number) do update set account = excluded.account, name = excluded.name, private = excluded.private`,
+				r.ID, a.ID, r.Name, r.Private); err != nil {
 				return err
 			}
-		}
-		if err := t.exec(`delete from repositories where account = ? and read_at < ?`, a.ID, ms(a.ReadAt)); err != nil {
-			return err
 		}
 		return reserve(t, next)
 	})

@@ -39,7 +39,6 @@ type scaleSets interface {
 	Listen(ctx context.Context, scope *config.Scope, ss github.ScaleSet, owner string, h github.Handler)
 	JIT(ctx context.Context, scope *config.Scope, ss github.ScaleSet, name string) (github.JIT, error)
 	RemoveRunner(ctx context.Context, scope *config.Scope, id int64) error
-	Recheck(ctx context.Context) error
 	Exists(ctx context.Context, scope *config.Scope, ss github.ScaleSet) (bool, error)
 }
 
@@ -103,10 +102,10 @@ type Deps struct {
 	Settle  settler
 	Records scaleSetRecords
 	Routes  routeRecords
-	// Renamed is told of a repository that has another name than the settings'
-	// readings know, which only a new reading repairs.
-	Renamed func()
-	Log     *slog.Logger
+	// Reread asks for the accounts to be read again, since GitHub answers
+	// something else for a place than their last reading.
+	Reread func()
+	Log    *slog.Logger
 }
 
 // Registry holds what outlives a pool generation (the host links, the
@@ -328,7 +327,7 @@ func (r *Registry) syncOnce() bool {
 	r.smu.Lock()
 	var closing []*session
 	for k, s := range r.sessions {
-		if w, ok := wants[k]; !ok || w.ss != s.ss || w.owner != s.owner || w.gh != s.gh {
+		if w, ok := wants[k]; !ok || w.ss != s.ss || w.owner != s.owner || w.gh != s.gh || w.scope.InstallationID != s.scope.InstallationID {
 			s.cancel()
 			delete(r.sessions, k)
 			closing = append(closing, s)
@@ -336,7 +335,8 @@ func (r *Registry) syncOnce() bool {
 	}
 	r.smu.Unlock()
 	for _, s := range closing {
-		if g.side(&s.scope.Place) != s.gh {
+		// GitHub lets a scale set have one session at a time.
+		if w, again := wants[keyOf(s.ss)]; again && w.ss.ID == s.ss.ID || g.side(&s.scope.Place) != s.gh {
 			<-s.done
 		}
 	}

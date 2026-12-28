@@ -207,7 +207,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(first, &pool.Deps{
 		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: settleLog{r.log},
-		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Renamed: atGitHub.readAgain, Log: r.log,
+		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: atGitHub.readAgain, Log: r.log,
 	})
 	settings := func() *config.Config { return first.Config }
 	keeper := history.NewHousekeeper(st, settings, r.log)

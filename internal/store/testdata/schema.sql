@@ -89,8 +89,7 @@ CREATE TABLE repositories(
 	number integer primary key, -- GitHub's
 	account integer not null references accounts(number),
 	name text not null,
-	private integer not null check(private in (0, 1)),
-	read_at integer not null -- when the reading began that says so
+	private integer not null check(private in (0, 1))
 ) strict;
 CREATE TABLE routes(
 	repo text not null primary key,

@@ -2,10 +2,7 @@ package pool
 
 import (
 	"context"
-	"errors"
 	"time"
-
-	"github.com/cplieger/manade/internal/github"
 )
 
 const (
@@ -14,8 +11,8 @@ const (
 	proofAge = time.Minute
 	// proofRetry spaces the reads of a scope whose last read failed.
 	proofRetry = time.Minute
-	// recheckEvery is the pass that reads every scope's visibility, idle
-	// ones included, and its installation.
+	// recheckEvery is the pass that reads every scope's visibility, idle and
+	// public ones included.
 	recheckEvery = 10 * time.Minute
 	// proofTick is how often the loop looks for a read due.
 	proofTick = 5 * time.Second
@@ -29,8 +26,7 @@ const (
 // runVisibility reads visibility until ctx ends: a scope a poll found
 // stale or the generation added at once, one a poll reported above its
 // assignments before its proof lapses, a failed one proofRetry after its
-// last read, and every scope each recheckEvery, then the installations
-// behind them.
+// last read, and every scope each recheckEvery.
 func (g *generation) runVisibility(ctx context.Context) {
 	t := time.NewTicker(proofTick)
 	defer t.Stop()
@@ -66,21 +62,15 @@ func (g *generation) visibility(ctx context.Context) {
 	g.routing(ctx, all, now)
 	if all {
 		g.reg.prune(ctx, g)
-		for _, gh := range g.distinct() {
-			if err := gh.ScaleSets.Recheck(ctx); err != nil && ctx.Err() == nil {
-				g.log.Warn("Resolving the scopes' installations failed, so their clients stay as they are until the next pass", "error", err)
-			}
-		}
 	}
 }
 
-// unread answers the scopes to read at now, and with all every one that is not
-// known to be public; g.mu is held.
+// unread answers the scopes to read at now, every one with all; g.mu is held.
 func (g *generation) unread(now time.Time, all bool) []*scope {
 	var out []*scope
 	for i := range g.cfg.Scopes {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
-		if g.connected(&sc.cfg.Place) && !sc.public && (all || sc.wanted || sc.refresh(now) || !sc.failed.IsZero() && now.Sub(sc.read) >= proofRetry) {
+		if g.connected(&sc.cfg.Place) && (all || !sc.public && (sc.wanted || sc.refresh(now) || !sc.failed.IsZero() && now.Sub(sc.read) >= proofRetry)) {
 			out = append(out, sc)
 		}
 	}
@@ -120,22 +110,24 @@ func (g *generation) look(ctx context.Context, sc *scope) bool {
 }
 
 // verdict records a visibility read of sc begun at at; g.mu is held. A
-// scope proven public stays public for as long as the settings serve it:
-// its sessions close and its idle runners are removed.
+// scope proven public is served no more, its sessions close and its idle runners
+// are removed, until a later read proves it private.
 func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 	sc.wanted, sc.read = false, at
 	switch {
 	case err != nil:
-		if errors.Is(err, github.ErrRenamed) {
-			g.d.Renamed()
-		}
 		if sc.failed.IsZero() {
 			sc.failed = at
+			g.d.Reread()
 			g.log.Warn("Reading a scope's visibility failed, so the pool funds nothing for it until a read succeeds",
 				"scope", sc.cfg.Name, "error", err)
 		}
 	case !private:
+		if sc.public {
+			return
+		}
 		sc.public = true
+		g.d.Reread()
 		g.log.Error("A scope's repository is public or its runner group admits public repositories, so the pool stops serving it",
 			"scope", sc.cfg.Name)
 		g.reg.closeScope(sc.cfg.Key)
@@ -145,6 +137,11 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 		}
 		g.wakeAll()
 	default:
+		if sc.public {
+			sc.public = false
+			g.log.Info("A scope is private again, so the pool serves it", "scope", sc.cfg.Name)
+			wake(g.reensure) // which opens its sessions
+		}
 		if !sc.failed.IsZero() {
 			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Name, "after", at.Sub(sc.failed).String())
 		}

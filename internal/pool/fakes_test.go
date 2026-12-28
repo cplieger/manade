@@ -476,6 +476,8 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 // fakeGitHub is GitHub's scale sets and REST reads: registrations by ID,
 // and the ones that hold a job, which GitHub refuses to remove.
 type fakeGitHub struct {
+	// refuses fails every read of a runner.
+	refuses bool
 	// renamed is the name of a repository that has another one now.
 	renamed string
 	cfg     *config.Config
@@ -650,8 +652,6 @@ func (g *fakeGitHub) RemoveRunner(_ context.Context, _ *config.Scope, id int64) 
 	return nil
 }
 
-func (*fakeGitHub) Recheck(context.Context) error { return nil }
-
 // goneKey names a scale set in fakeGitHub.gone.
 func goneKey(scope string, id int) string { return strings.ToLower(scope) + "\x00" + strconv.Itoa(id) }
 
@@ -673,7 +673,7 @@ func (g *fakeGitHub) Private(_ context.Context, s *config.Scope) (bool, error) {
 		return false, errors.New("fake: GitHub is unreachable")
 	}
 	if g.renamed == s.Name {
-		return false, github.ErrRenamed
+		return false, errors.New("fake: it has another name now")
 	}
 	return !g.public[s.Key], nil
 }
@@ -681,6 +681,9 @@ func (g *fakeGitHub) Private(_ context.Context, s *config.Scope) (bool, error) {
 func (g *fakeGitHub) Runner(_ context.Context, _ *config.Place, id int64) (github.Runner, bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.refuses {
+		return github.Runner{}, false, errors.New("fake: the key is refused")
+	}
 	return github.Runner{Busy: g.busy[id]}, g.regs[id], nil
 }
 
@@ -1002,8 +1005,8 @@ type rig struct {
 	hostLog  *fakeHostLog
 	hosts    []*fakeHost
 	rev      uint64
-	// renamed counts the pool's calls of Renamed.
-	renamed int
+	// rereads counts the pool's calls of Reread.
+	rereads int
 }
 
 func newRig(t testing.TB, cfg *config.Config) *rig { return buildRig(t, cfg, &logBuf{}) }
@@ -1059,7 +1062,7 @@ func (r *rig) restart() {
 	r.sessions.endAll()
 	r.m = newFakeMetrics()
 	r.reg = NewRegistry(r.settings(), &Deps{
-		Links: r.links, Metrics: r.m, Runs: r.runs, Hosts: r.hostLog, Settle: r.settler, Records: r.records, Routes: r.records, Renamed: func() { r.renamed++ },
+		Links: r.links, Metrics: r.m, Runs: r.runs, Hosts: r.hostLog, Settle: r.settler, Records: r.records, Routes: r.records, Reread: func() { r.rereads++ },
 		Log: slog.New(slog.NewTextHandler(r.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	r.reg.now = func() time.Time { return r.now }
@@ -1107,9 +1110,8 @@ func (r *rig) prove() {
 // pass runs the ensures due, the visibility reads due, each host's pass
 // in turn, the pool-wide step, the proofs the passes asked for, and the starts.
 func (r *rig) pass() {
-	if r.p.retryEnsure(context.Background()) {
-		r.reg.sync()
-	}
+	r.p.retryEnsure(context.Background())
+	r.reg.sync()
 	r.p.visibility(context.Background())
 	for i := range r.p.hosts {
 		r.p.passHost(context.Background(), i)

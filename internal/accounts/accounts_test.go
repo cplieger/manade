@@ -151,7 +151,11 @@ func (r *rig) saveToken() {
 func (r *rig) read() {
 	r.t.Helper()
 	r.now = r.now.Add(time.Minute)
-	if err := r.reader.Read(r.t.Context()); err != nil {
+	keys, err := r.st.Credentials(r.t.Context())
+	for i := range keys {
+		err = errors.Join(err, r.reader.Read(r.t.Context(), &keys[i]))
+	}
+	if err != nil {
 		r.t.Fatal(err)
 	}
 }

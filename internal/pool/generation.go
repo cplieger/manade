@@ -385,14 +385,15 @@ func (g *generation) runEnsure(ctx context.Context) {
 // failed or that lost a scale set and opens the sessions they need.
 func (g *generation) ensureTick(ctx context.Context) {
 	g.reg.record(ctx, nil)
-	if g.retryEnsure(ctx) && ctx.Err() == nil {
+	g.retryEnsure(ctx)
+	if ctx.Err() == nil {
 		g.reg.sync()
 	}
 }
 
 // retryEnsure ensures again each scope whose last ensure failed or that
-// lost a scale set, and reports whether any was due.
-func (g *generation) retryEnsure(ctx context.Context) bool {
+// lost a scale set.
+func (g *generation) retryEnsure(ctx context.Context) {
 	g.mu.Lock()
 	var due []*scope
 	for i := range g.cfg.Scopes {
@@ -402,7 +403,6 @@ func (g *generation) retryEnsure(ctx context.Context) bool {
 	}
 	g.mu.Unlock()
 	g.ensureAll(ctx, due)
-	return len(due) > 0
 }
 
 // addSet records a scale set Ensure found or created; g.mu is held.
@@ -459,8 +459,7 @@ func (g *generation) takeOver(old *generation) {
 	for key, sc := range g.scopes {
 		if o := old.scopes[key]; o != nil {
 			sc.carry(o)
-			// Under a new key or a new name the last read says nothing.
-			sc.wanted = sc.wanted || old.side(&o.cfg.Place) != g.side(&sc.cfg.Place) || o.cfg.Name != sc.cfg.Name
+			sc.wanted = sc.wanted || old.side(&o.cfg.Place) != g.side(&sc.cfg.Place)
 		}
 	}
 	for key, r := range g.repos {
@@ -570,10 +569,14 @@ func sameSpec(a, b *config.Profile) bool {
 	return reflect.DeepEqual(x, y)
 }
 
-// carry takes old's state for the same scope key.
+// carry takes old's state for the same scope key. The last read of one that has
+// another name now says nothing of who has that name.
 func (sc *scope) carry(o *scope) {
 	sc.proof, sc.read, sc.failed, sc.above = o.proof, o.read, o.failed, o.above
 	sc.unregister, sc.public, sc.wanted = o.unregister, o.public, o.wanted
+	if o.cfg.Name != sc.cfg.Name {
+		sc.proof, sc.wanted = time.Time{}, true
+	}
 }
 
 // carry takes old's state for the same repository.

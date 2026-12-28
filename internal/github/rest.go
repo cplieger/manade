@@ -82,8 +82,7 @@ type REST struct {
 	api    string
 }
 
-// NewREST builds the REST side under gh's credential over tr. It sends
-// nothing: installations resolve on first use.
+// NewREST builds the REST side under gh's credential over tr. It sends nothing.
 func NewREST(gh *Key, tr http.RoundTripper, rec Recorder, log *slog.Logger) *REST {
 	return newREST(gh, tr, apiBase, rec, log)
 }
@@ -147,14 +146,10 @@ func (r *REST) get(ctx context.Context, c *http.Client, src forgeapi.CredentialS
 	return r.request(ctx, c, src, http.MethodGet, u, nil)
 }
 
-// request is get for any method, with body sent as JSON when not nil. A
-// token refused for a reinstall is counted as an installation error too.
+// request is get for any method, with body sent as JSON when not nil.
 func (r *REST) request(ctx context.Context, c *http.Client, src forgeapi.CredentialSource, method, u string, body []byte) (answer, error) {
 	token, err := src.Token(ctx)
 	if err != nil {
-		if r.auth.reinstalled(src, err) {
-			r.failure(ctx, opInstallation)
-		}
 		return answer{}, fmt.Errorf("github: token: %w", err)
 	}
 	for i := 0; ; i++ {
@@ -253,9 +248,8 @@ func restPath(s *config.Place) string {
 var (
 	errNoGroup      = errors.New("github: the scope's runner group is not among the account's runner groups")
 	errGroupsUnseen = errors.New("github: the account's runner groups answer 404, so the token may not see the account")
-	// ErrRenamed is a repository under another name than its scope's.
-	ErrRenamed     = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
-	errGroupPublic = errors.New("github: the runner group answer carries no public-repository setting")
+	errRenamed      = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
+	errGroupPublic  = errors.New("github: the runner group answer carries no public-repository setting")
 )
 
 // failure counts a failed call of op and reports true, or reports false
@@ -297,7 +291,7 @@ func (r *REST) private(ctx context.Context, s *config.Scope) (bool, error) {
 			err = errors.New("github: the repository answer carries no visibility or owner")
 		}
 		if err == nil && *repo.Private && repo.Owner.ID == s.Account && !urlform.EqualASCIIFold(repo.Name, s.Name) {
-			err = ErrRenamed
+			err = errRenamed
 		}
 		return err == nil && *repo.Private && repo.Owner.ID == s.Account, err
 	}

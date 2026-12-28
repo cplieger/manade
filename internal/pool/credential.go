@@ -32,7 +32,6 @@ func (refusing) JIT(context.Context, *config.Scope, github.ScaleSet, string) (gi
 }
 
 func (refusing) RemoveRunner(context.Context, *config.Scope, int64) error { return errNoCredential }
-func (refusing) Recheck(context.Context) error                            { return nil }
 
 func (refusing) Exists(context.Context, *config.Scope, github.ScaleSet) (bool, error) {
 	return false, errNoCredential

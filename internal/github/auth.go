@@ -1,8 +1,6 @@
 package github
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"sync"
@@ -37,9 +35,8 @@ var (
 	variableGrant = map[string]string{metadata: read, "actions_variables": "write"}
 )
 
-// sourceKey names a scope's token source: its key, its configured
-// installation, since a changed installation_id needs a source of its own,
-// and whether it mints the variable grant.
+// sourceKey names a scope's token source: its key, its installation, since one
+// installed anew has another, and whether it mints the variable grant.
 type sourceKey struct {
 	key          string
 	installation int64
@@ -51,19 +48,15 @@ type sourceKey struct {
 // has its own, whose grant names only its repository: GitHub refuses a
 // whole mint with a 422, which forgeapi holds as terminal, when one named
 // repository is gone from the installation. An organization scope's grant
-// names no repository. An App source is made on a scope's first use and
-// again after a reinstall ended one.
+// names no repository. An App source is made on a scope's first use.
 type auth struct {
 	gh      *Key
 	byScope map[sourceKey]forgeapi.CredentialSource
-	// proven holds each configured installation_id GitHub answered for its
-	// scope's account.
-	proven map[sourceKey]bool
-	mu     sync.Mutex
+	mu      sync.Mutex
 }
 
 func newAuth(gh *Key) *auth {
-	return &auth{gh: gh, byScope: map[sourceKey]forgeapi.CredentialSource{}, proven: map[sourceKey]bool{}}
+	return &auth{gh: gh, byScope: map[sourceKey]forgeapi.CredentialSource{}}
 }
 
 // app reports whether the credential is a GitHub App.
@@ -86,11 +79,7 @@ func (a *auth) sourceFor(s *config.Place, variables bool) (forgeapi.CredentialSo
 	if src, ok := a.byScope[k]; ok {
 		return src, nil
 	}
-	in := selector(s)
-	if s.InstallationID != 0 {
-		in = creds.InstallationByID(s.InstallationID)
-	}
-	src, err := creds.NewAppSource(a.gh.Connection, a.gh.App, creds.AppSourceConfig{Installation: in, Grant: grant(s, variables)}, a.gh.Options...)
+	src, err := creds.NewAppSource(a.gh.Connection, a.gh.App, creds.AppSourceConfig{Installation: creds.InstallationByID(s.InstallationID), Grant: grant(s, variables)}, a.gh.Options...)
 	if err != nil {
 		return nil, fmt.Errorf("github: token source for %s: %w", s.Name, err)
 	}
@@ -107,13 +96,6 @@ func (a *auth) limit(s *config.Place) string {
 	return strconv.FormatInt(s.Account, 10)
 }
 
-func selector(s *config.Place) creds.Installation {
-	if s.Kind == config.ScopeRepo {
-		return creds.InstallationOfRepo(s.Name)
-	}
-	return creds.InstallationOfOrg(s.Owner)
-}
-
 // grant is s's REST grant, or its routing variable's: a repo scope's names
 // its one repository, an organization scope's none.
 func grant(s *config.Place, variables bool) creds.AppGrant {
@@ -125,88 +107,4 @@ func grant(s *config.Place, variables bool) creds.AppGrant {
 		g.Permissions = variableGrant
 	}
 	return g
-}
-
-// reinstalled reports whether err is src's forgeapi.CodeCredentialChanged:
-// after a mint for its installation answered 404, GitHub named another
-// installation for the scope's account, and src stays ended. It drops the
-// entry holding src and the scope's other grant with it, so the scope's
-// next call builds sources that look its installation up. An entry no
-// longer holding src is not matched.
-func (a *auth) reinstalled(src forgeapi.CredentialSource, err error) bool {
-	fe, ok := errors.AsType[*forgeapi.Error](err)
-	if !ok || fe.Code != forgeapi.CodeCredentialChanged {
-		return false
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for k, held := range a.byScope {
-		if held == src {
-			delete(a.byScope, sourceKey{k.key, k.installation, false})
-			delete(a.byScope, sourceKey{k.key, k.installation, true})
-			break
-		}
-	}
-	return true
-}
-
-// installation answers the App installation that serves s: its configured
-// installation_id once GitHub answered it for s's account, or the account's
-// installation as s's source holds it. A reinstall's new ID shows on the
-// source built after the old one answered forgeapi.CodeCredentialChanged.
-// It answers 0 under a PAT. A failed lookup is counted as an installation
-// error.
-func (r *REST) installation(ctx context.Context, s *config.Place) (int64, error) {
-	if !r.auth.app() {
-		return 0, nil
-	}
-	if s.InstallationID != 0 {
-		return s.InstallationID, r.proveInstallation(ctx, s)
-	}
-	src, err := r.auth.source(s)
-	if err != nil {
-		return 0, err
-	}
-	app, ok := src.(*creds.AppSource)
-	if !ok {
-		return 0, fmt.Errorf("github: no App token source for %s", s.Name)
-	}
-	return r.resolve(ctx, s, app)
-}
-
-// proveInstallation checks once per source that s's configured
-// installation_id is the one GitHub answers for its account.
-func (r *REST) proveInstallation(ctx context.Context, s *config.Place) error {
-	k := sourceKey{s.Key, s.InstallationID, false}
-	r.auth.mu.Lock()
-	done := r.auth.proven[k]
-	r.auth.mu.Unlock()
-	if done {
-		return nil
-	}
-	src, err := creds.NewAppSource(r.auth.gh.Connection, r.auth.gh.App, creds.AppSourceConfig{Installation: selector(s), Grant: grant(s, false)}, r.auth.gh.Options...)
-	if err != nil {
-		return fmt.Errorf("github: installation lookup for %s: %w", s.Name, err)
-	}
-	id, err := r.resolve(ctx, s, src)
-	if err != nil {
-		return err
-	}
-	if id != s.InstallationID {
-		return fmt.Errorf("github: %s is served by installation %d, not the configured installation_id %d", s.Name, id, s.InstallationID)
-	}
-	r.auth.mu.Lock()
-	r.auth.proven[k] = true
-	r.auth.mu.Unlock()
-	return nil
-}
-
-func (r *REST) resolve(ctx context.Context, s *config.Place, src *creds.AppSource) (int64, error) {
-	id, err := src.Resolve(ctx)
-	if err != nil {
-		r.failure(ctx, opInstallation)
-		r.auth.reinstalled(src, err)
-		return 0, fmt.Errorf("github: installation for %s: %w", s.Name, err)
-	}
-	return id, nil
 }

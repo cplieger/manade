@@ -106,20 +106,18 @@ const (
 
 // listen is one scale set's session loop. last is when the last answered
 // poll began, or the session was created; failing is when polls began to
-// fail, zero while they answer. c is the loop's own client, built for the
-// scope's client generation gen.
+// fail, zero while they answer. c is the loop's own client.
 type listen struct {
 	failing time.Time
 	last    time.Time
 	h       Handler
 	c       *scaleset.Client
 	log     *slog.Logger
-	sc      *scopeClient
+	scope   *config.Scope
 	s       *ScaleSets
 	sess    *scaleset.MessageSessionClient
 	owner   string
 	ss      ScaleSet
-	gen     int
 	id      int
 	prev    ended
 }
@@ -129,18 +127,18 @@ type listen struct {
 // it and returns once the close is done; a create answered not found ends
 // it at once through Handler.Lost. Every other failure is counted, logged
 // and retried. Before each poll, when more than 60 seconds have passed
-// since the last answered poll began, or the scope's client was rebuilt
-// (Recheck), it replaces the session: a holder whose claim lapsed still
-// receives every message beside its successor.
+// since the last answered poll began, it replaces the session: a holder whose
+// claim lapsed still receives every message beside its successor. A scope under
+// another name or installation needs another Listen.
 func (s *ScaleSets) Listen(ctx context.Context, scope *config.Scope, ss ScaleSet, owner string, h Handler) {
-	l := &listen{s: s, h: h, sc: s.scope(scope), ss: ss, owner: owner, log: s.rest.log.With("scope", scope.Name, "profile", ss.Profile)}
+	l := &listen{s: s, h: h, scope: scope, ss: ss, owner: owner, log: s.rest.log.With("scope", scope.Name, "profile", ss.Profile)}
 	defer l.close(ctx)
 	for ctx.Err() == nil {
 		if l.sess == nil && !l.open(ctx) {
 			return
 		}
 		start := s.now()
-		if _, _, gen := l.sc.get(); gen != l.gen || start.Sub(l.last) > maxGap {
+		if start.Sub(l.last) > maxGap {
 			l.prev = l.close(ctx)
 			continue
 		}
@@ -196,23 +194,19 @@ func (l *listen) opened(sess *scaleset.MessageSessionClient, o *opening) {
 	l.h.Opened(l.ss, *cmp.Or(statsOf(sess.Session().Statistics), &Stats{}))
 }
 
-// create opens a session on the loop's own client, built again when the
-// scope's installation changed. The client is never shared: scaleset holds
+// create opens a session on the loop's own client. The client is never shared: scaleset holds
 // a client's token lock across the token requests and their retries,
 // ignoring ctx (https://github.com/actions/scaleset/blob/v0.5.0/client.go#L1083),
 // so a shared one makes a create or close wait out another caller's refresh.
 func (l *listen) create(ctx context.Context) (*scaleset.MessageSessionClient, error) {
 	ctx, cancel := createCut(scaleset.WithRequestRetry(ctx, noRetry), createTimeout)
 	defer cancel()
-	if _, err := l.s.client(ctx, l.sc); err != nil {
-		return nil, err
-	}
-	if _, id, gen := l.sc.get(); l.c == nil || gen != l.gen {
-		c, err := l.s.build(ctx, l.sc.settings().Name, id)
+	if l.c == nil {
+		c, err := l.s.build(ctx, l.scope)
 		if err != nil {
 			return nil, err
 		}
-		l.c, l.gen = c, gen
+		l.c = c
 	}
 	sess, err := l.c.MessageSessionClient(ctx, l.ss.ID, l.owner)
 	if err != nil {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -58,38 +57,31 @@ func (j JIT) Agent() hostapi.Agent {
 var ErrRunnerBusy = errors.New("github: the runner is running a job")
 
 // ScaleSets is one credential's scale set side: an actions/scaleset client
-// per scope for Ensure, JIT and RemoveRunner, made on the scope's first use
-// for its installation; each Listen builds its own. Every call names its
+// per scope for Ensure, JIT and RemoveRunner, made on the scope's first use;
+// each Listen builds its own. Every call names its
 // scope, so it serves every settings revision under that credential. Its
 // methods are safe for concurrent use. Ensure, JIT and RemoveRunner keep
 // scaleset's retries, which wait out GitHub's Retry-After up to 4 times; a
 // wait that would pass ctx's deadline ends the call with GitHub's refusal
 // instead, so give each call one.
 type ScaleSets struct {
-	rest *REST
-	key  *creds.AppKey
-	hc   *http.Client
-	now  func() time.Time
-	// resolve is REST.installation, a test seam: a reinstall shows there
-	// once a mint for the old installation answered 404, forgeapi's
-	// five-minute hold passed and the scope's source was rebuilt.
-	resolve func(context.Context, *config.Place) (int64, error)
-	byKey   map[string]*scopeClient
-	gh      *Key
-	info    scaleset.SystemInfo
-	web     string
-	mu      sync.Mutex
+	rest  *REST
+	key   *creds.AppKey
+	hc    *http.Client
+	now   func() time.Time
+	byKey map[string]*scopeClient
+	gh    *Key
+	info  scaleset.SystemInfo
+	web   string
+	mu    sync.Mutex
 }
 
-// scopeClient is one scope's client. gen counts the clients built, so a
-// session opened on an older installation knows to reopen. scope is the
-// scope's settings as the last call named them.
+// scopeClient is one scope's client, nil until its first use under the name and
+// the installation of scope, the scope's settings as the last call named them.
 type scopeClient struct {
-	c            *scaleset.Client
-	scope        config.Scope
-	installation int64
-	gen          int
-	mu           sync.Mutex
+	c     *scaleset.Client
+	scope config.Scope
+	mu    sync.Mutex
 }
 
 // NewScaleSets builds the scale set side under gh's credential over tr;
@@ -100,7 +92,7 @@ func NewScaleSets(gh *Key, tr http.RoundTripper, r *REST, version string) *Scale
 
 func newScaleSets(gh *Key, tr http.RoundTripper, r *REST, version, web string) *ScaleSets {
 	return &ScaleSets{
-		rest: r, key: gh.App, now: time.Now, resolve: r.installation, byKey: map[string]*scopeClient{}, gh: gh, web: web,
+		rest: r, key: gh.App, now: time.Now, byKey: map[string]*scopeClient{}, gh: gh, web: web,
 		// scaleset keeps its own retries above the client, and raises the
 		// timeout for its long poll.
 		hc:   &http.Client{Transport: tr, Timeout: 3 * requestTimeout},
@@ -108,9 +100,7 @@ func newScaleSets(gh *Key, tr http.RoundTripper, r *REST, version, web string) *
 	}
 }
 
-// scope answers the client of sc's key, taking sc's settings: a changed
-// installation_id is resolved at the next call and rebuilds the client, as a
-// new name does, which its address holds.
+// scope answers the client of sc's key under sc's settings.
 func (s *ScaleSets) scope(sc *config.Scope) *scopeClient {
 	s.mu.Lock()
 	c := s.byKey[sc.Key]
@@ -120,65 +110,32 @@ func (s *ScaleSets) scope(sc *config.Scope) *scopeClient {
 	}
 	s.mu.Unlock()
 	c.mu.Lock()
-	if c.scope.Name != sc.Name {
+	defer c.mu.Unlock()
+	if c.scope.Name != sc.Name || c.scope.InstallationID != sc.InstallationID {
 		c.c = nil
 	}
 	c.scope = *sc
-	c.mu.Unlock()
 	return c
 }
 
-func (sc *scopeClient) get() (c *scaleset.Client, installation int64, gen int) {
-	sc.mu.Lock()
-	defer sc.mu.Unlock()
-	return sc.c, sc.installation, sc.gen
-}
-
-func (sc *scopeClient) settings() config.Scope {
-	sc.mu.Lock()
-	defer sc.mu.Unlock()
-	return sc.scope
-}
-
-// client answers sc's client, resolving the scope's installation the first
-// time.
+// client answers sc's client, built the first time.
 func (s *ScaleSets) client(ctx context.Context, sc *scopeClient) (*scaleset.Client, error) {
-	if c, _, _ := sc.get(); c != nil {
-		return c, nil
-	}
-	scope := sc.settings()
-	id, err := s.resolve(ctx, &scope.Place)
-	if err != nil {
-		return nil, err
-	}
-	return s.install(ctx, sc, &scope, id)
-}
-
-// install builds sc's client for installation id unless its current one
-// already serves it.
-func (s *ScaleSets) install(ctx context.Context, sc *scopeClient, scope *config.Scope, id int64) (*scaleset.Client, error) {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
-	if sc.c != nil && sc.installation == id {
-		return sc.c, nil
+	if sc.c == nil {
+		c, err := s.build(ctx, &sc.scope)
+		if err != nil {
+			return nil, err
+		}
+		sc.c = c
 	}
-	c, err := s.build(ctx, scope.Name, id)
-	if err != nil {
-		return nil, err
-	}
-	if sc.c != nil {
-		s.rest.log.Info("The App installation changed, so the scope's sessions reopen on the new one",
-			"scope", scope.Name, "from", sc.installation, "to", id)
-	}
-	sc.c, sc.installation = c, id
-	sc.gen++
-	return c, nil
+	return sc.c, nil
 }
 
-// build makes a client for the scope named name on installation id. It
-// sends nothing to GitHub but what a token's source sends.
-func (s *ScaleSets) build(ctx context.Context, name string, id int64) (*scaleset.Client, error) {
-	u := s.web + "/" + name
+// build makes a client for scope. It sends nothing to GitHub but what a token's
+// source sends.
+func (s *ScaleSets) build(ctx context.Context, scope *config.Scope) (*scaleset.Client, error) {
+	u := s.web + "/" + scope.Name
 	opts := []scaleset.HTTPOption{scaleset.WithHTTPClient(s.hc), scaleset.WithLogger(s.rest.log)}
 	var c *scaleset.Client
 	var err error
@@ -191,39 +148,16 @@ func (s *ScaleSets) build(ctx context.Context, name string, id int64) (*scaleset
 		}
 	} else {
 		c, err = scaleset.NewClientWithJWTProvider(scaleset.ClientWithJWTProviderConfig{
-			GitHubConfigURL: u, InstallationID: id, SystemInfo: s.info,
+			GitHubConfigURL: u, InstallationID: scope.InstallationID, SystemInfo: s.info,
 		}, scaleset.JWTProviderFunc(func(ctx context.Context) (string, error) {
 			j, jerr := s.key.JWT(ctx)
 			return j.Reveal(), jerr
 		}), opts...)
 	}
 	if err != nil {
-		return nil, failed("scale set client for "+name, err)
+		return nil, failed("scale set client for "+scope.Name, err)
 	}
 	return c, nil
-}
-
-// Recheck resolves each built client's installation again and rebuilds a
-// client whose installation changed, after a reinstall; that scope's
-// sessions reopen on the new installation from their next poll. A
-// configured installation_id is kept, and a PAT has no installation.
-func (s *ScaleSets) Recheck(ctx context.Context) error {
-	s.mu.Lock()
-	all := slices.Collect(maps.Values(s.byKey))
-	s.mu.Unlock()
-	var errs []error
-	for _, sc := range all {
-		if c, _, _ := sc.get(); c == nil {
-			continue
-		}
-		scope := sc.settings()
-		id, err := s.resolve(ctx, &scope.Place)
-		if err == nil {
-			_, err = s.install(ctx, sc, &scope, id)
-		}
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
 }
 
 // Ensure finds or creates the scale set of each profile of cfg that serves

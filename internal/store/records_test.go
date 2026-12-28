@@ -128,64 +128,25 @@ func reading(id int64, name string, began time.Time) *Account {
 	return &Account{ID: id, Name: name, Credential: "key", ReadAt: began}
 }
 
-// A repository moves from alice to acme. Whichever reading comes in last, the one
-// that began later counts.
-func TestTheLaterReadingOfARepositoryCounts(t *testing.T) {
-	later := at.Add(time.Second)
-	repo := func(name string) []serving.Repository {
-		return []serving.Repository{{ID: 11, Name: name, Private: true}}
-	}
-	for name, tc := range map[string]struct {
-		readings []func(*Store) error
-		want     []serving.Repository
+// The last reading of an account stands for it, and a repository that moved is the
+// account's that was read last.
+func TestAReadingTakesThePlaceOfTheOneBefore(t *testing.T) {
+	s := newStore(t)
+	for i, step := range []struct {
+		account int64
+		repos   []serving.Repository
+		want    []serving.Repository
 	}{
-		"in order": {[]func(*Store) error{
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(1, "alice", at), repo("app"), answers()))
-			},
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(2, "acme", later), repo("moved"), answers()))
-			},
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(1, "alice", later.Add(1e9)), nil, answers()))
-			},
-		}, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}}},
-		"the older one last": {[]func(*Store) error{
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(2, "acme", later), repo("moved"), answers()))
-			},
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(1, "alice", at), repo("app"), answers()))
-			},
-		}, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}}},
-		"an older one without it": {[]func(*Store) error{
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(1, "alice", later), repo("app"), answers()))
-			},
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil, answers()))
-			},
-		}, []serving.Repository{{ID: 11, Account: 1, Name: "app", Private: true}}},
-		"not to be seen any more": {[]func(*Store) error{
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(1, "alice", at), repo("app"), answers()))
-			},
-			func(s *Store) error {
-				return saved(s.SaveReading(t.Context(), reading(1, "alice", later), nil, answers()))
-			},
-		}, nil},
+		{1, []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web"}}, []serving.Repository{{ID: 11, Account: 1, Name: "app", Private: true}, {ID: 12, Account: 1, Name: "web"}}},
+		{2, []serving.Repository{{ID: 11, Name: "moved", Private: true}}, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}, {ID: 12, Account: 1, Name: "web"}}},
+		{1, nil, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			s := newStore(t)
-			for _, read := range tc.readings {
-				if err := read(s); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if got, err := s.GitHub(t.Context()); err != nil || !slices.Equal(got.Repositories, tc.want) {
-				t.Errorf("repositories %+v, %v\nwant %+v", got.Repositories, err, tc.want)
-			}
-		})
+		if err := saved(s.SaveReading(t.Context(), reading(step.account, "anybody", at), step.repos, answers())); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.GitHub(t.Context()); err != nil || !slices.Equal(got.Repositories, step.want) {
+			t.Errorf("reading %d: %+v, %v\nwant %+v", i, got.Repositories, err, step.want)
+		}
 	}
 }
 
@@ -231,6 +192,9 @@ func TestAKeyAndWhatItReached(t *testing.T) {
 	key.Problem = "reconnect"
 	if got, err := s.Credentials(t.Context()); err != nil || !slices.Equal(got, []Credential{key}) {
 		t.Errorf("keys %+v, %v\nwant %+v", got, err, key)
+	}
+	if holds, err := s.HoldsSealedValue(t.Context()); !holds || err != nil {
+		t.Errorf("HoldsSealedValue() with a key for GitHub = %v, %v; want true", holds, err)
 	}
 	if ok, err := s.ResealCredential(t.Context(), "key", 8, "other"); ok || err != nil {
 		t.Errorf("a text for another binding = %v, %v; want it refused", ok, err)

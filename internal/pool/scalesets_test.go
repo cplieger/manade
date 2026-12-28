@@ -185,7 +185,7 @@ func TestALostScaleSetFoundUnderItsIDReopensItsSession(t *testing.T) {
 			Sections: map[string]Section{"default": section(1)},
 		}, &Deps{
 			Links: &fakeLinks{hosts: []*fakeHost{newFakeHost(cfg, "default", sectionHash(1))}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
-			Records: newRecords(), Routes: newRecords(), Renamed: func() {}, Log: slog.New(slog.DiscardHandler),
+			Records: newRecords(), Routes: newRecords(), Reread: func() {}, Log: slog.New(slog.DiscardHandler),
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})

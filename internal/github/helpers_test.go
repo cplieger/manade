@@ -89,8 +89,8 @@ func byNumber(path string) string {
 func installedAs(id int64, s config.Scope) config.Scope { s.InstallationID = id; return s }
 func grouped(group string, s config.Scope) config.Scope { s.RunnerGroup = group; return s }
 
-// load answers settings with each profile scopes serve, and an App's key when
-// app is set and testToken otherwise.
+// load answers settings with each profile scopes serve, and testToken, or with
+// app an App's key, installed as 42 where a scope names no installation.
 func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *Key) {
 	t.Helper()
 	set := config.Defaults()
@@ -101,7 +101,13 @@ func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *Key) 
 			set.Profiles[name] = usual
 		}
 	}
-	cfg := set.Config(slices.Clone(scopes), repos(scopes))
+	scopes = slices.Clone(scopes)
+	for i := range scopes {
+		if app && scopes[i].InstallationID == 0 {
+			scopes[i].InstallationID = 42
+		}
+	}
+	cfg := set.Config(scopes, repos(scopes))
 	gh := &Key{}
 	gh.Connection, gh.Options = Connection(masked.Secret{}, slog.New(slog.DiscardHandler))
 	var err error

@@ -30,6 +30,10 @@ const (
 	problemUnread = "unread"
 )
 
+// listWait bounds one whole list, so that one slow answer does not hold the other
+// keys up for good.
+const listWait = 2 * time.Minute
+
 // Reader reads what the keys reach into the store.
 type Reader struct {
 	store   *store.Store
@@ -59,23 +63,11 @@ func NewReader(o *Options) *Reader {
 	return &Reader{store: o.Store, custody: o.Custody, next: o.Next, log: o.Log, now: time.Now, conn: o.Connection, opts: o.Options}
 }
 
-// Read reads each key's accounts in turn, and saves every account it read whole
-// by itself. An account keeps the key it has. A key or an account that cannot be read keeps what was read
-// before, with the reason. It answers an error only where the store fails.
-func (r *Reader) Read(ctx context.Context) error {
-	keys, err := r.store.Credentials(ctx)
-	if err != nil {
-		return err
-	}
-	for i := range keys {
-		if err := r.readKey(ctx, &keys[i]); err != nil {
-			return err
-		}
-	}
-	return ctx.Err()
-}
-
-func (r *Reader) readKey(ctx context.Context, key *store.Credential) error {
+// Read reads the accounts of key, and saves every one it read whole by itself.
+// An account keeps the key it has. A key or an account that cannot be read keeps
+// what was read before, with the reason. It answers an error only where the store
+// fails.
+func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
 	read := r.readToken
 	if key.Kind == store.CredentialApp {
 		read = r.readApp
@@ -218,6 +210,8 @@ func (r *Reader) began() time.Time { return r.now().UTC().Truncate(time.Millisec
 // list answers every row of call under src, or none: a list that broke off is an
 // error.
 func list[T any, K comparable](ctx context.Context, r *Reader, src forgeapi.CredentialSource, call func(context.Context, *forgeapi.Client, ...forgeapi.ListOption) (forgeapi.Page[T], error), key func(T) K) ([]T, error) {
+	ctx, cancel := context.WithTimeout(ctx, listWait)
+	defer cancel()
 	conn := r.conn
 	conn.Credential = src
 	c, err := forgeapi.Open(ctx, conn, r.opts...)

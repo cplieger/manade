@@ -130,7 +130,7 @@ func TestPrivate(t *testing.T) {
 	}{
 		{name: "privateRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"Acme/App","private":true,"owner":{"id":1}}`, want: true},
 		// Somebody can have made a public repository under the old name.
-		{name: "renamedRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"acme/new","private":true,"owner":{"id":1}}`, fails: true, is: ErrRenamed},
+		{name: "renamedRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"acme/new","private":true,"owner":{"id":1}}`, fails: true, is: errRenamed},
 		{name: "somebodyElsesRepo", scope: "acme/app", path: "/repositories/11", body: `{"private":true,"owner":{"id":2}}`},
 		{name: "publicRepo", scope: "acme/app", path: "/repositories/11", body: `{"private":false,"owner":{"id":1}}`},
 		{name: "noVisibility", scope: "acme/app", path: "/repositories/11", body: `{"owner":{"id":1}}`, fails: true},

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"net/http"
 	"reflect"
@@ -20,8 +21,9 @@ import (
 )
 
 const (
-	// readAccountsEvery is how often what the keys reach is read again.
-	readAccountsEvery = 10 * time.Minute
+	// readAccountsEvery is how often what the keys reach is read again, and
+	// readAccountsRetry how soon where the store failed.
+	readAccountsEvery, readAccountsRetry = 10 * time.Minute, time.Minute
 	// custodyWait bounds the wait for the keys' last saves at the end.
 	custodyWait = 10 * time.Second
 )
@@ -94,25 +96,33 @@ func (a *accountsSide) first(ctx context.Context) (*pool.Settings, error) {
 // run reads GitHub at once, every readAccountsEvery and when readAgain asks, and
 // hands apply the pool's settings where they changed, until ctx ends.
 func (a *accountsSide) run(ctx context.Context, apply func(*pool.Settings)) {
-	t := time.NewTicker(readAccountsEvery)
-	defer t.Stop()
-	for {
+	for ctx.Err() == nil {
+		next := readAccountsEvery
 		if err := a.read(ctx, apply); err != nil && ctx.Err() == nil {
-			a.r.log.Error("What the keys for GitHub reach could not be read or kept, so the pool goes on with what it has", "error", err)
+			a.r.log.Error("The store failed while the accounts at GitHub were read, so they are read again in a minute", "error", err)
+			next = readAccountsRetry
 		}
+		t := time.NewTimer(next)
 		select {
 		case <-ctx.Done():
-			return
 		case <-t.C:
 		case <-a.again:
 		}
+		t.Stop()
 	}
 }
 
+// read reads each key, and what each changed goes to apply before the next.
 func (a *accountsSide) read(ctx context.Context, apply func(*pool.Settings)) error {
-	if err := a.reader.Read(ctx); err != nil {
-		return err
+	keys, err := a.store.Credentials(ctx)
+	err = errors.Join(err, a.publish(ctx, apply))
+	for i := range keys {
+		err = errors.Join(err, a.reader.Read(ctx, &keys[i]), a.publish(ctx, apply))
 	}
+	return err
+}
+
+func (a *accountsSide) publish(ctx context.Context, apply func(*pool.Settings)) error {
 	s, changed, err := a.settings(ctx)
 	if err == nil && changed {
 		a.r.log.Info("What the pool serves at GitHub changed", "accounts", len(s.Sides), "repositories", len(s.Config.Repos))

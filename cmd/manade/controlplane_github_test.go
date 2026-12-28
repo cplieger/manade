@@ -160,6 +160,9 @@ func TestAReadingComesWhenAskedFor(t *testing.T) {
 	connectTo(t, gh)
 	saveToken(t, st, secrets, "key", "text")
 	a := sideOver(t, st, secrets, ticked(11, 12))
+	if _, err := a.first(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	given, ended := make(chan int), make(chan struct{})
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()

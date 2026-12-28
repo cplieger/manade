@@ -47,23 +47,23 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 
 // adoptRunning judges a running runner no record holds, in scope sc: busy
 // is held with the limits its host built it with, and idle is deregistered
-// and removed, since a scale set with no session gets it no job. One of a
-// dropped scope GitHub does not answer for, or any with no credential to
-// ask with, keeps its reservation until it ends or passes its lifetime, so
-// no host waits on a scope it cannot read.
+// and removed, since a scale set with no session gets it no job. One GitHub does
+// not answer for keeps its reservation until it does, or the runner ends or
+// passes its lifetime, so no host waits on a scope it cannot read. With no
+// credential to ask with, one that waited for a job when the credential went is
+// removed: nobody can tell any more whose job it would get.
 func (g *generation) adoptRunning(ctx context.Context, i int, a *action, sc *config.Scope) bool {
 	lr := &a.lr
 	dropped := g.scopes[lr.Scope] == nil
 	gr, found, err := g.side(&sc.Place).REST.Runner(ctx, &sc.Place, int64(lr.RunnerID))
 	switch {
+	case errors.Is(err, errNoCredential) && g.waited(lr.Name):
+		return g.remove(ctx, i, lr.Name)
 	case err != nil && (dropped || errors.Is(err, errNoCredential)):
 		g.hold(i, a, busy)
 		return true
 	case err != nil:
-		if ctx.Err() == nil {
-			g.log.Warn("Reading a runner no record holds failed, so the pass retries it", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "runner", lr.Name, "error", err)
-		}
-		return false
+		return g.holdUnread(ctx, i, a, err)
 	case !found:
 		return g.remove(ctx, i, lr.Name)
 	case gr.Busy:
@@ -80,11 +80,32 @@ func (g *generation) adoptRunning(ctx context.Context, i int, a *action, sc *con
 		g.hold(i, a, busy)
 		return true
 	default:
-		if ctx.Err() == nil {
-			g.log.Warn("Removing an idle runner no record holds failed, so the pass retries it", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "runner", lr.Name, "error", err)
-		}
+		return g.holdUnread(ctx, i, a, err)
+	}
+}
+
+// waited reports a runner that a generation change left waiting for a job.
+func (g *generation) waited(name string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	st, held := g.l.strays[name]
+	return held && st.recheck && !st.busy
+}
+
+// holdUnread keeps the room of a runner that GitHub did not answer for, and has
+// the next pass ask again; it reports false once ctx ended.
+func (g *generation) holdUnread(ctx context.Context, i int, a *action, err error) bool {
+	if ctx.Err() != nil {
 		return false
 	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, held := g.l.strays[a.lr.Name]; !held {
+		g.log.Warn("GitHub did not answer for a runner no record holds, so its room is kept and each pass asks again",
+			"host", g.hosts[i].cfg.Name, "scope", g.nameOf(a.lr.Scope), "runner", a.lr.Name, "error", err)
+	}
+	g.holdStray(i, &a.lr, true)
+	return true
 }
 
 // hold gives an adopted runner its record, or a stray's reservation when
@@ -93,25 +114,31 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 	lr := &a.lr
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r := g.limits(i, &lr.Limits)
 	if a.b == nil {
-		created := g.now()
-		if st, held := g.l.strays[lr.Name]; held {
-			created = st.created
-		}
-		g.l.hold(lr.Name, &stray{res: r, host: i, profile: g.profileIndex(lr.Profile), created: created, scope: lr.Scope})
-		g.l.settle(g.now())
+		g.holdStray(i, lr, false)
 		return
 	}
+	delete(g.l.strays, lr.Name)
 	if _, taken := a.b.runners[lr.Name]; taken {
 		return
 	}
-	rr := a.b.adopt(lr.Name, i, r, state)
+	rr := a.b.adopt(lr.Name, i, g.limits(i, &lr.Limits), state)
 	// The lifetime counts from adoption: a host's clock is never compared
 	// with this one's.
 	rr.id, rr.instance, rr.answered, rr.counted, rr.created = int64(lr.RunnerID), a.inst, a.begin, state == busy, g.now()
 	g.l.settle(g.now())
 	g.log.Info("Adopted a runner", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name, "state", string(lr.State))
+}
+
+// holdStray gives a runner no scale set holds its reservation, and with recheck
+// has the next pass judge it again; g.mu is held.
+func (g *generation) holdStray(i int, lr *hostapi.Runner, recheck bool) {
+	st, held := g.l.strays[lr.Name]
+	if !held {
+		st.created = g.now()
+	}
+	g.l.hold(lr.Name, &stray{res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created, scope: lr.Scope, recheck: recheck})
+	g.l.settle(g.now())
 }
 
 // endStray removes an ended runner of no scale set the settings hold and

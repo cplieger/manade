@@ -24,7 +24,7 @@ type Place struct {
 	Owner string
 	// Repository is set for a repository only.
 	Repository, Account int64
-	// InstallationID is 0 when boot resolves it.
+	// InstallationID is the App's installation at Account, 0 under a token.
 	InstallationID int64
 	Kind           ScopeKind
 }

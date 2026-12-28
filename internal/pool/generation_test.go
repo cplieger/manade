@@ -173,7 +173,7 @@ func TestRunKeepsSessionsAcrossARevisionAndClosesThemAtShutdown(t *testing.T) {
 		side := &GitHub{ScaleSets: gh, REST: gh, Sweep: gh}
 		reg := NewRegistry(&Settings{Config: cfg, Sides: map[int64]*GitHub{0: side}, Revision: 1, Sections: map[string]Section{"default": section(1)}}, &Deps{
 			Links: &fakeLinks{hosts: []*fakeHost{h}}, Metrics: m, Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
-			Records: newRecords(), Routes: newRecords(), Renamed: func() {}, Log: slog.New(slog.DiscardHandler),
+			Records: newRecords(), Routes: newRecords(), Reread: func() {}, Log: slog.New(slog.DiscardHandler),
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
