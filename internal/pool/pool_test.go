@@ -143,7 +143,7 @@ func TestAHostClockSkewChangesNoVerdict(t *testing.T) {
 	})
 }
 
-func TestAnAdoptedRunnerStillStartingIsNotRemoved(t *testing.T) {
+func TestAnAdoptedRunnerStillStartingStaysWhileItsScopeIsPrivate(t *testing.T) {
 	t.Parallel()
 	cfg := oneHost()
 	r := newRig(t, cfg)
@@ -163,6 +163,12 @@ func TestAnAdoptedRunnerStillStartingIsNotRemoved(t *testing.T) {
 	}
 	if r.gh.wasRemoved(id) || len(r.hosts[0].deleted) != 0 {
 		t.Error("an adopted runner still being started was removed")
+	}
+	r.gh.set(func(g *fakeGitHub) { g.privateFail = true })
+	r.p.wantProof(r.p.scopes[app])
+	r.pass()
+	if !r.gh.wasRemoved(id) {
+		t.Error("a runner still being started stays once GitHub could not be asked")
 	}
 }
 
@@ -743,6 +749,139 @@ func TestAPublicScopeIsNotServedAtBootOrAtRunTime(t *testing.T) {
 	}
 	if _, open := r.p.servedSets()[setKey{app, "small"}]; open {
 		t.Error("a scope a boot read as public keeps a session to open")
+	}
+}
+
+// A job GitHub has assigned already gets no runner on an old proof: the
+// repository can have turned public since, or while manade was down.
+func TestARunnerStartsOnlyAfterAFreshReading(t *testing.T) {
+	t.Parallel()
+	t.Run("a fresh proof is enough", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.p.visibility(t.Context())
+		before := r.gh.privateReads
+		r.assign(r.small(), 1, 0)
+		if got := r.hosts[0].running(); len(got) != 1 || r.gh.privateReads != before {
+			t.Errorf("running %v after %d reads, want one runner and no read", got, r.gh.privateReads-before)
+		}
+	})
+	t.Run("an old proof is read again, once", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.now = r.now.Add(proofAge)
+		before := r.gh.privateReads
+		r.assign(r.small(), 1, 0)
+		if got := r.hosts[0].running(); len(got) != 1 || r.gh.privateReads != before+1 {
+			t.Errorf("running %v after %d reads, want one runner after one", got, r.gh.privateReads-before)
+		}
+	})
+	t.Run("a repository that turned public", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.gh.set(func(g *fakeGitHub) { g.public[app] = true })
+		r.now = r.now.Add(proofAge)
+		r.assign(r.small(), 1, 0)
+		if got := r.hosts[0].running(); len(got) != 0 || !r.gh.wasRemoved(1) || r.runners(r.small()) != 0 {
+			t.Errorf("running %v, registration removed %v, %d records; want nothing kept", got, r.gh.wasRemoved(1), r.runners(r.small()))
+		}
+	})
+	t.Run("GitHub cannot be asked", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.gh.set(func(g *fakeGitHub) { g.privateFail = true })
+		r.now = r.now.Add(proofAge)
+		before := r.gh.privateReads
+		r.assign(r.small(), 1, 0)
+		r.starts()
+		if got := r.hosts[0].running(); len(got) != 0 || r.gh.privateReads != before+1 {
+			t.Errorf("running %v after %d reads, want none and one read: the next is a minute later", got, r.gh.privateReads-before)
+		}
+		r.gh.set(func(g *fakeGitHub) { g.privateFail = false })
+		r.now = r.now.Add(proofRetry)
+		r.p.visibility(t.Context())
+		r.starts()
+		if got := r.hosts[0].running(); len(got) != 1 {
+			t.Errorf("running %v once a read succeeded, want the job's runner", got)
+		}
+	})
+	t.Run("a start sent again for a repository that turned public", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.hosts[0].set(func(f *fakeHost) { f.down = true })
+		r.assign(r.small(), 1, 0)
+		r.hosts[0].set(func(f *fakeHost) { f.down = false })
+		r.gh.set(func(g *fakeGitHub) { g.public[app] = true })
+		r.now = r.now.Add(recheckEvery)
+		posts := r.hosts[0].posts
+		r.pass()
+		if got := r.hosts[0].running(); r.hosts[0].posts != posts || len(got) != 0 || !r.gh.wasRemoved(1) {
+			t.Errorf("%d POSTs, running %v, registration removed %v; want none and the registration gone",
+				r.hosts[0].posts-posts, got, r.gh.wasRemoved(1))
+		}
+	})
+}
+
+func TestAPublicRepositorysAssignedJobHoldsNoRoom(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, poolConfig([]hostSpec{{name: "default", cpus: 2, mem: 4}},
+		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web"))
+	r.gh.set(func(g *fakeGitHub) { g.public[app] = true })
+	r.now = r.now.Add(proofAge)
+	r.assign(r.small(), 1, 0)
+	r.assign(r.book("acme/web", "small"), 1, 0)
+	if got := r.hosts[0].running(); len(got) != 1 {
+		t.Errorf("running %v, want the other repository's job on the one slot", got)
+	}
+}
+
+func TestAnIdleRunnerGoesOnceAReadingFails(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.assign(r.small(), 1, 0)
+	r.pass()
+	if got := r.hosts[0].running(); len(got) != 1 {
+		t.Fatalf("running %v, want one idle runner", got)
+	}
+	r.gh.set(func(g *fakeGitHub) { g.privateFail = true })
+	r.p.wantProof(r.p.scopes[app])
+	r.pass()
+	if got := r.hosts[0].running(); len(got) != 0 {
+		t.Errorf("running %v once GitHub could not be asked, want none", got)
+	}
+}
+
+// slowReads takes a while for each reading.
+type slowReads struct {
+	restAPI
+	slow func()
+}
+
+func (s slowReads) Private(ctx context.Context, sc *config.Scope) (bool, error) {
+	private, err := s.restAPI.Private(ctx, sc)
+	s.slow()
+	return private, err
+}
+
+func TestEachReadingIsAsOldAsItsOwnRequest(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}},
+		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web"))
+	r.p.gh.REST = slowReads{r.p.gh.REST, func() { r.now = r.now.Add(proofAge - time.Second) }}
+	r.now = r.now.Add(recheckEvery)
+	select {
+	case <-r.p.kick:
+	default:
+	}
+	r.p.visibility(t.Context())
+	last := r.p.scopes[r.p.cfg.Scopes[len(r.p.cfg.Scopes)-1].Key]
+	if len(r.p.cfg.Scopes) < 2 || !last.proven(r.now) {
+		t.Error("the last scope of a slow pass was read just now and counts as stale")
+	}
+	select {
+	case <-r.p.kick:
+	default:
+		t.Error("no start is looked for after a good reading")
 	}
 }
 

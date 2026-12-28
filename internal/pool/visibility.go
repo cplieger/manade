@@ -7,7 +7,7 @@ import (
 
 const (
 	// proofAge is how long a visibility proof lets a scope be funded past
-	// its assignments.
+	// its assignments, and its assignments start a runner.
 	proofAge = time.Minute
 	// proofRetry spaces the reads of a scope whose last read failed.
 	proofRetry = time.Minute
@@ -65,13 +65,9 @@ func (g *generation) visibility(ctx context.Context) {
 	}
 	g.mu.Unlock()
 	for _, sc := range due {
-		private, err := g.gh.REST.Private(ctx, sc.cfg)
-		if ctx.Err() != nil {
+		if !g.read(ctx, sc) {
 			return
 		}
-		g.mu.Lock()
-		g.verdict(sc, private, err, now)
-		g.mu.Unlock()
 	}
 	g.routing(ctx, all, now)
 	if all {
@@ -80,6 +76,39 @@ func (g *generation) visibility(ctx context.Context) {
 			g.log.Warn("Resolving the scopes' installations failed, so their clients stay as they are until the next pass", "error", err)
 		}
 	}
+}
+
+// read reads sc's visibility outside the lock; it reports false, and records
+// nothing, once ctx ended.
+func (g *generation) read(ctx context.Context, sc *scope) bool {
+	at := g.now()
+	private, err := g.gh.REST.Private(ctx, sc.cfg)
+	if ctx.Err() != nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.verdict(sc, private, err, at)
+	return true
+}
+
+// look reports whether b's scope is private, by its proof or else by a read
+// now: the last thing before a runner starts, since a start can have waited in
+// the queue, on GitHub or for its host.
+func (g *generation) look(ctx context.Context, b *book) bool {
+	g.mu.Lock()
+	sc := g.sets[b].scope
+	proven := sc.proven(g.now())
+	g.mu.Unlock()
+	if proven {
+		return true
+	}
+	if !g.read(ctx, sc) {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return sc.private()
 }
 
 // verdict records a visibility read of sc begun at at; g.mu is held. A
@@ -107,6 +136,7 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Key, "after", at.Sub(sc.failed).String())
 		}
 		sc.failed, sc.proof = time.Time{}, at
+		g.poke()
 	}
 	g.gate()
 }

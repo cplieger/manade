@@ -266,7 +266,7 @@ func (p *Pool) sortOne(w *work, c docker.Summary, now time.Time) {
 		w.adopt = append(w.adopt, c)
 	case now.Sub(r.created) > p.cfg.Profiles[s.profile].MaxLifetime:
 		w.expired = append(w.expired, r)
-	case r.state == idle && (p.stopping || s.scope.public || now.Sub(r.created) > p.cfg.Profiles[s.profile].IdleTimeout):
+	case r.state == idle && (p.stopping || s.scope.refused() || now.Sub(r.created) > p.cfg.Profiles[s.profile].IdleTimeout):
 		w.idle = append(w.idle, r)
 	}
 }

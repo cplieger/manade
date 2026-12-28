@@ -180,12 +180,13 @@ func (p *Pool) proveScopes(ctx context.Context) error {
 	now := p.now()
 	for i := range p.cfg.Scopes {
 		sc := p.scopes[p.cfg.Scopes[i].Key]
+		at := p.now()
 		private, err := p.rest.Private(ctx, sc.cfg)
 		if err == nil && !private {
 			return fmt.Errorf("pool: scope %s is public or admits public repositories, which the pool refuses", sc.cfg.Key)
 		}
 		p.mu.Lock()
-		p.prove(sc, private, err, now)
+		p.prove(sc, private, err, at)
 		p.mu.Unlock()
 	}
 	p.mu.Lock()

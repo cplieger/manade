@@ -348,12 +348,23 @@ func (p *Pool) prove(sc *scope, private bool, err error, at time.Time) {
 			p.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Key, "after", at.Sub(sc.failed).String())
 		}
 		sc.failed, sc.proof = time.Time{}, at
+		p.poke()
 	}
 	p.m.ScopeServing(sc.cfg.Key, p.serving(sc))
 }
 
 // private reports that sc's last visibility read proved it private.
 func (sc *scope) private() bool { return !sc.public && sc.failed.IsZero() && !sc.proof.IsZero() }
+
+// proven is private, by a read under proofAge before now. The wall clock counts
+// too: the monotonic one stands still while the machine sleeps.
+func (sc *scope) proven(now time.Time) bool {
+	return sc.private() && max(now.Sub(sc.proof), now.Round(0).Sub(sc.proof.Round(0))) < proofAge
+}
+
+// refused reports that sc's last visibility read proved it public or failed, so
+// no runner of it may wait for a job.
+func (sc *scope) refused() bool { return sc.public || !sc.failed.IsZero() }
 
 // serving reports whether sc is served: private, and no session of it held
 // by another process.
@@ -412,7 +423,8 @@ type view struct {
 
 // view reads s at now. Its slots are the runners and the assignments that
 // hold a reservation; past them, an idle runner and the headroom of the poll
-// in flight cover its oldest waiting jobs.
+// in flight cover its oldest waiting jobs. A public scope's assignments hold
+// none: no runner will start for them, and no poll reports their end.
 func (p *Pool) view(s *set, now time.Time) view {
 	var v view
 	var runners res
@@ -421,7 +433,10 @@ func (p *Pool) view(s *set, now time.Time) view {
 		runners = runners.plus(r.res)
 	}
 	owed := s.asg.owed()
-	v.slots = v.live + s.asg.committed(v.live)
+	v.slots = v.live
+	if !s.scope.public {
+		v.slots += s.asg.committed(v.live)
+	}
 	extra := 0
 	if s.flight.active {
 		extra = max(0, s.flight.figure-v.slots)
