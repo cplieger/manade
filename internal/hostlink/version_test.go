@@ -103,8 +103,12 @@ func TestAHostOfAnotherMinorConnects(t *testing.T) {
 			if l := r.link(t, "nas", "i1"); l.Version.String() != api {
 				t.Errorf("the link holds version %s", l.Version)
 			}
-			if want := fmt.Sprintf("api=%s behind=%t", api, behind); !strings.Contains(log.String(), want) {
-				t.Errorf("the log lacks %q:\n%s", want, log)
+			// The server logs the connection after its link is up.
+			want := fmt.Sprintf("api=%s behind=%t", api, behind)
+			for deadline := time.Now().Add(5 * time.Second); !strings.Contains(log.String(), want); time.Sleep(5 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("the log lacks %q:\n%s", want, log)
+				}
 			}
 		})
 	}

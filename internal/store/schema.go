@@ -1,111 +1,162 @@
 package store
 
-import (
-	"encoding/binary"
-	"encoding/json"
-	"time"
+import "github.com/cplieger/go/sqlitestore"
 
-	"github.com/cplieger/bolttable"
-)
-
-// schemaName enters every namespace's digest.
-const schemaName = "manade"
-
-// format is the store format this build reads and writes. It changes only
-// with a change no namespace copy can carry, and a build refuses a file of a
-// higher format.
-const format = 1
-
-// stamp is who last opened the file. Every open rewrites it whole, so it
-// holds the format and the build and nothing else.
-type stamp struct {
-	Build  string `json:"build,omitempty"`
-	Format int    `json:"format"`
+// part is manade's own tables of the file. A step that a file has gone
+// through is never edited: a change is a new step.
+//
+// A time is a column "..._at" in whole milliseconds, UTC, NULL where nothing
+// happened yet. What a list, a sum or a check asks for is a column of its own;
+// what is only read together with its row is JSON. Every number of GitHub is
+// github.com's: manade talks to no other server.
+var part = sqlitestore.Part{
+	Name:  "manade",
+	Steps: []sqlitestore.Step{{SQL: tables}},
+	// A restore must not bring back a machine that was let go, a join code or
+	// what a failed job printed.
+	NoBackup: []string{"joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
+	Secret:   []string{"ca.sealed_key"},
 }
 
-// stampKey is the stamp's key in meta. Every other fact meta keeps has a key
-// of its own, which no open writes.
-var stampKey = []byte("store")
+// GitHub compares owner and repository names without case, in ASCII, and so
+// does nocase.
+const tables = `
+create table scale_sets(
+	scope text not null collate nocase,
+	profile text not null,
+	github_id integer not null,
+	ensured_at integer not null,
+	primary key(scope, profile)
+) strict, without rowid;
 
-// tables is every table and index this build declares. meta holds one row
-// per fact, each decoded by its owner, so a write of one fact leaves every
-// other byte for byte; journal holds one row per change to this file's
-// state, keyed in the order written.
-type tables struct {
-	meta             *bolttable.Table[[]byte, json.RawMessage]
-	scaleSets        *bolttable.Table[[]byte, ScaleSet]
-	routes           *bolttable.Table[[]byte, Route]
-	journal          *bolttable.Table[uint64, entry]
-	journalCount     *bolttable.Counter[uint64, entry]
-	runs             *bolttable.Table[uint64, Run]
-	runsByRunner     *bolttable.Index[uint64, Run]
-	runsOpen         *bolttable.Index[uint64, Run]
-	runsByAge        *bolttable.Index[uint64, Run]
-	blobs            *bolttable.Table[uint64, Blob]
-	exits            *bolttable.Table[[]byte, Exit]
-	hostEvents       *bolttable.Table[uint64, HostEvent]
-	hostEventsByHost *bolttable.Index[uint64, HostEvent]
-	hostEventsByAge  *bolttable.Index[uint64, HostEvent]
-	probes           *bolttable.Table[uint64, Probe]
-	probesByHost     *bolttable.Index[uint64, Probe]
-	probesByAge      *bolttable.Index[uint64, Probe]
-	hostSeen         *bolttable.Table[[]byte, HostSeen]
-	poolCA           *bolttable.Table[[]byte, CA]
-	joins            *bolttable.Table[[]byte, Join]
-	pins             *bolttable.Table[[]byte, Pin]
-}
+create table routes(
+	scope text not null collate nocase primary key,
+	variable text not null,
+	value text not null,
+	written_at integer not null
+) strict, without rowid;
 
-var schema, declared = declare(bolttable.NewSchema(schemaName))
+create table journal(
+	id integer primary key autoincrement,
+	done_at integer not null,
+	actor_kind text not null,
+	actor_id text not null,
+	action text not null,
+	subject text not null,
+	outcome text not null,
+	facts text not null check(json_valid(facts))
+) strict;
+create index journal_done on journal(done_at);
 
-var (
-	meta, scaleSets, routes      = declared.meta, declared.scaleSets, declared.routes
-	journal, journalCount        = declared.journal, declared.journalCount
-	runs, runsByRunner, runsOpen = declared.runs, declared.runsByRunner, declared.runsOpen
-	runsByAge, blobs, exits      = declared.runsByAge, declared.blobs, declared.exits
-	hostEvents, hostEventsByHost = declared.hostEvents, declared.hostEventsByHost
-	hostEventsByAge, hostSeen    = declared.hostEventsByAge, declared.hostSeen
-	probes, probesByHost         = declared.probes, declared.probesByHost
-	probesByAge                  = declared.probesByAge
-	poolCA, joins, pins          = declared.poolCA, declared.joins, declared.pins
-)
+create table runs(
+	request integer primary key, -- GitHub's number for one attempt of a job
+	run_id integer not null,
+	scope text not null,
+	repository text not null,
+	workflow_ref text not null,
+	job text not null,
+	event text not null,
+	profile text not null,
+	host text not null,
+	runner text not null,
+	result text not null,
+	result_text text not null,
+	exit text not null,
+	exit_code integer,
+	wait_reason text not null,
+	wait_ms integer not null,
+	duration_ms integer not null,
+	queued_at integer,
+	assigned_at integer,
+	started_at integer,
+	finished_at integer,
+	exited_at integer,
+	ended_at integer,
+	seen_at integer not null,
+	cpu_ms integer,
+	ran_ms integer,
+	peak_memory_bytes integer
+) strict;
+create unique index runs_runner on runs(runner) where runner <> '';
+create index runs_open on runs(host, runner) where runner <> '' and exit = '';
+create index runs_age on runs(coalesce(ended_at, seen_at));
 
-// declare declares every namespace of this build in s.
-func declare(s *bolttable.Schema) (*bolttable.Schema, *tables) {
-	var t tables
-	t.meta = bolttable.Must(bolttable.Define(bolttable.Must(s.Namespace("meta")), prefixMeta, "meta",
-		bolttable.BytesKey{}, bolttable.JSON[json.RawMessage](1), bolttable.TableOptions{}))
-	gh := bolttable.Must(s.Namespace("github"))
-	t.scaleSets = bolttable.Must(bolttable.Define(gh, prefixScaleSets, "scalesets",
-		bolttable.BytesKey{}, bolttable.JSON[ScaleSet](1), bolttable.TableOptions{}))
-	t.routes = bolttable.Must(bolttable.Define(gh, prefixRoutes, "routes",
-		bolttable.BytesKey{}, bolttable.JSON[Route](1), bolttable.TableOptions{}))
-	t.journal = bolttable.Must(bolttable.Define(bolttable.Must(s.Namespace("journal")), prefixJournal, "journal",
-		bolttable.Uint64Key{}, bolttable.JSON[entry](1), bolttable.TableOptions{}))
-	t.journalCount = bolttable.Must(bolttable.DefineCounter(t.journal, "journal_rows", 1, func(uint64, *entry) int64 { return 1 }))
-	hist := bolttable.Must(s.Namespace("history"))
-	t.runs = bolttable.Must(bolttable.Define(hist, prefixRuns, "runs",
-		bolttable.Uint64Key{}, bolttable.JSON[Run](1), bolttable.TableOptions{}))
-	t.runsByRunner, t.runsOpen, t.runsByAge = runIndexes(t.runs)
-	t.blobs = bolttable.Must(bolttable.Define(hist, prefixBlobs, "runblobs",
-		bolttable.Uint64Key{}, bolttable.JSON[Blob](1), bolttable.TableOptions{}))
-	if err := bolttable.CascadePrefix(t.runs, t.blobs, 1, func(id uint64) []byte { return binary.BigEndian.AppendUint64(nil, id) }); err != nil {
-		panic(err)
-	}
-	t.exits = bolttable.Must(bolttable.Define(hist, prefixExits, "exits",
-		bolttable.BytesKey{}, bolttable.JSON[Exit](1), bolttable.TableOptions{}))
-	t.hostEvents = bolttable.Must(bolttable.Define(hist, prefixHostEvents, "hostevents",
-		bolttable.Uint64Key{}, bolttable.JSON[HostEvent](1), bolttable.TableOptions{}))
-	t.hostEventsByHost, t.hostEventsByAge = timeIndexes(t.hostEvents, "hostevents",
-		func(e *HostEvent) string { return e.Host }, func(e *HostEvent) time.Time { return e.At })
-	t.probes = bolttable.Must(bolttable.Define(hist, prefixProbes, "probes",
-		bolttable.Uint64Key{}, bolttable.JSON[Probe](1), bolttable.TableOptions{}))
-	t.probesByHost, t.probesByAge = timeIndexes(t.probes, "probes",
-		func(p *Probe) string { return p.Host }, func(p *Probe) time.Time { return p.At })
-	t.hostSeen = bolttable.Must(bolttable.Define(hist, prefixHostSeen, "hostseen",
-		bolttable.BytesKey{}, bolttable.JSON[HostSeen](1), bolttable.TableOptions{}))
-	en := bolttable.Must(s.Namespace("enrol"))
-	t.poolCA = bolttable.Must(bolttable.Define(en, prefixCA, "ca", bolttable.BytesKey{}, bolttable.JSON[CA](1), bolttable.TableOptions{}))
-	t.joins = bolttable.Must(bolttable.Define(en, prefixJoins, "joins", bolttable.BytesKey{}, bolttable.JSON[Join](1), bolttable.TableOptions{}))
-	t.pins = bolttable.Must(bolttable.Define(en, prefixPins, "pins", bolttable.BytesKey{}, bolttable.JSON[Pin](1), bolttable.TableOptions{}))
-	return s, &t
-}
+create table run_evidence(
+	request integer primary key references runs(request) on delete cascade,
+	stored_at integer not null,
+	log text not null,
+	archive blob
+) strict;
+create index run_evidence_stored on run_evidence(stored_at);
+
+create table early_exits(
+	runner text not null primary key,
+	host text not null,
+	exited_at integer not null,
+	reason text not null,
+	exit_code integer,
+	cpu_ms integer,
+	ran_ms integer,
+	peak_memory_bytes integer,
+	log text not null,
+	archive blob
+) strict;
+
+create table host_events(
+	id integer primary key autoincrement,
+	host text not null,
+	happened_at integer not null,
+	kind text not null,
+	state text not null,
+	detail text not null,
+	outcome text not null,
+	instance text not null,
+	profile text not null,
+	image text not null,
+	digest text not null,
+	count integer not null
+) strict;
+create index host_events_host on host_events(host, happened_at);
+create index host_events_happened on host_events(happened_at);
+
+create table probes(
+	id integer primary key autoincrement,
+	host text not null,
+	ended_at integer not null,
+	instance text not null,
+	proven integer not null check(proven in (0, 1)),
+	unproven text not null,
+	failure text not null,
+	checks text not null check(json_valid(checks)),
+	dropped integer not null
+) strict;
+create index probes_host on probes(host, ended_at);
+create index probes_ended on probes(ended_at);
+
+create table host_seen(
+	host text not null primary key,
+	seen text not null check(json_valid(seen))
+) strict, without rowid;
+
+create table ca(
+	name text not null primary key check(name = 'pool'),
+	created_at integer not null,
+	certificate blob not null,
+	sealed_key text
+) strict;
+
+create table joins(
+	hash blob not null primary key,
+	host text not null,
+	created_at integer not null,
+	expires_at integer not null,
+	used_at integer
+) strict, without rowid;
+
+create table hosts(
+	name text not null primary key,
+	key blob,
+	enrolled_at integer not null,
+	presented_at integer
+) strict, without rowid;
+`

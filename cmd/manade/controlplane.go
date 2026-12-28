@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,11 +13,11 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/cplieger/bolttable"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/history"
@@ -126,41 +127,41 @@ type cpRun struct {
 // servePool holds the store's lock and runs the pool, its host listener,
 // its history and its housekeeping over the open store until ctx ends.
 func servePool(ctx context.Context, r *cpRun) int {
-	path := filepath.Join(r.cfg.DataDir, store.File)
-	st, err := store.New(path, store.Options{Log: r.log, Build: version})
-	if err != nil {
-		r.log.Error("The control plane could not take its store's lock", "file", path, "error", err)
+	folder := filepath.Join(r.cfg.DataDir, store.Folder)
+	st, err := store.Open(ctx, r.cfg.DataDir, store.Options{Log: r.log, Build: version})
+	switch {
+	case errors.Is(err, sqlitestore.ErrLocked):
+		r.log.Error("Another program has the control plane's store open", "folder", folder, "error", err)
 		return 1
+	case err != nil:
+		return outage(ctx, r, folder, err)
 	}
-	code := serveOpen(ctx, r, st, path)
+	code := serveStore(ctx, r, st)
 	if err := st.Close(); err != nil {
-		r.log.Error("The control plane's store did not close cleanly", "file", path, "error", err)
+		r.log.Error("The control plane's store did not close cleanly", "folder", folder, "error", err)
 		return 1
 	}
 	return code
 }
 
-// serveOpen opens st and serves it. A file that cannot open holds the
-// control plane in its outage until ctx ends: /healthz names the failure's
-// class, the log its error, and the file is left as it was.
-func serveOpen(ctx context.Context, r *cpRun, st *store.Store, path string) int {
-	err := st.Open()
-	if err == nil {
-		return serveStore(ctx, r, st)
-	}
-	// New holds the lock, so no open fails with ErrLocked, the one error
-	// OpenFailure does not class.
-	class, _ := bolttable.OpenFailure(err)
-	r.log.Error("The control plane's store cannot open, so the control plane serves nothing until the file is repaired or replaced and it restarts",
-		"file", path, "class", class, "error", err, "ops", r.ops.String())
-	r.health.outage(httpserver.OutageClass(class))
+// outage holds a control plane whose store cannot open, for err, until ctx
+// ends: /healthz names the reason, the log the error, and the files are left
+// as they were.
+func outage(ctx context.Context, r *cpRun, folder string, err error) int {
+	r.log.Error("The control plane's store cannot open, so the control plane serves nothing until the store is repaired or replaced and it restarts",
+		"folder", folder, "error", err, "ops", r.ops.String())
+	r.health.outage(err)
 	<-ctx.Done()
 	r.health.beginDrain()
 	drainHook()
 	return 0
 }
 
-// serveStore runs the pool and its loops over st until ctx ends.
+// stopped is (*store.Store).Stopped, a test seam.
+var stopped = (*store.Store).Stopped
+
+// serveStore runs the pool and its loops over st until ctx ends or the store
+// stops.
 func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	gh, err := githubSide(&r.cfg.GitHub, r.metrics, r.log)
 	if err != nil {
@@ -233,6 +234,15 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 			stopPool()
 		}
 	})
+	storeStopped := false
+	wg.Go(func() {
+		select {
+		case <-stopped(st):
+			storeStopped = true
+			stopPool()
+		case <-after.Done():
+		}
+	})
 	wg.Go(func() { rec.Run(after) })
 	wg.Go(func() { keeper.Run(after) })
 	poolDone := make(chan struct{})
@@ -251,17 +261,27 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	<-poolDone
 	stopAfter()
 	wg.Wait()
+	return stopCode(r.log, storeStopped, hostsErr, tlsErr, adminErr)
+}
+
+// stopCode answers the exit code of a control plane that has stopped, and
+// logs each failure that ended it.
+func stopCode(log *slog.Logger, storeStopped bool, hostsErr, tlsErr, adminErr error) int {
 	code := 0
+	if storeStopped {
+		log.Error("The control plane ends itself, since nobody knows whether its store's last save is on the disk; a new start finds out, and running jobs go on")
+		code = 1
+	}
 	if hostsErr != nil {
-		r.log.Error("The control plane's hosts listener stopped on a failure", "error", hostsErr)
+		log.Error("The control plane's hosts listener stopped on a failure", "error", hostsErr)
 		code = 1
 	}
 	if tlsErr != nil {
-		r.log.Error("The control plane's TLS host listener stopped on a failure", "error", tlsErr)
+		log.Error("The control plane's TLS host listener stopped on a failure", "error", tlsErr)
 		code = 1
 	}
 	if adminErr != nil {
-		r.log.Error("The control plane's admin socket stopped on a failure", "error", adminErr)
+		log.Error("The control plane's admin socket stopped on a failure", "error", adminErr)
 		code = 1
 	}
 	return code

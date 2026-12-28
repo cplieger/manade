@@ -2,7 +2,6 @@ package history
 
 import (
 	"log/slog"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -34,11 +33,8 @@ func openStore(t *testing.T) *store.Store {
 // newStore answers an open store the test closes itself.
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Build: "test", Log: slog.New(slog.DiscardHandler)})
+	st, err := store.Open(t.Context(), t.TempDir(), store.Options{Build: "test", Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Open(); err != nil {
 		t.Fatal(err)
 	}
 	return st
@@ -99,13 +95,9 @@ func blob(t *testing.T, st *store.Store, id uint64) (store.Blob, bool) {
 	t.Helper()
 	var b store.Blob
 	var found bool
-	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
-		return h.Blobs(func(bid uint64, v *store.Blob) (bool, error) {
-			if bid == id {
-				b, found = *v, true
-			}
-			return !found, nil
-		})
+	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) (err error) {
+		b, found, err = h.Blob(id)
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}

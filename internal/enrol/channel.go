@@ -201,7 +201,7 @@ func (e *Enrol) AdmitSocket(ctx context.Context, name string) *httpwire.Error {
 			}
 			return err
 		}
-		held, err := pendingJoin(v, name, now)
+		held, err := v.PendingJoin(name, now)
 		if held {
 			ref = hostlink.NameInUse("a join is pending for this name")
 		}
@@ -212,14 +212,4 @@ func (e *Enrol) AdmitSocket(ctx context.Context, name string) *httpwire.Error {
 		return &httpwire.Error{Code: codes.Unavailable, Message: "the control plane cannot check this host's name now"}
 	}
 	return ref
-}
-
-// pendingJoin reports a pending join for name.
-func pendingJoin(v *store.EnrolView, name string, now time.Time) (bool, error) {
-	held := false
-	err := v.Joins(func(_ []byte, j *store.Join) (bool, error) {
-		held = j.Name == name && pending(j, now)
-		return !held, nil
-	})
-	return held, err
 }

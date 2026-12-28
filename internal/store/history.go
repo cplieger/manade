@@ -2,228 +2,251 @@ package store
 
 import (
 	"context"
-	"encoding/binary"
+	"database/sql"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 // Run is one job run's row, keyed by GitHub's runner request ID,
 // unique per job attempt. A zero time is one not recorded yet.
 type Run struct {
-	QueuedAt   time.Time `json:"queued_at,omitzero"`
-	AssignedAt time.Time `json:"assigned_at,omitzero"`
-	StartedAt  time.Time `json:"started_at,omitzero"`
-	FinishedAt time.Time `json:"finished_at,omitzero"`
-	ExitedAt   time.Time `json:"exited_at,omitzero"`
+	QueuedAt   time.Time
+	AssignedAt time.Time
+	StartedAt  time.Time
+	FinishedAt time.Time
+	ExitedAt   time.Time
 	// EndedAt is the first of FinishedAt and ExitedAt recorded, zero while
 	// the run is open.
-	EndedAt time.Time `json:"ended_at,omitzero"`
+	EndedAt time.Time
 	// SeenAt is when the first message naming the run arrived.
-	SeenAt   time.Time `json:"seen_at"`
-	ExitCode *int      `json:"exit_code,omitempty"`
+	SeenAt   time.Time
+	ExitCode *int
 	// Usage is what the runner used, from its host's exit report.
-	Usage *Usage `json:"usage,omitempty"`
-	Scope string `json:"scope"`
+	Usage *Usage
+	Scope string
 	// Repository is owner/name.
-	Repository  string `json:"repository"`
-	WorkflowRef string `json:"workflow_ref,omitempty"`
-	Job         string `json:"job"`
+	Repository  string
+	WorkflowRef string
+	Job         string
 	// Event is what started the workflow run.
-	Event   string `json:"event,omitempty"`
-	Profile string `json:"profile"`
-	Host    string `json:"host,omitempty"`
-	Runner  string `json:"runner,omitempty"`
+	Event   string
+	Profile string
+	Host    string
+	Runner  string
 	// Result is GitHub's verdict on the job and ResultText its own word;
 	// Exit is the pool's verdict on the runner.
-	Result     string `json:"result,omitempty"`
-	ResultText string `json:"result_text,omitempty"`
-	Exit       string `json:"exit,omitempty"`
+	Result     string
+	ResultText string
+	Exit       string
 	// WaitReason is the pool's job reason the run waited under longest while
 	// queued, empty when the pool saw it waiting under none.
-	WaitReason string `json:"wait_reason,omitempty"`
-	WaitMS     int64  `json:"wait_ms,omitempty"`
-	DurationMS int64  `json:"duration_ms,omitempty"`
-	RunID      int64  `json:"run_id"`
-	ID         uint64 `json:"id"`
+	WaitReason string
+	WaitMS     int64
+	DurationMS int64
+	RunID      int64
+	ID         uint64
 }
 
 // Usage is what a run's runner used over its container's life,
 // in whole milliseconds; PeakMemory is 0 when its host read none.
 type Usage struct {
-	CPUMS      int64 `json:"cpu_ms"`
-	RanMS      int64 `json:"ran_ms"`
-	PeakMemory int64 `json:"peak_memory,omitempty"`
-}
-
-// age is when a run leaves the history: its end, or its first message
-// while open.
-func (r *Run) age() time.Time {
-	if !r.EndedAt.IsZero() {
-		return r.EndedAt
-	}
-	return r.SeenAt
+	CPUMS      int64
+	RanMS      int64
+	PeakMemory int64
 }
 
 // Blob is a run's evidence: its log tail and _diag tar.
 type Blob struct {
-	StoredAt time.Time `json:"stored_at"`
-	Log      string    `json:"log,omitempty"`
-	Diag     []byte    `json:"diag,omitempty"`
+	StoredAt time.Time
+	Log      string
+	Diag     []byte
 }
 
 // Exit is a runner's exit that no run row held when it arrived, kept until
 // a job message names the runner.
 type Exit struct {
-	At     time.Time `json:"at"`
-	Code   *int      `json:"code,omitempty"`
-	Usage  *Usage    `json:"usage,omitempty"`
-	Host   string    `json:"host"`
-	Reason string    `json:"reason"`
-	Log    string    `json:"log,omitempty"`
-	Runner string    `json:"runner"`
-	Diag   []byte    `json:"diag,omitempty"`
+	At     time.Time
+	Code   *int
+	Usage  *Usage
+	Host   string
+	Reason string
+	Log    string
+	Runner string
+	Diag   []byte
 }
 
-// HistoryTx is one write transaction over the history.
-type HistoryTx struct{ tx *bolttable.Tx }
+// HistoryTx is one save over the history.
+type HistoryTx struct{ t tx }
 
-// UpdateHistory runs fn in one write transaction.
+// UpdateHistory runs fn in one save.
 func (s *Store) UpdateHistory(ctx context.Context, fn func(*HistoryTx) error) error {
-	return s.update(ctx, func(tx *bolttable.Tx) error { return fn(&HistoryTx{tx: tx}) })
+	return s.save(ctx, func(t tx) error { return fn(&HistoryTx{t}) })
+}
+
+const runColumns = `request, run_id, scope, repository, workflow_ref, job, event, profile, host, runner, result, result_text, exit, exit_code,
+	wait_reason, wait_ms, duration_ms, queued_at, assigned_at, started_at, finished_at, exited_at, ended_at, seen_at, cpu_ms, ran_ms, peak_memory_bytes`
+
+func scanRun(rows *sql.Rows) (r Run, err error) {
+	var queued, assigned, started, finished, exited, ended, seen, code sql.NullInt64
+	var u usageRow
+	err = rows.Scan(&r.ID, &r.RunID, &r.Scope, &r.Repository, &r.WorkflowRef, &r.Job, &r.Event, &r.Profile, &r.Host, &r.Runner, &r.Result, &r.ResultText, &r.Exit, &code,
+		&r.WaitReason, &r.WaitMS, &r.DurationMS, &queued, &assigned, &started, &finished, &exited, &ended, &seen, &u.cpu, &u.ran, &u.memory)
+	r.QueuedAt, r.AssignedAt, r.StartedAt, r.FinishedAt = timeOf(queued), timeOf(assigned), timeOf(started), timeOf(finished)
+	r.ExitedAt, r.EndedAt, r.SeenAt = timeOf(exited), timeOf(ended), timeOf(seen)
+	r.ExitCode, r.Usage = intOf(code), u.usage()
+	return r, err
+}
+
+// usageRow is a Usage in its three columns, all NULL for none.
+type usageRow struct{ cpu, ran, memory sql.NullInt64 }
+
+func rowOf(u *Usage) (r usageRow) {
+	if u != nil {
+		r = usageRow{number(u.CPUMS), number(u.RanMS), number(u.PeakMemory)}
+	}
+	return r
+}
+
+func (r *usageRow) usage() *Usage {
+	if !r.cpu.Valid {
+		return nil
+	}
+	return &Usage{CPUMS: r.cpu.Int64, RanMS: r.ran.Int64, PeakMemory: r.memory.Int64}
+}
+
+func number(n int64) sql.NullInt64 { return sql.NullInt64{Int64: n, Valid: true} }
+
+func intOf(v sql.NullInt64) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int64)
+	return &n
 }
 
 // Run answers run id's row.
-func (h *HistoryTx) Run(id uint64) (Run, bool, error) { return runs.Get(h.tx.Read(), id) }
+func (h *HistoryTx) Run(id uint64) (Run, bool, error) {
+	return sqlitestore.One(h.t.ctx, h.t, scanRun, `select `+runColumns+` from runs where request = ?`, id)
+}
 
 // PutRun writes r under its ID.
-func (h *HistoryTx) PutRun(r *Run) error { return runs.Put(h.tx, r.ID, r) }
+func (h *HistoryTx) PutRun(r *Run) error {
+	u := rowOf(r.Usage)
+	return h.t.exec(`insert into runs(`+runColumns+`) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		on conflict(request) do update set run_id = excluded.run_id, scope = excluded.scope, repository = excluded.repository,
+		workflow_ref = excluded.workflow_ref, job = excluded.job, event = excluded.event, profile = excluded.profile, host = excluded.host,
+		runner = excluded.runner, result = excluded.result, result_text = excluded.result_text, exit = excluded.exit, exit_code = excluded.exit_code,
+		wait_reason = excluded.wait_reason, wait_ms = excluded.wait_ms, duration_ms = excluded.duration_ms, queued_at = excluded.queued_at,
+		assigned_at = excluded.assigned_at, started_at = excluded.started_at, finished_at = excluded.finished_at, exited_at = excluded.exited_at,
+		ended_at = excluded.ended_at, seen_at = excluded.seen_at, cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes`,
+		r.ID, r.RunID, r.Scope, r.Repository, r.WorkflowRef, r.Job, r.Event, r.Profile, r.Host, r.Runner, r.Result, r.ResultText, r.Exit, r.ExitCode,
+		r.WaitReason, r.WaitMS, r.DurationMS, ms(r.QueuedAt), ms(r.AssignedAt), ms(r.StartedAt), ms(r.FinishedAt), ms(r.ExitedAt), ms(r.EndedAt), ms(r.SeenAt),
+		u.cpu, u.ran, u.memory)
+}
 
 // DeleteRun deletes run id's row and its evidence.
 func (h *HistoryTx) DeleteRun(id uint64) error {
-	_, err := runs.Delete(h.tx, id)
-	return err
+	return h.t.exec(`delete from runs where request = ?`, id)
 }
 
 // RunOfRunner answers the run the runner named name took.
 func (h *HistoryTx) RunOfRunner(name string) (Run, bool, error) {
-	id, _, found, err := runsByRunner.Lookup(h.tx.Read(), []byte(name))
-	if err != nil || !found {
-		return Run{}, false, err
-	}
-	return h.Run(id)
+	return sqlitestore.One(h.t.ctx, h.t, scanRun, `select `+runColumns+` from runs where runner = ? and runner <> ''`, name)
 }
 
-// OpenRuns visits every run with a runner on host and no exit, until fn
-// answers false.
-func (h *HistoryTx) OpenRuns(host string, fn func(*Run) (bool, error)) error {
-	return runsOpen.Scan(h.tx.Read(), bolttable.Range{Prefix: append([]byte(host), 0)}, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		return h.visit(id, fn)
-	})
+// OpenRuns answers every run with a runner on host and no exit.
+func (h *HistoryTx) OpenRuns(host string) ([]Run, error) {
+	return sqlitestore.All(h.t.ctx, h.t, scanRun, `select `+runColumns+` from runs where host = ? and runner <> '' and exit = '' order by runner`, host)
 }
 
-// Runs visits every run whose end, or first message while open, is at or
-// after from, oldest first, until fn answers false.
-func (h *HistoryTx) Runs(from time.Time, fn func(*Run) (bool, error)) error {
-	return runsByAge.Scan(h.tx.Read(), bolttable.Range{From: ageBytes(from)}, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		return h.visit(id, fn)
-	})
+// PutBlob writes run id's evidence. The run has to be there.
+func (h *HistoryTx) PutBlob(id uint64, b *Blob) error {
+	return h.t.exec(`insert into run_evidence(request, stored_at, log, archive) values(?, ?, ?, ?)
+		on conflict(request) do update set stored_at = excluded.stored_at, log = excluded.log, archive = excluded.archive`,
+		id, ms(b.StoredAt), b.Log, b.Diag)
 }
 
-// DeleteRunsBefore deletes every run, with its evidence, whose end, or
-// first message while open, is before cutoff.
-func (h *HistoryTx) DeleteRunsBefore(cutoff time.Time) error {
-	return deleteBefore(h.tx, runs, runsByAge, cutoff)
-}
-
-func (h *HistoryTx) visit(id uint64, fn func(*Run) (bool, error)) (bool, error) {
-	r, found, err := h.Run(id)
-	if err != nil || !found {
-		return err == nil, err
-	}
-	return fn(&r)
-}
-
-// PutBlob writes run id's evidence.
-func (h *HistoryTx) PutBlob(id uint64, b *Blob) error { return blobs.Put(h.tx, id, b) }
-
-// Blobs visits every run's evidence by run ID until fn answers false.
-func (h *HistoryTx) Blobs(fn func(id uint64, b *Blob) (bool, error)) error {
-	return blobs.Scan(h.tx.Read(), bolttable.Range{}, func(id uint64, b *Blob) (bool, error) { return fn(id, b) })
-}
-
-// DeleteBlob deletes run id's evidence.
-func (h *HistoryTx) DeleteBlob(id uint64) error {
-	_, err := blobs.Delete(h.tx, id)
-	return err
+// Blob answers run id's evidence.
+func (h *HistoryTx) Blob(id uint64) (Blob, bool, error) {
+	return sqlitestore.One(h.t.ctx, h.t, func(rows *sql.Rows) (b Blob, err error) {
+		var stored sql.NullInt64
+		err = rows.Scan(&stored, &b.Log, &b.Diag)
+		b.StoredAt = timeOf(stored)
+		return b, err
+	}, `select stored_at, log, archive from run_evidence where request = ?`, id)
 }
 
 // Exit answers the kept exit of the runner named name.
 func (h *HistoryTx) Exit(name string) (Exit, bool, error) {
-	return exits.Get(h.tx.Read(), []byte(name))
+	return sqlitestore.One(h.t.ctx, h.t, func(rows *sql.Rows) (e Exit, err error) {
+		var at, code sql.NullInt64
+		var u usageRow
+		err = rows.Scan(&e.Runner, &e.Host, &at, &e.Reason, &code, &u.cpu, &u.ran, &u.memory, &e.Log, &e.Diag)
+		e.At, e.Code, e.Usage = timeOf(at), intOf(code), u.usage()
+		return e, err
+	}, `select runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, log, archive from early_exits where runner = ?`, name)
 }
 
 // PutExit keeps e until a job message names its runner.
-func (h *HistoryTx) PutExit(e *Exit) error { return exits.Put(h.tx, []byte(e.Runner), e) }
-
-// Exits visits every kept exit until fn answers false.
-func (h *HistoryTx) Exits(fn func(*Exit) (bool, error)) error {
-	return exits.Scan(h.tx.Read(), bolttable.Range{}, func(_ []byte, e *Exit) (bool, error) { return fn(e) })
+func (h *HistoryTx) PutExit(e *Exit) error {
+	u := rowOf(e.Usage)
+	return h.t.exec(`insert into early_exits(runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, log, archive) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		on conflict(runner) do update set host = excluded.host, exited_at = excluded.exited_at, reason = excluded.reason, exit_code = excluded.exit_code,
+		cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, log = excluded.log, archive = excluded.archive`,
+		e.Runner, e.Host, ms(e.At), e.Reason, e.Code, u.cpu, u.ran, u.memory, e.Log, e.Diag)
 }
 
 // DeleteExit drops the kept exit of the runner named name.
 func (h *HistoryTx) DeleteExit(name string) error {
-	_, err := exits.Delete(h.tx, []byte(name))
-	return err
+	return h.t.exec(`delete from early_exits where runner = ?`, name)
 }
 
-// TrimJournal deletes the journal's rows older than before, and its oldest
-// beyond the newest keep.
-func (h *HistoryTx) TrimJournal(before time.Time, keep int64) error {
-	n, err := journalCount.Value(h.tx.Read())
+// Retention is what the history keeps: a row older than its time goes.
+type Retention struct {
+	// Runs, by their end, or their first message while open.
+	Runs time.Time
+	// Evidence of runs, and Exits no run has claimed.
+	Evidence, Exits time.Time
+	// Hosts are the events and proofs of machines.
+	Hosts time.Time
+	// Joins are the join tokens, by their expiry.
+	Joins time.Time
+	// Journal rows go by Journal, and the oldest beyond JournalRows.
+	Journal     time.Time
+	JournalRows int64
+	// Held are the machines the settings hold; what was last seen of any
+	// other goes.
+	Held []string
+}
+
+// Retain deletes what r no longer keeps, in small saves: SQLite writes over
+// what it deletes, so an archive goes in a save of its own, and rows in
+// pieces of 500.
+func (s *Store) Retain(ctx context.Context, r *Retention) error {
+	held, err := text(append([]string{}, r.Held...))
 	if err != nil {
 		return err
 	}
-	var ids []uint64
-	err = journal.Scan(h.tx.Read(), bolttable.Range{}, func(id uint64, e *entry) (bool, error) {
-		if n <= keep && !e.At.Before(before) {
-			return false, nil
+	for _, d := range []struct {
+		query string
+		args  []any
+	}{
+		{`delete from run_evidence where request = (select request from run_evidence where stored_at < ? order by stored_at limit 1)`, []any{ms(r.Evidence)}},
+		{`delete from run_evidence where request = (select e.request from runs r join run_evidence e on e.request = r.request
+			where coalesce(r.ended_at, r.seen_at) < ? limit 1)`, []any{ms(r.Runs)}},
+		{`delete from early_exits where runner = (select runner from early_exits where exited_at < ? limit 1)`, []any{ms(r.Exits)}},
+		{`delete from runs where request in (select request from runs where coalesce(ended_at, seen_at) < ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs)}},
+		{`delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
+		{`delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},
+		{`delete from joins where hash in (select hash from joins where expires_at < ? limit 500)`, []any{ms(r.Joins)}},
+		{`delete from journal where id in (select id from journal where done_at < ? order by done_at limit 500)`, []any{ms(r.Journal)}},
+		{`delete from journal where id in (select id from journal where id <= (select id from journal order by id desc limit 1 offset ?) order by id limit 500)`, []any{r.JournalRows}},
+		{`delete from host_seen where host not in (select value from json_each(?))`, []any{held}},
+	} {
+		if err := s.pieces(ctx, d.query, d.args...); err != nil {
+			return err
 		}
-		ids = append(ids, id)
-		n--
-		return true, nil
-	})
-	for _, id := range ids {
-		if err != nil {
-			break
-		}
-		_, err = journal.Delete(h.tx, id)
 	}
-	return err
-}
-
-func ageBytes(t time.Time) []byte {
-	return binary.BigEndian.AppendUint64(nil, uint64(max(t.UnixMilli(), 0)))
-}
-
-// runIndexes declares the runs table's indexes: the runner that took each
-// run, each open run by host and runner, and each run by age.
-func runIndexes(t *bolttable.Table[uint64, Run]) (byRunner, open, byAge *bolttable.Index[uint64, Run]) {
-	byRunner = bolttable.Must(bolttable.DefineIndex(t, "runs_by_runner", bolttable.IndexOptions{Unique: true, Version: 1},
-		func(_ uint64, r *Run) []bolttable.Entry {
-			if r.Runner == "" {
-				return nil
-			}
-			return []bolttable.Entry{{Key: []byte(r.Runner)}}
-		}))
-	open = bolttable.Must(bolttable.DefineIndex(t, "runs_open", bolttable.IndexOptions{Version: 1},
-		func(_ uint64, r *Run) []bolttable.Entry {
-			if r.Runner == "" || r.Exit != "" {
-				return nil
-			}
-			return []bolttable.Entry{{Key: append(append([]byte(r.Host), 0), r.Runner...)}}
-		}))
-	byAge = bolttable.Must(bolttable.DefineIndex(t, "runs_by_age", bolttable.IndexOptions{Version: 1},
-		func(_ uint64, r *Run) []bolttable.Entry { return []bolttable.Entry{{Key: ageBytes(r.age())}} }))
-	return byRunner, open, byAge
+	return nil
 }

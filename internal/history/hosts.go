@@ -3,7 +3,6 @@ package history
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -181,31 +180,23 @@ func (rec *Recorder) observe(ctx context.Context, host, failed string, fn observ
 // and answers the events and the probe the change records.
 type observation func(*store.HostSeen) ([]store.HostEvent, *store.Probe)
 
-// errUnchanged ends an observation that records nothing, rolling its
-// transaction back.
-var errUnchanged = errors.New("history: the observation records nothing new")
-
 // observeErr reads what the history last recorded of host in the
 // transaction that writes the change, keeping nothing of the file between
 // transactions, so a record another write changed, or a file swapped in,
 // decides what is new.
 func (rec *Recorder) observeErr(ctx context.Context, host string, fn observation) error {
 	rec.observed[host] = struct{}{}
-	err := rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error {
+	return rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error {
 		cur, _, err := h.HostSeen(host)
 		if err != nil {
 			return err
 		}
 		next, evs, p, changed := apply(&cur, fn)
 		if !changed {
-			return errUnchanged
+			return nil
 		}
 		return putObserved(h, host, &next, evs, p)
 	})
-	if errors.Is(err, errUnchanged) {
-		return nil
-	}
-	return err
 }
 
 // putObserved writes an observation's events, probe and record.

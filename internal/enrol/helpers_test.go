@@ -112,13 +112,10 @@ func newKeyFile(t *testing.T) *sealed.KeyFile {
 	return kf
 }
 
-func openStore(t *testing.T, path string) *store.Store {
+func openStore(t *testing.T, dir string) *store.Store {
 	t.Helper()
-	st, err := store.New(path, store.Options{Build: "test", Log: slog.New(slog.DiscardHandler)})
+	st, err := store.Open(t.Context(), dir, store.Options{Build: "test", Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Open(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
@@ -129,7 +126,7 @@ func openStore(t *testing.T, path string) *store.Store {
 func newEnrol(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{
-		store: openStore(t, filepath.Join(t.TempDir(), store.File)),
+		store: openStore(t, t.TempDir()),
 		clock: &clock{t: t0}, rec: &recorder{}, closer: &closer{}, keys: newKeyFile(t),
 	}
 	f.e = f.start(t, f.keys.Sealer())
@@ -286,6 +283,9 @@ func (f *fixture) pin(t *testing.T, name string) (store.Pin, bool) {
 
 func (f *fixture) putPin(t *testing.T, p *store.Pin) {
 	t.Helper()
+	if p.EnrolledAt.IsZero() {
+		p.EnrolledAt = t0
+	}
 	if err := f.store.UpdateEnrol(t.Context(), func(tx *store.EnrolTx) error { return tx.PutPin(p) }); err != nil {
 		t.Fatal(err)
 	}

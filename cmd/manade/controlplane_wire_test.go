@@ -1,9 +1,8 @@
 package main
 
 import (
-	"errors"
+	"context"
 	"log/slog"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -16,22 +15,14 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-// openStoreAt locks and opens the store at path, as the control plane
-// does.
-func openStoreAt(path string) (*store.Store, error) {
-	st, err := store.New(path, store.Options{})
-	if err != nil {
-		return nil, err
-	}
-	if err := st.Open(); err != nil {
-		return nil, errors.Join(err, st.Close())
-	}
-	return st, nil
+// openStoreAt opens the store under dataDir, as the control plane does.
+func openStoreAt(dataDir string) (*store.Store, error) {
+	return store.Open(context.Background(), dataDir, store.Options{})
 }
 
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := openStoreAt(filepath.Join(t.TempDir(), store.File))
+	st, err := openStoreAt(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -55,11 +54,8 @@ type controlPlane struct {
 func newControlPlane(t *testing.T) *controlPlane {
 	t.Helper()
 	log := slog.New(slog.DiscardHandler)
-	st, err := store.New(filepath.Join(t.TempDir(), store.File), store.Options{Build: "test", Log: log})
+	st, err := store.Open(t.Context(), t.TempDir(), store.Options{Build: "test", Log: log})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Open(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
