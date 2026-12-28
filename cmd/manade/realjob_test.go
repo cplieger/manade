@@ -18,6 +18,7 @@ import (
 
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/manade/internal/admin"
+	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
 )
 
@@ -67,6 +68,10 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	useSocket(t)
 	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
 	t.Setenv("GITHUB_TOKEN", gh.key)
+	// Both hosts are one version behind, as after an update of the control
+	// plane alone.
+	hostapi.Version.Minor++
+	t.Cleanup(func() { hostapi.Version.Minor-- })
 	out, stop := startControlPlane(t)
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -101,6 +106,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	if code := stop(); code != 0 {
 		t.Errorf("the control plane ended with %d, want 0", code)
+	}
+	if n := strings.Count(out.String(), "behind=true"); n < len(hosts) {
+		t.Errorf("the log names %d hosts as behind, want %d", n, len(hosts))
 	}
 	if maskedtest.Leak(out.String(), gh.key) {
 		t.Error("the control plane's log shows the key")
