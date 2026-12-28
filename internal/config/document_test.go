@@ -368,6 +368,7 @@ func TestDecodeRefusals(t *testing.T) {
 		{"listForObject", `{"hosts": []}`, "hosts", "want an object"},
 		{"stringForList", `{"hosts": {"nas": {"dns": "1.1.1.1"}}}`, "hosts[nas].dns", "want a list"},
 		{"numberForString", `{"profiles": {"p": {"image": 7}}}`, "profiles[p].image", "want a string"},
+		{"tooDeep", `{"profiles": {"p": {"capabilities": ` + strings.Repeat("[", 70) + strings.Repeat("]", 70) + `}}}`, "", "the document is too large"},
 		{"objectForScalar", `{"profiles": {"p": {"cpus": {"n": 1}}}}`, "profiles[p].cpus", "want a string, a number, true or false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
