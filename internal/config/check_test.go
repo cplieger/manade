@@ -71,6 +71,7 @@ func TestRulesOfTheResolversAndTheSubnet(t *testing.T) {
 		"no resolver":         {func(h *Host, _ *Profile) { h.DNS = nil }, n + ".dns: required"},
 		"loopback resolver":   {func(h *Host, _ *Profile) { h.DNS = addrs("127.0.0.1") }, n + ".dns[0]: pattern"},
 		"link-local resolver": {func(h *Host, _ *Profile) { h.DNS = addrs("1.1.1.1", "fe80::1") }, n + ".dns[1]: pattern"},
+		"mapped resolver":     {func(h *Host, _ *Profile) { h.DNS = addrs("::ffff:10.0.0.53") }, n + ".dns[0]: pattern"},
 		"multicast resolver":  {func(h *Host, _ *Profile) { h.DNS = addrs("224.0.0.251") }, n + ".dns[0]: pattern"},
 		"ipv6 without it":     {func(h *Host, _ *Profile) { h.DNS = addrs("1.1.1.1", "2606:4700:4700::1111") }, n + ".dns[1]: needs_ipv6"},
 		"ipv6 with it":        {func(h *Host, _ *Profile) { h.DNS, h.Egress.IPv6 = addrs("2606:4700:4700::1111"), true }, ""},
@@ -129,7 +130,7 @@ func TestRulesOfThePool(t *testing.T) {
 		"an allow beside it":         {func(s *Settings) { overTheAddress(s, "10.0.1.0/24") }, ""},
 		"no profile at all":          {func(s *Settings) { s.Profiles = nil }, ""},
 		"a host without room":        {func(s *Settings) { h := s.Hosts["h"]; h.Room = nil; s.Hosts["h"] = h }, ""},
-		"a profile named with a cap": {func(s *Settings) { s.Profiles["Large"] = s.Profiles["p"] }, "profiles[Large]: pattern"},
+		"a profile named with a cap": {func(s *Settings) { s.Profiles["Large"] = s.Profiles["p"] }, "profiles: pattern"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -159,7 +160,10 @@ func TestAHostsName(t *testing.T) {
 	}
 	s := valid()
 	s.Hosts["Nas"] = s.Hosts["h"]
-	checkFindings(t, Check(s, nil), "hosts[Nas]: pattern")
+	checkFindings(t, Check(s, nil), "hosts: pattern")
+	if c := s.Config(nil); len(c.Hosts) != 1 || c.Hosts[0].Name != "h" {
+		t.Errorf("hosts = %+v, want h alone", c.Hosts)
+	}
 }
 
 func TestRulesOfTheRoom(t *testing.T) {

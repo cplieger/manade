@@ -170,7 +170,7 @@ func (g *generation) dropRenamed(ctx context.Context, scope *config.Scope, want 
 // usableBy reports a profile named name, without case as GitHub matches
 // labels, that new jobs of scope may use.
 func (g *generation) usableBy(scope *config.Scope, name string) bool {
-	return slices.ContainsFunc(scope.Profiles, func(p string) bool { return urlform.EqualASCIIFold(p, name) })
+	return slices.ContainsFunc(g.cfg.Profiles, func(p config.Profile) bool { return urlform.EqualASCIIFold(p.Name, name) && scope.Usable(p.Name) })
 }
 
 // routed records a routing of sc begun at at; g.mu is held. A scope whose

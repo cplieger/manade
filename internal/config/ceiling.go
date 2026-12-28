@@ -138,11 +138,10 @@ func (c *Ceiling) check(f *findings, n *Network, at string) {
 // checkResolvers passes over the resolvers that the settings' own rules refuse.
 func (c *Ceiling) checkResolvers(f *findings, n *Network, list string) {
 	for i, r := range n.DNS {
-		r = r.Unmap()
 		one := netip.PrefixFrom(r, r.BitLen())
 		public := r.Is4() && !within(one, PrivateRanges) || globalUnicast6.Contains(r)
 		switch {
-		case !r.IsGlobalUnicast() || r.Is6() && !n.Egress.IPv6:
+		case r.Is4In6() || !r.IsGlobalUnicast() || r.Is6() && !n.Egress.IPv6:
 		case within(one, c.Block):
 			f.refuse(entry(list, i), CodeHostBlocks, list)
 		case public && c.NoInternet && !slices.Contains(DefaultDNS, r), (r.Is6() || !public) && !within(one, c.Private):

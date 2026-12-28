@@ -155,6 +155,21 @@ func TestAHandSetVariableIsLeftAlone(t *testing.T) {
 	}
 }
 
+// A profile that a rule of the settings stops is in no scope's scale sets, so a
+// variable set to it by hand names no profile, although the scope lists it.
+func TestAVariableNamingAStoppedProfileSaysSo(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, twoScopes())
+	r.handSet(web, runnerV, "large")
+	r.commit(func(cfg *config.Config) {
+		cfg.Profiles = slices.DeleteFunc(slices.Clone(cfg.Profiles), func(p config.Profile) bool { return p.Name == "large" })
+	})
+	snap := r.reg.Snapshot()
+	if got := routeOf(t, &snap, web); got.State != routeNamesNoProfile {
+		t.Errorf("route %+v, want it to name no profile", got)
+	}
+}
+
 // A profile leaving a scope whose default it is gets the scope's
 // variable rewritten to the new default before its stop can end; a scope
 // whose variable names the leaving profile by hand is left alone.

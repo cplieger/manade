@@ -83,7 +83,7 @@ type Config struct {
 	Binary string
 	// Profiles are the profiles the host serves, each passing its checks.
 	Profiles []*config.Profile
-	// Refresh is how often a moving tag is asked for again.
+	// Refresh is how often a moving tag is asked for again, above 0.
 	Refresh time.Duration
 }
 
@@ -155,10 +155,6 @@ func New(cfg *Config) *Manager {
 	return m
 }
 
-// leastRefresh keeps a host whose settings name a shorter interval, or none,
-// from asking its registries without a pause.
-const leastRefresh = time.Minute
-
 // set replaces the host section and the profiles, keeping the state of each
 // profile whose image and check stay the same; m.mu is held or m is new.
 func (m *Manager) set(h *config.Host, refresh time.Duration, profiles []*config.Profile) {
@@ -187,7 +183,7 @@ func (m *Manager) set(h *config.Host, refresh time.Duration, profiles []*config.
 		r.profiles = append(r.profiles, p)
 		m.profiles = append(m.profiles, p)
 	}
-	m.host, m.refresh, m.refs = h, max(refresh, leastRefresh), refs
+	m.host, m.refresh, m.refs = h, refresh, refs
 }
 
 // sameCheck reports whether an image a passed for profile a also passes

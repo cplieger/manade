@@ -50,7 +50,6 @@ var ceilingCases = map[string]ceilingCase{
 
 	"the defaults":           {egress(Egress{}), "", Ceiling{}},
 	"the defaults, pinned":   {egress(Egress{}), "", Ceiling{NoInternet: true}},
-	"a mapped resolver":      {dns(Egress{}, "::ffff:10.0.0.53"), "", Ceiling{Private: pfxs("10.0.0.0/8")}},
 	"an open host's":         {dns(Egress{Open: true, Internet: true}, "192.168.1.53"), "", Ceiling{Open: true}},
 	"a covered learned /64":  {dns(Egress{IPv6: true}, "2001:db8:2:2::53"), "", Ceiling{IPv6: true, Private: pfxs("2001:db8:2:2::/64")}},
 	"a block of its own":     {egress(Egress{IPv6: true, Block6: pfxs("2001:db8:9::/48")}), "", Ceiling{IPv6: true, Block: pfxs("2001:db8:1:5::/64")}},

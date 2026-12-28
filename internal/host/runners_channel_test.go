@@ -573,7 +573,8 @@ func TestAVanishedImageOverTheChannelIsPulledAgain(t *testing.T) {
 		ref := jobspec.ImageRef(&config.Profile{Image: "base"}, testBuild)
 		d.publish(ref, "sha256:a1", 1)
 		m := images.New(&images.Config{
-			Daemon: d, Host: s.host(), Log: s.log, Version: testBuild, StateDir: t.TempDir(), Profiles: s.served.Load().Profiles,
+			Refresh: time.Hour,
+			Daemon:  d, Host: s.host(), Log: s.log, Version: testBuild, StateDir: t.TempDir(), Profiles: s.served.Load().Profiles,
 			Keep: images.Keep{Runner: func(string) bool { return true }, ProbeLeftover: func(string) bool { return false }},
 		})
 		ctx, cancel := context.WithCancel(t.Context())

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // partOf is the part of host h under settings s.
@@ -64,7 +65,7 @@ func TestAPartIsWhatOneHostApplies(t *testing.T) {
 }
 
 // A host leaves out what a rule stops, its own folders among it, and runs the
-// rest; what only reads as too small or too large does not stop a profile that
+// rest; a limit that would be none is among it. What only reads as too large does not stop a profile that
 // was saved before.
 func TestAHostLeavesOutWhatARuleStops(t *testing.T) {
 	t.Parallel()
@@ -74,7 +75,8 @@ func TestAHostLeavesOutWhatARuleStops(t *testing.T) {
 		change(&p)
 		s.Profiles[name] = p
 	}
-	add("small", func(p *Profile) { p.Memory = 1 << 20 })
+	add("long", func(p *Profile) { p.MaxLifetime = MillisOf(144 * time.Hour) })
+	add("unlimited", func(p *Profile) { p.Memory = 0 })
 	add("escapes", func(p *Profile) { p.Privileged = true })
 	add("registry", func(p *Profile) { p.Mounts = mounts("/run/secrets:ro") })
 	add("socket", func(p *Profile) { p.Mounts = mounts("/srv:ro") })
@@ -89,37 +91,34 @@ func TestAHostLeavesOutWhatARuleStops(t *testing.T) {
 	for _, p := range cfg.Profiles {
 		names = append(names, p.Name)
 	}
-	if want := []string{"beside", "p", "small"}; !slices.Equal(names, want) {
+	if want := []string{"beside", "long", "p"}; !slices.Equal(names, want) {
 		t.Errorf("profiles = %q, want %q", names, want)
 	}
 	checkFindings(t, cfg.Findings, strings.Join([]string{
 		"escapes! containers[escapes].privileged: needs_open_host",
+		"containers[long].max_lifetime_ms: range",
 		"registry! containers[registry].mounts[0].source: protected_path",
-		"containers[small].memory_bytes: range",
 		"socket! containers[socket].mounts[0].source: protected_path",
 		"token! containers[token].mounts[0].source: protected_path",
+		"unlimited! containers[unlimited].memory_bytes: range",
 	}, "\n"))
 	if got := lines(Check(s, nil)); strings.Contains(got, "registry") || strings.Contains(got, "socket!") {
 		t.Errorf("the control plane knows a host's own folders: %s", got)
 	}
 }
 
-// A name no profile may have is left out and quoted nowhere: it would name a
-// container's label and a scale set.
+// A name no profile may have is left out and quoted nowhere: somebody can have
+// pasted a key there.
 func TestAHostLeavesOutANameNoProfileMayHave(t *testing.T) {
 	t.Parallel()
-	s := valid()
-	s.Profiles["P Q"] = s.Profiles["p"]
-	cfg, err := ParsePart(&Self{Name: "h"}, partOf(t, s))
+	cfg, err := ParsePart(&Self{Name: "h"}, []byte(`{"network": {"dns": ["1.1.1.1"]}, "containers": {"ghs_Pasted": {"image": "base"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Profiles) != 1 || cfg.Profiles[0].Name != "p" {
-		t.Errorf("profiles = %+v, want p alone", cfg.Profiles)
+	if len(cfg.Profiles) != 0 || cfg.Pool.ImageRefresh.Duration() != 10*time.Minute {
+		t.Errorf("config = %+v, want no profile and the shortest refresh", cfg)
 	}
-	if len(cfg.Findings) != 1 || cfg.Findings[0].String() != "containers: pattern" || cfg.Findings[0].Stops != "P Q" {
-		t.Errorf("findings = %+v", cfg.Findings)
-	}
+	checkFindings(t, cfg.Findings, "containers: pattern")
 }
 
 func TestAPartThatIsRefused(t *testing.T) {
@@ -130,7 +129,7 @@ func TestAPartThatIsRefused(t *testing.T) {
 		"no JSON":            {`{"network": `, "network: malformed"},
 		"two":                {`{} {}`, ": malformed"},
 		"a key twice":        {`{"network": {}, "network": {}}`, "network: malformed"},
-		"nothing":            {`{}`, "image_refresh_ms: range\nnetwork.dns: required"},
+		"nothing":            {`{}`, "network.dns: required"},
 		"a new key":          {`{"queue": {}, ` + good + `}`, ": unknown"},
 		"the pool's":         {`{` + good + `, "containers": {"p": {"access": []}}}`, "containers[p]: unknown"},
 		"a list for a map":   {`{"containers": []}`, "containers: malformed"},

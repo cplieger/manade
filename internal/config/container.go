@@ -108,16 +108,16 @@ func (f *findings) container(profile string, c *Container, at string) {
 	if len(c.Command) > 0 && !isHostPath(c.Command[0]) {
 		f.refuse(entry(at+".command", 0), errcode.FieldPattern, at+".command")
 	}
-	f.within(at+".milli_cpus", c.MilliCPUs, 1, maxCPUs)
-	f.within(at+".memory_bytes", c.Memory, minMemory, maxBytes)
+	f.limit(profile, at+".milli_cpus", c.MilliCPUs, 1, maxCPUs)
+	f.limit(profile, at+".memory_bytes", c.Memory, minMemory, maxBytes)
 	// Docker's MemorySwap is memory plus swap, which two bounded numbers never
 	// wrap: a wrapped sum would send no swap cap.
-	f.within(at+".swap_bytes", c.Swap, 0, maxBytes)
-	f.within(at+".pids", c.PIDs, 1, maxPIDs)
-	f.within(at+".disk_bytes", c.Disk, 0, maxBytes)
-	f.within(at+".shm_bytes", c.ShmSize, 0, maxBytes)
-	f.within(at+".max_lifetime_ms", int64(c.MaxLifetime), 1, maxLifetime.Milliseconds())
-	f.within(at+".idle_timeout_ms", int64(c.IdleTimeout), 1, maxLifetime.Milliseconds())
+	f.limit(profile, at+".swap_bytes", c.Swap, 0, maxBytes)
+	f.limit(profile, at+".pids", c.PIDs, 1, maxPIDs)
+	f.limit(profile, at+".disk_bytes", c.Disk, 0, maxBytes)
+	f.limit(profile, at+".shm_bytes", c.ShmSize, 0, maxBytes)
+	f.limit(profile, at+".max_lifetime_ms", int64(c.MaxLifetime), 1, maxLifetime.Milliseconds())
+	f.limit(profile, at+".idle_timeout_ms", int64(c.IdleTimeout), 1, maxLifetime.Milliseconds())
 	for i, name := range c.Capabilities {
 		switch p := entry(at+".capabilities", i); {
 		case !slices.Contains(linuxCapabilities, name):
@@ -136,7 +136,7 @@ func (f *findings) mounts(profile string, c *Container, at string) {
 		if !isHostPath(t.Path) {
 			f.refuse(p+".path", errcode.FieldPattern, at+".tmpfs")
 		}
-		f.within(p+".size_bytes", t.Size, 1, maxBytes)
+		f.limit(profile, p+".size_bytes", t.Size, 1, maxBytes)
 	}
 	for i := range c.Mounts {
 		m, p := &c.Mounts[i], entry(at+".mounts", i)

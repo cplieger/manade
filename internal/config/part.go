@@ -69,7 +69,6 @@ func ParsePart(self *Self, data []byte) (*Config, error) {
 	if p.HostAddress != "" && CheckDialAddress(p.HostAddress) != nil {
 		f.refuse("host_address", errcode.FieldPattern)
 	}
-	f.within("image_refresh_ms", int64(p.ImageRefresh), 1, maxRefresh.Milliseconds())
 	pl := &placement{net: &p.Network, at: partNetwork, protected: self.Protected()}
 	f.network(pl, controlPlaneAddrs(p.HostAddress, self.ControlPlane.Addr), &self.Ceiling)
 	if len(f.all) > 0 {
@@ -77,22 +76,22 @@ func ParsePart(self *Self, data []byte) (*Config, error) {
 	}
 	names := slices.Sorted(maps.Keys(p.Containers))
 	for _, name := range names {
-		at := partContainers + "[" + name + "]"
 		if !profileNameRe.MatchString(name) {
-			f.stop(name, partContainers, errcode.FieldPattern)
+			f.refuse(partContainers, errcode.FieldPattern)
 			continue
 		}
+		at := partContainers + "[" + name + "]"
 		c := p.Containers[name]
 		f.container(name, &c, at)
 		f.placed(name, &c, at, pl, partContainers)
 	}
 	f.nesting(pl)
 	cfg := &Config{
-		Self: self, Findings: f.all, Pool: Pool{ImageRefresh: p.ImageRefresh}, Installation: Installation{HostAddress: p.HostAddress},
+		Self: self, Findings: f.all, Pool: Pool{ImageRefresh: max(p.ImageRefresh, MillisOf(minRefresh))}, Installation: Installation{HostAddress: p.HostAddress},
 		Hosts: []Host{{Name: self.Name, Network: p.Network}},
 	}
 	for _, name := range names {
-		if !slices.ContainsFunc(f.all, func(x Finding) bool { return x.Stops == name }) {
+		if profileNameRe.MatchString(name) && !slices.ContainsFunc(f.all, func(x Finding) bool { return x.Stops == name }) {
 			cfg.Profiles = append(cfg.Profiles, Profile{Name: name, Hosts: []string{self.Name}, Container: p.Containers[name]})
 		}
 	}

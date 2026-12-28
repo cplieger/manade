@@ -131,12 +131,12 @@ func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
 
 // A profile that could get out of its host's job rules is in no part and in
 // nothing the pool serves, whatever let it into the settings, and the log
-// names it. One that is only too small keeps running.
+// names it. One whose number is only too large keeps running.
 func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 	set := config.Defaults()
-	escapes, small := set.Profiles["default"], set.Profiles["default"]
-	escapes.Access, escapes.Privileged, small.Memory = []string{"github:1"}, true, 1<<20
-	set.Profiles["escapes"], set.Profiles["small"] = escapes, small
+	escapes, long := set.Profiles["default"], set.Profiles["default"]
+	escapes.Access, escapes.Privileged, long.MaxLifetime = []string{"github:1"}, true, config.MillisOf(144*time.Hour)
+	set.Profiles["escapes"], set.Profiles["long"] = escapes, long
 	log := &syncBuffer{}
 	s, err := poolSettings(set, nil, 1, nil, slog.New(slog.NewTextHandler(log, nil)))
 	if err != nil {
@@ -145,12 +145,12 @@ func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 	if _, ok := s.Config.Profile("escapes"); ok || strings.Contains(string(s.Sections["default"].Body.Settings), "escapes") {
 		t.Errorf("the pool serves it: %s", s.Sections["default"].Body.Settings)
 	}
-	if _, ok := s.Config.Profile("small"); !ok || !strings.Contains(string(s.Sections["default"].Body.Settings), "small") {
+	if _, ok := s.Config.Profile("long"); !ok || !strings.Contains(string(s.Sections["default"].Body.Settings), "long") {
 		t.Error("the pool leaves out a profile no rule stops")
 	}
 	for _, want := range []string{
 		`level=ERROR msg="A profile runs nowhere until its settings are repaired" profile=escapes finding="profiles[escapes].container.privileged: needs_open_host"`,
-		`level=WARN msg="A setting is outside what this version takes, so somebody should look at it" finding="profiles[small].container.memory_bytes: range"`,
+		`level=WARN msg="A setting is outside what this version takes, so somebody should look at it" finding="profiles[long].container.max_lifetime_ms: range"`,
 	} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("the log lacks %s:\n%s", want, log)
