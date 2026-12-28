@@ -20,7 +20,6 @@ var Part = sqlitestore.Part{
 	Name:     "manade_signin",
 	Steps:    []sqlitestore.Step{{SQL: `create table manade_signin(name text not null primary key check(name = 'key'), sealed_key text) strict`}},
 	NoBackup: []string{"manade_signin"},
-	Secret:   []string{"manade_signin.sealed_key"},
 }
 
 // SealedKey answers the key of the sign-in as db keeps it, "" before the first start.

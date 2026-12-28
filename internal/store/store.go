@@ -128,6 +128,14 @@ func (s *Store) DB() *sqlitestore.DB { return s.db }
 // Sections answers the settings as the file holds them.
 func (s *Store) Sections() *settings.Sections { return s.settings }
 
+// PeopleStopped is Stopped of the file of who may use manade.
+func (s *Store) PeopleStopped() <-chan struct{} {
+	if s.people == nil {
+		return nil
+	}
+	return s.people.Stopped()
+}
+
 // tx is one transaction with the context of its queries.
 type tx struct {
 	ctx context.Context

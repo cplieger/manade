@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,7 +23,6 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
-	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -199,7 +197,7 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 	if saved.Value.Name != "shed" || saved.Tag == was.Tag || saved.Saved.By != "alice@home.example (setup script)" {
 		t.Errorf("saved %+v, want the new name under a new tag, by the key", saved)
 	}
-	waitFor(t, "the pool to run by the change", out, `msg="The pool runs by the changed settings" revision=2`)
+	waitFor(t, "the pool to take over the change", out, `msg="The pool takes over what changed" revision=2`)
 	next.Value.Name = "barn"
 	refusal(t, program.call(t, http.MethodPut, poolPath, map[string]any{"value": next.Value}, "If-Match", `"`+was.Tag+`"`), http.StatusPreconditionFailed, "stale_version")
 	next.Value.Name = "No Name"
@@ -234,30 +232,60 @@ func withoutCookies(c *http.Client) *http.Client {
 	return &own
 }
 
-// A caller from a network that the settings give to jobs is none from home.
-func TestAJobsNetworkIsNotHome(t *testing.T) {
-	st, err := openStoreAt(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = st.Close() }()
-	now, err := st.Settings(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := now.Settings.Hosts["default"]
-	h.Subnet = netip.MustParsePrefix("10.99.0.0/24")
-	if err := st.SaveSettings(t.Context(), &settings.Change{Hosts: &settings.Edit[map[string]config.Host]{Tag: now.Tags["hosts"], Value: map[string]config.Host{"default": h}}, Who: "test"}); err != nil {
-		t.Fatal(err)
-	}
-	beside := besideJobs(st)
-	for addr, want := range map[string]bool{"10.99.0.7": true, "192.168.1.20": false} {
-		if got := beside(t.Context(), netip.MustParseAddr(addr)); got != want {
-			t.Errorf("%s calls from beside manade: %v, want %v", addr, got, want)
+// The API closes where the people's file, its key or the certificates do not open, and
+// the jobs run all the same.
+func TestTheJobsRunWithoutTheAPI(t *testing.T) {
+	broken := func(name string) func(*testing.T, string) {
+		return func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("broken"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	_ = st.Close()
-	if !beside(t.Context(), netip.MustParseAddr("192.168.1.20")) {
-		t.Error("with a store that does not answer somebody passes for home")
+	for name, tc := range map[string]struct {
+		breaks func(*testing.T, string)
+		ports  bool
+	}{
+		"the people's file": {breaks: broken("sqlite-live/accounts.db"), ports: true},
+		"the certificates":  {breaks: broken("tls/root.pem")},
+		"another key file": {ports: true, breaks: func(t *testing.T, dir string) {
+			t.Helper()
+			other := t.TempDir()
+			_, _, stop := startProgram(t, other)
+			if err := stop(); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(filepath.Join(other, "keys", "key"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "keys", "key"), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			_, _, stop := startProgram(t, dir)
+			if err := stop(); err != nil {
+				t.Fatal(err)
+			}
+			tc.breaks(t, dir)
+			_, out, stop := startProgram(t, dir)
+			awaitHealthy(t, out)
+			if code, body := opsGet(t, out, http.MethodGet, "/readyz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "the API is closed") {
+				t.Errorf("/readyz = %d %s, want it to say that the API is closed", code, body)
+			}
+			if tc.ports {
+				person, _ := ports(t, out, dir)
+				refusal(t, person.call(t, http.MethodGet, "/api/auth/state", nil), http.StatusServiceUnavailable, "accounts_unavailable")
+			} else if portsRe.MatchString(out.String()) {
+				t.Error("the API's ports are open without a certificate")
+			}
+			if err := stop(); err != nil {
+				t.Errorf("stopped with %v; log:\n%s", err, out.String())
+			}
+		})
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -44,7 +43,8 @@ type apiPorts struct {
 }
 
 // openAPI opens both ports. Where the file of the people or its key does not open they
-// answer that nobody can sign in, and the jobs run all the same.
+// answer that nobody can sign in, and where the certificates do not there are none: a new
+// start would repair neither, and the jobs run all the same.
 func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets) (p *apiPorts, err error) {
 	p = &apiPorts{}
 	defer func() {
@@ -62,7 +62,8 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 		Dir: filepath.Join(r.cfg.DataDir, "tls"), TrustBundleFile: filepath.Join(r.cfg.DataDir, "tls-public", "bundle.pem"),
 		FixedName: fixedName, Logger: r.log,
 	}, hosts); err != nil {
-		return p, err
+		r.log.Error("Nobody reaches the API until its certificates in DATA_DIR/tls are repaired and the control plane restarts; the jobs run on", "error", err)
+		return p, nil
 	}
 	if p.https.Listener, err = listenAPI(ctx, httpserver.ListenSetting{Name: "LISTEN_ADDR", Addr: r.cfg.Addr}, p.certs); err != nil {
 		return p, err
@@ -96,30 +97,13 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 	return p, nil
 }
 
-// besideJobs reports an address in a network that the settings give to jobs, and any
-// where the store does not say.
-func besideJobs(st *store.Store) func(context.Context, netip.Addr) bool {
-	return func(ctx context.Context, a netip.Addr) bool {
-		now, err := st.Settings(ctx)
-		if err != nil {
-			return true
-		}
-		for _, h := range now.Settings.Hosts {
-			if h.Subnet.Contains(a) {
-				return true
-			}
-		}
-		return false
-	}
-}
-
 // api answers the calls and the names of the credentials they take, no calls where
 // nobody can sign in.
 func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets) (*httpwire.API, httpserver.CredentialNames, error) {
 	db, err := st.People()
 	var people *signin.Service
 	if err == nil {
-		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Beside: besideJobs(st), Log: r.log})
+		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Log: r.log})
 	}
 	if err != nil {
 		r.log.Error("Nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)
@@ -143,8 +127,22 @@ func portOf(l net.Listener) (int, error) {
 	return strconv.Atoi(port)
 }
 
+// serving reports that people and programs can use the API.
+func (p *apiPorts) serving() bool { return p.people != nil && p.https.Server != nil }
+
+// where is the ports for the log.
+func (p *apiPorts) where() []any {
+	if p.https.Server == nil {
+		return nil
+	}
+	return []any{"https", p.https.Listener.Addr().String(), "http", p.plain.Listener.Addr().String()}
+}
+
 // run serves both ports until ctx ends or one fails.
 func (p *apiPorts) run(ctx context.Context) error {
+	if p.https.Server == nil {
+		return nil
+	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	var wg sync.WaitGroup

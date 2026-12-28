@@ -48,9 +48,6 @@ type Options struct {
 	// DB is the file of the people, with Part beside access's own.
 	DB      *sqlitestore.DB
 	Secrets *settings.Secrets
-	// Beside reports an address that programs of others call from, such as a job's,
-	// beside loopback. Whoever comes from there needs the code for the first setup.
-	Beside func(context.Context, netip.Addr) bool
 	// Log is nil for slog.Default().
 	Log *slog.Logger
 }
@@ -85,7 +82,7 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	rules := account.Rules{SetupTokenRequired: o.codeNeeded, KeyPrefix: "manade_"}
+	rules := account.Rules{SetupTokenRequired: codeNeeded, KeyPrefix: "manade_"}
 	s, err := account.New(ctx, account.Config{
 		Store: people, Policy: account.RightsPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
 		Rules: func() account.Rules { return rules }, TOTP: account.TOTPConfig{Sealer: codes, Issuer: "manade"},
@@ -98,12 +95,11 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 }
 
 // codeNeeded reports that whoever sets manade up from c has to give the code a command
-// on the server prints: everybody but a person at home.
-func (o *Options) codeNeeded(ctx context.Context, c account.Client) bool {
+// on the server prints: everybody but a person at home. Jobs of others can run on this
+// machine, so loopback is not home, and neither is an address of the machine's own.
+func codeNeeded(ctx context.Context, c account.Client) bool {
 	forwarder := httpserver.NewForwarderCheck()
-	home := account.Locality{Forwarder: func(a netip.Addr) bool {
-		return a.IsLoopback() || o.Beside != nil && o.Beside(ctx, a) || forwarder.IsForwarder(a)
-	}}
+	home := account.Locality{Forwarder: func(a netip.Addr) bool { return a.IsLoopback() || forwarder.IsForwarder(a) }}
 	return home.TokenRequired(ctx, c)
 }
 

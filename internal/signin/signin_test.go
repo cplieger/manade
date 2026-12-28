@@ -3,9 +3,12 @@ package signin_test
 import (
 	"errors"
 	"log/slog"
+	"net/netip"
 	"testing"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
@@ -52,5 +55,28 @@ func TestTheKeyIsMadeOnceAndNeverAnew(t *testing.T) {
 	}
 	if now, err := signin.SealedKey(t.Context(), db); err != nil || now != made {
 		t.Errorf("the key changed, %v", err)
+	}
+}
+
+// Somebody at home sets manade up without a code. From this machine itself, where jobs
+// run, and from outside it takes one.
+func TestTheFirstSetupAtHomeNeedsNoCode(t *testing.T) {
+	for addr, want := range map[string]error{
+		"192.168.177.20": nil,
+		"127.0.0.1":      account.ErrSetupTokenRequired,
+		"203.0.113.7":    account.ErrSetupTokenRequired,
+	} {
+		t.Run(addr, func(t *testing.T) {
+			s, err := signin.Open(t.Context(), &signin.Options{DB: newDB(t), Secrets: settings.NewSecrets(sealed.NewEphemeral()), Log: slog.New(slog.DiscardHandler)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Close(t.Context()) }()
+			_, err = s.SetupWithPassword(t.Context(), account.Client{Host: "192.168.177.2:29260", Secure: true, Direct: true, Peer: netip.MustParseAddr(addr)},
+				account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase")})
+			if !errors.Is(err, want) {
+				t.Errorf("a setup without a code: %v, want %v", err, want)
+			}
+		})
 	}
 }

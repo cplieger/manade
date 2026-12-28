@@ -155,23 +155,27 @@ func get(t *testing.T, url string) (int, string) {
 // A store that no longer knows whether a save is on the disk ends the control
 // plane with a failure, so that Docker starts it again.
 func TestControlPlaneEndsWithItsStore(t *testing.T) {
-	t.Setenv("DATA_DIR", t.TempDir())
-	t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
-	useSocket(t)
-	end, old := make(chan struct{}), stopped
-	stopped = func(*store.Store) <-chan struct{} { return end }
-	t.Cleanup(func() { stopped = old })
-	out := &syncBuffer{}
-	code := make(chan int, 1)
-	go func() { code <- serveControlPlane(t.Context(), out) }()
-	waitFor(t, "the control plane", out, "The control plane is running")
-	close(end)
-	select {
-	case c := <-code:
-		if c != 1 || !strings.Contains(out.String(), "nobody knows whether the last save is on the disk") {
-			t.Errorf("serveControlPlane = %d, want 1 and the reason; log:\n%s", c, out.String())
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatalf("the control plane went on; log:\n%s", out.String())
+	for name, seam := range map[string]*func(*store.Store) <-chan struct{}{"its own file": &stopped, "the people's": &peopleStopped} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DATA_DIR", t.TempDir())
+			t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
+			useSocket(t)
+			end, old := make(chan struct{}), *seam
+			*seam = func(*store.Store) <-chan struct{} { return end }
+			t.Cleanup(func() { *seam = old })
+			out := &syncBuffer{}
+			code := make(chan int, 1)
+			go func() { code <- serveControlPlane(t.Context(), out) }()
+			waitFor(t, "the control plane", out, "The control plane is running")
+			close(end)
+			select {
+			case c := <-code:
+				if c != 1 || !strings.Contains(out.String(), "nobody knows whether the last save is on the disk") {
+					t.Errorf("serveControlPlane = %d, want 1 and the reason; log:\n%s", c, out.String())
+				}
+			case <-time.After(30 * time.Second):
+				t.Fatalf("the control plane went on; log:\n%s", out.String())
+			}
+		})
 	}
 }

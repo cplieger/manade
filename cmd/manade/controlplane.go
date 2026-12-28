@@ -155,8 +155,8 @@ func outage(ctx context.Context, r *cpRun, folder string, err error) int {
 	return 0
 }
 
-// stopped is (*store.Store).Stopped, a test seam.
-var stopped = (*store.Store).Stopped
+// Test seams for the end of the store's two files.
+var stopped, peopleStopped = (*store.Store).Stopped, (*store.Store).PeopleStopped
 
 // serveStore runs the pool and its loops over st until ctx ends or the store
 // stops.
@@ -220,7 +220,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})
-	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), pool: reg.Health, recorder: rec, housekeeper: keeper})
+	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper})
 
 	run := loops{stop: stopPool, log: r.log}
 	run.start("hosts listener", func() error {
@@ -240,6 +240,8 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		select {
 		case <-stopped(st):
 			return errStoreStopped
+		case <-peopleStopped(st):
+			return errStoreStopped
 		case <-after.Done():
 			return nil
 		}
@@ -254,10 +256,11 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		reg.Run(poolCtx)
 		close(poolDone)
 	}()
-	running := []any{"version", version, "ops", r.ops.String(), "https", ports.https.Listener.Addr().String(), "http", ports.plain.Listener.Addr().String(), "hosts_socket", hostsSocket, "admin_socket", adminSocket}
+	running := []any{"version", version, "ops", r.ops.String(), "hosts_socket", hostsSocket, "admin_socket", adminSocket}
 	if r.tls != nil {
 		running = append(running, "hosts_listen", r.tls.Addr().String())
 	}
+	running = append(running, ports.where()...)
 	r.log.Info("The control plane is running", running...)
 	<-poolCtx.Done()
 	r.health.beginDrain()

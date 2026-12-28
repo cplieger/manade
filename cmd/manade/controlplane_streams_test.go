@@ -12,13 +12,15 @@ import (
 	"testing"
 )
 
+// programDir is where program has built, "" while no test needed it.
+var programDir string
+
 // program builds manade as it ships, once for all tests.
-var program = sync.OnceValues(func() (string, error) {
-	dir, err := os.MkdirTemp("", "manade-program-")
-	if err != nil {
+var program = sync.OnceValues(func() (_ string, err error) {
+	if programDir, err = os.MkdirTemp("", "manade-program-"); err != nil {
 		return "", err
 	}
-	bin := filepath.Join(dir, "manade")
+	bin := filepath.Join(programDir, "manade")
 	out, err := exec.Command("go", "build", "-tags", "noui", "-o", bin, ".").CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("go build: %w\n%s", err, out)
@@ -28,8 +30,8 @@ var program = sync.OnceValues(func() (string, error) {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if bin, err := program(); err == nil {
-		_ = os.RemoveAll(filepath.Dir(bin))
+	if programDir != "" {
+		_ = os.RemoveAll(programDir)
 	}
 	os.Exit(code)
 }

@@ -49,7 +49,8 @@ type ControlPlane struct {
 	// KeyPath is the key file's absolute path, DATA_DIR/keys/key unset.
 	KeyPath string
 	// AllowedHosts are ALLOWED_HOSTS's entries, blanks kept so a position
-	// counts the operator's commas; internal/hostcheck parses them.
+	// counts the operator's commas; internal/hostcheck parses them. They are for the
+	// ops port: the API's own names are a setting of the sign-in.
 	AllowedHosts []string
 }
 
