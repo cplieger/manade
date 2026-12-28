@@ -30,6 +30,11 @@ func (g *generation) capacity(ss github.ScaleSet, start time.Time) int {
 			g.wantProof(sc)
 		}
 	}
+	for _, o := range g.l.due {
+		if next := g.sets[o].scope; !next.proven(start) && next.private() {
+			g.wantProof(next) // so that its poll finds it proven
+		}
+	}
 	g.poke()
 	return figure
 }

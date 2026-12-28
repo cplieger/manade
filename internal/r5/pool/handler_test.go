@@ -282,6 +282,26 @@ func TestUnassignableJobs(t *testing.T) {
 		fx.advance(d)
 		fx.polled(appDefault, start, nil)
 	}
+	// offered counts, over 15 minutes, how often each of sets is offered room beyond
+	// its jobs. Their polls overlap, each 50 seconds long.
+	offered := func(fx *fixture, sets ...github.ScaleSet) map[github.ScaleSet]int {
+		got, began := map[github.ScaleSet]int{}, map[github.ScaleSet]time.Time{}
+		for step := range 90 {
+			for i, ss := range sets {
+				if (step+i)%5 != 0 {
+					continue
+				}
+				fx.proveAll()
+				if at, polls := began[ss]; polls {
+					fx.polled(ss, at, nil)
+				}
+				began[ss] = fx.at
+				got[ss] += fx.capacity(ss)
+			}
+			fx.advance(10 * time.Second)
+		}
+		return got
+	}
 	t.Run("twoCountedPollsMarkTheJob", func(t *testing.T) {
 		fx := setup(t)
 		idlePoll(fx, 50*time.Second)
@@ -305,6 +325,47 @@ func TestUnassignableJobs(t *testing.T) {
 		fx.advance(skipFirst)
 		if c := counts(fx.p.Snapshot(), appDefault); c.Unassignable != 0 || c.Queued != 1 {
 			t.Errorf("counts after 10 minutes = %+v, want the job queued again", c)
+		}
+	})
+	// One room is left. It goes round between app, whose job GitHub passed over, lib,
+	// which has none, and the organization.
+	t.Run("theLastRoomGoesRound", func(t *testing.T) {
+		fx := setup(t)
+		fx.p.set(appDefault).skipped = map[jobKey]skip{{"lint", 1}: {until: fx.at.Add(24 * time.Hour), wait: skipFirst}}
+		fx.p.budget = fx.p.slot(fx.p.set(appDefault).profile)
+		if got := offered(fx, orgDefault, libDefault, appDefault); got[appDefault] < 3 || got[orgDefault] < 6 {
+			t.Errorf("in 15 minutes app was offered the room %d times and the organization %d, want at least 3 and 6", got[appDefault], got[orgDefault])
+		}
+	})
+	// The job that was passed over needs all of the machine, of which each of two
+	// others keeps half.
+	t.Run("theOthersMakeRoomForALargerOne", func(t *testing.T) {
+		fx := newFixture(t)
+		fx.sweep(map[string][]github.QueuedJob{"acme/app": {job("large", 1, "lint", 0)}})
+		large := fx.p.set(appLarge)
+		large.skipped = map[jobKey]skip{{"lint", 1}: {until: fx.at.Add(24 * time.Hour), wait: skipFirst}}
+		fx.p.budget = fx.p.slot(fx.p.set(appDefault).profile).times(2)
+		fx.p.set(libDefault).lastAssigned = fx.at
+		if got := offered(fx, orgDefault, libDefault, appLarge); got[appLarge] < 3 || got[orgDefault] < 6 || got[libDefault] < 6 {
+			t.Errorf("in 15 minutes the larger was offered the room %d times, the organization %d and lib %d, want at least 3, 6 and 6", got[appLarge], got[orgDefault], got[libDefault])
+		}
+	})
+	// lib's session is gone with half of the machine on offer, so the larger job never
+	// gets all of it.
+	t.Run("aTurnNobodyUsesPasses", func(t *testing.T) {
+		fx := newFixture(t)
+		fx.sweep(map[string][]github.QueuedJob{"acme/app": {job("large", 1, "lint", 0)}})
+		fx.p.budget = fx.p.slot(fx.p.set(appDefault).profile).times(2)
+		fx.p.set(libDefault).lastAssigned = fx.at
+		large := fx.p.set(appLarge)
+		large.skipped = map[jobKey]skip{{"lint", 1}: {until: fx.at.Add(24 * time.Hour), wait: skipFirst}}
+		large.stood = fx.at
+		if fx.capacity(libDefault) != 1 {
+			t.Fatal("lib is not offered its half")
+		}
+		fx.p.Closed(libDefault)
+		if got := offered(fx, orgDefault, appLarge); got[appLarge] != 0 || got[orgDefault] < 9 {
+			t.Errorf("the larger was offered the room %d times and the organization %d of 18, want the organization to have its half whenever the turn has passed", got[appLarge], got[orgDefault])
 		}
 	})
 	t.Run("theHoldDoubles", func(t *testing.T) {

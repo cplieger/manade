@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -274,6 +275,100 @@ func TestUnassignableJobs(t *testing.T) {
 		ly.advance(skipFirst)
 		if n := len(ly.l.open(ly.app, ly.at)); n != 1 {
 			t.Errorf("open after 10 minutes = %d, want the job queued again", n)
+		}
+	})
+	// The polls of a machine's scale sets overlap, each 50 seconds long. offered
+	// counts, over 15 minutes, how often each is offered room beyond its jobs.
+	offered := func(ly *layout, stale func(*book) bool, books ...*book) map[*book]int {
+		turns := map[*book]int{}
+		began := map[*book]time.Time{}
+		for step := range 90 {
+			for i, b := range books {
+				if (step+i)%5 != 0 {
+					continue
+				}
+				if at, polls := began[b]; polls {
+					ly.polled(b, at, nil)
+				}
+				began[b] = ly.at
+				got, _ := ly.l.capacity(b, ly.at, !stale(b))
+				turns[b] += got
+			}
+			ly.advance(10 * time.Second)
+		}
+		return turns
+	}
+	never := func(*book) bool { return false }
+	passedOver := func(ly *layout, books ...*book) {
+		for _, b := range books {
+			ly.l.reread(b, lint, ly.at)
+			b.skipped = map[jobKey]skip{{"lint", 1}: {until: ly.at.Add(24 * time.Hour), wait: skipFirst}}
+		}
+	}
+	t.Run("theLastRoomGoesRound", func(t *testing.T) {
+		t.Parallel()
+		ly := setup()
+		passedOver(ly, ly.app, ly.lib)
+		ly.l.hosts[0].budget = ly.l.slot(ly.app.profile, 0)
+		ly.other.lastAssigned = ly.at
+		got := offered(ly, never, ly.other, ly.app, ly.lib)
+		if got[ly.app] < 3 || got[ly.lib] < 3 || got[ly.other] < 6 {
+			t.Errorf("app was offered the room %d times, lib %d and the one without a job %d, want at least 3, 3 and 6", got[ly.app], got[ly.lib], got[ly.other])
+		}
+	})
+	// The job that was passed over needs all of the machine, of which each of the
+	// others keeps half.
+	t.Run("theOthersMakeRoomForALargerOne", func(t *testing.T) {
+		t.Parallel()
+		ly := setup()
+		ly.l.reread(ly.app, nil, ly.at)
+		passedOver(ly, ly.large)
+		ly.l.hosts[0].budget = ly.l.slot(ly.app.profile, 0).times(2)
+		got := offered(ly, never, ly.app, ly.lib, ly.large)
+		if got[ly.large] < 3 || got[ly.app] < 6 || got[ly.lib] < 6 {
+			t.Errorf("the larger was offered the room %d times, app %d and lib %d, want at least 3, 6 and 6", got[ly.large], got[ly.app], got[ly.lib])
+		}
+	})
+	// Nobody can say that its repository is private, so it can never take the room.
+	t.Run("aTurnNobodyUsesPasses", func(t *testing.T) {
+		t.Parallel()
+		ly := setup()
+		passedOver(ly, ly.app)
+		ly.l.hosts[0].budget = ly.l.slot(ly.app.profile, 0)
+		ly.lib.lastAssigned = ly.at
+		got := offered(ly, func(b *book) bool { return b == ly.app }, ly.app, ly.lib)
+		if got[ly.app] != 0 || got[ly.lib] < 9 {
+			t.Errorf("app was offered the room %d times and lib %d of 18, want lib to have it whenever app's turn has passed", got[ly.app], got[ly.lib])
+		}
+	})
+	// It needs more than the standing slots of the others take: a job runs there.
+	t.Run("nobodyMakesRoomInVain", func(t *testing.T) {
+		t.Parallel()
+		ly := setup()
+		ly.l.reread(ly.app, nil, ly.at)
+		passedOver(ly, ly.large)
+		ly.l.hosts[0].budget = ly.l.slot(ly.app.profile, 0).times(2)
+		ly.other.adopt("busy", 0, ly.l.slot(ly.other.profile, 0), busy)
+		ly.other.asg.observe(github.Stats{Assigned: 1, Running: 1})
+		if got := offered(ly, never, ly.app, ly.large); got[ly.large] != 0 || got[ly.app] != 18 {
+			t.Errorf("the larger was offered the room %d times and app %d, want app to have it at each of its 18 polls", got[ly.large], got[ly.app])
+		}
+	})
+	// A poll without a proof that the repository is private offers nothing, so the
+	// turn is still to come, and the others say whose proof is wanted.
+	t.Run("aTurnWaitsForItsProof", func(t *testing.T) {
+		t.Parallel()
+		ly := setup()
+		passedOver(ly, ly.app)
+		ly.l.hosts[0].budget = ly.l.slot(ly.app.profile, 0)
+		if got := ly.capacity(ly.lib); got != 0 || !slices.Equal(ly.l.due, []*book{ly.app}) {
+			t.Errorf("lib is offered %d and leaves room to %d, want none and app", got, len(ly.l.due))
+		}
+		if got, above := ly.l.capacity(ly.app, ly.at, false); got != 0 || !above || !ly.app.stood.IsZero() {
+			t.Errorf("app is offered %d without a proof and stood at %v, want its turn still to come", got, ly.app.stood)
+		}
+		if got := ly.capacity(ly.app); got != 1 || !ly.app.stood.Equal(ly.at) || len(ly.l.due) != 0 {
+			t.Errorf("app is offered %d with a proof and stood at %v, want the room now", got, ly.app.stood)
 		}
 	})
 	t.Run("theHoldDoubles", func(t *testing.T) {

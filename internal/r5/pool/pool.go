@@ -206,6 +206,9 @@ type set struct {
 	// standSince is when the first poll carrying its standing slot began,
 	// zero without one; standEnded is when its last standing slot ended.
 	standSince, standEnded time.Time
+	// stood is when its last poll carrying a standing slot began, or its turn
+	// for one passed, and turned since when the others leave it room.
+	stood, turned time.Time
 	// retryAt holds starts back after a failed one.
 	retryAt time.Time
 	// spent holds when each runner that ended with no JobCompleted naming
@@ -417,6 +420,7 @@ type view struct {
 	slots   int
 	covered int
 	skipped int
+	spare   int
 	// fundable is reason "" and a whole last queue read.
 	fundable bool
 }
@@ -450,6 +454,7 @@ func (p *Pool) view(s *set, now time.Time) view {
 		}
 		v.open = append(v.open, j)
 	}
+	v.spare = max(0, min(extra, v.covered-len(v.open)))
 	switch {
 	case p.stopping || !s.open || s.held || !s.scope.private():
 		v.reason = "not_serving"
@@ -463,7 +468,8 @@ func (p *Pool) view(s *set, now time.Time) view {
 // allocate runs one allocation at now over every scale set, in the order
 // standing slots are offered: organization and enterprise scale sets by
 // when their last standing slot ended, never-held first, then repo scale
-// sets, most recently assigned first.
+// sets, most recently assigned first. Before them comes each with an
+// unassignable job in its turn (stand).
 func (p *Pool) allocate(now time.Time) (allocation, []*set, []view) {
 	order := slices.Clone(p.sets)
 	slices.SortStableFunc(order, func(x, y *set) int {
@@ -477,7 +483,7 @@ func (p *Pool) allocate(now time.Time) (allocation, []*set, []view) {
 	for i, s := range order {
 		v := p.view(s, now)
 		views[i] = v
-		cs[i] = claim{held: v.held, slot: p.slot(s.profile), profile: s.profile, covered: v.covered, fundable: v.fundable, org: s.org()}
+		cs[i] = claim{held: v.held, slot: p.slot(s.profile), profile: s.profile, covered: v.covered, fundable: v.fundable, org: s.org(), spare: v.spare, turn: v.skipped > 0 && now.Sub(s.stood) >= standAgain, stood: s.stood}
 		for _, j := range v.open {
 			cs[i].waiting = append(cs[i].waiting, j.Created)
 		}
