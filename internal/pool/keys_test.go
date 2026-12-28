@@ -189,6 +189,40 @@ func TestARefusedKeyStopsOnlyItsOwnAccount(t *testing.T) {
 	}
 }
 
+// A runner that GitHub never answered for since the restart can have a job, so it
+// stays when its key is removed.
+func TestARunnerNobodyKnowsOutlivesItsKey(t *testing.T) {
+	t.Parallel()
+	r, alice, bob := twoAccounts(t)
+	r.assign(r.book("alice/app", "small"), 1, 0)
+	alice.set(func(g *fakeGitHub) { g.refuses = true })
+	r.restart()
+	r.pass()
+	r.sides = map[int64]*GitHub{2: sideOf(bob)}
+	r.apply(cloneConfig(r.cfg))
+	r.pass()
+	r.pass()
+	if got := len(r.hosts[0].running()); got != 1 {
+		t.Errorf("%d runners after the refused key went, want the one kept", got)
+	}
+}
+
+// A start reads a repository's visibility beside the loop. Its answer from before
+// comes in after the loop found the repository public.
+func TestAnOlderReadingDoesNotUndoANewerOne(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	sc := r.p.scopes[app]
+	r.p.mu.Lock()
+	r.p.verdict(sc, false, nil, r.now.Add(2*time.Second))
+	r.p.verdict(sc, true, nil, r.now.Add(time.Second))
+	served := !sc.public
+	r.p.mu.Unlock()
+	if served {
+		t.Error("the older reading has the public repository served again")
+	}
+}
+
 // With a key gone nobody reads any more whether its repositories are private, so
 // its waiting runners go, and one with a job ends it.
 func TestARemovedKeyTakesItsWaitingRunnersAlong(t *testing.T) {

@@ -113,6 +113,9 @@ func (g *generation) look(ctx context.Context, sc *scope) bool {
 // scope proven public is served no more, its sessions close and its idle runners
 // are removed, until a later read proves it private.
 func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
+	if at.Before(sc.read) { // a start reads beside the loop, and the newer read is told already
+		return
+	}
 	sc.wanted, sc.read = false, at
 	switch {
 	case err != nil:
