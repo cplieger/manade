@@ -73,6 +73,30 @@ func TestAdmit(t *testing.T) {
 	}
 }
 
+// A room with a number no version takes holds no job, where no room at all is
+// all the host reports.
+func TestARoomOfNothingHoldsNoJob(t *testing.T) {
+	t.Parallel()
+	fits := func(room *config.Room) bool {
+		cfg := testConfig([]hostSpec{{name: "nas", cpus: 8, mem: 32}}, []profileSpec{{name: "small", hosts: []string{"nas"}, cpus: 1, mem: 1, disk: 1}})
+		cfg.Hosts[0].Room = room
+		l := openLedger(cfg)
+		_, ok := l.fit(0, l.free(), nil)
+		return ok
+	}
+	if !fits(&config.Room{MilliCPUs: 1000, Memory: gib}) {
+		t.Fatal("a room as large as the job holds none")
+	}
+	for name, room := range map[string]config.Room{
+		"no processors": {Memory: gib}, "no memory": {MilliCPUs: 1000},
+		"less than no disk": {MilliCPUs: 1000, Memory: gib, Disk: -1}, "fewer than no runners": {MilliCPUs: 1000, Memory: gib, MaxRunners: -1},
+	} {
+		if fits(&room) {
+			t.Errorf("%s: the host takes a job", name)
+		}
+	}
+}
+
 func TestReadiness(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig([]hostSpec{{name: "nas", cpus: 2, mem: 3}, {name: "default", cpus: 8, mem: 24}},

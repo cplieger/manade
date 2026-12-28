@@ -110,8 +110,8 @@ func (f *findings) container(profile string, c *Container, at string) {
 	}
 	f.limit(profile, at+".milli_cpus", c.MilliCPUs, 1, maxCPUs)
 	f.limit(profile, at+".memory_bytes", c.Memory, minMemory, maxBytes)
-	// Docker's MemorySwap is memory plus swap, which two bounded numbers never
-	// wrap: a wrapped sum would send no swap cap.
+	// Docker's MemorySwap is memory plus swap. limit stops a number that would
+	// wrap the sum, which would send no swap cap.
 	f.limit(profile, at+".swap_bytes", c.Swap, 0, maxBytes)
 	f.limit(profile, at+".pids", c.PIDs, 1, maxPIDs)
 	f.limit(profile, at+".disk_bytes", c.Disk, 0, maxBytes)

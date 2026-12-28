@@ -137,6 +137,7 @@ func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 	escapes, long := set.Profiles["default"], set.Profiles["default"]
 	escapes.Access, escapes.Privileged, long.MaxLifetime = []string{"github:1"}, true, config.MillisOf(144*time.Hour)
 	set.Profiles["escapes"], set.Profiles["long"] = escapes, long
+	set.Installation.HostAddress = "cp.example:7464"
 	log := &syncBuffer{}
 	s, err := poolSettings(set, nil, 1, nil, slog.New(slog.NewTextHandler(log, nil)))
 	if err != nil {
@@ -150,6 +151,7 @@ func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 	}
 	for _, want := range []string{
 		`level=ERROR msg="A profile runs nowhere until its settings are repaired" profile=escapes finding="profiles[escapes].container.privileged: needs_open_host"`,
+		`level=ERROR msg="A host takes no job until its settings are repaired" finding="installation.host_address: pattern"`,
 		`level=WARN msg="A setting is outside what this version takes, so somebody should look at it" finding="profiles[long].container.max_lifetime_ms: range"`,
 	} {
 		if !strings.Contains(log.String(), want) {

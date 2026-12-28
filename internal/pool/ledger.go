@@ -106,12 +106,12 @@ func newLedger(cfg *config.Config) *ledger {
 	l := &ledger{byName: map[string]int{}, strays: map[string]stray{}, held: make([]bool, len(cfg.Hosts)), need: make([]res, len(cfg.Hosts)), reserveAfter: cfg.Pool.HeadReserve.Duration()}
 	hostAt := map[string]int{}
 	for i := range cfg.Hosts {
-		c := cfg.Hosts[i].Budget()
-		hb := hostBook{budget: res{c.MilliCPUs, c.Memory, unbounded, unbounded}, ready: make([]bool, len(cfg.Profiles)), reported: c.MilliCPUs == 0}
-		if c.Disk > 0 {
+		c := cfg.Hosts[i].Budget() // a number below 0 holds no job
+		hb := hostBook{budget: res{c.MilliCPUs, c.Memory, unbounded, unbounded}, ready: make([]bool, len(cfg.Profiles)), reported: cfg.Hosts[i].Room == nil}
+		if c.Disk != 0 {
 			hb.budget.disk, hb.disk = c.Disk, true
 		}
-		if c.MaxRunners > 0 {
+		if c.MaxRunners != 0 {
 			hb.budget.runners = int64(c.MaxRunners)
 		}
 		hostAt[cfg.Hosts[i].Name] = i
