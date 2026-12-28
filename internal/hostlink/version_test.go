@@ -130,6 +130,25 @@ func TestARefusalNamesTheSideToUpdate(t *testing.T) {
 	}
 }
 
+// Whoever reaches the TLS port without a certificate could name any host, so
+// the refusal's warning names none.
+func TestOnlyAKnownHostIsNamedInTheRefusal(t *testing.T) {
+	for name, tc := range map[string]struct {
+		tls  *tls.ConnectionState
+		host string
+		want bool
+	}{
+		"over the socket":                 {host: "nas", want: true},
+		"over the socket, no host's name": {host: "a b"},
+		"over TLS without a certificate":  {tls: &tls.ConnectionState{}, host: "nas"},
+	} {
+		r := &http.Request{Header: http.Header{headerName: {tc.host}}, TLS: tc.tls}
+		if got, ok := knownName(r); ok != tc.want || ok && got != tc.host {
+			t.Errorf("%s: %q, %t", name, got, ok)
+		}
+	}
+}
+
 func TestANewerHostReadsAnOlderControlPlanesRefusal(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hosts.sock")
 	sln, err := ListenSocket(path)

@@ -6,7 +6,7 @@ The API names no forge, no account and no repository. A start carries the runner
 
 ## The version and the channel
 
-The API has a version such as 1.0. The first number rises when a host and a control plane of the versions before and after can no longer work together, the second when something is added, and a corrected text raises neither. So hosts and control plane can be updated one after the other, in any order, as long as the first number stays. What a second number added is asked only of a host that has it, and a host refuses a setting it does not know. Two tests compare the document and the keys of a section with those of the current version and say which number to raise. A new protection raises the first number, although no test sees it.
+The API has a version such as 1.0. The first number rises when a host and a control plane of the versions before and after can no longer work together, the second when something is added, and a corrected text raises neither. So hosts and control plane can be updated one after the other, in any order, as long as the first number stays. What a second number added is asked only of a host that has it, and a host refuses a setting it does not know. Two tests compare the document and the keys of a section with those of the current version and say which number to raise. A new protection raises the first number, and so does a stricter check of a setting, although no test sees either.
 
 A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/1`, where 1 is the version's first number. It names itself in these headers:
 
@@ -37,8 +37,6 @@ Every other refusal before the upgrade, and every answer of `/enrol` and `/renew
 | 409 | `host_name_in_use` | Over the socket, the name belongs to an enrolled host or a pending join |
 | 429 | `rate_limited` | Ten enrolments from the address were refused within a minute |
 | 503 | `unavailable` | The control plane cannot decide now; the host retries |
-
-A host and a control plane of different versions refuse at the upgrade, so neither ever fails a start on a field the other does not know.
 
 ## Time bounds
 

@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -168,11 +169,14 @@ func (c *Client) Events(ctx context.Context, fn func(*Event)) error {
 		if err != nil {
 			return fmt.Errorf("host API events: %w", err)
 		}
+		watchdog.Reset(3 * heartbeatEvery)
+		if f.Event != "" && !slices.Contains(EventType("").Values(), f.Event) {
+			continue // a newer host's
+		}
 		var ev Event
 		if err := decodeEvent(f, &ev); err != nil {
 			return err
 		}
-		watchdog.Reset(3 * heartbeatEvery)
 		fn(&ev)
 	}
 }
@@ -183,22 +187,14 @@ var (
 	errBadEvent = errors.New("host API events: a frame is not an event of its name")
 )
 
-// decodeEvent reads f's data into ev: a known type that names f, a time, the
-// instance, and a named runner on a runner event alone.
+// decodeEvent reads the data of f, an event of a known type, into ev: the type
+// that names f, a time, the instance, and a named runner on a runner event
+// alone.
 func decodeEvent(f sse.Frame, ev *Event) error {
 	if json.Unmarshal(f.Data, ev) != nil || f.Event != string(ev.Type) || ev.Time.IsZero() || ev.InstanceID == "" {
 		return errBadEvent
 	}
-	switch ev.Type {
-	case EventRunner:
-		if ev.Runner == nil || ev.Runner.Name == "" {
-			return errBadEvent
-		}
-	case eventHeartbeat, EventRestarting:
-		if ev.Runner != nil {
-			return errBadEvent
-		}
-	default:
+	if ev.Type != EventRunner && ev.Runner != nil || ev.Type == EventRunner && (ev.Runner == nil || ev.Runner.Name == "") {
 		return errBadEvent
 	}
 	return nil

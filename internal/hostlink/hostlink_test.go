@@ -335,7 +335,7 @@ func TestReplacedConnectionWarnsOncePerNamePerWindow(t *testing.T) {
 }
 
 // TestReplacedConnectionWarningsHoldBoundedNames fills the limiter's
-// replaceWarnKeys names inside one window: every further name shares one
+// warnKeys names inside one window: every further name shares one
 // overflow window, so only the first of them logs.
 func TestReplacedConnectionWarningsHoldBoundedNames(t *testing.T) {
 	var logs syncBuffer
@@ -344,16 +344,16 @@ func TestReplacedConnectionWarningsHoldBoundedNames(t *testing.T) {
 	warn := func(name string) {
 		s.warnReplaced(&Link{Name: name, Instance: "b"}, &Link{Instance: "a"})
 	}
-	for i := range replaceWarnKeys + 3 {
+	for i := range warnKeys + 3 {
 		warn(fmt.Sprintf("host-%d", i))
 	}
-	if n := strings.Count(logs.String(), replacedMsg); n != replaceWarnKeys+1 {
-		t.Errorf("%d warnings for %d names, want %d", n, replaceWarnKeys+3, replaceWarnKeys+1)
+	if n := strings.Count(logs.String(), replacedMsg); n != warnKeys+1 {
+		t.Errorf("%d warnings for %d names, want %d", n, warnKeys+3, warnKeys+1)
 	}
 	clock.Set(tlsT0.Add(time.Minute))
 	warn("host-late")
-	if n := strings.Count(logs.String(), replacedMsg); n != replaceWarnKeys+2 {
-		t.Errorf("%d warnings after the window, want %d", n, replaceWarnKeys+2)
+	if n := strings.Count(logs.String(), replacedMsg); n != warnKeys+2 {
+		t.Errorf("%d warnings after the window, want %d", n, warnKeys+2)
 	}
 }
 
