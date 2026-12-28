@@ -97,7 +97,8 @@ func TestARemovedHostEndsItsTrackWithAGap(t *testing.T) {
 func TestARemovedHostEndsItsJobs(t *testing.T) {
 	t.Parallel()
 	setup := func(t *testing.T) (r *rig, without *config.Config) {
-		r = quietRig(t, poolConfig(twoHosts()))
+		specs, profiles := twoHosts()
+		r = quietRig(t, poolConfig(specs, profiles, app))
 		r.busy(r.small())
 		r.assign(r.small(), 2, 1)
 		r.pass()

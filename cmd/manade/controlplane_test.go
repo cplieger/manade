@@ -202,8 +202,13 @@ func TestControlPlaneAnswersItsHosts(t *testing.T) {
 		close(done)
 	}()
 	waitFor(t, "the host's connection", out, `msg="A host connected" host=default`)
-	if st := up.State(); !st.Connected() {
-		t.Errorf("the host's state = %+v, want connected", st)
+	// The control plane writes its line before the host has read the answer.
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if st := up.State(); st.Connected() {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("the host's state = %+v, want connected", st)
+		}
 	}
 	cancel()
 	<-done

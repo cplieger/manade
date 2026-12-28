@@ -254,12 +254,16 @@ func TestAnUnansweredPOSTIsSentAgainByName(t *testing.T) {
 		r.hosts[0].set(func(f *fakeHost) { f.down = true })
 		r.starts()
 		r.hosts[0].set(func(f *fakeHost) { f.down = false })
+		first := slices.Collect(maps.Keys(r.small().runners))
 		cfg := cloneConfig(r.cfg)
 		cfg.Hosts[0].Egress.Internet = !cfg.Hosts[0].Egress.Internet
 		r.apply(cfg, "default")
 		r.pass()
-		if got := r.hosts[0].running(); len(got) != 0 || !r.gh.wasRemoved(1) {
-			t.Errorf("running %v, registration removed %v; want no runner and no registration", got, r.gh.wasRemoved(1))
+		if got := r.hosts[0].running(); len(first) != 1 || len(got) != 1 || got[0] == first[0] || !r.gh.wasRemoved(1) {
+			t.Errorf("running %v after %v, whose registration is removed: %v; want another one in its place", got, first, r.gh.wasRemoved(1))
+		}
+		if posts := r.hosts[0].posts; posts != 2 {
+			t.Errorf("POSTs = %d, want the first and the new one's alone", posts)
 		}
 	})
 }
