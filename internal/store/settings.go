@@ -35,7 +35,7 @@ func (s *Store) SaveSettings(ctx context.Context, c *settings.Change) error {
 			return bad
 		}
 		*t.wrote = true
-		rows, err := s.serve(t, st.Settings)
+		rows, err := s.serve(t, st.Settings, known)
 		if err != nil {
 			return err
 		}

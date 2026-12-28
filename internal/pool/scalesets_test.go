@@ -301,7 +301,7 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 	if snap := r.reg.Snapshot(); !slices.Equal(snap.Orphaned, want) {
 		t.Errorf("orphaned %+v once the scope is dropped, want %+v", snap.Orphaned, want)
 	}
-	r.recheck()
+	r.minute()
 	r.tick()
 	if rec := r.storedSet(app, "small"); rec != (github.ScaleSet{}) {
 		t.Errorf("record %+v after the orphan was deleted, want it dropped and not written again", rec)
@@ -312,7 +312,7 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 	r.reg.Lost(r.small().ss)
 	r.pass()
 	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
-	r.recheck()
+	r.minute()
 	r.tick()
 	if rec := r.storedSet(app, "small"); rec != (github.ScaleSet{}) {
 		t.Errorf("record %+v after a written orphan was deleted, want it dropped and not written again", rec)

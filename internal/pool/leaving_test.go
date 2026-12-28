@@ -18,9 +18,28 @@ func outOf(scope string) serving.Out {
 
 // minute lets the next look for scale sets nobody needs be due, and makes it.
 func (r *rig) minute() {
+	for range 1000 { // a session's close takes its time
+		if r.reg.closed() {
+			break
+		}
+		time.Sleep(closeDelay)
+	}
 	r.now = r.now.Add(pruneEvery)
 	r.pass()
 	r.pass() // what it changed is read by the next step
+}
+
+func (r *Registry) closed() bool {
+	r.smu.Lock()
+	defer r.smu.Unlock()
+	for _, done := range r.closing {
+		select {
+		case <-done:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func (r *rig) deletions() []github.ScaleSet {
@@ -153,6 +172,27 @@ func TestARepositoryIsReadOffItsRunnerGroup(t *testing.T) {
 			t.Errorf("gone %+v once GitHub has taken the job back, want it", got)
 		}
 	})
+	// The names of the jobs given before a start are not known after it.
+	t.Run("a job nobody can name", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t)
+		r.restart()
+		for range 2 { // the first of them puts the group right again
+			r.now = r.now.Add(outAfter + time.Second)
+			r.pass()
+		}
+		r.now = r.now.Add(time.Second)
+		r.poll(r.shared(), github.Stats{Assigned: 1})
+		r.pass()
+		if got := r.takeGone(); got != nil {
+			t.Fatalf("gone %+v while a job may be its own", got)
+		}
+		ask(r)
+		ask(r)
+		if got := r.takeGone(); !slices.Equal(got, r.out) {
+			t.Errorf("gone %+v once no job is left, want %+v", got, r.out)
+		}
+	})
 	t.Run("the minute begins anew with other settings", func(t *testing.T) {
 		t.Parallel()
 		r := setup(t)
@@ -208,6 +248,50 @@ func TestARepositoryIsReadOffItsRunnerGroup(t *testing.T) {
 			t.Errorf("gone %+v ten seconds after a start, want the minute counted from it", got)
 		}
 	})
+}
+
+// A scale set is not deleted under a session whose close GitHub has not answered.
+func TestAScaleSetStaysForItsSession(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
+	k, done := setKey{app, "small"}, make(chan struct{})
+	r.reg.smu.Lock()
+	r.reg.closing[k] = done
+	r.reg.smu.Unlock()
+	r.now = r.now.Add(pruneEvery)
+	r.pass()
+	if got := r.deletions(); len(got) != 0 {
+		t.Fatalf("deleted %+v while its session closes", got)
+	}
+	close(done)
+	r.minute()
+	if got := r.deletions(); len(got) != 1 {
+		t.Errorf("deletions %+v once it is closed, want one", got)
+	}
+}
+
+// Where somebody else has the name of a scale set, no job ever came to one of ours,
+// so a repository leaves there at once.
+func TestARepositoryLeavesWhereTheNameIsTaken(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.gh.set(func(g *fakeGitHub) {
+		g.gone[goneKey(app, r.small().ss.ID)] = true
+		g.names[setKey{app, "small"}] = github.Taken{Name: "small", ID: 9}
+	})
+	r.reg.Lost(r.small().ss)
+	r.restart()
+	r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
+	r.pass()
+	r.pass()
+	var ran []serving.Out
+	for _, c := range r.settler.take() {
+		ran = append(ran, c.ran...)
+	}
+	if r.small() != nil || len(ran) != 1 || ran[0].Scope != app {
+		t.Errorf("ended %+v with the scale set %+v, want the repository's leaving ended", ran, r.small())
+	}
 }
 
 // Where nobody can ask GitHub, no job can run here either.

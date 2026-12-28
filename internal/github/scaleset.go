@@ -301,11 +301,15 @@ func (s *ScaleSets) Delete(ctx context.Context, scope *config.Scope, ss ScaleSet
 	return err
 }
 
-// named answers an error where another repository can have scope's name now, at which
-// a scale set's number would be one of that.
+// named answers an error where scope's name can be another repository's or
+// organization's now, at which a scale set's number would be one of that.
 func (s *ScaleSets) named(ctx context.Context, scope *config.Scope) error {
-	if scope.Kind != config.ScopeRepo {
-		return nil
+	if scope.Kind == config.ScopeOrg {
+		id, err := s.rest.organization(ctx, scope)
+		if err == nil && id != scope.Account {
+			err = errRenamed
+		}
+		return err
 	}
 	_, name, err := s.rest.repository(ctx, scope)
 	if err == nil && !urlform.EqualASCIIFold(name, scope.Name) {

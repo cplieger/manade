@@ -3,6 +3,7 @@ package github
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -22,13 +23,14 @@ var acmeOwner = forgeapi.Owner{Login: "acme", ForgeID: 1, Kind: forgeapi.OwnerOr
 // scale sets.
 type org struct {
 	*ScaleSets
-	t     *testing.T
-	api   *githubtest.Fake
-	sets  *broker
-	cfg   *config.Config
-	at    *Stand
-	saved []ScaleSet
-	taken map[string]Taken
+	t      *testing.T
+	api    *githubtest.Fake
+	sets   *broker
+	cfg    *config.Config
+	at     *Stand
+	saved  []ScaleSet
+	taken  map[string]Taken
+	github *fakeGitHub
 }
 
 const groupName = "home-small"
@@ -51,7 +53,14 @@ func newOrg(t *testing.T) *org {
 	o.ScaleSets, _, _ = newTestScaleSets(t, f, key, &clock{t: time.Now()})
 	o.rest.auth.gh = key
 	o.at = &Stand{Scope: scope(t, cfg, "acme"), Made: map[string]ScaleSet{}, Repos: []int64{11, 12}}
+	o.github = f
+	o.named(o.at.Scope.Account)
 	return o
+}
+
+// named has the organization's name belong to the organization number id.
+func (o *org) named(id int64) {
+	o.github.route(restPath(&o.at.Scope.Place), reply(http.StatusOK, fmt.Sprintf(`{"login":"acme","id":%d}`, id)))
 }
 
 // ensure keeps what is made as the pool does, and answers the scale set.
@@ -298,6 +307,18 @@ func TestADeletedScaleSetTakesItsGroup(t *testing.T) {
 			}
 		})
 	}
+	t.Run("another organization has the name", func(t *testing.T) {
+		t.Parallel()
+		o := newOrg(t)
+		ss := o.ensure()
+		o.named(o.at.Scope.Account + 1)
+		if err := o.Delete(t.Context(), o.at.Scope, ss); !errors.Is(err, errRenamed) {
+			t.Errorf("Delete = %v, want errRenamed", err)
+		}
+		if _, group := o.api.Actions.RunnerGroup("acme", ss.Group); !group || o.sets.sets[ss.ID] == nil {
+			t.Error("something was deleted there, want nothing touched")
+		}
+	})
 	t.Run("a group alone", func(t *testing.T) {
 		t.Parallel()
 		o := newOrg(t)

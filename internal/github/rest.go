@@ -246,7 +246,7 @@ func restPath(s *config.Place) string {
 	return "/repositories/" + strconv.FormatInt(s.Repository, 10)
 }
 
-var errRenamed = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
+var errRenamed = errors.New("github: the place has another name now, so nothing is changed there until its account is read again")
 
 // failure counts a failed call of op and reports true, or reports false
 // once ctx was cancelled: a call shutdown cut short is no failure. A call
@@ -292,6 +292,18 @@ func (r *REST) repository(ctx context.Context, s *config.Scope) (private bool, n
 		return false, "", err
 	}
 	return *repo.Private && repo.Owner.ID == s.Account, repo.Name, nil
+}
+
+// organization reads the number of the organization that has the name of s now.
+func (r *REST) organization(ctx context.Context, s *config.Scope) (int64, error) {
+	var org struct {
+		ID int64 `json:"id"`
+	}
+	found, err := r.getJSON(ctx, &s.Place, r.api+restPath(&s.Place), &org)
+	if err == nil && (!found || org.ID == 0) {
+		err = errors.New("github: the organization answer carries no number")
+	}
+	return org.ID, err
 }
 
 // Runner is a registration's state on GitHub.

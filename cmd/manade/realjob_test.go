@@ -34,6 +34,8 @@ const (
 	// program of this computer answers.
 	realGateway = "172.17.0.1"
 	otherPort   = "7466"
+	// realVariable is the path of the variable manade keeps at the repository.
+	realVariable = "/actions/variables/MANADE_RUNNER"
 )
 
 // realSettings are two machines that differ in one word, the internet, each
@@ -71,8 +73,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = other.Close() })
 
-	gh.dropSets(t) // of a run that was cut off
-	t.Cleanup(func() { gh.dropSets(t) })
+	drop := func() { gh.dropSets(t); gh.dropVariable(t) }
+	drop() // what a run that was cut off left
+	t.Cleanup(drop)
 	dir, set := t.TempDir(), realSettings(realGateway+":"+realPort, gh.number(t))
 	t.Setenv("DATA_DIR", dir)
 	saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), gh.key, func(now *settings.State) *settings.Change {
@@ -152,7 +155,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if sets+kinds > 0 {
 		t.Errorf("a repository that is served no more has %d scale sets at GitHub and %d profiles to leave, want none", sets, kinds)
 	}
-	if status, body, err := gh.ask(t.Context(), "/actions/variables/MANADE_RUNNER"); err != nil || status != http.StatusNotFound {
+	if status, body, err := gh.ask(t.Context(), realVariable); err != nil || status != http.StatusNotFound {
 		t.Errorf("GitHub answers %d to its variable: %v %.300s; want it gone", status, err, body)
 	}
 	if code := stop(); code != 0 {
@@ -221,6 +224,16 @@ func (g *realGitHub) dropSets(t *testing.T) {
 	}
 }
 
+// dropVariable deletes the repository's runner variable. One that is there before
+// manade writes it was set by hand, and manade leaves it alone.
+func (g *realGitHub) dropVariable(t *testing.T) {
+	t.Helper()
+	ctx := context.WithoutCancel(t.Context())
+	if status, body, err := g.send(ctx, http.MethodDelete, realVariable); err != nil || status != http.StatusNoContent && status != http.StatusNotFound {
+		t.Errorf("deleting the test's variable: GitHub answers %d, %v %.300s", status, err, body)
+	}
+}
+
 // sets are the scale sets the test's profiles have at the repository.
 func (g *realGitHub) sets(t *testing.T) []scaleset.RunnerScaleSet {
 	t.Helper()
@@ -275,9 +288,13 @@ func (g *realGitHub) get(t *testing.T, path string, v any) {
 }
 
 func (g *realGitHub) ask(ctx context.Context, path string) (status int, body []byte, err error) {
+	return g.send(ctx, http.MethodGet, path)
+}
+
+func (g *realGitHub) send(ctx context.Context, method, path string) (status int, body []byte, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+g.repo+path, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, method, "https://api.github.com/repos/"+g.repo+path, http.NoBody)
 	if err != nil {
 		return 0, nil, err
 	}

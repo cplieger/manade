@@ -62,7 +62,9 @@ func (g *generation) stops() []Stop {
 // routing variable settled in this generation, so no job routed before the
 // variable changed is missed: first reads that list none, then a poll that
 // counts none. A public scope leaves nothing the pool can run;
-// a profile with no scale set recorded yet cannot be read, so it has not ended.
+// a profile whose
+// scale set is not made yet has not ended, but one whose name somebody else has at
+// GitHub never got a job.
 func (g *generation) count(st *Stop, r *repo) {
 	sc := r.at(st.Profile)
 	if sc == nil || sc.public {
@@ -70,7 +72,7 @@ func (g *generation) count(st *Stop, r *repo) {
 	}
 	b := g.bookOf(sc.cfg.Key, st.Profile)
 	if b == nil {
-		st.Ended = false
+		_, st.Ended = sc.taken[st.Profile]
 		return
 	}
 	st.Jobs = r.jobsOf(st.Profile)
@@ -97,9 +99,9 @@ func (sc *scope) queuedElsewhere(b *book, r *repo) int {
 	return n
 }
 
-// assigned counts b's assigned jobs that may be r's: all but those a message
-// named another repository of sc for, so that r leaves too late and never too
-// early.
+// assigned counts b's assigned jobs that may be r's, or with none may be of a
+// repository sc does not have: all but those a message named another repository of
+// sc for, so that r leaves too late and never too early.
 func (sc *scope) assigned(b *book, r *repo) int {
 	n := b.asg.stats.Assigned
 	others := func(name string) bool {
@@ -158,7 +160,7 @@ func (g *generation) gone(o *serving.Out, deleted func() bool) bool {
 		return deleted()
 	}
 	b := g.bookOf(o.Scope, o.Profile)
-	return b != nil && sc.private() && !sc.unsure && !sc.proof.Before(g.offFrom(sc)) && b.asg.began.After(sc.proof) && !g.sets[b].strange(g.now())
+	return b != nil && sc.private() && !sc.unsure && !sc.proof.Before(g.offFrom(sc)) && b.asg.began.After(sc.proof) && sc.assigned(b, nil) == 0
 }
 
 // offFrom is from when on a reading of sc's runner group says who is off its list.

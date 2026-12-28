@@ -131,6 +131,8 @@ type Registry struct {
 	waiting []chan struct{}
 	// sessions holds each open scale-set session by scope and profile.
 	sessions map[setKey]*session
+	// closing holds, by scale set, what closes once its last session is closed.
+	closing map[setKey]<-chan struct{}
 	// recorded holds the store's scale-set records once read, nil before;
 	// unrecorded, each scale set an ensure answered that is not written yet,
 	// the newest by scope and profile.
@@ -206,7 +208,7 @@ func (s *Settings) with(hosts []config.Host) *Settings {
 // NewRegistry builds the pool for its first settings revision. It calls
 // nothing until Run.
 func NewRegistry(s *Settings, d *Deps) *Registry {
-	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, undeleted: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
+	r := &Registry{d: *d, sessions: map[setKey]*session{}, closing: map[setKey]<-chan struct{}{}, unrecorded: map[setKey]github.ScaleSet{}, undeleted: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
 	r.d.Log = cmp.Or(r.d.Log, slog.Default())
 	r.pending = s
 	return r
@@ -384,8 +386,7 @@ func (r *Registry) syncOnce() bool {
 	var closing []*session
 	for k, s := range r.sessions {
 		if w, ok := wants[k]; !ok || w.ss != s.ss || w.owner != s.owner || w.gh != s.gh || w.scope.InstallationID != s.scope.InstallationID {
-			s.cancel()
-			delete(r.sessions, k)
+			r.end(k, s)
 			closing = append(closing, s)
 		}
 	}
@@ -418,8 +419,7 @@ func (r *Registry) closeScope(scope string) {
 	r.forgets++
 	for k, s := range r.sessions {
 		if k.scope == scope {
-			s.cancel()
-			delete(r.sessions, k)
+			r.end(k, s)
 		}
 	}
 }
@@ -467,8 +467,7 @@ func (r *Registry) Lost(ss github.ScaleSet) {
 	r.forgets++
 	k := setKey{ss.Scope, ss.Profile}
 	if s := r.sessions[k]; s != nil && s.ss.ID == ss.ID {
-		s.cancel()
-		delete(r.sessions, k)
+		r.end(k, s)
 	}
 	r.smu.Unlock()
 	r.mu.RLock()
@@ -591,10 +590,26 @@ func (r *Registry) prune(ctx context.Context, g *generation) {
 	}
 }
 
-// opened reports a session on the scale set k.
+// end closes session s of k; r.smu is held.
+func (r *Registry) end(k setKey, s *session) {
+	s.cancel()
+	delete(r.sessions, k)
+	r.closing[k] = s.done
+}
+
+// opened reports a session on the scale set k, also one whose close GitHub has not
+// answered.
 func (r *Registry) opened(k setKey) bool {
 	r.smu.Lock()
 	defer r.smu.Unlock()
+	select {
+	case <-r.closing[k]:
+		delete(r.closing, k)
+	default:
+		if r.closing[k] != nil {
+			return true
+		}
+	}
 	return r.sessions[k] != nil
 }
 

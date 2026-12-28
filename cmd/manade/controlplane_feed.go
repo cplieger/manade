@@ -136,8 +136,12 @@ func (a *feed) run(ctx context.Context) {
 func (a *feed) wait(ctx context.Context, next time.Duration) {
 	due := time.NewTimer(next)
 	defer due.Stop()
-	var retry <-chan time.Time
 	for {
+		var retry <-chan time.Time
+		if err := a.settle(ctx); err != nil && ctx.Err() == nil {
+			a.r.log.Error("The store failed while the end of a repository's jobs was saved, so it is saved again in a minute", "error", err)
+			retry = time.After(readAccountsRetry)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -147,11 +151,6 @@ func (a *feed) wait(ctx context.Context, next time.Duration) {
 			return
 		case <-a.settled:
 		case <-retry:
-		}
-		retry = nil
-		if err := a.settle(ctx); err != nil && ctx.Err() == nil {
-			a.r.log.Error("The store failed while the end of a repository's jobs was saved, so it is saved again in a minute", "error", err)
-			retry = time.After(readAccountsRetry)
 		}
 	}
 }
@@ -173,24 +172,24 @@ func (a *feed) Settle(turn uint64, ran, gone []serving.Out) {
 // settle saves what the pool has read under what it was given last, and gives it
 // what follows.
 func (a *feed) settle(ctx context.Context) error {
-	if err := a.saveEnded(ctx); err != nil {
-		return err
+	saved, err := a.saveEnded(ctx)
+	if saved {
+		_, err = a.publish(ctx)
 	}
-	_, err := a.publish(ctx)
 	return err
 }
 
-func (a *feed) saveEnded(ctx context.Context) error {
+func (a *feed) saveEnded(ctx context.Context) (saved bool, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.endedMu.Lock()
 	e := a.ended
 	a.endedMu.Unlock()
 	if e.turn != a.turn || len(e.ran)+len(e.gone) == 0 {
-		return nil
+		return false, nil
 	}
 	if err := a.store.Settle(ctx, e.ran, e.gone, time.Now()); err != nil {
-		return err
+		return false, err
 	}
 	a.endedMu.Lock()
 	a.ended = ended{}
@@ -201,7 +200,7 @@ func (a *feed) saveEnded(ctx context.Context) error {
 	for _, o := range e.gone {
 		a.r.log.Info("A repository has left a profile", "repository", a.nameOf(&o), "profile", o.Profile)
 	}
-	return nil
+	return true, nil
 }
 
 // nameOf is what a person calls o's repository, or its key where the readings do not

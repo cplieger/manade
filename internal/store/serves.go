@@ -31,17 +31,17 @@ func (s *Store) serveNow(t tx) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.serve(t, st.Settings)
+	known, err := repositories(t)
+	if err == nil {
+		_, err = s.serve(t, st.Settings, known)
+	}
 	return err
 }
 
-// serve is Serve by set, inside the save of what changed. It answers the rows.
-func (*Store) serve(t tx, set *config.Settings) ([]serving.Row, error) {
+// serve is Serve by set and the repositories known, inside the save of what changed.
+// It answers the rows.
+func (*Store) serve(t tx, set *config.Settings, known []serving.Repository) ([]serving.Row, error) {
 	before, err := serves(t)
-	if err != nil {
-		return nil, err
-	}
-	known, err := repositories(t)
 	if err != nil {
 		return nil, err
 	}
