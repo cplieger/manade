@@ -65,10 +65,6 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		log.Error("The control plane's environment does not validate", "error", err)
 		return 1
 	}
-	level.Set(cfg.LogLevel)
-	if cfg.LogLevelInvalid {
-		log.Warn("LOG_LEVEL is not a known level, so the control plane logs at info")
-	}
 	m, err := obs.New(version, log)
 	if err != nil {
 		log.Error("The control plane's metrics did not register", "error", err)
@@ -101,7 +97,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		opsDone <- runOps(opsCtx, ops)
 		stopRun()
 	}()
-	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, ops: ops.Addr(), tls: tln, log: log})
+	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, ops: ops.Addr(), tls: tln, log: log, level: level})
 	stopOps()
 	if err := <-opsDone; err != nil {
 		log.Error("The control plane's ops listener stopped on a failure", "error", err)
@@ -119,6 +115,8 @@ type cpRun struct {
 	// tls is the bound TLS host listener, nil with HOSTS_LISTEN_ADDR empty.
 	tls net.Listener
 	log *slog.Logger
+	// level is what log writes at least, info until the settings say.
+	level *slog.LevelVar
 }
 
 // servePool holds the store's lock and runs the pool, its host listener,

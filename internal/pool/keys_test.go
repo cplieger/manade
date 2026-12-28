@@ -269,3 +269,22 @@ func TestAChangeOverDoesNotWaitForGitHub(t *testing.T) {
 		}
 	})
 }
+
+// Settings that take the place of the first ones before the pool runs say so too,
+// once it does.
+func TestSettingsBeforeTheFirstRunSayWhenTheyRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newCredentialRun()
+		running := c.reg.Apply(&Settings{Config: cloneConfig(c.cfg), Sides: map[int64]*GitHub{0: sideOf(c.next)}, Revision: 2, Sections: c.sections})
+		defer c.start(t)()
+		synctest.Wait()
+		select {
+		case <-running:
+		default:
+			t.Error("the pool runs and nobody has said so")
+		}
+		if g := c.reg.current(); g.rev != 2 {
+			t.Errorf("revision %d runs, want 2", g.rev)
+		}
+	})
+}

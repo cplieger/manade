@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -9,7 +10,11 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostapi"
 )
+
+// codePartTooLarge is a host whose network and profiles are more than it takes.
+const codePartTooLarge errcode.Code = "part_too_large"
 
 // Sections are the settings as the store keeps them, each what a person saves with
 // one button. The JSON name of its member in config.Settings is its name.
@@ -21,6 +26,7 @@ type Sections struct {
 	repositories *settings.Section[map[string]config.Repository]
 	history      *settings.Section[config.History]
 	installation *settings.Section[config.Installation]
+	log          *settings.Section[config.Log]
 }
 
 // NewSections answers the settings. None of them is a secret.
@@ -32,9 +38,10 @@ func NewSections() (*Sections, error) {
 		repositories: &settings.Section[map[string]config.Repository]{Name: "repositories"},
 		history:      &settings.Section[config.History]{Name: "history", Default: func() config.History { return config.Defaults().History }},
 		installation: &settings.Section[config.Installation]{Name: "installation", Local: true},
+		log:          &settings.Section[config.Log]{Name: "log", Local: true, Default: func() config.Log { return config.Defaults().Log }},
 	}
 	var err error
-	s.all, err = settings.New("manade", nil, s.pool, s.hosts, s.profiles, s.repositories, s.history, s.installation)
+	s.all, err = settings.New("manade", nil, s.pool, s.hosts, s.profiles, s.repositories, s.history, s.installation, s.log)
 	return s, err
 }
 
@@ -64,6 +71,7 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 		func() error { return read(ctx, q, s.repositories, &st.Settings.Repositories, st) },
 		func() error { return read(ctx, q, s.history, &st.Settings.History, st) },
 		func() error { return read(ctx, q, s.installation, &st.Settings.Installation, st) },
+		func() error { return read(ctx, q, s.log, &st.Settings.Log, st) },
 	} {
 		if err := one(); err != nil {
 			return nil, err
@@ -83,6 +91,9 @@ func read[T any](ctx context.Context, q sqlitestore.Queryer, sec *settings.Secti
 	}
 	*into, st.Tags[sec.Name] = got.Value, got.Tag
 	for _, f := range got.Invalid {
+		if f.Path == "body" && reflect.TypeFor[T]().Kind() == reflect.Map {
+			*into = *new(T) // nobody chose the usual host or profile
+		}
 		st.Lost = append(st.Lost, config.Unread(settings.Join(sec.Name, f.Path), f.Code))
 	}
 	return nil
@@ -102,6 +113,7 @@ type Change struct {
 	Repositories *Edit[map[string]config.Repository]
 	History      *Edit[config.History]
 	Installation *Edit[config.Installation]
+	Log          *Edit[config.Log]
 	// Who saves, and what tells two sendings of one save from two saves.
 	Who, Mark string
 }
@@ -118,6 +130,7 @@ func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (*St
 		func() error { return set(ctx, tx, s.repositories, c.Repositories, c, &changed) },
 		func() error { return set(ctx, tx, s.history, c.History, c, &changed) },
 		func() error { return set(ctx, tx, s.installation, c.Installation, c, &changed) },
+		func() error { return set(ctx, tx, s.log, c.Log, c, &changed) },
 	} {
 		if err := one(); err != nil {
 			return nil, err
@@ -127,7 +140,11 @@ func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (*St
 	if err != nil {
 		return nil, err
 	}
-	if bad := refused(config.Check(st.Settings, nil), changed); len(bad) > 0 {
+	large, err := tooLarge(st.Settings)
+	if err != nil {
+		return nil, err
+	}
+	if bad := append(refused(config.Check(st.Settings, nil), changed), large...); len(bad) > 0 {
 		return nil, bad
 	}
 	return st, nil
@@ -152,14 +169,35 @@ func set[T any](ctx context.Context, tx *sqlitestore.Tx, sec *settings.Section[T
 // from saving another field.
 func refused(found []config.Finding, changed []string) (bad errcode.FieldErrors) {
 	for i := range found {
-		f := &found[i]
-		if slices.ContainsFunc(f.RestsOn, func(on string) bool {
+		on := slices.IndexFunc(found[i].RestsOn, func(on string) bool {
 			return slices.ContainsFunc(changed, func(path string) bool { return within(path, on) || within(on, path) })
-		}) {
-			bad = append(bad, f.Field)
+		})
+		if on < 0 {
+			continue
+		}
+		if f := found[i].Against(found[i].RestsOn[on]); !slices.Contains(bad, f) { // two profiles can list one host
+			bad = append(bad, f)
 		}
 	}
 	return bad
+}
+
+// partLimit is the most bytes of a host's part, with room for what goes around it.
+const partLimit = hostapi.SectionLimit - 1<<10
+
+// tooLarge refuses the hosts whose part is more than a host takes.
+func tooLarge(set *config.Settings) (bad errcode.FieldErrors, err error) {
+	all := set.Config(nil, nil)
+	for i := range all.Hosts {
+		part, err := all.Part(&all.Hosts[i])
+		if err != nil {
+			return nil, err
+		}
+		if len(part) > partLimit {
+			bad = append(bad, errcode.Field{Path: config.HostPath(all.Hosts[i].Name), Code: codePartTooLarge})
+		}
+	}
+	return bad, nil
 }
 
 // within reports that path is at or below at.

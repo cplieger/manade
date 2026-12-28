@@ -107,7 +107,7 @@ func feedOver(t *testing.T, st *store.Store, secrets *settings.Secrets) (f *feed
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err = newFeed(&cpRun{cfg: &config.ControlPlane{}, metrics: m, log: slog.New(slog.DiscardHandler)}, st, secrets)
+	f, err = newFeed(&cpRun{cfg: &config.ControlPlane{}, metrics: m, log: slog.New(slog.DiscardHandler), level: new(slog.LevelVar)}, st, secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,6 +242,7 @@ func TestASaveGoesToThePool(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := changeTo(now, 11)
+	c.Log = &settings.Edit[config.Log]{Tag: now.Tags["log"], Value: config.Log{Level: "debug"}}
 	c.Installation = &settings.Edit[config.Installation]{Tag: now.Tags["installation"], Value: config.Installation{HostAddress: "192.0.2.7:7464"}}
 	*given = nil
 	if running, err := a.save(t.Context(), c); err != nil || !running || len(*given) != 1 {
@@ -250,6 +251,9 @@ func TestASaveGoesToThePool(t *testing.T) {
 	got := (*given)[0]
 	if got.Revision <= now.Revision || len(got.Config.Repos) != 1 || a.config.Load().Installation.HostAddress != "192.0.2.7:7464" {
 		t.Errorf("revision %d after %d, serving %+v at %q; want the save's", got.Revision, now.Revision, got.Config.Repos, a.config.Load().Installation.HostAddress)
+	}
+	if a.r.level.Level() != slog.LevelDebug {
+		t.Errorf("the log's level is %s, want the save's", a.r.level.Level())
 	}
 	for name, sec := range got.Sections {
 		if uint64(sec.Body.Revision) != got.Revision {

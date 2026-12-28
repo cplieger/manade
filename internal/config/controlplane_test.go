@@ -1,7 +1,6 @@
 package config
 
 import (
-	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -25,7 +24,7 @@ func TestLoadControlPlaneDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cp.DataDir != "/data" || cp.LogLevel != slog.LevelInfo || cp.LogLevelInvalid {
+	if cp.DataDir != "/data" {
 		t.Errorf("LoadControlPlane() = %+v, want /data at info", cp)
 	}
 	if cp.OpsAddr != ":7465" || len(cp.AllowedHosts) != 0 {
@@ -162,13 +161,12 @@ func TestLoadControlPlaneAllowedHosts(t *testing.T) {
 func TestLoadControlPlaneReadsItsEnvironment(t *testing.T) {
 	clearControlPlaneEnv(t)
 	t.Setenv("DATA_DIR", "/srv/manade")
-	t.Setenv("LOG_LEVEL", "debug")
 	cp, err := LoadControlPlane()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cp.DataDir != "/srv/manade" || cp.LogLevel != slog.LevelDebug {
-		t.Errorf("LoadControlPlane() = %+v, want /srv/manade at debug", cp)
+	if cp.DataDir != "/srv/manade" {
+		t.Errorf("LoadControlPlane() = %+v, want /srv/manade", cp)
 	}
 }
 
@@ -178,18 +176,6 @@ func TestLoadControlPlaneRefusesARelativeDataDir(t *testing.T) {
 	_, err := LoadControlPlane()
 	if err == nil || !strings.Contains(err.Error(), "DATA_DIR") || strings.Contains(err.Error(), "canary") {
 		t.Errorf("LoadControlPlane() = %v, want an error naming DATA_DIR and not its value", err)
-	}
-}
-
-func TestLoadControlPlaneFlagsAnUnknownLogLevel(t *testing.T) {
-	clearControlPlaneEnv(t)
-	t.Setenv("LOG_LEVEL", "loud")
-	cp, err := LoadControlPlane()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !cp.LogLevelInvalid || cp.LogLevel != slog.LevelInfo {
-		t.Errorf("LoadControlPlane() = %+v, want info with LogLevelInvalid", cp)
 	}
 }
 

@@ -113,13 +113,19 @@ func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
 // A host whose block list this version cannot read gets no settings, so it takes no
 // job with a wider network than somebody chose; the others go on.
 func TestAHostWithAFieldThatWasLostGetsNoSettings(t *testing.T) {
-	for path, want := range map[string]int{"hosts[nas].network.egress.block6[0]": 1, "hosts[nas].room": 1, "installation.host_address": 0, "profiles[default].container.pids": 2} {
+	for path, want := range map[string]int{"hosts[nas].network.dns": 1, "hosts[nas].network.egress.block6[0]": 1, "hosts[nas].room": 1, "installation.host_address": 0, "profiles[default].container.pids": 2} {
 		set := config.Defaults()
-		set.Hosts["nas"] = set.Hosts["default"]
+		h := set.Hosts["default"]
+		h.DNS = nil // what the field that was lost has now
+		set.Hosts["nas"] = h
 		st := &settings.State{Settings: set, Lost: []config.Finding{config.Unread(path, errcode.FieldMalformed)}}
-		s, err := poolSettings(set, &served{}, stoppedBy(st, slog.New(slog.DiscardHandler)))
+		log := &syncBuffer{}
+		s, err := poolSettings(set, &served{}, stoppedBy(st, slog.New(slog.NewTextHandler(log, nil))))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if n := strings.Count(log.String(), path); n != 2-min(want, 1) {
+			t.Errorf("%s is logged %d times, want once for each host:\n%s", path, n, log)
 		}
 		if _, ok := s.Sections["nas"]; len(s.Sections) != want || ok != (want == 2) || len(s.Config.Hosts) != 2 {
 			t.Errorf("%s: %d of %d hosts have settings, nas %t; want %d", path, len(s.Sections), len(s.Config.Hosts), ok, want)

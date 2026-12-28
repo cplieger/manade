@@ -201,6 +201,7 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 	now.scopes, now.repos = places.Serve(known.Serves, set)
 	a.places.Store(places)
 	if a.last == nil || a.last.revision != now.revision {
+		a.r.level.Set(set.Log.Level.Slog())
 		a.stopped = stoppedBy(known.Settings, a.r.log)
 	}
 	changed = a.last == nil || a.last.revision != now.revision || !maps.Equal(a.last.sides, now.sides) || !reflect.DeepEqual(a.last.scopes, now.scopes) || !reflect.DeepEqual(a.last.repos, now.repos)

@@ -2,17 +2,21 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/errcode"
+	library "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
 )
 
-// change saves what edit makes of the settings as they are, and answers the paths a
-// rule refused.
+// change saves what edit makes of the settings as they are, and answers what a rule
+// refused.
 func change(t *testing.T, s *Store, edit func(now *settings.State, c *settings.Change)) (refused []string) {
 	t.Helper()
 	now, err := s.Settings(t.Context())
@@ -27,7 +31,7 @@ func change(t *testing.T, s *Store, edit func(now *settings.State, c *settings.C
 		t.Fatal(err)
 	}
 	for _, f := range bad {
-		refused = append(refused, f.Path)
+		refused = append(refused, f.Path+": "+string(f.Code))
 	}
 	return refused
 }
@@ -55,13 +59,20 @@ func TestARuleHoldsOverTheSections(t *testing.T) {
 	renamed := func(now *settings.State, c *settings.Change) {
 		c.Profiles = edited(now, "profiles", map[string]config.Profile{"small": now.Settings.Profiles["default"]})
 	}
-	if bad := change(t, s, renamed); !reflect.DeepEqual(bad, []string{"repositories[github:11].default_profile"}) {
-		t.Errorf("a repository's profile taken away: %q, want the repository's field", bad)
+	if bad := change(t, s, renamed); !reflect.DeepEqual(bad, []string{"profiles[default]: profile_in_use"}) {
+		t.Errorf("a repository's profile taken away: %q, want it refused where it is taken away", bad)
+	}
+	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
+		all := maps.Clone(now.Settings.Profiles)
+		all["large"] = all["default"]
+		c.Profiles = edited(now, "profiles", all)
+	}); bad != nil {
+		t.Fatal(bad)
 	}
 	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
 		c.Hosts = edited(now, "hosts", map[string]config.Host{"nas": now.Settings.Hosts["default"]})
-	}); !reflect.DeepEqual(bad, []string{"profiles[default].hosts[0]"}) {
-		t.Errorf("a profile's machine taken away: %q, want the profile's field", bad)
+	}); !reflect.DeepEqual(bad, []string{"hosts[default]: host_in_use"}) {
+		t.Errorf("a host taken away that two profiles list: %q, want it refused once, where it is taken away", bad)
 	}
 	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
 		renamed(now, c)
@@ -97,7 +108,7 @@ func TestAStoredFaultIsRefusedWhereItIsTouched(t *testing.T) {
 	if bad := change(t, s, history(1, 5)); bad != nil {
 		t.Errorf("the field beside it: %q, want it saved", bad)
 	}
-	if bad := change(t, s, history(2, 5)); !reflect.DeepEqual(bad, []string{"history.runs_days"}) {
+	if bad := change(t, s, history(2, 5)); !reflect.DeepEqual(bad, []string{"history.runs_days: range"}) {
 		t.Errorf("the field itself: %q, want it refused", bad)
 	}
 }
@@ -128,5 +139,82 @@ func TestAFieldThisVersionCannotRead(t *testing.T) {
 	}
 	if again, err := s.Settings(t.Context()); err != nil || len(again.Lost) != 0 || again.Revision <= now.Revision {
 		t.Errorf("after a new save: %+v, %v; want nothing lost, and a new revision", again, err)
+	}
+}
+
+// A repository that is public is refused where somebody chooses it. One that was
+// chosen before keeps nobody from saving, and the pool leaves it out.
+func TestAPublicRepositoryIsNotChosen(t *testing.T) {
+	s := newStore(t)
+	read := func(private bool) {
+		t.Helper()
+		if err := saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: private}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read(false)
+	err := serve(t, s, 11)
+	if bad, ok := errors.AsType[errcode.FieldErrors](err); !ok || len(bad) != 1 || bad[0].Path != "repositories[github:11]" || bad[0].Code != codeRepositoryPublic {
+		t.Errorf("choosing a public repository = %v, want it refused", err)
+	}
+	read(true)
+	if err := serve(t, s, 11); err != nil {
+		t.Errorf("choosing it once it is private = %v", err)
+	}
+	read(false)
+	if err := serve(t, s, 11, 12); err != nil {
+		t.Errorf("choosing another one beside it = %v", err)
+	}
+}
+
+func TestAHostsPartIsNoLargerThanItTakes(t *testing.T) {
+	s := newStore(t)
+	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
+		all := maps.Clone(now.Settings.Profiles)
+		p := all["default"]
+		for i := range 60 {
+			p.Mounts = append(p.Mounts, config.Mount{Source: strings.Repeat("s", 60), Target: fmt.Sprintf("/%s/%d", strings.Repeat("t", 200), i)})
+		}
+		p.Access = []string{"github:1"}
+		for i := range 60 {
+			all[fmt.Sprintf("p%d", i)] = p
+		}
+		c.Profiles = edited(now, "profiles", all)
+	}); !reflect.DeepEqual(bad, []string{"hosts[default]: part_too_large"}) {
+		t.Errorf("60 profiles of 60 folders: %q, want the host refused", bad)
+	}
+}
+
+// Of a section that cannot be read as a whole nothing takes its place that nobody
+// has chosen.
+func TestASectionThatIsLostWhole(t *testing.T) {
+	s := newStore(t)
+	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
+		c.Profiles, c.Hosts = edited(now, "profiles", now.Settings.Profiles), edited(now, "hosts", now.Settings.Hosts)
+	}); bad != nil {
+		t.Fatal(bad)
+	}
+	stored(t, s, "profiles", "$", "[]")
+	stored(t, s, "hosts", "$", "[]")
+	now, err := s.Settings(t.Context())
+	if err != nil || len(now.Settings.Profiles) != 0 || len(now.Settings.Hosts) != 0 || len(now.Lost) != 2 {
+		t.Errorf("%+v, %v; want no profile, no host and two findings", now, err)
+	}
+}
+
+// A save that somebody else's or a rule refuses says nothing about the disk.
+func TestARefusedSaveIsNoFaultOfTheDisk(t *testing.T) {
+	s := newStore(t)
+	now, err := s.Settings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := serve(t, s, 11); err != nil {
+		t.Fatal(err)
+	}
+	stale := s.SaveSettings(t.Context(), &settings.Change{Who: "test", Repositories: edited(now, "repositories", map[string]config.Repository{})})
+	ruled := s.SaveSettings(t.Context(), &settings.Change{Who: "test", History: edited(now, "history", config.History{})})
+	if !errors.Is(stale, library.ErrStale) || ruled == nil || s.WriteFailures() != 0 {
+		t.Errorf("%v and %v count as %d failures, want none", stale, ruled, s.WriteFailures())
 	}
 }

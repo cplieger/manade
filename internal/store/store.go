@@ -138,11 +138,19 @@ func (s *Store) read(ctx context.Context, fn func(tx) error) error {
 }
 
 // save runs fn in one save and records how it ended. One that changed nothing
-// says nothing about the disk.
+// says nothing about the disk, nor does one that fn refused.
 func (s *Store) save(ctx context.Context, fn func(tx) error) error {
-	wrote := false
-	err := s.db.Save(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t, wrote: &wrote}) })
-	if err != nil || wrote {
+	wrote, refused := false, false
+	err := s.db.Save(ctx, func(ctx context.Context, t *sqlitestore.Tx) error {
+		err := fn(tx{ctx: ctx, Tx: t, wrote: &wrote})
+		if err != nil {
+			// A transaction is dead once a statement of it has failed.
+			_, dead := t.ExecContext(context.WithoutCancel(ctx), `select 1`)
+			refused = dead == nil
+		}
+		return err
+	})
+	if !refused && (err != nil || wrote) {
 		s.writes.note(err, time.Now())
 	}
 	return err

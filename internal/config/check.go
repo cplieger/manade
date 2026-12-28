@@ -38,6 +38,30 @@ func Unread(path string, code errcode.Code) Finding {
 	return f
 }
 
+// Against is f for a save that touched on, one of the fields f rests on. Where that
+// is in another section than f's own, f is said there, which is what whoever saves
+// is looking at.
+func (f *Finding) Against(on string) errcode.Field {
+	if section(on) == section(f.Path) {
+		return f.Field
+	}
+	out := errcode.Field{Path: on, Code: f.Code, Range: f.Range}
+	switch f.Code {
+	case codeHostUnknown:
+		out.Code = codeHostInUse
+	case codeProfileUnknown, codeProfileRefuses:
+		out.Code = codeProfileInUse
+	}
+	return out
+}
+
+func section(path string) string {
+	if i := strings.IndexAny(path, ".["); i >= 0 {
+		return path[:i]
+	}
+	return path
+}
+
 // StopsHost reports a finding every host it concerns refuses its part for: one
 // in its network, or in the address all of them dial.
 func (f *Finding) StopsHost() bool {
@@ -71,8 +95,10 @@ const (
 	// allow, and codeHostBlocks an address they drop.
 	codeHostForbids errcode.Code = "host_forbids"
 	codeHostBlocks  errcode.Code = "host_blocks"
-	// codeHostUnknown is a host the settings do not have.
+	// codeHostUnknown is a host the settings do not have, and codeHostInUse
+	// one that a save takes away while a profile lists it.
 	codeHostUnknown errcode.Code = "host_unknown"
+	codeHostInUse   errcode.Code = "host_in_use"
 	// codeImageNeeds is what the shipped docker image cannot do without, and
 	// codeImageForbids what it cannot have.
 	codeImageNeeds   errcode.Code = "image_needs"
@@ -88,9 +114,11 @@ const (
 	// codeOverRoom is a job larger than its host's budget.
 	codeOverRoom errcode.Code = "over_room"
 	// codeProfileRefuses is a repository's default profile that may not run its
-	// jobs, and codeProfileUnknown one the settings do not have.
+	// jobs, codeProfileUnknown one the settings do not have, and
+	// codeProfileInUse what a save takes away from such a repository.
 	codeProfileRefuses errcode.Code = "profile_refuses"
 	codeProfileUnknown errcode.Code = "profile_unknown"
+	codeProfileInUse   errcode.Code = "profile_in_use"
 	// codeProtectedPath is a folder that is, holds or lies in one of the
 	// host's own.
 	codeProtectedPath errcode.Code = "protected_path"
@@ -259,6 +287,9 @@ func (f *findings) pool(s *Settings) {
 	}
 	f.within("pool.head_reserve_ms", int64(s.Pool.HeadReserve), 1, maxReserve.Milliseconds())
 	f.within("pool.image_refresh_ms", int64(s.Pool.ImageRefresh), minRefresh.Milliseconds(), maxRefresh.Milliseconds())
+	if !slices.Contains([]LogLevel{logDebug, logInfo, logWarn, logError}, s.Log.Level) {
+		f.refuse("log.level", errcode.FieldEnum)
+	}
 	f.within("history.runs_days", int64(s.History.Runs), 7, 400)
 	f.within("history.evidence_days", int64(s.History.Evidence), 1, 30)
 	if a := s.Installation.HostAddress; a != "" && CheckDialAddress(a) != nil {
@@ -334,7 +365,7 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 	}
 	for _, hn := range p.Hosts {
 		if pl := hosts[hn]; pl != nil && pl.net.elevated() {
-			why = append(why, profilePath(name)+".hosts", pl.at+".egress")
+			why = append(why, profilePath(name)+".hosts", pl.at+".egress.open", pl.at+".egress.allow")
 		}
 	}
 	if len(why) > 0 {

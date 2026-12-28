@@ -23,16 +23,23 @@ type stops struct{ profiles, hosts map[string]bool }
 // block list gone its jobs would reach more than somebody chose.
 func stoppedBy(st *settings.State, log *slog.Logger) (out stops) {
 	out = stops{profiles: map[string]bool{}, hosts: map[string]bool{}}
+	found := config.Check(st.Settings, nil)
 	for i := range st.Lost {
+		f, told := &st.Lost[i], false
+		// What a rule has against a field that was lost follows from that.
+		found = slices.DeleteFunc(found, func(other config.Finding) bool { return other.Path == f.Path })
 		for name := range st.Settings.Hosts {
-			if st.Lost[i].OfHost(name) {
-				log.Error("A host takes no job until somebody saves a setting of it that this version cannot read", "host", name, "finding", st.Lost[i].String())
-				out.hosts[name] = true
+			if f.OfHost(name) {
+				log.Error("A host takes no job until somebody saves a setting of it that this version cannot read", "host", name, "finding", f.String())
+				out.hosts[name], told = true, true
 			}
 		}
+		if !told {
+			found = append(found, *f)
+		}
 	}
-	for _, f := range append(st.Lost, config.Check(st.Settings, nil)...) {
-		switch {
+	for i := range found {
+		switch f := &found[i]; {
 		case f.Stops != "":
 			log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
 			out.profiles[f.Stops] = true

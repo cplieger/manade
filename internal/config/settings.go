@@ -4,12 +4,15 @@
 package config
 
 import (
+	"log/slog"
 	"maps"
 	"math"
 	"net/netip"
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/cplieger/go/slogx"
 )
 
 // Settings are every setting, one member per section: what a person saves with
@@ -23,6 +26,30 @@ type Settings struct {
 	Pool         Pool                  `json:"pool"`
 	Installation Installation          `json:"installation"`
 	History      History               `json:"history"`
+	Log          Log                   `json:"log"`
+}
+
+// Log is how much the control plane writes; each host has a level of its own in its
+// environment.
+type Log struct {
+	Level LogLevel `json:"level"`
+}
+
+// LogLevel is the least level that is written.
+type LogLevel string
+
+// The log levels.
+const (
+	logDebug LogLevel = "debug"
+	logInfo  LogLevel = "info"
+	logWarn  LogLevel = "warn"
+	logError LogLevel = "error"
+)
+
+// Slog is l for slog, info for one that is none.
+func (l LogLevel) Slog() slog.Level {
+	level, _ := slogx.ParseLevel(string(l), slog.LevelInfo)
+	return level
 }
 
 // Repository is one repository manade serves.
@@ -204,6 +231,7 @@ func Defaults() *Settings {
 	return &Settings{
 		Pool:    Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: MillisOf(2 * time.Minute), ImageRefresh: MillisOf(time.Hour)},
 		History: History{Runs: 90, Evidence: 7},
+		Log:     Log{Level: logInfo},
 		Hosts:   map[string]Host{name: {Accepting: true, Network: Network{DNS: slices.Clone(DefaultDNS)}}},
 		Profiles: map[string]Profile{name: {
 			Access: []string{everyRepository}, Hosts: []string{name},

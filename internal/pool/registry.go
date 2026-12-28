@@ -209,9 +209,7 @@ func (r *Registry) Run(ctx context.Context) {
 	defer endSessions()
 	r.listenUnder(sessions)
 	_ = r.record(calls, nil)
-	first, _ := r.take()
-	r.install(calls, first).run(calls)
-	r.sync()
+	r.follow(calls)
 	for {
 		select {
 		case <-ctx.Done():
@@ -221,15 +219,22 @@ func (r *Registry) Run(ctx context.Context) {
 			})
 			return
 		case <-r.changed:
-			if s, waiting := r.take(); s != nil {
-				r.install(calls, s).run(calls)
-				for _, w := range waiting {
-					close(w)
-				}
-				r.sync()
-			}
+			r.follow(calls)
 		}
 	}
+}
+
+// follow has the pool run by the settings handed over last, if there are any.
+func (r *Registry) follow(ctx context.Context) {
+	s, waiting := r.take()
+	if s == nil {
+		return
+	}
+	r.install(ctx, s).run(ctx)
+	for _, w := range waiting {
+		close(w)
+	}
+	r.sync()
 }
 
 // Apply hands the pool a committed settings revision. Changes are applied
