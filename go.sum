@@ -6,8 +6,8 @@ github.com/actions/scaleset v0.5.0 h1:IoE2xjt9cXyTndIrpz5pMoKpzV/fW2ECIEJc5xuHRb
 github.com/actions/scaleset v0.5.0/go.mod h1:LCtLcbityq9lCavtAK5l6ot7FwiQOfIsGB5027dfk6c=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.127 h1:fT9AOpUd9FNDSGwQ11SREEIXLjPvK9gu0DsynppMEUU=
 github.com/cplieger/forgeapi/v3 v3.0.0-dev.127/go.mod h1:/VXUsE2lhJlAMjJJb4t0g+Oq9yqy29gg8OFroj17I4Q=
-github.com/cplieger/go/apptest v1.0.0-dev.27 h1:++0X+wOcD31GyDvijV2CVCrgh4xJFJ57hZfG8dCqdwY=
-github.com/cplieger/go/apptest v1.0.0-dev.27/go.mod h1:KkVUOocFNAgd3uFI6yV8gWGeINyGF4a/cgl3I+/mtPg=
+github.com/cplieger/go/apptest v1.0.0-dev.29 h1:M01P4P6/S6n9TMJuWVstoMHUAfj3/NLExR6SOo7/+WU=
+github.com/cplieger/go/apptest v1.0.0-dev.29/go.mod h1:q13iTrwNLtq+OHHGoDnskI/55oclrs1YdRPLxY6umoo=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.16 h1:EMUNoGhKvrMZJZ0LiRzZrW24OwPJHTT+VSqPGgafSe8=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.16/go.mod h1:XkdjfWytvGjBYDbXOgiLB9vOdQyZ1r14obXM9vq0KTg=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.24 h1:NJQsluV1ngrQX8AXWvOioPoKsqVvOuqEK08dkzXqutk=
@@ -48,8 +48,8 @@ github.com/cplieger/go/scheduler/v3 v3.0.0-dev.31 h1:8RAYUeS1LwjQlEFojO5P3GQMuXx
 github.com/cplieger/go/scheduler/v3 v3.0.0-dev.31/go.mod h1:gIy844ZceYLk096FJGtTBMCU9WhCci0vhn9BdNmzPm4=
 github.com/cplieger/go/sealed/v2 v2.0.0-dev.19 h1:66K+Hnksw5GU4sXoZOklgTNMZv14VVqC5cUJhyx1Pwk=
 github.com/cplieger/go/sealed/v2 v2.0.0-dev.19/go.mod h1:qj6hB2syGlSC1NVDhAxARP6ctVLgjFwiFi/v25+VeIg=
-github.com/cplieger/go/slogx v1.2.0-dev.7 h1:w1zRNhg0aFCCrTi/9+YGujxMupS5P2RheXF4PnObS9U=
-github.com/cplieger/go/slogx v1.2.0-dev.7/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
+github.com/cplieger/go/slogx v1.2.0-dev.8 h1:yD0oye2EVMZpjTUQDBfQLZD1TWN8TjQhm4o0uOy5CYE=
+github.com/cplieger/go/slogx v1.2.0-dev.8/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sqlitestore v1.0.0-dev.2 h1:ROY3rrOcwKf4AqQ0HIUlseu4O5wOevVhlERBPA9pstk=
 github.com/cplieger/go/sqlitestore v1.0.0-dev.2/go.mod h1:PND6u/ytEMChWmVsSCu1RU2laQdm6rSgOjm9nWAM830=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.46 h1:mnqiS0FRj4avo5llQlX+UsqkWTaErFEmaFc0bJPNg1c=
