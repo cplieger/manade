@@ -227,9 +227,10 @@ func TestARuleRestsOnEveryFieldThatBreaksIt(t *testing.T) {
 	s := newStore(t)
 	base := func(now *settings.State, c *settings.Change) {
 		h, p := now.Settings.Hosts["default"], now.Settings.Profiles["default"]
-		h.Egress = config.Egress{Open: true, Internet: true}
-		h.DNS = append(slices.Clone(h.DNS), netip.MustParseAddr("2001:4860:4860::8888"))
-		c.Hosts = edited(now, "hosts", map[string]config.Host{"default": h, "nas": h})
+		open := h
+		open.Egress = config.Egress{Open: true, Internet: true}
+		open.DNS = append(slices.Clone(h.DNS), netip.MustParseAddr("2001:4860:4860::8888"))
+		c.Hosts = edited(now, "hosts", map[string]config.Host{"default": h, "nas": open})
 		p.Access = []string{"github:1"}
 		above, below := p, p
 		above.Mounts = []config.Mount{{Source: "/srv", Target: "/srv"}}
@@ -255,11 +256,7 @@ func TestARuleRestsOnEveryFieldThatBreaksIt(t *testing.T) {
 			p := all["below"]
 			p.Hosts = []string{"nas", "default"}
 			all["below"] = p
-			hosts := maps.Clone(now.Settings.Hosts)
-			h := hosts["default"]
-			h.Egress, h.DNS = config.Egress{Internet: true}, h.DNS[:2]
-			hosts["default"] = h
-			c.Profiles, c.Hosts = edited(now, "profiles", all), edited(now, "hosts", hosts)
+			c.Profiles = edited(now, "profiles", all)
 		}, []string{"profiles[above].container.mounts[0].source: writable_above"}},
 	} {
 		if bad := change(t, s, tc.edit); !reflect.DeepEqual(bad, tc.want) {

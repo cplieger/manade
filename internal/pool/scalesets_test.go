@@ -50,6 +50,21 @@ func TestAHeldScopeNamesItsHolder(t *testing.T) {
 	}
 }
 
+// Another process that held the session under the old key can have let it go when
+// the new key's first try opens one.
+func TestASessionThatOpensIsHeldByNobody(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.reg.Held(r.small().ss, true, "other-pool")
+	r.side = sideOf(r.gh)
+	r.apply(cloneConfig(r.cfg))
+	r.pass()
+	r.assign(r.small(), 1, 0)
+	if n := len(r.hosts[0].running()); n != 1 {
+		t.Errorf("%d runners under the new key's session, want one", n)
+	}
+}
+
 // Each scope's row reads why it is not served, the first that holds.
 func TestAScopeRowReadsWhyItIsNotServed(t *testing.T) {
 	t.Parallel()

@@ -50,8 +50,7 @@ func (f *findings) nesting(pl *placement) {
 		if a.readOnly || under < 0 || slices.ContainsFunc(f.all, func(x Finding) bool { return x.Path == a.at && x.Code == codeWritableAbove }) {
 			continue
 		}
-		b := pl.binds[under]
-		f.stop(a.profile, a.at, codeWritableAbove, a.list, b.list, profilePath(a.profile)+".hosts", profilePath(b.profile)+".hosts", pl.at+".egress.open")
+		f.stop(a.profile, a.at, codeWritableAbove, a.list, pl.binds[under].list, pl.at+".egress.open")
 	}
 }
 

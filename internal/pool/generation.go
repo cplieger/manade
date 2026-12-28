@@ -43,6 +43,7 @@ type generation struct {
 	sides    map[int64]*GitHub
 	cfg      *config.Config
 	sections map[string]Section
+	ending   map[string]bool
 	sets     map[*book]*set
 	now      func() time.Time
 	kick     chan struct{}
@@ -73,7 +74,7 @@ type generation struct {
 func newGeneration(r *Registry, s *Settings) *generation {
 	cfg := s.Config
 	g := &generation{
-		reg: r, d: &r.d, sides: s.Sides, cfg: cfg, sections: s.Sections, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
+		reg: r, d: &r.d, sides: s.Sides, cfg: cfg, sections: s.Sections, ending: s.ending, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
 		l: newLedger(cfg), booting: true, kick: make(chan struct{}, 1), verify: make(chan struct{}, 1), reensure: make(chan struct{}, 1),
 		scopes: map[string]*scope{}, repos: map[string]*repo{}, sets: map[*book]*set{}, settled: map[setKey]bool{}, departed: map[string]map[string]int64{}, born: r.now(),
 	}
@@ -496,6 +497,36 @@ func (g *generation) servedSets() map[setKey]want {
 		}
 	}
 	return out
+}
+
+// occupied answers the hosts of g that cfg holds no more and that still have a
+// runner, each to end its jobs. One that does not answer is not among them: nobody
+// could ask it when they end.
+func (g *generation) occupied(cfg *config.Config) []config.Host {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []config.Host
+	for i, h := range g.hosts {
+		if h.reachable && g.runnersOn(i) > 0 && !slices.ContainsFunc(cfg.Hosts, func(c config.Host) bool { return c.Name == h.cfg.Name }) {
+			c := *h.cfg
+			c.Accepting = false
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// left reports that a host stands in g only for its last jobs, and has none any
+// more or does not answer.
+func (g *generation) left() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for i, h := range g.hosts {
+		if g.ending[h.cfg.Name] && (!h.reachable || g.runnersOn(i) == 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // takeOver carries old's records into g, which holds the next revision;

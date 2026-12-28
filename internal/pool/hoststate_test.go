@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -88,6 +89,69 @@ func TestARemovedHostEndsItsTrackWithAGap(t *testing.T) {
 	if got := r.hostLog.statesOf("default"); slices.Contains(got, "/"+DetailHostRemoved) {
 		t.Errorf("the kept host's states = %v, want no gap", got)
 	}
+}
+
+// A host the settings drop ends its jobs first: one that waits for a job goes, one
+// that has one finishes, and nothing new begins. Then the host goes too. One that
+// does not answer goes at once.
+func TestARemovedHostEndsItsJobs(t *testing.T) {
+	t.Parallel()
+	setup := func(t *testing.T) (r *rig, without *config.Config) {
+		r = quietRig(t, poolConfig(twoHosts()))
+		r.busy(r.small())
+		r.assign(r.small(), 2, 1)
+		r.pass()
+		if n := len(r.hosts[1].running()); n != 2 {
+			t.Fatalf("%d runners on nas, want one at work and one waiting", n)
+		}
+		without = cloneConfig(r.cfg)
+		without.Hosts = without.Hosts[:1]
+		for i := range without.Profiles {
+			without.Profiles[i].Hosts = []string{"default"}
+		}
+		return r, without
+	}
+	hosts := func(r *rig) (names []string) {
+		for _, h := range r.reg.Snapshot().Hosts {
+			names = append(names, h.Host)
+		}
+		return names
+	}
+	t.Run("at work", func(t *testing.T) {
+		t.Parallel()
+		r, cfg := setup(t)
+		r.apply(cfg)
+		r.pass()
+		left := r.hosts[1].running()
+		if len(left) != 1 || !slices.Equal(hosts(r), []string{"default", "nas"}) || r.view("nas").Accepting {
+			t.Fatalf("%d runners on nas, hosts %v; want the one at work, and nas to take nothing", len(left), hosts(r))
+		}
+		r.hosts[1].exit(left[0], 0)
+		r.pass()
+		select {
+		case <-r.reg.changed:
+		default:
+			t.Fatal("the last job has ended and nobody builds the pool anew")
+		}
+		s, _ := r.reg.take()
+		r.install(s)
+		if got := hosts(r); !slices.Equal(got, []string{"default"}) {
+			t.Errorf("hosts %v once its last job has ended, want nas gone", got)
+		}
+		if got := r.hostLog.statesOf("nas"); len(got) == 0 || got[len(got)-1] != "/"+DetailHostRemoved {
+			t.Errorf("nas's states = %v, want its end last", got)
+		}
+	})
+	t.Run("dead", func(t *testing.T) {
+		t.Parallel()
+		r, cfg := setup(t)
+		r.hosts[1].set(func(f *fakeHost) { f.down = true })
+		r.pass()
+		r.apply(cfg)
+		if got := hosts(r); !slices.Equal(got, []string{"default"}) {
+			t.Errorf("hosts %v, want a host that does not answer gone at once", got)
+		}
+	})
 }
 
 // Each proof that completes reaches the history with its report and

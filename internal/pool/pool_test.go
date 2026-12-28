@@ -245,6 +245,23 @@ func TestAnUnansweredPOSTIsSentAgainByName(t *testing.T) {
 			t.Error("an unanswered POST removed its registration")
 		}
 	})
+	// The host may never have got it, and starts nothing by settings that have
+	// changed since.
+	t.Run("underOldSettings", func(t *testing.T) {
+		t.Parallel()
+		r := newRig(t, oneHost())
+		r.reg.Opened(r.small().ss, github.Stats{Assigned: 1})
+		r.hosts[0].set(func(f *fakeHost) { f.down = true })
+		r.starts()
+		r.hosts[0].set(func(f *fakeHost) { f.down = false })
+		cfg := cloneConfig(r.cfg)
+		cfg.Hosts[0].Egress.Internet = !cfg.Hosts[0].Egress.Internet
+		r.apply(cfg, "default")
+		r.pass()
+		if got := r.hosts[0].running(); len(got) != 0 || !r.gh.wasRemoved(1) {
+			t.Errorf("running %v, registration removed %v; want no runner and no registration", got, r.gh.wasRemoved(1))
+		}
+	})
 }
 
 func TestASlotFreesAtItsExitReportNotItsJobCompleted(t *testing.T) {

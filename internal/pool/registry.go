@@ -86,6 +86,8 @@ type Settings struct {
 	// Sides are the GitHub sides by account, none for one with no key.
 	Sides    map[int64]*GitHub
 	Sections map[string]Section
+	// ending names the hosts the settings hold no more, whose last jobs still run.
+	ending map[string]bool
 	// Place answers the scope a key names, also one that is no longer served,
 	// and false for one GitHub's last readings do not know.
 	Place    func(key string) (config.Scope, bool)
@@ -118,6 +120,8 @@ type Registry struct {
 	// spawn opens w's session; nil until Run.
 	spawn   func(w want) *session
 	pending *Settings
+	// given is what take answered last.
+	given *Settings
 	// waiting closes once the pool runs by pending or a later one.
 	waiting []chan struct{}
 	// sessions holds each open scale-set session by scope and profile.
@@ -177,6 +181,21 @@ type want struct {
 	scope *config.Scope
 	owner string
 	ss    github.ScaleSet
+}
+
+// with is s with hosts that it does not hold, but whose last jobs still run.
+func (s *Settings) with(hosts []config.Host) *Settings {
+	if len(hosts) == 0 {
+		return s
+	}
+	cfg, out := *s.Config, *s
+	out.ending = map[string]bool{}
+	for i := range hosts {
+		out.ending[hosts[i].Name] = true
+	}
+	cfg.Hosts = slices.SortedFunc(slices.Values(slices.Concat(cfg.Hosts, hosts)), func(a, b config.Host) int { return cmp.Compare(a.Name, b.Name) })
+	out.Config = &cfg
+	return &out
 }
 
 // NewRegistry builds the pool for its first settings revision. It calls
@@ -254,7 +273,20 @@ func (r *Registry) take() (next *Settings, told []chan struct{}) {
 	defer r.pmu.Unlock()
 	next, told = r.pending, r.waiting
 	r.pending, r.waiting = nil, nil
+	r.given = cmp.Or(next, r.given)
 	return next, told
+}
+
+// leave has the pool built anew once the last runner is gone from a host that the
+// settings hold no more, which then goes too.
+func (r *Registry) leave(g *generation) {
+	if !g.left() {
+		return
+	}
+	r.pmu.Lock()
+	r.pending = cmp.Or(r.pending, r.given)
+	r.pmu.Unlock()
+	wake(r.changed)
 }
 
 // listenUnder runs every session the registry opens under ctx.
@@ -294,14 +326,17 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 		r.applying = time.Time{}
 		r.pmu.Unlock()
 	}()
-	g := newGeneration(r, s)
 	old := r.current()
+	var g *generation
 	if old == nil {
+		g = newGeneration(r, s)
 		g.ensure(ctx)
 	} else {
+		old.stop()
+		s = s.with(old.occupied(s.Config))
+		g = newGeneration(r, s)
 		g.keepSets(old)
 		wake(g.reensure)
-		old.stop()
 	}
 	r.mu.Lock()
 	if old != nil {
