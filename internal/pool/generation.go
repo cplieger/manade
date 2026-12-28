@@ -500,14 +500,14 @@ func (g *generation) servedSets() map[setKey]want {
 }
 
 // occupied answers the hosts of g that cfg holds no more and that still have a
-// runner, each to end its jobs. One that does not answer is not among them: nobody
-// could ask it when they end.
+// runner, each to end its jobs. One that does not answer, or has lost its settings
+// and its runners with them, is not among them: nobody could ask it when they end.
 func (g *generation) occupied(cfg *config.Config) []config.Host {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var out []config.Host
 	for i, h := range g.hosts {
-		if h.reachable && g.runnersOn(i) > 0 && !slices.ContainsFunc(cfg.Hosts, func(c config.Host) bool { return c.Name == h.cfg.Name }) {
+		if h.tells() && g.runnersOn(i) > 0 && !slices.ContainsFunc(cfg.Hosts, func(c config.Host) bool { return c.Name == h.cfg.Name }) {
 			c := *h.cfg
 			c.Accepting = false
 			out = append(out, c)
@@ -517,12 +517,12 @@ func (g *generation) occupied(cfg *config.Config) []config.Host {
 }
 
 // left reports that a host stands in g only for its last jobs, and has none any
-// more or does not answer.
+// more or cannot tell.
 func (g *generation) left() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for i, h := range g.hosts {
-		if g.ending[h.cfg.Name] && (!h.reachable || g.runnersOn(i) == 0) {
+		if g.ending[h.cfg.Name] && (!h.tells() || g.runnersOn(i) == 0) {
 			return true
 		}
 	}
