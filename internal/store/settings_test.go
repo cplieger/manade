@@ -116,15 +116,17 @@ func TestAFieldThisVersionCannotRead(t *testing.T) {
 	if bad := change(t, s, again); bad != nil {
 		t.Fatal(bad)
 	}
-	stored(t, s, "profiles", "$.default.container.milli_cpus", `"many"`)
+	stored(t, s, "profiles", "$.default.max_runners", `"many"`)
 	now, err := s.Settings(t.Context())
-	if err != nil || len(now.Lost) != 1 || now.Lost[0].Path != "profiles[default].container.milli_cpus" || now.Lost[0].Stops != "default" {
+	if err != nil || len(now.Lost) != 1 || now.Lost[0].Path != "profiles[default].max_runners" || now.Lost[0].Stops != "default" {
 		t.Fatalf("Lost = %+v, %v; want the field, which stops its profile", now, err)
 	}
-	if bad := change(t, s, again); bad != nil {
-		t.Errorf("saved again: %q", bad)
+	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
+		c.Profiles = edited(now, "profiles", now.Settings.Profiles)
+	}); bad != nil {
+		t.Errorf("saved as it is shown: %q", bad)
 	}
-	if now, err = s.Settings(t.Context()); err != nil || len(now.Lost) != 0 || now.Settings.Profiles["default"].MilliCPUs != 1500 {
-		t.Errorf("after a new save: %+v, %v; want nothing lost", now, err)
+	if again, err := s.Settings(t.Context()); err != nil || len(again.Lost) != 0 || again.Revision <= now.Revision {
+		t.Errorf("after a new save: %+v, %v; want nothing lost, and a new revision", again, err)
 	}
 }

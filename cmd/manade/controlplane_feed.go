@@ -58,8 +58,8 @@ type feed struct {
 	last  *served
 	// running closes once the pool runs by last.
 	running <-chan struct{}
-	// stopped names the profiles that run nowhere under last's revision.
-	stopped map[string]bool
+	// stopped is what the settings of last's revision stop.
+	stopped stops
 }
 
 // keyText is a key with one text: a new text has a new binding.

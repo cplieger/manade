@@ -15,15 +15,27 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-// stoppedBy answers the profiles a rule stops, which run nowhere, and logs every
-// finding against st.
-func stoppedBy(st *settings.State, log *slog.Logger) map[string]bool {
-	out := map[string]bool{}
+// stops names the profiles that run nowhere and the hosts that get no settings.
+type stops struct{ profiles, hosts map[string]bool }
+
+// stoppedBy answers what the findings against st stop, and logs each of them. A host
+// judges its settings itself, but cannot know that a field of them was lost: with a
+// block list gone its jobs would reach more than somebody chose.
+func stoppedBy(st *settings.State, log *slog.Logger) (out stops) {
+	out = stops{profiles: map[string]bool{}, hosts: map[string]bool{}}
+	for i := range st.Lost {
+		for name := range st.Settings.Hosts {
+			if st.Lost[i].OfHost(name) {
+				log.Error("A host takes no job until somebody saves a setting of it that this version cannot read", "host", name, "finding", st.Lost[i].String())
+				out.hosts[name] = true
+			}
+		}
+	}
 	for _, f := range append(st.Lost, config.Check(st.Settings, nil)...) {
 		switch {
 		case f.Stops != "":
 			log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
-			out[f.Stops] = true
+			out.profiles[f.Stops] = true
 		case f.StopsHost():
 			log.Error("A host takes no job until its settings are repaired", "finding", f.String())
 		default:
@@ -34,12 +46,16 @@ func stoppedBy(st *settings.State, log *slog.Logger) map[string]bool {
 }
 
 // poolSettings answers set as the pool reads it, for a pool that serves at, with
-// the part of each host. No profile of stopped is in any of it.
-func poolSettings(set *config.Settings, at *served, stopped map[string]bool) (*pool.Settings, error) {
+// the part of each host. No profile of stopped is in any of it, and a host of it has
+// no part, without which it takes no job.
+func poolSettings(set *config.Settings, at *served, stopped stops) (*pool.Settings, error) {
 	cfg := set.Config(at.scopes, at.repos)
-	cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return stopped[p.Name] })
+	cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return stopped.profiles[p.Name] })
 	sections := make(map[string]pool.Section, len(cfg.Hosts))
 	for i := range cfg.Hosts {
+		if stopped.hosts[cfg.Hosts[i].Name] {
+			continue
+		}
 		part, err := cfg.Part(&cfg.Hosts[i])
 		if err != nil {
 			return nil, err

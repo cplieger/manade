@@ -28,8 +28,8 @@ type Finding struct {
 }
 
 // Unread is the finding against the stored field at path, which this version cannot
-// read and which has its default now: nobody chose that, so its profile runs
-// nowhere until somebody has.
+// read and which has its default now. Nobody chose that, so until somebody saves it
+// its profile runs nowhere, and a host it is of takes no job ([Finding.OfHost]).
 func Unread(path string, code errcode.Code) Finding {
 	f := Finding{Path: path, Code: code, RestsOn: []string{path}}
 	if name, _, ok := strings.Cut(strings.TrimPrefix(path, "profiles["), "]"); ok && strings.HasPrefix(path, "profiles[") {
@@ -42,6 +42,12 @@ func Unread(path string, code errcode.Code) Finding {
 // in its network, or in the address all of them dial.
 func (f *Finding) StopsHost() bool {
 	return f.Path == hostAddress || strings.HasPrefix(f.Path, "hosts[") && strings.Contains(f.Path, "].network.")
+}
+
+// OfHost reports a finding against a field of the host name, or against the address
+// all of them dial.
+func (f *Finding) OfHost(name string) bool {
+	return f.Path == hostAddress || strings.HasPrefix(f.Path, HostPath(name))
 }
 
 // hostAddress is the path of Installation.HostAddress.
