@@ -24,8 +24,8 @@ for d in /home/runner/externals/node*/; do
 done
 
 # What the runner starts for a JavaScript action.
-for n in /home/runner/externals/node[0-9][0-9]/bin/node; do
-  [ "$("$n" -e 'console.log(6 * 7)')" = 42 ] || fail "$n did not run"
+for d in /home/runner/externals/node[0-9][0-9]/; do
+  [ "$("${d}bin/node" -e 'console.log(6 * 7)')" = 42 ] || fail "${d}bin/node did not run"
 done
 
 w=$(mktemp -d)
