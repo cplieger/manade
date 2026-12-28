@@ -158,6 +158,20 @@ func TestARepositoryLeavesOnceItsOwnJobsHaveRun(t *testing.T) {
 			}
 		})
 	}
+	t.Run("one of its jobs no read listed yet", func(t *testing.T) {
+		t.Parallel()
+		r := leave(t)
+		// GitHub counts one job that waits; the other's in the read was
+		// assigned since.
+		r.poll(r.shared(), github.Stats{Available: 1, Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 1, Repository: "the " + orgAPI})
+		r.queued(github.Queue{Repo: orgAPI, Complete: true, Jobs: runsOf(time.Minute, r.now, 1)}, github.Queue{Repo: orgCLI, Complete: true})
+		r.now = r.now.Add(time.Second)
+		r.poll(r.shared(), github.Stats{Available: 1, Assigned: 1})
+		snap := r.reg.Snapshot()
+		if st := stopOf(t, &snap, orgCLI, "small"); st.Queued != 1 || st.Ended {
+			t.Errorf("stop %+v, want the job nobody can place counted for it", st)
+		}
+	})
 	t.Run("its own job waits in the queue", func(t *testing.T) {
 		t.Parallel()
 		r := leave(t)

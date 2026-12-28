@@ -143,6 +143,12 @@ func (g *generation) route(ctx context.Context, repo *config.Repo, want Route, p
 		return st, err
 	}
 	st.Value, st.Found = cur, found
+	if sent, lost := g.reg.attempted(&want, cur, prev); lost {
+		if err := g.reg.recordRoute(ctx, sent); err != nil {
+			return st, err
+		}
+		prev = &sent
+	}
 	holds := found && cur == want.Value || !found && want.Value == ""
 	if !holds && theirs(cur, &want, prev) {
 		st.State = routeHandSet
@@ -160,7 +166,7 @@ func (g *generation) route(ctx context.Context, repo *config.Repo, want Route, p
 	if err := g.dropRenamed(ctx, &repo.Place, want, prev); err != nil {
 		return st, err
 	}
-	if now, changed := ours(want, prev, g.reg.tried(&want)); changed {
+	if now, changed := ours(want, prev, !holds); changed {
 		return st, g.reg.recordRoute(ctx, now)
 	}
 	return st, nil
@@ -293,10 +299,13 @@ func (r *Registry) try(rt Route) {
 	r.attempts[rt.Repo] = rt
 }
 
-func (r *Registry) tried(want *Route) bool {
+// attempted answers the last write of want's variable, and whether its answer was
+// lost: GitHub holds cur, which is that write, and the record prev is another.
+func (r *Registry) attempted(want *Route, cur string, prev *Route) (sent Route, lost bool) {
 	r.rmu.Lock()
 	defer r.rmu.Unlock()
-	return r.attempts[want.Repo] == *want
+	sent, ok := r.attempts[want.Repo]
+	return sent, ok && sent.Variable == want.Variable && sent.Value == cur && (prev == nil || *prev != sent)
 }
 
 // recordRoute writes rt to the registry's copy and the store. One the store did

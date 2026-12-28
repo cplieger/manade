@@ -62,19 +62,24 @@ func (g *generation) count(st *Stop, r *repo) {
 		return
 	}
 	st.Jobs = r.jobsOf(st.Profile)
-	st.Queued, st.Assigned = max(len(st.Jobs), b.asg.stats.Available-sc.queuedElsewhere(st.Profile, r)), sc.assigned(b, r)
+	st.Queued, st.Assigned = max(len(st.Jobs), b.asg.stats.Available-sc.queuedElsewhere(b, r)), sc.assigned(b, r)
 	// A job the reads did not list had started, so a poll after them counts it.
 	empty := r.empty[st.Profile]
 	st.Ended = !r.routed.IsZero() && empty.After(r.routed) && b.asg.at.After(empty) && st.Queued == 0 && st.Assigned == 0
 }
 
-// queuedElsewhere counts the queued jobs of profile the other repositories of
-// sc are known to have.
-func (sc *scope) queuedElsewhere(profile string, r *repo) int {
+// queuedElsewhere counts the queued jobs of b's profile the other repositories
+// of sc are known to have, those GitHub has assigned since left out.
+func (sc *scope) queuedElsewhere(b *book, r *repo) int {
 	n := 0
 	for _, o := range sc.repos {
-		if o != r {
-			n += len(o.jobsOf(profile))
+		if o == r {
+			continue
+		}
+		for _, j := range o.jobsOf(b.ss.Profile) {
+			if _, assigned := b.asg.named[jobKey{j.Name, j.RunID}]; !assigned {
+				n++
+			}
 		}
 	}
 	return n

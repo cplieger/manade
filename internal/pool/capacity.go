@@ -61,7 +61,7 @@ func (l *ledger) keep(a *allocation) {
 // end covers what the head still needs past the free budget, at most its
 // running jobs and spare runners there; a claimant book is left whole. Where a
 // job of another book waits for a slot of the profile, which is at its cap,
-// one slot goes to it.
+// one slot of a running job goes to it.
 func (l *ledger) takeBack(i int, a *allocation) int {
 	b := l.books[i]
 	next := a.turn[b.profile]

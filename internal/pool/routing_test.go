@@ -170,6 +170,18 @@ func TestAVariableWhoseWriteWasCutIsStillThePools(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the settings go back meanwhile", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, twoProfiles())
+		r.gh.set(func(g *fakeGitHub) { g.writeErr = fmt.Errorf("fake: no answer") })
+		r.commit(func(cfg *config.Config) { cfg.Repos[0].DefaultProfile = "small" })
+		r.gh.set(func(g *fakeGitHub) { g.writeErr = nil })
+		r.handSet(app, runnerV, "small") // by that write
+		r.commit(func(cfg *config.Config) { cfg.Repos[0].DefaultProfile = "large" })
+		if got, _ := r.gh.variable(app, runnerV); got != "large" {
+			t.Errorf("the variable reads %q, want what the settings say", got)
+		}
+	})
 	t.Run("a stop does not cut it", func(t *testing.T) {
 		t.Parallel()
 		r := quietRig(t, twoProfiles())
