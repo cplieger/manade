@@ -7,11 +7,15 @@ import (
 	"crypto/x509"
 	"fmt"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sealed/v2"
 )
 
 // PurposePoolCAKey is the purpose the pool CA's key is sealed for.
 const PurposePoolCAKey sealed.Purpose = "pool-ca-key"
+
+// PurposeGitHubKey is the purpose a key for GitHub is sealed for.
+const PurposeGitHubKey sealed.Purpose = "github-key"
 
 // Secrets seals and opens manade's secrets under the key file's sealer.
 type Secrets struct{ sealer *sealed.Sealer }
@@ -50,4 +54,23 @@ func (x *Secrets) OpenKey(p sealed.Purpose, v string) (key crypto.Signer, curren
 		return nil, false, fmt.Errorf("settings: open %s: the sealed key cannot sign", p)
 	}
 	return signer, current, nil
+}
+
+// SealText seals text for p.
+func (x *Secrets) SealText(p sealed.Purpose, text masked.Secret) (string, error) {
+	v, err := x.sealer.SealAtRest(p, []byte(text.Reveal()))
+	if err != nil {
+		return "", fmt.Errorf("settings: seal %s: %w", p, err)
+	}
+	return v, nil
+}
+
+// OpenText opens a text SealText sealed for p. One sealed for another purpose or
+// under another key is sealed.ErrInvalid.
+func (x *Secrets) OpenText(p sealed.Purpose, v string) (masked.Secret, error) {
+	text, _, err := x.sealer.OpenAtRest(p, v)
+	if err != nil {
+		return masked.Secret{}, fmt.Errorf("settings: open %s: %w", p, err)
+	}
+	return masked.NewSecret(string(text)), nil
 }

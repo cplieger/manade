@@ -1,0 +1,373 @@
+package accounts
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/forgeapi/v3/creds/credstest"
+	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/serving"
+	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/store"
+)
+
+const (
+	alice, acme   = int64(1), int64(2)
+	app, web, api = int64(11), int64(12), int64(21)
+)
+
+var (
+	aliceOwner = forgeapi.Owner{Login: "alice", ForgeID: alice, Kind: forgeapi.OwnerUser}
+	acmeOwner  = forgeapi.Owner{Login: "acme", ForgeID: acme, Kind: forgeapi.OwnerOrg}
+)
+
+// testKey is a throwaway App key, made once for each run.
+var testKey = sync.OnceValue(func() []byte {
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)})
+})
+
+// rig is a store and a key file, with a GitHub that a test puts another in the
+// place of.
+type rig struct {
+	t      *testing.T
+	st     *store.Store
+	gh     *githubtest.Fake
+	keeper Keeper
+	reader *Reader
+	set    *config.Settings
+	now    time.Time
+}
+
+func openStore(t *testing.T, dir string) *store.Store {
+	t.Helper()
+	st, err := store.Open(t.Context(), dir, store.Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func private(id int64, name string, owner forgeapi.Owner) *githubtest.Repo {
+	return &githubtest.Repo{ID: id, Name: name, Owner: owner, Private: true}
+}
+
+// usual are a person with a private and a public repository and an organization
+// with an internal one.
+func usual() []*githubtest.Repo {
+	internal := private(api, "api", acmeOwner)
+	internal.Internal = true
+	return []*githubtest.Repo{private(app, "app", aliceOwner), {ID: web, Name: "web", Owner: aliceOwner}, internal}
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	st := openStore(t, t.TempDir())
+	t.Cleanup(func() { _ = st.Close() })
+	r := &rig{
+		t: t, st: st, now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
+		keeper: Keeper{Store: st, Secrets: settings.NewSecrets(sealed.NewEphemeral())}, set: config.Defaults(),
+	}
+	r.set.Repositories = map[string]config.Repository{
+		config.RepositoryKey(app): {DefaultProfile: "default"}, config.RepositoryKey(web): {DefaultProfile: "default"},
+	}
+	r.reader = NewReader(&Options{
+		Store: st, Custody: creds.NewCustody(r.keeper), Log: slog.New(slog.DiscardHandler),
+		Next: func(before []serving.Row, known []serving.Repository) []serving.Row {
+			return serving.Next(before, r.set, known, r.now)
+		},
+	})
+	r.reader.now = func() time.Time { return r.now }
+	r.github(usual())
+	return r
+}
+
+// github makes GitHub hold repos and nothing else, the App installed at the
+// owners given.
+func (r *rig) github(repos []*githubtest.Repo, installed ...forgeapi.Owner) {
+	r.gh = githubtest.New(r.t, forgeapi.ProductGitHubCom)
+	r.gh.SetUser(&githubtest.User{ID: alice, Login: "alice"})
+	for _, repo := range repos {
+		r.gh.AddRepo(repo)
+	}
+	r.gh.Apps.SetApp(&githubtest.App{ID: 5, Slug: "manade-app", ClientID: "Iv1.app"})
+	for _, o := range installed {
+		r.gh.Apps.AddInstallation(&githubtest.Installation{ID: 100 + o.ForgeID, Account: o})
+	}
+	conn, opts := r.gh.Connection()
+	r.reader.conn, r.reader.opts = conn, append(opts, forgeapi.WithRetries(0))
+}
+
+func (r *rig) saveApp() {
+	r.t.Helper()
+	rec, err := creds.NewAppRecord(r.reader.conn, creds.AppCredential{ID: 5, Slug: "manade-app", ClientID: "Iv1.app", PEM: masked.NewSecret(string(testKey()))}, r.reader.opts...)
+	if err == nil {
+		err = r.keeper.Put(r.t.Context(), "app-key", "my App", store.CredentialApp, &rec)
+	}
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *rig) saveToken() {
+	r.t.Helper()
+	at, err := creds.DigestDestination(r.reader.conn, r.reader.opts...)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	rec := creds.Record{
+		Family: forgeapi.FamilyGitHub, WebBaseURL: "https://github.com", Kind: forgeapi.CredKindStatic, Token: masked.NewSecret("test-token"),
+		Issued: r.now, Binding: creds.NewBinding(), Destination: at,
+	}
+	if err := r.keeper.Put(r.t.Context(), "token-key", "my token", store.CredentialToken, &rec); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// read runs a reading a minute later.
+func (r *rig) read() {
+	r.t.Helper()
+	r.now = r.now.Add(time.Minute)
+	keys, err := r.st.Credentials(r.t.Context())
+	for i := range keys {
+		err = errors.Join(err, r.reader.Read(r.t.Context(), &keys[i]))
+	}
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// want holds the accounts' problems, the repositories by owner and name, a
+// public one with a star, and whom the pool serves.
+func (r *rig) want(when string, problems map[string]string, repos []string, serves ...int64) {
+	r.t.Helper()
+	known, err := r.st.GitHub(r.t.Context())
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	got, names := map[string]string{}, map[int64]string{}
+	for _, a := range known.Accounts {
+		got[a.Name], names[a.ID] = a.Problem, a.Name
+	}
+	if !maps.Equal(got, problems) {
+		r.t.Errorf("%s: accounts %v, want %v", when, got, problems)
+	}
+	var list []string
+	for _, repo := range known.Repositories {
+		name := names[repo.Account] + "/" + repo.Name
+		if !repo.Private {
+			name += "*"
+		}
+		list = append(list, name)
+	}
+	if !slices.Equal(list, repos) {
+		r.t.Errorf("%s: repositories %v, want %v", when, list, repos)
+	}
+	var ids []int64
+	for _, row := range known.Serves {
+		ids = append(ids, row.Repository)
+	}
+	if !slices.Equal(ids, serves) {
+		r.t.Errorf("%s: the pool serves %v, want %v", when, ids, serves)
+	}
+}
+
+func (r *rig) problem(key string) string {
+	r.t.Helper()
+	c, found, err := r.st.Credential(r.t.Context(), key)
+	if err != nil || !found {
+		r.t.Fatalf("the key %s: %v, %v", key, found, err)
+	}
+	return c.Problem
+}
+
+// failing is a store whose saves can fail while its reads go on.
+type failing struct {
+	*store.Store
+	fail atomic.Bool
+}
+
+var errSave = errors.New("test: the save failed")
+
+func (f *failing) PutCredential(ctx context.Context, c *store.Credential) error {
+	if f.fail.Load() {
+		return errSave
+	}
+	return f.Store.PutCredential(ctx, c)
+}
+
+func (f *failing) ResealCredential(ctx context.Context, key string, binding int64, text string) (bool, error) {
+	if f.fail.Load() {
+		return false, errSave
+	}
+	return f.Store.ResealCredential(ctx, key, binding, text)
+}
+
+func TestTheKeeper(t *testing.T) {
+	credstest.TestKeeper(t, func(t *testing.T) credstest.Subject {
+		dir := t.TempDir()
+		f := &failing{Store: openStore(t, dir)}
+		k := Keeper{Store: f, Secrets: settings.NewSecrets(sealed.NewEphemeral())}
+		return credstest.Subject{
+			Keeper: k,
+			Put: func(ctx context.Context, key string, s creds.Stored) error {
+				return k.save(ctx, &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: s.Binding}, s.Text)
+			},
+			Remove: f.DropCredential,
+			Spoil: func(ctx context.Context, key string) error {
+				c, _, err := f.Credential(ctx, key)
+				c.Sealed = ""
+				return errors.Join(err, f.Store.PutCredential(ctx, &c))
+			},
+			FailSaves: func(fail bool) error { f.fail.Store(fail); return nil },
+			Reopen: func() (creds.Keeper, error) {
+				if err := f.Close(); err != nil {
+					return nil, err
+				}
+				f.Store = openStore(t, dir)
+				return k, nil
+			},
+			Bytes: func() (all []byte, err error) {
+				err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+					if err != nil || d.IsDir() {
+						return err
+					}
+					b, err := os.ReadFile(path)
+					all = append(all, b...)
+					return err
+				})
+				return all, err
+			},
+			Close: func() error { return f.Close() },
+		}
+	})
+}
+
+func TestAnAppReachesEachAccountItIsInstalledAt(t *testing.T) {
+	r := newRig(t)
+	r.github(usual(), aliceOwner, acmeOwner)
+	r.saveApp()
+	r.read()
+	fine := map[string]string{"alice": "", "acme": ""}
+	r.want("both", fine, []string{"alice/app", "alice/web*", "acme/api"}, app)
+
+	r.github(usual(), acmeOwner)
+	r.read()
+	r.want("taken off alice", map[string]string{"alice": problemNotInstalled, "acme": ""}, []string{"alice/app", "alice/web*", "acme/api"}, app)
+
+	r.github([]*githubtest.Repo{private(app, "renamed", aliceOwner), private(web, "web", aliceOwner)}, aliceOwner, acmeOwner)
+	r.read()
+	r.want("back, one renamed, one private now, one gone", fine, []string{"alice/renamed", "alice/web"}, app, web)
+
+	r.github([]*githubtest.Repo{private(app, "app", acmeOwner)}, aliceOwner, acmeOwner)
+	r.read()
+	r.want("moved", fine, []string{"acme/app"}, app)
+}
+
+func TestATokenReachesTheOwnersOfItsRepositories(t *testing.T) {
+	r := newRig(t)
+	r.saveToken()
+	r.read()
+	fine := map[string]string{"alice": "", "acme": ""}
+	r.want("both", fine, []string{"alice/app", "alice/web*", "acme/api"}, app)
+	known, err := r.st.Accounts(t.Context())
+	if err != nil || len(known) != 2 || !known[0].Organization || known[1].Organization {
+		t.Errorf("accounts %+v, %v; want acme an organization and alice none", known, err)
+	}
+	r.github(usual()[:2])
+	r.read()
+	r.want("no access to acme any more", fine, []string{"alice/app", "alice/web*"}, app)
+}
+
+// The token came first, so its accounts stay with it, and the App says why it has
+// none.
+func TestASecondKeyIsToldThatTheAccountsHaveOne(t *testing.T) {
+	r := newRig(t)
+	r.github(usual(), aliceOwner, acmeOwner)
+	r.saveToken()
+	r.read()
+	r.saveApp()
+	r.read()
+	known, err := r.st.Accounts(t.Context())
+	if err != nil || len(known) != 2 || known[0].Credential != "token-key" || known[1].Credential != "token-key" {
+		t.Errorf("accounts %+v, %v; want both with the token", known, err)
+	}
+	if app, token := r.problem("app-key"), r.problem("token-key"); app != problemOthers || token != "" {
+		t.Errorf("the App says %q and the token %q, want %q and nothing", app, token, problemOthers)
+	}
+	if err := r.st.DropCredential(t.Context(), "token-key"); err != nil {
+		t.Fatal(err)
+	}
+	r.read()
+	known, err = r.st.Accounts(t.Context())
+	if err != nil || len(known) != 2 || known[0].Credential != "app-key" || known[1].Credential != "app-key" || r.problem("app-key") != "" {
+		t.Errorf("accounts %+v, %v, the App says %q; want both with the App", known, err, r.problem("app-key"))
+	}
+}
+
+// What was read before stays while GitHub cannot be asked, and the reason stands
+// beside it.
+func TestAReadingThatFailsChangesNothing(t *testing.T) {
+	list := []string{"alice/app", "alice/web*", "acme/api"}
+	setup := func(t *testing.T) *rig {
+		r := newRig(t)
+		r.github(usual(), aliceOwner, acmeOwner)
+		r.saveApp()
+		r.read()
+		return r
+	}
+	t.Run("the App is refused", func(t *testing.T) {
+		r := setup(t)
+		r.gh.Answer("GET /app/installations", http.StatusUnauthorized, nil, `{"message":"Bad credentials"}`)
+		r.read()
+		r.want("refused", map[string]string{"alice": "", "acme": ""}, list, app)
+		if got := r.problem("app-key"); got == "" {
+			t.Error("the key says nothing of its refusal")
+		}
+	})
+	t.Run("one account breaks off", func(t *testing.T) {
+		r := setup(t)
+		r.gh.Answer("GET /installation/repositories", http.StatusInternalServerError, nil, `{}`)
+		r.read()
+		r.want("broken off", map[string]string{"alice": problemUnread, "acme": problemUnread}, list, app)
+	})
+	t.Run("suspended", func(t *testing.T) {
+		r := setup(t)
+		r.github(usual(), acmeOwner)
+		r.gh.Apps.AddInstallation(&githubtest.Installation{ID: 101, Account: aliceOwner, SuspendedAt: r.now})
+		r.read()
+		r.want("suspended", map[string]string{"alice": problemSuspended, "acme": ""}, list, app)
+	})
+	t.Run("the key came out of a backup", func(t *testing.T) {
+		r := setup(t)
+		r.reader.custody = creds.NewCustody(Keeper{Store: r.st, Secrets: settings.NewSecrets(sealed.NewEphemeral())})
+		r.read()
+		r.want("no key", map[string]string{"alice": "", "acme": ""}, list, app)
+		if got := r.problem("app-key"); got != problemReconnect {
+			t.Errorf("the key's problem is %q, want %q", got, problemReconnect)
+		}
+	})
+}

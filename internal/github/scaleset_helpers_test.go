@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/slogx/capture"
-	"github.com/cplieger/manade/internal/config"
 )
 
 // broker is the scale set side of the fake GitHub. scaleset treats any host
@@ -309,13 +308,13 @@ func (b *broker) removeRunner(w http.ResponseWriter, id int64) {
 }
 
 // newTestScaleSets builds ScaleSets over the fake, with now on c.
-func newTestScaleSets(t *testing.T, f *fakeGitHub, gh *config.GitHub, c *clock) (*ScaleSets, *REST, *recorder, *capture.Recorder) {
+func newTestScaleSets(t *testing.T, f *fakeGitHub, gh *Key, c *clock) (*ScaleSets, *recorder, *capture.Recorder) {
 	t.Helper()
 	r, m, rec := newTestREST(t, f, gh)
 	tr := f.srv.Client().Transport.(*http.Transport).Clone()
 	s := newScaleSets(gh, tr, r, "test", f.srv.URL)
 	s.now = c.now
-	return s, r, m, rec
+	return s, m, rec
 }
 
 // clockSleep makes the package's waits advance c instead of blocking, and

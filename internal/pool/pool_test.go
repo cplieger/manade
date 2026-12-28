@@ -873,7 +873,7 @@ func TestEachReadingIsAsOldAsItsOwnRequest(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}},
 		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web"))
-	r.p.gh.REST = slowReads{r.p.gh.REST, func() { r.now = r.now.Add(proofAge - time.Second) }}
+	r.p.sides[0].REST = slowReads{r.p.sides[0].REST, func() { r.now = r.now.Add(proofAge - time.Second) }}
 	r.now = r.now.Add(recheckEvery)
 	select {
 	case <-r.p.kick:

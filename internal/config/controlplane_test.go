@@ -1,25 +1,17 @@
 package config
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"encoding/pem"
-	"errors"
 	"log/slog"
 	"os"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/cplieger/go/envx/v3"
 )
 
 func clearControlPlaneEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
-		"DATA_DIR", "LOG_LEVEL", "GITHUB_PROXY", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_PRIVATE_KEY",
-		"GITHUB_APP_PRIVATE_KEY_FILE", "GITHUB_TOKEN", "GITHUB_TOKEN_FILE", "OPS_LISTEN_ADDR", "ALLOWED_HOSTS",
+		"DATA_DIR", "LOG_LEVEL", "GITHUB_PROXY", "OPS_LISTEN_ADDR", "ALLOWED_HOSTS",
 		"HOSTS_LISTEN_ADDR", "KEY_PATH",
 	} {
 		t.Setenv(key, "")
@@ -201,81 +193,24 @@ func TestLoadControlPlaneFlagsAnUnknownLogLevel(t *testing.T) {
 	}
 }
 
-func testAppKeyPEM(t *testing.T) string {
-	t.Helper()
-	k, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
+func TestLoadControlPlaneProxy(t *testing.T) {
+	for _, want := range []string{"", "http://proxy.lan:3128"} {
+		clearControlPlaneEnv(t)
+		t.Setenv("GITHUB_PROXY", want)
+		if cp, err := LoadControlPlane(); err != nil || cp.Proxy.Reveal() != want {
+			t.Errorf("LoadControlPlane() with the proxy %q = %+v, %v", want, cp, err)
+		}
 	}
-	der, err := x509.MarshalPKCS8PrivateKey(k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 }
 
-// The environment's credential is optional: a first run stores one from the
-// UI.
-func TestLoadControlPlaneCredential(t *testing.T) {
-	t.Run("none", func(t *testing.T) {
+func TestLoadControlPlaneRefusesAProxy(t *testing.T) {
+	for _, raw := range []string{"socks5://p:1080", "http://p:3128/x"} {
 		clearControlPlaneEnv(t)
-		cp, err := LoadControlPlane()
-		if err != nil {
-			t.Fatal(err)
+		t.Setenv("GITHUB_PROXY", raw)
+		_, err := LoadControlPlane()
+		if want := "GITHUB_PROXY: want an http:// or https:// proxy URL"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("LoadControlPlane() with %s = %v, want %q", raw, err, want)
 		}
-		if cp.GitHub.Set() || !cp.GitHub.Proxy.IsZero() {
-			t.Errorf("GitHub = %+v, want no credential and no proxy", cp.GitHub)
-		}
-	})
-	t.Run("token", func(t *testing.T) {
-		clearControlPlaneEnv(t)
-		t.Setenv("GITHUB_TOKEN", "test-token")
-		cp, err := LoadControlPlane()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cp.GitHub.Token.Reveal() != "test-token" || cp.GitHub.AppKey != nil {
-			t.Errorf("GitHub = %+v, want the token alone", cp.GitHub)
-		}
-	})
-	t.Run("app", func(t *testing.T) {
-		clearControlPlaneEnv(t)
-		t.Setenv("GITHUB_APP_CLIENT_ID", "Iv1.test")
-		t.Setenv("GITHUB_APP_PRIVATE_KEY", testAppKeyPEM(t))
-		t.Setenv("GITHUB_PROXY", "http://proxy.lan:3128")
-		cp, err := LoadControlPlane()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cp.GitHub.AppKey == nil || cp.GitHub.Token.Reveal() != "" || cp.GitHub.Proxy.Reveal() != "http://proxy.lan:3128" {
-			t.Errorf("GitHub = %+v, want the App key behind the proxy", cp.GitHub)
-		}
-	})
-}
-
-func TestLoadControlPlaneCredentialRefusals(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		env  map[string]string
-		want string
-	}{
-		{"both", map[string]string{"GITHUB_TOKEN": "t", "GITHUB_APP_CLIENT_ID": "Iv1.test"}, "not both"},
-		{"clientIDAlone", map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.test"}, "GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY"},
-		{"keyAlone", map[string]string{"GITHUB_APP_PRIVATE_KEY": "x"}, "GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY"},
-		{"badKey", map[string]string{"GITHUB_APP_CLIENT_ID": "Iv1.test", "GITHUB_APP_PRIVATE_KEY": "not a key"}, "GITHUB_APP_PRIVATE_KEY:"},
-		{"proxyScheme", map[string]string{"GITHUB_PROXY": "socks5://p:1080"}, "GITHUB_PROXY: want an http:// or https:// proxy URL"},
-		{"proxyPath", map[string]string{"GITHUB_PROXY": "http://p:3128/x"}, "GITHUB_PROXY: want an http:// or https:// proxy URL"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			clearControlPlaneEnv(t)
-			for k, v := range tc.env {
-				t.Setenv(k, v)
-			}
-			_, err := LoadControlPlane()
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("LoadControlPlane() = %v, want %q", err, tc.want)
-			}
-		})
 	}
 }
 
@@ -286,20 +221,5 @@ func TestLoadControlPlaneProxyErrorHidesItsValue(t *testing.T) {
 	_, err := LoadControlPlane()
 	if err == nil || strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("LoadControlPlane() = %v, want a refusal that does not quote the value", err)
-	}
-}
-
-func TestLoadControlPlaneRefusesABlankSecret(t *testing.T) {
-	for _, key := range []string{"GITHUB_TOKEN", "GITHUB_APP_PRIVATE_KEY"} {
-		for form, want := range map[string]error{key: envx.ErrBlankSecret, key + "_FILE": envx.ErrBlankSecretFilePath} {
-			t.Run(form, func(t *testing.T) {
-				clearControlPlaneEnv(t)
-				t.Setenv(form, "")
-				_, err := LoadControlPlane()
-				if !errors.Is(err, want) || !strings.Contains(err.Error(), form) {
-					t.Errorf("LoadControlPlane() = %v, want %v naming %s", err, want, form)
-				}
-			})
-		}
 	}
 }

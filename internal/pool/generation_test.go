@@ -170,10 +170,10 @@ func TestRunKeepsSessionsAcrossARevisionAndClosesThemAtShutdown(t *testing.T) {
 		gh := &recordingGitHub{fakeGitHub: newFakeGitHub(cfg), open: map[setKey]int{}}
 		h := newFakeHost(cfg, "default", sectionHash(1))
 		m := newFakeMetrics()
-		side := &GitHub{ScaleSets: gh, REST: gh, Sweep: gh}
-		reg := NewRegistry(&Settings{Config: cfg, GitHub: side, Revision: 1, Sections: map[string]Section{"default": section(1)}}, &Deps{
+		side := sideOf(gh)
+		reg := NewRegistry(&Settings{Config: cfg, Sides: map[int64]*GitHub{0: side}, Revision: 1, Sections: map[string]Section{"default": section(1)}}, &Deps{
 			Links: &fakeLinks{hosts: []*fakeHost{h}}, Metrics: m, Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
-			Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),
+			Records: newRecords(), Routes: newRecords(), Reread: func() {}, Log: slog.New(slog.DiscardHandler),
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
@@ -187,7 +187,7 @@ func TestRunKeepsSessionsAcrossARevisionAndClosesThemAtShutdown(t *testing.T) {
 		}
 		next := cloneConfig(cfg)
 		next.Pool.HeadReserve = config.MillisOf(time.Minute)
-		reg.Apply(&Settings{Config: next, GitHub: side, Revision: 2, Sections: map[string]Section{"default": section(2)}})
+		reg.Apply(&Settings{Config: next, Sides: map[int64]*GitHub{0: side}, Revision: 2, Sections: map[string]Section{"default": section(2)}})
 		synctest.Wait()
 		if rev := reg.Snapshot().Revision; rev != 2 {
 			t.Fatalf("revision %d serving once the apply settled, want 2", rev)

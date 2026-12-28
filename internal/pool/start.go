@@ -94,7 +94,7 @@ func (g *generation) start(parent context.Context, j launch) {
 	g.mu.Lock()
 	scope := g.sets[b].scope.cfg
 	g.mu.Unlock()
-	jit, err := g.gh.ScaleSets.JIT(ctx, scope, b.ss, r.name)
+	jit, err := g.side(&scope.Place).ScaleSets.JIT(ctx, scope, b.ss, r.name)
 	if err != nil {
 		g.mu.Lock()
 		g.l.end(b, r.name, g.now())
@@ -197,7 +197,7 @@ func (g *generation) unregister(ctx context.Context, scope, name string, id int6
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
-	err := g.gh.ScaleSets.RemoveRunner(ctx, cfg, id)
+	err := g.side(&cfg.Place).ScaleSets.RemoveRunner(ctx, cfg, id)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	owed := g.removals(scope)

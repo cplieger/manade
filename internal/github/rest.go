@@ -82,19 +82,16 @@ type REST struct {
 	api    string
 }
 
-// NewREST builds the REST side under gh's credential over tr. It sends
-// nothing: installations resolve on first use. It refuses a PAT forgeapi's
-// static source refuses.
-func NewREST(gh *config.GitHub, tr http.RoundTripper, rec Recorder, log *slog.Logger) (*REST, error) {
-	conn, opts := connection(gh, log)
-	return newREST(gh, tr, &conn, apiBase, rec, log, opts...)
+// NewREST builds the REST side under gh's credential over tr. It sends nothing.
+func NewREST(gh *Key, tr http.RoundTripper, rec Recorder, log *slog.Logger) *REST {
+	return newREST(gh, tr, apiBase, rec, log)
 }
 
-// connection is forgeapi's github.com connection under gh, through
-// GITHUB_PROXY when it is set. forgeapi refuses a proxy URL carrying a
+// Connection is forgeapi's github.com connection with no credential, through
+// proxy where it is set. forgeapi refuses a proxy URL carrying a
 // login, so the login moves to ProxyUsername and ProxyPassword.
-func connection(gh *config.GitHub, log *slog.Logger) (forgeapi.Connection, []forgeapi.Option) {
-	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub, Proxy: gh.Proxy.Reveal()}
+func Connection(proxy masked.Secret, log *slog.Logger) (forgeapi.Connection, []forgeapi.Option) {
+	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub, Proxy: proxy.Reveal()}
 	if u, err := config.ParseProxy(conn.Proxy); err == nil && u.User != nil {
 		conn.ProxyUsername = u.User.Username()
 		if p, ok := u.User.Password(); ok {
@@ -106,11 +103,7 @@ func connection(gh *config.GitHub, log *slog.Logger) (forgeapi.Connection, []for
 	return conn, []forgeapi.Option{forgeapi.WithLogger(log)}
 }
 
-func newREST(gh *config.GitHub, tr http.RoundTripper, conn *forgeapi.Connection, api string, rec Recorder, log *slog.Logger, opts ...forgeapi.Option) (*REST, error) {
-	a, err := newAuth(gh, conn, opts)
-	if err != nil {
-		return nil, err
-	}
+func newREST(gh *Key, tr http.RoundTripper, api string, rec Recorder, log *slog.Logger) *REST {
 	// 401, 403 and 429 are never retried here: a 401 belongs to the token
 	// source, and the queue's rate-limit waits are longer than any request.
 	retry := httpclient.NewRetryRoundTripper(tr, httpclient.TransportConfig{CheckRetry: func(_ context.Context, resp *http.Response, err error) (bool, error) {
@@ -123,7 +116,7 @@ func newREST(gh *config.GitHub, tr http.RoundTripper, conn *forgeapi.Connection,
 	client := func(rt http.RoundTripper) *http.Client {
 		return &http.Client{Transport: rt, Timeout: 3 * requestTimeout, CheckRedirect: httpclient.RefuseAllRedirects}
 	}
-	return &REST{auth: a, plain: client(retry), cached: client(cache), cache: cache, rec: rec, log: log, api: api}, nil
+	return &REST{auth: newAuth(gh), plain: client(retry), cached: client(cache), cache: cache, rec: rec, log: log, api: api}
 }
 
 // discarder is a token source told of a 401 (forgeapi.CredentialSource's
@@ -153,14 +146,10 @@ func (r *REST) get(ctx context.Context, c *http.Client, src forgeapi.CredentialS
 	return r.request(ctx, c, src, http.MethodGet, u, nil)
 }
 
-// request is get for any method, with body sent as JSON when not nil. A
-// token refused for a reinstall is counted as an installation error too.
+// request is get for any method, with body sent as JSON when not nil.
 func (r *REST) request(ctx context.Context, c *http.Client, src forgeapi.CredentialSource, method, u string, body []byte) (answer, error) {
 	token, err := src.Token(ctx)
 	if err != nil {
-		if r.auth.reinstalled(src, err) {
-			r.failure(ctx, opInstallation)
-		}
 		return answer{}, fmt.Errorf("github: token: %w", err)
 	}
 	for i := 0; ; i++ {

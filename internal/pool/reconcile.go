@@ -434,12 +434,12 @@ func (g *generation) planUnheld(i int, b *book, lr *hostapi.Runner, inst string,
 		return &action{kind: actAdopt, b: b, lr: *lr, inst: inst, begin: begin}
 	case lr.State == hostapi.StateExited || lr.State == hostapi.StateFailed:
 		return &action{kind: actStray, lr: *lr}
-	case st.recheck && (!st.busy || g.scopeConfig(lr.Scope) != nil) && lr.State == hostapi.StateRunning:
-		return &action{kind: actAdopt, b: b, lr: *lr, inst: inst, begin: begin}
 	case g.now().Sub(st.created) > g.lifetime(st.profile):
 		g.log.Warn("A runner of no scale set the settings hold passed its max_lifetime, so it is removed", "host", g.hosts[i].cfg.Name,
 			"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
 		return &action{kind: actStray, lr: *lr}
+	case st.recheck && (!st.busy || g.scopeConfig(lr.Scope) != nil) && lr.State == hostapi.StateRunning:
+		return &action{kind: actAdopt, b: b, lr: *lr, inst: inst, begin: begin}
 	}
 	return nil
 }
@@ -662,7 +662,8 @@ func (g *generation) closeRecord(ctx context.Context, b *book, r *runner, reason
 // says holds a job is busy, and any other failure keeps both for the next
 // pass.
 func (g *generation) retire(ctx context.Context, a *action) {
-	switch err := g.gh.ScaleSets.RemoveRunner(ctx, g.sets[a.b].scope.cfg, a.r.id); {
+	scope := g.sets[a.b].scope.cfg
+	switch err := g.side(&scope.Place).ScaleSets.RemoveRunner(ctx, scope, a.r.id); {
 	case errors.Is(err, github.ErrRunnerBusy):
 		g.mu.Lock()
 		a.r.state, a.r.closing = busy, ""

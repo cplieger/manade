@@ -10,70 +10,33 @@ import (
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
-	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
-	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/store"
 )
 
-// githubSide is the pool's GitHub side under the environment's credential,
-// nil with none, which serves no scope.
-func githubSide(gh *config.GitHub, m *obs.Metrics, log *slog.Logger) (*pool.GitHub, error) {
-	if !gh.Set() {
-		return nil, nil
-	}
-	tr, err := github.NewTransport(gh.Proxy)
-	if err != nil {
-		return nil, err
-	}
-	rest, err := github.NewREST(gh, tr, m, log)
-	if err != nil {
-		return nil, err
-	}
-	return &pool.GitHub{ScaleSets: github.NewScaleSets(gh, tr, rest, version), REST: rest, Sweep: github.NewSweep(rest)}, nil
-}
-
-// served is what the pool serves at GitHub.
-type served struct {
-	places *serving.Places
-	scopes []config.Scope
-	repos  []config.Repo
-}
-
-// servedNow works out whose jobs the pool runs under set, by what was last read at
-// GitHub, and keeps it.
-func servedNow(ctx context.Context, st *store.Store, set *config.Settings, seen *atGitHub) (*served, error) {
-	before, err := st.Serves(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows := serving.Next(before, set, seen.repositories, time.Now().UTC().Truncate(time.Millisecond))
-	if !slices.Equal(rows, before) {
-		if err := st.SaveServes(ctx, rows); err != nil {
-			return nil, err
-		}
-	}
-	places := serving.NewPlaces(seen.accounts, seen.repositories, set.Pool.Name)
-	scopes, repos := places.Serve(rows, set)
-	return &served{scopes: scopes, repos: repos, places: places}, nil
-}
-
-// poolSettings answers settings set as the pool reads them, for a pool that
-// serves at, with the part of each host. A profile a rule stops is in
-// none of it; each finding is logged.
-func poolSettings(set *config.Settings, at *served, revision uint64, gh *pool.GitHub, log *slog.Logger) (*pool.Settings, error) {
-	cfg := set.Config(at.scopes, at.repos)
+// stoppedBy answers the profiles a rule stops, which run nowhere, and logs every
+// finding against set.
+func stoppedBy(set *config.Settings, log *slog.Logger) map[string]bool {
+	out := map[string]bool{}
 	for _, f := range config.Check(set, nil) {
 		switch {
 		case f.Stops != "":
 			log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
-			cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return p.Name == f.Stops })
+			out[f.Stops] = true
 		case f.StopsHost():
 			log.Error("A host takes no job until its settings are repaired", "finding", f.String())
 		default:
 			log.Warn("A setting is outside what this version takes, so somebody should look at it", "finding", f.String())
 		}
 	}
+	return out
+}
+
+// poolSettings answers set as the pool reads it, for a pool that serves at, with
+// the part of each host. No profile of stopped is in any of it.
+func poolSettings(set *config.Settings, at *served, revision uint64, stopped map[string]bool) (*pool.Settings, error) {
+	cfg := set.Config(at.scopes, at.repos)
+	cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return stopped[p.Name] })
 	sections := make(map[string]pool.Section, len(cfg.Hosts))
 	for i := range cfg.Hosts {
 		part, err := cfg.Part(&cfg.Hosts[i])
@@ -87,7 +50,7 @@ func poolSettings(set *config.Settings, at *served, revision uint64, gh *pool.Gi
 		}
 		sections[cfg.Hosts[i].Name] = pool.Section{Hash: hash, Body: sec}
 	}
-	return &pool.Settings{Config: cfg, GitHub: gh, Sections: sections, Place: at.places.Scope, Revision: revision}, nil
+	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Revision: revision}, nil
 }
 
 // hostLinks answers the pool each connected host's API.

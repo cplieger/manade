@@ -15,12 +15,39 @@ var part = sqlitestore.Part{
 	// A restore must not bring back a machine that was let go, a join code or
 	// what a failed job printed.
 	NoBackup: []string{"joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
-	Secret:   []string{"ca.sealed_key"},
+	Secret:   []string{"ca.sealed_key", "credentials.sealed_text"},
 }
 
 // A scope and a repository are named by GitHub's numbers (config.Place.Key),
 // which a new name does not change.
 const tables = `
+create table credentials(
+	key text not null primary key,
+	name text not null,
+	kind text not null check(kind in ('app', 'token')),
+	binding integer not null check(binding > 0),
+	sealed_text text,
+	problem text not null
+) strict, without rowid;
+
+create table accounts(
+	number integer primary key, -- GitHub's
+	credential text not null, -- of credentials, also of one that is gone
+	name text not null,
+	organization integer not null check(organization in (0, 1)),
+	installation integer not null,
+	read_at integer, -- when its last whole reading began
+	problem text not null
+) strict;
+
+create table repositories(
+	number integer primary key, -- GitHub's
+	account integer not null references accounts(number),
+	name text not null,
+	private integer not null check(private in (0, 1))
+) strict;
+create index repositories_account on repositories(account);
+
 create table serves(
 	repository integer not null,
 	account integer not null,

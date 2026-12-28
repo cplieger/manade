@@ -41,7 +41,7 @@ func newListen(t *testing.T) *listenFixture {
 	b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
 	c := &clock{t: time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)}
 	waits := clockSleep(t, c)
-	s, _, m, rec := newTestScaleSets(t, f, gh, c)
+	s, m, rec := newTestScaleSets(t, f, gh, c)
 	return &listenFixture{b: b, cfg: cfg, s: s, m: m, rec: rec, c: c, waits: waits, h: &handler{capacity: 1}}
 }
 

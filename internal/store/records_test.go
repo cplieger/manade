@@ -88,17 +88,127 @@ func TestAScaleSetIsDroppedWithItsJournalRow(t *testing.T) {
 	}
 }
 
+// answers is the next of a save that puts rows in the place of all before.
+func answers(rows ...serving.Row) func([]serving.Row, []serving.Repository) []serving.Row {
+	return func([]serving.Row, []serving.Repository) []serving.Row { return rows }
+}
+
 func TestWhomThePoolServesIsKeptWhole(t *testing.T) {
 	s := newStore(t)
 	first := []serving.Row{{Account: 1, Repository: 11, Profile: "small"}, {Account: 1, Repository: 12, Profile: "small"}}
 	leaves := []serving.Row{{Account: 1, Repository: 12, Profile: "small", Leaving: at.Add(time.Hour)}, {Account: 2, Repository: 11, Profile: "large"}}
+	var before []serving.Row
 	for _, want := range [][]serving.Row{first, leaves, nil} {
-		if err := s.SaveServes(t.Context(), want); err != nil {
+		if err := s.Reserve(t.Context(), func(had []serving.Row, _ []serving.Repository) []serving.Row {
+			if !slices.Equal(had, before) {
+				t.Errorf("the rows before are %+v, want %+v", had, before)
+			}
+			return want
+		}); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := s.Serves(t.Context()); err != nil || !slices.Equal(got, want) {
-			t.Errorf("serves = %+v, %v\nwant %+v", got, err, want)
+		if got, err := s.GitHub(t.Context()); err != nil || !slices.Equal(got.Serves, want) {
+			t.Errorf("serves = %+v, %v\nwant %+v", got.Serves, err, want)
 		}
+		before = want
+	}
+}
+
+var errOthers = errors.New("the account has another key")
+
+// saved is the error of a save that names a key, which must have the account.
+func saved(own bool, err error) error {
+	if err == nil && !own {
+		return errOthers
+	}
+	return err
+}
+
+func reading(id int64, name string, began time.Time) *Account {
+	return &Account{ID: id, Name: name, Credential: "key", ReadAt: began}
+}
+
+// The last reading of an account stands for it, and a repository that moved is the
+// account's that was read last.
+func TestAReadingTakesThePlaceOfTheOneBefore(t *testing.T) {
+	s := newStore(t)
+	for i, step := range []struct {
+		account int64
+		repos   []serving.Repository
+		want    []serving.Repository
+	}{
+		{1, []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web"}}, []serving.Repository{{ID: 11, Account: 1, Name: "app", Private: true}, {ID: 12, Account: 1, Name: "web"}}},
+		{2, []serving.Repository{{ID: 11, Name: "moved", Private: true}}, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}, {ID: 12, Account: 1, Name: "web"}}},
+		{1, nil, []serving.Repository{{ID: 11, Account: 2, Name: "moved", Private: true}}},
+	} {
+		if err := saved(s.SaveReading(t.Context(), reading(step.account, "anybody", at), step.repos, answers())); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.GitHub(t.Context()); err != nil || !slices.Equal(got.Repositories, step.want) {
+			t.Errorf("reading %d: %+v, %v\nwant %+v", i, got.Repositories, err, step.want)
+		}
+	}
+}
+
+// An account has one key, and another gets it only once that one is gone.
+func TestAnAccountKeepsItsKey(t *testing.T) {
+	s := newStore(t)
+	put := func(key string) error {
+		return s.PutCredential(t.Context(), &Credential{Key: key, Name: key, Kind: CredentialToken, Binding: 7, Sealed: "sealed"})
+	}
+	app := []serving.Repository{{ID: 11, Name: "app", Private: true}}
+	if err := errors.Join(put("key"), put("second"), saved(s.SaveReading(t.Context(), reading(1, "alice", at), app, answers()))); err != nil {
+		t.Fatal(err)
+	}
+	second := reading(1, "alice", at.Add(time.Hour))
+	second.Credential = "second"
+	noted := *second
+	noted.Problem = "not_installed"
+	check := func(when, key string, repos int, got ...error) {
+		t.Helper()
+		for _, err := range got {
+			if want := key == "second"; (err == nil) != want || err != nil && !errors.Is(err, errOthers) {
+				t.Errorf("%s: the second key's save = %v, want it taken: %v", when, err, want)
+			}
+		}
+		if g, err := s.GitHub(t.Context()); err != nil || len(g.Accounts) != 1 || g.Accounts[0].Credential != key || g.Accounts[0].Problem != "" || len(g.Repositories) != repos {
+			t.Errorf("%s: %+v, %v; want the account under %s with %d repositories", when, g, err, key, repos)
+		}
+	}
+	check("both there", "key", 1, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil, answers())))
+	if err := s.DropCredential(t.Context(), "key"); err != nil {
+		t.Fatal(err)
+	}
+	check("the first gone", "second", 0, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil, answers())))
+}
+
+// A removed key leaves what it reached, for a new one of the same accounts.
+func TestAKeyAndWhatItReached(t *testing.T) {
+	s := newStore(t)
+	key := Credential{Key: "key", Name: "my App", Kind: CredentialApp, Binding: 7, Sealed: "sealed"}
+	if err := errors.Join(s.PutCredential(t.Context(), &key), saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil, answers())), s.NoteCredential(t.Context(), "key", "reconnect")); err != nil {
+		t.Fatal(err)
+	}
+	key.Problem = "reconnect"
+	if got, err := s.Credentials(t.Context()); err != nil || !slices.Equal(got, []Credential{key}) {
+		t.Errorf("keys %+v, %v\nwant %+v", got, err, key)
+	}
+	if holds, err := s.HoldsSealedValue(t.Context()); !holds || err != nil {
+		t.Errorf("HoldsSealedValue() with a key for GitHub = %v, %v; want true", holds, err)
+	}
+	if ok, err := s.ResealCredential(t.Context(), "key", 8, "other"); ok || err != nil {
+		t.Errorf("a text for another binding = %v, %v; want it refused", ok, err)
+	}
+	a := reading(1, "alice", at)
+	a.Problem, a.Installation = "not_installed", 5
+	if err := errors.Join(saved(s.NoteAccount(t.Context(), a)), s.DropCredential(t.Context(), "key")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Accounts(t.Context()); err != nil || !slices.Equal(got, []Account{*a}) {
+		t.Errorf("accounts %+v, %v\nwant %+v", got, err, *a)
+	}
+	if _, found, err := s.Credential(t.Context(), "key"); found || err != nil {
+		t.Errorf("the removed key is there: %v, %v", found, err)
 	}
 }
 

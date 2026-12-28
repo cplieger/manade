@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -20,7 +21,6 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
-	"github.com/cplieger/manade/internal/serving"
 )
 
 // The test's port for its machines and how long it waits for the jobs.
@@ -67,16 +67,14 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = other.Close() })
 
-	old := firstBoot
-	account, repo := gh.read(t)
-	firstBoot = func() (*config.Settings, *atGitHub) {
-		return realSettings(realGateway+":"+realPort, repo.ID), &atGitHub{accounts: []serving.Account{account}, repositories: []serving.Repository{repo}}
-	}
+	old, dir := firstBoot, t.TempDir()
+	set := realSettings(realGateway+":"+realPort, gh.number(t))
+	firstBoot = func() *config.Settings { return set }
 	t.Cleanup(func() { firstBoot = old })
-	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATA_DIR", dir)
+	saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), gh.key)
 	useSocket(t)
 	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
-	t.Setenv("GITHUB_TOKEN", gh.key)
 	// Both hosts are one version behind, as after an update of the control
 	// plane alone.
 	hostapi.Version.Minor++
@@ -171,22 +169,14 @@ func realHost(t *testing.T, name string) string {
 // key.
 type realGitHub struct{ repo, run, key string }
 
-// read answers the repository and its owner, as the reading of an account will.
-func (g *realGitHub) read(t *testing.T) (serving.Account, serving.Repository) {
+// number is the repository's number.
+func (g *realGitHub) number(t *testing.T) int64 {
 	t.Helper()
 	var r struct {
-		Name  string `json:"name"`
-		Owner struct {
-			Login string `json:"login"`
-			Type  string `json:"type"`
-			ID    int64  `json:"id"`
-		} `json:"owner"`
-		ID      int64 `json:"id"`
-		Private bool  `json:"private"`
+		ID int64 `json:"id"`
 	}
 	g.get(t, "", &r)
-	return serving.Account{ID: r.Owner.ID, Name: r.Owner.Login, Organization: r.Owner.Type == "Organization"},
-		serving.Repository{ID: r.ID, Account: r.Owner.ID, Name: r.Name, Private: r.Private}
+	return r.ID
 }
 
 func (g *realGitHub) get(t *testing.T, path string, v any) {
