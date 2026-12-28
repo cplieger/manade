@@ -30,17 +30,30 @@ const (
 var (
 	repoGrant = map[string]string{metadata: read, "administration": read, "actions": read}
 	orgGrant  = map[string]string{metadata: read, "organization_self_hosted_runners": "write"}
-	// The routing variable's grant: its own, so the scope's grant stays
-	// read-only. Write includes read.
-	variableGrant = map[string]string{metadata: read, "actions_variables": "write"}
+	// The routing variable's grants: their own, so the scope's grant stays
+	// read-only. Reading asks for no more than reading, since GitHub refuses a token
+	// for a right the App does not have.
+	variableGrants = map[use]map[string]string{
+		readVariable:  {metadata: read, "actions_variables": read},
+		writeVariable: {metadata: read, "actions_variables": "write"},
+	}
+)
+
+// use is what a token is for.
+type use int
+
+const (
+	useScope use = iota
+	readVariable
+	writeVariable
 )
 
 // sourceKey names a scope's token source: its key, its installation, since one
-// installed anew has another, and whether it mints the variable grant.
+// installed anew has another, and what its tokens are for.
 type sourceKey struct {
 	key          string
 	installation int64
-	variables    bool
+	use          use
 }
 
 // auth is one credential's token sources. Under a token every scope shares its
@@ -66,22 +79,21 @@ func (a *auth) app() bool { return a.gh.App != nil }
 
 // source answers s's token source, made on first use.
 func (a *auth) source(s *config.Place) (forgeapi.CredentialSource, error) {
-	return a.sourceFor(s, false)
+	return a.sourceFor(s, useScope)
 }
 
-// sourceFor answers s's token source for the scope's grant, or for the
-// routing variable's when variables is set.
-func (a *auth) sourceFor(s *config.Place, variables bool) (forgeapi.CredentialSource, error) {
+// sourceFor answers s's token source for use.
+func (a *auth) sourceFor(s *config.Place, use use) (forgeapi.CredentialSource, error) {
 	if !a.app() {
 		return a.gh.Token, nil
 	}
-	k := sourceKey{s.Key, s.InstallationID, variables}
+	k := sourceKey{s.Key, s.InstallationID, use}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if src, ok := a.byScope[k]; ok {
 		return src, nil
 	}
-	src, err := creds.NewAppSource(a.gh.Connection, a.gh.App, creds.AppSourceConfig{Installation: creds.InstallationByID(s.InstallationID), Grant: grant(s, variables)}, a.gh.Options...)
+	src, err := creds.NewAppSource(a.gh.Connection, a.gh.App, creds.AppSourceConfig{Installation: creds.InstallationByID(s.InstallationID), Grant: grant(s, use)}, a.gh.Options...)
 	if err != nil {
 		return nil, fmt.Errorf("github: token source for %s: %w", s.Name, err)
 	}
@@ -98,15 +110,15 @@ func (a *auth) limit(s *config.Place) string {
 	return strconv.FormatInt(s.Account, 10)
 }
 
-// grant is s's REST grant, or its routing variable's: a repo scope's names
-// its one repository, an organization scope's none.
-func grant(s *config.Place, variables bool) creds.AppGrant {
+// grant is s's REST grant for use: a repo scope's names its one repository, an
+// organization scope's none.
+func grant(s *config.Place, use use) creds.AppGrant {
 	if s.Kind == config.ScopeOrg {
 		return creds.AppGrant{Permissions: orgGrant}
 	}
 	g := creds.AppGrant{Permissions: repoGrant, RepositoryIDs: []int64{s.Repository}}
-	if variables {
-		g.Permissions = variableGrant
+	if use != useScope {
+		g.Permissions = variableGrants[use]
 	}
 	return g
 }

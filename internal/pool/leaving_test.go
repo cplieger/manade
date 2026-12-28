@@ -167,6 +167,28 @@ func TestARepositoryIsReadOffItsRunnerGroup(t *testing.T) {
 			t.Errorf("gone %+v, want %+v by the question that began after the first right reading", got, r.out)
 		}
 	})
+	t.Run("a question that began while the list was read", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t)
+		r.now = r.now.Add(outAfter + time.Second)
+		began := r.now
+		r.now = r.now.Add(4 * time.Second)
+		r.p.mu.Lock()
+		r.p.verdict(r.p.scopes["orga/small"], true, nil, began)
+		r.p.mu.Unlock()
+		answer := func(from time.Time) []serving.Out {
+			r.reg.Polled(r.shared().ss, &github.Poll{Started: from, Ended: r.now, Stats: &github.Stats{}, Idle: true})
+			r.p.settle()
+			return r.takeGone()
+		}
+		if got := answer(began.Add(time.Second)); got != nil {
+			t.Fatalf("gone %+v by a question that a job can have come before", got)
+		}
+		r.now = r.now.Add(10 * time.Second)
+		if got := answer(r.now.Add(-5 * time.Second)); !slices.Equal(got, r.out) {
+			t.Errorf("gone %+v by a question that began after the reading, want %+v", got, r.out)
+		}
+	})
 	t.Run("a job of it still came", func(t *testing.T) {
 		t.Parallel()
 		r := setup(t)
@@ -313,6 +335,34 @@ func TestARepositoryLeavesWhereTheNameIsTaken(t *testing.T) {
 	}
 }
 
+// Somebody deletes the scale set and makes one of their own with its name: what
+// still runs on ours ends, and then the repository has left.
+func TestARepositoryLeavesAReplacedScaleSet(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.busy(r.small())
+	r.pass()
+	name := r.hosts[0].running()[0]
+	r.gh.set(func(g *fakeGitHub) {
+		g.busy[int64(r.hosts[0].runs[name].RunnerID)] = true
+		g.gone[goneKey(app, r.small().ss.ID)] = true
+		g.names[setKey{app, "small"}] = github.Taken{Name: "small", ID: 9}
+	})
+	r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
+	r.reg.Lost(r.small().ss)
+	r.pass()
+	r.pass()
+	if got := r.settler.take(); len(got) != 0 {
+		t.Fatalf("ended %+v while its last job runs", got)
+	}
+	r.hosts[0].exit(name, 0)
+	r.pass()
+	r.pass()
+	if got := r.settler.take(); len(got) != 1 || len(got[0].ran) != 1 {
+		t.Errorf("ended %+v once that has ended, want the repository's leaving", got)
+	}
+}
+
 // A repository that leaves when its account's key goes has left too.
 func TestARepositoryLeavesWithItsKey(t *testing.T) {
 	t.Parallel()
@@ -362,6 +412,8 @@ func TestNothingIsDeletedBeforeTheHostsAreHeard(t *testing.T) {
 			r.commit(func(cfg *config.Config) { cfg.Repos = nil })
 			r.restart()
 			r.minute()
+			r.reg.firstList(r.hosts[0].name) // its list is in, its runners are not taken over yet
+			r.reg.prune(t.Context(), r.p)
 			if got := r.deletions(); len(got) != 0 {
 				t.Fatalf("deleted %+v before the host was heard", got)
 			}

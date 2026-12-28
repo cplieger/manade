@@ -71,9 +71,13 @@ func (g *generation) count(st *Stop, r *repo) {
 		return
 	}
 	b := g.bookOf(sc.cfg.Key, st.Profile)
-	if b == nil {
-		_, taken := sc.taken[st.Profile]
+	_, taken := sc.taken[st.Profile]
+	switch {
+	case b == nil:
 		st.Ended = taken || !g.connected(&sc.cfg.Place)
+		return
+	case taken: // somebody deleted ours, so only what runs is left of it
+		st.Ended = !b.works()
 		return
 	}
 	st.Jobs = r.jobsOf(st.Profile)
@@ -81,6 +85,16 @@ func (g *generation) count(st *Stop, r *repo) {
 	// A job the reads did not list had started, so a poll after them counts it.
 	empty := r.empty[st.Profile]
 	st.Ended = !r.routed.IsZero() && empty.After(r.routed) && b.asg.at.After(empty) && st.Queued == 0 && st.Assigned == 0
+}
+
+// works reports a runner of b with a job.
+func (b *book) works() bool {
+	for _, r := range b.runners {
+		if r.state == busy {
+			return true
+		}
+	}
+	return false
 }
 
 // queuedElsewhere counts the queued jobs of b's profile the other repositories
