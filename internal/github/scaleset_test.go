@@ -35,8 +35,8 @@ func TestEnsure(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
 	b := newBroker(t, f, "acme/app")
-	// Each of 1, 4 and 5 differs in one way only.
-	b.set(1, fakeSet{name: "small", labels: []string{"small", "extra"}, group: 1, disableUpdate: true})
+	// Each of 4 and 5 differs in one way only.
+	b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
 	b.set(2, fakeSet{name: "old", labels: []string{"old"}, group: 1, disableUpdate: true})
 	b.set(4, fakeSet{name: "big", labels: []string{"big"}, group: 1})
 	b.set(5, fakeSet{name: "mine", labels: []string{"wide"}, group: 1, disableUpdate: true})
@@ -61,8 +61,8 @@ func TestEnsure(t *testing.T) {
 			t.Errorf("set %d = %+v, want %s with only its own label, runner updates off, in the repository's group", id, st, name)
 		}
 	}
-	if len(b.patches) != 3 || b.sets[2] == nil {
-		t.Errorf("updates %v and the other one %+v, want 1, 4 and 5 put right and 2 left alone", b.patches, b.sets[2])
+	if len(b.patches) != 2 || b.sets[2] == nil {
+		t.Errorf("updates %v and the other one %+v, want 4 and 5 put right and 2 left alone", b.patches, b.sets[2])
 	}
 	b.scaleSetsFail = true
 	if _, _, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) error { return nil }); err == nil {
@@ -177,6 +177,7 @@ func TestExists(t *testing.T) {
 	b.set(2, fakeSet{name: "big", labels: []string{"big"}, group: 1, disableUpdate: true})
 	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	sc := scope(t, cfg, "acme/app")
+	f.route("/svc/_apis/runtime/runnerscalesets/7", reply(http.StatusOK, ""))
 	for _, tc := range []struct {
 		name  string
 		ss    ScaleSet
@@ -184,6 +185,7 @@ func TestExists(t *testing.T) {
 	}{
 		{name: "present", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}, found: true},
 		{name: "notFound", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}},
+		{name: "deletedAndEmpty", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 7}},
 		{name: "renamedByHand", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 2}, found: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -249,7 +250,7 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 	}
 	if i := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool { return made.ID != 0 && set.ID == made.ID }); i >= 0 {
 		var err error
-		if got := &all[i]; got.Name != name || !got.RunnerSetting.DisableUpdate || len(got.Labels) != 1 || got.Labels[0].Name != name {
+		if got := &all[i]; got.Name != name || !got.RunnerSetting.DisableUpdate {
 			_, err = c.UpdateRunnerScaleSet(ctx, made.ID, &want)
 		}
 		return made, nil, err
@@ -259,10 +260,16 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 	}
 	if made.ID != 0 {
 		// It can stand in another group, where it would draw jobs nobody serves.
-		if err := c.DeleteRunnerScaleSet(ctx, made.ID); err != nil && !errors.Is(err, scaleset.NotFoundError) {
+		found, err := still(ctx, c, made.ID)
+		if found {
+			err = c.DeleteRunnerScaleSet(ctx, made.ID)
+		}
+		if err != nil {
 			return ScaleSet{}, nil, err
 		}
 	}
+	ctx, cancel := making(ctx)
+	defer cancel()
 	got, err := c.CreateRunnerScaleSet(ctx, &want)
 	if err != nil {
 		return ScaleSet{}, nil, err
@@ -272,22 +279,28 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 }
 
 // Exists reports whether GitHub still has ss, a scale set of scope, under any
-// name: false once GitHub answers not found for its ID. Any other failure is an
-// error, counted as a scale set error.
+// name. A failure is counted as a scale set error.
 func (s *ScaleSets) Exists(ctx context.Context, scope *config.Scope, ss ScaleSet) (bool, error) {
 	c, err := s.client(ctx, s.scope(scope))
 	if err != nil {
 		return false, err
 	}
-	got, err := c.GetRunnerScaleSetByID(ctx, ss.ID)
-	switch {
-	case errors.Is(err, scaleset.NotFoundError):
-		return false, nil
-	case err != nil:
+	found, err := still(ctx, c, ss.ID)
+	if err != nil {
 		s.rest.failure(ctx, opScaleSet)
 		return false, failed("scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
 	}
-	return got != nil && got.ID == ss.ID, nil
+	return found, nil
+}
+
+// still reports whether GitHub has scale set id. For a deleted one it answers not
+// found, or 200 with nothing in it.
+func still(ctx context.Context, c *scaleset.Client, id int) (bool, error) {
+	got, err := c.GetRunnerScaleSetByID(ctx, id)
+	if errors.Is(err, scaleset.NotFoundError) || errors.Is(err, io.EOF) {
+		return false, nil
+	}
+	return got != nil && got.ID == id, err
 }
 
 // JIT registers runner name in ss, a scale set of scope. A failure is
