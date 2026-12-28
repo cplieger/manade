@@ -14,15 +14,15 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/docker"
 )
 
-// WireVersion is the host API's version: the upgrade token a host asks for,
-// the only one the control plane accepts, so a host and a control plane of
-// different versions refuse at the upgrade, never at a start. Its major
-// moves with Document, whose digest TestTheWireVersionMovesWithTheDocument
-// records beside it.
-const WireVersion = "manade-host/14"
+// Version is the host API's version. A host and a control plane of one Major
+// work together whatever their Minors, so what came with a Minor is asked only
+// of a host that has it. TestTheVersionFitsTheDocument says when to raise
+// which; a new protection raises Major although no document shows it.
+var Version = httpwire.APIVersion{Major: 1}
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -118,6 +118,17 @@ const (
 	SectionFailed SectionApplies = "failed"
 )
 
+// Values are the ways a section applies.
+func (SectionApplies) Values() []string {
+	return []string{string(SectionApplied), string(SectionPendingDrain), string(SectionPendingRestart), string(SectionFailed)}
+}
+
+// Open reports that the list may grow: the control plane only logs it.
+func (SectionApplies) Open() bool { return true }
+
+// Bytes bounds a value the list lacks.
+func (SectionApplies) Bytes() (lo, hi int) { return 1, 64 }
+
 // SectionAnswer is a POST /section/deliver answer.
 type SectionAnswer struct {
 	Hash    string         `json:"hash"`
@@ -151,6 +162,11 @@ const (
 	// host keeps its old egress and retries the section.
 	SectionEgressFailed SectionState = "egress_change_failed"
 )
+
+// Values are the section states.
+func (SectionState) Values() []string {
+	return []string{string(SectionWaiting), string(SectionRunning), string(SectionRefused), string(SectionEgressPending), string(SectionRestartPending), string(SectionEgressFailed)}
+}
 
 // SectionStatus is the host's section in its status.
 type SectionStatus struct {
@@ -400,6 +416,21 @@ const (
 	ReasonStopping Reason = "stopping"
 )
 
+// Values are the reasons.
+func (Reason) Values() []string {
+	return []string{
+		string(ReasonPulling), string(ReasonImageMissing), string(ReasonRefused), string(ReasonDataFull), string(ReasonEgressChangePending),
+		string(ReasonEgressChangeFailed), string(ReasonRestartPending), string(ReasonOwnAddressUnknown), string(ReasonStopping),
+	}
+}
+
+// Open reports that the list may grow: a profile is not ready whatever the
+// reason.
+func (Reason) Open() bool { return true }
+
+// Bytes bounds a value the list lacks.
+func (Reason) Bytes() (lo, hi int) { return 1, 64 }
+
 // ProfileStatus is one profile's readiness and image on a host.
 type ProfileStatus struct {
 	// CheckedAt is the last good check of the image in service.
@@ -502,6 +533,11 @@ const (
 	StateFailed   RunnerState = "failed"
 )
 
+// Values are the runner states.
+func (RunnerState) Values() []string {
+	return []string{string(StateCreating), string(StateStarting), string(StateRunning), string(StateExited), string(StateFailed)}
+}
+
 // Limits are what a runner's container was built with, or for a runner
 // still creating, what it will be built with.
 type Limits struct {
@@ -588,6 +624,18 @@ const (
 	// its section, and its connection ends.
 	EventRestarting EventType = "restarting"
 )
+
+// Values are the event types.
+func (EventType) Values() []string {
+	return []string{string(EventRunner), string(eventHeartbeat), string(EventRestarting)}
+}
+
+// Open reports that the list may grow: a client skips an event it does not
+// know.
+func (EventType) Open() bool { return true }
+
+// Bytes bounds a value the list lacks.
+func (EventType) Bytes() (lo, hi int) { return 1, 64 }
 
 // Event is one frame's data on GET /events: a runner's new state, a heartbeat or
 // the restart announcement, the last two with no runner.

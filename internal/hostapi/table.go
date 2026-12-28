@@ -66,21 +66,16 @@ func (logTail) Range() (lo, hi int64) { return 1, logTailMax }
 
 var upCodes = []errcode.Code{codes.WaitingForSection, codes.Starting}
 
-var notReadyReasons = []string{
-	string(ReasonPulling), string(ReasonImageMissing), string(ReasonRefused), string(ReasonDataFull),
-	string(ReasonEgressChangePending), string(ReasonEgressChangeFailed), string(ReasonRestartPending),
-	string(ReasonOwnAddressUnknown), string(ReasonStopping),
-}
-
 func withUp(cs ...errcode.Code) []errcode.Code {
 	return append(append([]errcode.Code{}, upCodes...), cs...)
 }
 
 // Table answers the host API's table. It has no prefix because the host's
-// Link serves this table alone; its version travels in the upgrade token.
+// Link serves this table alone; its version travels in the upgrade request.
 func Table() *httpwire.Table {
 	runner := reflect.TypeFor[runnerParams]()
 	return &httpwire.Table{
+		Version: Version,
 		Catalog: codes.Catalog,
 		MaxBody: SectionLimit,
 		Areas: []httpwire.Area{
@@ -101,7 +96,7 @@ func Table() *httpwire.Table {
 				Summary: "Launch a runner", Description: "Records the runner and answers at once; a runner the host already holds answers its record." + byListener,
 				Request: reflect.TypeFor[RunnerRequest](), Response: reflect.TypeFor[RunnerAnswer](),
 				Codes:   withUp(codes.UnknownProfile, codes.ProfileRefused, codes.NotReady, httpwire.CodeInvalidBody),
-				Reasons: map[errcode.Code]httpwire.ReasonSet{codes.NotReady: {Listed: notReadyReasons}},
+				Reasons: map[errcode.Code]httpwire.ReasonSet{codes.NotReady: {Listed: Reason("").Values(), Open: true}},
 			},
 			{
 				Name: "runners.all", Method: http.MethodGet, Path: "/runners/all", Access: channel,

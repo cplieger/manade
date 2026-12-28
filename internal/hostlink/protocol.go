@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -17,8 +19,11 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// protocol is the upgrade token: the host API's wire version.
-const protocol = hostapi.WireVersion
+// protocol is the upgrade token: the host API and the first number of its
+// version, which both sides must have alike.
+var protocol = protocolPrefix + strconv.Itoa(hostapi.Version.Major)
+
+const protocolPrefix = "manade-host/"
 
 // The routes a host calls before its upgrade: the upgrade itself, and over
 // TLS its enrolment and its renewal.
@@ -36,6 +41,7 @@ const ControlPlaneName = "manade-control-plane"
 // The headers of the upgrade request.
 const (
 	headerName     = "Manade-Host"
+	headerAPI      = "Manade-Api"
 	headerBuild    = "Manade-Build"
 	headerInstance = "Manade-Instance"
 	headerSection  = "Manade-Section"
@@ -107,7 +113,7 @@ func writeVersionRefusal(w http.ResponseWriter, got string) {
 	spec, _ := codes.Catalog.Lookup(codes.HostVersionMismatch)
 	b, _ := json.Marshal(&versionRefusal{
 		Code: string(codes.HostVersionMismatch), Want: protocol, Got: got, Remediation: spec.Remediation,
-		Message: "this control plane speaks " + protocol + "; upgrade the host or the control plane so both speak it",
+		Message: "this control plane speaks " + protocol + "; update " + behind(got),
 	})
 	w.Header().Set("Content-Type", "application/json")
 	// RFC 9110 §15.5.22: a 426 names the protocol to upgrade to.
@@ -115,6 +121,20 @@ func writeVersionRefusal(w http.ResponseWriter, got string) {
 	w.Header().Set("Connection", "Upgrade")
 	w.WriteHeader(spec.Status)
 	_, _ = w.Write(b)
+}
+
+// behind names the side to update when a host asked for got.
+func behind(got string) string {
+	major, ok := strings.CutPrefix(got, protocolPrefix)
+	n, err := strconv.Atoi(major)
+	switch {
+	case !ok || err != nil || n == hostapi.Version.Major:
+		return "the host or the control plane, so both speak it"
+	case n < hostapi.Version.Major:
+		return "the host"
+	default:
+		return "the control plane"
+	}
 }
 
 // RefusedError is the control plane's HTTP refusal of a host's upgrade, enrolment or renewal.

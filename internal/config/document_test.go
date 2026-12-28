@@ -305,7 +305,7 @@ func TestBuildRefusals(t *testing.T) {
 		{"allowPortZero", hosted(`"egress": {"allow": [{"to": "10.0.0.1", "ports": [0]}]}`), []string{"hosts[h].egress.allow[0].ports[0]: want a port"}},
 		{"allowPortHigh", hosted(`"egress": {"allow": [{"to": "10.0.0.1", "ports": [1, 65536]}]}`), []string{"hosts[h].egress.allow[0].ports[1]"}},
 		{"allowRangeBackwards", hosted(`"egress": {"allow": [{"to": "10.0.0.1", "ports": ["9-8"]}]}`), []string{"hosts[h].egress.allow[0].ports[0]"}},
-		{"allowProtocol", hosted(`"egress": {"allow": [{"to": "10.0.0.1", "ports": [1], "protocol": "icmp"}]}`), []string{"hosts[h].egress.allow[0].protocol: want tcp, udp or both"}},
+		{"allowProtocol", hosted(`"egress": {"allow": [{"to": "10.0.0.1", "ports": [1], "protocol": "icmp"}]}`), []string{"hosts[h].egress.allow[0].protocol: want one of tcp, udp, both"}},
 		{"headReserveBad", withMember(`"queue": {"head_reserve_after": "0s"}`), []string{"queue.head_reserve_after"}},
 		{"profileHostsEmpty", profiled(`"hosts": []`), []string{"profiles[p].hosts: list at least one host"}},
 		{"profileHostsRepeat", profiled(`"hosts": ["default", "default"]`), []string{"profiles[p].hosts[1]: repeats an earlier host"}},

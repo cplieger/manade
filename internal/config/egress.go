@@ -18,6 +18,9 @@ const (
 	ProtocolBoth
 )
 
+// protocols names each Protocol, in their order.
+var protocols = []string{"tcp", "udp", "both"}
+
 // Egress is a host's validated egress policy.
 type Egress struct {
 	Allow    []Allow
@@ -98,21 +101,13 @@ func (de *docEgress) parse(path string, p *problems) Egress {
 }
 
 func (da *docAllow) parse(path string, p *problems) Allow {
-	a := Allow{Protocol: ProtocolTCP}
+	var a Allow
 	if da.To == "" {
 		p.addf(path+".to", "required: an address or prefix")
 	} else {
 		a.To = field(p, path+".to", scalar(da.To), "", parsePrefix)
 	}
-	switch da.Protocol {
-	case "", "tcp":
-	case "udp":
-		a.Protocol = ProtocolUDP
-	case "both":
-		a.Protocol = ProtocolBoth
-	default:
-		p.add(path+".protocol", invalid("want tcp, udp or both"))
-	}
+	a.Protocol = Protocol(slices.Index(protocols, oneOf(p, path+".protocol", da.Protocol, "tcp", protocols)) + 1)
 	if len(da.Ports) == 0 {
 		p.addf(path+".ports", "required: list the ports, such as [5432] or [8000-8100]")
 	}

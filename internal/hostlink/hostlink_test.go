@@ -149,7 +149,7 @@ func TestOtherRequestsAnswerTheEnvelope(t *testing.T) {
 
 func TestUpgradeAnswers(t *testing.T) {
 	r := newRig(t, nil)
-	good := map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: "nas", headerBuild: "v1", headerInstance: "i1"}
+	good := map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: hostapi.Version.String(), headerName: "nas", headerBuild: "v1", headerInstance: "i1"}
 	with := func(k, v string) map[string]string {
 		h := maps.Clone(good)
 		if v == "" {
@@ -205,13 +205,13 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	}
 	r.serve(t, ln)
 	const build, instance, section = "v1\u202egnp.exe", "i1\u0085forged", "7\u2028x"
-	a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: "nas", headerBuild: build, headerInstance: instance, headerSection: section})
+	a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: hostapi.Version.String(), headerName: "nas", headerBuild: build, headerInstance: instance, headerSection: section})
 	if a.status != http.StatusSwitchingProtocols {
 		t.Fatalf("answer = %d %s", a.status, a.body)
 	}
 	r.link(t, "nas", instance)
 	const replacing = "i2\u2029x"
-	if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: "nas", headerBuild: build, headerInstance: replacing}); a.status != http.StatusSwitchingProtocols {
+	if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: hostapi.Version.String(), headerName: "nas", headerBuild: build, headerInstance: replacing}); a.status != http.StatusSwitchingProtocols {
 		t.Fatalf("replacing answer = %d %s", a.status, a.body)
 	}
 	_ = r.link(t, "nas", replacing).Close()
@@ -268,7 +268,7 @@ func TestReplacedConnectionWarnsOncePerNamePerWindow(t *testing.T) {
 	r.serve(t, ln)
 	connect := func(name, instance string) {
 		t.Helper()
-		if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerName: name, headerBuild: "v1", headerInstance: instance}); a.status != http.StatusSwitchingProtocols {
+		if a := upgradeAnswer(t, r, map[string]string{"Connection": "Upgrade", "Upgrade": protocol, headerAPI: hostapi.Version.String(), headerName: name, headerBuild: "v1", headerInstance: instance}); a.status != http.StatusSwitchingProtocols {
 			t.Fatalf("%s %s: answer = %d %s", name, instance, a.status, a.body)
 		}
 		r.link(t, name, instance)
@@ -335,7 +335,7 @@ func TestReplacedConnectionWarnsOncePerNamePerWindow(t *testing.T) {
 }
 
 // TestReplacedConnectionWarningsHoldBoundedNames fills the limiter's
-// replaceWarnKeys names inside one window: every further name shares one
+// warnKeys names inside one window: every further name shares one
 // overflow window, so only the first of them logs.
 func TestReplacedConnectionWarningsHoldBoundedNames(t *testing.T) {
 	var logs syncBuffer
@@ -344,16 +344,16 @@ func TestReplacedConnectionWarningsHoldBoundedNames(t *testing.T) {
 	warn := func(name string) {
 		s.warnReplaced(&Link{Name: name, Instance: "b"}, &Link{Instance: "a"})
 	}
-	for i := range replaceWarnKeys + 3 {
+	for i := range warnKeys + 3 {
 		warn(fmt.Sprintf("host-%d", i))
 	}
-	if n := strings.Count(logs.String(), replacedMsg); n != replaceWarnKeys+1 {
-		t.Errorf("%d warnings for %d names, want %d", n, replaceWarnKeys+3, replaceWarnKeys+1)
+	if n := strings.Count(logs.String(), replacedMsg); n != warnKeys+1 {
+		t.Errorf("%d warnings for %d names, want %d", n, warnKeys+3, warnKeys+1)
 	}
 	clock.Set(tlsT0.Add(time.Minute))
 	warn("host-late")
-	if n := strings.Count(logs.String(), replacedMsg); n != replaceWarnKeys+2 {
-		t.Errorf("%d warnings after the window, want %d", n, replaceWarnKeys+2)
+	if n := strings.Count(logs.String(), replacedMsg); n != warnKeys+2 {
+		t.Errorf("%d warnings after the window, want %d", n, warnKeys+2)
 	}
 }
 

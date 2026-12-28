@@ -37,6 +37,7 @@ Version\: `1.0`
   - [Shape `EnvelopeField`](#shape-envelopefield)
   - [Shape `EnvelopeRange`](#shape-enveloperange)
   - [Shape `Event`](#shape-event)
+  - [Shape `EventType`](#shape-eventtype)
   - [Shape `GitHubStatus`](#shape-githubstatus)
   - [Shape `HostLimits`](#shape-hostlimits)
   - [Shape `IPv6Status`](#shape-ipv6status)
@@ -51,15 +52,19 @@ Version\: `1.0`
   - [Shape `ProbeReport`](#shape-probereport)
   - [Shape `ProfileStatus`](#shape-profilestatus)
   - [Shape `RangeUnit`](#shape-rangeunit)
+  - [Shape `Reason`](#shape-reason)
   - [Shape `RulesStatus`](#shape-rulesstatus)
   - [Shape `Runner`](#shape-runner)
   - [Shape `RunnerAnswer`](#shape-runneranswer)
   - [Shape `RunnerList`](#shape-runnerlist)
   - [Shape `RunnerRequest`](#shape-runnerrequest)
+  - [Shape `RunnerState`](#shape-runnerstate)
   - [Shape `Section`](#shape-section)
   - [Shape `SectionAnswer`](#shape-sectionanswer)
+  - [Shape `SectionApplies`](#shape-sectionapplies)
   - [Shape `SectionProblem`](#shape-sectionproblem)
   - [Shape `SectionRefusal`](#shape-sectionrefusal)
+  - [Shape `SectionState`](#shape-sectionstate)
   - [Shape `SectionStatus`](#shape-sectionstatus)
   - [Shape `Status`](#shape-status)
   - [Shape `Upstream`](#shape-upstream)
@@ -343,7 +348,7 @@ Reasons of runners.launch
 
 | Code | Reasons |
 | --- | --- |
-| `not_ready` | `pulling`, `image_missing`, `refused`, `data_full`, `egress_change_pending`, `egress_change_failed`, `restart_pending`, `own_address_unknown`, `stopping` |
+| `not_ready` | `pulling`, `image_missing`, `refused`, `data_full`, `egress_change_pending`, `egress_change_failed`, `restart_pending`, `own_address_unknown`, `stopping`, and reasons not listed here |
 
 Errors of runners.launch
 
@@ -639,7 +644,11 @@ Members of Event
 | `instance_id` | string | yes | |
 | `runner` | [`Runner`](#shape-runner) | no | |
 | `time` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-| `type` | string | yes | |
+| `type` | [`EventType`](#shape-eventtype) | yes | |
+
+### Shape `EventType`
+
+Type\: one of `"runner"`, `"heartbeat"`, `"restarting"`, or a value a later version adds
 
 ### Shape `GitHubStatus`
 
@@ -820,11 +829,15 @@ Members of ProfileStatus
 | `image_id` | string | no | |
 | `name` | string | yes | |
 | `ready` | boolean | yes | |
-| `reason` | string | no | |
+| `reason` | [`Reason`](#shape-reason) | no | |
 
 ### Shape `RangeUnit`
 
 Type\: one of `"value"`, `"characters"`, `"bytes"`, `"items"`
+
+### Shape `Reason`
+
+Type\: one of `"pulling"`, `"image_missing"`, `"refused"`, `"data_full"`, `"egress_change_pending"`, `"egress_change_failed"`, `"restart_pending"`, `"own_address_unknown"`, `"stopping"`, or a value a later version adds
 
 ### Shape `RulesStatus`
 
@@ -858,7 +871,7 @@ Members of Runner
 | `runner_id` | integer | yes | `0` to `9007199254740991` |
 | `scope` | string | yes | |
 | `started_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-| `state` | string | yes | |
+| `state` | [`RunnerState`](#shape-runnerstate) | yes | |
 | `usage` | [`Usage`](#shape-usage) | no | |
 
 ### Shape `RunnerAnswer`
@@ -897,6 +910,10 @@ Members of RunnerRequest
 | `runner_name` | string | yes | |
 | `scope` | string | yes | |
 
+### Shape `RunnerState`
+
+Type\: one of `"creating"`, `"starting"`, `"running"`, `"exited"`, `"failed"`
+
 ### Shape `Section`
 
 A member not listed here is refused.
@@ -916,10 +933,14 @@ Members of SectionAnswer
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `applies` | string | yes | |
+| `applies` | [`SectionApplies`](#shape-sectionapplies) | yes | |
 | `detail` | string | no | |
 | `hash` | string | yes | |
 | `waiting` | array of string | no | |
+
+### Shape `SectionApplies`
+
+Type\: one of `"applied"`, `"pending_drain"`, `"pending_restart"`, `"failed"`, or a value a later version adds
 
 ### Shape `SectionProblem`
 
@@ -944,6 +965,10 @@ Members of SectionRefusal
 | `errors` | array of [`SectionProblem`](#shape-sectionproblem) or null | yes | |
 | `hash` | string | yes | |
 
+### Shape `SectionState`
+
+Type\: one of `"waiting_for_section"`, `"applied"`, `"section_refused"`, `"egress_change_pending"`, `"restart_pending"`, `"egress_change_failed"`
+
 ### Shape `SectionStatus`
 
 An answer may carry members not listed here; a client ignores them.
@@ -961,7 +986,7 @@ Members of SectionStatus
 | `retry_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `revision` | integer | no | `0` to `9007199254740991` |
 | `save_failures` | integer | no | `0` to `9007199254740991` |
-| `state` | string | yes | |
+| `state` | [`SectionState`](#shape-sectionstate) | yes | |
 | `waiting` | array of string | no | |
 
 ### Shape `Status`

@@ -22,12 +22,18 @@ const (
 	AdminReferenceMD   = "internal/admin/api-reference.gen.md"
 )
 
+// HostEnums are the lists of values the host API's types declare.
+var HostEnums = []wiregen.EnumRef{
+	wiregen.StringEnum[hostapi.SectionApplies](), wiregen.StringEnum[hostapi.SectionState](), wiregen.StringEnum[hostapi.Reason](),
+	wiregen.StringEnum[hostapi.RunnerState](), wiregen.StringEnum[hostapi.EventType](),
+}
+
 // Host answers the registry of the host API's derived table.
 func Host() (*wiregen.Registry, error) {
 	return goOnly(hostapi.Table(), wiregen.OpenAPIInfo{
 		Title:       "manade host API",
 		Description: "The API a runner host serves to the control plane over the link it opened.",
-	})
+	}, HostEnums...)
 }
 
 // Admin answers the registry of the admin socket's derived table.
@@ -40,10 +46,10 @@ func Admin() (*wiregen.Registry, error) {
 
 // goOnly answers t's registry. Only manade's Go clients call these tables,
 // so the generator writes the OpenAPI document and no TypeScript.
-func goOnly(t *httpwire.Table, info wiregen.OpenAPIInfo) (*wiregen.Registry, error) {
+func goOnly(t *httpwire.Table, info wiregen.OpenAPIInfo, enums ...wiregen.EnumRef) (*wiregen.Registry, error) {
 	d, err := httpwire.Derive(t, nil)
 	if err != nil {
 		return nil, err
 	}
-	return &wiregen.Registry{Table: d, OpenAPI: info}, nil
+	return &wiregen.Registry{Table: d, OpenAPI: info, Enums: enums}, nil
 }

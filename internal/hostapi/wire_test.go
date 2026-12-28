@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/wirespec"
 )
 
 var wireBodies = []reflect.Type{
@@ -22,7 +23,7 @@ var wireBodies = []reflect.Type{
 }
 
 func TestTheWireTypesMeetWiregensRules(t *testing.T) {
-	r := wiregen.Registry{Types: []wiregen.Type{
+	r := wiregen.Registry{Enums: wirespec.HostEnums, Types: []wiregen.Type{
 		wiregen.TypeRef[hostapi.Section](),
 		wiregen.TypeRef[hostapi.SectionAnswer](),
 		wiregen.TypeRef[hostapi.SectionStatus](),
