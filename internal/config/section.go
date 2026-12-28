@@ -2,7 +2,6 @@ package config
 
 import (
 	"cmp"
-	"encoding/json/v2"
 	"maps"
 	"net/netip"
 	"slices"
@@ -29,8 +28,8 @@ type docSection struct {
 // it, or FieldErrors.
 func ParseSection(self *Self, settings []byte) (*Config, error) {
 	var d docSection
-	if err := json.Unmarshal(settings, &d, json.RejectUnknownMembers(true)); err != nil {
-		return nil, FieldErrors{decodeError(err)}
+	if err := decode(settings, &d); err != nil {
+		return nil, err
 	}
 	var p problems
 	cfg := &Config{Self: self, ceilings: map[string]*Ceiling{self.Name: &self.Ceiling}}

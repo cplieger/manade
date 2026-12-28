@@ -20,7 +20,7 @@ func Sections(data []byte, cfg *Config) (map[string]jsontext.Value, error) {
 		Images   jsontext.Value     `json:"images,omitzero"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil {
-		return nil, FieldErrors{decodeError(err)}
+		return nil, err
 	}
 	for _, h := range d.Hosts {
 		delete(h, "capacity")

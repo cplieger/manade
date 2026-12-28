@@ -9,13 +9,12 @@
 package config
 
 import (
-	"encoding/json/jsontext"
-	"encoding/json/v2"
+	"cmp"
 	"errors"
-	"reflect"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cplieger/go/jsonx/v2"
 )
 
 // Config is the validated configuration. Hosts and Profiles are sorted by
@@ -105,8 +104,8 @@ func Parse(data []byte, prev *Config, reported map[string]*Ceiling) (*Config, er
 // checked by the model alone.
 func build(cfg *Config, data []byte, prev *Config, reported map[string]*Ceiling) error {
 	var d document
-	if err := json.Unmarshal(data, &d, json.RejectUnknownMembers(true)); err != nil {
-		return FieldErrors{decodeError(err)}
+	if err := decode(data, &d); err != nil {
+		return err
 	}
 	var p problems
 	cfg.ceilings = reported
@@ -117,71 +116,45 @@ func build(cfg *Config, data []byte, prev *Config, reported map[string]*Ceiling)
 	return p.err()
 }
 
-// decodeError answers a document that did not decode as its one refusal: a
-// decode stops at the first value it cannot read. The decoder's own text
-// quotes the input, so only its class is kept, and an unknown key is
-// reported at the object holding it.
-func decodeError(err error) FieldError {
-	var se *json.SemanticError
-	var sy *jsontext.SyntacticError
-	switch {
-	case errors.As(err, &sy):
-		return FieldError{Path: pointerPath(sy.JSONPointer), Message: "want one JSON object: the document is not valid JSON"}
-	case !errors.As(err, &se):
-		return FieldError{Message: "want one JSON object"}
+// decode reads the settings document data into v, or answers its first
+// mistake as the one refusal: a decode stops there. No text of the document is
+// in it but the valid name of a host or a profile, the document's only maps.
+func decode(data []byte, v any) error {
+	err := jsonx.Unmarshal(data, v, jsonx.Limits{RefuseUnknownFields: true})
+	if err == nil {
+		return nil
 	}
-	path := pointerPath(se.JSONPointer)
-	var pe problemError
-	switch {
-	case errors.Is(se.Err, json.ErrUnknownName):
-		if parent := pointerPath(se.JSONPointer.Parent()); parent != "" {
-			return FieldError{Path: parent, Message: "holds an unknown key"}
+	e, ok := errors.AsType[*jsonx.Error](err)
+	if !ok {
+		return err
+	}
+	valid := profileNameRe
+	if strings.HasPrefix(e.Path(nil), hostsTable) {
+		valid = hostNameRe
+	}
+	path := e.Path(func(name string) (string, bool) {
+		if !valid.MatchString(name) {
+			name = "*"
 		}
-		return FieldError{Message: "the document holds an unknown key"}
-	case errors.As(se.Err, &pe):
-		return FieldError{Path: path, Message: pe.Error()}
-	case se.Err != nil:
-		return FieldError{Path: path, Message: "want another kind of value"}
-	case se.GoType == nil:
-		return FieldError{Path: path, Message: "want another kind of value"}
+		return name, true
+	})
+	fe := FieldError{Path: path, Message: "want one JSON object: the document is not valid JSON"}
+	switch e.Kind {
+	case jsonx.UnknownField:
+		fe.Message = "holds an unknown key"
+		if fe.Path == "" {
+			fe.Message = "the document holds an unknown key"
+		}
+	case jsonx.WrongType:
+		fe.Message = cmp.Or(kinds[e.Want], "want another kind of value")
+		if own, ok := errors.AsType[problemError](err); ok {
+			fe.Message = own.Error()
+		}
+	case jsonx.TooLong, jsonx.TooManyElements, jsonx.TooDeep:
+		fe.Message = "the document is too large or nested too deep"
 	}
-	t := se.GoType
-	if t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	switch t.Kind() {
-	case reflect.Struct, reflect.Map:
-		return FieldError{Path: path, Message: "want an object"}
-	case reflect.Slice:
-		return FieldError{Path: path, Message: "want a list"}
-	default:
-		return FieldError{Path: path, Message: "want a string"}
-	}
+	return FieldErrors{fe}
 }
 
-// pointerPath answers a JSON pointer as a field path. A number is a list
-// index everywhere but as a host's or a profile's name, the document's only
-// maps.
-func pointerPath(ptr jsontext.Pointer) string {
-	var b strings.Builder
-	prev := ""
-	depth := 0
-	for tok := range ptr.Tokens() {
-		_, err := strconv.Atoi(tok)
-		switch {
-		case err == nil && (depth != 1 || (prev != hostsTable && prev != profilesTable)):
-			b.WriteString("[" + tok + "]")
-		case depth == 1 && prev == hostsTable:
-			b.WriteString(strings.TrimPrefix(HostPath(tok), hostsTable))
-		case depth == 1 && prev == profilesTable:
-			b.WriteString(strings.TrimPrefix(profilePath(tok), profilesTable))
-		case depth == 0:
-			b.WriteString(tok)
-		default:
-			b.WriteString("." + tok)
-		}
-		prev = tok
-		depth++
-	}
-	return b.String()
-}
+// kinds words the JSON kind a value should have had.
+var kinds = map[string]string{"object": "want an object", "array": "want a list", "string": "want a string"}
