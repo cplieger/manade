@@ -141,7 +141,7 @@ func (l *ledger) fundJob(w *walk, j queued, now time.Time) {
 // offerStanding offers one standing slot per fundable book in standOrder,
 // on hosts not held.
 func (l *ledger) offerStanding(w *walk, now time.Time) {
-	for _, i := range l.standOrder() {
+	for _, i := range l.standOrder(now) {
 		b := l.books[i]
 		if !b.fundable || w.covered[i] > len(l.rankedOf(b, now)) || !l.underCap(b.profile, w.used) {
 			continue

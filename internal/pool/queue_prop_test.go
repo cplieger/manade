@@ -218,7 +218,7 @@ func FuzzAllocate_standingFromLeftover(f *testing.F) {
 			}
 		}
 		jobs, at, covered := funding(l, &a, now)
-		for _, i := range l.standOrder() {
+		for _, i := range l.standOrder(now) {
 			h := a.standing[i]
 			if h < 0 {
 				continue

@@ -307,6 +307,18 @@ func TestUnassignableJobs(t *testing.T) {
 			t.Errorf("counts after 10 minutes = %+v, want the job queued again", c)
 		}
 	})
+	t.Run("theLastRoomIsItsBeforeAnIdleScaleSets", func(t *testing.T) {
+		fx := setup(t)
+		idlePoll(fx, 50*time.Second)
+		idlePoll(fx, 50*time.Second)
+		fx.sweep(map[string][]github.QueuedJob{"acme/app": {job("default", 1, "lint", 0)}})
+		fx.proveAll()
+		fx.p.budget = fx.p.slot(fx.p.set(appDefault).profile).times(2) // the organization's comes first
+		fx.p.set(libDefault).lastAssigned = fx.at
+		if app, lib := fx.capacity(appDefault), fx.capacity(libDefault); app != 1 || lib != 0 {
+			t.Errorf("app is offered %d and lib %d, want the last slot to go to app, whose job waits", app, lib)
+		}
+	})
 	t.Run("theHoldDoubles", func(t *testing.T) {
 		fx := setup(t)
 		for range 2 {

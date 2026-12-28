@@ -6,6 +6,7 @@
 package pool
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"time"
@@ -326,13 +327,20 @@ func sum(xs []int) int {
 	return n
 }
 
-// standOrder is the order standing slots are offered in: the scale sets most
-// recently assigned a job first.
-func (l *ledger) standOrder() []int {
+// standOrder is the order standing slots are offered in: first the scale sets with an
+// unassignable job, since such a slot is all that job can still get, then those most
+// recently assigned a job.
+func (l *ledger) standOrder(now time.Time) []int {
 	order := make([]int, len(l.books))
 	for i := range order {
 		order[i] = i
 	}
-	slices.SortStableFunc(order, func(i, j int) int { return l.books[j].lastAssigned.Compare(l.books[i].lastAssigned) })
+	rank := func(i int) int { // -1 comes first
+		b := l.books[i]
+		return cmp.Compare(len(l.open(b, now)), len(b.asg.waiting(b.jobs)))
+	}
+	slices.SortStableFunc(order, func(i, j int) int {
+		return cmp.Or(cmp.Compare(rank(i), rank(j)), l.books[j].lastAssigned.Compare(l.books[i].lastAssigned))
+	})
 	return order
 }

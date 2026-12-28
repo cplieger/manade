@@ -463,19 +463,24 @@ func (p *Pool) view(s *set, now time.Time) view {
 // allocate runs one allocation at now over every scale set, in the order
 // standing slots are offered: organization and enterprise scale sets by
 // when their last standing slot ended, never-held first, then repo scale
-// sets, most recently assigned first.
+// sets, those with an unassignable job first, since such a slot is all that
+// job can still get, then most recently assigned first.
 func (p *Pool) allocate(now time.Time) (allocation, []*set, []view) {
 	order := slices.Clone(p.sets)
+	of := make(map[*set]view, len(order))
+	for _, s := range order {
+		of[s] = p.view(s, now)
+	}
 	slices.SortStableFunc(order, func(x, y *set) int {
 		if c := cmp.Compare(b2i(y.org()), b2i(x.org())); c != 0 || x.org() {
 			return cmp.Or(c, x.standEnded.Compare(y.standEnded))
 		}
-		return y.lastAssigned.Compare(x.lastAssigned)
+		return cmp.Or(cmp.Compare(b2i(of[y].skipped > 0), b2i(of[x].skipped > 0)), y.lastAssigned.Compare(x.lastAssigned))
 	})
 	views := make([]view, len(order))
 	cs := make([]claim, len(order))
 	for i, s := range order {
-		v := p.view(s, now)
+		v := of[s]
 		views[i] = v
 		cs[i] = claim{held: v.held, slot: p.slot(s.profile), profile: s.profile, covered: v.covered, fundable: v.fundable, org: s.org()}
 		for _, j := range v.open {

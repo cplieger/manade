@@ -276,6 +276,18 @@ func TestUnassignableJobs(t *testing.T) {
 			t.Errorf("open after 10 minutes = %d, want the job queued again", n)
 		}
 	})
+	t.Run("theLastRoomIsItsBeforeAnIdleScaleSets", func(t *testing.T) {
+		t.Parallel()
+		ly := setup()
+		idlePoll(ly, 50*time.Second)
+		idlePoll(ly, 50*time.Second)
+		ly.l.reread(ly.app, lint, ly.at)
+		ly.l.hosts[0].budget = ly.l.slot(ly.app.profile, 0)
+		ly.lib.lastAssigned = ly.at
+		if app, lib := ly.capacity(ly.app), ly.capacity(ly.lib); app != 1 || lib != 0 {
+			t.Errorf("app is offered %d and lib %d, want the one slot to go to app, whose job waits", app, lib)
+		}
+	})
 	t.Run("theHoldDoubles", func(t *testing.T) {
 		t.Parallel()
 		ly := setup()
