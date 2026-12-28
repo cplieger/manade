@@ -172,6 +172,23 @@ func TestARunnerStartsOnlyAfterAFreshReading(t *testing.T) {
 	})
 }
 
+func TestAPublicRepositorysAssignedJobHoldsNoRoom(t *testing.T) {
+	fx := newFixtureFrom(t, load(t, strings.Replace(layout, "default: {cpus: 2,", "default: {cpus: 8,", 1)), appDefault, libDefault)
+	fx.gh.public = map[string]bool{"acme/app": true}
+	fx.advance(proofAge)
+	fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})
+	fx.startAll(t)
+	if len(fx.dk.started) != 0 {
+		t.Fatalf("started %v for a public repository", fx.dk.started)
+	}
+	fx.sweep(map[string][]github.QueuedJob{"acme/lib": jobs("default", 1, 1, 0)})
+	fx.p.wantProof(fx.p.scopes["acme/lib"])
+	fx.p.proofs(t.Context())
+	if got := fx.capacity(libDefault); got != 1 {
+		t.Errorf("capacity %d for the other repository, want the one slot", got)
+	}
+}
+
 func TestAnIdleRunnerGoesOnceAReadingFails(t *testing.T) {
 	fx := newFixture(t)
 	fx.polled(appDefault, fx.at, &github.Stats{Assigned: 1})

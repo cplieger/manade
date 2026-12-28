@@ -822,6 +822,19 @@ func TestARunnerStartsOnlyAfterAFreshReading(t *testing.T) {
 	})
 }
 
+func TestAPublicRepositorysAssignedJobHoldsNoRoom(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, poolConfig([]hostSpec{{name: "default", cpus: 2, mem: 4}},
+		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web"))
+	r.gh.set(func(g *fakeGitHub) { g.public[app] = true })
+	r.now = r.now.Add(proofAge)
+	r.assign(r.small(), 1, 0)
+	r.assign(r.book("acme/web", "small"), 1, 0)
+	if got := r.hosts[0].running(); len(got) != 1 {
+		t.Errorf("running %v, want the other repository's job on the one slot", got)
+	}
+}
+
 func TestAnIdleRunnerGoesOnceAReadingFails(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, oneHost())
