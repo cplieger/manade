@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -46,7 +47,6 @@ func runControlPlane(args []string, stderr io.Writer) int {
 // Test seams: drainHook runs once /healthz and /readyz read draining, before
 // the shutdown goes on.
 var (
-	hostsSocket = hostlink.SocketPath
 	listenHosts = hostlink.ListenSocket
 	listenAdmin = ownersock.Listen
 	listenTLS   = httpserver.Listen
@@ -175,6 +175,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		r.log.Error("The control plane could not work out whom it serves", "error", err)
 		return 1
 	}
+	hostsSocket, adminSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath), cmp.Or(r.cfg.AdminSocket, admin.SocketPath)
 	ln, err := listenHosts(hostsSocket)
 	if err != nil {
 		r.log.Error("The control plane could not listen for its hosts", "socket", hostsSocket, "error", err)

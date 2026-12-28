@@ -19,6 +19,9 @@ import (
 // Prometheus's default port allocations all leave free.
 const defaultOpsAddr = ":7465"
 
+// AdminSocket is ADMIN_SOCKET, "" for the usual place.
+func AdminSocket() string { return envx.String(envx.K("ADMIN_SOCKET")) }
+
 // defaultAddr and defaultPlainAddr are LISTEN_ADDR's and PLAIN_LISTEN_ADDR's, of
 // manade's block in cplieger/ci's ports.yaml.
 const defaultAddr, defaultPlainAddr = ":29260", ":29263"
@@ -40,6 +43,9 @@ type ControlPlane struct {
 	OpsAddr string
 	// HostsAddr is the TLS host listener's address, empty for none.
 	HostsAddr string
+	// HostsSocket and AdminSocket are the sockets for the hosts on this machine and
+	// for `manade admin`, "" for the usual place.
+	HostsSocket, AdminSocket string
 	// KeyPath is the key file's absolute path, DATA_DIR/keys/key unset.
 	KeyPath string
 	// AllowedHosts are ALLOWED_HOSTS's entries, blanks kept so a position
@@ -54,6 +60,9 @@ func LoadControlPlane() (*ControlPlane, error) {
 		Addr:      httpserver.ListenAddr(envx.String(envx.K("LISTEN_ADDR")), defaultAddr),
 		PlainAddr: httpserver.ListenAddr(envx.String(envx.K("PLAIN_LISTEN_ADDR")), defaultPlainAddr),
 		OpsAddr:   httpserver.ListenAddr(envx.String(envx.K("OPS_LISTEN_ADDR")), defaultOpsAddr),
+
+		HostsSocket: envx.String(envx.K("HOSTS_SOCKET")),
+		AdminSocket: AdminSocket(),
 	}
 	// The image's /data is 0755, so the key file gets a directory of its
 	// own, which sealed's Create makes at 0700.

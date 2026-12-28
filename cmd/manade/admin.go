@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,13 +15,10 @@ import (
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/admin"
+	"github.com/cplieger/manade/internal/config"
 )
 
 const adminUsage = "usage: manade admin host-token <name>"
-
-// adminSocket is the admin socket both the control plane and `manade admin`
-// use; a test seam.
-var adminSocket = admin.SocketPath
 
 // adminWait bounds one admin call.
 const adminWait = 30 * time.Second
@@ -37,7 +35,7 @@ func runAdmin(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, adminWait)
 	defer cancel()
-	t, err := admin.CreateHostToken(ctx, adminSocket, q)
+	t, err := admin.CreateHostToken(ctx, cmp.Or(config.AdminSocket(), admin.SocketPath), q)
 	if err != nil {
 		printAdminError(stderr, err)
 		return 1

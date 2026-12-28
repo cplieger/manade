@@ -23,7 +23,7 @@ func WhileLeaving(before, after *Settings, leaving, used []string) (bad errcode.
 	for _, name := range used {
 		_, had := before.Profiles[name]
 		if _, has := after.Profiles[name]; had && !has {
-			refuse(profilePath(name), codeProfileInUse)
+			refuse(ProfilePath(name), codeProfileInUse)
 		}
 	}
 	for _, name := range leaving {
@@ -45,7 +45,7 @@ func gives(before, after *Settings, name string) (paths []string) {
 	for _, host := range now.Hosts {
 		h, had := before.Hosts[host]
 		if !had || !slices.Contains(was.Hosts, host) {
-			paths = append(paths, profilePath(name)+".hosts")
+			paths = append(paths, ProfilePath(name)+".hosts")
 			continue
 		}
 		next := after.Hosts[host]
@@ -54,7 +54,7 @@ func gives(before, after *Settings, name string) (paths []string) {
 		}
 	}
 	for _, field := range now.beyond(&was.Container) {
-		paths = append(paths, profilePath(name)+".container."+field)
+		paths = append(paths, ProfilePath(name)+".container."+field)
 	}
 	return paths
 }

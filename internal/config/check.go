@@ -206,7 +206,8 @@ func entry(path string, i int) string { return path + "[" + strconv.Itoa(i) + "]
 // HostPath is the path of the host named name.
 func HostPath(name string) string { return "hosts[" + name + "]" }
 
-func profilePath(name string) string { return "profiles[" + name + "]" }
+// ProfilePath is the path of the profile named name.
+func ProfilePath(name string) string { return "profiles[" + name + "]" }
 
 // The limits manade chose, which a later version may narrow.
 const (
@@ -279,9 +280,9 @@ func (f *findings) repository(key string, s *Settings) {
 	case name == "":
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
-		f.refuse(at, codeProfileUnknown, profilePath(name))
+		f.refuse(at, codeProfileUnknown, ProfilePath(name))
 	case !slices.Contains(p.Access, everyRepository) && !slices.Contains(p.Access, key):
-		f.refuse(at, codeProfileRefuses, profilePath(name)+".access")
+		f.refuse(at, codeProfileRefuses, ProfilePath(name)+".access")
 	}
 }
 
@@ -326,7 +327,7 @@ type placement struct {
 }
 
 func (f *findings) profile(name string, p *Profile, hosts map[string]*placement) {
-	at := profilePath(name)
+	at := ProfilePath(name)
 	f.within(at+".max_runners", int64(p.MaxRunners), 0, maxRunners)
 	in := at + ".container"
 	f.container(name, &p.Container, in)
@@ -352,7 +353,7 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 // reaches more than the internet, reaches every other job there, so the
 // operator names whose jobs those are.
 func (f *findings) access(name string, p *Profile, hosts map[string]*placement) {
-	at := profilePath(name) + ".access"
+	at := ProfilePath(name) + ".access"
 	for i, id := range p.Access {
 		switch {
 		case slices.Index(p.Access, id) < i:
@@ -368,11 +369,11 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 	}
 	var why []string
 	for _, g := range p.Grants() {
-		why = append(why, profilePath(name)+".container."+g)
+		why = append(why, ProfilePath(name)+".container."+g)
 	}
 	for _, hn := range p.Hosts {
 		if pl := hosts[hn]; pl != nil && pl.net.elevated() {
-			why = append(why, profilePath(name)+".hosts", pl.at+".egress.open", pl.at+".egress.allow")
+			why = append(why, ProfilePath(name)+".hosts", pl.at+".egress.open", pl.at+".egress.allow")
 		}
 	}
 	if len(why) > 0 {

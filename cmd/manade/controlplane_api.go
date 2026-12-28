@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -95,13 +96,30 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 	return p, nil
 }
 
+// besideJobs reports an address in a network that the settings give to jobs, and any
+// where the store does not say.
+func besideJobs(st *store.Store) func(context.Context, netip.Addr) bool {
+	return func(ctx context.Context, a netip.Addr) bool {
+		now, err := st.Settings(ctx)
+		if err != nil {
+			return true
+		}
+		for _, h := range now.Settings.Hosts {
+			if h.Subnet.Contains(a) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 // api answers the calls and the names of the credentials they take, no calls where
 // nobody can sign in.
 func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets) (*httpwire.API, httpserver.CredentialNames, error) {
 	db, err := st.People()
 	var people *signin.Service
 	if err == nil {
-		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Log: r.log})
+		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Beside: besideJobs(st), Log: r.log})
 	}
 	if err != nil {
 		r.log.Error("Nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)

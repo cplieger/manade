@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
@@ -40,13 +43,32 @@ func (s *Store) SaveSettings(ctx context.Context, c *settings.Change) error {
 		if bad := settings.Refused(was, found, changed); len(bad) > 0 {
 			return bad
 		}
-		return s.serveNow(t)
+		return s.follow(t, after.Settings, changed)
 	})
 }
 
-// Follow saves what follows from settings that are new in t.
-func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx) error {
-	return s.serveNow(tx{ctx: ctx, Tx: t, wrote: new(bool)})
+// Follow saves in t what follows from settings of which the fields at changed are new.
+func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx, changed []string) error {
+	after, err := s.settings.Read(ctx, t)
+	if err != nil {
+		return err
+	}
+	return s.follow(tx{ctx: ctx, Tx: t, wrote: new(bool)}, after.Settings, changed)
+}
+
+// follow takes the key and the join code of each host that is no more, and works out
+// whom the pool serves.
+func (s *Store) follow(t tx, after *config.Settings, changed []string) error {
+	for _, path := range changed {
+		name, _, _ := strings.Cut(strings.TrimPrefix(path, "hosts["), "]")
+		if _, stays := after.Hosts[name]; stays || !strings.HasPrefix(path, "hosts[") {
+			continue
+		}
+		if err := errors.Join(t.exec(`delete from hosts where name = ?`, name), t.exec(`delete from joins where host = ?`, name)); err != nil {
+			return err
+		}
+	}
+	return s.serveNow(t)
 }
 
 // codeRepositoryPublic is a repository whose jobs anybody could have run here.
@@ -80,7 +102,17 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 		}
 	}
 	found := config.Check(after, nil)
-	for _, bad := range []errcode.FieldErrors{large, public(before, after, known), config.WhileLeaving(before, after, leaving, used)} {
+	for _, f := range large {
+		on := []string{f.Path}
+		for name, p := range after.Profiles {
+			if slices.ContainsFunc(p.Hosts, func(h string) bool { return config.HostPath(h) == f.Path }) {
+				on = append(on, config.ProfilePath(name))
+			}
+		}
+		slices.Sort(on)
+		found = append(found, config.Finding{Field: f, RestsOn: on})
+	}
+	for _, bad := range []errcode.FieldErrors{public(before, after, known), config.WhileLeaving(before, after, leaving, used)} {
 		for _, f := range bad {
 			found = append(found, config.Finding{Field: f, RestsOn: []string{f.Path}})
 		}

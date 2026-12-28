@@ -1,61 +1,82 @@
 package main
 
 import (
-	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 )
 
-// helperEnv marks a run of this test binary as the control plane's process,
-// started by TestControlPlaneDroppedHostKeepsEveryStreamClean; its value is
-// the directory the process's sockets go in.
-const helperEnv = "MANADE_TEST_CONTROL_PLANE_PROCESS"
-
-// TestControlPlaneProcess is the subprocess TestControlPlaneDroppedHostKeepsEveryStreamClean
-// starts: it runs the control-plane command exactly as main does, writing
-// to the real stdout and stderr. A normal test run skips it.
-func TestControlPlaneProcess(t *testing.T) {
-	dir := os.Getenv(helperEnv)
-	if dir == "" {
-		t.Skip("runs only as the subprocess of TestControlPlaneDroppedHostKeepsEveryStreamClean")
+// program builds manade as it ships, once for all tests.
+var program = sync.OnceValues(func() (string, error) {
+	dir, err := os.MkdirTemp("", "manade-program-")
+	if err != nil {
+		return "", err
 	}
-	hostsSocket = filepath.Join(dir, "hosts.sock")
-	adminSocket = filepath.Join(dir, "admin", "admin.sock")
-	os.Exit(run([]string{"control-plane"}, os.Stderr))
+	bin := filepath.Join(dir, "manade")
+	out, err := exec.Command("go", "build", "-tags", "noui", "-o", bin, ".").CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("go build: %w\n%s", err, out)
+	}
+	return bin, nil
+})
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if bin, err := program(); err == nil {
+		_ = os.RemoveAll(filepath.Dir(bin))
+	}
+	os.Exit(code)
+}
+
+// startProgram runs the built `manade control-plane` over dataDir until stop, which
+// answers how it ended. Its ports are free ones, and its sockets lie in a folder of
+// this test.
+func startProgram(t *testing.T, dataDir string, env ...string) (stdout, stderr *syncBuffer, stop func() error) {
+	t.Helper()
+	bin, err := program()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sockets := t.TempDir()
+	cmd := exec.Command(bin, "control-plane")
+	cmd.Env = append(os.Environ(), "DATA_DIR="+dataDir, "LISTEN_ADDR=127.0.0.1:0", "PLAIN_LISTEN_ADDR=127.0.0.1:0", "OPS_LISTEN_ADDR=127.0.0.1:0", "HOSTS_LISTEN_ADDR=127.0.0.1:0",
+		"HOSTS_SOCKET="+filepath.Join(sockets, "hosts.sock"), "ADMIN_SOCKET="+filepath.Join(sockets, "admin", "admin.sock"))
+	cmd.Env = append(cmd.Env, env...)
+	stdout, stderr = &syncBuffer{}, &syncBuffer{}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := false
+	stop = func() error {
+		ended = true
+		return errors.Join(cmd.Process.Signal(syscall.SIGTERM), cmd.Wait())
+	}
+	t.Cleanup(func() {
+		if !ended {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	})
+	waitFor(t, "the control plane to start", stderr, "The control plane is running")
+	return stdout, stderr, stop
 }
 
 // An unusable ALLOWED_HOSTS entry reaches the operator as one position-only
 // Warn on stderr while the control plane starts, with nothing on stdout: no
-// byte of any entry, dropped or kept, on either stream. The control plane
-// runs in its own process so a write straight to os.Stdout or os.Stderr is
-// seen too.
+// byte of any entry, dropped or kept, on either stream.
 func TestControlPlaneDroppedHostKeepsEveryStreamClean(t *testing.T) {
-	cmd := exec.Command(os.Args[0], "-test.run=^TestControlPlaneProcess$")
-	cmd.Env = append(os.Environ(),
-		helperEnv+"="+t.TempDir(),
-		"DATA_DIR="+t.TempDir(),
-		"OPS_LISTEN_ADDR=127.0.0.1:0",
-		"HOSTS_LISTEN_ADDR=127.0.0.1:0",
-		"ALLOWED_HOSTS=accepted-canary, ,https://u:REFUSED_CANARY@example.invalid",
-	)
-	var stdout bytes.Buffer
-	stderr := &syncBuffer{}
-	cmd.Stdout, cmd.Stderr = &stdout, stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "the control plane to start", stderr, "The control plane is running")
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Wait(); err != nil {
+	stdout, stderr, stop := startProgram(t, t.TempDir(), "ALLOWED_HOSTS=accepted-canary, ,https://u:REFUSED_CANARY@example.invalid")
+	if err := stop(); err != nil {
 		t.Fatalf("control-plane = %v, want exit 0; stderr:\n%s", err, stderr.String())
 	}
-	if stdout.Len() != 0 {
+	if stdout.String() != "" {
 		t.Errorf("stdout = %q, want nothing", stdout.String())
 	}
 	var warns []string

@@ -255,9 +255,24 @@ func (a *feed) follow(ctx context.Context) (stop func()) {
 		if !slices.ContainsFunc(changes, func(c sqlitestore.Change) bool { return strings.HasPrefix(c.Kind, "settings.") }) {
 			return
 		}
-		if _, err := a.publish(ctx); err != nil && ctx.Err() == nil {
-			a.r.log.Error("The store failed while the pool took over a change of the settings, so it is read again", "error", err)
-			a.readAgain() // which publishes again
+		running, err := a.publish(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				a.r.log.Error("The store failed while the pool took over a change of the settings, so it is read again", "error", err)
+				a.readAgain() // which publishes again
+			}
+			return
+		}
+		wait := time.NewTimer(saveWait)
+		defer wait.Stop()
+		select {
+		case <-running:
+			a.mu.Lock()
+			revision := a.last.revision
+			a.mu.Unlock()
+			a.r.log.Info("The pool runs by the changed settings", "revision", revision)
+		case <-wait.C:
+		case <-ctx.Done():
 		}
 	})
 }

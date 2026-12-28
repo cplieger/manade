@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -10,8 +11,10 @@ import (
 	"net/netip"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire/accesswiretest"
@@ -245,16 +248,106 @@ func tagOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	return tag
 }
 
-// A file of settings can do nothing that whoever brings it could not do by hand.
-func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
-	a := newApp(t)
+// saved puts set into the store as the settings' tables of machines and kinds of job.
+func (a *app) saved(t *testing.T, change func(*config.Settings)) {
+	t.Helper()
 	now, err := a.store.Settings(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.store.SaveSettings(t.Context(), &settings.Change{Hosts: &settings.Edit[map[string]config.Host]{Tag: now.Tags["hosts"], Value: now.Settings.Hosts}, Who: "test"}); err != nil {
+	change(now.Settings)
+	if err := a.store.SaveSettings(t.Context(), &settings.Change{
+		Hosts:    &settings.Edit[map[string]config.Host]{Tag: now.Tags["hosts"], Value: now.Settings.Hosts},
+		Profiles: &settings.Edit[map[string]config.Profile]{Tag: now.Tags["profiles"], Value: now.Settings.Profiles}, Who: "test",
+	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (a *app) export(t *testing.T) map[string]any {
+	t.Helper()
+	out := a.serve(a.request(t, http.MethodGet, "/settings/export", ""))
+	var file map[string]any
+	if err := json.Unmarshal(out.Body.Bytes(), &file); err != nil || out.Code != http.StatusOK {
+		t.Fatalf("export answered %d %s", out.Code, out.Body)
+	}
+	return file
+}
+
+func (a *app) bring(t *testing.T, file map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
+	b, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.serve(a.request(t, http.MethodPost, "/settings/import", string(b)))
+}
+
+// A file that takes a machine away takes its key and its join code with it.
+func TestAFileThatTakesAMachineAwayTakesItsKey(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(s *config.Settings) { s.Hosts["nas"] = s.Hosts["default"] })
+	if err := a.store.UpdateEnrol(t.Context(), func(e *store.EnrolTx) error {
+		return errors.Join(
+			e.PutPin(&store.Pin{Name: "nas", EnrolledAt: time.Now(), Key: []byte("key")}), e.PutPin(&store.Pin{Name: "default", EnrolledAt: time.Now(), Key: []byte("key")}),
+			e.PutJoin([]byte("hash"), &store.Join{Name: "nas", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}),
+		)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	file := a.export(t)
+	delete(file["sections"].(map[string]any)["hosts"].(map[string]any), "nas")
+	if w := a.bring(t, file); w.Code != http.StatusOK {
+		t.Fatalf("the file was refused: %d %s", w.Code, w.Body)
+	}
+	if err := a.store.ViewEnrol(t.Context(), func(v *store.EnrolView) error {
+		_, gone, err1 := v.Pin("nas")
+		waits, err2 := v.PendingJoin("nas", time.Now())
+		_, stays, err3 := v.Pin("default")
+		if gone || waits || !stays {
+			t.Errorf("after the file nas has a key: %v, and a join code: %v, and default its key: %v; want only the last", gone, waits, stays)
+		}
+		return errors.Join(err1, err2, err3)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A machine takes its part of the settings in one piece of at most 1 MiB. A file with
+// kinds of job alone can break that too.
+func TestAFileWithMoreThanAMachineTakesIsRefused(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(*config.Settings) {})
+	file := a.export(t)
+	sections := file["sections"].(map[string]any)
+	delete(sections, "hosts")
+	kinds := sections["profiles"].(map[string]any)
+	usual, err := json.Marshal(kinds["default"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var folders []map[string]any
+	for i := range 60 {
+		folders = append(folders, map[string]any{"source": strings.Repeat("s", 60), "target": "/" + strings.Repeat("t", 200) + "/" + strconv.Itoa(i), "read_only": false})
+	}
+	for i := range 60 {
+		var kind map[string]any
+		if err := json.Unmarshal(usual, &kind); err != nil {
+			t.Fatal(err)
+		}
+		kind["access"], kind["container"].(map[string]any)["mounts"] = []string{"github:1"}, folders
+		kinds["k"+strconv.Itoa(i)] = kind
+	}
+	w := a.bring(t, file)
+	if w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "part_too_large") {
+		t.Errorf("answered %d %s, want the kinds of job refused as too much for the machine", w.Code, w.Body.String()[:min(w.Body.Len(), 400)])
+	}
+}
+
+// A file of settings can do nothing that whoever brings it could not do by hand.
+func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(*config.Settings) {})
 	out := a.serve(a.request(t, http.MethodGet, "/settings/export", ""))
 	if out.Code != http.StatusOK {
 		t.Fatalf("export answered %d %s", out.Code, out.Body)
@@ -273,7 +366,7 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	if w := a.serve(a.request(t, http.MethodPost, "/settings/import", paused)); w.Code != http.StatusOK {
 		t.Fatalf("with every right the file was refused: %d %s", w.Code, w.Body)
 	}
-	if now, err = a.store.Settings(t.Context()); err != nil || now.Settings.Hosts["default"].Accepting {
+	if now, err := a.store.Settings(t.Context()); err != nil || now.Settings.Hosts["default"].Accepting {
 		t.Errorf("the machine takes jobs after the file, %v; want it paused", err)
 	}
 }

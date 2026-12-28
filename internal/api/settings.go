@@ -63,7 +63,13 @@ func section[T any](st *store.Store, sec *settings.Section[T], at func(*config.S
 		}
 		return err
 	}
-	row.Saved = func(ctx context.Context, tx *sqlitestore.Tx, _ settings.Stored[T]) error { return st.Follow(ctx, tx) }
+	row.Saved = func(ctx context.Context, tx *sqlitestore.Tx, now settings.Stored[T]) error {
+		changed := make([]string, len(now.Changed))
+		for i, path := range now.Changed {
+			changed[i] = settings.Join(sec.Name, path)
+		}
+		return st.Follow(ctx, tx, changed)
+	}
 	return &row
 }
 
