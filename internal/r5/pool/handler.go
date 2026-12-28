@@ -20,6 +20,10 @@ const (
 	// an unassignable job comes first again. A poll with one lasts about 50
 	// seconds, so the others have their turn in between.
 	standAgain = 5 * time.Minute
+	// standWait is how long the others leave it room for that slot, a poll of
+	// theirs and one of its own: then its turn passes, whatever kept it from
+	// taking it.
+	standWait = 2 * time.Minute
 )
 
 // Capacity answers the poll's maxCapacity: the scale set's slots, plus the
@@ -38,9 +42,15 @@ func (p *Pool) Capacity(ss github.ScaleSet, start time.Time) int {
 		s.flight = flight{active: true}
 		return 0
 	}
+	p.lapse(start)
 	a, order, views := p.allocate(start)
 	if p.rotate(s, start) {
 		a, order, views = p.allocate(start)
+	}
+	for _, i := range a.due {
+		if o := order[i]; o.turned.IsZero() {
+			o.turned = start
+		}
 	}
 	i := slices.Index(order, s)
 	v, g := &views[i], a.grants[i]
@@ -58,20 +68,26 @@ func (p *Pool) Capacity(ss github.ScaleSet, start time.Time) int {
 			if sc.private() {
 				p.wantProof(sc)
 			}
-			if !sc.failed.IsZero() {
-				s.stood = start // its turn passes, since nobody else has the room as long as it lasts
-			}
 			f = flight{figure: owed, active: true}
 		}
 	}
 	return s.carry(f, start)
 }
 
+// lapse ends each turn that nobody has used for standWait.
+func (p *Pool) lapse(start time.Time) {
+	for _, s := range p.sets {
+		if !s.turned.IsZero() && start.Sub(s.turned) >= standWait {
+			s.stood, s.turned = start, time.Time{}
+		}
+	}
+}
+
 // carry is s's poll with f, begun at start, and when its standing slot began and
 // ended by it.
 func (s *set) carry(f flight, start time.Time) int {
 	if f.standing {
-		s.stood = start
+		s.stood, s.turned = start, time.Time{}
 	}
 	switch {
 	case f.standing && s.standSince.IsZero():

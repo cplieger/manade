@@ -329,6 +329,18 @@ func TestUnassignableJobs(t *testing.T) {
 			t.Errorf("the larger was offered the room %d times, app %d and lib %d, want at least 3, 6 and 6", got[ly.large], got[ly.app], got[ly.lib])
 		}
 	})
+	// Nobody can say that its repository is private, so it can never take the room.
+	t.Run("aTurnNobodyUsesPasses", func(t *testing.T) {
+		t.Parallel()
+		ly := setup()
+		passedOver(ly, ly.app)
+		ly.l.hosts[0].budget = ly.l.slot(ly.app.profile, 0)
+		ly.lib.lastAssigned = ly.at
+		got := offered(ly, func(b *book) bool { return b == ly.app }, ly.app, ly.lib)
+		if got[ly.app] != 0 || got[ly.lib] < 9 {
+			t.Errorf("app was offered the room %d times and lib %d of 18, want lib to have it whenever app's turn has passed", got[ly.app], got[ly.lib])
+		}
+	})
 	// It needs more than the standing slots of the others take: a job runs there.
 	t.Run("nobodyMakesRoomInVain", func(t *testing.T) {
 		t.Parallel()

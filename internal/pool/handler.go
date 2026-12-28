@@ -29,9 +29,6 @@ func (g *generation) capacity(ss github.ScaleSet, start time.Time) int {
 		if !fresh && sc.private() {
 			g.wantProof(sc)
 		}
-		if !fresh && !sc.failed.IsZero() {
-			b.stood = start // its turn passes, since nobody else has the room as long as it lasts
-		}
 	}
 	for _, o := range g.l.due {
 		if next := g.sets[o].scope; !next.proven(start) && next.private() {

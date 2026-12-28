@@ -138,6 +138,7 @@ type book struct {
 	unplacedSince time.Time
 	lastAssigned  time.Time
 	stood         time.Time // when its last poll with a standing slot began, or its turn passed
+	turned        time.Time // since when the others leave it room, zero while they do not
 	asg           *assignments
 	runners       map[string]*runner
 	skipped       map[jobKey]skip

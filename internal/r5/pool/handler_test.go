@@ -350,6 +350,24 @@ func TestUnassignableJobs(t *testing.T) {
 			t.Errorf("in 15 minutes the larger was offered the room %d times, the organization %d and lib %d, want at least 3, 6 and 6", got[appLarge], got[orgDefault], got[libDefault])
 		}
 	})
+	// lib's session is gone with half of the machine on offer, so the larger job never
+	// gets all of it.
+	t.Run("aTurnNobodyUsesPasses", func(t *testing.T) {
+		fx := newFixture(t)
+		fx.sweep(map[string][]github.QueuedJob{"acme/app": {job("large", 1, "lint", 0)}})
+		fx.p.budget = fx.p.slot(fx.p.set(appDefault).profile).times(2)
+		fx.p.set(libDefault).lastAssigned = fx.at
+		large := fx.p.set(appLarge)
+		large.skipped = map[jobKey]skip{{"lint", 1}: {until: fx.at.Add(24 * time.Hour), wait: skipFirst}}
+		large.stood = fx.at
+		if fx.capacity(libDefault) != 1 {
+			t.Fatal("lib is not offered its half")
+		}
+		fx.p.Closed(libDefault)
+		if got := offered(fx, orgDefault, appLarge); got[appLarge] != 0 || got[orgDefault] < 9 {
+			t.Errorf("the larger was offered the room %d times and the organization %d of 18, want the organization to have its half whenever the turn has passed", got[appLarge], got[orgDefault])
+		}
+	})
 	t.Run("theHoldDoubles", func(t *testing.T) {
 		fx := setup(t)
 		for range 2 {

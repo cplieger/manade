@@ -19,13 +19,22 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 	if !b.serve {
 		return 0, false
 	}
+	for _, o := range l.books {
+		if !o.turned.IsZero() && start.Sub(o.turned) >= standWait {
+			o.stood, o.turned = start, time.Time{}
+		}
+	}
 	a := l.allocate(start)
 	l.keep(&a)
 	i := slices.Index(l.books, b)
 	l.due = l.due[:0]
 	for _, j := range a.due {
+		o := l.books[j]
+		if o.turned.IsZero() {
+			o.turned = start
+		}
 		if j != i {
-			l.due = append(l.due, l.books[j])
+			l.due = append(l.due, o)
 		}
 	}
 	figure := b.reserved() - l.takeBack(i, &a) + b.lost()
@@ -43,7 +52,7 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 		figure, grants = owed, nil
 	}
 	if len(grants) > len(a.grants[i]) {
-		b.stood = start
+		b.stood, b.turned = start, time.Time{}
 	}
 	room, open := max(0, figure-owed), len(l.open(b, start))
 	for _, h := range grants {

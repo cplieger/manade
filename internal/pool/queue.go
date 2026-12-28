@@ -18,6 +18,9 @@ const (
 	// unassignable job comes first again. A poll with one lasts about 50 seconds, so
 	// the others have their turn in between.
 	standAgain = 5 * time.Minute
+	// standWait is how long the others leave it room for that slot, a poll of theirs
+	// and one of its own: then its turn passes, whatever kept it from taking it.
+	standWait = 2 * time.Minute
 )
 
 // allocation is one pass over the queue: what it funds each book beyond
