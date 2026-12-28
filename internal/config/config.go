@@ -118,7 +118,7 @@ func build(cfg *Config, data []byte, prev *Config, reported map[string]*Ceiling)
 
 // decode reads the settings document data into v, or answers its first
 // mistake as the one refusal: a decode stops there. No text of the document is
-// in it but a host's or a profile's name, which no other map holds.
+// in it but the valid name of a host or a profile, the document's only maps.
 func decode(data []byte, v any) error {
 	err := jsonx.Unmarshal(data, v, jsonx.Limits{RefuseUnknownFields: true})
 	if err == nil {
@@ -128,9 +128,12 @@ func decode(data []byte, v any) error {
 	if !ok {
 		return err
 	}
-	fe := FieldError{Message: "want one JSON object: the document is not valid JSON", Path: e.Path(func(name string) (string, bool) {
-		return name, hostNameRe.MatchString(name) || profileNameRe.MatchString(name)
-	})}
+	valid := profileNameRe
+	if strings.HasPrefix(e.Path(nil), hostsTable) {
+		valid = hostNameRe
+	}
+	path := e.Path(func(name string) (string, bool) { return name, valid.MatchString(name) })
+	fe := FieldError{Path: path, Message: "want one JSON object: the document is not valid JSON"}
 	switch e.Kind {
 	case jsonx.UnknownField:
 		fe.Message = "holds an unknown key"

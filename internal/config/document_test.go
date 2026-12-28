@@ -362,6 +362,8 @@ func TestDecodeRefusals(t *testing.T) {
 		{"trailing", `{} {}`, "", "want one JSON object"},
 		{"duplicateKey", `{"queue": {}, "queue": {}}`, "queue", "want one JSON object"},
 		{"unknownHostKey", `{"hosts": {"nas": {"cpus": 2}}}`, "hosts[nas]", "holds an unknown key"},
+		{"notAHostsName", `{"hosts": {"nas.lan": {"x": 1}}}`, "hosts", "holds an unknown key"},
+		{"dottedProfileName", `{"profiles": {"go.build": {"x": 1}}}`, "profiles[go.build]", "holds an unknown key"},
 		{"numericHostName", `{"hosts": {"10": {"x": 1}}}`, "hosts[10]", "holds an unknown key"},
 		{"listIndex", `{"scopes": [{"repo": "a/b"}, {"x": 1}]}`, "scopes[1]", "holds an unknown key"},
 		{"nestedIndex", `{"profiles": {"p": {"tmpfs": [{"path": "/t", "y": 1}]}}}`, "profiles[p].tmpfs[0]", "holds an unknown key"},
