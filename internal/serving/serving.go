@@ -1,0 +1,221 @@
+// Package serving works out whose jobs the pool runs, and where at GitHub its
+// scale sets for them belong, from the settings and the last readings of the
+// accounts.
+package serving
+
+import (
+	"cmp"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cplieger/manade/internal/config"
+)
+
+// Account is a person or an organization at GitHub.
+type Account struct {
+	Name         string
+	ID           int64
+	Installation int64
+	Organization bool
+}
+
+// Repository is a repository as the last reading of its account saw it; Name is
+// without its owner.
+type Repository struct {
+	Name        string
+	ID, Account int64
+	Private     bool
+}
+
+// Row is a repository whose jobs of one profile the pool runs. The account
+// belongs to it: a repository that moves leaves the old one.
+type Row struct {
+	// Leaving is when the repository began to leave, zero while its new jobs
+	// may use the profile.
+	Leaving             time.Time
+	Profile             string
+	Repository, Account int64
+}
+
+type pair struct {
+	profile             string
+	repository, account int64
+}
+
+// Next answers the rows the settings and repos ask for now, before being the
+// last ones. A pair nobody asks for any more leaves, and stays until its last
+// job has run. It is gone at once where no job of it may run: its repository is
+// public, elsewhere or not to be seen, or its profile is no more.
+func Next(before []Row, set *config.Settings, repos []Repository, now time.Time) []Row {
+	private := map[int64]int64{} // the account of each private repository
+	for _, r := range repos {
+		if r.Private {
+			private[r.ID] = r.Account
+		}
+	}
+	wanted := asked(set, private)
+	out := make([]Row, 0, len(before)+len(wanted))
+	for _, r := range before {
+		p := pair{r.Profile, r.Repository, r.Account}
+		_, kept := set.Profiles[r.Profile]
+		account, seen := private[r.Repository]
+		switch {
+		case !kept || !seen || account != r.Account:
+			continue
+		case wanted[p]:
+			r.Leaving = time.Time{}
+			delete(wanted, p)
+		case r.Leaving.IsZero():
+			r.Leaving = now
+		}
+		out = append(out, r)
+	}
+	for p := range wanted {
+		out = append(out, Row{Profile: p.profile, Repository: p.repository, Account: p.account})
+	}
+	slices.SortFunc(out, compare)
+	return out
+}
+
+// asked answers the pairs set asks for among the private repositories: one the
+// settings serve, with a profile that may run its jobs.
+func asked(set *config.Settings, private map[int64]int64) map[pair]bool {
+	out := map[pair]bool{}
+	for id, account := range private {
+		if _, ticked := set.Repositories[config.RepositoryKey(id)]; !ticked {
+			continue
+		}
+		for name, p := range set.Profiles {
+			if p.Serves(id) {
+				out[pair{name, id, account}] = true
+			}
+		}
+	}
+	return out
+}
+
+func compare(a, b Row) int {
+	return cmp.Or(cmp.Compare(a.Account, b.Account), cmp.Compare(a.Repository, b.Repository), cmp.Compare(a.Profile, b.Profile))
+}
+
+// Places finds the scope a key names, also one the pool no longer serves.
+type Places struct {
+	accounts map[int64]Account
+	repos    map[int64]Repository
+	pool     string
+}
+
+// NewPlaces answers the places of accounts and repos for the pool named pool.
+func NewPlaces(accounts []Account, repos []Repository, pool string) *Places {
+	p := &Places{accounts: map[int64]Account{}, repos: map[int64]Repository{}, pool: pool}
+	for _, a := range accounts {
+		p.accounts[a.ID] = a
+	}
+	for _, r := range repos {
+		p.repos[r.ID] = r
+	}
+	return p
+}
+
+func repoKey(account, id int64) string {
+	return "repo/" + strconv.FormatInt(account, 10) + "/" + strconv.FormatInt(id, 10)
+}
+
+func orgKey(id int64, profile string) string {
+	return "org/" + strconv.FormatInt(id, 10) + "/" + profile
+}
+
+// Scope answers the place key names, with no profile, and false for one the
+// readings do not know.
+func (p *Places) Scope(key string) (config.Scope, bool) {
+	kind, rest, _ := strings.Cut(key, "/")
+	number, last, _ := strings.Cut(rest, "/")
+	account, err := strconv.ParseInt(number, 10, 64)
+	if err != nil {
+		return config.Scope{}, false
+	}
+	if kind == "org" {
+		a, ok := p.accounts[account]
+		sc := config.Scope{Place: place(key, &a), RunnerGroup: p.pool + "-" + last}
+		sc.Kind = config.ScopeOrg
+		return sc, ok && a.Organization
+	}
+	id, err := strconv.ParseInt(last, 10, 64)
+	repo, ok := p.repo(account, id)
+	return config.Scope{Place: repo}, kind == "repo" && err == nil && ok
+}
+
+func place(key string, a *Account) config.Place {
+	return config.Place{Key: key, Name: a.Name, Owner: a.Name, Account: a.ID, InstallationID: a.Installation}
+}
+
+// repo answers repository id of account, and false for one the readings do not
+// know there.
+func (p *Places) repo(account, id int64) (config.Place, bool) {
+	a, known := p.accounts[account]
+	r, ok := p.repos[id]
+	at := place(repoKey(account, id), &a)
+	at.Kind, at.Name, at.Repository = config.ScopeRepo, a.Name+"/"+r.Name, id
+	return at, known && ok && r.Account == account
+}
+
+// Serve answers rows as the pool reads them, each by key: the repositories, and
+// the scopes their jobs run at. A repository of a person is a scope of its own,
+// and an organization has one for each profile, since each has a runner group of
+// its own.
+func (p *Places) Serve(rows []Row, set *config.Settings) ([]config.Scope, []config.Repo) {
+	scopes, repos := map[string]*config.Scope{}, map[string]*config.Repo{}
+	for _, r := range rows {
+		at, ok := p.repo(r.Account, r.Repository)
+		if !ok {
+			continue
+		}
+		repo := repos[at.Key]
+		if repo == nil {
+			repo = repoOf(&at, set)
+			repos[at.Key] = repo
+		}
+		if r.Leaving.IsZero() {
+			repo.Profiles = append(repo.Profiles, r.Profile)
+		} else {
+			repo.Leaving = append(repo.Leaving, r.Profile)
+		}
+		key := at.Key
+		if p.accounts[r.Account].Organization {
+			key = orgKey(r.Account, r.Profile)
+		}
+		scope := scopes[key]
+		if scope == nil {
+			sc, _ := p.Scope(key)
+			scope = &sc
+			scopes[key] = scope
+		}
+		scope.Profiles, scope.Repos = with(scope.Profiles, r.Profile), with(scope.Repos, at.Key)
+	}
+	return sorted(scopes), sorted(repos)
+}
+
+// repoOf is the repository at at with what the settings say of its variable,
+// which goes with a repository that leaves.
+func repoOf(at *config.Place, set *config.Settings) *config.Repo {
+	s, ticked := set.Repositories[config.RepositoryKey(at.Repository)]
+	return &config.Repo{Place: *at, DefaultProfile: s.DefaultProfile, WriteVariable: s.WriteVariable || !ticked}
+}
+
+func with(list []string, one string) []string {
+	if slices.Contains(list, one) {
+		return list
+	}
+	return append(list, one)
+}
+
+func sorted[T any](m map[string]*T) []T {
+	out := make([]T, 0, len(m))
+	for _, key := range slices.Sorted(maps.Keys(m)) {
+		out = append(out, *m[key])
+	}
+	return out
+}

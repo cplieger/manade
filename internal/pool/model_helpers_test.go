@@ -47,7 +47,6 @@ type mset struct {
 	pending  []github.Event
 	figure   int
 	profile  int
-	org      bool
 	inFlight bool
 }
 
@@ -89,12 +88,8 @@ type world struct {
 	runID int64
 }
 
-// setSpec is a scale set: its scope, its profile, and whether the scope is
-// an organization's.
-type setSpec struct {
-	scope, profile string
-	org            bool
-}
+// setSpec is a scale set: its scope and its profile.
+type setSpec struct{ scope, profile string }
 
 func newWorld(t testing.TB, cfg *config.Config, sets ...setSpec) *world {
 	w := &world{t: t, cfg: cfg, now: epoch, runs: map[string]*mrun{}}
@@ -107,7 +102,7 @@ func newWorld(t testing.TB, cfg *config.Config, sets ...setSpec) *world {
 		}
 	}
 	for _, sp := range sets {
-		s := &mset{org: sp.org, scope: sp.scope}
+		s := &mset{scope: sp.scope}
 		s.profile = slices.IndexFunc(cfg.Profiles, func(p config.Profile) bool { return p.Name == sp.profile })
 		w.sets = append(w.sets, s)
 	}
@@ -125,7 +120,7 @@ func (w *world) boot() {
 	w.l = newLedger(w.cfg)
 	w.gates()
 	for _, s := range w.sets {
-		s.b = served(w.l, s.scope, w.cfg.Profiles[s.profile].Name, s.org)
+		s.b = served(w.l, s.scope, w.cfg.Profiles[s.profile].Name)
 		s.pending, s.inFlight = nil, false
 	}
 	for _, name := range w.names() {
@@ -190,13 +185,10 @@ func (w *world) queue(s *mset, n int) {
 	}
 }
 
-// sweep hands the ledger each repository scale set's queued jobs: those no
+// sweep hands the ledger each scale set's queued jobs: those no
 // runner took.
 func (w *world) sweep() {
 	for _, s := range w.sets {
-		if s.org {
-			continue
-		}
 		var jobs []github.QueuedJob
 		for _, j := range append(slices.Clone(s.queue), s.assigned...) {
 			jobs = append(jobs, job(j.run, w.cfg.Profiles[s.profile].Name, j.created))
@@ -404,12 +396,12 @@ func (w *world) deliver(s *mset) {
 	w.answer(s, 0)
 }
 
-// stuck describes, by scale set, each that holds an assignment no runner
+// stuck describes, by the job, each scale set's oldest assignment no runner
 // took although a host of its profile has room for one more runner and the
 // profile is under its cap. The room is the host's budget less its live
 // containers, the model's truth.
-func (w *world) stuck() map[*mset]string {
-	out := map[*mset]string{}
+func (w *world) stuck() map[*mjob]string {
+	out := map[*mjob]string{}
 	for _, s := range w.sets {
 		if len(s.assigned) == 0 {
 			continue
@@ -432,7 +424,7 @@ func (w *world) stuck() map[*mset]string {
 				}
 			}
 			if w.l.slot(s.profile, h).within(free) {
-				out[s] = fmt.Sprintf("%v: %d assigned with no runner, host %s free %+v", s.ss, len(s.assigned), w.cfg.Hosts[h].Name, free)
+				out[s.assigned[0]] = fmt.Sprintf("%v: %d assigned with no runner, host %s free %+v", s.ss, len(s.assigned), w.cfg.Hosts[h].Name, free)
 				break
 			}
 		}
@@ -457,12 +449,12 @@ func (w *world) heal() {
 // unassignable holds lapse, then runs passes in which each running job
 // ends, each runner idle past idleFor is removed, and each scale set polls
 // once. From the second pass on, no
-// assignment may wait while a host of its profile has room, and within
-// passes every job must have run.
+// assignment may wait two passes while a host of its profile has room, and
+// within passes every job must have run.
 func (w *world) drain(passes int) {
 	w.heal()
 	w.advance(skipMax + lostFor)
-	var before map[*mset]string
+	var before map[*mjob]string
 	for pass := range passes {
 		for _, name := range w.names() {
 			switch r := w.runs[name]; {
@@ -477,8 +469,8 @@ func (w *world) drain(passes int) {
 		}
 		w.advance(30 * time.Second)
 		now := w.stuck()
-		for s, why := range now {
-			if _, again := before[s]; again && pass > 1 {
+		for j, why := range now {
+			if _, again := before[j]; again && pass > 1 {
 				w.t.Fatalf("pass %d: an assignment waits beside room for two passes: %s", pass, why)
 			}
 		}

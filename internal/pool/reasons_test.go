@@ -15,9 +15,9 @@ import (
 func (r *rig) listed(scope, profile string, runs ...int64) {
 	var jobs []github.QueuedJob
 	for i, run := range runs {
-		jobs = append(jobs, github.QueuedJob{Created: r.now.Add(time.Duration(i-len(runs)) * time.Minute), Name: "job", Profile: profile, RunID: run})
+		jobs = append(jobs, github.QueuedJob{Created: r.now.Add(time.Duration(i-len(runs)) * time.Minute), Name: "job", Profile: profile, Repo: scope, RunID: run})
 	}
-	r.p.queued(r.now, []github.Queue{{Scope: scope, Jobs: jobs, Complete: true}})
+	r.p.queued(r.now, []github.Queue{{Repo: scope, Jobs: jobs, Complete: true}})
 }
 
 // waitingRun answers the snapshot's waiting job of run.
@@ -250,7 +250,7 @@ func TestEachJobReason(t *testing.T) {
 		r := quietRig(t, oneHost())
 		r.gh.set(func(g *fakeGitHub) { g.ensureFail = true })
 		cfg := cloneConfig(r.cfg)
-		cfg.Scopes = append(cfg.Scopes, scopeOf(cfg, "acme/web"))
+		addRepo(cfg, "acme/web")
 		r.apply(cfg)
 		r.listed("acme/web", "small", 1)
 		snap := r.reg.Snapshot()
@@ -287,7 +287,7 @@ func TestEachJobReason(t *testing.T) {
 		}, app)
 		r := quietRig(t, cfg)
 		r.busy(r.small())
-		r.p.queued(r.now, []github.Queue{{Scope: app, Complete: true, Jobs: []github.QueuedJob{
+		r.p.queued(r.now, []github.Queue{{Repo: app, Complete: true, Jobs: []github.QueuedJob{
 			{Created: r.now.Add(-5 * time.Minute), Name: "big", Profile: "large", RunID: 7},
 			{Created: r.now.Add(-time.Minute), Name: "job", Profile: "small", RunID: 1},
 			{Created: r.now, Name: "job", Profile: "small", RunID: 2},

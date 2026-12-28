@@ -18,7 +18,7 @@ import (
 var queueLayout = []config.Scope{served("acme/app", "small", "large")}
 
 const (
-	runsPath = "/repos/acme/app/actions/runs"
+	runsPath = "/repositories/11/actions/runs"
 	listQ    = runsPath + "?status=queued&per_page=100"
 	listIP   = runsPath + "?status=in_progress&per_page=100"
 	listW    = runsPath + "?status=waiting&per_page=100"
@@ -103,7 +103,7 @@ func TestSweepRevalidatesUnchangedPages(t *testing.T) {
 	if got := sample(t, r.rec.(*recorder), `manade_rest_reads_total{result="unchanged"}`); got != 4 {
 		t.Errorf("unchanged reads = %v, want the second sweep's 4", got)
 	}
-	if q := s.quota(&s.cfg.Scopes[0]); q.billed != 0 {
+	if q := s.quota(&s.cfg.Repos[0].Place); q.billed != 0 {
 		t.Errorf("billed = %d, want no billed read in a sweep of 304s", q.billed)
 	}
 	if c := f.seen(jobsPath(3)); len(c) != 2 || c[1].header.Get("If-None-Match") == "" {
@@ -517,7 +517,7 @@ func TestSweepNamesEachScopesNextRead(t *testing.T) {
 	t.Run("the end of the credential's hold", func(t *testing.T) {
 		s, _, c := newTestSweep(t, newFake(t))
 		until := c.now().Add(20 * time.Minute)
-		s.quota(&s.cfg.Scopes[0]).until = until
+		s.quota(&s.cfg.Repos[0].Place).until = until
 		_, qs := runOnce(t, s)
 		if qs[0].Complete || !qs[0].Next.Equal(until) {
 			t.Errorf("read %+v, want a held read next due when the hold ends, %v", qs[0], until)

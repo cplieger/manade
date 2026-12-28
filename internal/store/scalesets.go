@@ -56,7 +56,7 @@ func (s *Store) RecordScaleSets(ctx context.Context, sets []ScaleSet) error {
 		for i := range sets {
 			ss := &sets[i]
 			if err := t.exec(`insert into scale_sets(scope, profile, github_id, ensured_at) values(?, ?, ?, ?)
-				on conflict(scope, profile) do update set scope = excluded.scope, github_id = excluded.github_id, ensured_at = excluded.ensured_at`,
+				on conflict(scope, profile) do update set github_id = excluded.github_id, ensured_at = excluded.ensured_at`,
 				ss.Scope, ss.Profile, ss.ID, ms(ss.EnsuredAt)); err != nil {
 				return err
 			}

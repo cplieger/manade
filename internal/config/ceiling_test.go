@@ -69,7 +69,7 @@ func TestTheCeilingHoldsOnBothSides(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := changed(func(h *Host, _ *Profile) { tc.change(h) })
-			cfg := s.Config(nil)
+			cfg := s.Config(nil, nil)
 			part, err := cfg.Part(&cfg.Hosts[0])
 			if err != nil {
 				t.Fatal(err)

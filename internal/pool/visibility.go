@@ -92,16 +92,15 @@ func (g *generation) read(ctx context.Context, sc *scope) bool {
 	return true
 }
 
-// look reports whether b's scope is private, by its proof or else by a read
-// now: the last thing before a runner starts, since a start can have waited in
-// the queue, on GitHub or for its host.
-func (g *generation) look(ctx context.Context, b *book) bool {
+// look reports whether sc is private, by its proof or else by a read now: the
+// last thing before a runner starts, since a start can have waited in the
+// queue, on GitHub or for its host.
+func (g *generation) look(ctx context.Context, sc *scope) bool {
 	g.mu.Lock()
-	sc := g.sets[b].scope
-	proven := sc.proven(g.now())
+	proven, public := sc.proven(g.now()), sc.public
 	g.mu.Unlock()
-	if proven {
-		return true
+	if proven || public {
+		return proven
 	}
 	if !g.read(ctx, sc) {
 		return false
@@ -121,19 +120,21 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 		if sc.failed.IsZero() {
 			sc.failed = at
 			g.log.Warn("Reading a scope's visibility failed, so the pool funds nothing for it until a read succeeds",
-				"scope", sc.cfg.Key, "error", err)
+				"scope", sc.cfg.Name, "error", err)
 		}
 	case !private:
 		sc.public = true
 		g.log.Error("A scope's repository is public or its runner group admits public repositories, so the pool stops serving it",
-			"scope", sc.cfg.Key)
+			"scope", sc.cfg.Name)
 		g.reg.closeScope(sc.cfg.Key)
-		// Its variable is deleted at once, so no new job is routed to it.
-		sc.routed, sc.routeTry = time.Time{}, time.Time{}
+		// The variables are deleted at once, so no new job is routed to it.
+		for _, r := range sc.repos {
+			r.routed, r.routeTry = time.Time{}, time.Time{}
+		}
 		g.wakeAll()
 	default:
 		if !sc.failed.IsZero() {
-			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Key, "after", at.Sub(sc.failed).String())
+			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Name, "after", at.Sub(sc.failed).String())
 		}
 		sc.failed, sc.proof = time.Time{}, at
 		g.poke()

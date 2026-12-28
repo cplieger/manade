@@ -12,12 +12,19 @@ import (
 // adopt takes a runner host i lists that no record holds: a previous
 // process's, one whose scale set or scope the settings no longer hold, or
 // a stray a generation change left to be judged. An ended or failed one is
-// removed, one still being started is held as starting, and a running one
+// removed, and so is one of a repository that is not to be seen any more, one still being started is held as starting, and a running one
 // is judged by adoptRunning. It reports false while a runner that may
 // hold a job is left with no reservation.
 func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 	lr := &a.lr
 	sc := g.scopeConfig(lr.Scope)
+	if sc == nil && lr.State != hostapi.StateExited && lr.State != hostapi.StateFailed {
+		// GitHub cannot be asked whether it has a job, and its next would be a
+		// stranger's.
+		g.log.Warn("A runner's repository is not to be seen any more, so it is removed",
+			"host", g.hosts[i].cfg.Name, "scope", lr.Scope, "profile", lr.Profile, "runner", lr.Name)
+		return g.remove(ctx, i, lr.Name)
+	}
 	switch lr.State {
 	case hostapi.StateExited, hostapi.StateFailed:
 		if !g.endListed(ctx, i, lr) {
@@ -34,12 +41,6 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 		g.hold(i, a, starting)
 		return true
 	default:
-		if sc == nil {
-			g.hold(i, a, busy)
-			g.log.Warn("A runner's scope is no longer in the settings, so it keeps its reservation until it ends",
-				"host", g.hosts[i].cfg.Name, "scope", lr.Scope, "profile", lr.Profile, "runner", lr.Name)
-			return true
-		}
 		return g.adoptRunning(ctx, i, a, sc)
 	}
 }
@@ -53,14 +54,14 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 func (g *generation) adoptRunning(ctx context.Context, i int, a *action, sc *config.Scope) bool {
 	lr := &a.lr
 	dropped := g.scopes[lr.Scope] == nil
-	gr, found, err := g.gh.REST.Runner(ctx, sc, int64(lr.RunnerID))
+	gr, found, err := g.gh.REST.Runner(ctx, &sc.Place, int64(lr.RunnerID))
 	switch {
 	case err != nil && (dropped || errors.Is(err, errNoCredential)):
 		g.hold(i, a, busy)
 		return true
 	case err != nil:
 		if ctx.Err() == nil {
-			g.log.Warn("Reading a runner no record holds failed, so the pass retries it", "host", g.hosts[i].cfg.Name, "scope", lr.Scope, "runner", lr.Name, "error", err)
+			g.log.Warn("Reading a runner no record holds failed, so the pass retries it", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "runner", lr.Name, "error", err)
 		}
 		return false
 	case !found:
@@ -80,7 +81,7 @@ func (g *generation) adoptRunning(ctx context.Context, i int, a *action, sc *con
 		return true
 	default:
 		if ctx.Err() == nil {
-			g.log.Warn("Removing an idle runner no record holds failed, so the pass retries it", "host", g.hosts[i].cfg.Name, "scope", lr.Scope, "runner", lr.Name, "error", err)
+			g.log.Warn("Removing an idle runner no record holds failed, so the pass retries it", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "runner", lr.Name, "error", err)
 		}
 		return false
 	}
@@ -110,7 +111,7 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 	// with this one's.
 	rr.id, rr.instance, rr.answered, rr.counted, rr.created = int64(lr.RunnerID), a.inst, a.begin, state == busy, g.now()
 	g.l.settle(g.now())
-	g.log.Info("Adopted a runner", "host", g.hosts[i].cfg.Name, "scope", lr.Scope, "profile", lr.Profile, "runner", lr.Name, "state", string(lr.State))
+	g.log.Info("Adopted a runner", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name, "state", string(lr.State))
 }
 
 // endStray removes an ended runner of no scale set the settings hold and

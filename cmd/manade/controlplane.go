@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -52,9 +53,15 @@ var (
 	drainHook   = func() {}
 )
 
+// atGitHub is what was last read of the accounts.
+type atGitHub struct {
+	accounts     []serving.Account
+	repositories []serving.Repository
+}
+
 // firstBoot answers the only settings the control plane serves until it stores
-// any, and what it serves at GitHub, which is nothing; a test seam.
-var firstBoot = func() (*config.Settings, []config.Scope) { return config.Defaults(), nil }
+// any, and what it knows of GitHub, which is nothing; a test seam.
+var firstBoot = func() (*config.Settings, *atGitHub) { return config.Defaults(), &atGitHub{} }
 
 // serveControlPlane runs the control plane until ctx ends. The ops
 // listener binds first and stops last, so /healthz and /readyz answer
@@ -167,8 +174,13 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		r.log.Error("The control plane could not build its GitHub client", "error", err)
 		return 1
 	}
-	set, scopes := firstBoot()
-	first, err := poolSettings(set, scopes, 1, gh, r.log)
+	set, seen := firstBoot()
+	at, err := servedNow(ctx, st, set, seen)
+	if err != nil {
+		r.log.Error("The control plane could not work out whom it serves", "error", err)
+		return 1
+	}
+	first, err := poolSettings(set, at, 1, gh, r.log)
 	if err != nil {
 		r.log.Error("The hosts' parts of the settings cannot be written", "error", err)
 		return 1

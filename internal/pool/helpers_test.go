@@ -69,8 +69,8 @@ func openLedger(cfg *config.Config) *ledger {
 }
 
 // served adds a scale set of scope's profile that is served and fundable.
-func served(l *ledger, scope, profile string, org bool) *book {
-	b := l.addBook(github.ScaleSet{Scope: scope, Profile: profile, ID: len(l.books) + 1}, org)
+func served(l *ledger, scope, profile string) *book {
+	b := l.addBook(github.ScaleSet{Scope: scope, Profile: profile, ID: len(l.books) + 1})
 	b.serve, b.fundable = true, true
 	return b
 }

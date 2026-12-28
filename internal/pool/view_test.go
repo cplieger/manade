@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -40,14 +39,13 @@ func TestASnapshotCarriesWhatTheReadSeriesRead(t *testing.T) {
 			t.Errorf("reconciled %v due %v, want the pass's end and its lease after it", h.Reconciled, h.ReconcileDue)
 		}
 	})
-	t.Run("a scope's whole read and the read it named next", func(t *testing.T) {
+	t.Run("a repository's whole read and the read it named next", func(t *testing.T) {
 		next := r.now.Add(10 * time.Second)
-		r.p.queued(r.now, []github.Queue{{Scope: app, Complete: true, Next: next}})
+		r.p.queued(r.now, []github.Queue{{Repo: app, Complete: true, Next: next}})
 		r.now = r.now.Add(time.Minute)
-		r.p.queued(r.now, []github.Queue{{Scope: app, Next: r.now.Add(time.Hour)}})
-		sc := r.reg.Snapshot().Scopes[0]
-		if sc.Kind != config.ScopeRepo || !sc.ReadAt.Equal(r.now.Add(-time.Minute)) || !sc.ReadDue.Equal(next) {
-			t.Errorf("scope %+v, want the whole read's end and next, kept through a partial read", sc)
+		r.p.queued(r.now, []github.Queue{{Repo: app, Next: r.now.Add(time.Hour)}})
+		if repo := r.reg.Snapshot().Repos[0]; repo.Name != "the "+app || !repo.ReadAt.Equal(r.now.Add(-time.Minute)) || !repo.ReadDue.Equal(next) {
+			t.Errorf("repository %+v, want the whole read's end and next, kept through a partial read", repo)
 		}
 	})
 	t.Run("a scale set's last good poll", func(t *testing.T) {
@@ -166,13 +164,13 @@ func TestAGenerationChangeKeepsWhatTheReadSeriesRead(t *testing.T) {
 	r.pass()
 	r.poll(r.small(), github.Stats{})
 	next := r.now.Add(10 * time.Second)
-	r.p.queued(r.now, []github.Queue{{Scope: app, Complete: true, Next: next}})
+	r.p.queued(r.now, []github.Queue{{Repo: app, Complete: true, Next: next}})
 	was := r.view("default")
 	r.now = r.now.Add(time.Minute)
 	r.apply(cloneConfig(r.cfg))
 	snap := r.reg.Snapshot()
-	if sc := snap.Scopes[0]; !sc.ReadAt.Equal(next.Add(-10*time.Second)) || !sc.ReadDue.Equal(next) {
-		t.Errorf("scope %+v, want the last whole read and its next kept", sc)
+	if sc := snap.Repos[0]; !sc.ReadAt.Equal(next.Add(-10*time.Second)) || !sc.ReadDue.Equal(next) {
+		t.Errorf("repository %+v, want the last whole read and its next kept", sc)
 	}
 	if len(snap.Sets) != 1 || !snap.Sets[0].Polled.Equal(next.Add(-10*time.Second)) {
 		t.Errorf("sets %+v, want small's last poll kept", snap.Sets)

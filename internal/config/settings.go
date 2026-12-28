@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/netip"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -15,19 +16,33 @@ import (
 // one button.
 type Settings struct {
 	// Hosts and Profiles are by name.
-	Hosts        map[string]Host    `json:"hosts"`
-	Profiles     map[string]Profile `json:"profiles"`
-	Pool         Pool               `json:"pool"`
-	Installation Installation       `json:"installation"`
-	History      History            `json:"history"`
+	Hosts    map[string]Host    `json:"hosts"`
+	Profiles map[string]Profile `json:"profiles"`
+	// Repositories are the ones manade serves, each by its RepositoryKey.
+	Repositories map[string]Repository `json:"repositories"`
+	Pool         Pool                  `json:"pool"`
+	Installation Installation          `json:"installation"`
+	History      History               `json:"history"`
 }
+
+// Repository is one repository manade serves.
+type Repository struct {
+	// DefaultProfile is the profile its runner variable names, for the jobs
+	// that name none themselves.
+	DefaultProfile string `json:"default_profile"`
+	// WriteVariable has manade keep that variable.
+	WriteVariable bool `json:"write_variable"`
+}
+
+// RepositoryKey names the repository GitHub knows by id.
+func RepositoryKey(id int64) string { return "github:" + strconv.FormatInt(id, 10) }
 
 // Pool is what holds for the whole pool.
 type Pool struct {
 	// Name is the GitHub session owner and the runner names' prefix.
 	Name string `json:"name"`
-	// RunnerVariable names the repository or organization variable that
-	// routes a scope's jobs to its default profile.
+	// RunnerVariable names the repository variable that routes a repository's
+	// jobs to its default profile.
 	RunnerVariable string `json:"runner_variable"`
 	HeadReserve    Millis `json:"head_reserve_ms"`
 	// ImageRefresh is how often a host looks for newer images.
@@ -101,6 +116,11 @@ type Profile struct {
 	Container `json:"container"`
 	// MaxRunners is 0 for no limit.
 	MaxRunners int `json:"max_runners"`
+}
+
+// Serves reports whether p may run the jobs of repository id.
+func (p *Profile) Serves(id int64) bool {
+	return slices.Contains(p.Access, everyRepository) || slices.Contains(p.Access, RepositoryKey(id))
 }
 
 // everyRepository is the one entry of an access that names no repository.
@@ -202,7 +222,9 @@ type Config struct {
 	// Findings is what the rules have against the profiles of a host's part.
 	// One a finding stops is not among Profiles.
 	Findings []Finding
-	// Scopes is what the pool serves at GitHub; a host has none.
+	// Repos are the repositories the pool serves, and Scopes where at GitHub
+	// their scale sets are; a host has none.
+	Repos        []Repo
 	Scopes       []Scope
 	Hosts        []Host
 	Profiles     []Profile
@@ -211,11 +233,11 @@ type Config struct {
 	History      History
 }
 
-// Config answers s for a pool that serves scopes, without the hosts and
-// profiles whose names none may have. A profile lists hosts there are, each
+// Config answers s for a pool that serves repos at scopes, without the hosts
+// and profiles whose names none may have. A profile lists hosts there are, each
 // once.
-func (s *Settings) Config(scopes []Scope) *Config {
-	c := &Config{Scopes: scopes, Pool: s.Pool, Installation: s.Installation, History: s.History}
+func (s *Settings) Config(scopes []Scope, repos []Repo) *Config {
+	c := &Config{Scopes: scopes, Repos: repos, Pool: s.Pool, Installation: s.Installation, History: s.History}
 	for _, name := range slices.Sorted(maps.Keys(s.Hosts)) {
 		if !IsHostName(name) {
 			continue

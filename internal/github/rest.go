@@ -209,7 +209,7 @@ func (*REST) send(ctx context.Context, c *http.Client, method, token, u string, 
 }
 
 // getJSON reads u on the plain client into v; found is false on a 404.
-func (r *REST) getJSON(ctx context.Context, s *config.Scope, u string, v any) (h http.Header, found bool, err error) {
+func (r *REST) getJSON(ctx context.Context, s *config.Place, u string, v any) (h http.Header, found bool, err error) {
 	src, err := r.auth.source(s)
 	if err != nil {
 		return nil, false, err
@@ -247,21 +247,19 @@ func nextPage(api string, h http.Header) (string, error) {
 	return "", nil
 }
 
-// accountPath is the REST path of the account a scope registers under.
-func accountPath(s *config.Scope) string {
-	switch s.Kind {
-	case config.ScopeOrg:
+// restPath is the REST path of a scope: a repository's by its number, as in the
+// links GitHub gives itself, which a new name does not change.
+func restPath(s *config.Place) string {
+	if s.Kind == config.ScopeOrg {
 		return "/orgs/" + s.Owner
-	case config.ScopeEnterprise:
-		return "/enterprises/" + s.Owner
-	default:
-		return "/repos/" + s.Key
 	}
+	return "/repositories/" + strconv.FormatInt(s.Repository, 10)
 }
 
 var (
 	errNoGroup      = errors.New("github: the scope's runner group is not among the account's runner groups")
 	errGroupsUnseen = errors.New("github: the account's runner groups answer 404, so the token may not see the account")
+	errRenamed      = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
 	errGroupPublic  = errors.New("github: the runner group answer carries no public-repository setting")
 )
 
@@ -276,9 +274,11 @@ func (r *REST) failure(ctx context.Context, op Op) bool {
 	return true
 }
 
-// Private reports whether only private repositories reach the scope: a repo
-// scope's repository is private, or an organization or enterprise scope's
-// runner group admits no public repository. A failed read proves nothing
+// Private reports whether only private repositories of the scope's account reach
+// it: a repo scope's repository is private and still the account's, or an
+// organization scope's runner group admits no public repository. A repository
+// under another name than the scope's is an error, since runners register at the
+// name, and somebody can have made a public repository under the old one. A failed read proves nothing
 // and is counted as a visibility error.
 func (r *REST) Private(ctx context.Context, s *config.Scope) (bool, error) {
 	ok, err := r.private(ctx, s)
@@ -291,20 +291,27 @@ func (r *REST) Private(ctx context.Context, s *config.Scope) (bool, error) {
 func (r *REST) private(ctx context.Context, s *config.Scope) (bool, error) {
 	if s.Kind == config.ScopeRepo {
 		var repo struct {
-			Private *bool `json:"private"`
+			Name    string `json:"full_name"`
+			Private *bool  `json:"private"`
+			Owner   struct {
+				ID int64 `json:"id"`
+			} `json:"owner"`
 		}
-		_, found, err := r.getJSON(ctx, s, r.api+accountPath(s), &repo)
-		if err == nil && (!found || repo.Private == nil) {
-			err = errors.New("github: the repository answer carries no visibility")
+		_, found, err := r.getJSON(ctx, &s.Place, r.api+restPath(&s.Place), &repo)
+		if err == nil && (!found || repo.Private == nil || repo.Owner.ID == 0) {
+			err = errors.New("github: the repository answer carries no visibility or owner")
 		}
-		return err == nil && *repo.Private, err
+		if err == nil && *repo.Private && repo.Owner.ID == s.Account && !urlform.EqualASCIIFold(repo.Name, s.Name) {
+			err = errRenamed
+		}
+		return err == nil && *repo.Private && repo.Owner.ID == s.Account, err
 	}
 	return r.privateGroup(ctx, s)
 }
 
 // privateGroup reads the scope's runner group through the list's pages.
 func (r *REST) privateGroup(ctx context.Context, s *config.Scope) (bool, error) {
-	u := r.api + accountPath(s) + "/actions/runner-groups?per_page=100"
+	u := r.api + restPath(&s.Place) + "/actions/runner-groups?per_page=100"
 	for range maxGroupPages {
 		var list struct {
 			Groups []struct {
@@ -312,7 +319,7 @@ func (r *REST) privateGroup(ctx context.Context, s *config.Scope) (bool, error) 
 				Name   string `json:"name"`
 			} `json:"runner_groups"`
 		}
-		h, found, err := r.getJSON(ctx, s, u, &list)
+		h, found, err := r.getJSON(ctx, &s.Place, u, &list)
 		if err != nil || !found {
 			return false, cmp.Or(err, errGroupsUnseen)
 		}
@@ -345,11 +352,11 @@ var (
 // Runner reads registration id at the scope's own runners URL. found is
 // false only on that URL's 404 while the scope's runner list still reads,
 // so any other failure keeps the container.
-func (r *REST) Runner(ctx context.Context, s *config.Scope, id int64) (Runner, bool, error) {
+func (r *REST) Runner(ctx context.Context, s *config.Place, id int64) (Runner, bool, error) {
 	var w struct {
 		Busy *bool `json:"busy"`
 	}
-	runners := r.api + accountPath(s) + "/actions/runners"
+	runners := r.api + restPath(s) + "/actions/runners"
 	_, found, err := r.getJSON(ctx, s, runners+"/"+strconv.FormatInt(id, 10), &w)
 	if err == nil && found && w.Busy == nil {
 		err = errNoBusy

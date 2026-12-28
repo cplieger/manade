@@ -44,22 +44,23 @@ type QueuedJob struct {
 	Created time.Time
 	Name    string
 	Profile string
-	RunID   int64
+	// Repo is its repository's key.
+	Repo  string
+	RunID int64
 }
 
-// Queue is one repo scope's read in a sweep. Complete is false when a page
-// was lost or the scope's reads are held back: Jobs is then part of the
-// scope's queue at most, and funds nothing new. Next is when the sweep
-// reads the scope again: the next sweep's start, or the end of its
+// Queue is one repository's read in a sweep. Complete is false when a page
+// was lost or its reads are held back: Jobs is then part of its queue at
+// most, and funds nothing new. Next is when the sweep reads it again: the next sweep's start, or the end of its
 // credential's hold when that is later.
 type Queue struct {
 	Next, hold time.Time
-	Scope      string
+	Repo       string
 	Jobs       []QueuedJob
 	Complete   bool
 }
 
-// Sweep reads every repo scope's queued jobs, one request at a time, for
+// Sweep reads every repository's queued jobs, one request at a time, for
 // the settings each Run names. It is not safe for concurrent use: one Run
 // at a time is its caller.
 type Sweep struct {
@@ -75,10 +76,10 @@ type Sweep struct {
 	over     map[memoKey]time.Time
 }
 
-// memoKey names a scope's runs list in state, or else run's jobs list.
+// memoKey names a repository's runs list in state, or else run's jobs list.
 type memoKey struct {
-	scope, state string
-	run          int64
+	repo, state string
+	run         int64
 }
 
 // memo is a list's last read: its run IDs or its jobs.
@@ -106,7 +107,7 @@ func NewSweep(r *REST) *Sweep {
 	}
 }
 
-// Run sweeps cfg's repo scopes until ctx ends, handing each sweep's reads
+// Run sweeps cfg's repositories until ctx ends, handing each sweep's reads
 // to sink with the time the sweep ended. hot reports whether the pool has
 // free budget, which reads every started run's jobs on every sweep. Each
 // sweep starts at least 10 seconds after the previous one ended, later
@@ -132,46 +133,42 @@ func (s *Sweep) sweep(ctx context.Context, cfg *config.Config, hot bool) []Queue
 	for _, q := range s.quotas {
 		q.billed = 0
 	}
-	scopes := s.prepare(cfg)
-	out := make([]Queue, 0, len(scopes))
-	for _, sc := range scopes {
-		q := Queue{Scope: sc.Key}
-		if !s.now().Before(s.quota(sc).until) {
-			jobs, err := s.readScope(ctx, sc, hot)
+	s.prepare(cfg)
+	out := make([]Queue, 0, len(cfg.Repos))
+	for i := range cfg.Repos {
+		repo := &cfg.Repos[i].Place
+		q := Queue{Repo: repo.Key}
+		if !s.now().Before(s.quota(repo).until) {
+			jobs, err := s.readRepo(ctx, repo, hot)
 			q.Jobs, q.Complete = jobs, err == nil
-			s.settle(sc, err)
+			s.settle(repo, err)
 		}
-		q.hold = s.quota(sc).until
+		q.hold = s.quota(repo).until
 		out = append(out, q)
 	}
 	return out
 }
 
-// prepare reads cfg's profiles for this sweep and answers its repo scopes,
-// dropping what earlier sweeps kept of scopes cfg no longer holds.
-func (s *Sweep) prepare(cfg *config.Config) []*config.Scope {
+// prepare reads cfg's profiles for this sweep, and drops what earlier sweeps
+// kept of repositories cfg no longer holds.
+func (s *Sweep) prepare(cfg *config.Config) {
 	// GitHub matches runs-on labels without case.
 	s.profiles = map[string]string{}
 	for i := range cfg.Profiles {
 		s.profiles[urlform.FoldHostASCII(cfg.Profiles[i].Name)] = cfg.Profiles[i].Name
 	}
-	var scopes []*config.Scope
 	held := map[string]bool{}
-	for i := range cfg.Scopes {
-		if cfg.Scopes[i].Kind == config.ScopeRepo {
-			scopes = append(scopes, &cfg.Scopes[i])
-			held[cfg.Scopes[i].Key] = true
-		}
+	for i := range cfg.Repos {
+		held[cfg.Repos[i].Key] = true
 	}
-	maps.DeleteFunc(s.memo, func(k memoKey, _ memo) bool { return !held[k.scope] })
+	maps.DeleteFunc(s.memo, func(k memoKey, _ memo) bool { return !held[k.repo] })
 	maps.DeleteFunc(s.failing, func(k string, _ time.Time) bool { return !held[k] })
-	maps.DeleteFunc(s.over, func(k memoKey, _ time.Time) bool { return !held[k.scope] })
-	return scopes
+	maps.DeleteFunc(s.over, func(k memoKey, _ time.Time) bool { return !held[k.repo] })
 }
 
 // quota is sc's rate limit's standing, made on first use.
-func (s *Sweep) quota(sc *config.Scope) *quota {
-	name := s.rest.auth.limit(sc)
+func (s *Sweep) quota(repo *config.Place) *quota {
+	name := s.rest.auth.limit(repo)
 	q := s.quotas[name]
 	if q == nil {
 		q = &quota{}
@@ -181,22 +178,22 @@ func (s *Sweep) quota(sc *config.Scope) *quota {
 }
 
 // settle logs a scope's failing reads as a standing state.
-func (s *Sweep) settle(sc *config.Scope, err error) {
-	since, failing := s.failing[sc.Key]
+func (s *Sweep) settle(repo *config.Place, err error) {
+	since, failing := s.failing[repo.Key]
 	switch {
 	case err == nil && failing:
-		s.log.Info("Queue reads recovered", "scope", sc.Key, "duration", s.now().Sub(since).Round(time.Second))
-		delete(s.failing, sc.Key)
+		s.log.Info("Queue reads recovered", "scope", repo.Name, "duration", s.now().Sub(since).Round(time.Second))
+		delete(s.failing, repo.Key)
 	case err != nil && !failing && !errors.Is(err, context.Canceled):
-		s.log.Warn("Queue reads are failing, so the scope gets no new funding", "scope", sc.Key, "error", err)
-		s.failing[sc.Key] = s.now()
+		s.log.Warn("Queue reads are failing, so the scope gets no new funding", "scope", repo.Name, "error", err)
+		s.failing[repo.Key] = s.now()
 	}
 }
 
-func (s *Sweep) readScope(ctx context.Context, sc *config.Scope, hot bool) ([]QueuedJob, error) {
+func (s *Sweep) readRepo(ctx context.Context, repo *config.Place, hot bool) ([]QueuedJob, error) {
 	started := map[int64]bool{}
 	for _, state := range runStates {
-		ids, err := s.runs(ctx, sc, state)
+		ids, err := s.runs(ctx, repo, state)
 		if err != nil {
 			return nil, err
 		}
@@ -206,23 +203,26 @@ func (s *Sweep) readScope(ctx context.Context, sc *config.Scope, hot bool) ([]Qu
 	}
 	var jobs []QueuedJob
 	for _, id := range slices.Sorted(maps.Keys(started)) {
-		js, err := s.jobs(ctx, sc, id, hot || !started[id])
+		js, err := s.jobs(ctx, repo, id, hot || !started[id])
 		if err != nil {
 			return nil, err
 		}
-		jobs = append(jobs, js...)
+		for _, j := range js {
+			j.Repo = repo.Key
+			jobs = append(jobs, j)
+		}
 	}
 	maps.DeleteFunc(s.memo, func(k memoKey, _ memo) bool {
 		_, listed := started[k.run]
-		return k.scope == sc.Key && k.run != 0 && !listed
+		return k.repo == repo.Key && k.run != 0 && !listed
 	})
 	return jobs, nil
 }
 
 // runs lists the IDs of a scope's runs in state, newest first, up to
 // GitHub's window.
-func (s *Sweep) runs(ctx context.Context, sc *config.Scope, state string) ([]int64, error) {
-	key := memoKey{scope: sc.Key, state: state}
+func (s *Sweep) runs(ctx context.Context, repo *config.Place, state string) ([]int64, error) {
+	key := memoKey{repo: repo.Key, state: state}
 	if m, ok := s.memo[key]; ok && s.now().Before(m.next) {
 		return m.runs, nil
 	}
@@ -233,7 +233,7 @@ func (s *Sweep) runs(ctx context.Context, sc *config.Scope, state string) ([]int
 		Total int `json:"total_count"`
 	}
 	m, total := memo{read: s.now()}, 0
-	err := s.pages(ctx, sc, accountPath(sc)+"/actions/runs?status="+state+"&per_page=100", maxRunPages, &m, func(body []byte) error {
+	err := s.pages(ctx, repo, restPath(repo)+"/actions/runs?status="+state+"&per_page=100", maxRunPages, &m, func(body []byte) error {
 		page.Runs = nil
 		if err := json.Unmarshal(body, &page); err != nil {
 			return err
@@ -252,22 +252,22 @@ func (s *Sweep) runs(ctx context.Context, sc *config.Scope, state string) ([]int
 	if err != nil {
 		return nil, err
 	}
-	s.window(sc, state, total)
+	s.window(repo, state, total)
 	s.memo[key] = m
 	return m.runs, nil
 }
 
 // window logs a runs list past GitHub's window as a standing state.
-func (s *Sweep) window(sc *config.Scope, state string, total int) {
-	key := memoKey{scope: sc.Key, state: state}
+func (s *Sweep) window(repo *config.Place, state string, total int) {
+	key := memoKey{repo: repo.Key, state: state}
 	since, was := s.over[key]
 	switch over := total > runsWindow; {
 	case over && !was:
 		s.log.Warn("Queued runs passed GitHub's list limit of 1,000, so the pool orders this scope by its newest 1,000 runs",
-			"scope", sc.Key, "state", state, "runs", total)
+			"scope", repo.Name, "state", state, "runs", total)
 		s.over[key] = s.now()
 	case !over && was:
-		s.log.Info("Queued runs are back inside GitHub's list limit of 1,000", "scope", sc.Key, "state", state, "runs", total,
+		s.log.Info("Queued runs are back inside GitHub's list limit of 1,000", "scope", repo.Name, "state", state, "runs", total,
 			"duration", s.now().Sub(since).Round(time.Second))
 		delete(s.over, key)
 	}
@@ -277,13 +277,13 @@ func (s *Sweep) window(sc *config.Scope, state string, total int) {
 // showed none, and that need not be fresh, is read again only after
 // coldRead, because a started run's list changes with every step and each
 // read is billed.
-func (s *Sweep) jobs(ctx context.Context, sc *config.Scope, id int64, fresh bool) ([]QueuedJob, error) {
-	key := memoKey{scope: sc.Key, run: id}
+func (s *Sweep) jobs(ctx context.Context, repo *config.Place, id int64, fresh bool) ([]QueuedJob, error) {
+	key := memoKey{repo: repo.Key, run: id}
 	if m, ok := s.memo[key]; ok && (s.now().Before(m.next) || (!fresh && len(m.jobs) == 0 && s.now().Sub(m.read) < coldRead)) {
 		return m.jobs, nil
 	}
 	m := memo{read: s.now()}
-	err := s.pages(ctx, sc, accountPath(sc)+"/actions/runs/"+strconv.FormatInt(id, 10)+"/jobs?filter=latest&per_page=100", maxJobPages, &m, func(body []byte) error {
+	err := s.pages(ctx, repo, restPath(repo)+"/actions/runs/"+strconv.FormatInt(id, 10)+"/jobs?filter=latest&per_page=100", maxJobPages, &m, func(body []byte) error {
 		return s.queued(id, body, &m)
 	})
 	if err != nil {
@@ -329,10 +329,10 @@ var errPages = errors.New("github: the list did not end within its page bound")
 // pages reads path and each page its Link header names next, up to most
 // pages, handing each body to each. The longest x-poll-interval among the
 // pages sets m.next. A list still going at its bound fails with errPages.
-func (s *Sweep) pages(ctx context.Context, sc *config.Scope, path string, most int, m *memo, each func([]byte) error) error {
+func (s *Sweep) pages(ctx context.Context, repo *config.Place, path string, most int, m *memo, each func([]byte) error) error {
 	u := s.rest.api + path
 	for n := 1; ; n++ {
-		a, err := s.read(ctx, sc, u)
+		a, err := s.read(ctx, repo, u)
 		if err != nil {
 			return err
 		}
@@ -361,18 +361,18 @@ func (s *Sweep) pages(ctx context.Context, sc *config.Scope, path string, most i
 // result and keeping its rate limit's headers. A rate-limit
 // error holds every read on that rate limit (holdFor); any other refusal
 // fails this scope's read alone.
-func (s *Sweep) read(ctx context.Context, sc *config.Scope, u string) (answer, error) {
-	src, err := s.rest.auth.source(sc)
+func (s *Sweep) read(ctx context.Context, repo *config.Place, u string) (answer, error) {
+	src, err := s.rest.auth.source(repo)
 	if err != nil {
 		return answer{}, err
 	}
-	q := s.quota(sc)
+	q := s.quota(repo)
 	hits := s.rest.cache.State().Hits
 	a, err := s.rest.get(ctx, s.rest.cached, src, u)
 	if err == nil {
 		q.track(a.header)
 		if rateLimited(&a) {
-			s.holdFor(sc, q, a.header)
+			s.holdFor(repo, q, a.header)
 		}
 		err = a.err()
 	}
@@ -383,7 +383,7 @@ func (s *Sweep) read(ctx context.Context, sc *config.Scope, u string) (answer, e
 		return a, err
 	}
 	if !q.since.IsZero() {
-		s.log.Info("Queue reads resumed after the rate limit", "scope", sc.Key, "wait", s.now().Sub(q.since).Round(time.Second))
+		s.log.Info("Queue reads resumed after the rate limit", "scope", repo.Name, "wait", s.now().Sub(q.since).Round(time.Second))
 		q.since, q.until, q.backoff = time.Time{}, time.Time{}, 0
 	}
 	if s.rest.cache.State().Hits > hits {
@@ -398,7 +398,7 @@ func (s *Sweep) read(ctx context.Context, sc *config.Scope, u string) (answer, e
 // holdFor holds q's reads for the answer's Retry-After, else until its
 // reset when no request is left, else for a minute doubling on each repeat
 // up to 15 minutes. A success ends the hold and its doubling.
-func (s *Sweep) holdFor(sc *config.Scope, q *quota, h http.Header) {
+func (s *Sweep) holdFor(repo *config.Place, q *quota, h http.Header) {
 	now := s.now()
 	wait := httpclient.ParseRetryAfterResponse(&http.Response{Header: h})
 	if wait <= 0 && h.Get("X-RateLimit-Remaining") == "0" && !q.reset.IsZero() {
@@ -411,7 +411,7 @@ func (s *Sweep) holdFor(sc *config.Scope, q *quota, h http.Header) {
 	q.until = now.Add(min(wait, maxHold))
 	if q.since.IsZero() {
 		q.since = now
-		s.log.Warn("GitHub rate limit reached, so queue reads wait until the reset time", "scope", sc.Key, "reset", q.until)
+		s.log.Warn("GitHub rate limit reached, so queue reads wait until the reset time", "scope", repo.Name, "reset", q.until)
 	}
 }
 

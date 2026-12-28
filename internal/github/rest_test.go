@@ -22,7 +22,7 @@ import (
 )
 
 var patLayout = []config.Scope{
-	served("acme/app", "small", "wide"), grouped("CI", served("acme", "wide")), served("enterprises/big", "wide"),
+	served("acme/app", "small", "wide"), grouped("CI", served("acme", "wide")),
 }
 
 func TestNewTransportFailsClosed(t *testing.T) {
@@ -102,7 +102,7 @@ func TestNewRESTAppBehindPrivateProxy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := r.auth.source(scope(t, cfg, "acme/app")); err != nil {
+			if _, err := r.auth.source(&scope(t, cfg, "acme/app").Place); err != nil {
 				t.Errorf("a token source behind %s: %v, want the App's token source built", tc.proxy, err)
 			}
 		})
@@ -133,9 +133,13 @@ func TestPrivate(t *testing.T) {
 		code                    int
 		want, fails             bool
 	}{
-		{name: "privateRepo", scope: "acme/app", path: "/repos/acme/app", body: `{"private":true}`, want: true},
-		{name: "publicRepo", scope: "acme/app", path: "/repos/acme/app", body: `{"private":false}`},
-		{name: "noVisibility", scope: "acme/app", path: "/repos/acme/app", body: `{}`, fails: true},
+		{name: "privateRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"Acme/App","private":true,"owner":{"id":1}}`, want: true},
+		// Somebody can have made a public repository under the old name.
+		{name: "renamedRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"acme/new","private":true,"owner":{"id":1}}`, fails: true, is: errRenamed},
+		{name: "somebodyElsesRepo", scope: "acme/app", path: "/repositories/11", body: `{"private":true,"owner":{"id":2}}`},
+		{name: "publicRepo", scope: "acme/app", path: "/repositories/11", body: `{"private":false,"owner":{"id":1}}`},
+		{name: "noVisibility", scope: "acme/app", path: "/repositories/11", body: `{"owner":{"id":1}}`, fails: true},
+		{name: "noOwner", scope: "acme/app", path: "/repositories/11", body: `{"private":true}`, fails: true},
 		{
 			name: "privateGroup", scope: "acme", path: "/orgs/acme/actions/runner-groups",
 			body: `{"runner_groups":[{"name":"Default","allows_public_repositories":true},{"name":"ci","allows_public_repositories":false}]}`, want: true,
@@ -152,10 +156,6 @@ func TestPrivate(t *testing.T) {
 		{
 			name: "groupsUnseen", scope: "acme", path: "/orgs/acme/actions/runner-groups",
 			code: http.StatusNotFound, body: `{"message":"Not Found"}`, fails: true, is: errGroupsUnseen,
-		},
-		{
-			name: "enterpriseGroup", scope: "enterprises/big", path: "/enterprises/big/actions/runner-groups",
-			body: `{"runner_groups":[{"name":"Default","allows_public_repositories":false}]}`, want: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -263,14 +263,14 @@ func TestPrivatePagesRunnerGroups(t *testing.T) {
 	}
 }
 
-func scope(t *testing.T, cfg *config.Config, key string) *config.Scope {
+func scope(t *testing.T, cfg *config.Config, name string) *config.Scope {
 	t.Helper()
 	for i := range cfg.Scopes {
-		if cfg.Scopes[i].Key == key {
+		if cfg.Scopes[i].Name == name {
 			return &cfg.Scopes[i]
 		}
 	}
-	t.Fatalf("no scope %s", key)
+	t.Fatalf("no scope %s", name)
 	return nil
 }
 
@@ -281,8 +281,8 @@ func TestRunnerAtScopeURL(t *testing.T) {
 	f.route("/repos/acme/app/actions/runners/5", jsonOK(`{"status":"online","busy":true}`))
 	f.route("/orgs/acme/actions/runners/5", jsonOK(`{"status":"offline","busy":false}`))
 	f.route("/repos/acme/app/actions/runners/8", jsonOK(`{"status":"online"}`))
-	f.route("/enterprises/big/actions/runners/6", reply(http.StatusForbidden, `{}`))
-	f.route("/enterprises/big/actions/runners", jsonOK(`{"total_count":0,"runners":[]}`))
+	f.route("/orgs/acme/actions/runners/6", reply(http.StatusForbidden, `{}`))
+	f.route("/orgs/acme/actions/runners", jsonOK(`{"total_count":0,"runners":[]}`))
 	for _, tc := range []struct {
 		name  string
 		scope string
@@ -293,20 +293,20 @@ func TestRunnerAtScopeURL(t *testing.T) {
 	}{
 		{name: "repoBusy", scope: "acme/app", id: 5, want: Runner{Busy: true}, found: true},
 		{name: "orgOffline", scope: "acme", id: 5, found: true},
-		{name: "enterpriseGone", scope: "enterprises/big", id: 5},
-		{name: "refusedKeeps", scope: "enterprises/big", id: 6, fail: true},
+		{name: "orgGone", scope: "acme", id: 7},
+		{name: "refusedKeeps", scope: "acme", id: 6, fail: true},
 		{name: "noBusyKeeps", scope: "acme/app", id: 8, fail: true},
 		// GitHub answers 404 for a repository the token cannot see.
 		{name: "invisibleScopeKeeps", scope: "acme/app", id: 9, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, found, err := r.Runner(t.Context(), scope(t, cfg, tc.scope), tc.id)
+			got, found, err := r.Runner(t.Context(), &scope(t, cfg, tc.scope).Place, tc.id)
 			if got != tc.want || found != tc.found || (err != nil) != tc.fail {
 				t.Errorf("Runner = %+v, %v, %v; want %+v, %v, error %v", got, found, err, tc.want, tc.found, tc.fail)
 			}
 		})
 	}
-	if c := f.seen("/enterprises/big/actions/runners"); len(c) != 1 || c[0].query != "per_page=1" {
+	if c := f.seen("/orgs/acme/actions/runners"); len(c) != 1 || c[0].query != "per_page=1" {
 		t.Errorf("runner list reads = %+v, want one, after the gone registration's 404 only", c)
 	}
 }
@@ -369,7 +369,7 @@ func TestGetResendsKeptTokenAfter401(t *testing.T) {
 				}
 			})
 			src := &discardSource{StaticSource: r.auth.static, keep: tc.keep}
-			a, err := r.get(t.Context(), r.plain, src, f.srv.URL+"/repos/acme/app")
+			a, err := r.get(t.Context(), r.plain, src, f.srv.URL+byNumber("/repos/acme/app"))
 			if err != nil || a.status != tc.status {
 				t.Fatalf("get = %d, %v; want %d", a.status, err, tc.status)
 			}
@@ -388,7 +388,7 @@ func TestGetRetryLeavesRateLimitsToCaller(t *testing.T) {
 	_, gh := load(t, false, patLayout)
 	r, _, _ := newTestREST(t, f, gh)
 	f.route("/repos/acme/app", reply(http.StatusTooManyRequests, `{}`, "Retry-After", "1"))
-	a, err := r.get(t.Context(), r.plain, r.auth.static, f.srv.URL+"/repos/acme/app")
+	a, err := r.get(t.Context(), r.plain, r.auth.static, f.srv.URL+byNumber("/repos/acme/app"))
 	if err != nil || a.status != http.StatusTooManyRequests || !errors.Is(a.err(), httpclient.ErrRateLimited) {
 		t.Errorf("get = %d, %v; want the 429 answered to the caller", a.status, err)
 	}

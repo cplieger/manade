@@ -19,8 +19,8 @@ type jobKey struct {
 // and statistics report it.
 type assignments struct {
 	// named holds the assignments a message named that no later message
-	// started, completed or cancelled.
-	named map[jobKey]struct{}
+	// started, completed or cancelled, each with its repository's name.
+	named map[jobKey]string
 	// kept holds the last poll's reassignment cancels, whose slots stay
 	// reserved until the next poll returns.
 	kept map[jobKey]struct{}
@@ -35,7 +35,7 @@ type assignments struct {
 }
 
 func newAssignments() *assignments {
-	return &assignments{named: map[jobKey]struct{}{}, kept: map[jobKey]struct{}{}}
+	return &assignments{named: map[jobKey]string{}, kept: map[jobKey]struct{}{}}
 }
 
 // owed is the slots the scale set's assignments hold: those with a
@@ -52,13 +52,13 @@ func (a *assignments) owed() int {
 // A cancel the same message reassigns is no kept cancel, in either order.
 func (a *assignments) apply(p *github.Poll) {
 	clear(a.kept)
-	again := map[jobKey]bool{}
+	again := map[jobKey]string{}
 	for i := range p.Events {
 		e := &p.Events[i]
 		k := jobKey{e.Name, e.RunID}
 		switch {
 		case e.Kind == github.Assigned:
-			a.named[k], again[k] = struct{}{}, true
+			a.named[k], again[k] = e.Repository, e.Repository
 		case e.Kind == github.Started:
 			delete(a.named, k)
 		case reassigned(e):
@@ -74,9 +74,9 @@ func (a *assignments) apply(p *github.Poll) {
 		}
 	}
 	for k := range a.kept {
-		if again[k] {
+		if repository, ok := again[k]; ok {
 			delete(a.kept, k)
-			a.named[k] = struct{}{}
+			a.named[k] = repository
 		}
 	}
 	if p.Stats != nil {

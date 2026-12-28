@@ -11,7 +11,7 @@ import (
 // partOf is the part of host h under settings s.
 func partOf(t *testing.T, s *Settings) []byte {
 	t.Helper()
-	cfg := s.Config(nil)
+	cfg := s.Config(nil, nil)
 	h, _ := cfg.Host("h")
 	b, err := cfg.Part(h)
 	if err != nil {

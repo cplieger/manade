@@ -53,13 +53,15 @@ func decodeLedger(data []byte) (*ledger, time.Time) {
 	run := int64(0)
 	for i := range 1 + in.n(6) {
 		p := in.n(len(profiles))
-		b := served(l, "acme/r"+string(rune('0'+i)), profiles[p].name, in.n(4) == 0)
+		b := served(l, "acme/r"+string(rune('0'+i)), profiles[p].name)
 		b.fundable = in.n(5) != 0
 		busyN := 0
 		for k := range in.n(3) {
 			h := l.profiles[p].hosts[in.n(len(l.profiles[p].hosts))]
 			state := []runnerState{starting, idle, busy, busy}[in.n(4)]
-			busyN += b2i(state == busy)
+			if state == busy {
+				busyN++
+			}
 			b.adopt(b.ss.Scope+"-"+string(rune('0'+k)), h, l.slot(p, h), state)
 		}
 		l.opened(b, github.Stats{Assigned: busyN + in.n(3), Running: busyN}, epoch)
@@ -216,8 +218,7 @@ func FuzzAllocate_standingFromLeftover(f *testing.F) {
 			}
 		}
 		jobs, at, covered := funding(l, &a, now)
-		order := l.standOrder()
-		for pos, i := range order {
+		for _, i := range l.standOrder() {
 			h := a.standing[i]
 			if h < 0 {
 				continue
@@ -228,15 +229,6 @@ func FuzzAllocate_standingFromLeftover(f *testing.F) {
 				b := l.books[j.book]
 				if at[k] < 0 && !covered[k] && l.profiles[b.profile].max == 0 && l.usable(b.profile, h) && !a.held[h] && l.slot(b.profile, h).within(left[h]) {
 					t.Fatalf("book %d's standing slot on host %d takes room book %d's waiting job fits", i, h, j.book)
-				}
-			}
-			for _, e := range order[:pos] {
-				o := l.books[e]
-				if !o.org || !o.fundable || a.standing[e] >= 0 || l.profiles[o.profile].max > 0 || l.covered(o) > 0 {
-					continue
-				}
-				if l.usable(o.profile, h) && l.slot(o.profile, h).within(left[h]) {
-					t.Fatalf("book %d's standing slot on host %d takes room organization book %d's, earlier, fits", i, h, e)
 				}
 			}
 		}

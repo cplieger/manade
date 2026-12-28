@@ -18,7 +18,7 @@ import (
 
 var sessionLayout = []config.Scope{served("acme/app", "small")}
 
-var appSmallSet = ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
+var appSmallSet = ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}
 
 // listenFixture is one scale set on the broker, served by Listen until the
 // handler's stop runs.

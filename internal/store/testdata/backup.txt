@@ -6,7 +6,8 @@ hosts: no rows
 joins: no rows
 journal: id, done_at, actor_kind, actor_id, action, subject, outcome, facts
 probes: no rows
-routes: scope, variable, value, written_at
+routes: repo, variable, value, written_at
 run_evidence: no rows
 runs: request, run_id, scope, repository, workflow_ref, job, event, profile, host, runner, result, result_text, exit, exit_code, wait_reason, wait_ms, duration_ms, queued_at, assigned_at, started_at, finished_at, exited_at, ended_at, seen_at, cpu_ms, ran_ms, peak_memory_bytes
 scale_sets: scope, profile, github_id, ensured_at
+serves: repository, account, profile, leaving_at

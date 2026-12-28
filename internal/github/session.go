@@ -133,7 +133,7 @@ type listen struct {
 // (Recheck), it replaces the session: a holder whose claim lapsed still
 // receives every message beside its successor.
 func (s *ScaleSets) Listen(ctx context.Context, scope *config.Scope, ss ScaleSet, owner string, h Handler) {
-	l := &listen{s: s, h: h, sc: s.scope(scope), ss: ss, owner: owner, log: s.rest.log.With("scope", ss.Scope, "profile", ss.Profile)}
+	l := &listen{s: s, h: h, sc: s.scope(scope), ss: ss, owner: owner, log: s.rest.log.With("scope", scope.Name, "profile", ss.Profile)}
 	defer l.close(ctx)
 	for ctx.Err() == nil {
 		if l.sess == nil && !l.open(ctx) {
@@ -208,7 +208,7 @@ func (l *listen) create(ctx context.Context) (*scaleset.MessageSessionClient, er
 		return nil, err
 	}
 	if _, id, gen := l.sc.get(); l.c == nil || gen != l.gen {
-		c, err := l.s.build(l.ss.Scope, id)
+		c, err := l.s.build(l.sc.settings().Name, id)
 		if err != nil {
 			return nil, err
 		}

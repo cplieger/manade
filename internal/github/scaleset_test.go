@@ -21,7 +21,7 @@ import (
 
 var setLayout = []config.Scope{
 	served("acme/app", "small", "big", "wide", "fresh"),
-	leaving("going", grouped("CI", served("acme", "small"))),
+	grouped("CI", served("acme", "small", "going")),
 }
 
 // ids maps each scale set's profile to its ID.
@@ -61,7 +61,7 @@ func TestEnsure(t *testing.T) {
 			t.Errorf("scale sets = %v, want 1, 4 and 5 kept and fresh created as 101", got)
 		}
 		for _, ss := range repo {
-			if ss.Scope != "acme/app" {
+			if ss.Scope != "repo/11" || ss.Name != "acme/app" {
 				t.Errorf("scale set %+v names another scope", ss)
 			}
 		}
@@ -113,13 +113,13 @@ func TestJIT(t *testing.T) {
 	cfg, gh := load(t, false, setLayout)
 	newBroker(t, f, "acme/app")
 	s, _, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
-	ss := ScaleSet{Scope: "acme/app", Profile: "small", ID: 9}
-	j, err := s.JIT(t.Context(), scope(t, cfg, ss.Scope), ss, "manade-small-1")
+	ss := ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}
+	j, err := s.JIT(t.Context(), scope(t, cfg, ss.Name), ss, "manade-small-1")
 	if err != nil || j.Config != "jit-manade-small-1" || j.RunnerID != 501 {
 		t.Errorf("JIT = %+v, %v, want the config for the named runner and its registration ID", j, err)
 	}
 	f.route("/svc/_apis/runtime/runnerscalesets/9/generatejitconfig", reply(http.StatusForbidden, `{}`))
-	if _, err := s.JIT(t.Context(), scope(t, cfg, ss.Scope), ss, "manade-small-2"); err == nil {
+	if _, err := s.JIT(t.Context(), scope(t, cfg, ss.Name), ss, "manade-small-2"); err == nil {
 		t.Error("a refused JIT request succeeded")
 	}
 	if v := sample(t, m, `manade_github_errors_total{op="jit"}`); v != 1 {
@@ -156,7 +156,7 @@ func TestRemoveRunner(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			sc := scope(t, cfg, "acme/app")
 			if tc.dropped {
-				sc = &config.Scope{Key: "acme/old", Owner: "acme", Repo: "old", Kind: config.ScopeRepo}
+				sc = &config.Scope{Key: "repo/99", Name: "acme/old", Owner: "acme", Repository: 99, Kind: config.ScopeRepo}
 			}
 			err := s.RemoveRunner(t.Context(), sc, tc.id)
 			switch {
@@ -191,13 +191,13 @@ func TestRecheckRebuildsAfterReinstall(t *testing.T) {
 	clockSleep(t, c)
 	s, r, _, rec := newTestScaleSets(t, f, gh, c)
 	current := int64(42)
-	s.resolve = func(ctx context.Context, sc *config.Scope) (int64, error) {
-		if sc.Key == "acme/app" {
+	s.resolve = func(ctx context.Context, sc *config.Place) (int64, error) {
+		if sc.Name == "acme/app" {
 			return current, nil
 		}
 		return r.installation(ctx, sc)
 	}
-	if _, err := s.JIT(t.Context(), scope(t, cfg, "solo/tool"), ScaleSet{Scope: "solo/tool", Profile: "small", ID: 5}, "r"); err != nil {
+	if _, err := s.JIT(t.Context(), scope(t, cfg, "solo/tool"), ScaleSet{Scope: "repo/21", Name: "solo/tool", Profile: "small", ID: 5}, "r"); err != nil {
 		t.Fatalf("JIT(solo/tool) = %v", err)
 	}
 
@@ -215,7 +215,7 @@ func TestRecheckRebuildsAfterReinstall(t *testing.T) {
 			cancel()
 		}
 	}
-	s.Listen(ctx, scope(t, cfg, "acme/app"), ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}, "manade", h)
+	s.Listen(ctx, scope(t, cfg, "acme/app"), ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}, "manade", h)
 
 	t.Run("mintsWithTheAppJWT", func(t *testing.T) {
 		calls := f.seen("/api/v3/app/installations/42/access_tokens")
@@ -268,9 +268,9 @@ func TestExists(t *testing.T) {
 		ss    ScaleSet
 		found bool
 	}{
-		{name: "present", ss: ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}, found: true},
-		{name: "notFound", ss: ScaleSet{Scope: "acme/app", Profile: "small", ID: 9}},
-		{name: "anotherSetUnderTheID", ss: ScaleSet{Scope: "acme/app", Profile: "small", ID: 2}},
+		{name: "present", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}, found: true},
+		{name: "notFound", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}},
+		{name: "anotherSetUnderTheID", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			found, err := s.Exists(t.Context(), sc, tc.ss)
@@ -281,7 +281,7 @@ func TestExists(t *testing.T) {
 	}
 	t.Run("failureTellsNothing", func(t *testing.T) {
 		f.route("/svc/_apis/runtime/runnerscalesets/1", reply(http.StatusForbidden, `{}`))
-		if found, err := s.Exists(t.Context(), sc, ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}); err == nil {
+		if found, err := s.Exists(t.Context(), sc, ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}); err == nil {
 			t.Errorf("Exists on a failing GitHub = %v with no error, want the failure", found)
 		}
 	})
@@ -364,7 +364,7 @@ func TestFailedCarriesNoAnswerText(t *testing.T) {
 	cfg, gh := load(t, false, setLayout)
 	newBroker(t, f, "acme/app")
 	s, _, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
-	ss := ScaleSet{Scope: "acme/app", Profile: "small", ID: 9}
+	ss := ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}
 	ctx := scaleset.WithRequestRetry(t.Context(), noRetry)
 	for _, tc := range []struct {
 		name, want string
@@ -380,11 +380,38 @@ func TestFailedCarriesNoAnswerText(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f.route("/svc/_apis/runtime/runnerscalesets/9/generatejitconfig", tc.h)
-			_, err := s.JIT(ctx, scope(t, cfg, ss.Scope), ss, "manade-small-1")
+			_, err := s.JIT(ctx, scope(t, cfg, ss.Name), ss, "manade-small-1")
 			if want := "github: JIT config in acme/app: " + tc.want; err == nil || err.Error() != want {
 				t.Fatalf("JIT = %v, want %q", err, want)
 			}
 			clean(t, err.Error())
 		})
+	}
+}
+
+// A renamed repository keeps its number, and the address its runners register
+// at follows the new name.
+func TestARenamedRepositoryRegistersUnderItsNewName(t *testing.T) {
+	f := newFake(t)
+	b := newBroker(t, f, "acme/app", "acme/new")
+	b.set(9, fakeSet{name: "small", group: 1})
+	cfg, gh := load(t, false, appLayout)
+	s, _, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	sc := *scope(t, cfg, "acme/app")
+	ss := ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: "small", ID: 9}
+	registered := func(name string) int {
+		return len(f.seen("/api/v3/repos/" + name + "/actions/runners/registration-token"))
+	}
+	for range 2 {
+		if _, err := s.JIT(t.Context(), &sc, ss, "r"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sc.Name = "acme/new"
+	if _, err := s.JIT(t.Context(), &sc, ss, "r"); err != nil {
+		t.Fatal(err)
+	}
+	if before, after := registered("acme/app"), registered("acme/new"); before != 1 || after != 1 {
+		t.Errorf("registrations under the old name %d, under the new one %d; want one each", before, after)
 	}
 }
