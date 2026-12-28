@@ -52,6 +52,14 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 	return kf
 }
 
+// secretsOf is what seals under keys, which are nil with no key file.
+func secretsOf(keys *sealed.KeyFile) *settings.Secrets {
+	if keys == nil {
+		return settings.NewSecrets(nil)
+	}
+	return settings.NewSecrets(keys.Sealer())
+}
+
 // closeKeys closes kf, the last of what uses its Sealer.
 func closeKeys(kf *sealed.KeyFile, log *slog.Logger) {
 	if kf == nil {
@@ -83,21 +91,17 @@ func (h *cpHosts) accepting() bool { return h.srv.Accepting() && !h.tlsFailed.Lo
 func (h *cpHosts) serving() bool { return h.srv.Accepting() && (!h.tls || h.srv.AcceptingTLS()) }
 
 // startHosts builds the host channel's server and the enrolment over st,
-// sealing under keys, and loads the pool CA. A CA that does not open is
+// sealing with secrets, and loads the pool CA. A CA that does not open is
 // logged and holds the TLS host listener's accept loop; it never fails the
 // start.
-func startHosts(ctx context.Context, r *cpRun, st *store.Store, keys *sealed.KeyFile) (*cpHosts, error) {
+func startHosts(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets) (*cpHosts, error) {
 	h := &cpHosts{tls: r.tls != nil}
 	h.srv = hostlink.NewServer(&hostlink.ServerOptions{
 		Log:         r.log,
 		AdmitSocket: func(ctx context.Context, name string) *httpwire.Error { return h.enrol.AdmitSocket(ctx, name) },
 	})
-	var sealer *sealed.Sealer
-	if keys != nil {
-		sealer = keys.Sealer()
-	}
 	o := &enrol.Options{
-		Store: st, Secrets: settings.NewSecrets(sealer), Locks: keylock.New(strings.Compare),
+		Store: st, Secrets: secrets, Locks: keylock.New(strings.Compare),
 		Record: r.metrics, CloseHost: h.srv.CloseHost, Log: r.log,
 	}
 	held := "no host on another machine can enrol"

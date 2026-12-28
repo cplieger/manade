@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -281,15 +282,16 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 	})
 }
 
-// No start's log shows the environment's credential or the proxy's
-// password, a served one or a refused one.
+// No start's log shows a key for GitHub or the proxy's password, of a start that
+// used both or of a refused one.
 func TestControlPlaneLogsNoCredential(t *testing.T) {
 	const token, password = "test-pat-for-the-leak-check", "proxy-pass-for-the-leak-check"
-	setCredential := func(t *testing.T) {
-		t.Setenv("DATA_DIR", t.TempDir())
-		t.Setenv("GITHUB_TOKEN", token)
-		t.Setenv("GITHUB_PROXY", "http://ci:"+password+"@proxy.lan:3128")
+	setProxy := func(t *testing.T, scheme string) (dataDir string) {
+		dataDir = t.TempDir()
+		t.Setenv("DATA_DIR", dataDir)
+		t.Setenv("GITHUB_PROXY", scheme+"://ci:"+password+"@proxy.lan:3128")
 		useSocket(t)
+		return dataDir
 	}
 	leaks := func(t *testing.T, out string) {
 		t.Helper()
@@ -300,20 +302,22 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 		}
 	}
 	t.Run("served", func(t *testing.T) {
-		setCredential(t)
+		dir := setProxy(t, "http")
+		connectTo(t, fakeAt(t, "app"))
+		saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), token)
+		old := firstBoot
+		firstBoot = func() *config.Settings { return ticked(11) }
+		t.Cleanup(func() { firstBoot = old })
 		out, stop := startControlPlane(t)
+		waitFor(t, "the pool to serve what the key reaches", out, "accounts=1 repositories=1")
 		awaitHealthy(t, out)
 		if c := stop(); c != 0 {
 			t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 		}
-		if !strings.Contains(out.String(), "github=true") {
-			t.Fatalf("the running line names no GitHub client; log:\n%s", out.String())
-		}
 		leaks(t, out.String())
 	})
 	t.Run("refused", func(t *testing.T) {
-		setCredential(t)
-		t.Setenv("GITHUB_APP_CLIENT_ID", "Iv1.test")
+		setProxy(t, "ftp")
 		t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
 		var out bytes.Buffer
 		if code := serveControlPlane(t.Context(), &out); code != 1 {

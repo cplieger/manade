@@ -9,15 +9,6 @@ import (
 	"github.com/cplieger/manade/internal/serving"
 )
 
-// Serves answers whose jobs the pool runs, as last saved.
-func (s *Store) Serves(ctx context.Context) (out []serving.Row, err error) {
-	err = s.read(ctx, func(t tx) error {
-		out, err = serves(t)
-		return err
-	})
-	return out, err
-}
-
 func serves(t tx) ([]serving.Row, error) {
 	return sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (r serving.Row, err error) {
 		var leaving sql.NullInt64

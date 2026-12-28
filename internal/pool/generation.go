@@ -39,8 +39,8 @@ type generation struct {
 	rechecked, born, stepped time.Time
 	reg                      *Registry
 	d                        *Deps
-	// gh is the credential's GitHub side, noCredential with none.
-	gh       *GitHub
+	// sides are the GitHub sides by account.
+	sides    map[int64]*GitHub
 	cfg      *config.Config
 	sections map[string]Section
 	sets     map[*book]*set
@@ -68,18 +68,12 @@ type generation struct {
 	// booting holds health at starting until the first generation's boot
 	// pass has adopted every runner its hosts list.
 	booting, stopping bool
-	// credentialed is false while the settings hold no credential.
-	credentialed bool
 }
 
 func newGeneration(r *Registry, s *Settings) *generation {
 	cfg := s.Config
-	gh := s.GitHub
-	if gh == nil {
-		gh = noCredential
-	}
 	g := &generation{
-		reg: r, d: &r.d, gh: gh, credentialed: s.GitHub != nil, cfg: cfg, sections: s.Sections, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
+		reg: r, d: &r.d, sides: s.Sides, cfg: cfg, sections: s.Sections, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
 		l: newLedger(cfg), booting: true, kick: make(chan struct{}, 1), verify: make(chan struct{}, 1), reensure: make(chan struct{}, 1),
 		scopes: map[string]*scope{}, repos: map[string]*repo{}, sets: map[*book]*set{}, settled: map[setKey]bool{}, departed: map[string]map[string]int64{}, born: r.now(),
 	}
@@ -104,6 +98,28 @@ func newGeneration(r *Registry, s *Settings) *generation {
 		g.scopes[sc.cfg.Key] = sc
 	}
 	return g
+}
+
+// side is the GitHub side p is asked under, noCredential for an account with no
+// key.
+func (g *generation) side(p *config.Place) *GitHub {
+	if gh := g.sides[p.Account]; gh != nil {
+		return gh
+	}
+	return noCredential
+}
+
+func (g *generation) connected(p *config.Place) bool { return g.sides[p.Account] != nil }
+
+// distinct answers each GitHub side once.
+func (g *generation) distinct() []*GitHub {
+	var out []*GitHub
+	for _, account := range slices.Sorted(maps.Keys(g.sides)) {
+		if gh := g.sides[account]; gh != nil && !slices.Contains(out, gh) {
+			out = append(out, gh)
+		}
+	}
+	return out
 }
 
 // scope is one scope's records.
@@ -241,7 +257,8 @@ func (g *generation) keepSets(old *generation) {
 	defer old.mu.Unlock()
 	for _, b := range old.l.books {
 		_, ok := g.cfg.Profile(b.ss.Profile)
-		if sc := g.scopes[b.ss.Scope]; ok && sc != nil && sc.cfg.Serves(b.ss.Profile) {
+		sc, was := g.scopes[b.ss.Scope], old.sets[b].scope
+		if ok && sc != nil && sc.cfg.Serves(b.ss.Profile) && old.side(&was.cfg.Place) == g.side(&sc.cfg.Place) {
 			ss := b.ss
 			ss.Name = sc.cfg.Name
 			g.addSet(ss)
@@ -305,8 +322,8 @@ var errUnproven = errors.New("pool: the scope is not proven private")
 func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 	var sets []github.ScaleSet
 	var err error
-	if !g.credentialed || g.look(ectx, sc) {
-		sets, err = g.gh.ScaleSets.Ensure(ectx, g.cfg, sc.cfg)
+	if at := &sc.cfg.Place; !g.connected(at) || g.look(ectx, sc) {
+		sets, err = g.side(at).ScaleSets.Ensure(ectx, g.cfg, sc.cfg)
 	} else {
 		err = cmp.Or(ectx.Err(), errUnproven)
 	}
@@ -424,12 +441,9 @@ func (g *generation) servedSets() map[setKey]want {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	out := map[setKey]want{}
-	if !g.credentialed {
-		return out
-	}
 	for b, s := range g.sets {
-		if !s.scope.public && !s.lost {
-			out[setKey{b.ss.Scope, b.ss.Profile}] = want{gh: g.gh, scope: s.scope.cfg, owner: g.cfg.Pool.Name, ss: b.ss}
+		if at := &s.scope.cfg.Place; g.connected(at) && !s.scope.public && !s.lost {
+			out[setKey{b.ss.Scope, b.ss.Profile}] = want{gh: g.side(at), scope: s.scope.cfg, owner: g.cfg.Pool.Name, ss: b.ss}
 		}
 	}
 	return out
@@ -445,8 +459,8 @@ func (g *generation) takeOver(old *generation) {
 	for key, sc := range g.scopes {
 		if o := old.scopes[key]; o != nil {
 			sc.carry(o)
-			// A new credential reads every scope's visibility at once.
-			sc.wanted = sc.wanted || old.gh != g.gh
+			// Under a new key or a new name the last read says nothing.
+			sc.wanted = sc.wanted || old.side(&o.cfg.Place) != g.side(&sc.cfg.Place) || o.cfg.Name != sc.cfg.Name
 		}
 	}
 	for key, r := range g.repos {
@@ -586,7 +600,7 @@ func (b *book) carry(o *book, at, hosts []int) {
 // settles it; g.mu is held.
 func (g *generation) gate() {
 	for b, s := range g.sets {
-		b.serve = g.credentialed && !g.stopping && !s.scope.public && !s.held && !s.lost
+		b.serve = g.connected(&s.scope.cfg.Place) && !g.stopping && !s.scope.public && !s.held && !s.lost
 		b.fundable = b.serve && s.scope.private() && s.scope.whole()
 	}
 	now := g.now()

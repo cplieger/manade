@@ -11,9 +11,9 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/manade/internal/config"
 )
@@ -87,9 +89,9 @@ func byNumber(path string) string {
 func installedAs(id int64, s config.Scope) config.Scope { s.InstallationID = id; return s }
 func grouped(group string, s config.Scope) config.Scope { s.RunnerGroup = group; return s }
 
-// load answers settings with each profile scopes serve, and the App key when
+// load answers settings with each profile scopes serve, and an App's key when
 // app is set and testToken otherwise.
-func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *config.GitHub) {
+func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *Key) {
 	t.Helper()
 	set := config.Defaults()
 	usual := set.Profiles["default"]
@@ -100,24 +102,18 @@ func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *confi
 		}
 	}
 	cfg := set.Config(slices.Clone(scopes), repos(scopes))
-	env := map[string]string{
-		"GITHUB_TOKEN": testToken, "GITHUB_APP_CLIENT_ID": "", "GITHUB_APP_PRIVATE_KEY": "",
-		"GITHUB_APP_PRIVATE_KEY_FILE": "", "GITHUB_TOKEN_FILE": "", "GITHUB_PROXY": "", "DATA_DIR": "",
-	}
+	gh := &Key{}
+	gh.Connection, gh.Options = Connection(masked.Secret{}, slog.New(slog.DiscardHandler))
+	var err error
 	if app {
-		env["GITHUB_TOKEN"], env["GITHUB_APP_CLIENT_ID"], env["GITHUB_APP_PRIVATE_KEY"] = "", "Iv1.test", testPEM()
+		gh.App, err = creds.ParseAppKeyPEM("Iv1.test", []byte(testPEM()))
+	} else {
+		gh.Token, err = forgeapi.NewStaticSource(gh.Connection, masked.NewSecret(testToken), gh.Options...)
 	}
-	for k, v := range env {
-		t.Setenv(k, v)
-		if v == "" {
-			_ = os.Unsetenv(k) // blank means unset; t.Setenv restores it
-		}
-	}
-	cp, err := config.LoadControlPlane()
 	if err != nil {
-		t.Fatalf("config.LoadControlPlane: %v", err)
+		t.Fatal(err)
 	}
-	return cfg, &cp.GitHub
+	return cfg, gh
 }
 
 // call is one request the fake GitHub received.
@@ -270,7 +266,7 @@ func (c *clock) unix(d time.Duration) string { return strconv.FormatInt(c.now().
 
 // newTestREST builds REST over the fake, with forgeapi trusting the fake's
 // certificate as its connection's only CA.
-func newTestREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *recorder, *capture.Recorder) {
+func newTestREST(t *testing.T, f *fakeGitHub, gh *Key) (*REST, *recorder, *capture.Recorder) {
 	t.Helper()
 	return restOver(t, f, gh, f.srv.Client().Transport.(*http.Transport).Clone())
 }
@@ -278,25 +274,23 @@ func newTestREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *record
 // newBubbleREST is newTestREST with every request, forgeapi's included,
 // answered by the fake's handler in the calling goroutine, so a synctest
 // bubble's clock runs through forgeapi's holds. Make f outside the bubble.
-func newBubbleREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *recorder) {
+func newBubbleREST(t *testing.T, f *fakeGitHub, gh *Key) (*REST, *recorder) {
 	t.Helper()
 	wire := inProcess{f.srv.Config.Handler}
 	r, m, _ := restOver(t, f, gh, wire, forgeapi.WithWireTransport(wire))
 	return r, m
 }
 
-func restOver(t *testing.T, f *fakeGitHub, gh *config.GitHub, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *recorder, *capture.Recorder) {
+func restOver(t *testing.T, f *fakeGitHub, gh *Key, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *recorder, *capture.Recorder) {
 	t.Helper()
 	log, rec := capture.New()
 	m := &recorder{values: map[string]float64{}}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw})
 	conn := forgeapi.Connection{WebBaseURL: f.srv.URL, APIBaseURL: f.srv.URL + ghesAPI, CABytes: ca, Family: forgeapi.FamilyGitHub}
 	opts = append([]forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)}, opts...)
-	r, err := newREST(gh, tr, &conn, f.srv.URL, m, log, opts...)
-	if err != nil {
-		t.Fatalf("newREST: %v", err)
-	}
-	return r, m, rec
+	at := *gh
+	at.Connection, at.Options = conn, opts
+	return newREST(&at, tr, f.srv.URL, m, log), m, rec
 }
 
 // inProcess answers each request with h, sending nothing on a network.

@@ -24,6 +24,8 @@ const (
 	problemSuspended = "installation_suspended"
 	// problemNotInstalled is an account the App is no longer installed at.
 	problemNotInstalled = "not_installed"
+	// problemOthers is a key all of whose accounts have another key.
+	problemOthers = "accounts_have_a_key"
 	// problemUnread is a reading that failed with no code.
 	problemUnread = "unread"
 )
@@ -58,7 +60,7 @@ func NewReader(o *Options) *Reader {
 }
 
 // Read reads each key's accounts in turn, and saves every account it read whole
-// by itself. A key or an account that cannot be read keeps what was read
+// by itself. An account keeps the key it has. A key or an account that cannot be read keeps what was read
 // before, with the reason. It answers an error only where the store fails.
 func (r *Reader) Read(ctx context.Context) error {
 	keys, err := r.store.Credentials(ctx)
@@ -104,7 +106,7 @@ func (r *Reader) readApp(ctx context.Context, key *store.Credential) (problem st
 	if err != nil {
 		return problemOf(err), nil
 	}
-	seen := map[int64]bool{}
+	seen, owns := map[int64]bool{}, false
 	for i := range installations {
 		in := &installations[i]
 		a := &store.Account{Credential: key.Key, ReadAt: began, ID: in.Owner.ForgeID, Name: in.Owner.Login, Organization: in.Owner.Kind == forgeapi.OwnerOrg, Installation: in.ID}
@@ -112,21 +114,30 @@ func (r *Reader) readApp(ctx context.Context, key *store.Credential) (problem st
 			continue
 		}
 		seen[a.ID] = true
-		if !in.SuspendedAt.IsZero() {
+		var own bool
+		if in.SuspendedAt.IsZero() {
+			own, err = r.readInstallation(ctx, app, a)
+		} else {
 			a.Problem = problemSuspended
-			if err := r.store.NoteAccount(ctx, a); err != nil {
-				return "", err
-			}
-			continue
+			own, err = r.store.NoteAccount(ctx, a)
 		}
-		if err := r.readInstallation(ctx, app, a); err != nil {
+		if err != nil {
 			return "", err
 		}
+		owns = owns || own
 	}
-	return "", r.absent(ctx, key, seen, problemNotInstalled)
+	return none(seen, owns), r.absent(ctx, key, seen, problemNotInstalled)
 }
 
-func (r *Reader) readInstallation(ctx context.Context, app *creds.AppKey, a *store.Account) error {
+// none is the problem of a key that reaches accounts and has none of them.
+func none(seen map[int64]bool, owns bool) string {
+	if len(seen) > 0 && !owns {
+		return problemOthers
+	}
+	return ""
+}
+
+func (r *Reader) readInstallation(ctx context.Context, app *creds.AppKey, a *store.Account) (own bool, err error) {
 	a.ReadAt = r.began()
 	src, err := creds.NewAppSource(r.conn, app, creds.AppSourceConfig{
 		Installation: creds.InstallationByID(a.Installation), Grant: creds.AppGrant{Permissions: map[string]string{"metadata": "read"}},
@@ -137,7 +148,7 @@ func (r *Reader) readInstallation(ctx context.Context, app *creds.AppKey, a *sto
 	}
 	if err != nil {
 		if a.Problem = problemOf(err); ctx.Err() != nil {
-			return ctx.Err()
+			return false, ctx.Err()
 		}
 		return r.store.NoteAccount(ctx, a)
 	}
@@ -158,7 +169,7 @@ func (r *Reader) readToken(ctx context.Context, key *store.Credential) (problem 
 	if err != nil {
 		return problemOf(err), nil
 	}
-	owners, seen := map[int64][]forgeapi.Repository{}, map[int64]bool{}
+	owners, seen, owns := map[int64][]forgeapi.Repository{}, map[int64]bool{}, false
 	for _, repo := range found {
 		owners[repo.Owner.ForgeID] = append(owners[repo.Owner.ForgeID], repo)
 	}
@@ -166,11 +177,13 @@ func (r *Reader) readToken(ctx context.Context, key *store.Credential) (problem 
 		seen[id] = true
 		owner := &repos[0].Owner
 		a := &store.Account{Credential: key.Key, ReadAt: began, ID: id, Name: owner.Login, Organization: owner.Kind == forgeapi.OwnerOrg}
-		if err := r.store.SaveReading(ctx, a, repositoriesOf(repos), r.next); err != nil {
+		own, err := r.store.SaveReading(ctx, a, repositoriesOf(repos), r.next)
+		if err != nil {
 			return "", err
 		}
+		owns = owns || own
 	}
-	return "", r.absent(ctx, key, seen, "")
+	return none(seen, owns), r.absent(ctx, key, seen, "")
 }
 
 // absent goes through the accounts key reached before and not in this reading.
@@ -187,10 +200,10 @@ func (r *Reader) absent(ctx context.Context, key *store.Credential, seen map[int
 			continue
 		}
 		if a.Problem = problem; problem != "" {
-			err = r.store.NoteAccount(ctx, a)
+			_, err = r.store.NoteAccount(ctx, a)
 		} else {
 			a.ReadAt = r.began()
-			err = r.store.SaveReading(ctx, a, nil, r.next)
+			_, err = r.store.SaveReading(ctx, a, nil, r.next)
 		}
 		if err != nil {
 			return err
@@ -230,6 +243,9 @@ func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 	}
 	return out
 }
+
+// NeedsReconnect reports whether err says that a key has no text to work with.
+func NeedsReconnect(err error) bool { return err != nil && problemOf(err) == problemReconnect }
 
 // problemOf is the code of a refusal.
 func problemOf(err error) string {

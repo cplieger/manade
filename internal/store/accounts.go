@@ -40,25 +40,30 @@ type Account struct {
 	serving.Account
 }
 
-const credentialColumns = `key, name, kind, binding, coalesce(sealed_text, ''), problem`
+const keyColumns = `key, name, kind, binding, coalesce(sealed_text, ''), problem`
 
 func credential(rows *sql.Rows) (c Credential, err error) {
-	return c, rows.Scan(&c.Key, &c.Name, &c.Kind, &c.Binding, &c.Sealed, &c.Problem)
+	err = rows.Scan(&c.Key, &c.Name, &c.Kind, &c.Binding, &c.Sealed, &c.Problem)
+	return c, err
 }
 
 // Credentials answers every key, by name.
 func (s *Store) Credentials(ctx context.Context) (out []Credential, err error) {
 	err = s.read(ctx, func(t tx) error {
-		out, err = sqlitestore.All(t.ctx, t, credential, `select `+credentialColumns+` from credentials order by name, key`)
+		out, err = credentials(t)
 		return err
 	})
 	return out, err
 }
 
+func credentials(t tx) ([]Credential, error) {
+	return sqlitestore.All(t.ctx, t, credential, `select `+keyColumns+` from credentials order by name, key`)
+}
+
 // Credential answers the key named key.
 func (s *Store) Credential(ctx context.Context, key string) (c Credential, found bool, err error) {
 	err = s.read(ctx, func(t tx) error {
-		c, found, err = sqlitestore.One(t.ctx, t, credential, `select `+credentialColumns+` from credentials where key = ?`, key)
+		c, found, err = sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, key)
 		return err
 	})
 	return c, found, err
@@ -76,8 +81,9 @@ func (s *Store) PutCredential(ctx context.Context, c *Credential) error {
 // ResealCredential writes the text of the key named key where it still has
 // binding, and reports whether it has.
 func (s *Store) ResealCredential(ctx context.Context, key string, binding int64, text string) (found bool, err error) {
-	err = s.save(ctx, func(t tx) error {
-		n, err := t.change(`update credentials set sealed_text = ? where key = ? and binding = ?`, text, key, binding)
+	err = s.save(ctx, func(t tx) (err error) {
+		var n int64
+		n, err = t.change(`update credentials set sealed_text = ? where key = ? and binding = ?`, text, key, binding)
 		found = n > 0
 		return err
 	})
@@ -116,25 +122,55 @@ func accounts(t tx) ([]Account, error) {
 	}, `select number, credential, name, organization, installation, read_at, problem from accounts order by name, number`)
 }
 
-// Repositories answers every repository of every account, by number.
-func (s *Store) Repositories(ctx context.Context) (out []serving.Repository, err error) {
-	err = s.read(ctx, func(t tx) error {
-		out, err = repositories(t)
-		return err
-	})
-	return out, err
-}
-
 func repositories(t tx) ([]serving.Repository, error) {
 	return sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (r serving.Repository, err error) {
-		return r, rows.Scan(&r.ID, &r.Account, &r.Name, &r.Private)
+		err = rows.Scan(&r.ID, &r.Account, &r.Name, &r.Private)
+		return r, err
 	}, `select number, account, name, private from repositories order by number`)
 }
 
+// GitHub is what the store knows of GitHub at one moment.
+type GitHub struct {
+	Credentials  []Credential
+	Accounts     []Account
+	Repositories []serving.Repository
+	Serves       []serving.Row
+}
+
+// GitHub answers all of it from one read.
+func (s *Store) GitHub(ctx context.Context) (g GitHub, err error) {
+	err = s.read(ctx, func(t tx) (err error) {
+		if g.Credentials, err = credentials(t); err != nil {
+			return err
+		}
+		if g.Accounts, err = accounts(t); err != nil {
+			return err
+		}
+		if g.Repositories, err = repositories(t); err != nil {
+			return err
+		}
+		g.Serves, err = serves(t)
+		return err
+	})
+	return g, err
+}
+
+// others reports whether account number has another key than key: an account has
+// one, and keeps it while the store holds that key.
+func others(t tx, number int64, key string) (bool, error) {
+	_, found, err := sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (one int, err error) {
+		err = rows.Scan(&one)
+		return one, err
+	},
+		`select 1 from accounts join credentials on credentials.key = accounts.credential where accounts.number = ? and accounts.credential <> ?`, number, key)
+	return found, err
+}
+
 // NoteAccount records why a, which a key names, cannot be read now. What was
-// read of it before stays.
-func (s *Store) NoteAccount(ctx context.Context, a *Account) error {
-	return s.save(ctx, func(t tx) error {
+// read of it before stays. It changes nothing and reports false where the
+// account has another key.
+func (s *Store) NoteAccount(ctx context.Context, a *Account) (own bool, err error) {
+	return s.own(ctx, a, func(t tx) error {
 		return t.exec(`insert into accounts(number, credential, name, organization, installation, problem) values(?, ?, ?, ?, ?, ?)
 			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
 				installation = excluded.installation, problem = excluded.problem`,
@@ -142,12 +178,26 @@ func (s *Store) NoteAccount(ctx context.Context, a *Account) error {
 	})
 }
 
+// own runs save where a's key has the account or no key has it, and reports
+// whether it did.
+func (s *Store) own(ctx context.Context, a *Account, save func(tx) error) (own bool, err error) {
+	err = s.save(ctx, func(t tx) error {
+		other, fault := others(t, a.ID, a.Credential)
+		if own = fault == nil && !other; !own {
+			return fault
+		}
+		return save(t)
+	})
+	return own && err == nil, err
+}
+
 // SaveReading saves one whole reading of a, which began at a.ReadAt, and with it
 // the rows next answers from those before and every repository now known. Of two
 // readings of a repository the one that began later counts, since a repository
-// that moves can be in both, and an older one can come in last.
-func (s *Store) SaveReading(ctx context.Context, a *Account, repos []serving.Repository, next func([]serving.Row, []serving.Repository) []serving.Row) error {
-	return s.save(ctx, func(t tx) error {
+// that moves can be in both, and an older one can come in last. It saves nothing
+// and reports false where the account has another key.
+func (s *Store) SaveReading(ctx context.Context, a *Account, repos []serving.Repository, next func([]serving.Row, []serving.Repository) []serving.Row) (own bool, err error) {
+	return s.own(ctx, a, func(t tx) error {
 		if err := t.exec(`insert into accounts(number, credential, name, organization, installation, read_at, problem) values(?, ?, ?, ?, ?, ?, '')
 			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
 				installation = excluded.installation, read_at = excluded.read_at, problem = ''

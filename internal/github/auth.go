@@ -12,6 +12,16 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
+// Key is one key for GitHub, an App's or else a token's, and the way there. Each
+// reads the app's store at every use, so a key taken away ends at once.
+type Key struct {
+	// Connection holds no credential.
+	Connection forgeapi.Connection
+	App        *creds.AppKey
+	Token      forgeapi.CredentialSource
+	Options    []forgeapi.Option
+}
+
 // The REST grants per scope kind. Administration is a repository
 // permission; an organization's runner groups answer to Self-hosted runners.
 const (
@@ -36,42 +46,28 @@ type sourceKey struct {
 	variables    bool
 }
 
-// auth is one credential's token sources. Under a PAT every scope shares
-// one static source, built with auth. Under an App, each repo scope
+// auth is one credential's token sources. Under a token every scope shares its
+// one source. Under an App, each repo scope
 // has its own, whose grant names only its repository: GitHub refuses a
 // whole mint with a 422, which forgeapi holds as terminal, when one named
 // repository is gone from the installation. An organization scope's grant
 // names no repository. An App source is made on a scope's first use and
 // again after a reinstall ended one.
 type auth struct {
-	gh *config.GitHub
-	// static is the PAT's source, nil under an App.
-	static  *forgeapi.StaticSource
+	gh      *Key
 	byScope map[sourceKey]forgeapi.CredentialSource
 	// proven holds each configured installation_id GitHub answered for its
 	// scope's account.
 	proven map[sourceKey]bool
-	opts   []forgeapi.Option
-	conn   forgeapi.Connection
 	mu     sync.Mutex
 }
 
-// newAuth refuses a PAT forgeapi's static source refuses, an empty one
-// included, with nothing sent.
-func newAuth(gh *config.GitHub, conn *forgeapi.Connection, opts []forgeapi.Option) (*auth, error) {
-	a := &auth{gh: gh, conn: *conn, opts: opts, byScope: map[sourceKey]forgeapi.CredentialSource{}, proven: map[sourceKey]bool{}}
-	if !a.app() {
-		src, err := forgeapi.NewStaticSource(*conn, gh.Token, opts...)
-		if err != nil {
-			return nil, fmt.Errorf("github: token source: %w", err)
-		}
-		a.static = src
-	}
-	return a, nil
+func newAuth(gh *Key) *auth {
+	return &auth{gh: gh, byScope: map[sourceKey]forgeapi.CredentialSource{}, proven: map[sourceKey]bool{}}
 }
 
 // app reports whether the credential is a GitHub App.
-func (a *auth) app() bool { return a.gh.AppKey != nil }
+func (a *auth) app() bool { return a.gh.App != nil }
 
 // source answers s's token source, made on first use.
 func (a *auth) source(s *config.Place) (forgeapi.CredentialSource, error) {
@@ -82,7 +78,7 @@ func (a *auth) source(s *config.Place) (forgeapi.CredentialSource, error) {
 // routing variable's when variables is set.
 func (a *auth) sourceFor(s *config.Place, variables bool) (forgeapi.CredentialSource, error) {
 	if !a.app() {
-		return a.static, nil
+		return a.gh.Token, nil
 	}
 	k := sourceKey{s.Key, s.InstallationID, variables}
 	a.mu.Lock()
@@ -94,7 +90,7 @@ func (a *auth) sourceFor(s *config.Place, variables bool) (forgeapi.CredentialSo
 	if s.InstallationID != 0 {
 		in = creds.InstallationByID(s.InstallationID)
 	}
-	src, err := creds.NewAppSource(a.conn, a.gh.AppKey, creds.AppSourceConfig{Installation: in, Grant: grant(s, variables)}, a.opts...)
+	src, err := creds.NewAppSource(a.gh.Connection, a.gh.App, creds.AppSourceConfig{Installation: in, Grant: grant(s, variables)}, a.gh.Options...)
 	if err != nil {
 		return nil, fmt.Errorf("github: token source for %s: %w", s.Name, err)
 	}
@@ -188,7 +184,7 @@ func (r *REST) proveInstallation(ctx context.Context, s *config.Place) error {
 	if done {
 		return nil
 	}
-	src, err := creds.NewAppSource(r.auth.conn, r.auth.gh.AppKey, creds.AppSourceConfig{Installation: selector(s), Grant: grant(s, false)}, r.auth.opts...)
+	src, err := creds.NewAppSource(r.auth.gh.Connection, r.auth.gh.App, creds.AppSourceConfig{Installation: selector(s), Grant: grant(s, false)}, r.auth.gh.Options...)
 	if err != nil {
 		return fmt.Errorf("github: installation lookup for %s: %w", s.Name, err)
 	}

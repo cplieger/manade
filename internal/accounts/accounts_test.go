@@ -160,23 +160,19 @@ func (r *rig) read() {
 // public one with a star, and whom the pool serves.
 func (r *rig) want(when string, problems map[string]string, repos []string, serves ...int64) {
 	r.t.Helper()
-	known, err := r.st.Accounts(r.t.Context())
+	known, err := r.st.GitHub(r.t.Context())
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	got, names := map[string]string{}, map[int64]string{}
-	for _, a := range known {
+	for _, a := range known.Accounts {
 		got[a.Name], names[a.ID] = a.Problem, a.Name
 	}
 	if !maps.Equal(got, problems) {
 		r.t.Errorf("%s: accounts %v, want %v", when, got, problems)
 	}
-	rows, err := r.st.Repositories(r.t.Context())
-	if err != nil {
-		r.t.Fatal(err)
-	}
 	var list []string
-	for _, repo := range rows {
+	for _, repo := range known.Repositories {
 		name := names[repo.Account] + "/" + repo.Name
 		if !repo.Private {
 			name += "*"
@@ -186,12 +182,8 @@ func (r *rig) want(when string, problems map[string]string, repos []string, serv
 	if !slices.Equal(list, repos) {
 		r.t.Errorf("%s: repositories %v, want %v", when, list, repos)
 	}
-	served, err := r.st.Serves(r.t.Context())
-	if err != nil {
-		r.t.Fatal(err)
-	}
 	var ids []int64
-	for _, row := range served {
+	for _, row := range known.Serves {
 		ids = append(ids, row.Repository)
 	}
 	if !slices.Equal(ids, serves) {
@@ -304,6 +296,32 @@ func TestATokenReachesTheOwnersOfItsRepositories(t *testing.T) {
 	r.github(usual()[:2])
 	r.read()
 	r.want("no access to acme any more", fine, []string{"alice/app", "alice/web*"}, app)
+}
+
+// The token came first, so its accounts stay with it, and the App says why it has
+// none.
+func TestASecondKeyIsToldThatTheAccountsHaveOne(t *testing.T) {
+	r := newRig(t)
+	r.github(usual(), aliceOwner, acmeOwner)
+	r.saveToken()
+	r.read()
+	r.saveApp()
+	r.read()
+	known, err := r.st.Accounts(t.Context())
+	if err != nil || len(known) != 2 || known[0].Credential != "token-key" || known[1].Credential != "token-key" {
+		t.Errorf("accounts %+v, %v; want both with the token", known, err)
+	}
+	if app, token := r.problem("app-key"), r.problem("token-key"); app != problemOthers || token != "" {
+		t.Errorf("the App says %q and the token %q, want %q and nothing", app, token, problemOthers)
+	}
+	if err := r.st.DropCredential(t.Context(), "token-key"); err != nil {
+		t.Fatal(err)
+	}
+	r.read()
+	known, err = r.st.Accounts(t.Context())
+	if err != nil || len(known) != 2 || known[0].Credential != "app-key" || known[1].Credential != "app-key" || r.problem("app-key") != "" {
+		t.Errorf("accounts %+v, %v, the App says %q; want both with the App", known, err, r.problem("app-key"))
+	}
 }
 
 // What was read before stays while GitHub cannot be asked, and the reason stands

@@ -277,7 +277,7 @@ func (g *generation) unservedDetail(b *book) string {
 	switch {
 	case g.stopping:
 		return detailPoolStopping
-	case !g.credentialed:
+	case !g.connected(&s.scope.cfg.Place):
 		return detailNotConnected
 	case s.scope.public:
 		return detailPublic

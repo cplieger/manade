@@ -14,8 +14,8 @@ import (
 // PurposePoolCAKey is the purpose the pool CA's key is sealed for.
 const PurposePoolCAKey sealed.Purpose = "pool-ca-key"
 
-// PurposeCredential is the purpose a key for GitHub is sealed for.
-const PurposeCredential sealed.Purpose = "github-credential"
+// PurposeGitHubKey is the purpose a key for GitHub is sealed for.
+const PurposeGitHubKey sealed.Purpose = "github-key"
 
 // Secrets seals and opens manade's secrets under the key file's sealer.
 type Secrets struct{ sealer *sealed.Sealer }

@@ -2,7 +2,10 @@ package pool
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"github.com/cplieger/manade/internal/github"
 )
 
 const (
@@ -44,27 +47,18 @@ func (g *generation) runVisibility(ctx context.Context) {
 }
 
 // visibility reads every scope due now, outside the lock, one at a time,
-// then routes the scopes due; a read the stop cuts short records nothing.
-// With no credential nothing can be read.
+// then routes the scopes due; a read the stop cuts short records nothing. One
+// with no key for its account is not read.
 func (g *generation) visibility(ctx context.Context) {
-	if !g.credentialed {
-		return
-	}
 	g.mu.Lock()
 	now := g.now()
 	all := now.Sub(g.rechecked) >= recheckEvery
 	if all {
 		g.rechecked = now
 	}
-	var due []*scope
-	for i := range g.cfg.Scopes {
-		sc := g.scopes[g.cfg.Scopes[i].Key]
-		if !sc.public && (all || sc.wanted || sc.refresh(now) || !sc.failed.IsZero() && now.Sub(sc.read) >= proofRetry) {
-			due = append(due, sc)
-		}
-	}
+	unread := g.unread(now, all)
 	g.mu.Unlock()
-	for _, sc := range due {
+	for _, sc := range unread {
 		if !g.read(ctx, sc) {
 			return
 		}
@@ -72,17 +66,32 @@ func (g *generation) visibility(ctx context.Context) {
 	g.routing(ctx, all, now)
 	if all {
 		g.reg.prune(ctx, g)
-		if err := g.gh.ScaleSets.Recheck(ctx); err != nil && ctx.Err() == nil {
-			g.log.Warn("Resolving the scopes' installations failed, so their clients stay as they are until the next pass", "error", err)
+		for _, gh := range g.distinct() {
+			if err := gh.ScaleSets.Recheck(ctx); err != nil && ctx.Err() == nil {
+				g.log.Warn("Resolving the scopes' installations failed, so their clients stay as they are until the next pass", "error", err)
+			}
 		}
 	}
+}
+
+// unread answers the scopes to read at now, and with all every one that is not
+// known to be public; g.mu is held.
+func (g *generation) unread(now time.Time, all bool) []*scope {
+	var out []*scope
+	for i := range g.cfg.Scopes {
+		sc := g.scopes[g.cfg.Scopes[i].Key]
+		if g.connected(&sc.cfg.Place) && !sc.public && (all || sc.wanted || sc.refresh(now) || !sc.failed.IsZero() && now.Sub(sc.read) >= proofRetry) {
+			out = append(out, sc)
+		}
+	}
+	return out
 }
 
 // read reads sc's visibility outside the lock; it reports false, and records
 // nothing, once ctx ended.
 func (g *generation) read(ctx context.Context, sc *scope) bool {
 	at := g.now()
-	private, err := g.gh.REST.Private(ctx, sc.cfg)
+	private, err := g.side(&sc.cfg.Place).REST.Private(ctx, sc.cfg)
 	if ctx.Err() != nil {
 		return false
 	}
@@ -117,6 +126,9 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 	sc.wanted, sc.read = false, at
 	switch {
 	case err != nil:
+		if errors.Is(err, github.ErrRenamed) {
+			g.d.Renamed()
+		}
 		if sc.failed.IsZero() {
 			sc.failed = at
 			g.log.Warn("Reading a scope's visibility failed, so the pool funds nothing for it until a read succeeds",

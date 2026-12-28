@@ -476,6 +476,8 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 // fakeGitHub is GitHub's scale sets and REST reads: registrations by ID,
 // and the ones that hold a job, which GitHub refuses to remove.
 type fakeGitHub struct {
+	// renamed is the name of a repository that has another one now.
+	renamed string
 	cfg     *config.Config
 	regs    map[int64]bool
 	busy    map[int64]bool
@@ -669,6 +671,9 @@ func (g *fakeGitHub) Private(_ context.Context, s *config.Scope) (bool, error) {
 	g.privateReads++
 	if g.privateFail {
 		return false, errors.New("fake: GitHub is unreachable")
+	}
+	if g.renamed == s.Name {
+		return false, github.ErrRenamed
 	}
 	return !g.public[s.Key], nil
 }
@@ -981,6 +986,8 @@ type rig struct {
 	reg    *Registry
 	p      *generation
 	gh     *fakeGitHub
+	// sides are the GitHub sides by account; nil is side for account 0.
+	sides map[int64]*GitHub
 	// side is the credential's GitHub side every revision names.
 	side    *GitHub
 	m       *fakeMetrics
@@ -995,6 +1002,8 @@ type rig struct {
 	hostLog  *fakeHostLog
 	hosts    []*fakeHost
 	rev      uint64
+	// renamed counts the pool's calls of Renamed.
+	renamed int
 }
 
 func newRig(t testing.TB, cfg *config.Config) *rig { return buildRig(t, cfg, &logBuf{}) }
@@ -1029,7 +1038,11 @@ func section(rev uint64) Section {
 
 // settings is the rig's current revision as the pool reads it.
 func (r *rig) settings() *Settings {
-	s := &Settings{Config: r.cfg, GitHub: r.side, Revision: r.rev, Sections: map[string]Section{}, Place: func(key string) (config.Scope, bool) {
+	sides := r.sides
+	if sides == nil {
+		sides = map[int64]*GitHub{0: r.side}
+	}
+	s := &Settings{Config: r.cfg, Sides: sides, Revision: r.rev, Sections: map[string]Section{}, Place: func(key string) (config.Scope, bool) {
 		return config.Scope{Place: repoOf(r.cfg, key).Place}, !strings.HasPrefix(key, "unknown/") && key != r.unseen
 	}}
 	for i := range r.cfg.Hosts {
@@ -1046,7 +1059,7 @@ func (r *rig) restart() {
 	r.sessions.endAll()
 	r.m = newFakeMetrics()
 	r.reg = NewRegistry(r.settings(), &Deps{
-		Links: r.links, Metrics: r.m, Runs: r.runs, Hosts: r.hostLog, Settle: r.settler, Records: r.records, Routes: r.records,
+		Links: r.links, Metrics: r.m, Runs: r.runs, Hosts: r.hostLog, Settle: r.settler, Records: r.records, Routes: r.records, Renamed: func() { r.renamed++ },
 		Log: slog.New(slog.NewTextHandler(r.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	r.reg.now = func() time.Time { return r.now }

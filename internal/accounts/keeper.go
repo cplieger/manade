@@ -37,7 +37,7 @@ func (k Keeper) Load(ctx context.Context, key string) (creds.Stored, bool, error
 	}
 	out := creds.Stored{Binding: c.Binding}
 	if c.Sealed != "" {
-		if text, err := k.Secrets.OpenText(settings.PurposeCredential, c.Sealed); err == nil {
+		if text, err := k.Secrets.OpenText(settings.PurposeGitHubKey, c.Sealed); err == nil {
 			out.Text = text
 		}
 	}
@@ -47,7 +47,7 @@ func (k Keeper) Load(ctx context.Context, key string) (creds.Stored, bool, error
 // Update writes next's text at key where the credential there still has its
 // binding.
 func (k Keeper) Update(ctx context.Context, key string, next creds.Stored) (bool, error) {
-	text, err := k.Secrets.SealText(settings.PurposeCredential, next.Text)
+	text, err := k.Secrets.SealText(settings.PurposeGitHubKey, next.Text)
 	if err != nil {
 		return false, err
 	}
@@ -65,7 +65,7 @@ func (k Keeper) Put(ctx context.Context, key, name, kind string, rec *creds.Reco
 }
 
 func (k Keeper) save(ctx context.Context, c *store.Credential, text masked.Secret) (err error) {
-	if c.Sealed, err = k.Secrets.SealText(settings.PurposeCredential, text); err != nil {
+	if c.Sealed, err = k.Secrets.SealText(settings.PurposeGitHubKey, text); err != nil {
 		return err
 	}
 	return k.Store.PutCredential(ctx, c)

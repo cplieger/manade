@@ -97,11 +97,8 @@ func TestNewRESTAppBehindPrivateProxy(t *testing.T) {
 				t.Fatal(err)
 			}
 			withProxy := *gh
-			withProxy.Proxy = proxy
-			r, err := NewREST(&withProxy, tr, nil, log)
-			if err != nil {
-				t.Fatal(err)
-			}
+			withProxy.Connection, withProxy.Options = Connection(proxy, log)
+			r := NewREST(&withProxy, tr, nil, log)
 			if _, err := r.auth.source(&scope(t, cfg, "acme/app").Place); err != nil {
 				t.Errorf("a token source behind %s: %v, want the App's token source built", tc.proxy, err)
 			}
@@ -114,11 +111,9 @@ func TestNewRESTAppBehindPrivateProxy(t *testing.T) {
 func TestConnectionRefusesPrivateForge(t *testing.T) {
 	_, gh := load(t, true, appLayout)
 	for _, proxy := range []string{"", "http://10.1.2.3:3128"} {
-		withProxy := *gh
-		withProxy.Proxy = masked.NewSecret(proxy)
-		conn, opts := connection(&withProxy, slog.New(slog.DiscardHandler))
+		conn, opts := Connection(masked.NewSecret(proxy), slog.New(slog.DiscardHandler))
 		conn.WebBaseURL = "https://10.9.8.7"
-		_, err := creds.NewAppSource(conn, gh.AppKey, creds.AppSourceConfig{Installation: creds.InstallationOfOrg("acme"), Grant: creds.AppGrant{Permissions: orgGrant}}, opts...)
+		_, err := creds.NewAppSource(conn, gh.App, creds.AppSourceConfig{Installation: creds.InstallationOfOrg("acme"), Grant: creds.AppGrant{Permissions: orgGrant}}, opts...)
 		var fe *forgeapi.Error
 		if !errors.As(err, &fe) || fe.Code != forgeapi.CodePrivateAddressRefused {
 			t.Errorf("NewAppSource behind %q = %v, want %s", proxy, err, forgeapi.CodePrivateAddressRefused)
@@ -135,7 +130,7 @@ func TestPrivate(t *testing.T) {
 	}{
 		{name: "privateRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"Acme/App","private":true,"owner":{"id":1}}`, want: true},
 		// Somebody can have made a public repository under the old name.
-		{name: "renamedRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"acme/new","private":true,"owner":{"id":1}}`, fails: true, is: errRenamed},
+		{name: "renamedRepo", scope: "acme/app", path: "/repositories/11", body: `{"full_name":"acme/new","private":true,"owner":{"id":1}}`, fails: true, is: ErrRenamed},
 		{name: "somebodyElsesRepo", scope: "acme/app", path: "/repositories/11", body: `{"private":true,"owner":{"id":2}}`},
 		{name: "publicRepo", scope: "acme/app", path: "/repositories/11", body: `{"private":false,"owner":{"id":1}}`},
 		{name: "noVisibility", scope: "acme/app", path: "/repositories/11", body: `{"owner":{"id":1}}`, fails: true},
@@ -311,19 +306,10 @@ func TestRunnerAtScopeURL(t *testing.T) {
 	}
 }
 
-// A PAT forgeapi's static source refuses, an empty one included, builds no
-// REST side, so no request carries an empty bearer.
-func TestNewRESTRefusesEmptyToken(t *testing.T) {
-	r, err := NewREST(&config.GitHub{}, http.DefaultTransport, nil, slog.New(slog.DiscardHandler))
-	if fe, ok := errors.AsType[*forgeapi.Error](err); r != nil || !ok || fe.Code != forgeapi.CodeConnectionInvalid {
-		t.Errorf("NewREST(empty token) = %v, %v; want no REST side and forgeapi.CodeConnectionInvalid", r, err)
-	}
-}
-
 // discardSource is the PAT's static source with a Discard, which forgeapi's
 // lacks, answering keep in turn.
 type discardSource struct {
-	*forgeapi.StaticSource
+	forgeapi.CredentialSource
 	keep      []bool
 	discarded []string
 	tokens    int
@@ -331,7 +317,7 @@ type discardSource struct {
 
 func (d *discardSource) Token(ctx context.Context) (string, error) {
 	d.tokens++
-	return d.StaticSource.Token(ctx)
+	return d.CredentialSource.Token(ctx)
 }
 
 func (d *discardSource) Discard(token string) bool {
@@ -368,7 +354,7 @@ func TestGetResendsKeptTokenAfter401(t *testing.T) {
 					w.WriteHeader(http.StatusUnauthorized)
 				}
 			})
-			src := &discardSource{StaticSource: r.auth.static, keep: tc.keep}
+			src := &discardSource{CredentialSource: gh.Token, keep: tc.keep}
 			a, err := r.get(t.Context(), r.plain, src, f.srv.URL+byNumber("/repos/acme/app"))
 			if err != nil || a.status != tc.status {
 				t.Fatalf("get = %d, %v; want %d", a.status, err, tc.status)
@@ -388,7 +374,7 @@ func TestGetRetryLeavesRateLimitsToCaller(t *testing.T) {
 	_, gh := load(t, false, patLayout)
 	r, _, _ := newTestREST(t, f, gh)
 	f.route("/repos/acme/app", reply(http.StatusTooManyRequests, `{}`, "Retry-After", "1"))
-	a, err := r.get(t.Context(), r.plain, r.auth.static, f.srv.URL+byNumber("/repos/acme/app"))
+	a, err := r.get(t.Context(), r.plain, gh.Token, f.srv.URL+byNumber("/repos/acme/app"))
 	if err != nil || a.status != http.StatusTooManyRequests || !errors.Is(a.err(), httpclient.ErrRateLimited) {
 		t.Errorf("get = %d, %v; want the 429 answered to the caller", a.status, err)
 	}

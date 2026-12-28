@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/masked/maskedtest"
 )
@@ -47,7 +46,6 @@ func TestNoSecretInClear(t *testing.T) {
 		fields = append(fields, f...)
 	}
 	allow := maskedtest.Allow{
-		Masked: []reflect.Type{reflect.TypeFor[creds.AppKey]()},
 		Types:  []reflect.Type{reflect.TypeFor[netip.Addr]()},
 		Fields: fields,
 	}

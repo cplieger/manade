@@ -54,7 +54,7 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 func (g *generation) adoptRunning(ctx context.Context, i int, a *action, sc *config.Scope) bool {
 	lr := &a.lr
 	dropped := g.scopes[lr.Scope] == nil
-	gr, found, err := g.gh.REST.Runner(ctx, &sc.Place, int64(lr.RunnerID))
+	gr, found, err := g.side(&sc.Place).REST.Runner(ctx, &sc.Place, int64(lr.RunnerID))
 	switch {
 	case err != nil && (dropped || errors.Is(err, errNoCredential)):
 		g.hold(i, a, busy)
@@ -70,7 +70,7 @@ func (g *generation) adoptRunning(ctx context.Context, i int, a *action, sc *con
 		g.hold(i, a, busy)
 		return true
 	}
-	switch err := g.gh.ScaleSets.RemoveRunner(ctx, sc, int64(lr.RunnerID)); {
+	switch err := g.side(&sc.Place).ScaleSets.RemoveRunner(ctx, sc, int64(lr.RunnerID)); {
 	case err == nil:
 		return g.remove(ctx, i, lr.Name)
 	case errors.Is(err, github.ErrRunnerBusy):

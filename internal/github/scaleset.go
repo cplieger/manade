@@ -75,7 +75,7 @@ type ScaleSets struct {
 	// five-minute hold passed and the scope's source was rebuilt.
 	resolve func(context.Context, *config.Place) (int64, error)
 	byKey   map[string]*scopeClient
-	gh      *config.GitHub
+	gh      *Key
 	info    scaleset.SystemInfo
 	web     string
 	mu      sync.Mutex
@@ -94,13 +94,13 @@ type scopeClient struct {
 
 // NewScaleSets builds the scale set side under gh's credential over tr;
 // version is manade's, sent in its user agent. It sends nothing.
-func NewScaleSets(gh *config.GitHub, tr http.RoundTripper, r *REST, version string) *ScaleSets {
+func NewScaleSets(gh *Key, tr http.RoundTripper, r *REST, version string) *ScaleSets {
 	return newScaleSets(gh, tr, r, version, "https://github.com")
 }
 
-func newScaleSets(gh *config.GitHub, tr http.RoundTripper, r *REST, version, web string) *ScaleSets {
+func newScaleSets(gh *Key, tr http.RoundTripper, r *REST, version, web string) *ScaleSets {
 	return &ScaleSets{
-		rest: r, key: gh.AppKey, now: time.Now, resolve: r.installation, byKey: map[string]*scopeClient{}, gh: gh, web: web,
+		rest: r, key: gh.App, now: time.Now, resolve: r.installation, byKey: map[string]*scopeClient{}, gh: gh, web: web,
 		// scaleset keeps its own retries above the client, and raises the
 		// timeout for its long poll.
 		hc:   &http.Client{Transport: tr, Timeout: 3 * requestTimeout},
@@ -151,18 +151,18 @@ func (s *ScaleSets) client(ctx context.Context, sc *scopeClient) (*scaleset.Clie
 	if err != nil {
 		return nil, err
 	}
-	return s.install(sc, &scope, id)
+	return s.install(ctx, sc, &scope, id)
 }
 
 // install builds sc's client for installation id unless its current one
 // already serves it.
-func (s *ScaleSets) install(sc *scopeClient, scope *config.Scope, id int64) (*scaleset.Client, error) {
+func (s *ScaleSets) install(ctx context.Context, sc *scopeClient, scope *config.Scope, id int64) (*scaleset.Client, error) {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 	if sc.c != nil && sc.installation == id {
 		return sc.c, nil
 	}
-	c, err := s.build(scope.Name, id)
+	c, err := s.build(ctx, scope.Name, id)
 	if err != nil {
 		return nil, err
 	}
@@ -176,16 +176,19 @@ func (s *ScaleSets) install(sc *scopeClient, scope *config.Scope, id int64) (*sc
 }
 
 // build makes a client for the scope named name on installation id. It
-// sends nothing.
-func (s *ScaleSets) build(name string, id int64) (*scaleset.Client, error) {
+// sends nothing to GitHub but what a token's source sends.
+func (s *ScaleSets) build(ctx context.Context, name string, id int64) (*scaleset.Client, error) {
 	u := s.web + "/" + name
 	opts := []scaleset.HTTPOption{scaleset.WithHTTPClient(s.hc), scaleset.WithLogger(s.rest.log)}
 	var c *scaleset.Client
 	var err error
 	if s.key == nil {
-		c, err = scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{
-			GitHubConfigURL: u, PersonalAccessToken: s.gh.Token.Reveal(), SystemInfo: s.info,
-		}, opts...)
+		var token string
+		if token, err = s.gh.Token.Token(ctx); err == nil {
+			c, err = scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{
+				GitHubConfigURL: u, PersonalAccessToken: token, SystemInfo: s.info,
+			}, opts...)
+		}
 	} else {
 		c, err = scaleset.NewClientWithJWTProvider(scaleset.ClientWithJWTProviderConfig{
 			GitHubConfigURL: u, InstallationID: id, SystemInfo: s.info,
@@ -216,7 +219,7 @@ func (s *ScaleSets) Recheck(ctx context.Context) error {
 		scope := sc.settings()
 		id, err := s.resolve(ctx, &scope.Place)
 		if err == nil {
-			_, err = s.install(sc, &scope, id)
+			_, err = s.install(ctx, sc, &scope, id)
 		}
 		errs = append(errs, err)
 	}

@@ -208,7 +208,7 @@ func (l *listen) create(ctx context.Context) (*scaleset.MessageSessionClient, er
 		return nil, err
 	}
 	if _, id, gen := l.sc.get(); l.c == nil || gen != l.gen {
-		c, err := l.s.build(l.sc.settings().Name, id)
+		c, err := l.s.build(ctx, l.sc.settings().Name, id)
 		if err != nil {
 			return nil, err
 		}

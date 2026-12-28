@@ -94,7 +94,7 @@ func (g *generation) routing(ctx context.Context, all bool, now time.Time) {
 func (g *generation) unroute(ctx context.Context, recs map[string]Route) {
 	for key, rec := range maps.Clone(recs) {
 		at := g.scopeConfig(key)
-		if rec.Value == "" || g.repos[key] != nil || at == nil {
+		if rec.Value == "" || g.repos[key] != nil || at == nil || !g.connected(&at.Place) {
 			continue
 		}
 		gone := rec
@@ -119,7 +119,7 @@ func (g *generation) routesDue(all bool, now time.Time) []routeJob {
 	var due []routeJob
 	for i := range g.cfg.Repos {
 		r := g.repos[g.cfg.Repos[i].Key]
-		if !r.cfg.WriteVariable || !all && (!r.routed.IsZero() || now.Sub(r.routeTry) < routeRetry) {
+		if !r.cfg.WriteVariable || !g.connected(&r.cfg.Place) || !all && (!r.routed.IsZero() || now.Sub(r.routeTry) < routeRetry) {
 			continue
 		}
 		r.routeTry = now
@@ -138,7 +138,7 @@ func (g *generation) routesDue(all bool, now time.Time) []routeJob {
 // where it still holds the pool's last value.
 func (g *generation) route(ctx context.Context, repo *config.Repo, want Route, prev *Route) (RouteStatus, error) {
 	st := RouteStatus{Variable: want.Variable, State: routeSet}
-	cur, found, err := g.gh.REST.Variable(ctx, &repo.Place, want.Variable)
+	cur, found, err := g.side(&repo.Place).REST.Variable(ctx, &repo.Place, want.Variable)
 	if err != nil {
 		return st, err
 	}
@@ -203,9 +203,9 @@ func (g *generation) write(ctx context.Context, repo *config.Place, want Route) 
 	g.reg.try(want)
 	var err error
 	if want.Value == "" {
-		err = g.gh.REST.DeleteVariable(ctx, repo, want.Variable)
+		err = g.side(repo).REST.DeleteVariable(ctx, repo, want.Variable)
 	} else {
-		err = g.gh.REST.SetVariable(ctx, repo, want.Variable, want.Value)
+		err = g.side(repo).REST.SetVariable(ctx, repo, want.Variable, want.Value)
 	}
 	if errors.Is(err, github.ErrVariablesForbidden) { // whoever sets it now is somebody else
 		g.reg.try(Route{Repo: want.Repo})
@@ -219,11 +219,11 @@ func (g *generation) dropRenamed(ctx context.Context, repo *config.Place, want R
 	if prev == nil || urlform.EqualASCIIFold(prev.Variable, want.Variable) || prev.Value == "" {
 		return nil
 	}
-	old, found, err := g.gh.REST.Variable(ctx, repo, prev.Variable)
+	old, found, err := g.side(repo).REST.Variable(ctx, repo, prev.Variable)
 	if err != nil || !found || old != prev.Value {
 		return err
 	}
-	return g.gh.REST.DeleteVariable(ctx, repo, prev.Variable)
+	return g.side(repo).REST.DeleteVariable(ctx, repo, prev.Variable)
 }
 
 // usableBy reports a profile named name, without case as GitHub matches
