@@ -74,7 +74,7 @@ func TestCheckName(t *testing.T) {
 			asked = append(asked, s.String()+" "+name)
 			return []netip.Addr{addr("140.82.112.6")}, nil
 		}
-		if err := CheckName(t.Context(), section(), lookup); err != nil {
+		if err := CheckName(t.Context(), lookup); err != nil {
 			t.Errorf("CheckName = %v", err)
 		}
 		if !slices.Equal(asked, []string{"127.0.0.1 api.github.com"}) {
@@ -90,8 +90,8 @@ func TestCheckName(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			lookup := func(context.Context, netip.Addr, string) ([]netip.Addr, error) { return nil, tc.err }
-			err := CheckName(t.Context(), section(), lookup)
-			for _, want := range []string{"hosts[lan].dns", tc.want} {
+			err := CheckName(t.Context(), lookup)
+			for _, want := range []string{"network.dns", tc.want} {
 				if err == nil || !strings.Contains(err.Error(), want) {
 					t.Errorf("CheckName = %v, want it to name %q", err, want)
 				}
@@ -153,7 +153,7 @@ func TestCheckUpstreams(t *testing.T) {
 	})
 	t.Run("none answering names each", func(t *testing.T) {
 		err := CheckUpstreams(t.Context(), section(), answering())
-		for _, want := range []string{"api.github.com", "hosts[lan].dns[0]: the name did not resolve", "hosts[lan].dns[1]: no address"} {
+		for _, want := range []string{"api.github.com", "network.dns[0]: the name did not resolve", "network.dns[1]: no address"} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("CheckUpstreams = %v, want it to name %q", err, want)
 			}
@@ -169,7 +169,7 @@ func TestCheckNameNamesNoResolver(t *testing.T) {
 	lookup := func(context.Context, netip.Addr, string) ([]netip.Addr, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: "api.github.com", Server: "1.1.1.1:53", IsNotFound: true}
 	}
-	err := CheckName(t.Context(), section(), lookup)
+	err := CheckName(t.Context(), lookup)
 	if err == nil || strings.Contains(err.Error(), "1.1.1.1") || !strings.Contains(err.Error(), "did not resolve") {
 		t.Errorf("CheckName = %v, want the lookup's class and no resolver", err)
 	}

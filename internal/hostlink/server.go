@@ -278,7 +278,7 @@ func knownName(r *http.Request) (string, bool) {
 		return PeerName(r.TLS)
 	}
 	name := r.Header.Get(headerName)
-	return name, config.CheckHostName(name) == nil
+	return name, config.IsHostName(name)
 }
 
 // admitName refuses an upgrade's name: over TLS, any but the name of the

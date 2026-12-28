@@ -4,13 +4,13 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostlink"
-	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -63,7 +63,7 @@ func TestRouteRecordsRoundTrip(t *testing.T) {
 	st := openStore(t)
 	recs := routeRecords{st}
 	at := time.Date(2026, 11, 17, 6, 0, 0, 0, time.UTC)
-	rt := pool.Route{Scope: "acme/app", Variable: "MANADE_RUNNER", Value: "small"}
+	rt := pool.Route{Repo: "acme/app", Variable: "MANADE_RUNNER", Value: "small"}
 	if err := recs.RecordRoute(t.Context(), rt, at); err != nil {
 		t.Fatal(err)
 	}
@@ -86,29 +86,10 @@ func TestHostLinksOfAnUnconnectedHost(t *testing.T) {
 	}
 }
 
-func TestGitHubSideFollowsTheCredential(t *testing.T) {
-	m, err := obs.New(version, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gh, err := githubSide(&config.GitHub{}, m, nil); gh != nil || err != nil {
-		t.Errorf("githubSide(no credential) = %v, %v; want nil", gh, err)
-	}
-	t.Setenv("GITHUB_TOKEN", "test-token")
-	cp, err := config.LoadControlPlane()
-	if err != nil {
-		t.Fatal(err)
-	}
-	gh, err := githubSide(&cp.GitHub, m, nil)
-	if err != nil || gh == nil || gh.ScaleSets == nil || gh.REST == nil || gh.Sweep == nil {
-		t.Errorf("githubSide(token) = %+v, %v; want every part", gh, err)
-	}
-}
-
 // Every host of the settings has the section the pool delivers it, under the
 // hash the host will report for it.
 func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
-	s, err := poolSettings(firstBoot, 3, nil)
+	s, err := poolSettings(config.Defaults(), &served{}, 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,8 +102,39 @@ func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
 		if hash, err := sec.Body.Hash(); err != nil || hash != sec.Hash || sec.Body.Revision != 3 {
 			t.Errorf("section of %s = %+v; its settings hash to %s, %v", name, sec, hash, err)
 		}
-		if _, err := config.ParseSection(&config.Self{Name: name}, sec.Body.Settings); err != nil {
+		if _, err := config.ParsePart(&config.Self{Name: name}, sec.Body.Settings); err != nil {
 			t.Errorf("%s refuses its section: %v", name, err)
+		}
+	}
+}
+
+// A profile that could get out of its host's job rules is in no part and in
+// nothing the pool serves, whatever let it into the settings, and the log
+// names it. One whose number is only too large keeps running.
+func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
+	set := config.Defaults()
+	escapes, long := set.Profiles["default"], set.Profiles["default"]
+	escapes.Access, escapes.Privileged, long.MaxLifetime = []string{"github:1"}, true, config.MillisOf(144*time.Hour)
+	set.Profiles["escapes"], set.Profiles["long"] = escapes, long
+	set.Installation.HostAddress = "cp.example:7464"
+	log := &syncBuffer{}
+	s, err := poolSettings(set, &served{}, 1, stoppedBy(set, slog.New(slog.NewTextHandler(log, nil))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Config.Profile("escapes"); ok || strings.Contains(string(s.Sections["default"].Body.Settings), "escapes") {
+		t.Errorf("the pool serves it: %s", s.Sections["default"].Body.Settings)
+	}
+	if _, ok := s.Config.Profile("long"); !ok || !strings.Contains(string(s.Sections["default"].Body.Settings), "long") {
+		t.Error("the pool leaves out a profile no rule stops")
+	}
+	for _, want := range []string{
+		`level=ERROR msg="A profile runs nowhere until its settings are repaired" profile=escapes finding="profiles[escapes].container.privileged: needs_open_host"`,
+		`level=ERROR msg="A host takes no job until its settings are repaired" finding="installation.host_address: pattern"`,
+		`level=WARN msg="A setting is outside what this version takes, so somebody should look at it" finding="profiles[long].container.max_lifetime_ms: range"`,
+	} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("the log lacks %s:\n%s", want, log)
 		}
 	}
 }

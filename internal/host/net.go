@@ -97,7 +97,7 @@ func (p *seams) readOriginal() (egress.Resolvers, error) {
 }
 
 // stepError is a step of a section's apply that failed on what the
-// section's field at, under hosts[<name>], decides: at a boot after the
+// part's field at decides: at a boot after the
 // facts check, the section's failure, where any other boot failure is the
 // host's own. words is the failure as failureText shows it.
 type stepError struct {
@@ -227,7 +227,7 @@ func bring(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*ho
 	}
 	plan, refusals := facts.plan(h)
 	if len(refusals) > 0 {
-		return nil, refusedError(refusals)
+		return nil, &hostapi.SectionRefusedError{Errors: refusals}
 	}
 	n.rules = &ruleLoader{Run: run, Root: p.Root}
 	if err := n.namespace(ctx, h, facts, plan); err != nil {
@@ -329,10 +329,9 @@ type netPlan struct {
 // facts refuse: a network.subnet an on-link route shadows, no free pool for
 // an unset one, and egress.ipv6 with no IPv6 address, default route or nat
 // table; with the addresses unread, the nat table alone.
-func (f *netFacts) plan(h *config.Host) (netPlan, []config.FieldError) {
-	at := config.HostPath(h.Name) + "."
+func (f *netFacts) plan(h *config.Host) (netPlan, []hostapi.SectionProblem) {
 	var p netPlan
-	var out []config.FieldError
+	var out []hostapi.SectionProblem
 	var err error
 	if h.Subnet.IsValid() {
 		p.subnet, err = h.Subnet, netsetup.CheckSubnet(h, f.routes.OnLink, f.dials)
@@ -340,23 +339,23 @@ func (f *netFacts) plan(h *config.Host) (netPlan, []config.FieldError) {
 		p.subnet, err = netsetup.PickSubnet(h, f.routes.OnLink, f.dials)
 	}
 	if err != nil {
-		out = append(out, config.FieldError{Path: at + "network.subnet", Message: strings.TrimPrefix(err.Error(), "netsetup: job subnet: ")})
+		out = append(out, hostapi.SectionProblem{Path: "network.subnet", Message: strings.TrimPrefix(err.Error(), "netsetup: job subnet: ")})
 	}
 	switch {
 	case !h.Egress.IPv6:
 	case f.read6:
 		if p.own64, err = netsetup.CheckIPv6(f.addrs6, f.routes, f.kernel.IPv6NAT); err != nil {
-			out = append(out, config.FieldError{Path: at + "egress.ipv6", Message: strings.TrimPrefix(err.Error(), "netsetup: egress.ipv6 is true, but ")})
+			out = append(out, hostapi.SectionProblem{Path: "network.egress.ipv6", Message: strings.TrimPrefix(err.Error(), "netsetup: egress.ipv6 is true, but ")})
 		}
 	case !f.kernel.IPv6NAT:
-		out = append(out, config.FieldError{Path: at + "egress.ipv6", Message: "the host's kernel has no IPv6 nat table, which egress.ipv6 needs"})
+		out = append(out, hostapi.SectionProblem{Path: "network.egress.ipv6", Message: "the host's kernel has no IPv6 nat table, which egress.ipv6 needs"})
 	}
 	return p, out
 }
 
 // bootRefusals answers what of section h the host's network refuses, read
 // as a boot on p reads it.
-func bootRefusals(ctx context.Context, p *seams, h *config.Host) ([]config.FieldError, error) {
+func bootRefusals(ctx context.Context, p *seams, h *config.Host) ([]hostapi.SectionProblem, error) {
 	f, err := readNetFacts(p, platform.ProbeKernel(ctx, platform.Bounded(p.Run)), h, true)
 	if err != nil {
 		return nil, err
@@ -427,7 +426,7 @@ func (n *hostNet) startDaemon(ctx context.Context, p *seams) error {
 	err = c.EnsureNetwork(ctx, jobNetworkSpec(n.Subnet, n.Job6))
 	c.Close()
 	if err != nil {
-		return fail(step("network.subnet", "the job network could not be prepared", err))
+		return fail(step("subnet", "the job network could not be prepared", err))
 	}
 	return nil
 }

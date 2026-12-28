@@ -22,8 +22,8 @@ func status() *hostapi.Status {
 
 func TestAdmit(t *testing.T) {
 	t.Parallel()
-	host := func(c config.Capacity) *config.Host { return &config.Host{Name: "nas", Capacity: c} }
-	fits := config.Capacity{MilliCPUs: 8000, Memory: 8<<30 - 384<<20, Disk: 100 << 30}
+	host := func(c config.Room) *config.Host { return &config.Host{Name: "nas", Room: &c} }
+	fits := config.Room{MilliCPUs: 8000, Memory: 8<<30 - 384<<20, Disk: 100 << 30}
 	t.Run("withinEveryLimit", func(t *testing.T) {
 		t.Parallel()
 		if err := admit(host(fits), status()); err != nil {
@@ -32,28 +32,28 @@ func TestAdmit(t *testing.T) {
 	})
 	for _, tc := range []struct {
 		name string
-		edit func(c *config.Capacity, st *hostapi.Status)
+		edit func(c *config.Room, st *hostapi.Status)
 		want []string
 	}{
 		{
-			"cpusAboveTheLimit", func(c *config.Capacity, _ *hostapi.Status) { c.MilliCPUs = 8500 },
-			[]string{"hosts[nas].capacity.cpus 8.5 is more than the host's CPU limit 8"},
+			"cpusAboveTheLimit", func(c *config.Room, _ *hostapi.Status) { c.MilliCPUs = 8500 },
+			[]string{"hosts[nas].room.milli_cpus 8.5 is more than the host's CPU limit 8"},
 		},
 		{
-			"memoryEqualToTheCgroupLimit", func(c *config.Capacity, _ *hostapi.Status) { c.Memory = 8 << 30 },
-			[]string{"hosts[nas].capacity.memory 8589934592 bytes is more than the 8187281408 bytes jobs may use", "memory limit of 8589934592 bytes less its reserve of 402653184 bytes"},
+			"memoryEqualToTheCgroupLimit", func(c *config.Room, _ *hostapi.Status) { c.Memory = 8 << 30 },
+			[]string{"hosts[nas].room.memory_bytes 8589934592 bytes is more than the 8187281408 bytes jobs may use", "memory limit of 8589934592 bytes less its reserve of 402653184 bytes"},
 		},
 		{
-			"noMemoryLimit", func(_ *config.Capacity, st *hostapi.Status) { st.Memory = hostapi.MemoryStatus{Reserve: 384 << 20} },
+			"noMemoryLimit", func(_ *config.Room, st *hostapi.Status) { st.Memory = hostapi.MemoryStatus{Reserve: 384 << 20} },
 			[]string{"has no memory limit, which admits no job memory", "reserve of 402653184 bytes"},
 		},
 		{
-			"diskAboveTheVolume", func(c *config.Capacity, _ *hostapi.Status) { c.Disk = 101 << 30 },
-			[]string{"hosts[nas].capacity.disk 108447924224 bytes is more than the host's data volume holds (107374182400 bytes)"},
+			"diskAboveTheVolume", func(c *config.Room, _ *hostapi.Status) { c.Disk = 101 << 30 },
+			[]string{"hosts[nas].room.disk_bytes 108447924224 bytes is more than the host's data volume holds (107374182400 bytes)"},
 		},
 		{
-			"everyRefusalAtOnce", func(c *config.Capacity, _ *hostapi.Status) { c.MilliCPUs, c.Memory = 9000, 9<<30 },
-			[]string{"capacity.cpus 9", "capacity.memory 9663676416 bytes"},
+			"everyRefusalAtOnce", func(c *config.Room, _ *hostapi.Status) { c.MilliCPUs, c.Memory = 9000, 9<<30 },
+			[]string{"room.milli_cpus 9", "room.memory_bytes 9663676416 bytes"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,6 +70,30 @@ func TestAdmit(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A room with a number no version takes holds no job, where no room at all is
+// all the host reports.
+func TestARoomOfNothingHoldsNoJob(t *testing.T) {
+	t.Parallel()
+	fits := func(room *config.Room) bool {
+		cfg := testConfig([]hostSpec{{name: "nas", cpus: 8, mem: 32}}, []profileSpec{{name: "small", hosts: []string{"nas"}, cpus: 1, mem: 1, disk: 1}})
+		cfg.Hosts[0].Room = room
+		l := openLedger(cfg)
+		_, ok := l.fit(0, l.free(), nil)
+		return ok
+	}
+	if !fits(&config.Room{MilliCPUs: 1000, Memory: gib}) {
+		t.Fatal("a room as large as the job holds none")
+	}
+	for name, room := range map[string]config.Room{
+		"no processors": {Memory: gib}, "no memory": {MilliCPUs: 1000},
+		"less than no disk": {MilliCPUs: 1000, Memory: gib, Disk: -1}, "fewer than no runners": {MilliCPUs: 1000, Memory: gib, MaxRunners: -1},
+	} {
+		if fits(&room) {
+			t.Errorf("%s: the host takes a job", name)
+		}
 	}
 }
 

@@ -19,7 +19,7 @@ func TestImageRef(t *testing.T) {
 		"v1.2":          RunnerRepo + ":base-v1-dev",
 		"v1.2.3\nextra": RunnerRepo + ":base-v1-dev",
 	} {
-		if got := ImageRef(&config.Profile{RunnerImage: "base"}, version); got != want {
+		if got := ImageRef(&config.Profile{Image: "base"}, version); got != want {
 			t.Errorf("ImageRef at %q = %s, want %s", version, got, want)
 		}
 	}

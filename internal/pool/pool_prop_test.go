@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/cplieger/manade/internal/config"
 )
 
 // No job is ever stuck: whatever boots, budgets, assignments, exits,
@@ -40,10 +42,10 @@ func randomWorld(t testing.TB, in *bytesIn) *world {
 		profiles = append(profiles, p)
 	}
 	cfg := testConfig(hosts, profiles)
-	cfg.HeadReserveAfter = time.Duration(in.n(4)) * time.Minute
+	cfg.Pool.HeadReserve = config.MillisOf(time.Duration(in.n(4)) * time.Minute)
 	var sets []setSpec
 	for i := range 2 + in.n(3) {
-		sets = append(sets, setSpec{scope: fmt.Sprintf("acme/r%d", i), profile: profiles[in.n(len(profiles))].name, org: in.n(5) == 0})
+		sets = append(sets, setSpec{scope: fmt.Sprintf("acme/r%d", i), profile: profiles[in.n(len(profiles))].name})
 	}
 	return newWorld(t, cfg, sets...)
 }
@@ -198,7 +200,7 @@ func randomRig(t testing.TB, in *bytesIn) *smodel {
 		scopes = append(scopes, fmt.Sprintf("acme/r%d", i))
 	}
 	cfg := poolConfig(hosts, profiles, scopes...)
-	cfg.HeadReserveAfter = time.Duration(in.n(4)) * time.Minute
+	cfg.Pool.HeadReserve = config.MillisOf(time.Duration(in.n(4)) * time.Minute)
 	m := newModel(quietRig(t, cfg))
 	for _, h := range m.r.hosts {
 		h.enrolled = in.n(2) == 0
@@ -232,4 +234,82 @@ func FuzzPool_noJobIsStuckThroughTheStartPath(f *testing.F) {
 		// read its 1-minute proof needs again after 60 s of 30-s passes.
 		m.drain(8 + 3*total)
 	})
+}
+
+// An old job gets its turn though the jobs of others never end: neither the room
+// of a host nor the cap of a profile goes to the same scale set again and again.
+func TestAnOldJobGetsItsTurnBesideEndlessNewOnes(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(5, 6))
+	for c := range 400 {
+		b := make([]byte, 200)
+		for i := range b {
+			b[i] = byte(r.Uint32())
+		}
+		in := bytesIn(b)
+		w := randomWorld(t, &in)
+		for len(in) > 0 {
+			w.step(&in)
+		}
+		w.heal()
+		w.advance(skipMax + lostFor)
+		mark, old := w.now, 0
+		for _, s := range w.sets {
+			old += s.jobs()
+		}
+		pass := 0
+		for ; w.jobsFrom(mark) > 0; pass++ {
+			if pass > 12+4*old {
+				t.Fatalf("case %d: after %d passes %d of %d old jobs still wait", c, pass, w.jobsFrom(mark), old)
+			}
+			w.endless()
+		}
+	}
+}
+
+// jobsFrom counts the jobs from mark or before that no runner took.
+func (w *world) jobsFrom(mark time.Time) int {
+	n := 0
+	for _, s := range w.sets {
+		for _, j := range slices.Concat(s.queue, s.assigned) {
+			if !j.created.After(mark) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// endless is a pass in which every scale set has new jobs, each running job
+// ends, and GitHub tells of each start while the job runs.
+func (w *world) endless() {
+	w.advance(time.Second)
+	for _, s := range w.sets {
+		if len(s.queue) < 3 {
+			w.queue(s, 3)
+		}
+	}
+	w.sweep()
+	for _, s := range w.sets {
+		w.cycle(s)
+	}
+	for _, s := range w.sets {
+		w.deliver(s)
+		w.begin(s)
+	}
+	w.advance(30 * time.Second)
+	for _, name := range w.names() {
+		switch r := w.runs[name]; {
+		case r.alive && r.job != nil:
+			w.finish(r)
+		case r.alive && w.now.Sub(r.started) >= idleFor:
+			w.exit(r)
+		}
+	}
+	for _, s := range w.sets {
+		w.answer(s, len(s.queue))
+	}
+	w.retire()
+	w.starts()
+	w.takeJobs()
 }

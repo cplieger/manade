@@ -23,7 +23,7 @@ func smokeProfile(t *testing.T, image string) string {
 		t.Fatal(err)
 	}
 	p, err := json.Marshal(map[string]any{
-		"runner_image": image, "scopes": []string{"acme/app"}, "cpus": 1, "memory": "3GiB",
+		"image": image, "milli_cpus": 1000, "memory_bytes": int64(3 << 30), "pids": 4096, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000,
 		"command": []string{"/bin/bash", "-c", string(script), "smoke"},
 	})
 	if err != nil {
@@ -38,7 +38,7 @@ func TestImages(t *testing.T) {
 	images := []string{"base", "build", "browser"}
 	cp := newControlPlane(t)
 	h := startHost(t, cp, []string{"MANADE_ALLOW_OPEN=true"})
-	open := `{"egress": {"open": true}}`
+	open := `{"egress": {"open": true, "internet": true}}`
 	if _, err := h.deliver(1, settings(open)); err != nil {
 		t.Fatal(err)
 	}

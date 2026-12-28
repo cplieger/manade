@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/masked/maskedtest"
 )
 
@@ -28,18 +28,24 @@ func TestNoSecretInClear(t *testing.T) {
 		field(reflect.TypeFor[ControlPlaneAddr](), "Addr", "Socket"),
 		field(reflect.TypeFor[RegistryAuth](), "File"),
 		field(reflect.TypeFor[Ceiling](), "Warnings"),
-		field(reflect.TypeFor[Config](), "HostAddress", "PoolName", "RunnerVariable", "ceilings"),
-		field(reflect.TypeFor[Scope](), "DefaultProfile", "Key", "Owner", "Repo", "RunnerGroup", "path"),
+		field(reflect.TypeFor[Pool](), "Name", "RunnerVariable"),
+		field(reflect.TypeFor[Installation](), "HostAddress"),
+		field(reflect.TypeFor[Place](), "Key", "Name", "Owner"),
+		field(reflect.TypeFor[Repo](), "DefaultProfile", "Leaving", "Profiles"),
+		field(reflect.TypeFor[Scope](), "Profiles", "Repos", "RunnerGroup"),
 		field(reflect.TypeFor[Host](), "Name"),
-		field(reflect.TypeFor[Profile](), "Capabilities", "Command", "Docker", "Hosts", "Image", "Name",
-			"Retiring", "RunnerImage", "Runtime", "Scopes", "User"),
+		field(reflect.TypeFor[Allow](), "Protocol"),
+		field(reflect.TypeFor[Profile](), "Access", "Hosts", "Name"),
+		field(reflect.TypeFor[Container](), "Capabilities", "Command", "Image", "User"),
 		field(reflect.TypeFor[Mount](), "Source", "Target"),
 		field(reflect.TypeFor[Tmpfs](), "Path"),
+		field(reflect.TypeFor[Finding](), "RestsOn", "Stops"),
+		field(reflect.TypeFor[errcode.Field](), "Code", "Path"),
+		field(reflect.TypeFor[errcode.Range](), "Of"),
 	} {
 		fields = append(fields, f...)
 	}
 	allow := maskedtest.Allow{
-		Masked: []reflect.Type{reflect.TypeFor[creds.AppKey]()},
 		Types:  []reflect.Type{reflect.TypeFor[netip.Addr]()},
 		Fields: fields,
 	}

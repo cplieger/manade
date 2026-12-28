@@ -38,34 +38,34 @@ func (d *dwell) longest() JobReason {
 // g.mu is held.
 func (g *generation) watch(now time.Time) {
 	a := g.l.allocate(now)
-	verdicts := map[*scope]map[waitKey]JobReason{}
+	verdicts := map[*repo]map[waitKey]JobReason{}
 	waiting := g.waiting(now, &a)
 	for i := range waiting {
 		w := &waiting[i]
 		if w.Assigned {
 			continue
 		}
-		sc := g.scopes[w.Scope]
-		if verdicts[sc] == nil {
-			verdicts[sc] = map[waitKey]JobReason{}
+		r := g.repos[w.Repo]
+		if verdicts[r] == nil {
+			verdicts[r] = map[waitKey]JobReason{}
 		}
-		verdicts[sc][waitKey{w.Profile, jobKey{w.Name, w.RunID}}] = w.Reason
+		verdicts[r][waitKey{w.Profile, jobKey{w.Name, w.RunID}}] = w.Reason
 	}
-	for _, sc := range g.scopes {
-		sc.watch(now, verdicts[sc])
+	for _, r := range g.repos {
+		r.watch(now, verdicts[r])
 	}
 }
 
-// watch moves sc's waiting jobs to their verdicts at now, and forgets each
+// watch moves r's waiting jobs to their verdicts at now, and forgets each
 // job its last whole read no longer lists.
-func (sc *scope) watch(now time.Time, verdicts map[waitKey]JobReason) {
+func (r *repo) watch(now time.Time, verdicts map[waitKey]JobReason) {
 	listed := map[waitKey]bool{}
-	for _, j := range sc.jobs {
+	for _, j := range r.jobs {
 		listed[waitKey{j.Profile, jobKey{j.Name, j.RunID}}] = true
 	}
-	for k, d := range sc.waits {
+	for k, d := range r.waits {
 		if !listed[k] {
-			delete(sc.waits, k)
+			delete(r.waits, k)
 			continue
 		}
 		if d.reason != "" {
@@ -74,11 +74,11 @@ func (sc *scope) watch(now time.Time, verdicts map[waitKey]JobReason) {
 		d.at = now
 		d.take(verdicts[k])
 	}
-	for k, r := range verdicts {
-		if sc.waits[k] == nil {
+	for k, reason := range verdicts {
+		if r.waits[k] == nil {
 			d := &dwell{at: now, spent: map[JobReason]time.Duration{}}
-			d.take(r)
-			sc.waits[k] = d
+			d.take(reason)
+			r.waits[k] = d
 		}
 	}
 }
@@ -99,10 +99,11 @@ func (sc *scope) waited(profile string, e *github.Event) JobReason {
 	if e.Kind != github.Assigned {
 		return ""
 	}
-	d := sc.waits[waitKey{profile, jobKey{e.Name, e.RunID}}]
-	if d == nil {
-		return ""
+	for _, r := range sc.repos {
+		if d := r.waits[waitKey{profile, jobKey{e.Name, e.RunID}}]; d != nil {
+			d.reason = ""
+			return d.longest()
+		}
 	}
-	d.reason = ""
-	return d.longest()
+	return ""
 }

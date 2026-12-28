@@ -4,7 +4,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -27,11 +26,10 @@ type Snapshot struct {
 	// Orphaned is every recorded scale set the settings would not ensure,
 	// sorted by scope and profile.
 	Orphaned []Orphan
-	// Routes is every repository and organization scope's routing
-	// variable, in settings order.
-	Routes []RouteStatus
 	// Scopes is every scope's row, in settings order.
 	Scopes []ScopeStatus
+	// Repos is every repository's row, in settings order.
+	Repos []RepoStatus
 	// Revision is the settings revision the generation serves.
 	Revision uint64
 	// Booted reports that the first generation's boot pass has run.
@@ -58,16 +56,21 @@ type Orphan struct {
 
 // ScopeStatus is one scope's row: served, or the scope_not_served detail
 // that keeps it from being served, with each scale set another pool holds
-// and the owner GitHub named for it. A repository scope's ReadAt is
-// when the last whole read of its queued jobs ended and ReadDue when that
-// read named the next, both zero before one.
+// and the owner GitHub named for it.
 type ScopeStatus struct {
+	Scope, Name string
+	Detail      string
+	Held        []HeldSet
+	Serving     bool
+}
+
+// RepoStatus is one repository of the settings: ReadAt is when the last whole
+// read of its queued jobs ended and ReadDue when that read named the next, both
+// zero before one. Route has no State where the variable is not the pool's.
+type RepoStatus struct {
 	ReadAt, ReadDue time.Time
-	Scope           string
-	Detail          string
-	Held            []HeldSet
-	Kind            config.ScopeKind
-	Serving         bool
+	Repo, Name      string
+	Route           RouteStatus
 }
 
 // HeldSet is a profile's scale set whose session another pool holds.
@@ -100,7 +103,7 @@ type HostView struct {
 	Profiles []string
 	Runners  []RunnerCounts
 	Reserved Resources
-	// ImageRefresh is the host's images.refresh.
+	// ImageRefresh is how often the host looks for newer images.
 	ImageRefresh time.Duration
 	// Connected reports an open connection; Current, Status running the
 	// section the generation delivers the host; ProbeFailed, that the last
@@ -125,7 +128,7 @@ func (g *generation) snapshot() Snapshot {
 	now := g.now()
 	snap := Snapshot{
 		At: now, Revision: g.rev, Booted: !g.booting, Stops: g.stops(), Orphaned: g.orphans(orph),
-		Routes: g.routeStatuses(), Scopes: g.scopeStatuses(),
+		Scopes: g.scopeStatuses(), Repos: g.repoStatuses(),
 	}
 	for i := range g.cfg.Profiles {
 		snap.Profiles = append(snap.Profiles, g.cfg.Profiles[i].Name)
@@ -157,7 +160,7 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 	_, connected := g.d.Links.Host(h.cfg.Name)
 	v := HostView{
 		Host: h.cfg.Name, Seen: h.st, Probe: h.report, Reconciled: h.passed, ReconcileDue: h.beat.Add(reconcileLease),
-		ImageRefresh: h.cfg.ImageRefresh, Connected: connected, Serving: h.serving(now), Accepting: h.cfg.Accepting,
+		ImageRefresh: g.cfg.Pool.ImageRefresh.Duration(), Connected: connected, Serving: h.serving(now), Accepting: h.cfg.Accepting,
 		EgressOpen: h.cfg.Egress.Open, ProbeFailed: h.fprint != "" && h.failed == h.fprint,
 	}
 	switch {
@@ -190,12 +193,28 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 	return v
 }
 
+func (g *generation) repoStatuses() []RepoStatus {
+	out := make([]RepoStatus, 0, len(g.cfg.Repos))
+	for i := range g.cfg.Repos {
+		r := g.repos[g.cfg.Repos[i].Key]
+		st := RepoStatus{Repo: r.cfg.Key, Name: r.cfg.Name, ReadAt: r.readAt, ReadDue: r.readDue}
+		if r.cfg.WriteVariable {
+			st.Route = r.route
+			if st.Route.State == "" {
+				st.Route = RouteStatus{Variable: g.cfg.Pool.RunnerVariable, State: routePending}
+			}
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
 // scopeStatuses answers every scope's row; g.mu is held.
 func (g *generation) scopeStatuses() []ScopeStatus {
 	out := make([]ScopeStatus, 0, len(g.cfg.Scopes))
 	for i := range g.cfg.Scopes {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
-		st := ScopeStatus{Scope: sc.cfg.Key, Kind: sc.cfg.Kind, Detail: g.scopeDetail(sc), ReadAt: sc.readAt, ReadDue: sc.readDue}
+		st := ScopeStatus{Scope: sc.cfg.Key, Name: sc.cfg.Name, Detail: g.scopeDetail(sc)}
 		st.Serving = st.Detail == ""
 		for _, b := range g.l.books {
 			if s := g.sets[b]; s.scope == sc && s.held {
@@ -240,25 +259,31 @@ func (l *ledger) runnerCounts(h int) []RunnerCounts {
 func (g *generation) orphans(sets []github.ScaleSet) []Orphan {
 	out := make([]Orphan, 0, len(sets))
 	for _, ss := range sets {
+		if sc := g.scopeConfig(ss.Scope); sc != nil {
+			ss.Name = sc.Name
+		}
 		o := Orphan{ScaleSet: ss}
-		if sc := g.scopeOf(ss.Scope); sc != nil {
-			o.Queued = len(sc.jobsOf(ss.Profile))
+		if sc := g.scopes[ss.Scope]; sc != nil {
+			for _, r := range sc.repos {
+				o.Queued += len(r.jobsOf(ss.Profile))
+			}
 		}
 		out = append(out, o)
 	}
 	return out
 }
 
-// unserved counts the queued jobs of profiles with no scale set in their
-// scope; g.mu is held.
+// unserved counts, for each repository, the queued jobs of profiles with no
+// scale set for it; g.mu is held.
 func (g *generation) unserved() []SetCounts {
 	var out []SetCounts
-	for i := range g.cfg.Scopes {
-		sc := g.scopes[g.cfg.Scopes[i].Key]
+	for i := range g.cfg.Repos {
+		r := g.repos[g.cfg.Repos[i].Key]
 		for j := range g.cfg.Profiles {
-			pr := &g.cfg.Profiles[j]
-			if n := len(sc.jobsOf(pr.Name)); n > 0 && g.bookOf(sc.cfg.Key, pr.Name) == nil {
-				out = append(out, SetCounts{Scope: sc.cfg.Key, Profile: pr.Name, Queued: n})
+			name := g.cfg.Profiles[j].Name
+			sc := r.at(name)
+			if n := len(r.jobsOf(name)); n > 0 && (sc == nil || g.bookOf(sc.cfg.Key, name) == nil) {
+				out = append(out, SetCounts{Scope: r.cfg.Key, Name: r.cfg.Name, Profile: name, Queued: n})
 			}
 		}
 	}

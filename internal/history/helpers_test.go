@@ -15,7 +15,7 @@ var (
 	// queued is when the test's job was queued; it is assigned 10 seconds
 	// later, a runner takes it after 30 and it finishes after 5 minutes.
 	queued = time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
-	ss     = github.ScaleSet{Scope: "acme", Profile: "small", ID: 3}
+	ss     = github.ScaleSet{Scope: "org/1/small", Name: "acme", Profile: "small", ID: 3}
 )
 
 // openStore answers an open store that the test's end closes.
@@ -105,7 +105,7 @@ func blob(t *testing.T, st *store.Store, id uint64) (store.Blob, bool) {
 }
 
 func settings(runs, evidence time.Duration) *config.Config {
-	return &config.Config{History: config.History{Runs: runs, Evidence: evidence}}
+	return &config.Config{History: config.History{Runs: config.Days(runs / day), Evidence: config.Days(evidence / day)}}
 }
 
 const day = 24 * time.Hour

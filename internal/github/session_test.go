@@ -16,13 +16,9 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-const sessionLayout = `scopes:
-  - repo: acme/app
-profiles:
-  small: {}
-`
+var sessionLayout = []config.Scope{served("acme/app", "small")}
 
-var appSmallSet = ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
+var appSmallSet = ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}
 
 // listenFixture is one scale set on the broker, served by Listen until the
 // handler's stop runs.
@@ -45,7 +41,7 @@ func newListen(t *testing.T) *listenFixture {
 	b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
 	c := &clock{t: time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)}
 	waits := clockSleep(t, c)
-	s, _, m, rec := newTestScaleSets(t, f, gh, c)
+	s, m, rec := newTestScaleSets(t, f, gh, c)
 	return &listenFixture{b: b, cfg: cfg, s: s, m: m, rec: rec, c: c, waits: waits, h: &handler{capacity: 1}}
 }
 

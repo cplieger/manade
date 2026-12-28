@@ -56,7 +56,9 @@ func section(allow ...string) *config.Host {
 	h := &config.Host{Name: "lan", DNS: config.DefaultDNS, Egress: config.Egress{Internet: true}}
 	for _, a := range allow {
 		h.Egress.Allow = append(h.Egress.Allow, config.Allow{
-			To: pfx(a), Protocol: config.ProtocolTCP, Ports: []config.PortRange{{First: 5432, Last: 5432}},
+			To:       config.Destination{Prefix: pfx(a)},
+			Protocol: config.ProtocolTCP,
+			Ports:    []config.PortRange{{First: 5432, Last: 5432}},
 		})
 	}
 	return h

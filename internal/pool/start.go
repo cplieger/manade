@@ -94,7 +94,7 @@ func (g *generation) start(parent context.Context, j launch) {
 	g.mu.Lock()
 	scope := g.sets[b].scope.cfg
 	g.mu.Unlock()
-	jit, err := g.gh.ScaleSets.JIT(ctx, scope, b.ss, r.name)
+	jit, err := g.side(&scope.Place).ScaleSets.JIT(ctx, scope, b.ss, r.name)
 	if err != nil {
 		g.mu.Lock()
 		g.l.end(b, r.name, g.now())
@@ -104,7 +104,7 @@ func (g *generation) start(parent context.Context, j launch) {
 		}
 		g.mu.Unlock()
 		if parent.Err() == nil {
-			g.log.Warn("Registering a runner failed, so the start is retried", "scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name, "error", err)
+			g.log.Warn("Registering a runner failed, so the start is retried", "scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 		}
 		g.poke()
 		return
@@ -122,7 +122,10 @@ func (g *generation) start(parent context.Context, j launch) {
 // reconciler repeats the POST by name until a list judges it. Nothing is
 // sent, or sent again, for a scope not proven private.
 func (g *generation) post(ctx context.Context, b *book, r *runner) {
-	if !g.look(ctx, b) {
+	g.mu.Lock()
+	sc := g.sets[b].scope
+	g.mu.Unlock()
+	if !g.look(ctx, sc) {
 		g.giveUp(ctx, b, r)
 		return
 	}
@@ -157,12 +160,12 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	case !held || err == nil:
 	case refused:
 		g.log.Warn("A host refused a runner, so its registration is removed and its slot freed", "host", h.cfg.Name,
-			"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name, "error", err)
+			"scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 		g.unregister(ctx, b.ss.Scope, r.name, r.id)
 		wake(h.wake)
 	case !errors.Is(ctx.Err(), context.Canceled):
 		g.log.Warn("A host did not answer a runner's start, so the start is sent again by name", "host", h.cfg.Name,
-			"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name, "error", err)
+			"scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 	}
 	g.poke()
 }
@@ -194,7 +197,7 @@ func (g *generation) unregister(ctx context.Context, scope, name string, id int6
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
-	err := g.gh.ScaleSets.RemoveRunner(ctx, cfg, id)
+	err := g.side(&cfg.Place).ScaleSets.RemoveRunner(ctx, cfg, id)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	owed := g.removals(scope)
@@ -203,7 +206,7 @@ func (g *generation) unregister(ctx context.Context, scope, name string, id int6
 		return
 	}
 	if _, again := owed[name]; !again && !errors.Is(err, github.ErrRunnerBusy) {
-		g.log.Warn("Removing a runner's registration failed, so each pass retries it", "scope", scope, "runner", name, "error", err)
+		g.log.Warn("Removing a runner's registration failed, so each pass retries it", "scope", cfg.Name, "runner", name, "error", err)
 	}
 	owed[name] = id
 }
@@ -221,15 +224,25 @@ func (g *generation) removals(key string) map[string]int64 {
 	return g.departed[key]
 }
 
-// scopeConfig is the settings' scope with key, or a dropped one an earlier
-// generation held, which its runners deregister under; nil for one no
-// generation of this process held. It reads only what takeOver set before
-// the generation runs, so it takes no lock.
+// scopeConfig is the settings' scope with key, or one they no longer serve,
+// which its runners deregister under; nil for one GitHub's last readings do not
+// know. It reads nothing that changes, so it takes no lock.
 func (g *generation) scopeConfig(key string) *config.Scope {
 	if sc := g.scopes[key]; sc != nil {
 		return sc.cfg
 	}
-	return g.gone[key]
+	if sc, ok := g.place(key); ok {
+		return &sc
+	}
+	return nil
+}
+
+// nameOf is what a person calls the scope with key, or key where nobody knows.
+func (g *generation) nameOf(key string) string {
+	if sc := g.scopeConfig(key); sc != nil {
+		return sc.Name
+	}
+	return key
 }
 
 // unregisterPending retries every registration removal still owed.

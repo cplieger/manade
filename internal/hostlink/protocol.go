@@ -6,6 +6,7 @@ package hostlink
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -85,8 +86,8 @@ func helloFrom(hd http.Header) (Hello, error) {
 		Name: hd.Get(headerName), Build: hd.Get(headerBuild),
 		Instance: hd.Get(headerInstance), Section: hd.Get(headerSection),
 	}
-	if err := config.CheckHostName(h.Name); err != nil {
-		return Hello{}, fmt.Errorf("%s: %w", headerName, err)
+	if !config.IsHostName(h.Name) {
+		return Hello{}, errors.New(headerName + ": want a lowercase DNS label")
 	}
 	return h, nil
 }

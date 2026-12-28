@@ -30,15 +30,15 @@ func channel(version string) (major int, dev bool) {
 }
 
 // ImageRef is the reference profile p's image is pulled by on a host built
-// at version: its image field, or the shipped image's moving tag of the
+// at version: the one it names, or a shipped image's moving tag of the
 // host's major and channel, so a host never follows a job image of a
 // contract it cannot run.
 func ImageRef(p *config.Profile, version string) string {
-	if p.Image != "" {
+	if !p.Shipped() {
 		return p.Image
 	}
 	major, dev := channel(version)
-	tag := p.RunnerImage + "-v" + strconv.Itoa(major)
+	tag := p.Image + "-v" + strconv.Itoa(major)
 	if dev {
 		tag += "-dev"
 	}

@@ -59,18 +59,17 @@ var JobReasons = []JobReason{
 // state (hostapi.SectionState) or a profile's readiness reason
 // (hostapi.Reason) is passed through as its own text.
 const (
-	detailEnsureFailed         = "ensure_failed"
-	detailNotConnected         = "github_not_connected"
-	detailEnterpriseNeedsToken = "enterprise_needs_token"
-	detailHeldByOtherPool      = "held_by_other_pool"
-	detailScaleSetLost         = "scale_set_lost"
-	detailPublic               = "public"
-	DetailVisibilityUnproved   = "visibility_unproved"
-	detailQueueReadPartial     = "queue_read_partial"
-	detailPoolStopping         = "pool_stopping"
-	detailAdopting             = "adopting"
-	detailCapacityOverLimits   = "capacity_over_limits"
-	detailProfileRefused       = "profile_refused"
+	detailEnsureFailed       = "ensure_failed"
+	detailNotConnected       = "github_not_connected"
+	detailHeldByOtherPool    = "held_by_other_pool"
+	detailScaleSetLost       = "scale_set_lost"
+	detailPublic             = "public"
+	DetailVisibilityUnproved = "visibility_unproved"
+	detailQueueReadPartial   = "queue_read_partial"
+	detailPoolStopping       = "pool_stopping"
+	detailAdopting           = "adopting"
+	detailCapacityOverLimits = "capacity_over_limits"
+	detailProfileRefused     = "profile_refused"
 )
 
 // Waiting is one job waiting for a runner: an assignment GitHub made with
@@ -80,8 +79,9 @@ const (
 type Waiting struct {
 	Created time.Time
 	github.ScaleSet
-	Name   string
-	Reason JobReason
+	// Repo is the job's repository, "" for one GitHub has assigned.
+	Repo, Name string
+	Reason     JobReason
 	// Detail names the cause beside scope_not_served, and HeldBy the
 	// other pool's owner beside held_by_other_pool.
 	Detail, HeldBy string
@@ -121,7 +121,7 @@ func (g *generation) waiting(now time.Time, a *allocation) []Waiting {
 		}
 		rank := 0
 		for _, j := range b.asg.waiting(b.jobs) {
-			w := Waiting{ScaleSet: b.ss, Created: j.Created, Name: j.Name, RunID: j.RunID}
+			w := Waiting{ScaleSet: b.ss, Repo: j.Repo, Created: j.Created, Name: j.Name, RunID: j.RunID}
 			switch {
 			case now.Before(b.skipped[jobKey{j.Name, j.RunID}].until):
 				w.Reason = jobUnassignable
@@ -277,7 +277,7 @@ func (g *generation) unservedDetail(b *book) string {
 	switch {
 	case g.stopping:
 		return detailPoolStopping
-	case !g.credentialed:
+	case !g.connected(&s.scope.cfg.Place):
 		return detailNotConnected
 	case s.scope.public:
 		return detailPublic
@@ -301,12 +301,13 @@ func (g *generation) unensured() []Waiting {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
 		for j := range g.cfg.Profiles {
 			pr := &g.cfg.Profiles[j]
-			if !pr.Serves(sc.cfg.Key) || g.bookOf(sc.cfg.Key, pr.Name) != nil {
+			if !sc.cfg.Serves(pr.Name) || g.bookOf(sc.cfg.Key, pr.Name) != nil {
 				continue
 			}
-			for _, job := range sc.jobsOf(pr.Name) {
+			jobs, unsure := sc.jobsOf(pr.Name)
+			for _, job := range append(jobs, unsure...) {
 				out = append(out, Waiting{
-					Scope: sc.cfg.Key, Profile: pr.Name, Created: job.Created, Name: job.Name, RunID: job.RunID,
+					Scope: sc.cfg.Key, Repo: job.Repo, Profile: pr.Name, Created: job.Created, Name: job.Name, RunID: job.RunID,
 					Reason: jobScopeNotServed, Detail: ensureDetail(sc.ensureErr),
 				})
 			}
@@ -316,14 +317,13 @@ func (g *generation) unensured() []Waiting {
 }
 
 // ensureDetail names why a scope's scale sets were not ensured: no
-// credential, a credential that cannot serve the scope's kind, or a
-// failed call.
+// credential, no proof that it is private, or a failed call.
 func ensureDetail(err error) string {
 	switch {
 	case errors.Is(err, errNoCredential):
 		return detailNotConnected
-	case errors.Is(err, github.ErrEnterpriseNeedsToken):
-		return detailEnterpriseNeedsToken
+	case errors.Is(err, errUnproven):
+		return DetailVisibilityUnproved
 	}
 	return detailEnsureFailed
 }

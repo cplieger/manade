@@ -55,7 +55,7 @@ type accepted struct {
 type row int
 
 const (
-	// rowAtOnce is a change of the profiles or images.refresh, which the
+	// rowAtOnce is a change of the profiles or the refresh interval, which the
 	// rules are not built from, or of the dial address, whose sets the
 	// link's change loads (supervisor.dialsChanged).
 	rowAtOnce row = iota
@@ -95,23 +95,20 @@ func check(self *config.Self, sec *hostapi.Section) (*accepted, error) {
 	if err != nil {
 		return nil, &hostapi.SectionRefusedError{Errors: []hostapi.SectionProblem{{Path: "settings", Message: "want one JSON object: the document is not valid JSON"}}}
 	}
-	cfg, err := config.ParseSection(self, sec.Settings)
-	if fe, ok := errors.AsType[config.FieldErrors](err); ok {
-		return nil, refusedError(fe)
+	cfg, err := config.ParsePart(self, sec.Settings)
+	if pe, ok := errors.AsType[*config.PartError](err); ok {
+		out := make([]hostapi.SectionProblem, len(pe.Findings))
+		for i := range pe.Findings {
+			f := &pe.Findings[i]
+			out[i] = hostapi.SectionProblem{Path: cmp.Or(f.Path, "settings"), Message: string(f.Code)}
+		}
+		return nil, &hostapi.SectionRefusedError{Errors: out}
 	}
 	if err != nil {
 		return nil, err
 	}
 	h, _ := cfg.Host(self.Name)
 	return &accepted{cfg: cfg, host: h, raw: *sec, hash: hash}, nil
-}
-
-func refusedError(fe []config.FieldError) *hostapi.SectionRefusedError {
-	out := make([]hostapi.SectionProblem, len(fe))
-	for i, e := range fe {
-		out[i] = hostapi.SectionProblem{Path: cmp.Or(e.Path, "settings"), Message: e.Message}
-	}
-	return &hostapi.SectionRefusedError{Errors: out}
 }
 
 // stateLimit bounds the state file: two sections and a refusal's errors,
@@ -267,7 +264,7 @@ type pendingSection struct {
 // read in the namespace as it is. The job bridge's own route goes with the
 // restart, and a namespace whose IPv6 the host turned off has no IPv6
 // address to read until it boots.
-func (n *hostNet) hostRefusals(h *config.Host, r row) ([]config.FieldError, error) {
+func (n *hostNet) hostRefusals(h *config.Host, r row) ([]hostapi.SectionProblem, error) {
 	if r != rowRestart {
 		return netsetup.Conflicts(n.Subnet, h), nil
 	}
@@ -313,7 +310,7 @@ func (s *supervisor) deliver(ctx context.Context, sec *hostapi.Section) (hostapi
 	}
 	ans, err := deliver(ctx, next)
 	if err == nil && s.link != nil {
-		s.link.sectionAddress(ctx, next.cfg.HostAddress)
+		s.link.sectionAddress(ctx, next.cfg.Installation.HostAddress)
 	}
 	return ans, err
 }
@@ -328,7 +325,7 @@ func (s *supervisor) deliverFirst(ctx context.Context, next *accepted) (hostapi.
 		return hostapi.SectionAnswer{}, err
 	}
 	if len(refusals) > 0 {
-		sr := refusedError(refusals)
+		sr := &hostapi.SectionRefusedError{Errors: refusals}
 		s.refuse(&next.raw, sr)
 		return hostapi.SectionAnswer{}, sr
 	}
@@ -348,7 +345,7 @@ func (s *supervisor) deliverFirst(ctx context.Context, next *accepted) (hostapi.
 // directly, which no rule of the waiting host's empty namespace blocks.
 // Facts it fails to read refuse nothing: the boot reads them again and
 // ends the run with the cause.
-func (s *supervisor) firstRefusals(ctx context.Context, h *config.Host) ([]config.FieldError, error) {
+func (s *supervisor) firstRefusals(ctx context.Context, h *config.Host) ([]hostapi.SectionProblem, error) {
 	out, err := bootRefusals(ctx, s.seams, h)
 	if err != nil {
 		s.log.Warn("The host could not read its network's facts, so its boot judges the section", "error", err)
@@ -361,7 +358,7 @@ func (s *supervisor) firstRefusals(ctx context.Context, h *config.Host) ([]confi
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return []config.FieldError{{Path: config.HostPath(h.Name) + ".dns", Message: err.Error()}}, nil
+		return []hostapi.SectionProblem{{Path: "network.dns", Message: err.Error()}}, nil
 	}
 	return nil, nil
 }
@@ -391,7 +388,7 @@ func (s *supervisor) deliverUp(ctx context.Context, next *accepted) (hostapi.Sec
 		return hostapi.SectionAnswer{}, err
 	}
 	if len(refusals) > 0 {
-		sr := refusedError(refusals)
+		sr := &hostapi.SectionRefusedError{Errors: refusals}
 		s.refuse(&next.raw, sr)
 		return hostapi.SectionAnswer{}, sr
 	}

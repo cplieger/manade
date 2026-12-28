@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -16,9 +15,9 @@ import (
 func (r *rig) listed(scope, profile string, runs ...int64) {
 	var jobs []github.QueuedJob
 	for i, run := range runs {
-		jobs = append(jobs, github.QueuedJob{Created: r.now.Add(time.Duration(i-len(runs)) * time.Minute), Name: "job", Profile: profile, RunID: run})
+		jobs = append(jobs, github.QueuedJob{Created: r.now.Add(time.Duration(i-len(runs)) * time.Minute), Name: "job", Profile: profile, Repo: scope, RunID: run})
 	}
-	r.p.queued(r.now, []github.Queue{{Scope: scope, Jobs: jobs, Complete: true}})
+	r.p.queued(r.now, []github.Queue{{Repo: scope, Jobs: jobs, Complete: true}})
 }
 
 // waitingRun answers the snapshot's waiting job of run.
@@ -116,7 +115,7 @@ func TestEachHostReasonAndTheJobReasonItGives(t *testing.T) {
 		}},
 		{name: "capacityOverLimits", host: hostNotReady, detail: "capacity_over_limits", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
 			cfg := cloneConfig(r.cfg)
-			cfg.Hosts[0].Capacity.Memory = 1 << 50
+			cfg.Hosts[0].Room.Memory = 1 << 50
 			r.apply(cfg)
 		}},
 		{name: "imagePulling", host: hostImagePulling, job: jobImagePulling, set: func(_ *testing.T, r *rig) {
@@ -251,7 +250,7 @@ func TestEachJobReason(t *testing.T) {
 		r := quietRig(t, oneHost())
 		r.gh.set(func(g *fakeGitHub) { g.ensureFail = true })
 		cfg := cloneConfig(r.cfg)
-		cfg.Scopes = append(cfg.Scopes, config.Scope{Key: "acme/web", Owner: "acme", Repo: "web", Kind: config.ScopeRepo, DefaultProfile: defaultOf(cfg, "acme/web")})
+		addRepo(cfg, "acme/web")
 		r.apply(cfg)
 		r.listed("acme/web", "small", 1)
 		snap := r.reg.Snapshot()
@@ -288,7 +287,7 @@ func TestEachJobReason(t *testing.T) {
 		}, app)
 		r := quietRig(t, cfg)
 		r.busy(r.small())
-		r.p.queued(r.now, []github.Queue{{Scope: app, Complete: true, Jobs: []github.QueuedJob{
+		r.p.queued(r.now, []github.Queue{{Repo: app, Complete: true, Jobs: []github.QueuedJob{
 			{Created: r.now.Add(-5 * time.Minute), Name: "big", Profile: "large", RunID: 7},
 			{Created: r.now.Add(-time.Minute), Name: "job", Profile: "small", RunID: 1},
 			{Created: r.now, Name: "job", Profile: "small", RunID: 2},

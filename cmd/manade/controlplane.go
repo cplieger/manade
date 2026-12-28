@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/history"
 	"github.com/cplieger/manade/internal/hostcheck"
 	"github.com/cplieger/manade/internal/hostlink"
@@ -49,13 +50,13 @@ var (
 	listenAdmin = ownersock.Listen
 	listenTLS   = httpserver.Listen
 	runOps      = httpserver.RunWithOps
+	connect     = github.Connection
 	drainHook   = func() {}
 )
 
-// firstBoot is the settings a first boot creates, the local host and the
-// default profile at their defaults, and the only settings the control
-// plane serves until the settings store holds a document; a test seam.
-var firstBoot = `{"hosts": {"default": {}}, "profiles": {"default": {}}}`
+// firstBoot answers the only settings the control plane serves until it stores
+// any; a test seam.
+var firstBoot = config.Defaults
 
 // serveControlPlane runs the control plane until ctx ends. The ops
 // listener binds first and stops last, so /healthz and /readyz answer
@@ -163,14 +164,18 @@ var stopped = (*store.Store).Stopped
 // serveStore runs the pool and its loops over st until ctx ends or the store
 // stops.
 func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
-	gh, err := githubSide(&r.cfg.GitHub, r.metrics, r.log)
+	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
+	defer closeKeys(keys, r.log)
+	secrets := secretsOf(keys)
+	atGitHub, err := newAccountsSide(r, st, secrets, firstBoot())
 	if err != nil {
-		r.log.Error("The control plane could not build its GitHub client", "error", err)
+		r.log.Error("The control plane could not build its way to GitHub", "error", err)
 		return 1
 	}
-	first, err := poolSettings(firstBoot, 1, gh)
+	defer atGitHub.close(ctx)
+	first, err := atGitHub.first(ctx)
 	if err != nil {
-		r.log.Error("The first run's settings do not validate", "error", err)
+		r.log.Error("The control plane could not work out whom it serves", "error", err)
 		return 1
 	}
 	ln, err := listenHosts(hostsSocket)
@@ -185,8 +190,6 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	}
 	// httpserver.Run closes it too; a second Close is harmless.
 	defer aln.Close()
-	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
-	defer closeKeys(keys, r.log)
 
 	// The pool's shutdown removes idle runners over the host links and
 	// records their exits, so the host listeners and the recorder stop only
@@ -195,7 +198,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	defer stopPool()
 	after, stopAfter := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopAfter()
-	hosts, err := startHosts(ctx, r, st, keys)
+	hosts, err := startHosts(ctx, r, st, secrets)
 	if err != nil {
 		r.log.Error("The control plane could not start its enrolment", "error", err)
 		return 1
@@ -204,12 +207,12 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(first, &pool.Deps{
 		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: settleLog{r.log},
-		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Log: r.log,
+		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: atGitHub.readAgain, Log: r.log,
 	})
 	settings := func() *config.Config { return first.Config }
 	keeper := history.NewHousekeeper(st, settings, r.log)
 	adm := httpserver.New(admin.Handler(&admin.Options{
-		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return settings().HostAddress }, Log: r.log,
+		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return settings().Installation.HostAddress }, Log: r.log,
 	}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})
@@ -245,6 +248,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	})
 	wg.Go(func() { rec.Run(after) })
 	wg.Go(func() { keeper.Run(after) })
+	wg.Go(func() { atGitHub.run(poolCtx, reg.Apply) })
 	poolDone := make(chan struct{})
 	go func() {
 		reg.Run(poolCtx)
@@ -254,7 +258,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	if r.tls != nil {
 		running = append(running, "hosts_listen", r.tls.Addr().String())
 	}
-	r.log.Info("The control plane is running", append(running, "github", gh != nil)...)
+	r.log.Info("The control plane is running", running...)
 	<-poolCtx.Done()
 	r.health.beginDrain()
 	drainHook()

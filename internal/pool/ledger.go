@@ -65,14 +65,13 @@ type ledger struct {
 // whose max_runners it counts against.
 type stray struct {
 	// created is when this process took it; its lifetime counts from there.
-	created time.Time
-	// scope is the key of the scope it registered in.
-	scope         string
+	created       time.Time
 	res           res
 	host, profile int
 	// recheck marks a record a generation change left with no scale set:
 	// the next listing judges it as an adoption, so an idle one is removed.
-	recheck bool
+	// busy reports that it had a job then.
+	recheck, busy bool
 }
 
 // hostBook is one host's budget and gates.
@@ -103,15 +102,15 @@ type profileBook struct {
 }
 
 func newLedger(cfg *config.Config) *ledger {
-	l := &ledger{byName: map[string]int{}, strays: map[string]stray{}, held: make([]bool, len(cfg.Hosts)), need: make([]res, len(cfg.Hosts)), reserveAfter: cfg.HeadReserveAfter}
+	l := &ledger{byName: map[string]int{}, strays: map[string]stray{}, held: make([]bool, len(cfg.Hosts)), need: make([]res, len(cfg.Hosts)), reserveAfter: cfg.Pool.HeadReserve.Duration()}
 	hostAt := map[string]int{}
 	for i := range cfg.Hosts {
-		c := &cfg.Hosts[i].Capacity
-		hb := hostBook{budget: res{c.MilliCPUs, c.Memory, unbounded, unbounded}, ready: make([]bool, len(cfg.Profiles)), reported: c.MilliCPUs == 0}
-		if c.Disk > 0 {
+		c := cfg.Hosts[i].Budget() // a number below 0 holds no job
+		hb := hostBook{budget: res{c.MilliCPUs, c.Memory, unbounded, unbounded}, ready: make([]bool, len(cfg.Profiles)), reported: cfg.Hosts[i].Room == nil}
+		if c.Disk != 0 {
 			hb.budget.disk, hb.disk = c.Disk, true
 		}
-		if c.MaxRunners > 0 {
+		if c.MaxRunners != 0 {
 			hb.budget.runners = int64(c.MaxRunners)
 		}
 		hostAt[cfg.Hosts[i].Name] = i
@@ -131,8 +130,6 @@ func newLedger(cfg *config.Config) *ledger {
 
 // book is one scale set's records.
 type book struct {
-	standSince    time.Time
-	standEnded    time.Time
 	unplacedSince time.Time
 	lastAssigned  time.Time
 	asg           *assignments
@@ -144,7 +141,6 @@ type book struct {
 	jobs          []github.QueuedJob
 	flight        flight
 	profile       int
-	org           bool
 	claimant      bool
 	serve         bool
 	fundable      bool
@@ -155,8 +151,8 @@ type book struct {
 // headroom it carried stays reserved while GitHub may still fill it.
 type flight struct {
 	// funded is how many waiting jobs the figure funded.
-	figure, funded   int
-	standing, active bool
+	figure, funded int
+	active         bool
 }
 
 // misses counts polls that left a funded slot unfilled; first is when the
@@ -198,7 +194,10 @@ type runner struct {
 	// closing is the reason the pool decided the record closes with, ""
 	// until it decided.
 	closing ExitReason
-	res     res
+	// repository is whose job it runs, by the name a message gave, "" for
+	// one no message named.
+	repository string
+	res        res
 	// id is the registration's ID, 0 until GitHub answers its JIT config.
 	id int64
 	// answered is the host's sequence number at the POST's answer, 0
@@ -214,10 +213,10 @@ type runner struct {
 }
 
 // addBook records a scale set; its profile is one the config defines.
-func (l *ledger) addBook(ss github.ScaleSet, org bool) *book {
+func (l *ledger) addBook(ss github.ScaleSet) *book {
 	b := &book{
 		asg: newAssignments(), runners: map[string]*runner{}, skipped: map[jobKey]skip{},
-		pend: make([]int, len(l.hosts)), ss: ss, profile: l.byName[ss.Profile], org: org,
+		pend: make([]int, len(l.hosts)), ss: ss, profile: l.byName[ss.Profile],
 	}
 	l.books = append(l.books, b)
 	return b
@@ -325,30 +324,13 @@ func sum(xs []int) int {
 	return n
 }
 
-// standOrder is the order standing slots are offered in: organization and
-// enterprise scale sets by when their last standing slot ended, never-held
-// first, then repository scale sets, most recently assigned first.
+// standOrder is the order standing slots are offered in: the scale sets most
+// recently assigned a job first.
 func (l *ledger) standOrder() []int {
 	order := make([]int, len(l.books))
 	for i := range order {
 		order[i] = i
 	}
-	slices.SortStableFunc(order, func(i, j int) int {
-		x, y := l.books[i], l.books[j]
-		switch {
-		case x.org != y.org:
-			return b2i(y.org) - b2i(x.org)
-		case x.org:
-			return x.standEnded.Compare(y.standEnded)
-		}
-		return y.lastAssigned.Compare(x.lastAssigned)
-	})
+	slices.SortStableFunc(order, func(i, j int) int { return l.books[j].lastAssigned.Compare(l.books[i].lastAssigned) })
 	return order
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }

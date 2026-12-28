@@ -73,7 +73,7 @@ func (g *generation) polled(ss github.ScaleSet, poll *github.Poll) {
 			if !e.Queued.IsZero() && !e.RunnerAssigned.IsZero() {
 				g.d.Metrics.JobAssigned(ss.Profile, e.RunnerAssigned.Sub(e.Queued))
 			}
-			g.log.Info("Job started", "scope", ss.Scope, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
+			g.log.Info("Job started", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
 				"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128))
 		case github.Completed:
 			if e.Runner == "" {
@@ -83,7 +83,7 @@ func (g *generation) polled(ss github.ScaleSet, poll *github.Poll) {
 			if !e.RunnerAssigned.IsZero() && !e.Finished.IsZero() {
 				g.d.Metrics.JobFinished(ss.Profile, jobResult(e.Result), e.Finished.Sub(e.RunnerAssigned))
 			}
-			g.log.Info("Job finished", "scope", ss.Scope, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
+			g.log.Info("Job finished", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
 				"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128), "result", textsafe.SanitizeSingleLineBounded(e.Result, 32))
 		}
 	}
@@ -150,12 +150,12 @@ func (g *generation) scopeDetail(sc *scope) string {
 	switch {
 	case g.stopping:
 		return detailPoolStopping
-	case !g.credentialed:
+	case !g.connected(&sc.cfg.Place):
 		return detailNotConnected
-	case sc.ensureErr != nil:
-		return ensureDetail(sc.ensureErr)
 	case sc.public:
 		return detailPublic
+	case sc.ensureErr != nil:
+		return ensureDetail(sc.ensureErr)
 	case anySet(func(s *set) bool { return s.lost }):
 		return detailScaleSetLost
 	case anySet(func(s *set) bool { return s.held }):
@@ -166,31 +166,37 @@ func (g *generation) scopeDetail(sc *scope) string {
 	return ""
 }
 
-// queued takes one sweep's reads, the sweep ending at ended. A scope read
-// in part keeps its last whole read and funds nothing new until a sweep
-// reads it whole.
+// queued takes one sweep's reads, the sweep ending at ended. A repository read
+// in part keeps its last whole read, which funds nothing: its jobs may have
+// started since.
 func (g *generation) queued(ended time.Time, qs []github.Queue) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	fresh := map[*scope]bool{}
 	for _, q := range qs {
-		sc := g.scopes[q.Scope]
-		if sc == nil {
+		r := g.repos[q.Repo]
+		if r == nil {
 			continue
 		}
-		sc.partial = !q.Complete
+		r.partial = !q.Complete
 		if !q.Complete {
 			continue
 		}
-		sc.jobs, sc.readAt, sc.readDue = q.Jobs, ended, q.Next
-		for _, b := range g.l.books {
-			if g.sets[b].scope != sc {
-				continue
-			}
-			for _, sk := range g.l.reread(b, sc.jobsOf(b.ss.Profile), ended) {
-				g.log.Warn("GitHub did not assign a queued job, so the pool skips it until its retry time",
-					"scope", b.ss.Scope, "profile", b.ss.Profile, "run_id", sk.job.RunID,
-					"job", textsafe.SanitizeSingleLineBounded(sk.job.Name, 128), "retry", sk.until.UTC().Format(time.RFC3339))
-			}
+		r.take(&q, ended)
+		for _, sc := range r.scopes {
+			fresh[sc] = true
+		}
+	}
+	for _, b := range g.l.books {
+		sc := g.sets[b].scope
+		if !fresh[sc] {
+			continue
+		}
+		jobs, unsure := sc.jobsOf(b.ss.Profile)
+		for _, sk := range g.l.reread(b, jobs, ended, unsure...) {
+			g.log.Warn("GitHub did not assign a queued job, so the pool skips it until its retry time",
+				"scope", b.ss.Name, "profile", b.ss.Profile, "run_id", sk.job.RunID,
+				"job", textsafe.SanitizeSingleLineBounded(sk.job.Name, 128), "retry", sk.until.UTC().Format(time.RFC3339))
 		}
 	}
 	g.gate()

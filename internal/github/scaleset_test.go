@@ -19,19 +19,10 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-const setLayout = `scopes:
-  - repo: acme/app
-  - org: acme
-    runner_group: CI
-    default_profile: small
-profiles:
-  small: {}
-  big: {scopes: [acme/app]}
-  wide: {scopes: [acme/app]}
-  fresh: {scopes: [acme/app]}
-  going: {deleting: true, retiring: [acme]}
-  gone: {deleting: true}
-`
+var setLayout = []config.Scope{
+	served("acme/app", "small", "big", "wide", "fresh"),
+	grouped("CI", served("acme", "small", "going")),
+}
 
 // ids maps each scale set's profile to its ID.
 func ids(sets []ScaleSet) map[string]int {
@@ -53,7 +44,7 @@ func TestEnsure(t *testing.T) {
 	b.set(3, fakeSet{name: "small", labels: []string{"small"}, group: 7, disableUpdate: true})
 	b.set(4, fakeSet{name: "big", labels: []string{"big"}, group: 1})
 	b.set(5, fakeSet{name: "wide", labels: []string{"other"}, group: 1, disableUpdate: true})
-	s, _, m, rec := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, m, rec := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 
 	repo, err := s.Ensure(t.Context(), cfg, scope(t, cfg, "acme/app"))
 	if err != nil {
@@ -70,7 +61,7 @@ func TestEnsure(t *testing.T) {
 			t.Errorf("scale sets = %v, want 1, 4 and 5 kept and fresh created as 101", got)
 		}
 		for _, ss := range repo {
-			if ss.Scope != "acme/app" {
+			if ss.Scope != "repo/11" || ss.Name != "acme/app" {
 				t.Errorf("scale set %+v names another scope", ss)
 			}
 		}
@@ -121,14 +112,14 @@ func TestJIT(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
 	newBroker(t, f, "acme/app")
-	s, _, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
-	ss := ScaleSet{Scope: "acme/app", Profile: "small", ID: 9}
-	j, err := s.JIT(t.Context(), scope(t, cfg, ss.Scope), ss, "manade-small-1")
+	s, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	ss := ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}
+	j, err := s.JIT(t.Context(), scope(t, cfg, ss.Name), ss, "manade-small-1")
 	if err != nil || j.Config != "jit-manade-small-1" || j.RunnerID != 501 {
 		t.Errorf("JIT = %+v, %v, want the config for the named runner and its registration ID", j, err)
 	}
 	f.route("/svc/_apis/runtime/runnerscalesets/9/generatejitconfig", reply(http.StatusForbidden, `{}`))
-	if _, err := s.JIT(t.Context(), scope(t, cfg, ss.Scope), ss, "manade-small-2"); err == nil {
+	if _, err := s.JIT(t.Context(), scope(t, cfg, ss.Name), ss, "manade-small-2"); err == nil {
 		t.Error("a refused JIT request succeeded")
 	}
 	if v := sample(t, m, `manade_github_errors_total{op="jit"}`); v != 1 {
@@ -140,7 +131,7 @@ func TestRemoveRunner(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
 	b := newBroker(t, f, "acme/app", "acme/old")
-	s, _, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	b.do(func(b *broker) {
 		b.remove[2] = http.StatusNotFound
 		b.remove[3] = http.StatusBadRequest
@@ -165,7 +156,7 @@ func TestRemoveRunner(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			sc := scope(t, cfg, "acme/app")
 			if tc.dropped {
-				sc = &config.Scope{Key: "acme/old", Owner: "acme", Repo: "old", Kind: config.ScopeRepo}
+				sc = &config.Scope{Key: "repo/99", Name: "acme/old", Owner: "acme", Repository: 99, Kind: config.ScopeRepo}
 			}
 			err := s.RemoveRunner(t.Context(), sc, tc.id)
 			switch {
@@ -181,91 +172,34 @@ func TestRemoveRunner(t *testing.T) {
 	}
 }
 
-const reinstallLayout = `scopes:
-  - repo: acme/app
-  - repo: solo/tool
-    installation_id: 77
-profiles:
-  small: {}
-`
-
-// A reinstall gives the installation a new ID, which the scope's client
-// cannot follow on its own: Recheck rebuilds it, and its session reopens.
-func TestRecheckRebuildsAfterReinstall(t *testing.T) {
+// An App installed anew has another installation, which the scope's client cannot
+// follow: it gets another, and signs for it with the App's key.
+func TestAnotherInstallationGetsAClientOfItsOwn(t *testing.T) {
 	f := newFake(t)
-	cfg, gh := load(t, true, reinstallLayout)
-	b := newBroker(t, f, "acme/app", "solo/tool")
-	b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
-	for _, id := range []string{"42", "43", "77"} {
-		f.route("/api/v3/app/installations/"+id+"/access_tokens", reply(http.StatusCreated,
+	cfg, gh := load(t, true, setLayout)
+	newBroker(t, f, "acme/app")
+	mint := func(id string) string { return "/api/v3/app/installations/" + id + "/access_tokens" }
+	for _, id := range []string{"42", "43"} {
+		f.route(mint(id), reply(http.StatusCreated,
 			`{"token":"ghs_scaleset`+id+`","expires_at":"`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`"}`))
 	}
-	f.app(42, "/repos/acme/app/installation")
-	f.route("/repos/solo/tool/installation", jsonOK(`{"id":77}`))
-	c := &clock{t: time.Now()}
-	clockSleep(t, c)
-	s, r, _, rec := newTestScaleSets(t, f, gh, c)
-	current := int64(42)
-	s.resolve = func(ctx context.Context, sc *config.Scope) (int64, error) {
-		if sc.Key == "acme/app" {
-			return current, nil
-		}
-		return r.installation(ctx, sc)
-	}
-	if _, err := s.JIT(t.Context(), scope(t, cfg, "solo/tool"), ScaleSet{Scope: "solo/tool", Profile: "small", ID: 5}, "r"); err != nil {
-		t.Fatalf("JIT(solo/tool) = %v", err)
-	}
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	h := &handler{capacity: 1}
-	h.after = func(n int) {
-		switch n {
-		case 1:
-			current = 43
-			if err := s.Recheck(ctx); err != nil {
-				t.Errorf("Recheck = %v", err)
-			}
-		case 2:
-			cancel()
+	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	before := *scope(t, cfg, "acme/app")
+	after := before
+	after.InstallationID = 43
+	for _, sc := range []*config.Scope{&before, &before, &after, &after} {
+		if _, err := s.JIT(t.Context(), sc, ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 5}, "r"); err != nil {
+			t.Fatalf("JIT on installation %d = %v", sc.InstallationID, err)
 		}
 	}
-	s.Listen(ctx, scope(t, cfg, "acme/app"), ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}, "manade", h)
-
-	t.Run("mintsWithTheAppJWT", func(t *testing.T) {
-		calls := f.seen("/api/v3/app/installations/42/access_tokens")
-		if len(calls) != 1 {
-			t.Fatalf("installation 42 mints = %d, want 1", len(calls))
-		}
-		auth := calls[0].header.Get("Authorization")
-		if jwt, ok := strings.CutPrefix(auth, "Bearer "); !ok || strings.Count(jwt, ".") != 2 || strings.Contains(auth, "PRIVATE KEY") {
-			t.Errorf("mint authorization = %q, want a signed JWT and never the key", auth)
-		}
-	})
-	t.Run("rebuiltOnTheNewInstallation", func(t *testing.T) {
-		if n := len(f.seen("/api/v3/app/installations/43/access_tokens")); n != 1 {
-			t.Errorf("installation 43 mints = %d, want 1 from the rebuilt client", n)
-		}
-		if len(h.opened) != 2 {
-			t.Errorf("sessions opened = %d, want 2: the first and the reopened one", len(h.opened))
-		}
-		b.do(func(b *broker) {
-			if b.closes != 2 {
-				t.Errorf("closes = %d, want the old session's and the shutdown's", b.closes)
-			}
-		})
-		if n := rec.CountLevel(slog.LevelInfo, "installation changed"); n != 1 {
-			t.Errorf("reinstall INFO lines = %d, want 1", n)
-		}
-	})
-	t.Run("configuredIDKept", func(t *testing.T) {
-		if n := len(f.seen("/api/v3/app/installations/77/access_tokens")); n != 1 {
-			t.Errorf("installation 77 mints = %d, want the one before Recheck", n)
-		}
-		if n := len(f.seen("/repos/solo/tool/installation")); n != 1 {
-			t.Errorf("solo/tool lookups = %d, want the one proof of its configured installation_id and none at Recheck", n)
-		}
-	})
+	old, anew := f.seen(mint("42")), f.seen(mint("43"))
+	if len(old) != 1 || len(anew) != 1 {
+		t.Fatalf("mints: %d for the old installation and %d for the new one, want one each", len(old), len(anew))
+	}
+	auth := old[0].header.Get("Authorization")
+	if jwt, ok := strings.CutPrefix(auth, "Bearer "); !ok || strings.Count(jwt, ".") != 2 || strings.Contains(auth, "PRIVATE KEY") {
+		t.Errorf("mint authorization = %q, want a signed JWT and never the key", auth)
+	}
 }
 
 // A recorded scale set is gone once GitHub answers 404 for its ID or names
@@ -276,16 +210,16 @@ func TestExists(t *testing.T) {
 	b := newBroker(t, f, "acme/app")
 	b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
 	b.set(2, fakeSet{name: "big", labels: []string{"big"}, group: 1, disableUpdate: true})
-	s, _, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	sc := scope(t, cfg, "acme/app")
 	for _, tc := range []struct {
 		name  string
 		ss    ScaleSet
 		found bool
 	}{
-		{name: "present", ss: ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}, found: true},
-		{name: "notFound", ss: ScaleSet{Scope: "acme/app", Profile: "small", ID: 9}},
-		{name: "anotherSetUnderTheID", ss: ScaleSet{Scope: "acme/app", Profile: "small", ID: 2}},
+		{name: "present", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}, found: true},
+		{name: "notFound", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}},
+		{name: "anotherSetUnderTheID", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			found, err := s.Exists(t.Context(), sc, tc.ss)
@@ -296,7 +230,7 @@ func TestExists(t *testing.T) {
 	}
 	t.Run("failureTellsNothing", func(t *testing.T) {
 		f.route("/svc/_apis/runtime/runnerscalesets/1", reply(http.StatusForbidden, `{}`))
-		if found, err := s.Exists(t.Context(), sc, ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}); err == nil {
+		if found, err := s.Exists(t.Context(), sc, ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}); err == nil {
 			t.Errorf("Exists on a failing GitHub = %v with no error, want the failure", found)
 		}
 	})
@@ -378,8 +312,8 @@ func TestFailedCarriesNoAnswerText(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
 	newBroker(t, f, "acme/app")
-	s, _, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
-	ss := ScaleSet{Scope: "acme/app", Profile: "small", ID: 9}
+	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	ss := ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}
 	ctx := scaleset.WithRequestRetry(t.Context(), noRetry)
 	for _, tc := range []struct {
 		name, want string
@@ -395,11 +329,38 @@ func TestFailedCarriesNoAnswerText(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f.route("/svc/_apis/runtime/runnerscalesets/9/generatejitconfig", tc.h)
-			_, err := s.JIT(ctx, scope(t, cfg, ss.Scope), ss, "manade-small-1")
+			_, err := s.JIT(ctx, scope(t, cfg, ss.Name), ss, "manade-small-1")
 			if want := "github: JIT config in acme/app: " + tc.want; err == nil || err.Error() != want {
 				t.Fatalf("JIT = %v, want %q", err, want)
 			}
 			clean(t, err.Error())
 		})
+	}
+}
+
+// A renamed repository keeps its number, and the address its runners register
+// at follows the new name.
+func TestARenamedRepositoryRegistersUnderItsNewName(t *testing.T) {
+	f := newFake(t)
+	b := newBroker(t, f, "acme/app", "acme/new")
+	b.set(9, fakeSet{name: "small", group: 1})
+	cfg, gh := load(t, false, appLayout)
+	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	sc := *scope(t, cfg, "acme/app")
+	ss := ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: "small", ID: 9}
+	registered := func(name string) int {
+		return len(f.seen("/api/v3/repos/" + name + "/actions/runners/registration-token"))
+	}
+	for range 2 {
+		if _, err := s.JIT(t.Context(), &sc, ss, "r"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sc.Name = "acme/new"
+	if _, err := s.JIT(t.Context(), &sc, ss, "r"); err != nil {
+		t.Fatal(err)
+	}
+	if before, after := registered("acme/app"), registered("acme/new"); before != 1 || after != 1 {
+		t.Errorf("registrations under the old name %d, under the new one %d; want one each", before, after)
 	}
 }

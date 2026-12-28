@@ -534,7 +534,7 @@
     },
     "host_address_unusable": {
       "no_effect": true,
-      "remediation": "Set pool.host_address as the message says, then ask for the join token again.",
+      "remediation": "Set installation.host_address as the message says, then ask for the join token again.",
       "status": 409
     },
     "host_listener_down": {

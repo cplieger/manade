@@ -1,9 +1,26 @@
+CREATE TABLE accounts(
+	number integer primary key, -- GitHub's
+	credential text not null, -- of credentials, also of one that is gone
+	name text not null,
+	organization integer not null check(organization in (0, 1)),
+	installation integer not null,
+	read_at integer, -- when its last whole reading began
+	problem text not null
+) strict;
 CREATE TABLE ca(
 	name text not null primary key check(name = 'pool'),
 	created_at integer not null,
 	certificate blob not null,
 	sealed_key text
 ) strict;
+CREATE TABLE credentials(
+	key text not null primary key,
+	name text not null,
+	kind text not null check(kind in ('app', 'token')),
+	binding integer not null check(binding > 0),
+	sealed_text text,
+	problem text not null
+) strict, without rowid;
 CREATE TABLE early_exits(
 	runner text not null primary key,
 	host text not null,
@@ -68,8 +85,14 @@ CREATE TABLE probes(
 	checks text not null check(json_valid(checks)),
 	dropped integer not null
 ) strict;
+CREATE TABLE repositories(
+	number integer primary key, -- GitHub's
+	account integer not null references accounts(number),
+	name text not null,
+	private integer not null check(private in (0, 1))
+) strict;
 CREATE TABLE routes(
-	scope text not null collate nocase primary key,
+	repo text not null primary key,
 	variable text not null,
 	value text not null,
 	written_at integer not null
@@ -110,17 +133,25 @@ CREATE TABLE runs(
 	peak_memory_bytes integer
 ) strict;
 CREATE TABLE scale_sets(
-	scope text not null collate nocase,
+	scope text not null,
 	profile text not null,
 	github_id integer not null,
 	ensured_at integer not null,
 	primary key(scope, profile)
+) strict, without rowid;
+CREATE TABLE serves(
+	repository integer not null,
+	account integer not null,
+	profile text not null,
+	leaving_at integer,
+	primary key(repository, account, profile)
 ) strict, without rowid;
 CREATE INDEX host_events_happened on host_events(happened_at);
 CREATE INDEX host_events_host on host_events(host, happened_at);
 CREATE INDEX journal_done on journal(done_at);
 CREATE INDEX probes_ended on probes(ended_at);
 CREATE INDEX probes_host on probes(host, ended_at);
+CREATE INDEX repositories_account on repositories(account);
 CREATE INDEX run_evidence_stored on run_evidence(stored_at);
 CREATE INDEX runs_age on runs(coalesce(ended_at, seen_at));
 CREATE INDEX runs_open on runs(host, runner) where runner <> '' and exit = '';

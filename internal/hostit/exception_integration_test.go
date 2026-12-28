@@ -90,14 +90,14 @@ func TestTheControlPlaneIsTheSupervisorsAlone(t *testing.T) {
 	addr := cp.at(gw)
 	h := startTLSHost(t, cp, "nas", hostVolume(t), cp.token(t, "nas", addr), "--add-host=registry.manadetest:"+gw.String())
 	h.link("")
-	boot := sectionOf("nas", `{"egress": {"internet": true}}`)
+	boot := settings(`{"egress": {"internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)
 	}
 	h.up(hashOf(t, boot))
 	h.load("base")
-	pulled := `"pulled": {"image": "registry.manadetest:` + cp.port + `/manadetest/none:1", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/true"]}`
-	full := sectionOf("nas", `{"egress": {"internet": true}}`, trueProfile, pulled)
+	pulled := `"pulled": {"image": "registry.manadetest:` + cp.port + `/manadetest/none:1", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/true"]}`
+	full := settings(`{"egress": {"internet": true}}`, trueProfile, pulled)
 	if _, err := h.deliver(2, full); err != nil {
 		t.Fatal(err)
 	}
@@ -168,15 +168,15 @@ func TestAnIPv6DialTargetOnAHostWithoutIPv6(t *testing.T) {
 	addr := cp.at(gw6)
 	h := startTLSHost(t, cp, "nas", hostVolume(t), cp.token(t, "nas", addr), "--network", network)
 	h.link("")
-	boot := sectionOf("nas", `{"egress": {"internet": true}}`)
+	boot := settings(`{"egress": {"internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)
 	}
 	h.up(hashOf(t, boot))
 	h.load("base")
-	job := `"v6": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/bash", "-c", ` +
+	job := `"v6": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/bash", "-c", ` +
 		`"if timeout 10 bash -c 'exec 3<>/dev/tcp/` + gw6.String() + `/` + cp.port + `'; then echo connected; else echo refused; fi"]}`
-	full := sectionOf("nas", `{"egress": {"internet": true}}`, job)
+	full := settings(`{"egress": {"internet": true}}`, job)
 	if _, err := h.deliver(2, full); err != nil {
 		t.Fatal(err)
 	}

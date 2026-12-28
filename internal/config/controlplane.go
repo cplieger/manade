@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/envx/v3"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/masked"
@@ -27,7 +26,9 @@ const defaultHostsAddr = ":7464"
 
 // ControlPlane is the control plane's environment.
 type ControlPlane struct {
-	GitHub GitHub
+	// Proxy is GITHUB_PROXY, for every call to GitHub: a URL ParseProxy
+	// accepts, zero without it. Its userinfo may hold a password.
+	Proxy masked.Secret
 	// DataDir holds the store; it is absolute.
 	DataDir string
 	// OpsAddr is the ops listener's address, never empty.
@@ -44,19 +45,6 @@ type ControlPlane struct {
 	// the default; the caller warns once its handler is installed.
 	LogLevelInvalid bool
 }
-
-// GitHub is the environment's GitHub credential, at most one of AppKey and
-// Token, and the proxy for every GitHub call.
-type GitHub struct {
-	AppKey *creds.AppKey
-	// Proxy is GITHUB_PROXY, a URL ParseProxy accepts, zero without it.
-	// Its userinfo may hold a password.
-	Proxy masked.Secret
-	Token masked.Secret
-}
-
-// Set reports whether the environment holds a credential.
-func (g *GitHub) Set() bool { return g.AppKey != nil || !g.Token.IsZero() }
 
 // LoadControlPlane reads the control plane's environment.
 func LoadControlPlane() (*ControlPlane, error) {
@@ -81,10 +69,7 @@ func LoadControlPlane() (*ControlPlane, error) {
 		if _, err := ParseProxy(raw); err != nil {
 			errs = append(errs, fmt.Errorf("config: GITHUB_PROXY: %w", err))
 		}
-		cp.GitHub.Proxy = masked.NewSecret(raw)
-	}
-	if err := readCredential(&cp.GitHub); err != nil {
-		errs = append(errs, err)
+		cp.Proxy = masked.NewSecret(raw)
 	}
 	if raw := envx.String(envx.K("ALLOWED_HOSTS")); raw != "" {
 		cp.AllowedHosts = httpserver.SplitHostSetting(raw)
@@ -121,42 +106,6 @@ func hostsAddr() (string, error) {
 		return "", errors.New("config: HOSTS_LISTEN_ADDR: want host:port, an address to listen on")
 	}
 	return addr, nil
-}
-
-// readCredential sets at most one credential form. No error quotes a secret
-// or a client ID: envx's errors name only the key.
-func readCredential(gh *GitHub) error {
-	var errs []error
-	secret := func(key envx.Key) (masked.Secret, bool) {
-		v, ok, err := envx.OptionalSecret(key)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("config: %w", err))
-		}
-		return v, ok
-	}
-	clientID := envx.String(envx.K("GITHUB_APP_CLIENT_ID"))
-	pemKey, hasKey := secret(envx.K("GITHUB_APP_PRIVATE_KEY"))
-	token, hasToken := secret(envx.K("GITHUB_TOKEN"))
-	if len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-	hasApp := clientID != "" || hasKey
-	switch {
-	case hasApp && hasToken:
-		return errors.New("config: set either GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY, or GITHUB_TOKEN, not both")
-	case hasToken:
-		gh.Token = token
-	case !hasApp:
-	case clientID == "" || !hasKey:
-		return errors.New("config: set GITHUB_APP_CLIENT_ID with GITHUB_APP_PRIVATE_KEY, or neither")
-	default:
-		key, err := creds.ParseAppKeyPEM(clientID, []byte(pemKey.Reveal()))
-		if err != nil {
-			return fmt.Errorf("config: GITHUB_APP_PRIVATE_KEY: %w", err)
-		}
-		gh.AppKey = key
-	}
-	return nil
 }
 
 // ParseProxy answers GITHUB_PROXY's value as a URL: http or https, a host,

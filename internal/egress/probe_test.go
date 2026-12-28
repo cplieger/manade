@@ -68,10 +68,10 @@ func TestPlanProbe(t *testing.T) {
 		{
 			name: "internet",
 			in: probeInput(config.Egress{Internet: true, Allow: []config.Allow{
-				{To: pfx("10.0.0.50/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
-				{To: pfx("192.168.2.0/24"), Protocol: config.ProtocolBoth, Ports: ports([2]uint16{8000, 8100})},
-				{To: pfx("192.168.3.0/31"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{22, 22})},
-				{To: pfx("192.168.4.4/32"), Protocol: config.ProtocolUDP, Ports: ports([2]uint16{514, 514})},
+				{To: config.Destination{Prefix: pfx("10.0.0.50/32")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
+				{To: config.Destination{Prefix: pfx("192.168.2.0/24")}, Protocol: config.ProtocolBoth, Ports: ports([2]uint16{8000, 8100})},
+				{To: config.Destination{Prefix: pfx("192.168.3.0/31")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{22, 22})},
+				{To: config.Destination{Prefix: pfx("192.168.4.4/32")}, Protocol: config.ProtocolUDP, Ports: ports([2]uint16{514, 514})},
 			}}),
 			want: []want{
 				{job, block, "172.18.0.1:1"},
@@ -285,10 +285,10 @@ func TestPlanProbe(t *testing.T) {
 			name: "allow entries opening blocked targets",
 			in: func() *ProbeInput {
 				in := probeInput(config.Egress{IPv6: true, Allow: []config.Allow{
-					{To: pfx("172.16.0.0/12"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{1, 65535})},
-					{To: pfx("10.0.0.53/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{53, 53})},
-					{To: pfx("10.0.0.54/32"), Protocol: config.ProtocolBoth, Ports: ports([2]uint16{1, 65535})},
-					{To: pfx("fd4d:6169:6e65::/48"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{1, 1})},
+					{To: config.Destination{Prefix: pfx("172.16.0.0/12")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{1, 65535})},
+					{To: config.Destination{Prefix: pfx("10.0.0.53/32")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{53, 53})},
+					{To: config.Destination{Prefix: pfx("10.0.0.54/32")}, Protocol: config.ProtocolBoth, Ports: ports([2]uint16{1, 65535})},
+					{To: config.Destination{Prefix: pfx("fd4d:6169:6e65::/48")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{1, 1})},
 				}}, addr("10.0.0.54"), addr("1.1.1.1"))
 				in.Self64 = pfx("2a01:e0a:1259:2710::/64")
 				return in
@@ -321,7 +321,7 @@ func TestPlanProbe(t *testing.T) {
 			name: "an enrolled host with its control plane on the LAN",
 			in: func() *ProbeInput {
 				in := probeInput(config.Egress{Internet: true, Allow: []config.Allow{
-					{To: pfx("192.168.1.0/24"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{7464, 7464})},
+					{To: config.Destination{Prefix: pfx("192.168.1.0/24")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{7464, 7464})},
 				}})
 				in.ControlPlane = &ControlPlane{
 					Newest:   Target{Addrs: []netip.Addr{addr("192.168.1.80"), addr("2001:db8:7::80")}, Port: 7464},
@@ -568,8 +568,9 @@ func TestPlanBound(t *testing.T) {
 		e := config.Egress{Internet: true}
 		for i := range 40 {
 			e.Allow = append(e.Allow, config.Allow{
-				To: pfx("10.0.0.1/32"), Protocol: config.ProtocolTCP,
-				Ports: ports([2]uint16{uint16(8000 + i), uint16(8000 + i)}),
+				To:       config.Destination{Prefix: pfx("10.0.0.1/32")},
+				Protocol: config.ProtocolTCP,
+				Ports:    ports([2]uint16{uint16(8000 + i), uint16(8000 + i)}),
 			})
 		}
 		p := PlanProbe(probeInput(e))
@@ -593,8 +594,8 @@ func TestPlanBound(t *testing.T) {
 func TestAnAllowEntrysCheckIsNamedByPosition(t *testing.T) {
 	t.Parallel()
 	p := PlanProbe(probeInput(config.Egress{Internet: true, Allow: []config.Allow{
-		{To: pfx("192.168.4.4/32"), Protocol: config.ProtocolUDP, Ports: ports([2]uint16{514, 514})},
-		{To: pfx("10.0.0.50/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
+		{To: config.Destination{Prefix: pfx("192.168.4.4/32")}, Protocol: config.ProtocolUDP, Ports: ports([2]uint16{514, 514})},
+		{To: config.Destination{Prefix: pfx("10.0.0.50/32")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
 	}}))
 	var names []string
 	for _, c := range p.Checks {

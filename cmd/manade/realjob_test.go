@@ -5,12 +5,12 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +18,7 @@ import (
 
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/manade/internal/admin"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
 )
@@ -34,16 +35,21 @@ const (
 )
 
 // realSettings are two machines that differ in one word, the internet, each
-// with one kind of job named after it, for one repository.
-const realSettings = `{
-	"pool": {"host_address": %[1]q},
-	"scopes": [{"repo": %[2]q, "default_profile": "manade-closed"}],
-	"hosts": {"closed": {}, "open": {"egress": {"internet": true}}},
-	"profiles": {
-		"manade-closed": {"hosts": ["closed"], "scopes": [%[2]q], "runner_image": "base", "cpus": 1, "memory": "2GiB"},
-		"manade-open": {"hosts": ["open"], "scopes": [%[2]q], "runner_image": "base", "cpus": 1, "memory": "2GiB"}
+// with one kind of job named after it, for the one repository.
+func realSettings(address string, repo int64) *config.Settings {
+	set := config.Defaults()
+	host, job := set.Hosts["default"], set.Profiles["default"]
+	clear(set.Hosts)
+	clear(set.Profiles)
+	set.Installation.HostAddress = address
+	for _, name := range []string{"closed", "open"} {
+		host.Egress.Internet = name == "open"
+		job.Hosts, job.MilliCPUs, job.Memory = []string{name}, 1000, 2<<30
+		set.Hosts[name], set.Profiles["manade-"+name] = host, job
 	}
-}`
+	set.Repositories = map[string]config.Repository{config.RepositoryKey(repo): {DefaultProfile: "manade-closed", WriteVariable: true}}
+	return set
+}
 
 // Two real jobs of a private repository wait at GitHub, "closed" and "open",
 // in the same workflow run as this test. manade takes them, each on a machine
@@ -61,13 +67,14 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = other.Close() })
 
-	old := firstBoot
-	firstBoot = fmt.Sprintf(realSettings, realGateway+":"+realPort, gh.repo)
+	old, dir := firstBoot, t.TempDir()
+	set := realSettings(realGateway+":"+realPort, gh.number(t))
+	firstBoot = func() *config.Settings { return set }
 	t.Cleanup(func() { firstBoot = old })
-	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("DATA_DIR", dir)
+	saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), gh.key)
 	useSocket(t)
 	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
-	t.Setenv("GITHUB_TOKEN", gh.key)
 	// Both hosts are one version behind, as after an update of the control
 	// plane alone.
 	hostapi.Version.Minor++
@@ -161,6 +168,16 @@ func realHost(t *testing.T, name string) string {
 // realGitHub reads the repository's workflow run and runners with the test's
 // key.
 type realGitHub struct{ repo, run, key string }
+
+// number is the repository's number.
+func (g *realGitHub) number(t *testing.T) int64 {
+	t.Helper()
+	var r struct {
+		ID int64 `json:"id"`
+	}
+	g.get(t, "", &r)
+	return r.ID
+}
 
 func (g *realGitHub) get(t *testing.T, path string, v any) {
 	t.Helper()

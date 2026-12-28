@@ -142,7 +142,7 @@ func TestAnAdoptedStartingRunnerOnAHeldHostIsNotDeleted(t *testing.T) {
 	big := r.book(app, "big")
 	r.reg.Opened(big.ss, github.Stats{})
 	r.reg.Opened(r.small().ss, github.Stats{})
-	r.p.queued(r.now, []github.Queue{{Scope: app, Jobs: []github.QueuedJob{job(1, "big", r.now)}, Complete: true}})
+	r.p.queued(r.now, []github.Queue{{Repo: app, Jobs: []github.QueuedJob{job(1, "big", r.now)}, Complete: true}})
 	r.now = r.now.Add(5 * time.Minute)
 	r.reg.Capacity(big.ss, r.now)
 	r.p.mu.Lock()

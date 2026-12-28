@@ -20,9 +20,6 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 		return 0, false
 	}
 	a := l.allocate(start)
-	if b.rotate(start) {
-		a = l.allocate(start)
-	}
 	l.keep(&a)
 	i := slices.Index(l.books, b)
 	figure := b.reserved() - l.takeBack(i, &a) + b.lost()
@@ -40,17 +37,10 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 		figure, grants = owed, nil
 	}
 	room, open := max(0, figure-owed), len(l.open(b, start))
-	f := flight{figure: figure, funded: min(open, room), standing: room > open, active: true}
-	switch {
-	case f.standing && b.standSince.IsZero():
-		b.standSince = start
-	case !f.standing && !b.standSince.IsZero():
-		b.standSince, b.standEnded = time.Time{}, start
-	}
 	for _, h := range grants {
 		b.pend[h]++
 	}
-	b.flight = f
+	b.flight = flight{figure: figure, funded: min(open, room), active: true}
 	l.settle(start)
 	return figure, above
 }
@@ -69,8 +59,16 @@ func (l *ledger) keep(a *allocation) {
 // its figure leaves out: GitHub refills a slot freed inside a poll at the
 // figure the poll began with. On each held host, the fewest slots whose
 // end covers what the head still needs past the free budget, at most its
-// running jobs and spare runners there; a claimant book is left whole.
+// running jobs and spare runners there; a claimant book is left whole. Where a
+// job of another book waits for a slot of the profile, which is at its cap,
+// one slot of a running job goes to it.
 func (l *ledger) takeBack(i int, a *allocation) int {
+	b := l.books[i]
+	next := a.turn[b.profile]
+	return max(l.takeForHead(i, a), min(b.busy(), b2i(next >= 0 && next != i)))
+}
+
+func (l *ledger) takeForHead(i int, a *allocation) int {
 	if a.claimant[i] {
 		return 0
 	}
@@ -83,6 +81,13 @@ func (l *ledger) takeBack(i int, a *allocation) int {
 		}
 	}
 	return n
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // spares answers, by held host, b's idle runners there that no assignment
@@ -144,18 +149,6 @@ func slotsFor(short, s res) int {
 	return int(k)
 }
 
-// rotate ends an organization or enterprise book's standing slot still
-// unfilled rotateAfter after the first poll carrying it began, so the next
-// goes to the one whose last slot ended longest ago. While the budget
-// covers all of them, the allocation that follows grants it again.
-func (b *book) rotate(start time.Time) bool {
-	if !b.org || b.standSince.IsZero() || start.Sub(b.standSince) < rotateAfter {
-		return false
-	}
-	b.standSince, b.standEnded = time.Time{}, start
-	return true
-}
-
 // opened takes a new session's statistics: its last figure no longer
 // stands, and its assignments get slots as far as the budget covers them.
 func (l *ledger) opened(b *book, st github.Stats, now time.Time) {
@@ -172,8 +165,7 @@ func (l *ledger) dropFlight(b *book, now time.Time) {
 }
 
 // polled takes an answered poll of b: its assignments, its runners' job
-// messages, whether it filled the standing slot it carried, and whether it
-// left a funded slot unfilled.
+// messages, and whether it left a funded slot unfilled.
 func (l *ledger) polled(b *book, p *github.Poll) {
 	slots := b.reserved() + b.lost()
 	if b.flight.active {
@@ -185,9 +177,6 @@ func (l *ledger) polled(b *book, p *github.Poll) {
 	n := b.mark(p.Events)
 	if n > 0 {
 		b.lastAssigned = p.Ended
-	}
-	if b.flight.standing && n > b.flight.funded {
-		b.standSince, b.standEnded = time.Time{}, p.Ended
 	}
 	switch {
 	case b.flight.funded == 0 || n > 0:
@@ -212,7 +201,7 @@ func (b *book) mark(events []github.Event) int {
 		case e.Kind == github.Assigned:
 			n++
 		case e.Kind == github.Started && r != nil:
-			r.state = busy
+			r.state, r.repository = busy, e.Repository
 		case e.Kind == github.Completed && r != nil:
 			r.completed = true
 		}

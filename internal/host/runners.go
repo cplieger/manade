@@ -1120,7 +1120,7 @@ func (r *runnerSet) setState(rr *record, state hostapi.RecordState, reason strin
 // made again after pendingRetry and never removes the container meanwhile;
 // ctx ending (the host stopping, or the runner's DELETE) leaves it pending.
 func (r *runnerSet) build(ctx context.Context, rr *record, spec *jobspec.Host, run *jobspec.Runner) {
-	if rr.profile.RunnerImage == config.ShippedDocker {
+	if rr.profile.Image == config.ShippedDocker {
 		vol, err := r.daemon.CreateVolume(ctx, map[string]string{jobspec.LabelRunner: run.Name})
 		if err != nil {
 			r.setState(rr, hostapi.RecordFailed, "creating its docker volume: "+err.Error())

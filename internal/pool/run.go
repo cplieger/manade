@@ -3,6 +3,8 @@ package pool
 import (
 	"context"
 	"time"
+
+	"github.com/cplieger/manade/internal/config"
 )
 
 // reconcileLease is how long a host's reconcile loop may go between beats
@@ -50,7 +52,21 @@ func (g *generation) run(ctx context.Context) {
 	g.wg.Go(func() { g.runVisibility(loops) })
 	g.wg.Go(func() { g.runStep(loops) })
 	g.wg.Go(func() { g.runEnsure(loops) })
-	g.wg.Go(func() { g.gh.Sweep.Run(loops, g.cfg, g.hot, g.queued) })
+	for _, gh := range g.distinct() {
+		g.wg.Go(func() { gh.Sweep.Run(loops, g.under(gh), g.hot, g.queued) })
+	}
+}
+
+// under is the settings with the repositories of gh's accounts alone.
+func (g *generation) under(gh *GitHub) *config.Config {
+	cfg := *g.cfg
+	cfg.Repos = nil
+	for i := range g.cfg.Repos {
+		if r := &g.cfg.Repos[i]; g.side(&r.Place) == gh {
+			cfg.Repos = append(cfg.Repos, *r)
+		}
+	}
+	return &cfg
 }
 
 // stop ends the loops at their pass boundaries and waits for them; it

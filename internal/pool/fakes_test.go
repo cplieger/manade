@@ -21,30 +21,95 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// poolConfig is testConfig with one repository scope per name, the pool's
+// poolConfig is testConfig with one repository per key, the pool's
 // name, and each profile's lifetimes.
 func poolConfig(hosts []hostSpec, profiles []profileSpec, scopes ...string) *config.Config {
 	cfg := testConfig(hosts, profiles)
-	cfg.PoolName, cfg.RunnerVariable = "manade", "MANADE_RUNNER"
+	cfg.Pool.Name, cfg.Pool.RunnerVariable, cfg.Pool.ImageRefresh = "manade", "MANADE_RUNNER", config.MillisOf(time.Hour)
 	for i := range cfg.Profiles {
-		cfg.Profiles[i].MaxLifetime, cfg.Profiles[i].IdleTimeout = 2*time.Hour, idleFor
+		cfg.Profiles[i].MaxLifetime, cfg.Profiles[i].IdleTimeout = config.MillisOf(2*time.Hour), config.MillisOf(idleFor)
 	}
 	for _, key := range scopes {
-		owner, repo, _ := strings.Cut(key, "/")
-		cfg.Scopes = append(cfg.Scopes, config.Scope{Key: key, Owner: owner, Repo: repo, Kind: config.ScopeRepo, DefaultProfile: defaultOf(cfg, key)})
+		addRepo(cfg, key)
 	}
 	return cfg
 }
 
-// defaultOf is the first profile by name the scope with key may use, as
-// the parser asks of a served scope.
-func defaultOf(cfg *config.Config, key string) string {
+// repoOf is the repository with key, served every profile of cfg, the first its
+// default. Its name is never its key, so that no test takes one for the other.
+func repoOf(cfg *config.Config, key string) config.Repo {
+	owner, _, _ := strings.Cut(key, "/")
+	r := config.Repo{Key: key, Name: "the " + key, Owner: owner, Kind: config.ScopeRepo, WriteVariable: true}
 	for i := range cfg.Profiles {
-		if cfg.Profiles[i].Usable(key) {
-			return cfg.Profiles[i].Name
+		r.Profiles = append(r.Profiles, cfg.Profiles[i].Name)
+	}
+	if len(r.Profiles) > 0 {
+		r.DefaultProfile = r.Profiles[0]
+	}
+	return r
+}
+
+// addRepo serves the repository with key too.
+func addRepo(cfg *config.Config, key string) {
+	cfg.Repos = append(cfg.Repos, repoOf(cfg, key))
+	seat(cfg)
+}
+
+// seat makes the scopes of cfg's repositories: one each, or one for each
+// profile of an owner that begins with org.
+func seat(cfg *config.Config) {
+	cfg.Scopes = nil
+	for i := range cfg.Repos {
+		r := &cfg.Repos[i]
+		served := slices.Concat(r.Profiles, r.Leaving)
+		if !strings.HasPrefix(r.Owner, "org") {
+			if len(served) > 0 {
+				cfg.Scopes = append(cfg.Scopes, config.Scope{Place: r.Place, Profiles: served, Repos: []string{r.Key}})
+			}
+			continue
+		}
+		for _, p := range served {
+			key := r.Owner + "/" + p
+			at := slices.IndexFunc(cfg.Scopes, func(s config.Scope) bool { return s.Key == key })
+			if at < 0 {
+				at = len(cfg.Scopes)
+				cfg.Scopes = append(cfg.Scopes, config.Scope{Key: key, Name: "the " + r.Owner, Owner: r.Owner, Kind: config.ScopeOrg, Profiles: []string{p}})
+			}
+			cfg.Scopes[at].Repos = append(cfg.Scopes[at].Repos, r.Key)
 		}
 	}
-	return ""
+}
+
+// leave has profile leave each repository of cfg among keys, whose new jobs may
+// no longer use it.
+func leave(cfg *config.Config, profile string, keys ...string) {
+	for _, r := range takeAway(cfg, profile, keys...) {
+		r.Leaving = append(slices.Clone(r.Leaving), profile)
+	}
+	seat(cfg)
+}
+
+// turnOff has every profile leave the repository with key.
+func turnOff(cfg *config.Config, key string) {
+	for i := range cfg.Profiles {
+		leave(cfg, cfg.Profiles[i].Name, key)
+	}
+}
+
+// takeAway has each repository of cfg among keys served profile no more, and
+// answers them.
+func takeAway(cfg *config.Config, profile string, keys ...string) []*config.Repo {
+	var out []*config.Repo
+	other := func(p string) bool { return p == profile }
+	for i := range cfg.Repos {
+		if r := &cfg.Repos[i]; slices.Contains(keys, r.Key) {
+			r.Profiles = slices.DeleteFunc(slices.Clone(r.Profiles), other)
+			r.Leaving = slices.DeleteFunc(slices.Clone(r.Leaving), other)
+			out = append(out, r)
+		}
+	}
+	seat(cfg)
+	return out
 }
 
 // cloneConfig copies cfg deep enough that editing the copy's hosts,
@@ -52,7 +117,13 @@ func defaultOf(cfg *config.Config, key string) string {
 func cloneConfig(cfg *config.Config) *config.Config {
 	c := *cfg
 	c.Hosts = slices.Clone(cfg.Hosts)
-	c.Scopes = slices.Clone(cfg.Scopes)
+	for i := range c.Hosts {
+		if r := c.Hosts[i].Room; r != nil {
+			room := *r
+			c.Hosts[i].Room = &room
+		}
+	}
+	c.Repos, c.Scopes = slices.Clone(cfg.Repos), slices.Clone(cfg.Scopes)
 	c.Profiles = slices.Clone(cfg.Profiles)
 	for i := range c.Profiles {
 		c.Profiles[i].Hosts = slices.Clone(cfg.Profiles[i].Hosts)
@@ -167,7 +238,7 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	st := hostapi.Status{
 		InstanceID: f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
 		Section:       sec,
-		Limits:        hostapi.HostLimits{MilliCPUs: hostapi.Quantity(max(h.Capacity.MilliCPUs, 64000)), Memory: 1 << 50},
+		Limits:        hostapi.HostLimits{MilliCPUs: hostapi.Quantity(max(h.Budget().MilliCPUs, 64000)), Memory: 1 << 50},
 		Memory:        hostapi.MemoryStatus{Limit: 1 << 50, Admissible: 1 << 49, Reserve: 1 << 28},
 		Data:          hostapi.DataStatus{Size: 1 << 50, Free: 1 << 49},
 		ProbeDeadline: hostapi.MillisOf(time.Minute),
@@ -405,6 +476,10 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 // fakeGitHub is GitHub's scale sets and REST reads: registrations by ID,
 // and the ones that hold a job, which GitHub refuses to remove.
 type fakeGitHub struct {
+	// refuses fails every read of a runner.
+	refuses bool
+	// renamed is the name of a repository that has another one now.
+	renamed string
 	cfg     *config.Config
 	regs    map[int64]bool
 	busy    map[int64]bool
@@ -432,6 +507,9 @@ type fakeGitHub struct {
 	ids    map[setKey]int
 	// varErr answers every variable call when set.
 	varErr error
+	// writeErr answers every set, and onWrite runs before one.
+	writeErr error
+	onWrite  func()
 	// ensureHold, when set, runs at the start of each ensure, outside mu;
 	// with ensureBlock, each ensure answers only once its context ends,
 	// keeping each one's deadline in blockedUntil and the most blocked at
@@ -457,7 +535,7 @@ func newFakeGitHub(cfg *config.Config) *fakeGitHub {
 
 func varKey(scope, name string) string { return strings.ToLower(scope + "\x00" + name) }
 
-func (g *fakeGitHub) Variable(_ context.Context, s *config.Scope, name string) (string, bool, error) {
+func (g *fakeGitHub) Variable(_ context.Context, s *config.Place, name string) (string, bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.varErr != nil {
@@ -467,18 +545,21 @@ func (g *fakeGitHub) Variable(_ context.Context, s *config.Scope, name string) (
 	return v, ok, nil
 }
 
-func (g *fakeGitHub) SetVariable(_ context.Context, s *config.Scope, name, value string) error {
+func (g *fakeGitHub) SetVariable(ctx context.Context, s *config.Place, name, value string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.varErr != nil {
-		return g.varErr
+	if g.onWrite != nil {
+		g.onWrite()
+	}
+	if err := cmp.Or(ctx.Err(), g.varErr, g.writeErr); err != nil {
+		return err
 	}
 	g.vars[varKey(s.Key, name)] = value
 	g.varOps = append(g.varOps, "set "+s.Key+" "+name+" "+value)
 	return nil
 }
 
-func (g *fakeGitHub) DeleteVariable(_ context.Context, s *config.Scope, name string) error {
+func (g *fakeGitHub) DeleteVariable(_ context.Context, s *config.Place, name string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.varErr != nil {
@@ -534,12 +615,12 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, sc *config.Sc
 	}
 	var out []github.ScaleSet
 	for i := range g.cfg.Profiles {
-		if pr := &g.cfg.Profiles[i]; pr.Serves(sc.Key) {
+		if pr := &g.cfg.Profiles[i]; sc.Serves(pr.Name) {
 			id := g.idBase + i + 1
 			if v, ok := g.ids[setKey{sc.Key, pr.Name}]; ok {
 				id = v
 			}
-			out = append(out, github.ScaleSet{Scope: sc.Key, Profile: pr.Name, ID: id})
+			out = append(out, github.ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: pr.Name, ID: id})
 		}
 	}
 	return out, nil
@@ -571,8 +652,6 @@ func (g *fakeGitHub) RemoveRunner(_ context.Context, _ *config.Scope, id int64) 
 	return nil
 }
 
-func (*fakeGitHub) Recheck(context.Context) error { return nil }
-
 // goneKey names a scale set in fakeGitHub.gone.
 func goneKey(scope string, id int) string { return strings.ToLower(scope) + "\x00" + strconv.Itoa(id) }
 
@@ -593,12 +672,18 @@ func (g *fakeGitHub) Private(_ context.Context, s *config.Scope) (bool, error) {
 	if g.privateFail {
 		return false, errors.New("fake: GitHub is unreachable")
 	}
+	if g.renamed == s.Name {
+		return false, errors.New("fake: it has another name now")
+	}
 	return !g.public[s.Key], nil
 }
 
-func (g *fakeGitHub) Runner(_ context.Context, _ *config.Scope, id int64) (github.Runner, bool, error) {
+func (g *fakeGitHub) Runner(_ context.Context, _ *config.Place, id int64) (github.Runner, bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.refuses {
+		return github.Runner{}, false, errors.New("fake: the key is refused")
+	}
 	return github.Runner{Busy: g.busy[id]}, g.regs[id], nil
 }
 
@@ -785,7 +870,7 @@ func (f *fakeRecords) RecordRoute(_ context.Context, rt Route, _ time.Time) erro
 	if f.fail {
 		return errors.New("fake: the store refused the write")
 	}
-	f.routes[strings.ToLower(rt.Scope)] = rt
+	f.routes[strings.ToLower(rt.Repo)] = rt
 	return nil
 }
 
@@ -896,12 +981,16 @@ func (f *fakeHostLog) statesOf(host string) []string {
 // moves, with a log the test can read. Its generations are installed in
 // line and run no loops, so each step runs where the test calls it.
 type rig struct {
-	t   testing.TB
-	now time.Time
-	cfg *config.Config
-	reg *Registry
-	p   *generation
-	gh  *fakeGitHub
+	// unseen is a scope the last readings of the accounts do not know.
+	unseen string
+	t      testing.TB
+	now    time.Time
+	cfg    *config.Config
+	reg    *Registry
+	p      *generation
+	gh     *fakeGitHub
+	// sides are the GitHub sides by account; nil is side for account 0.
+	sides map[int64]*GitHub
 	// side is the credential's GitHub side every revision names.
 	side    *GitHub
 	m       *fakeMetrics
@@ -916,6 +1005,8 @@ type rig struct {
 	hostLog  *fakeHostLog
 	hosts    []*fakeHost
 	rev      uint64
+	// rereads counts the pool's calls of Reread.
+	rereads int
 }
 
 func newRig(t testing.TB, cfg *config.Config) *rig { return buildRig(t, cfg, &logBuf{}) }
@@ -938,7 +1029,14 @@ func buildRig(t testing.TB, cfg *config.Config, log *logBuf) *rig {
 }
 
 // sideOf is g as one credential's GitHub side.
-func sideOf(g *fakeGitHub) *GitHub { return &GitHub{ScaleSets: g, REST: g, Sweep: g} }
+func sideOf(g interface {
+	scaleSets
+	restAPI
+	sweeper
+},
+) *GitHub {
+	return &GitHub{ScaleSets: g, REST: g, Sweep: g}
+}
 
 // sectionHash is the hash of the section revision rev delivers.
 func sectionHash(rev uint64) string { return fmt.Sprintf("section-%d", rev) }
@@ -950,7 +1048,13 @@ func section(rev uint64) Section {
 
 // settings is the rig's current revision as the pool reads it.
 func (r *rig) settings() *Settings {
-	s := &Settings{Config: r.cfg, GitHub: r.side, Revision: r.rev, Sections: map[string]Section{}}
+	sides := r.sides
+	if sides == nil {
+		sides = map[int64]*GitHub{0: r.side}
+	}
+	s := &Settings{Config: r.cfg, Sides: sides, Revision: r.rev, Sections: map[string]Section{}, Place: func(key string) (config.Scope, bool) {
+		return config.Scope{Place: repoOf(r.cfg, key).Place}, !strings.HasPrefix(key, "unknown/") && key != r.unseen
+	}}
 	for i := range r.cfg.Hosts {
 		s.Sections[r.cfg.Hosts[i].Name] = section(r.rev)
 	}
@@ -965,7 +1069,7 @@ func (r *rig) restart() {
 	r.sessions.endAll()
 	r.m = newFakeMetrics()
 	r.reg = NewRegistry(r.settings(), &Deps{
-		Links: r.links, Metrics: r.m, Runs: r.runs, Hosts: r.hostLog, Settle: r.settler, Records: r.records, Routes: r.records,
+		Links: r.links, Metrics: r.m, Runs: r.runs, Hosts: r.hostLog, Settle: r.settler, Records: r.records, Routes: r.records, Reread: func() { r.rereads++ },
 		Log: slog.New(slog.NewTextHandler(r.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	r.reg.now = func() time.Time { return r.now }
@@ -1013,9 +1117,8 @@ func (r *rig) prove() {
 // pass runs the ensures due, the visibility reads due, each host's pass
 // in turn, the pool-wide step, the proofs the passes asked for, and the starts.
 func (r *rig) pass() {
-	if r.p.retryEnsure(context.Background()) {
-		r.reg.sync()
-	}
+	r.p.retryEnsure(context.Background())
+	r.reg.sync()
 	r.p.visibility(context.Background())
 	for i := range r.p.hosts {
 		r.p.passHost(context.Background(), i)

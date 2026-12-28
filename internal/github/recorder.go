@@ -14,18 +14,17 @@ type Op string
 
 // The calls a failure is counted against.
 const (
-	opSession      Op = "session"
-	OpPoll         Op = "poll"
-	opJIT          Op = "jit"
-	opScaleSet     Op = "scaleset"
-	opVisibility   Op = "visibility"
-	opInstallation Op = "installation"
-	opQueue        Op = "queue"
-	opVariable     Op = "variable"
+	opSession    Op = "session"
+	OpPoll       Op = "poll"
+	opJIT        Op = "jit"
+	opScaleSet   Op = "scaleset"
+	opVisibility Op = "visibility"
+	opQueue      Op = "queue"
+	opVariable   Op = "variable"
 )
 
 // Ops is every Op.
-var Ops = []Op{opSession, OpPoll, opJIT, opScaleSet, opVisibility, opInstallation, opQueue, opVariable}
+var Ops = []Op{opSession, OpPoll, opJIT, opScaleSet, opVisibility, opQueue, opVariable}
 
 // ReadResult is one queued-jobs read's outcome. ReadUnchanged is a 304,
 // which costs no primary rate limit.

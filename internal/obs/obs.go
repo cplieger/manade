@@ -185,11 +185,11 @@ func setsOf(cfg *config.Config) labelSets {
 		p := &cfg.Profiles[i]
 		s.profiles[p.Name] = true
 		for j := range cfg.Scopes {
-			if !p.Serves(cfg.Scopes[j].Key) {
+			if !cfg.Scopes[j].Serves(p.Name) {
 				continue
 			}
 			for _, h := range p.Hosts {
-				s.runners[hostSet{h, cfg.Scopes[j].Key, p.Name}] = true
+				s.runners[hostSet{h, cfg.Scopes[j].Name, p.Name}] = true
 			}
 		}
 	}
@@ -267,8 +267,8 @@ func (m *Metrics) RunnerStarted(host string, ss github.ScaleSet, ok bool) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.allowed.runners[hostSet{host, ss.Scope, ss.Profile}] {
-		m.starts.Inc(host, ss.Scope, ss.Profile, result)
+	if m.allowed.runners[hostSet{host, ss.Name, ss.Profile}] {
+		m.starts.Inc(host, ss.Name, ss.Profile, result)
 	}
 }
 
@@ -276,8 +276,8 @@ func (m *Metrics) RunnerStarted(host string, ss github.ScaleSet, ok bool) {
 func (m *Metrics) RunnerExited(host string, ss github.ScaleSet, reason pool.ExitReason) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.allowed.runners[hostSet{host, ss.Scope, ss.Profile}] {
-		m.exits.Inc(host, ss.Scope, ss.Profile, string(reason))
+	if m.allowed.runners[hostSet{host, ss.Name, ss.Profile}] {
+		m.exits.Inc(host, ss.Name, ss.Profile, string(reason))
 	}
 }
 

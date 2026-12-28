@@ -181,11 +181,11 @@ func TestALostScaleSetFoundUnderItsIDReopensItsSession(t *testing.T) {
 		cfg := oneHost()
 		gh := &losingGitHub{fakeGitHub: newFakeGitHub(cfg)}
 		reg := NewRegistry(&Settings{
-			Config: cfg, GitHub: &GitHub{ScaleSets: gh, REST: gh, Sweep: gh}, Revision: 1,
+			Config: cfg, Sides: map[int64]*GitHub{0: sideOf(gh)}, Revision: 1,
 			Sections: map[string]Section{"default": section(1)},
 		}, &Deps{
 			Links: &fakeLinks{hosts: []*fakeHost{newFakeHost(cfg, "default", sectionHash(1))}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
-			Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),
+			Records: newRecords(), Routes: newRecords(), Reread: func() {}, Log: slog.New(slog.DiscardHandler),
 		})
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
@@ -212,7 +212,8 @@ func TestASessionFollowsItsScaleSetToANewID(t *testing.T) {
 		t.Fatalf("no session open on %+v before the ensure", old)
 	}
 	next := cloneConfig(r.cfg)
-	next.Profiles = append(next.Profiles, config.Profile{Name: "large", Hosts: []string{"default"}, MilliCPUs: 4000, Memory: 8 * gib, MaxLifetime: 2 * time.Hour, IdleTimeout: idleFor})
+	next.Profiles = append(next.Profiles, config.Profile{Name: "large", Hosts: []string{"default"}, MilliCPUs: 4000, Memory: 8 * gib, MaxLifetime: config.MillisOf(2 * time.Hour), IdleTimeout: config.MillisOf(idleFor)})
+	next.Scopes[0].Profiles = []string{"small", "large"}
 	r.gh.set(func(g *fakeGitHub) { g.ids[setKey{app, "small"}] = 50 })
 	r.apply(next)
 	moved := r.small().ss
@@ -287,8 +288,8 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 		t.Errorf("%d record writes after an ensure answered the recorded scale set, want none", n)
 	}
 	r.records.mu.Unlock()
-	want := []Orphan{{Scope: app, Profile: "small", ID: 41}}
-	r.commit(func(cfg *config.Config) { cfg.Scopes = nil })
+	want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 41}}
+	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
 	if snap := r.reg.Snapshot(); !slices.Equal(snap.Orphaned, want) {
 		t.Errorf("orphaned %+v once the scope is dropped, want %+v", snap.Orphaned, want)
 	}
@@ -303,7 +304,7 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 	r.gh.set(func(g *fakeGitHub) { g.idBase = 40 })
 	r.reg.Lost(r.small().ss)
 	r.pass()
-	r.commit(func(cfg *config.Config) { cfg.Scopes = nil })
+	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
 	r.gh.set(func(g *fakeGitHub) { g.gone[goneKey(app, 41)] = true })
 	r.recheck()
 	r.tick()
@@ -318,7 +319,7 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 	r.records.mu.Unlock()
 	r.reg.Lost(r.small().ss)
 	r.pass()
-	r.commit(func(cfg *config.Config) { cfg.Scopes = nil })
+	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
 	if snap := r.reg.Snapshot(); !slices.Equal(snap.Orphaned, want) {
 		t.Errorf("orphaned %+v with the record unwritten, want %+v", snap.Orphaned, want)
 	}
@@ -400,6 +401,59 @@ func TestASnapshotWaitingOnARecordWriteLeavesHealthFree(t *testing.T) {
 // of each orphaned scale set GitHub no longer has, reading one of a scope
 // the settings dropped under the scope its key names. A served one, one
 // GitHub still has and one whose read fails are kept.
+// A renamed repository's old name can be somebody's public one, so no scale set
+// is looked for or made at it until its account was read again.
+func TestNoScaleSetIsMadeWhereNothingIsProven(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.gh.set(func(g *fakeGitHub) { g.privateFail = true })
+	before := r.gh.ensures
+	r.commit(func(cfg *config.Config) { addRepo(cfg, "acme/web") })
+	r.now = r.now.Add(ensureRetry)
+	r.pass()
+	if r.gh.ensures != before {
+		t.Errorf("%d scopes' scale sets were looked for, want none", r.gh.ensures-before)
+	}
+	snap := r.reg.Snapshot()
+	if i := slices.IndexFunc(snap.Scopes, func(s ScopeStatus) bool { return s.Scope == "acme/web" }); i < 0 || snap.Scopes[i].Detail != DetailVisibilityUnproved {
+		t.Errorf("scopes %+v, want acme/web unproved", snap.Scopes)
+	}
+	r.gh.set(func(g *fakeGitHub) { g.privateFail = false })
+	r.now = r.now.Add(ensureRetry)
+	r.pass()
+	if r.book("acme/web", "small") == nil {
+		t.Error("the scale set is not made once the scope is proven")
+	}
+}
+
+// Figures, logs and the address runners register at follow a new name.
+func TestARenamedScopeKeepsItsSetUnderTheNewName(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	before := r.small().ss
+	r.commit(func(cfg *config.Config) { cfg.Repos[0].Name = "the new name" })
+	r.reg.smu.Lock()
+	open := r.reg.sessions[keyOf(before)]
+	r.reg.smu.Unlock()
+	if ss := r.small().ss; ss.ID != before.ID || ss.Name != "the new name" || open == nil || open.ss != ss {
+		t.Errorf("scale set %+v with the session %+v, want %d under the new name", ss, open, before.ID)
+	}
+}
+
+// A repository that is not to be seen may come back, so the record of its
+// scale set stays.
+func TestARecordOfAnUnseenRepositoryStays(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	old := github.ScaleSet{Scope: "unknown/old", Profile: "small", ID: 7}
+	r.records.sets[keyOf(old)] = old
+	r.restart()
+	r.recheck()
+	if got := r.reg.Snapshot().Orphaned; len(got) != 1 {
+		t.Errorf("orphaned %+v, want the record kept", got)
+	}
+}
+
 func TestTheVisibilityCheckDropsRecordsGitHubNoLongerHas(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
@@ -428,15 +482,15 @@ func TestTheVisibilityCheckDropsRecordsGitHubNoLongerHas(t *testing.T) {
 	if want := []github.ScaleSet{served, {Scope: "acme/lib", Profile: "small", ID: 5}, {Scope: "acme/web", Profile: "small", ID: 3}}; !slices.Equal(kept, want) {
 		t.Errorf("records %+v, want %+v kept", kept, want)
 	}
-	if want := []github.ScaleSet{{Scope: app, Profile: "old", ID: 7}}; !slices.Equal(drops, want) {
+	if want := []github.ScaleSet{{Scope: app, Name: "the " + app, Profile: "old", ID: 7}}; !slices.Equal(drops, want) {
 		t.Errorf("drops %+v, want only the orphan GitHub no longer has", drops)
 	}
 	r.gh.mu.Lock()
 	asked := slices.Clone(r.gh.asked)
 	r.gh.mu.Unlock()
 	if i := slices.IndexFunc(asked, func(s config.Scope) bool { return s.Key == "acme/web" }); i < 0 ||
-		asked[i].Kind != config.ScopeRepo || asked[i].Owner != "acme" || asked[i].Repo != "web" {
-		t.Errorf("reads %+v, want acme/web read as the repository its key names", asked)
+		asked[i].Name != "the acme/web" {
+		t.Errorf("reads %+v, want acme/web read under the name it has now", asked)
 	}
 	r.gh.mu.Lock()
 	readSets := slices.Clone(r.gh.askedSets)

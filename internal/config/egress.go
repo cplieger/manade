@@ -1,45 +1,30 @@
 package config
 
 import (
-	"encoding/json/jsontext"
+	"errors"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// Protocol is an allow entry's transport.
-type Protocol int
-
-// The protocols; the zero Protocol is none of them.
-const (
-	ProtocolTCP Protocol = iota + 1
-	ProtocolUDP
-	ProtocolBoth
-)
-
-// protocols names each Protocol, in their order.
-var protocols = []string{"tcp", "udp", "both"}
-
-// Egress is a host's validated egress policy.
+// Egress is what a host's jobs reach beyond GitHub.
 type Egress struct {
-	Allow    []Allow
-	Block6   []netip.Prefix
-	Internet bool
-	// Open holds only with Internet true, IPv6 false and no Allow or
-	// Block6: checkEgress refuses those keys beside it.
-	Open bool
-	IPv6 bool
-	// The keys the document wrote, which the rules refuse beside open
-	// whatever their value.
-	internetSet, ipv6Set bool
+	Allow []Allow `json:"allow"`
+	// Block6 are IPv6 prefixes no job reaches.
+	Block6   []netip.Prefix `json:"block6"`
+	Internet bool           `json:"internet"`
+	// Open loads no egress rule at all. It stands with Internet true and
+	// nothing else.
+	Open bool `json:"open"`
+	IPv6 bool `json:"ipv6"`
 }
 
 // Allow is one private destination jobs may reach.
 type Allow struct {
-	To       netip.Prefix
-	Ports    []PortRange
-	Protocol Protocol
+	To       Destination `json:"to"`
+	Protocol Protocol    `json:"protocol"`
+	Ports    []PortRange `json:"ports"`
 }
 
 // AllowsTCP reports whether an allow entry passes TCP to addr on port.
@@ -50,88 +35,78 @@ func (e *Egress) AllowsTCP(addr netip.Addr, port uint16) bool {
 	})
 }
 
-// PortRange is an inclusive port range; a single port has First == Last.
-type PortRange struct {
-	First, Last uint16
+// Protocol is an allow entry's transport.
+type Protocol string
+
+// The protocols.
+const (
+	ProtocolTCP  Protocol = "tcp"
+	ProtocolUDP  Protocol = "udp"
+	ProtocolBoth Protocol = "both"
+)
+
+// values lists the protocols.
+func (Protocol) values() []string {
+	return []string{string(ProtocolTCP), string(ProtocolUDP), string(ProtocolBoth)}
 }
 
-type docEgress struct {
-	Internet scalar     `json:"internet"`
-	Open     scalar     `json:"open"`
-	IPv6     scalar     `json:"ipv6"`
-	Allow    []docAllow `json:"allow"`
-	Block6   []string   `json:"block6"`
-	// IPv6Echo is refused by name, so the refusal names MANADE_ADDRESS_ECHO.
-	IPv6Echo jsontext.Value `json:"ipv6_echo"`
+// Destination is an address range, written as a masked prefix or as one
+// address.
+type Destination struct{ netip.Prefix }
+
+var errDestination = errors.New("want an IP address or a prefix such as 10.0.0.0/24")
+
+// UnmarshalText reads an address as its own /32 or /128.
+func (d *Destination) UnmarshalText(b []byte) error {
+	p, err := parsePrefix(string(b))
+	if err != nil {
+		return errDestination
+	}
+	d.Prefix = p
+	return nil
 }
 
-type docAllow struct {
-	To       string   `json:"to"`
-	Protocol string   `json:"protocol"`
-	Ports    []scalar `json:"ports"`
+// parsePrefix accepts an address, read as its own /32 or /128, or a masked
+// prefix. Its error quotes nothing of raw.
+func parsePrefix(raw string) (netip.Prefix, error) {
+	if a, err := netip.ParseAddr(raw); err == nil && a.Zone() == "" {
+		return netip.PrefixFrom(a, a.BitLen()), nil
+	}
+	p, err := netip.ParsePrefix(raw)
+	if err != nil || p != p.Masked() {
+		return netip.Prefix{}, errDestination
+	}
+	return p, nil
 }
 
-func (de *docEgress) parse(path string, p *problems) Egress {
-	at := func(key string) string { return path + "." + key }
-	e := Egress{
-		Internet:    field(p, at("internet"), de.Internet, "false", parseBool),
-		Open:        field(p, at("open"), de.Open, "false", parseBool),
-		IPv6:        field(p, at("ipv6"), de.IPv6, "false", parseBool),
-		internetSet: de.Internet != "",
-		ipv6Set:     de.IPv6 != "",
+// PortRange is an inclusive port range, written 8000-8100; a single port has
+// First == Last and is written alone.
+type PortRange struct{ First, Last uint16 }
+
+var errPorts = errors.New("want a port from 1 to 65535 or a range such as 8000-8100")
+
+func (r PortRange) String() string {
+	s := strconv.Itoa(int(r.First))
+	if r.Last != r.First {
+		s += "-" + strconv.Itoa(int(r.Last))
 	}
-	if e.Open && !e.internetSet {
-		e.Internet = true
-	}
-	if de.IPv6Echo != nil {
-		p.addf(at("ipv6_echo"), "refused: set MANADE_ADDRESS_ECHO on the host's machine instead")
-	}
-	for i := range de.Allow {
-		e.Allow = append(e.Allow, de.Allow[i].parse(at("allow["+strconv.Itoa(i)+"]"), p))
-	}
-	for i, raw := range de.Block6 {
-		b, err := parsePrefix(raw)
-		if err == nil && !b.Addr().Is6() {
-			err = invalid("want an IPv6 prefix such as 2001:db8:1::/48")
-		}
-		p.add(at("block6["+strconv.Itoa(i)+"]"), err)
-		e.Block6 = append(e.Block6, b)
-	}
-	return e
+	return s
 }
 
-func (da *docAllow) parse(path string, p *problems) Allow {
-	var a Allow
-	if da.To == "" {
-		p.addf(path+".to", "required: an address or prefix")
-	} else {
-		a.To = field(p, path+".to", scalar(da.To), "", parsePrefix)
-	}
-	a.Protocol = Protocol(slices.Index(protocols, oneOf(p, path+".protocol", da.Protocol, "tcp", protocols)) + 1)
-	if len(da.Ports) == 0 {
-		p.addf(path+".ports", "required: list the ports, such as [5432] or [8000-8100]")
-	}
-	for i, raw := range da.Ports {
-		r, err := parsePortRange(string(raw))
-		p.add(path+".ports["+strconv.Itoa(i)+"]", err)
-		a.Ports = append(a.Ports, r)
-	}
-	return a
-}
+// MarshalText writes r as UnmarshalText reads it.
+func (r PortRange) MarshalText() ([]byte, error) { return []byte(r.String()), nil }
 
-func parsePortRange(raw string) (PortRange, error) {
-	port := func(s string) (uint16, bool) {
-		n, err := strconv.ParseUint(s, 10, 16)
-		return uint16(n), err == nil && n > 0
+// UnmarshalText reads a port or a range of them.
+func (r *PortRange) UnmarshalText(b []byte) error {
+	lo, hi, isRange := strings.Cut(string(b), "-")
+	if !isRange {
+		hi = lo
 	}
-	lo, hi, isRange := strings.Cut(raw, "-")
-	first, ok1 := port(lo)
-	last, ok2 := first, true
-	if isRange {
-		last, ok2 = port(hi)
+	first, err1 := strconv.ParseUint(lo, 10, 16)
+	last, err2 := strconv.ParseUint(hi, 10, 16)
+	if err1 != nil || err2 != nil || first == 0 || last < first {
+		return errPorts
 	}
-	if !ok1 || !ok2 || last < first {
-		return PortRange{}, invalid("want a port from 1 to 65535 or a range such as 8000-8100")
-	}
-	return PortRange{First: first, Last: last}, nil
+	r.First, r.Last = uint16(first), uint16(last)
+	return nil
 }

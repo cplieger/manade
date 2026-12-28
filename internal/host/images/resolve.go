@@ -27,7 +27,7 @@ const refusedUnlisted = "the image's registry is outside GitHub's own names, whi
 // or the entries, which are the host's settings.
 func refusedDetail(outside []netip.Addr) string {
 	return "the image's registry resolved to " + join(outside) + ", outside the host's allow entries on its port, which egress.internet: false confines its pulls to; " +
-		"add an allow entry covering them, or set egress.internet: true, which opens the internet to every job of this host; the host checks the registry's answer again at each images.refresh"
+		"add an allow entry covering them, or set egress.internet: true, which opens the internet to every job of this host; the host checks the registry's answer again each time it looks for newer images"
 }
 
 func join(addrs []netip.Addr) string {

@@ -11,10 +11,9 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
-	"maps"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,9 +22,10 @@ import (
 	"time"
 
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/manade/internal/config"
-	"go.yaml.in/yaml/v4"
 )
 
 const testToken = "test-token"
@@ -44,43 +44,82 @@ var testPEM = sync.OnceValue(func() string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 })
 
-// load parses layout, a settings document in YAML flow notation, on one
-// host, default, and answers it with the App key when app is set and
-// testToken otherwise.
-func load(t *testing.T, app bool, layout string) (*config.Config, *config.GitHub) {
-	t.Helper()
-	var doc map[string]any
-	if err := yaml.Unmarshal([]byte(layout), &doc); err != nil {
-		t.Fatalf("layout: %v", err)
+// numbers are the tests' accounts and repositories at GitHub.
+var numbers = map[string]int64{
+	"acme": 1, "solo": 2, "other": 3, "acme/app": 11, "acme/web": 12, "solo/tool": 21, "other/web": 31,
+}
+
+// served is the scope of the repository or organization name with profiles.
+func served(name string, profiles ...string) config.Scope {
+	owner, _, repo := strings.Cut(name, "/")
+	s := config.Scope{
+		Key: fmt.Sprintf("org/%d/%s", numbers[owner], profiles[0]), Name: name, Owner: owner, Account: numbers[owner],
+		RunnerGroup: "Default", Kind: config.ScopeOrg, Profiles: profiles,
 	}
-	doc["hosts"] = map[string]any{"default": map[string]any{"capacity": map[string]any{"cpus": 16, "memory": "64GiB"}}}
-	fillDefaults(doc)
-	data, err := json.Marshal(doc)
+	if repo {
+		s.Key, s.Repository, s.RunnerGroup, s.Kind = fmt.Sprintf("repo/%d", numbers[name]), numbers[name], "", config.ScopeRepo
+		s.Repos = []string{s.Key}
+	}
+	return s
+}
+
+// repos are the repositories of scopes, one for each repository's scope.
+func repos(scopes []config.Scope) []config.Repo {
+	var out []config.Repo
+	for i := range scopes {
+		if s := &scopes[i]; s.Kind == config.ScopeRepo {
+			out = append(out, config.Repo{Place: s.Place, Profiles: s.Profiles, DefaultProfile: s.Profiles[0], WriteVariable: true})
+		}
+	}
+	return out
+}
+
+// byNumber is path with a repository's name as the number manade asks by.
+func byNumber(path string) string {
+	rest, ok := strings.CutPrefix(path, "/repos/")
+	owner, rest, _ := strings.Cut(rest, "/")
+	end := strings.IndexAny(rest+"/", "/?")
+	id := numbers[owner+"/"+rest[:end]]
+	if !ok || id == 0 || rest[end:] == "/installation" { // looked up by name
+		return path
+	}
+	return fmt.Sprintf("/repositories/%d%s", id, rest[end:])
+}
+
+func installedAs(id int64, s config.Scope) config.Scope { s.InstallationID = id; return s }
+func grouped(group string, s config.Scope) config.Scope { s.RunnerGroup = group; return s }
+
+// load answers settings with each profile scopes serve, and testToken, or with
+// app an App's key, installed as 42 where a scope names no installation.
+func load(t *testing.T, app bool, scopes []config.Scope) (*config.Config, *Key) {
+	t.Helper()
+	set := config.Defaults()
+	usual := set.Profiles["default"]
+	clear(set.Profiles)
+	for i := range scopes {
+		for _, name := range scopes[i].Profiles {
+			set.Profiles[name] = usual
+		}
+	}
+	scopes = slices.Clone(scopes)
+	for i := range scopes {
+		if app && scopes[i].InstallationID == 0 {
+			scopes[i].InstallationID = 42
+		}
+	}
+	cfg := set.Config(scopes, repos(scopes))
+	gh := &Key{}
+	gh.Connection, gh.Options = Connection(masked.Secret{}, slog.New(slog.DiscardHandler))
+	var err error
+	if app {
+		gh.App, err = creds.ParseAppKeyPEM("Iv1.test", []byte(testPEM()))
+	} else {
+		gh.Token, err = forgeapi.NewStaticSource(gh.Connection, masked.NewSecret(testToken), gh.Options...)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := config.Parse(data, nil, nil)
-	if err != nil {
-		t.Fatalf("config.Parse: %v", err)
-	}
-	env := map[string]string{
-		"GITHUB_TOKEN": testToken, "GITHUB_APP_CLIENT_ID": "", "GITHUB_APP_PRIVATE_KEY": "",
-		"GITHUB_APP_PRIVATE_KEY_FILE": "", "GITHUB_TOKEN_FILE": "", "GITHUB_PROXY": "", "DATA_DIR": "",
-	}
-	if app {
-		env["GITHUB_TOKEN"], env["GITHUB_APP_CLIENT_ID"], env["GITHUB_APP_PRIVATE_KEY"] = "", "Iv1.test", testPEM()
-	}
-	for k, v := range env {
-		t.Setenv(k, v)
-		if v == "" {
-			_ = os.Unsetenv(k) // blank means unset; t.Setenv restores it
-		}
-	}
-	cp, err := config.LoadControlPlane()
-	if err != nil {
-		t.Fatalf("config.LoadControlPlane: %v", err)
-	}
-	return cfg, &cp.GitHub
+	return cfg, gh
 }
 
 // call is one request the fake GitHub received.
@@ -145,11 +184,12 @@ func (f *fakeGitHub) handler(path, query string) (http.HandlerFunc, bool) {
 func (f *fakeGitHub) route(key string, h http.HandlerFunc) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.routes[key] = h
+	f.routes[byNumber(key)] = h
 }
 
 // seen answers the calls whose path is path, under ghesAPI or not.
 func (f *fakeGitHub) seen(path string) []call {
+	path = byNumber(path)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []call
@@ -232,44 +272,16 @@ func (c *clock) unix(d time.Duration) string { return strconv.FormatInt(c.now().
 
 // newTestREST builds REST over the fake, with forgeapi trusting the fake's
 // certificate as its connection's only CA.
-func newTestREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *recorder, *capture.Recorder) {
-	t.Helper()
-	return restOver(t, f, gh, f.srv.Client().Transport.(*http.Transport).Clone())
-}
-
-// newBubbleREST is newTestREST with every request, forgeapi's included,
-// answered by the fake's handler in the calling goroutine, so a synctest
-// bubble's clock runs through forgeapi's holds. Make f outside the bubble.
-func newBubbleREST(t *testing.T, f *fakeGitHub, gh *config.GitHub) (*REST, *recorder) {
-	t.Helper()
-	wire := inProcess{f.srv.Config.Handler}
-	r, m, _ := restOver(t, f, gh, wire, forgeapi.WithWireTransport(wire))
-	return r, m
-}
-
-func restOver(t *testing.T, f *fakeGitHub, gh *config.GitHub, tr http.RoundTripper, opts ...forgeapi.Option) (*REST, *recorder, *capture.Recorder) {
+func newTestREST(t *testing.T, f *fakeGitHub, gh *Key) (*REST, *recorder, *capture.Recorder) {
 	t.Helper()
 	log, rec := capture.New()
 	m := &recorder{values: map[string]float64{}}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw})
 	conn := forgeapi.Connection{WebBaseURL: f.srv.URL, APIBaseURL: f.srv.URL + ghesAPI, CABytes: ca, Family: forgeapi.FamilyGitHub}
-	opts = append([]forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)}, opts...)
-	r, err := newREST(gh, tr, &conn, f.srv.URL, m, log, opts...)
-	if err != nil {
-		t.Fatalf("newREST: %v", err)
-	}
-	return r, m, rec
-}
-
-// inProcess answers each request with h, sending nothing on a network.
-type inProcess struct{ h http.Handler }
-
-func (p inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
-	w := httptest.NewRecorder()
-	p.h.ServeHTTP(w, req.Clone(req.Context()))
-	resp := w.Result()
-	resp.Request = req
-	return resp, nil
+	opts := []forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithLogger(log)}
+	at := *gh
+	at.Connection, at.Options = conn, opts
+	return newREST(&at, f.srv.Client().Transport.(*http.Transport).Clone(), f.srv.URL, m, log), m, rec
 }
 
 // recorder holds what the client recorded under each series' exposition
@@ -297,35 +309,6 @@ func (r *recorder) QueueRead(res ReadResult) {
 }
 
 var _ Recorder = (*recorder)(nil)
-
-// fillDefaults gives each scope with no default_profile the first profile
-// by name it may use, since the parser refuses a served scope without one.
-func fillDefaults(doc map[string]any) {
-	profiles, _ := doc["profiles"].(map[string]any)
-	names := slices.Sorted(maps.Keys(profiles))
-	scopes, _ := doc["scopes"].([]any)
-	for _, sc := range scopes {
-		m, _ := sc.(map[string]any)
-		if _, set := m["default_profile"]; set {
-			continue
-		}
-		key, _ := m["repo"].(string)
-		if org, ok := m["org"].(string); ok {
-			key = org
-		}
-		if ent, ok := m["enterprise"].(string); ok {
-			key = "enterprises/" + ent
-		}
-		for _, n := range names {
-			body, _ := profiles[n].(map[string]any)
-			allowed, limited := body["scopes"].([]any)
-			if !limited || slices.ContainsFunc(allowed, func(a any) bool { return strings.EqualFold(fmt.Sprint(a), key) }) {
-				m["default_profile"] = n
-				break
-			}
-		}
-	}
-}
 
 // sample reads one series from r: a counter never counted is 0, any other
 // series never set -1.

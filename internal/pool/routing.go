@@ -3,6 +3,8 @@ package pool
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/urlform"
@@ -13,21 +15,21 @@ import (
 // routeRetry spaces the routing of a scope whose last one failed.
 const routeRetry = time.Minute
 
-// Route is a scope's routing variable as the pool last wrote it: Value is
-// empty once the pool deleted it.
+// Route is a repository's routing variable as the pool last wrote it: Value
+// is empty once the pool deleted it.
 type Route struct {
-	Scope, Variable, Value string
+	Repo, Variable, Value string
 }
 
-// routeRecords is the store's record of each scope's routing variable as
+// routeRecords is the store's record of each repository's routing variable as
 // the pool last wrote it, which tells a hand-set value from the pool's.
 type routeRecords interface {
 	Routes(ctx context.Context) ([]Route, error)
-	// RecordRoute replaces the record of rt's scope, compared without case.
+	// RecordRoute replaces the record of rt's repository.
 	RecordRoute(ctx context.Context, rt Route, at time.Time) error
 }
 
-// RouteState is what the pool last read of a scope's routing variable.
+// RouteState is what the pool last read of a repository's routing variable.
 type RouteState string
 
 // The route states; the client words each.
@@ -35,12 +37,12 @@ const (
 	// routePending: not read since the generation began.
 	routePending RouteState = "pending"
 	// routeSet: GitHub holds what the settings route to, the variable
-	// absent for a scope that is stopping or public.
+	// absent for a repository that leaves or is public.
 	routeSet RouteState = "set"
 	// routeHandSet: a value the pool did not write, left alone.
 	routeHandSet RouteState = "hand_set"
-	// routeNamesNoProfile: a hand-set value naming no profile the scope
-	// may use, whose jobs no runner takes.
+	// routeNamesNoProfile: a hand-set value naming no profile the
+	// repository may use, whose jobs no runner takes.
 	routeNamesNoProfile RouteState = "names_no_profile"
 	// routeForbidden: the credential may not write variables, so the user
 	// sets it by hand.
@@ -49,12 +51,12 @@ const (
 	routeFailed RouteState = "failed"
 )
 
-// RouteStatus is a scope's routing variable in the snapshot: its name, the
+// RouteStatus is a repository's routing variable in the snapshot: its name, the
 // value GitHub held at the last read (Found false when unset) and its state.
 type RouteStatus struct {
-	Scope, Variable, Value string
-	State                  RouteState
-	Found                  bool
+	Variable, Value string
+	State           RouteState
+	Found           bool
 }
 
 // routing sets, rewrites or deletes the routing variable of each scope due:
@@ -68,24 +70,44 @@ func (g *generation) routing(ctx context.Context, all bool, now time.Time) {
 		return
 	}
 	for _, j := range g.routesDue(all, now) {
-		rec, recorded := recs[urlform.FoldHostASCII(j.sc.cfg.Key)]
+		rec, recorded := recs[j.r.cfg.Key]
 		var prev *Route
 		if recorded {
 			prev = &rec
 		}
-		st, err := g.route(ctx, j.sc.cfg, Route{Scope: j.sc.cfg.Key, Variable: g.cfg.RunnerVariable, Value: j.value}, prev)
+		st, err := g.route(ctx, j.r.cfg, Route{Repo: j.r.cfg.Key, Variable: g.cfg.Pool.RunnerVariable, Value: j.value}, prev)
 		if ctx.Err() != nil {
 			return
 		}
 		g.mu.Lock()
-		g.routed(j.sc, &st, err, now)
+		g.routed(j.r, &st, err, now)
 		g.mu.Unlock()
+	}
+	if all {
+		g.unroute(ctx, recs)
 	}
 }
 
-// routeJob is one scope's routing: its target value, empty for none.
+// unroute deletes each variable the pool wrote for a repository it serves no more,
+// so that no job waits there for a runner that never comes. One that cannot be
+// read or deleted now is tried again at the next pass over every scope.
+func (g *generation) unroute(ctx context.Context, recs map[string]Route) {
+	for key, rec := range maps.Clone(recs) {
+		at := g.scopeConfig(key)
+		if rec.Value == "" || g.repos[key] != nil || at == nil || !g.connected(&at.Place) {
+			continue
+		}
+		gone := rec
+		gone.Value = ""
+		if _, err := g.route(ctx, &config.Repo{Place: at.Place}, gone, &rec); err != nil && ctx.Err() == nil {
+			g.log.Warn("Deleting the runner variable of a repository that is served no more failed, so the next pass tries again", "repository", at.Name, "variable", rec.Variable, "error", err)
+		}
+	}
+}
+
+// routeJob is one repository's routing: its target value, empty for none.
 type routeJob struct {
-	sc    *scope
+	r     *repo
 	value string
 }
 
@@ -95,125 +117,163 @@ func (g *generation) routesDue(all bool, now time.Time) []routeJob {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var due []routeJob
-	for i := range g.cfg.Scopes {
-		sc := g.scopes[g.cfg.Scopes[i].Key]
-		if sc.cfg.Kind == config.ScopeEnterprise || !all && (!sc.routed.IsZero() || now.Sub(sc.routeTry) < routeRetry) {
+	for i := range g.cfg.Repos {
+		r := g.repos[g.cfg.Repos[i].Key]
+		if !r.cfg.WriteVariable || !g.connected(&r.cfg.Place) || !all && (!r.routed.IsZero() || now.Sub(r.routeTry) < routeRetry) {
 			continue
 		}
-		sc.routeTry = now
-		value := sc.cfg.DefaultProfile
-		if sc.cfg.Stopping || sc.public {
+		r.routeTry = now
+		value := r.cfg.DefaultProfile
+		if sc := r.at(value); sc == nil || sc.public || !r.cfg.Usable(value) {
 			value = ""
 		}
-		due = append(due, routeJob{sc, value})
+		due = append(due, routeJob{r, value})
 	}
 	return due
 }
 
-// route brings scope's routing variable to want. GitHub's value is left
-// alone when it differs from want while the pool's last write was want: a
-// user set it by hand. Otherwise it is written, since want then is a change
-// the user made to the row. A renamed variable is deleted under its old
-// name where it still holds the pool's last value.
-func (g *generation) route(ctx context.Context, scope *config.Scope, want Route, prev *Route) (RouteStatus, error) {
-	st := RouteStatus{Scope: want.Scope, Variable: want.Variable, State: routeSet}
-	cur, found, err := g.gh.REST.Variable(ctx, scope, want.Variable)
+// route brings scope's routing variable to want. A value a user set by hand
+// (theirs) is left alone. Otherwise it is written, since want then is a change
+// the user made to the row. A renamed variable is deleted under its old name
+// where it still holds the pool's last value.
+func (g *generation) route(ctx context.Context, repo *config.Repo, want Route, prev *Route) (RouteStatus, error) {
+	st := RouteStatus{Variable: want.Variable, State: routeSet}
+	cur, found, err := g.side(&repo.Place).REST.Variable(ctx, &repo.Place, want.Variable)
 	if err != nil {
 		return st, err
 	}
 	st.Value, st.Found = cur, found
+	if prev, err = g.reg.settle(ctx, &want, cur, prev); err != nil {
+		return st, err
+	}
 	holds := found && cur == want.Value || !found && want.Value == ""
-	if !holds && prev != nil && *prev == want {
+	if !holds && theirs(cur, &want, prev) {
 		st.State = routeHandSet
-		if found && !g.usableBy(scope.Key, cur) {
+		if found && !g.usableBy(repo, cur) {
 			st.State = routeNamesNoProfile
 		}
 		return st, nil
 	}
 	if !holds {
-		if err := g.write(ctx, scope, want.Variable, want.Value); err != nil {
+		if err := g.write(ctx, &repo.Place, want); err != nil {
 			return st, err
 		}
 		st.Value, st.Found = want.Value, want.Value != ""
 	}
-	if err := g.dropRenamed(ctx, scope, want, prev); err != nil {
+	if err := g.dropRenamed(ctx, &repo.Place, want, prev); err != nil {
 		return st, err
 	}
-	if prev == nil || *prev != want {
-		return st, g.reg.recordRoute(ctx, want)
+	if now, changed := ours(want, prev, !holds); changed {
+		return st, g.reg.recordRoute(ctx, now)
 	}
 	return st, nil
 }
 
-// write sets scope's variable name to value, or deletes it for none.
-func (g *generation) write(ctx context.Context, scope *config.Scope, name, value string) error {
-	if value == "" {
-		return g.gh.REST.DeleteVariable(ctx, scope, name)
+// ours is the record of the pool's own value once the variable is want, and
+// whether it differs from prev, the one before. Where the pool wrote nothing,
+// somebody else set the very value, and the pool has none.
+func ours(want Route, prev *Route, wrote bool) (now Route, changed bool) {
+	if prev != nil && *prev == want {
+		return want, false
 	}
-	return g.gh.REST.SetVariable(ctx, scope, name, value)
+	if !wrote {
+		want.Value = ""
+	}
+	if prev == nil {
+		return want, want.Value != ""
+	}
+	return want, *prev != want
+}
+
+// theirs reports that a user set cur, a value that is not want: the pool's last
+// write, prev, was want already, or there is nothing to write and cur is not
+// the pool's to delete.
+func theirs(cur string, want, prev *Route) bool {
+	if want.Value == "" && (prev == nil || cur != prev.Value) {
+		return true
+	}
+	return prev != nil && *prev == *want
+}
+
+// write sets repo's variable to want, or deletes it for no value. A stop of the
+// pool does not cut it short.
+func (g *generation) write(ctx context.Context, repo *config.Place, want Route) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	g.reg.try(want)
+	var err error
+	if want.Value == "" {
+		err = g.side(repo).REST.DeleteVariable(ctx, repo, want.Variable)
+	} else {
+		err = g.side(repo).REST.SetVariable(ctx, repo, want.Variable, want.Value)
+	}
+	if errors.Is(err, github.ErrVariablesForbidden) { // whoever sets it now is somebody else
+		g.reg.try(Route{Repo: want.Repo})
+	}
+	return err
 }
 
 // dropRenamed deletes the variable prev names when want renamed it and it
 // still holds the pool's last value; a value set by hand stays.
-func (g *generation) dropRenamed(ctx context.Context, scope *config.Scope, want Route, prev *Route) error {
+func (g *generation) dropRenamed(ctx context.Context, repo *config.Place, want Route, prev *Route) error {
 	if prev == nil || urlform.EqualASCIIFold(prev.Variable, want.Variable) || prev.Value == "" {
 		return nil
 	}
-	old, found, err := g.gh.REST.Variable(ctx, scope, prev.Variable)
+	old, found, err := g.side(repo).REST.Variable(ctx, repo, prev.Variable)
 	if err != nil || !found || old != prev.Value {
 		return err
 	}
-	return g.gh.REST.DeleteVariable(ctx, scope, prev.Variable)
+	return g.side(repo).REST.DeleteVariable(ctx, repo, prev.Variable)
 }
 
 // usableBy reports a profile named name, without case as GitHub matches
-// labels, that new jobs of the scope with key may use.
-func (g *generation) usableBy(key, name string) bool {
-	for i := range g.cfg.Profiles {
-		if pr := &g.cfg.Profiles[i]; urlform.EqualASCIIFold(pr.Name, name) {
-			return pr.Usable(key)
-		}
-	}
-	return false
+// labels, that new jobs of scope may use.
+func (g *generation) usableBy(repo *config.Repo, name string) bool {
+	return slices.ContainsFunc(g.cfg.Profiles, func(p config.Profile) bool { return urlform.EqualASCIIFold(p.Name, name) && repo.Usable(p.Name) })
 }
 
-// routed records a routing of sc begun at at; g.mu is held. A scope whose
+// routed records a routing of r begun at at; g.mu is held. A repository whose
 // variable the credential may not write stays unsettled, so its stops hold
 // until the user sets it by hand or uses Stop now.
-func (g *generation) routed(sc *scope, st *RouteStatus, err error, at time.Time) {
-	before := sc.route.State
+func (g *generation) routed(r *repo, st *RouteStatus, err error, at time.Time) {
+	before := r.route.State
 	switch {
 	case errors.Is(err, github.ErrVariablesForbidden):
 		st.State = routeForbidden
 	case err != nil:
 		st.State = routeFailed
-	case sc.routed.IsZero():
-		sc.routed = at
+	case r.routed.IsZero():
+		r.routed = at
 	}
-	sc.route = *st
+	r.route = *st
 	if st.State == before {
 		return
 	}
 	switch st.State {
 	case routeForbidden:
-		g.log.Warn("The credential may not write the scope's runner variable, so set it by hand", "scope", sc.cfg.Key, "variable", st.Variable, "error", err)
+		g.log.Warn("The credential may not write the scope's runner variable, so set it by hand", "scope", r.cfg.Name, "variable", st.Variable, "error", err)
 	case routeFailed:
-		g.log.Warn("Writing the scope's runner variable failed, so it is retried every minute", "scope", sc.cfg.Key, "variable", st.Variable, "error", err)
+		g.log.Warn("Writing the scope's runner variable failed, so it is retried every minute", "scope", r.cfg.Name, "variable", st.Variable, "error", err)
 	case routeHandSet:
-		g.log.Info("The scope's runner variable was set by hand, so the pool leaves it alone", "scope", sc.cfg.Key, "variable", st.Variable)
+		g.log.Info("The scope's runner variable was set by hand, so the pool leaves it alone", "scope", r.cfg.Name, "variable", st.Variable)
 	case routeNamesNoProfile:
-		g.log.Warn("The scope's runner variable was set by hand to no profile it may use, so its jobs get no runner", "scope", sc.cfg.Key, "variable", st.Variable)
+		g.log.Warn("The scope's runner variable was set by hand to no profile it may use, so its jobs get no runner", "scope", r.cfg.Name, "variable", st.Variable)
 	case routeSet, routePending:
 	}
 }
 
-// routes answers the store's route records by scope without case, reading
+// routes answers the store's route records by scope, reading
 // them on first use; a failed read is logged and tried again at the next
 // routing.
 func (r *Registry) routes(ctx context.Context) (map[string]Route, error) {
 	r.rmu.Lock()
 	defer r.rmu.Unlock()
 	if r.routeRecs != nil {
+		for key, rt := range r.unsaved {
+			if r.d.Routes.RecordRoute(ctx, rt, r.now()) == nil {
+				delete(r.unsaved, key)
+			}
+		}
 		return r.routeRecs, nil
 	}
 	got, err := r.d.Routes.Routes(ctx)
@@ -223,36 +283,43 @@ func (r *Registry) routes(ctx context.Context) (map[string]Route, error) {
 	}
 	r.routeRecs = map[string]Route{}
 	for _, rt := range got {
-		r.routeRecs[urlform.FoldHostASCII(rt.Scope)] = rt
+		r.routeRecs[rt.Repo] = rt
 	}
 	return r.routeRecs, nil
 }
 
-// recordRoute writes rt to the store and the registry's copy.
+// try remembers a write that is about to go out: its answer may be lost, and
+// GitHub then holds the pool's value and not a stranger's.
+func (r *Registry) try(rt Route) {
+	r.rmu.Lock()
+	defer r.rmu.Unlock()
+	r.attempts[rt.Repo] = rt
+}
+
+// settle answers the record of want's variable, prev, or the last write where
+// its answer was lost: GitHub holds cur, which is that write.
+func (r *Registry) settle(ctx context.Context, want *Route, cur string, prev *Route) (*Route, error) {
+	r.rmu.Lock()
+	sent, ok := r.attempts[want.Repo]
+	r.rmu.Unlock()
+	if !ok || sent.Variable != want.Variable || sent.Value != cur || prev != nil && *prev == sent {
+		return prev, nil
+	}
+	return &sent, r.recordRoute(ctx, sent)
+}
+
+// recordRoute writes rt to the registry's copy and the store. One the store did
+// not take is written with the next routing: GitHub holds the value already.
 func (r *Registry) recordRoute(ctx context.Context, rt Route) error {
 	r.rmu.Lock()
 	defer r.rmu.Unlock()
-	if err := r.d.Routes.RecordRoute(ctx, rt, r.now()); err != nil {
-		return err
+	r.routeRecs[rt.Repo] = rt
+	delete(r.unsaved, rt.Repo)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	err := r.d.Routes.RecordRoute(ctx, rt, r.now())
+	if err != nil {
+		r.unsaved[rt.Repo] = rt
 	}
-	r.routeRecs[urlform.FoldHostASCII(rt.Scope)] = rt
-	return nil
-}
-
-// routeStatuses answers every repository and organization scope's routing
-// variable in settings order; g.mu is held.
-func (g *generation) routeStatuses() []RouteStatus {
-	var out []RouteStatus
-	for i := range g.cfg.Scopes {
-		sc := g.scopes[g.cfg.Scopes[i].Key]
-		if sc.cfg.Kind == config.ScopeEnterprise {
-			continue
-		}
-		st := sc.route
-		if st.State == "" {
-			st = RouteStatus{Scope: sc.cfg.Key, Variable: g.cfg.RunnerVariable, State: routePending}
-		}
-		out = append(out, st)
-	}
-	return out
+	return err
 }

@@ -57,7 +57,7 @@ func job(h *store.HistoryTx, m *jobMsg) error {
 		return nil
 	}
 	if !found {
-		r = store.Run{ID: id, SeenAt: at, Scope: m.ss.Scope, Profile: m.ss.Profile}
+		r = store.Run{ID: id, SeenAt: at, Scope: m.ss.Name, Profile: m.ss.Profile}
 	}
 	describe(&r, e)
 	if m.waited != "" {

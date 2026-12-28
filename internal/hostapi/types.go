@@ -77,8 +77,7 @@ const (
 
 // Section is a POST /section/deliver body and the host's persisted
 // section: the settings revision the control plane built it from, and the
-// section in the settings document's vocabulary, which the host parses with
-// the one parser.
+// host's part of the settings (config.Config.Part).
 type Section struct {
 	Settings jsontext.Value `json:"settings"`
 	Revision Revision       `json:"revision"`
@@ -200,9 +199,10 @@ type SectionRefusal struct {
 	Errors []SectionProblem `json:"errors"`
 }
 
-// SectionProblem is one refusal of a section: Path is a settings field path
-// in errcode.Field's grammar, settings for the document itself, and Message
-// says why.
+// SectionProblem is one refusal of a section: Path is the field in the host's
+// part of the settings, in errcode.Field's grammar, or settings for the part
+// itself, and Message says why: the code of a rule of the settings, or the
+// host's own words for what its machine lacks.
 type SectionProblem struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`

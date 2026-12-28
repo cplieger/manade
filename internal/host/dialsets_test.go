@@ -197,7 +197,9 @@ func TestAnIPv6AddressTheNamespaceLacksRestarts(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
 	id.Newest, id.LastGood = "10.0.0.2:7464", "10.0.0.2:7464"
 	_, n := netOf(t, section(), egress.Dials{Newest: id.Newest, LastGood: id.LastGood})
-	at := func(addr string) *accepted { return &accepted{cfg: &config.Config{HostAddress: addr}} }
+	at := func(addr string) *accepted {
+		return &accepted{cfg: &config.Config{Installation: config.Installation{HostAddress: addr}}}
+	}
 	for name, tc := range map[string]struct {
 		self *config.Self
 		id   *identity

@@ -3,55 +3,54 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
-	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/store"
 )
 
-// githubSide is the pool's GitHub side under the environment's credential,
-// nil with none, which serves no scope.
-func githubSide(gh *config.GitHub, m *obs.Metrics, log *slog.Logger) (*pool.GitHub, error) {
-	if !gh.Set() {
-		return nil, nil
+// stoppedBy answers the profiles a rule stops, which run nowhere, and logs every
+// finding against set.
+func stoppedBy(set *config.Settings, log *slog.Logger) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range config.Check(set, nil) {
+		switch {
+		case f.Stops != "":
+			log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
+			out[f.Stops] = true
+		case f.StopsHost():
+			log.Error("A host takes no job until its settings are repaired", "finding", f.String())
+		default:
+			log.Warn("A setting is outside what this version takes, so somebody should look at it", "finding", f.String())
+		}
 	}
-	tr, err := github.NewTransport(gh.Proxy)
-	if err != nil {
-		return nil, err
-	}
-	rest, err := github.NewREST(gh, tr, m, log)
-	if err != nil {
-		return nil, err
-	}
-	return &pool.GitHub{ScaleSets: github.NewScaleSets(gh, tr, rest, version), REST: rest, Sweep: github.NewSweep(rest)}, nil
+	return out
 }
 
-// poolSettings answers settings document doc as the pool reads it, with the
-// section of each host.
-func poolSettings(doc string, revision uint64, gh *pool.GitHub) (*pool.Settings, error) {
-	cfg, err := config.Parse([]byte(doc), nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	raw, err := config.Sections([]byte(doc), cfg)
-	if err != nil {
-		return nil, err
-	}
-	sections := make(map[string]pool.Section, len(raw))
-	for name, settings := range raw {
-		sec := hostapi.Section{Revision: hostapi.Revision(revision), Settings: settings} //nolint:gosec // G115: revisions count from 1
+// poolSettings answers set as the pool reads it, for a pool that serves at, with
+// the part of each host. No profile of stopped is in any of it.
+func poolSettings(set *config.Settings, at *served, revision uint64, stopped map[string]bool) (*pool.Settings, error) {
+	cfg := set.Config(at.scopes, at.repos)
+	cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return stopped[p.Name] })
+	sections := make(map[string]pool.Section, len(cfg.Hosts))
+	for i := range cfg.Hosts {
+		part, err := cfg.Part(&cfg.Hosts[i])
+		if err != nil {
+			return nil, err
+		}
+		sec := hostapi.Section{Revision: hostapi.Revision(revision), Settings: part} //nolint:gosec // G115: revisions count from 1
 		hash, err := sec.Hash()
 		if err != nil {
 			return nil, err
 		}
-		sections[name] = pool.Section{Hash: hash, Body: sec}
+		sections[cfg.Hosts[i].Name] = pool.Section{Hash: hash, Body: sec}
 	}
-	return &pool.Settings{Config: cfg, GitHub: gh, Sections: sections, Revision: revision}, nil
+	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Revision: revision}, nil
 }
 
 // hostLinks answers the pool each connected host's API.
@@ -105,13 +104,13 @@ func (r routeRecords) Routes(ctx context.Context) ([]pool.Route, error) {
 	}
 	out := make([]pool.Route, len(recs))
 	for i, rec := range recs {
-		out[i] = pool.Route{Scope: rec.Scope, Variable: rec.Variable, Value: rec.Value}
+		out[i] = pool.Route{Repo: rec.Repo, Variable: rec.Variable, Value: rec.Value}
 	}
 	return out, nil
 }
 
 func (r routeRecords) RecordRoute(ctx context.Context, rt pool.Route, at time.Time) error {
-	return r.st.RecordRoute(ctx, &store.Route{WrittenAt: at, Scope: rt.Scope, Variable: rt.Variable, Value: rt.Value})
+	return r.st.RecordRoute(ctx, &store.Route{WrittenAt: at, Repo: rt.Repo, Variable: rt.Variable, Value: rt.Value})
 }
 
 // settleLog logs each stop the pool read as ended: with no settings store
@@ -120,6 +119,6 @@ type settleLog struct{ log *slog.Logger }
 
 func (s settleLog) Settle(rev uint64, ended []pool.Stop) {
 	for _, st := range ended {
-		s.log.Info("A stopping scope or profile has no queued or assigned job left", "revision", rev, "scope", st.Scope, "profile", st.Profile)
+		s.log.Info("A repository that leaves a profile has no queued or assigned job of it left", "revision", rev, "repository", st.Name, "profile", st.Profile)
 	}
 }

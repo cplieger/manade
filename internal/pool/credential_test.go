@@ -46,34 +46,6 @@ func TestNoCredentialBootsAndACredentialServes(t *testing.T) {
 	}
 }
 
-// enterpriseRefusing is fakeGitHub under a GitHub App, which refuses an
-// enterprise scope as the real client does.
-type enterpriseRefusing struct{ *fakeGitHub }
-
-func (g enterpriseRefusing) Ensure(ctx context.Context, cfg *config.Config, sc *config.Scope) ([]github.ScaleSet, error) {
-	if sc.Kind == config.ScopeEnterprise {
-		return nil, github.ErrEnterpriseNeedsToken
-	}
-	return g.fakeGitHub.Ensure(ctx, cfg, sc)
-}
-
-func TestEnterpriseScopeUnderAnAppIsNotServed(t *testing.T) {
-	cfg := oneHost()
-	cfg.Scopes = append(cfg.Scopes, config.Scope{Key: "enterprises/big", Owner: "big", Kind: config.ScopeEnterprise, RunnerGroup: "Default"})
-	r := quietRig(t, cfg)
-	r.side = &GitHub{ScaleSets: enterpriseRefusing{r.gh}, REST: r.gh, Sweep: r.gh}
-	r.restart()
-	r.p.mu.Lock()
-	detail := ensureDetail(r.p.scopes["enterprises/big"].ensureErr)
-	r.p.mu.Unlock()
-	if detail != detailEnterpriseNeedsToken {
-		t.Errorf("enterprise scope detail = %q, want enterprise_needs_token", detail)
-	}
-	if r.small() == nil {
-		t.Error("the repository scope is not served beside the refused enterprise scope")
-	}
-}
-
 // sessionLog orders the session opens and closes of every credential.
 type sessionLog struct {
 	events []string
@@ -134,8 +106,6 @@ type credentialRun struct {
 	sections map[string]Section
 }
 
-func credentialSide(g *credentialGitHub) *GitHub { return &GitHub{ScaleSets: g, REST: g, Sweep: g} }
-
 // startCredentialRun runs the registry inside the test's bubble; stop ends
 // the run and waits for it.
 func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
@@ -149,9 +119,9 @@ func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
 		sections: map[string]Section{"default": section(1)},
 	}
 	h := newFakeHost(cfg, "default", sectionHash(1))
-	c.reg = NewRegistry(&Settings{Config: cfg, GitHub: credentialSide(old), Revision: 1, Sections: c.sections}, &Deps{
+	c.reg = NewRegistry(&Settings{Config: cfg, Sides: map[int64]*GitHub{0: sideOf(old)}, Revision: 1, Sections: c.sections}, &Deps{
 		Links: &fakeLinks{hosts: []*fakeHost{h}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
-		Records: newRecords(), Routes: newRecords(), Log: slog.New(slog.DiscardHandler),
+		Records: newRecords(), Routes: newRecords(), Reread: func() {}, Log: slog.New(slog.DiscardHandler),
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -163,7 +133,7 @@ func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
 }
 
 func (c *credentialRun) change() {
-	c.reg.Apply(&Settings{Config: cloneConfig(c.cfg), GitHub: credentialSide(c.next), Revision: 2, Sections: c.sections})
+	c.reg.Apply(&Settings{Config: cloneConfig(c.cfg), Sides: map[int64]*GitHub{0: sideOf(c.next)}, Revision: 2, Sections: c.sections})
 }
 
 func (c *credentialRun) count(prefix string) int {

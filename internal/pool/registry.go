@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -40,17 +39,16 @@ type scaleSets interface {
 	Listen(ctx context.Context, scope *config.Scope, ss github.ScaleSet, owner string, h github.Handler)
 	JIT(ctx context.Context, scope *config.Scope, ss github.ScaleSet, name string) (github.JIT, error)
 	RemoveRunner(ctx context.Context, scope *config.Scope, id int64) error
-	Recheck(ctx context.Context) error
 	Exists(ctx context.Context, scope *config.Scope, ss github.ScaleSet) (bool, error)
 }
 
 // restAPI is the REST reads the pool makes besides the queue's.
 type restAPI interface {
 	Private(ctx context.Context, s *config.Scope) (bool, error)
-	Runner(ctx context.Context, s *config.Scope, id int64) (github.Runner, bool, error)
-	Variable(ctx context.Context, s *config.Scope, name string) (value string, found bool, err error)
-	SetVariable(ctx context.Context, s *config.Scope, name, value string) error
-	DeleteVariable(ctx context.Context, s *config.Scope, name string) error
+	Runner(ctx context.Context, s *config.Place, id int64) (github.Runner, bool, error)
+	Variable(ctx context.Context, s *config.Place, name string) (value string, found bool, err error)
+	SetVariable(ctx context.Context, s *config.Place, name, value string) error
+	DeleteVariable(ctx context.Context, s *config.Place, name string) error
 }
 
 // scaleSetRecords is the store's record of every scale set the pool
@@ -71,23 +69,26 @@ type sweeper interface {
 	Run(ctx context.Context, cfg *config.Config, hot func() bool, sink func(ended time.Time, qs []github.Queue))
 }
 
-// GitHub is one credential's GitHub side. A revision naming the same
-// *GitHub as the one before keeps every session open; a different one is a
-// credential change, which closes every session before any opens under it.
+// GitHub is one key's GitHub side. A revision naming the same *GitHub for an
+// account as the one before keeps its sessions open; a different one is another
+// key, which closes each of its sessions before one opens under the new key.
 type GitHub struct {
 	ScaleSets scaleSets
 	REST      restAPI
 	Sweep     sweeper
 }
 
-// Settings is one settings revision as the pool reads it: the model, the
-// credential's GitHub side (nil with no credential, which serves no scope)
-// and, by host name, the section the pool delivers that host for this
-// revision. A host serves only while it runs that section.
+// Settings is one settings revision as the pool reads it: the model, the GitHub
+// side of each account and, by host name, the section the pool delivers that
+// host for this revision. A host serves only while it runs that section.
 type Settings struct {
-	Config   *config.Config
-	GitHub   *GitHub
+	Config *config.Config
+	// Sides are the GitHub sides by account, none for one with no key.
+	Sides    map[int64]*GitHub
 	Sections map[string]Section
+	// Place answers the scope a key names, also one that is no longer served,
+	// and false for one GitHub's last readings do not know.
+	Place    func(key string) (config.Scope, bool)
 	Revision uint64
 }
 
@@ -101,7 +102,10 @@ type Deps struct {
 	Settle  settler
 	Records scaleSetRecords
 	Routes  routeRecords
-	Log     *slog.Logger
+	// Reread asks for the accounts to be read again, since GitHub answers
+	// something else for a place than their last reading.
+	Reread func()
+	Log    *slog.Logger
 }
 
 // Registry holds what outlives a pool generation (the host links, the
@@ -120,9 +124,14 @@ type Registry struct {
 	// unrecorded, each scale set an ensure answered that is not written yet,
 	// the newest by scope and profile.
 	recorded, unrecorded map[setKey]github.ScaleSet
-	// routeRecs holds the store's route records by scope without case once
+	// routeRecs holds the store's route records by scope once
 	// read, nil before.
 	routeRecs map[string]Route
+	// unsaved holds those of routeRecs a failed write left out of the store.
+	unsaved map[string]Route
+	// attempts holds, by repository, the last write of its variable that went
+	// out.
+	attempts map[string]Route
 	// unreadable holds the recorded scale sets whose last read failed.
 	unreadable map[setKey]bool
 	// listed holds each host whose runners were listed in this process.
@@ -169,7 +178,7 @@ type want struct {
 // NewRegistry builds the pool for its first settings revision. It calls
 // nothing until Run.
 func NewRegistry(s *Settings, d *Deps) *Registry {
-	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, unreadable: map[setKey]bool{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), now: time.Now}
+	r := &Registry{d: *d, sessions: map[setKey]*session{}, unrecorded: map[setKey]github.ScaleSet{}, unreadable: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), now: time.Now}
 	r.d.Log = cmp.Or(r.d.Log, slog.Default())
 	r.pending = s
 	return r
@@ -254,11 +263,10 @@ func (r *Registry) current() *generation {
 	return r.cur
 }
 
-// install builds the generation for s and makes it current. Under the
-// same credential it keeps the current generation's scale sets that s
-// still serves; a new credential ensures every scope again, which finds
-// the scale sets by name and proves it reaches each scope. The
-// ensures come first; then the current generation stops at a pass
+// install builds the generation for s and makes it current. Where an
+// account's key is the same it keeps the current generation's scale sets that
+// s still serves; a new key ensures its scopes again, which finds the scale
+// sets by name and proves it reaches each scope. The ensures come first; then the current generation stops at a pass
 // boundary and the new one takes over its records and boots through the
 // boot path. The caller starts the new generation's loops.
 func (r *Registry) install(ctx context.Context, s *Settings) *generation {
@@ -272,7 +280,7 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 	}()
 	g := newGeneration(r, s)
 	old := r.current()
-	if old != nil && old.gh == g.gh {
+	if old != nil {
 		g.keepSets(old)
 	}
 	g.ensure(ctx)
@@ -295,8 +303,8 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 }
 
 // sync opens a session for each scale set the current generation serves
-// and closes the rest. After a credential change every session is closed,
-// and each close done, before any opens under the new credential.
+// and closes the rest. Under a new key a session is closed, and its close
+// done, before it opens again.
 func (r *Registry) sync() {
 	r.syncMu.Lock()
 	defer r.syncMu.Unlock()
@@ -319,7 +327,7 @@ func (r *Registry) syncOnce() bool {
 	r.smu.Lock()
 	var closing []*session
 	for k, s := range r.sessions {
-		if w, ok := wants[k]; !ok || w.ss.ID != s.ss.ID || w.owner != s.owner || w.gh != s.gh {
+		if w, ok := wants[k]; !ok || w.ss != s.ss || w.owner != s.owner || w.gh != s.gh || w.scope.InstallationID != s.scope.InstallationID {
 			s.cancel()
 			delete(r.sessions, k)
 			closing = append(closing, s)
@@ -327,7 +335,8 @@ func (r *Registry) syncOnce() bool {
 	}
 	r.smu.Unlock()
 	for _, s := range closing {
-		if s.gh != g.gh {
+		// GitHub lets a scale set have one session at a time.
+		if w, again := wants[keyOf(s.ss)]; again && w.ss.ID == s.ss.ID || g.side(&s.scope.Place) != s.gh {
 			<-s.done
 		}
 	}
@@ -457,7 +466,7 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 	}
 	var fresh []github.ScaleSet
 	for k, ss := range r.unrecorded {
-		if r.recorded[k] == ss {
+		if r.recorded[k].ID == ss.ID {
 			delete(r.unrecorded, k)
 		} else {
 			fresh = append(fresh, ss)
@@ -482,15 +491,19 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 // it fails.
 func (r *Registry) prune(ctx context.Context, g *generation) {
 	for _, ss := range r.orphaned(g.cfg) {
-		scope := g.settingsOf(ss.Scope)
-		found, err := g.gh.ScaleSets.Exists(ctx, &scope, ss)
+		scope := g.scopeConfig(ss.Scope)
+		if scope == nil { // not to be seen now, which is not gone
+			continue
+		}
+		ss.Name = scope.Name
+		found, err := g.side(&scope.Place).ScaleSets.Exists(ctx, scope, ss)
 		if ctx.Err() != nil {
 			return
 		}
 		r.rmu.Lock()
 		k := keyOf(ss)
 		if err != nil && !r.unreadable[k] {
-			r.d.Log.Warn("Reading a recorded scale set failed, so its record is kept until a read tells", "scope", ss.Scope, "profile", ss.Profile, "id", ss.ID, "error", err)
+			r.d.Log.Warn("Reading a recorded scale set failed, so its record is kept until a read tells", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID, "error", err)
 		}
 		if r.unreadable[k] = err != nil; err == nil {
 			delete(r.unreadable, k)
@@ -507,15 +520,15 @@ func (r *Registry) prune(ctx context.Context, g *generation) {
 func (r *Registry) drop(ctx context.Context, ss github.ScaleSet) {
 	r.rmu.Lock()
 	defer r.rmu.Unlock()
-	if r.recorded[keyOf(ss)] != ss {
+	if r.recorded[keyOf(ss)].ID != ss.ID {
 		return
 	}
 	if err := r.d.Records.DropScaleSet(ctx, ss, r.now()); err != nil {
-		r.d.Log.Warn("Dropping the record of a scale set GitHub no longer has failed, so the next check drops it", "scope", ss.Scope, "profile", ss.Profile, "error", err)
+		r.d.Log.Warn("Dropping the record of a scale set GitHub no longer has failed, so the next check drops it", "scope", ss.Name, "profile", ss.Profile, "error", err)
 		return
 	}
 	delete(r.recorded, keyOf(ss))
-	r.d.Log.Info("GitHub no longer has an orphaned scale set, so its record is dropped", "scope", ss.Scope, "profile", ss.Profile, "id", ss.ID)
+	r.d.Log.Info("GitHub no longer has an orphaned scale set, so its record is dropped", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
 }
 
 // orphaned answers the recorded scale sets cfg would not ensure, each
@@ -531,8 +544,8 @@ func (r *Registry) orphaned(cfg *config.Config) []github.ScaleSet {
 	maps.Copy(known, r.unrecorded)
 	var out []github.ScaleSet
 	for _, ss := range known {
-		pr, ok := cfg.Profile(ss.Profile)
-		if !slices.ContainsFunc(cfg.Scopes, func(s config.Scope) bool { return urlform.EqualASCIIFold(s.Key, ss.Scope) }) || !ok || !pr.Serves(ss.Scope) {
+		_, ok := cfg.Profile(ss.Profile)
+		if !ok || !slices.ContainsFunc(cfg.Scopes, func(s config.Scope) bool { return s.Key == ss.Scope && s.Serves(ss.Profile) }) {
 			out = append(out, ss)
 		}
 	}
@@ -542,5 +555,4 @@ func (r *Registry) orphaned(cfg *config.Config) []github.ScaleSet {
 	return out
 }
 
-// keyOf names a scale set's record: its scope, without case, and profile.
-func keyOf(ss github.ScaleSet) setKey { return setKey{urlform.FoldHostASCII(ss.Scope), ss.Profile} }
+func keyOf(ss github.ScaleSet) setKey { return setKey{ss.Scope, ss.Profile} }
