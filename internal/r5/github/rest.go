@@ -181,7 +181,7 @@ func (*REST) send(ctx context.Context, c *http.Client, token, u string) (answer,
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	resp, err := c.Do(req)
 	if err != nil {
-		return answer{}, fmt.Errorf("github: %w", httpclient.RedactTransportError(err, "", httpclient.Secret(token)))
+		return answer{}, fmt.Errorf("github: %w", httpclient.LogSafeError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := httpclient.ReadLimitedBody(resp.Body, maxBody)
