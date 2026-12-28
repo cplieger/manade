@@ -131,13 +131,14 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 }
 
 // holdStray gives a runner no scale set holds its reservation, and with recheck
-// has the next pass judge it again; g.mu is held.
+// has the next pass judge it again. One nobody knew to be waiting can have a job;
+// g.mu is held.
 func (g *generation) holdStray(i int, lr *hostapi.Runner, recheck bool) {
 	st, held := g.l.strays[lr.Name]
 	if !held {
-		st.created = g.now()
+		st.created, st.busy = g.now(), true
 	}
-	g.l.hold(lr.Name, &stray{res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created, scope: lr.Scope, recheck: recheck})
+	g.l.hold(lr.Name, &stray{res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created, recheck: recheck, busy: st.busy})
 	g.l.settle(g.now())
 }
 

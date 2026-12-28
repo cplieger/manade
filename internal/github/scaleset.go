@@ -213,7 +213,7 @@ func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.
 		if !at.Scope.Serves(p) {
 			continue
 		}
-		ss, other, err := s.put(ctx, c, all, group, made[p], p)
+		ss, other, err := put(ctx, c, all, group, made[p], p)
 		switch {
 		case err != nil:
 			return nil, nil, err
@@ -232,7 +232,7 @@ func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.
 
 // put finds the scale set named name by the number of made among all of group's,
 // and puts it right, or makes it.
-func (s *ScaleSets) put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet, group int, made ScaleSet, name string) (ScaleSet, *Taken, error) {
+func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet, group int, made ScaleSet, name string) (ScaleSet, *Taken, error) {
 	want := scaleset.RunnerScaleSet{
 		Name: name, RunnerGroupID: group, Labels: []scaleset.Label{{Name: name, Type: "System"}},
 		RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},

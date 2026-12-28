@@ -137,7 +137,7 @@ func TestPrivate(t *testing.T) {
 			cfg, gh := load(t, false, patLayout)
 			r, m, _ := newTestREST(t, f, gh)
 			f.route(tc.path, jsonOK(tc.body))
-			got, err := r.Private(t.Context(), scope(t, cfg, tc.scope))
+			got, err := r.private(t.Context(), scope(t, cfg, tc.scope))
 			if got != tc.want || (err != nil) != tc.fails || (tc.is != nil && !errors.Is(err, tc.is)) {
 				t.Errorf("Private = %v, %v; want %v, error %v matching %v", got, err, tc.want, tc.fails, tc.is)
 			}
@@ -179,7 +179,7 @@ func TestPrivateCutShortCountsOnlyADeadline(t *testing.T) {
 				case <-time.After(10 * time.Second):
 				}
 			})
-			if _, err := r.Private(ctx, scope(t, cfg, "acme/app")); err == nil {
+			if _, err := r.private(ctx, scope(t, cfg, "acme/app")); err == nil {
 				t.Fatal("Private answered a read cut short")
 			}
 			if got := sample(t, m, `manade_github_errors_total{op="visibility"}`); got != tc.errors {

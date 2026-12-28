@@ -113,7 +113,7 @@ func groupRepos(ctx context.Context, c *forgeapi.Client, org string, number int6
 // manade made it, proves nothing and is counted as a visibility error.
 func (s *ScaleSets) Private(ctx context.Context, at *Stand) (bool, error) {
 	if at.Scope.Kind == config.ScopeRepo {
-		return s.rest.Private(ctx, at.Scope)
+		return s.rest.private(ctx, at.Scope)
 	}
 	err := s.closed(ctx, at)
 	if err != nil {

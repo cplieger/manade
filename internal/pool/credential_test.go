@@ -106,8 +106,6 @@ type credentialRun struct {
 	sections map[string]Section
 }
 
-func credentialSide(g *credentialGitHub) *GitHub { return &GitHub{ScaleSets: g, REST: g, Sweep: g} }
-
 // startCredentialRun runs the registry inside the test's bubble; stop ends
 // the run and waits for it.
 func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
@@ -121,7 +119,7 @@ func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
 		sections: map[string]Section{"default": section(1)},
 	}
 	h := newFakeHost(cfg, "default", sectionHash(1))
-	c.reg = NewRegistry(&Settings{Config: cfg, Sides: map[int64]*GitHub{0: credentialSide(old)}, Revision: 1, Sections: c.sections}, &Deps{
+	c.reg = NewRegistry(&Settings{Config: cfg, Sides: map[int64]*GitHub{0: sideOf(old)}, Revision: 1, Sections: c.sections}, &Deps{
 		Links: &fakeLinks{hosts: []*fakeHost{h}}, Metrics: newFakeMetrics(), Runs: newFakeRuns(), Hosts: newFakeHostLog(), Settle: &fakeSettler{},
 		Records: newRecords(), Routes: newRecords(), Reread: func() {}, Log: slog.New(slog.DiscardHandler),
 	})
@@ -135,7 +133,7 @@ func startCredentialRun(t *testing.T) (c *credentialRun, stop func()) {
 }
 
 func (c *credentialRun) change() {
-	c.reg.Apply(&Settings{Config: cloneConfig(c.cfg), Sides: map[int64]*GitHub{0: credentialSide(c.next)}, Revision: 2, Sections: c.sections})
+	c.reg.Apply(&Settings{Config: cloneConfig(c.cfg), Sides: map[int64]*GitHub{0: sideOf(c.next)}, Revision: 2, Sections: c.sections})
 }
 
 func (c *credentialRun) count(prefix string) int {

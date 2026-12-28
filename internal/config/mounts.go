@@ -47,10 +47,10 @@ func (f *findings) nesting(pl *placement) {
 		under := slices.IndexFunc(pl.binds, func(b bindSource) bool {
 			return a.source != b.source && pathinside.Root(a.source).Contains(b.source)
 		})
-		if a.readOnly || under < 0 || slices.ContainsFunc(f.all, func(x Finding) bool { return x.Path == a.at && x.Code == CodeWritableAbove }) {
+		if a.readOnly || under < 0 || slices.ContainsFunc(f.all, func(x Finding) bool { return x.Path == a.at && x.Code == codeWritableAbove }) {
 			continue
 		}
-		f.stop(a.profile, a.at, CodeWritableAbove, a.list, pl.binds[under].list, pl.at+".egress.open")
+		f.stop(a.profile, a.at, codeWritableAbove, a.list, pl.binds[under].list, pl.at+".egress.open")
 	}
 }
 

@@ -50,7 +50,7 @@ func TestAppGrantPerScope(t *testing.T) {
 	f.route("/repos/acme/app", jsonOK(`{"full_name":"acme/app","private":true,"owner":{"id":1}}`))
 	f.route("/orgs/acme/actions/runners/5", jsonOK(`{"busy":true}`))
 	for _, key := range []string{"acme/web", "acme/app"} {
-		if ok, err := r.Private(t.Context(), scope(t, cfg, key)); !ok || err != nil {
+		if ok, err := r.private(t.Context(), scope(t, cfg, key)); !ok || err != nil {
 			t.Fatalf("Private(%s) = %v, %v", key, ok, err)
 		}
 	}
@@ -93,10 +93,10 @@ func TestAppGoneRepositoryStopsOnlyItsScope(t *testing.T) {
 		minted(w, req)
 	})
 	f.route("/repos/acme/app", jsonOK(`{"full_name":"acme/app","private":true,"owner":{"id":1}}`))
-	if ok, err := r.Private(t.Context(), scope(t, cfg, "acme/web")); ok || err == nil {
+	if ok, err := r.private(t.Context(), scope(t, cfg, "acme/web")); ok || err == nil {
 		t.Errorf("Private(acme/web) = %v, %v; want the refused mint to prove nothing", ok, err)
 	}
-	if ok, err := r.Private(t.Context(), scope(t, cfg, "acme/app")); !ok || err != nil {
+	if ok, err := r.private(t.Context(), scope(t, cfg, "acme/app")); !ok || err != nil {
 		t.Errorf("Private(acme/app) = %v, %v; want its own grant to mint and read", ok, err)
 	}
 }
@@ -107,7 +107,7 @@ func TestRefusedMintFundsNothing(t *testing.T) {
 	r, _, _ := newTestREST(t, f, gh)
 	f.route("/repos/acme/app/installation", jsonOK(`{"id":42}`))
 	f.route(mint42, reply(http.StatusUnprocessableEntity, `{"message":"permission not granted"}`))
-	if ok, err := r.Private(t.Context(), scope(t, cfg, "acme/app")); ok || err == nil {
+	if ok, err := r.private(t.Context(), scope(t, cfg, "acme/app")); ok || err == nil {
 		t.Errorf("Private = %v, %v; want a refused mint to prove nothing", ok, err)
 	}
 	s := NewSweep(r)
@@ -131,7 +131,7 @@ func TestAnotherInstallationMintsAnew(t *testing.T) {
 	after := before
 	after.InstallationID = 43
 	for _, s := range []*config.Scope{&before, &before, &after, &after} {
-		if ok, err := r.Private(t.Context(), s); !ok || err != nil {
+		if ok, err := r.private(t.Context(), s); !ok || err != nil {
 			t.Fatalf("Private on installation %d = %v, %v", s.InstallationID, ok, err)
 		}
 	}

@@ -40,7 +40,7 @@ func TestEnsure(t *testing.T) {
 	b.set(2, fakeSet{name: "old", labels: []string{"old"}, group: 1, disableUpdate: true})
 	b.set(4, fakeSet{name: "big", labels: []string{"big"}, group: 1})
 	b.set(5, fakeSet{name: "mine", labels: []string{"wide"}, group: 1, disableUpdate: true})
-	s, _, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	at := &Stand{Scope: scope(t, cfg, "acme/app"), Made: map[string]ScaleSet{"small": {ID: 1}, "big": {ID: 4}, "wide": {ID: 5}}}
 	var saved []ScaleSet
 	sets, taken, err := s.Ensure(t.Context(), cfg, at, func(ss ScaleSet) { saved = append(saved, ss) })
@@ -74,7 +74,7 @@ func TestJIT(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
 	newBroker(t, f, "acme/app")
-	s, _, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	ss := ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}
 	j, err := s.JIT(t.Context(), scope(t, cfg, ss.Name), ss, "manade-small-1")
 	if err != nil || j.Config != "jit-manade-small-1" || j.RunnerID != 501 {
@@ -93,7 +93,7 @@ func TestRemoveRunner(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
 	b := newBroker(t, f, "acme/app", "acme/old")
-	s, _, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	b.do(func(b *broker) {
 		b.remove[2] = http.StatusNotFound
 		b.remove[3] = http.StatusBadRequest
@@ -145,7 +145,7 @@ func TestAnotherInstallationGetsAClientOfItsOwn(t *testing.T) {
 		f.route(mint(id), reply(http.StatusCreated,
 			`{"token":"ghs_scaleset`+id+`","expires_at":"`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`"}`))
 	}
-	s, _, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	before := *scope(t, cfg, "acme/app")
 	after := before
 	after.InstallationID = 43
@@ -172,7 +172,7 @@ func TestExists(t *testing.T) {
 	b := newBroker(t, f, "acme/app")
 	b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
 	b.set(2, fakeSet{name: "big", labels: []string{"big"}, group: 1, disableUpdate: true})
-	s, _, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	sc := scope(t, cfg, "acme/app")
 	for _, tc := range []struct {
 		name  string
@@ -274,7 +274,7 @@ func TestFailedCarriesNoAnswerText(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
 	newBroker(t, f, "acme/app")
-	s, _, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	ss := ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}
 	ctx := scaleset.WithRequestRetry(t.Context(), noRetry)
 	for _, tc := range []struct {
@@ -307,7 +307,7 @@ func TestARenamedRepositoryRegistersUnderItsNewName(t *testing.T) {
 	b := newBroker(t, f, "acme/app", "acme/new")
 	b.set(9, fakeSet{name: "small", group: 1})
 	cfg, gh := load(t, false, appLayout)
-	s, _, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
 	sc := *scope(t, cfg, "acme/app")
 	ss := ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: "small", ID: 9}
 	registered := func(name string) int {

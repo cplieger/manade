@@ -48,7 +48,7 @@ func newOrg(t *testing.T) *org {
 	if key.Token, err = forgeapi.NewStaticSource(key.Connection, masked.NewSecret(testToken), key.Options...); err != nil {
 		t.Fatal(err)
 	}
-	o.ScaleSets, _, _, _ = newTestScaleSets(t, f, key, &clock{t: time.Now()})
+	o.ScaleSets, _, _ = newTestScaleSets(t, f, key, &clock{t: time.Now()})
 	o.rest.auth.gh = key
 	o.at = &Stand{Scope: scope(t, cfg, "acme"), Made: map[string]ScaleSet{}, Repos: []int64{11, 12}}
 	return o
@@ -201,7 +201,7 @@ func TestATakenNameIsLeftAlone(t *testing.T) {
 		cfg, key := load(t, false, []config.Scope{served("acme/app", "small", "big")})
 		b := newBroker(t, f, "acme/app")
 		b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
-		s, _, _, _ := newTestScaleSets(t, f, key, &clock{t: time.Now()})
+		s, _, _ := newTestScaleSets(t, f, key, &clock{t: time.Now()})
 		sets, taken, err := s.Ensure(t.Context(), cfg, &Stand{Scope: scope(t, cfg, "acme/app")}, func(ScaleSet) {})
 		if err != nil || len(sets) != 1 || sets[0].Profile != "big" || taken["small"] != (Taken{ID: 1, Name: "small"}) || len(taken) != 1 {
 			t.Errorf("Ensure = %+v, taken %+v, %v; want big made and small told", sets, taken, err)

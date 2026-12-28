@@ -12,9 +12,9 @@ import (
 	"github.com/cplieger/go/jsonx/v2"
 )
 
-// Part is what one host is sent of the settings, and all it applies: its own
+// hostPart is what one host is sent of the settings, and all it applies: its own
 // network and the container of each profile it serves.
-type Part struct {
+type hostPart struct {
 	// Containers are by profile name.
 	Containers   map[string]Container `json:"containers"`
 	HostAddress  string               `json:"host_address"`
@@ -24,7 +24,7 @@ type Part struct {
 
 // Part answers the part of host h of c, in one text for equal settings.
 func (c *Config) Part(h *Host) ([]byte, error) {
-	p := Part{Network: h.Network, Containers: map[string]Container{}, HostAddress: c.Installation.HostAddress, ImageRefresh: c.Pool.ImageRefresh}
+	p := hostPart{Network: h.Network, Containers: map[string]Container{}, HostAddress: c.Installation.HostAddress, ImageRefresh: c.Pool.ImageRefresh}
 	for i := range c.Profiles {
 		if pr := &c.Profiles[i]; slices.Contains(pr.Hosts, h.Name) {
 			p.Containers[pr.Name] = pr.Container
@@ -61,7 +61,7 @@ const (
 // findings against a profile do not stop it, since a host cannot tell one that
 // was saved before its rule.
 func ParsePart(self *Self, data []byte) (*Config, error) {
-	var p Part
+	var p hostPart
 	if err := decode(data, &p); err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func ParsePart(self *Self, data []byte) (*Config, error) {
 // decode reads a part, or answers its first mistake as the one refusal: a
 // decode stops there. No text of the part is in it but the valid name of a
 // profile, its only map.
-func decode(data []byte, p *Part) error {
+func decode(data []byte, p *hostPart) error {
 	err := jsonx.Unmarshal(data, p, jsonx.Limits{RefuseUnknownFields: true})
 	if err == nil {
 		return nil

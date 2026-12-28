@@ -38,8 +38,6 @@ const (
 	maxBody = 8 << 20
 	// requestTimeout bounds one REST read, its retries included.
 	requestTimeout = 30 * time.Second
-	// maxGroupPages bounds the runner-group list at 1,000 groups.
-	maxGroupPages = 10
 )
 
 // discardDelays are the waits before a 401's token is sent again when its
@@ -245,12 +243,7 @@ func restPath(s *config.Place) string {
 	return "/repositories/" + strconv.FormatInt(s.Repository, 10)
 }
 
-var (
-	errNoGroup      = errors.New("github: the scope's runner group is not among the account's runner groups")
-	errGroupsUnseen = errors.New("github: the account's runner groups answer 404, so the token may not see the account")
-	errRenamed      = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
-	errGroupPublic  = errors.New("github: the runner group answer carries no public-repository setting")
-)
+var errRenamed = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
 
 // failure counts a failed call of op and reports true, or reports false
 // once ctx was cancelled: a call shutdown cut short is no failure. A call
@@ -263,11 +256,11 @@ func (r *REST) failure(ctx context.Context, op Op) bool {
 	return true
 }
 
-// Private reports whether the repository of s is private and still the
+// private reports whether the repository of s is private and still the
 // account's. One under another name than the scope's is an error, since runners
 // register at the name, and somebody can have made a public repository under the
 // old one. A failed read proves nothing and is counted as a visibility error.
-func (r *REST) Private(ctx context.Context, s *config.Scope) (bool, error) {
+func (r *REST) private(ctx context.Context, s *config.Scope) (bool, error) {
 	var repo struct {
 		Name    string `json:"full_name"`
 		Private *bool  `json:"private"`
