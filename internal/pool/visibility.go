@@ -7,7 +7,7 @@ import (
 
 const (
 	// proofAge is how long a visibility proof lets a scope be funded past
-	// its assignments.
+	// its assignments, and its assignments start a runner.
 	proofAge = time.Minute
 	// proofRetry spaces the reads of a scope whose last read failed.
 	proofRetry = time.Minute
@@ -107,6 +107,7 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Key, "after", at.Sub(sc.failed).String())
 		}
 		sc.failed, sc.proof = time.Time{}, at
+		g.poke()
 	}
 	g.gate()
 }

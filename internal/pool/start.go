@@ -61,7 +61,9 @@ type launch struct {
 }
 
 // owed takes a slot for each assignment that waits for a runner, on the
-// host the slot is reserved on, and records a starting runner there.
+// host the slot is reserved on, and records a starting runner there. A runner
+// starts only while its scope is proven private under proofAge ago: with an
+// older proof the visibility loop reads again at once, and pokes once it has.
 func (g *generation) owed() []launch {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -69,7 +71,13 @@ func (g *generation) owed() []launch {
 	now := g.now()
 	var out []launch
 	for _, b := range g.l.books {
-		if g.stopping || now.Before(g.sets[b].retryAt) {
+		if g.stopping || now.Before(g.sets[b].retryAt) || !b.serve || g.l.demand(b) == 0 {
+			continue
+		}
+		if sc := g.sets[b].scope; !sc.proven(now) {
+			if sc.private() {
+				g.wantProof(sc)
+			}
 			continue
 		}
 		for {

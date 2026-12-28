@@ -129,6 +129,9 @@ type scope struct {
 // private reports that sc's last visibility read proved it private.
 func (sc *scope) private() bool { return !sc.public && sc.failed.IsZero() && !sc.proof.IsZero() }
 
+// proven is private, by a read under proofAge before now.
+func (sc *scope) proven(now time.Time) bool { return sc.private() && now.Sub(sc.proof) < proofAge }
+
 func (sc *scope) jobsOf(profile string) []github.QueuedJob {
 	var out []github.QueuedJob
 	for _, j := range sc.jobs {

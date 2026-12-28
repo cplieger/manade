@@ -746,6 +746,54 @@ func TestAPublicScopeIsNotServedAtBootOrAtRunTime(t *testing.T) {
 	}
 }
 
+// A job GitHub has assigned already gets no runner on an old proof: the
+// repository can have turned public since, or while manade was down.
+func TestAnAssignedJobWaitsForAFreshReading(t *testing.T) {
+	t.Parallel()
+	t.Run("an old proof is read again, once", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.now = r.now.Add(proofAge)
+		before := r.gh.privateReads
+		r.assign(r.small(), 1, 0)
+		if got := r.hosts[0].running(); len(got) != 1 || r.gh.privateReads != before+1 {
+			t.Errorf("running %v after %d reads, want one runner after one", got, r.gh.privateReads-before)
+		}
+	})
+	t.Run("a repository that turned public", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.gh.set(func(g *fakeGitHub) { g.public[app] = true })
+		r.now = r.now.Add(proofAge)
+		r.assign(r.small(), 1, 0)
+		if got := r.hosts[0].running(); len(got) != 0 {
+			t.Errorf("running %v for a public repository", got)
+		}
+	})
+	t.Run("a restart that cannot read", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.gh.set(func(g *fakeGitHub) { g.privateFail = true })
+		r.restart()
+		reads := r.gh.privateReads
+		r.assign(r.small(), 1, 0)
+		r.starts()
+		if got := r.hosts[0].running(); len(got) != 0 {
+			t.Errorf("running %v with nothing proven", got)
+		}
+		if r.gh.privateReads != reads {
+			t.Error("a failed read is repeated at each start, not a minute later")
+		}
+		r.gh.set(func(g *fakeGitHub) { g.privateFail = false })
+		r.now = r.now.Add(proofRetry)
+		r.p.visibility(t.Context())
+		r.starts()
+		if got := r.hosts[0].running(); len(got) != 1 {
+			t.Errorf("running %v once a read succeeded, want the job's runner", got)
+		}
+	})
+}
+
 func TestHealthIgnoresWhetherAnyHostServes(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())

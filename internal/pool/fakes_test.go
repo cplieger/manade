@@ -405,11 +405,14 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 // fakeGitHub is GitHub's scale sets and REST reads: registrations by ID,
 // and the ones that hold a job, which GitHub refuses to remove.
 type fakeGitHub struct {
-	cfg     *config.Config
-	regs    map[int64]bool
-	busy    map[int64]bool
-	public  map[string]bool
-	removed []int64
+	cfg    *config.Config
+	regs   map[int64]bool
+	busy   map[int64]bool
+	public map[string]bool
+	// privateFail fails every visibility read, each counted.
+	privateFail  bool
+	privateReads int
+	removed      []int64
 	// vars holds each scope's variables by scope and name without case;
 	// varOps, every variable write in order, as "set scope name value" or
 	// "delete scope name".
@@ -586,6 +589,10 @@ func (g *fakeGitHub) Exists(_ context.Context, s *config.Scope, ss github.ScaleS
 func (g *fakeGitHub) Private(_ context.Context, s *config.Scope) (bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.privateReads++
+	if g.privateFail {
+		return false, errors.New("fake: GitHub is unreachable")
+	}
 	return !g.public[s.Key], nil
 }
 
@@ -1018,11 +1025,34 @@ func (r *rig) pass() {
 	r.starts()
 }
 
-// starts runs the start worker's starts in line.
+// starts runs the start worker's starts in line, and the visibility reads they
+// ask for.
 func (r *rig) starts() {
-	for _, j := range r.p.owed() {
-		r.p.start(context.Background(), j)
+	for {
+		for _, j := range r.p.owed() {
+			r.p.start(context.Background(), j)
+		}
+		if !r.reads() {
+			return
+		}
 	}
+}
+
+// reads reads the visibility of each scope that asks for it, as the visibility
+// loop does at once, and reports whether any did.
+func (r *rig) reads() bool {
+	asked := false
+	for _, sc := range r.p.scopes {
+		if !sc.wanted || sc.public {
+			continue
+		}
+		asked = true
+		private, err := r.gh.Private(context.Background(), sc.cfg)
+		r.p.mu.Lock()
+		r.p.verdict(sc, private, err, r.now)
+		r.p.mu.Unlock()
+	}
+	return asked
 }
 
 func (r *rig) book(scope, profile string) *book { return r.p.bookOf(scope, profile) }
