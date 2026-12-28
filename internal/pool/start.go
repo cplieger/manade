@@ -69,7 +69,7 @@ func (g *generation) owed() []launch {
 	now := g.now()
 	var out []launch
 	for _, b := range g.l.books {
-		if g.stopping || now.Before(g.sets[b].retryAt) {
+		if g.stopping || now.Before(g.sets[b].retryAt) || g.sets[b].scope.refused() {
 			continue
 		}
 		for {
@@ -119,8 +119,13 @@ func (g *generation) start(parent context.Context, j launch) {
 // post sends r's POST. An answer makes the host the runner's keeper; a
 // refusal means the host created nothing, so the registration goes and
 // the slot frees at once; any other failure decides nothing, and the
-// reconciler repeats the POST by name until a list judges it.
+// reconciler repeats the POST by name until a list judges it. Nothing is
+// sent, or sent again, for a scope not proven private.
 func (g *generation) post(ctx context.Context, b *book, r *runner) {
+	if !g.look(ctx, b) {
+		g.giveUp(ctx, b, r)
+		return
+	}
 	g.mu.Lock()
 	hi := r.host
 	h := g.hosts[hi]
@@ -159,6 +164,20 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 		g.log.Warn("A host did not answer a runner's start, so the start is sent again by name", "host", h.cfg.Name,
 			"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name, "error", err)
 	}
+	g.poke()
+}
+
+// giveUp ends r's start, its scope refused or the start's time over: record
+// and registration go. Its assignment starts anew after the next good read.
+func (g *generation) giveUp(ctx context.Context, b *book, r *runner) {
+	g.mu.Lock()
+	if b.runners[r.name] == r {
+		g.l.end(b, r.name, g.now())
+	}
+	g.mu.Unlock()
+	g.log.Info("A runner is not started, its scope not proven private",
+		"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name)
+	g.unregister(ctx, b.ss.Scope, r.name, r.id)
 	g.poke()
 }
 

@@ -22,7 +22,7 @@ func (g *generation) capacity(ss github.ScaleSet, start time.Time) int {
 	}
 	g.gate()
 	sc := s.scope
-	fresh := sc.private() && start.Sub(sc.proof) < proofAge
+	fresh := sc.proven(start)
 	figure, above := g.l.capacity(b, start, fresh)
 	if above {
 		sc.above = start

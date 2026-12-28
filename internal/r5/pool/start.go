@@ -73,7 +73,7 @@ func (p *Pool) owed() []*runner {
 	var out []*runner
 	for _, s := range p.sets {
 		img := p.images[s.profile]
-		if p.stopping || s.scope.public || img == "" || now.Before(s.retryAt) {
+		if p.stopping || s.scope.refused() || img == "" || now.Before(s.retryAt) {
 			continue
 		}
 		if s.asg.unbacked > 0 {
@@ -143,6 +143,14 @@ func (p *Pool) start(parent context.Context, r *runner) {
 			p.imageGone(s.profile, r.image)
 		}
 		p.startFailed(parent, r, "Creating a runner's container failed", err)
+		return
+	}
+	if !p.look(ctx, s.scope) {
+		p.removeContainer(ctx, r, id)
+		p.unregister(ctx, s.ss.Scope, jit.RunnerID, r.name)
+		p.drop(r)
+		p.log.Info("A runner is not started, its scope not proven private", "scope", s.ss.Scope, "profile", s.ss.Profile, "runner", r.name)
+		p.poke()
 		return
 	}
 	if err := p.dk.StartContainer(ctx, id); err != nil {

@@ -410,6 +410,9 @@ type fakeGitHub struct {
 	busy    map[int64]bool
 	public  map[string]bool
 	removed []int64
+	// privateFail fails every visibility read, each counted.
+	privateFail  bool
+	privateReads int
 	// vars holds each scope's variables by scope and name without case;
 	// varOps, every variable write in order, as "set scope name value" or
 	// "delete scope name".
@@ -586,6 +589,10 @@ func (g *fakeGitHub) Exists(_ context.Context, s *config.Scope, ss github.ScaleS
 func (g *fakeGitHub) Private(_ context.Context, s *config.Scope) (bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.privateReads++
+	if g.privateFail {
+		return false, errors.New("fake: GitHub is unreachable")
+	}
 	return !g.public[s.Key], nil
 }
 
