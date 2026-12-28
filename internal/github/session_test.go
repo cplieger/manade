@@ -16,11 +16,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-const sessionLayout = `scopes:
-  - repo: acme/app
-profiles:
-  small: {}
-`
+var sessionLayout = []config.Scope{served("acme/app", "small")}
 
 var appSmallSet = ScaleSet{Scope: "acme/app", Profile: "small", ID: 1}
 

@@ -355,8 +355,9 @@ func (f *fakeImages) Status() []hostapi.ProfileStatus {
 
 func testProfile(name string, cpus int64) config.Profile {
 	return config.Profile{
-		Name: name, RunnerImage: "base", Command: []string{"/home/runner/run.sh"}, Hosts: []string{"nas"},
-		MilliCPUs: cpus * 1000, Memory: 512 << 20, PIDs: 1024,
+		Name:  name,
+		Hosts: []string{"nas"},
+		Image: "base", Command: []string{"/home/runner/run.sh"}, MilliCPUs: cpus * 1000, Memory: 512 << 20, PIDs: 1024,
 	}
 }
 
@@ -366,7 +367,7 @@ func testServed() *served {
 	other := testProfile("elsewhere", 1)
 	other.Hosts = []string{"other"}
 	dind := testProfile("dind", 1)
-	dind.RunnerImage, dind.Command = config.ShippedDocker, []string{config.DockerWrapper}
+	dind.Image, dind.Command = config.ShippedDocker, nil
 	cfg := &config.Config{
 		Self:     &config.Self{Name: "nas"},
 		Profiles: []config.Profile{testProfile("small", 1), testProfile("large", 2), dind, other},

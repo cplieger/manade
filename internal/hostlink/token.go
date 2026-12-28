@@ -68,7 +68,7 @@ func ParseToken(s string) (Token, error) {
 	if dec.Decode(&w) != nil || dec.Decode(&struct{}{}) != io.EOF {
 		return Token{}, fmt.Errorf("%w: its payload does not decode", errToken)
 	}
-	if config.CheckHostName(w.Name) != nil {
+	if !config.IsHostName(w.Name) {
 		return Token{}, fmt.Errorf("%w: its host name is not a DNS label", errToken)
 	}
 	if config.CheckDialAddress(w.Address) != nil {

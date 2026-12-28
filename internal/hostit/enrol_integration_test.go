@@ -293,7 +293,7 @@ func TestAHostEnrolsOverTLS(t *testing.T) {
 	addr := cp.at(gw)
 	h := startTLSHost(t, cp, "nas", hostVolume(t), cp.token(t, "nas", addr))
 	l := h.link("")
-	sec := sectionOf("nas", `{"egress": {"internet": true}}`)
+	sec := settings(`{"egress": {"internet": true}}`)
 	if _, err := h.deliver(1, sec); err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestAHostEnrolsOverTLS(t *testing.T) {
 
 // sleeper is a profile member whose runner sleeps an hour in the base
 // image, a job that is still running when its host goes.
-const sleeper = `"sleeper": {"runner_image": "base", "scopes": ["acme/app"], "cpus": 1, "memory": "1GiB", "command": ["/bin/sleep", "3600"]}`
+const sleeper = `"sleeper": {"image": "base", "milli_cpus": 1000, "memory_bytes": 1073741824, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/sleep", "3600"]}`
 
 // A host whose pin is cleared while its runner runs is refused at its next
 // handshake; its machine's restart with a new token re-joins it, and the
@@ -331,13 +331,13 @@ func TestARejoinOverARunningRunnerEndsIt(t *testing.T) {
 	vol := hostVolume(t)
 	h := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", addr))
 	first := h.link("")
-	bare := sectionOf("nas", `{"egress": {"internet": true}}`)
+	bare := settings(`{"egress": {"internet": true}}`)
 	if _, err := h.deliver(1, bare); err != nil {
 		t.Fatal(err)
 	}
 	h.up(hashOf(t, bare))
 	h.load("base")
-	sec := sectionOf("nas", `{"egress": {"internet": true}}`, sleeper)
+	sec := settings(`{"egress": {"internet": true}}`, sleeper)
 	if _, err := h.deliver(2, sec); err != nil {
 		t.Fatal(err)
 	}

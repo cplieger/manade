@@ -44,8 +44,8 @@ type identity struct {
 // together: a P-256 key, a certificate for that key naming the host, and a
 // CA certificate.
 func (id *identity) check() error {
-	if err := config.CheckHostName(id.Name); err != nil {
-		return fmt.Errorf("name: %w", err)
+	if !config.IsHostName(id.Name) {
+		return errors.New("name: want a lowercase DNS label")
 	}
 	k, err := x509.ParsePKCS8PrivateKey(id.Key)
 	if err != nil {

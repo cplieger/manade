@@ -16,7 +16,7 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-const trueProfile = `"tiny": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/true"]}`
+const trueProfile = `"tiny": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/true"]}`
 
 // A host with no section waits on its connection, boots on the first one
 // delivered, and refuses one beyond its ceiling, keeping the section and
@@ -33,10 +33,10 @@ func TestSectionOverTheSocket(t *testing.T) {
 		t.Fatalf("POST /section/deliver = %+v, %v", ans, err)
 	}
 	running := h.up(hashOf(t, first))
-	_, err := h.deliver(2, settings(`{"egress": {"open": true}}`))
+	_, err := h.deliver(2, settings(`{"egress": {"open": true, "internet": true}}`))
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
-	if !ok || !slices.ContainsFunc(sr.Errors, func(e hostapi.SectionProblem) bool { return e.Path == "hosts[default].egress.open" }) {
-		t.Fatalf("an open section on a host without MANADE_ALLOW_OPEN = %v, want refused at hosts[default].egress.open", err)
+	if !ok || !slices.ContainsFunc(sr.Errors, func(e hostapi.SectionProblem) bool { return e.Path == "network.egress.open" }) {
+		t.Fatalf("an open section on a host without MANADE_ALLOW_OPEN = %v, want refused at network.egress.open", err)
 	}
 	after := h.await("the refusal in its status", time.Minute, func(st *hostapi.Status) bool { return st.Section.Refused != nil })
 	if after.Section.Hash != running.Section.Hash || after.PolicyHash != running.PolicyHash {
@@ -51,7 +51,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 func TestSubnetChangeRestartsTheHost(t *testing.T) {
 	cp := newControlPlane(t)
 	h := startHost(t, cp, nil, "--restart", "unless-stopped")
-	first := settings(`{"network": {"subnet": "10.231.0.0/24"}}`)
+	first := settings(`{"subnet": "10.231.0.0/24"}`)
 	if _, err := h.deliver(1, first); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestSubnetChangeRestartsTheHost(t *testing.T) {
 	case <-time.After(time.Minute):
 		t.Fatal("the events stream sent no first event")
 	}
-	next := settings(`{"network": {"subnet": "10.232.0.0/24"}}`)
+	next := settings(`{"subnet": "10.232.0.0/24"}`)
 	ans, err := h.deliver(2, next)
 	if err != nil || ans.Applies != hostapi.SectionPendingRestart {
 		t.Fatalf("PUT of a new subnet = %+v, %v; want pending_restart", ans, err)
@@ -114,13 +114,13 @@ func TestSubnetChangeRestartsTheHost(t *testing.T) {
 func TestJobNetworkRecreated(t *testing.T) {
 	cp := newControlPlane(t)
 	h := startHost(t, cp, []string{"MANADE_ALLOW_OPEN=true"})
-	boot := settings(`{"egress": {"open": true}}`)
+	boot := settings(`{"egress": {"open": true, "internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)
 	}
 	h.up(hashOf(t, boot))
 	h.load("base")
-	withTiny := settings(`{"egress": {"open": true}}`, trueProfile)
+	withTiny := settings(`{"egress": {"open": true, "internet": true}}`, trueProfile)
 	if _, err := h.deliver(2, withTiny); err != nil {
 		t.Fatal(err)
 	}

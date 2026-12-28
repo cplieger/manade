@@ -13,18 +13,13 @@ import (
 	"time"
 
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/manade/internal/config"
 )
 
-const appLayout = `scopes:
-  - repo: acme/app
-  - repo: acme/web
-  - org: acme
-  - repo: solo/tool
-    installation_id: 77
-profiles:
-  small: {scopes: [acme/app]}
-  wide: {}
-`
+var appLayout = []config.Scope{
+	served("acme/app", "small", "wide"), served("acme/web", "wide"), served("acme", "wide"),
+	installedAs(77, served("solo/tool", "wide")),
+}
 
 const (
 	mint42 = "/app/installations/42/access_tokens"

@@ -19,6 +19,7 @@ import (
 // defaultAddressEcho is the endpoint a host learns the machine's public
 // addresses from when MANADE_ADDRESS_ECHO is unset; noAddressEcho asks none.
 const (
+	schemeHTTPS        = "https"
 	defaultAddressEcho = "https://cloudflare.com/cdn-cgi/trace"
 	noAddressEcho      = "none"
 )
@@ -85,12 +86,12 @@ func LoadSelf() (*Self, error) {
 
 func readSelf() (*Self, []error) {
 	var errs []error
-	s := &Self{Name: cmp.Or(envx.String(envx.K("MANADE_HOST")), defaultHost), NameSet: envx.String(envx.K("MANADE_HOST")) != ""}
+	s := &Self{Name: cmp.Or(envx.String(envx.K("MANADE_HOST")), "default"), NameSet: envx.String(envx.K("MANADE_HOST")) != ""}
 	var ok bool
 	s.LogLevel, ok = slogx.ParseLevel(envx.String(envx.K("LOG_LEVEL")), slog.LevelInfo)
 	s.LogLevelInvalid = !ok
-	if err := CheckHostName(s.Name); err != nil {
-		errs = append(errs, fmt.Errorf("MANADE_HOST: %w", err))
+	if !IsHostName(s.Name) {
+		errs = append(errs, errors.New("MANADE_HOST: want a lowercase DNS label: letters, digits and dashes, at most 63, not starting or ending with a dash"))
 	}
 	var err error
 	if s.AddressEcho, err = parseEcho(cmp.Or(envx.String(envx.K("MANADE_ADDRESS_ECHO")), defaultAddressEcho)); err != nil {
@@ -131,7 +132,7 @@ func (s *Self) readJoinToken() error {
 		return nil
 	}
 	if ok && !filepath.IsAbs(file) {
-		return fmt.Errorf("MANADE_JOIN_TOKEN_FILE: %w", invalid("want an absolute path"))
+		return errors.New("MANADE_JOIN_TOKEN_FILE: want an absolute path")
 	}
 	s.JoinTokenFile = file
 	if s.JoinToken, _, err = envx.OptionalSecret(key); err != nil {
@@ -147,13 +148,13 @@ func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 		return ControlPlaneAddr{}, nil
 	}
 	if path, ok := strings.CutPrefix(raw, "unix://"); ok {
-		if _, err := parseHostPath(path); err == nil {
+		if isHostPath(path) {
 			return ControlPlaneAddr{Socket: path}, nil
 		}
 	} else if CheckDialAddress(raw) == nil {
 		return ControlPlaneAddr{Addr: raw}, nil
 	}
-	return ControlPlaneAddr{}, problemError("want ip:port or unix://path, not a host name")
+	return ControlPlaneAddr{}, errors.New("want ip:port or unix://path, not a host name")
 }
 
 // readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE,
@@ -167,7 +168,7 @@ func readRegistryAuth() (RegistryAuth, error) {
 		return RegistryAuth{}, err
 	}
 	if ok && !filepath.IsAbs(file) {
-		return RegistryAuth{}, fmt.Errorf("MANADE_REGISTRY_AUTH_FILE: %w", invalid("want an absolute path"))
+		return RegistryAuth{}, errors.New("MANADE_REGISTRY_AUTH_FILE: want an absolute path")
 	}
 	value, _, err := envx.Source{Open: openLinked}.OptionalSecret(key)
 	if ok {
@@ -198,7 +199,7 @@ func parseEcho(raw string) (string, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != schemeHTTPS || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
-		return "", invalid("want an https:// URL, or none")
+		return "", errors.New("want an https:// URL, or none")
 	}
 	return raw, nil
 }

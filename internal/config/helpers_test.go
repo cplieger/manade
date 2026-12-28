@@ -1,82 +1,90 @@
 package config
 
 import (
-	"encoding/json"
-	"errors"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v4"
 )
 
-// scopes serves one repository on profile p, the profile every fixture
-// defines.
-const scopes = `scopes:
-  - {repo: acme/app, default_profile: p}
-`
+const hex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-// header is a document without profiles: one scope and one host, default.
-const header = scopes + "hosts:\n  default: {capacity: {cpus: 16, memory: 64GiB}}\n"
+// valid answers settings no rule has anything against: host h with room and
+// job rules, and profile p on it for one repository.
+func valid() *Settings {
+	s := Defaults()
+	h, p := s.Hosts["default"], s.Profiles["default"]
+	h.Room = &Room{MilliCPUs: 4000, Memory: 8 << 30}
+	p.Hosts, p.Access = []string{"h"}, []string{"github:1"}
+	s.Hosts, s.Profiles = map[string]Host{"h": h}, map[string]Profile{"p": p}
+	return s
+}
 
-// doc answers fixture y, written in YAML flow notation for brevity, as the
-// JSON document the parser reads. The section rules' tables use it, since
-// they test what a value means, not how it is spelt; the decode and the
-// pool's state are tested on JSON literals. A fixture that is not YAML is a
-// test bug.
-func doc(y string) []byte {
-	var v any
-	if err := yaml.Unmarshal([]byte(y), &v); err != nil {
-		panic("fixture: " + err.Error())
+// changed answers valid settings with host h and profile p changed by change,
+// which may be nil.
+func changed(change func(h *Host, p *Profile)) *Settings {
+	s := valid()
+	if change != nil {
+		h, p := s.Hosts["h"], s.Profiles["p"]
+		change(&h, &p)
+		s.Hosts["h"], s.Profiles["p"] = h, p
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic("fixture: " + err.Error())
+	return s
+}
+
+// lines writes findings one per line, "path: code", one that stops a profile
+// with its name in front.
+func lines(all []Finding) string {
+	out := make([]string, len(all))
+	for i := range all {
+		out[i] = all[i].String()
+		if s := all[i].Stops; s != "" {
+			out[i] = s + "! " + out[i]
+		}
 	}
-	return b
+	return strings.Join(out, "\n")
 }
 
-// buildDoc builds fixture y into cfg with no previous model.
-func buildDoc(cfg *Config, y string) error { return build(cfg, doc(y), nil, nil) }
-
-// withProfile builds header plus one profile "p" whose body is the flow
-// mapping's contents.
-func withProfile(body string) string {
-	return header + "profiles:\n  p: {" + body + "}\n"
-}
-
-// withOpenProfile is withProfile with the one host, default, open.
-func withOpenProfile(body string) string {
-	return scopes + "hosts:\n  default:\n    capacity: {cpus: 16, memory: 64GiB}\n    egress: {open: true}\n" +
-		"profiles:\n  p: {" + body + "}\n"
-}
-
-// object joins top-level members into one JSON document.
-func object(members ...string) string { return "{" + strings.Join(members, ", ") + "}" }
-
-// jsonScopes serves acme/app on profile p.
-const jsonScopes = `"scopes": [{"repo": "acme/app", "default_profile": "p"}]`
-
-// jsonHost is the one host, default.
-const jsonHost = `"hosts": {"default": {"capacity": {"cpus": 16, "memory": "64GiB"}}}`
-
-// jsonProfile is profile p holding body's members.
-func jsonProfile(body string) string { return `"profiles": {"p": {` + body + `}}` }
-
-// mustBuildJSON builds JSON document d into cfg with no previous model.
-func mustBuildJSON(t *testing.T, cfg *Config, d string) *Config {
+// checkFindings holds got to the lines of want, and each of them to what every
+// finding is: a valid field, resting on itself among others.
+func checkFindings(t *testing.T, got []Finding, want string) {
 	t.Helper()
-	if err := build(cfg, []byte(d), nil, nil); err != nil {
-		t.Fatalf("build: %v", err)
+	if l := lines(got); l != want {
+		t.Errorf("findings:\n%s\nwant:\n%s", l, want)
 	}
-	return cfg
+	for _, f := range got {
+		if !f.Valid() || !slices.Contains(f.RestsOn, f.Path) {
+			t.Errorf("%s: valid %t, rests on %q", f.String(), f.Valid(), f.RestsOn)
+		}
+	}
 }
 
-func mustBuild(t *testing.T, cfg *Config, y string) *Config {
-	t.Helper()
-	if err := buildDoc(cfg, y); err != nil {
-		t.Fatalf("build: %v", err)
+func pfx(s string) netip.Prefix { return netip.MustParsePrefix(s) }
+
+func pfxs(ss ...string) []netip.Prefix {
+	out := make([]netip.Prefix, len(ss))
+	for i, s := range ss {
+		out[i] = pfx(s)
 	}
-	return cfg
+	return out
+}
+
+func addrs(ss ...string) []netip.Addr {
+	out := make([]netip.Addr, len(ss))
+	for i, s := range ss {
+		out[i] = netip.MustParseAddr(s)
+	}
+	return out
+}
+
+// open is an allow entry to dest, an address or a prefix, on TCP ports first to
+// last.
+func open(dest string, first, last uint16) Allow {
+	var d Destination
+	if err := d.UnmarshalText([]byte(dest)); err != nil {
+		panic("fixture: " + dest)
+	}
+	return Allow{To: d, Protocol: ProtocolTCP, Ports: []PortRange{{first, last}}}
 }
 
 // wantErr asserts err holds every substring.
@@ -90,39 +98,4 @@ func wantErr(t *testing.T, err error, subs ...string) {
 			t.Errorf("err = %q, want it to contain %q", err, s)
 		}
 	}
-}
-
-// paths answers the field paths err refuses, in order, or nil for none.
-func paths(t *testing.T, err error) []string {
-	t.Helper()
-	if err == nil {
-		return nil
-	}
-	var fe FieldErrors
-	if !errors.As(err, &fe) {
-		t.Fatalf("err = %v, want field errors", err)
-	}
-	out := make([]string, len(fe))
-	for i, e := range fe {
-		out[i] = e.Path
-	}
-	return out
-}
-
-func profile(t *testing.T, cfg *Config, name string) *Profile {
-	t.Helper()
-	p, ok := cfg.Profile(name)
-	if !ok {
-		t.Fatalf("no profile %q", name)
-	}
-	return p
-}
-
-func host(t *testing.T, cfg *Config, name string) *Host {
-	t.Helper()
-	h, ok := cfg.Host(name)
-	if !ok {
-		t.Fatalf("no host %q", name)
-	}
-	return h
 }

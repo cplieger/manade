@@ -127,7 +127,7 @@ func TestAdminWithNoControlPlane(t *testing.T) {
 }
 
 // The running control plane serves host-token on its admin socket. Its
-// first-boot settings carry no pool.host_address, so the token is refused
+// first-boot settings carry no installation.host_address, so the token is refused
 // with the setting to set.
 func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
@@ -137,8 +137,8 @@ func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 		t.Errorf("the running line names no admin socket; log:\n%s", out.String())
 	}
 	var stdout, stderr bytes.Buffer
-	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "host_address_unusable: pool.host_address is empty: set it to") {
-		t.Errorf("manade admin host-token = %d, stdout %q, stderr %q; want 1 asking to set pool.host_address", code, stdout.String(), stderr.String())
+	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "host_address_unusable: installation.host_address is empty: set it to") {
+		t.Errorf("manade admin host-token = %d, stdout %q, stderr %q; want 1 asking to set installation.host_address", code, stdout.String(), stderr.String())
 	}
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())

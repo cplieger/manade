@@ -80,7 +80,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	Starting:            {Status: http.StatusServiceUnavailable, Remediation: "Retry once the host has brought its section up.", NoEffect: true},
 	Applying:            {Status: http.StatusServiceUnavailable, Remediation: "Deliver the section again once the host has applied the one before.", NoEffect: true},
 	JoinTokenRefused:    {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then ask for the join token again.", NoEffect: true},
-	HostAddressUnusable: {Status: http.StatusConflict, Remediation: "Set pool.host_address as the message says, then ask for the join token again.", NoEffect: true},
+	HostAddressUnusable: {Status: http.StatusConflict, Remediation: "Set installation.host_address as the message says, then ask for the join token again.", NoEffect: true},
 	HostListenerDown:    {Status: http.StatusConflict, Remediation: "Bring the host listener up as the message says, then ask for the join token again.", NoEffect: true},
 }
 

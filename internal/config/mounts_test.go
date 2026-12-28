@@ -6,195 +6,93 @@ import (
 	"testing"
 )
 
-// The protected paths of a host that is not open, checked on the host itself
-// with MANADE_REGISTRY_AUTH_FILE /registry/auth.json.
-var protectedPaths = []string{
-	"/run/docker.sock", "/var/run/docker.sock", "/run/docker", "/var/lib/docker",
-	"/run/manade", "/registry/auth.json", "/tmp", "/proc", "/sys", "/dev",
+// mounting answers a change that has profile p mount each of sources, one with
+// a colon and ro read-only.
+func mounting(sources ...string) func(h *Host, p *Profile) {
+	return func(_ *Host, p *Profile) { p.Mounts = mounts(sources...) }
 }
 
-func mountDoc(lines, mounts string) string {
-	return oneHost(lines, ", mounts: ["+mounts+"]")
+func mounts(sources ...string) []Mount {
+	out := make([]Mount, len(sources))
+	for i, s := range sources {
+		src, ro := strings.CutSuffix(s, ":ro")
+		out[i] = Mount{Source: src, Target: "/m" + string(rune('a'+i)), ReadOnly: ro}
+	}
+	return out
 }
 
-// onHost is host h's own environment.
-func onHost() *Config {
-	return &Config{Self: &Self{Name: "h", RegistryAuth: RegistryAuth{File: "/registry/auth.json"}}}
-}
-
-func TestProtectedPaths(t *testing.T) {
+func TestAHostsOwnFolders(t *testing.T) {
 	t.Parallel()
-	for _, prot := range protectedPaths {
-		parent := prot[:strings.LastIndex(prot, "/")]
-		if parent == "" {
-			parent = "/"
-		}
-		for _, tc := range []struct{ name, source string }{
-			{"equal", prot},
-			{"under", prot + "/x"},
-			{"ancestor", parent},
-		} {
-			t.Run(strings.ReplaceAll(prot, "/", "_")+"_"+tc.name, func(t *testing.T) {
-				t.Parallel()
-				mount := "{bind: " + tc.source + ", target: /m, read_only: true}"
-				err := buildDoc(onHost(), mountDoc("", mount))
-				wantErr(t, err, `profiles[p].mounts[0].bind: reaches `, `which hosts[h] protects; mount another path, or give the profile an open host`)
-			})
+	const refused = "p! profiles[p].container.mounts[0].source: protected_path"
+	for _, own := range []string{
+		"/run/docker.sock", "/var/run/docker.sock", "/run/docker", "/var/lib/docker", "/run/manade", "/tmp", "/proc", "/sys", "/dev",
+	} {
+		for _, source := range []string{own, own + "/x", own[:strings.LastIndex(own, "/")+1]} {
+			if source = strings.TrimSuffix(source, "/"); source == "" {
+				source = "/"
+			}
+			checkFindings(t, Check(changed(mounting(source+":ro")), nil), refused)
 		}
 	}
+	runRules(t, map[string]ruleCase{
+		"names that only begin alike": {mounting("/var/lib/docker2", "/devices", "/tmpfiles", "/configs"), ""},
+		"a volume":                    {mounting("docker"), ""},
+		"a target is not the host's":  {func(_ *Host, p *Profile) { p.Mounts = []Mount{{Source: "/srv/cache", Target: "/var/lib/docker"}} }, ""},
+		"another's own file":          {mounting("/registry/auth.json"), ""},
+	})
 }
 
-func TestProtectedSocket(t *testing.T) {
+func TestWritableFoldersAboveOthers(t *testing.T) {
 	t.Parallel()
-	self := func() *Config {
-		return &Config{Self: &Self{Name: "h", ControlPlane: ControlPlaneAddr{Socket: "/srv/cp/hosts.sock"}}}
+	const above = "p! profiles[p].container.mounts[0].source: writable_above"
+	two := func(hostsOfQ, ofP, ofQ []string) *Settings {
+		s := changed(mounting(ofP...))
+		s.Hosts["g"] = s.Hosts["h"]
+		q := s.Profiles["p"]
+		q.Hosts, q.Mounts = hostsOfQ, mounts(ofQ...)
+		s.Profiles["q"] = q
+		return s
 	}
-	for name, source := range map[string]string{"socket": "/srv/cp/hosts.sock", "itsDirectory": "/srv/cp", "anAncestor": "/srv"} {
+	h, g := []string{"h"}, []string{"g"}
+	for name, tc := range map[string]struct {
+		s    *Settings
+		want string
+	}{
+		"in one profile":      {changed(mounting("/srv/data", "/srv/data/a:ro")), above},
+		"in two":              {two(h, []string{"/srv"}, []string{"/srv/data:ro"}), above},
+		"on another host":     {two(g, []string{"/srv"}, []string{"/srv/data"}), ""},
+		"only for reading":    {two(h, []string{"/srv:ro"}, []string{"/srv/data"}), ""},
+		"the same folder":     {two(h, []string{"/srv/data"}, []string{"/srv/data"}), ""},
+		"a name begins alike": {two(h, []string{"/srv/data"}, []string{"/srv/database"}), ""},
+		"on an open host": {changed(func(h *Host, p *Profile) {
+			h.Egress = Egress{Open: true, Internet: true}
+			p.Mounts = mounts("/srv", "/srv/data")
+		}), ""},
+		"on two hosts, told once": {func() *Settings {
+			s := two(g, nil, nil)
+			p := s.Profiles["p"]
+			p.Hosts, p.Mounts = []string{"h", "g"}, mounts("/srv", "/srv/data")
+			s.Profiles["p"] = p
+			return s
+		}(), above},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			err := buildDoc(self(), mountDoc("", "{bind: "+source+", target: /m, read_only: true}"))
-			wantErr(t, err, "profiles[p].mounts[0].bind: reaches MANADE_CONTROL_PLANE, which hosts[h] protects")
+			checkFindings(t, Check(tc.s, nil), tc.want)
 		})
 	}
-	t.Run("aSibling", func(t *testing.T) {
-		t.Parallel()
-		if err := buildDoc(self(), mountDoc("", "{bind: /srv/data, target: /m, read_only: true}")); err != nil {
-			t.Errorf("a source beside the socket's directory = %v, want it accepted", err)
-		}
-	})
-}
-
-// A job that could mount the join token's file could join a machine of its
-// own to the pool.
-func TestProtectedJoinTokenFile(t *testing.T) {
-	t.Parallel()
-	for name, source := range map[string]string{"file": "/srv/keys/join", "itsDirectory": "/srv/keys", "anAncestor": "/srv"} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			cfg := &Config{Self: &Self{Name: "h", JoinTokenFile: "/srv/keys/join"}}
-			err := buildDoc(cfg, mountDoc("", "{bind: "+source+", target: /m, read_only: true}"))
-			wantErr(t, err, "profiles[p].mounts[0].bind: reaches MANADE_JOIN_TOKEN_FILE, which hosts[h] protects")
-		})
-	}
-}
-
-func TestProtectedPathsAccepted(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ name, lines, mounts string }{
-		{"siblingPrefixes", "", "{bind: /var/lib/docker2, target: /a}, {bind: /devices, target: /b}, {bind: /tmpfiles, target: /c}, {bind: /configs, target: /d}"},
-		{"siblingOfTheFile", "", "{bind: /registry/other, target: /a}"},
-		{"volumeNamedLikeAPath", "", "{volume: docker, target: /var/lib/docker}"},
-		{"targetIsNotChecked", "", "{bind: /srv/cache, target: /var/lib/docker}"},
-		{"openHost", "    egress: {open: true}\n", "{bind: /var/run/docker.sock, target: /var/run/docker.sock}, {bind: /config, target: /c}"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if err := buildDoc(onHost(), mountDoc(tc.lines, tc.mounts)); err != nil {
-				t.Fatalf("err = %v", err)
-			}
-		})
-	}
-}
-
-// A host checks its own credentials file; the control plane, which cannot
-// see it, checks the fixed paths alone.
-func TestProtectedOwnPaths(t *testing.T) {
-	t.Parallel()
-	t.Run("hostsOwn", func(t *testing.T) {
-		t.Parallel()
-		err := buildDoc(onHost(), mountDoc("", "{bind: /registry/auth.json, target: /a}"))
-		wantErr(t, err, `profiles[p].mounts[0].bind: reaches MANADE_REGISTRY_AUTH_FILE`)
-	})
-	t.Run("anotherHostsFileFree", func(t *testing.T) {
-		t.Parallel()
-		other := &Config{Self: &Self{Name: "g", RegistryAuth: RegistryAuth{File: "/registry/auth.json"}}}
-		if err := buildDoc(other, mountDoc("", "{bind: /registry/auth.json, target: /a}")); err != nil {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("elsewhereNoOwnPaths", func(t *testing.T) {
-		t.Parallel()
-		if err := buildDoc(&Config{}, mountDoc("", "{bind: /registry/auth.json, target: /a}, {bind: /tls, target: /c}")); err != nil {
-			t.Fatalf("err = %v", err)
-		}
-	})
-}
-
-func TestMountNesting(t *testing.T) {
-	t.Parallel()
-	twoProfiles := func(hostsQ, mountsP, mountsQ string) string {
-		return scopes + `hosts:
-  h: {capacity: {cpus: 2, memory: 4GiB}}
-  g: {capacity: {cpus: 2, memory: 4GiB}}
-profiles:
-  p: {hosts: [h], scopes: [acme/app], mounts: [` + mountsP + `]}
-  q: {hosts: [` + hostsQ + `], scopes: [acme/app], mounts: [` + mountsQ + `]}
-`
-	}
-	t.Run("oneProfile", func(t *testing.T) {
-		t.Parallel()
-		doc := oneHost("", ", mounts: [{bind: /srv/data/a, target: /a, read_only: true}, {bind: /srv/data, target: /d}]")
-		wantErr(t, buildDoc(&Config{}, doc),
-			`profiles[p].mounts[1].bind: is writable to jobs and an ancestor of the source of profiles[p].mounts[0].bind, on hosts[h]`)
-	})
-	t.Run("twoProfiles", func(t *testing.T) {
-		t.Parallel()
-		doc := twoProfiles("h", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d, read_only: true}")
-		wantErr(t, buildDoc(&Config{}, doc),
-			`profiles[p].mounts[0].bind: is writable to jobs and an ancestor of the source of profiles[q].mounts[0].bind, on hosts[h]`)
-	})
-	for _, tc := range []struct{ name, hostsQ, p, q string }{
-		{"otherHost", "g", "{bind: /srv, target: /s}", "{bind: /srv/data, target: /d}"},
-		{"readOnlyAncestor", "h", "{bind: /srv, target: /s, read_only: true}", "{bind: /srv/data, target: /d}"},
-		{"equalWritable", "h", "{bind: /srv/data, target: /s}", "{bind: /srv/data, target: /d}"},
-		{"siblingPrefix", "h", "{bind: /srv/data, target: /s}", "{bind: /srv/database, target: /d}"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if err := buildDoc(&Config{}, twoProfiles(tc.hostsQ, tc.p, tc.q)); err != nil {
-				t.Fatalf("err = %v", err)
-			}
-		})
-	}
-	t.Run("openHost", func(t *testing.T) {
-		t.Parallel()
-		doc := oneHost("    egress: {open: true}\n", ", mounts: [{bind: /srv, target: /s}, {bind: /srv/data, target: /d}]")
-		if err := buildDoc(&Config{}, doc); err != nil {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("reportedOnce", func(t *testing.T) {
-		t.Parallel()
-		doc := scopes + `hosts:
-  h: {capacity: {cpus: 2, memory: 4GiB}}
-  g: {capacity: {cpus: 2, memory: 4GiB}}
-profiles:
-  p: {hosts: [h, g], scopes: [acme/app], mounts: [{bind: /srv, target: /s}, {bind: /srv/data, target: /d}]}
-`
-		err := buildDoc(&Config{}, doc)
-		wantErr(t, err, "is writable to jobs")
-		if n := strings.Count(err.Error(), "is writable to jobs"); n != 1 {
-			t.Errorf("err = %v, want the pair once, got %d", err, n)
-		}
-	})
 }
 
 func TestBindSources(t *testing.T) {
 	t.Parallel()
-	cfg := &Config{Profiles: []Profile{
-		{Name: "p", Hosts: []string{"h"}, Mounts: []Mount{
-			{Source: "cache", Target: "/c"},
-			{Source: "/srv/a", Target: "/a", Bind: true, ReadOnly: true},
-			{Source: "/srv/b", Target: "/b", Bind: true},
-		}},
-		{Name: "q", Hosts: []string{"g"}, Mounts: []Mount{{Source: "/srv/q", Target: "/q", Bind: true}}},
-		{Name: "r", Hosts: []string{"g", "h"}, Mounts: []Mount{{Source: "/srv/r", Target: "/r", Bind: true}}},
-	}}
-	want := []BindSource{
-		{Profile: "p", Index: 1, Mount: Mount{Source: "/srv/a", Target: "/a", Bind: true, ReadOnly: true}},
-		{Profile: "p", Index: 2, Mount: Mount{Source: "/srv/b", Target: "/b", Bind: true}},
-		{Profile: "r", Index: 0, Mount: Mount{Source: "/srv/r", Target: "/r", Bind: true}},
+	of := func(name string, hosts []string, m ...Mount) Profile {
+		return Profile{Name: name, Hosts: hosts, Mounts: m}
 	}
+	a, b := Mount{Source: "/srv/a", Target: "/a", ReadOnly: true}, Mount{Source: "/srv/b", Target: "/b"}
+	cfg := &Config{Profiles: []Profile{
+		of("p", []string{"h"}, Mount{Source: "cache", Target: "/c"}, a, b), of("q", []string{"g"}, a), of("r", []string{"g", "h"}, b),
+	}}
+	want := []BindSource{{Profile: "p", Index: 1, Mount: a}, {Profile: "p", Index: 2, Mount: b}, {Profile: "r", Index: 0, Mount: b}}
 	if got := cfg.BindSources("h"); !slices.Equal(got, want) {
 		t.Errorf("BindSources(h) = %+v, want %+v", got, want)
 	}

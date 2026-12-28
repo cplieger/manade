@@ -46,13 +46,12 @@ func scenarios() []scenario {
 	v6Host := func(internet bool) *config.Host {
 		return &config.Host{
 			Name: "v6",
-			DNS:  []netip.Addr{addr("1.1.1.1"), addr("2606:4700:4700::1111")},
-			Egress: config.Egress{
+			DNS:  []netip.Addr{addr("1.1.1.1"), addr("2606:4700:4700::1111")}, Egress: config.Egress{
 				Internet: internet, IPv6: true,
 				Block6: []netip.Prefix{pfx("2a01:e0a:1::/48")},
 				Allow: []config.Allow{
-					{To: pfx("10.0.0.50/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
-					{To: pfx("fd00::5/128"), Protocol: config.ProtocolUDP, Ports: ports([2]uint16{53, 53})},
+					{To: config.Destination{Prefix: pfx("10.0.0.50/32")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
+					{To: config.Destination{Prefix: pfx("fd00::5/128")}, Protocol: config.ProtocolUDP, Ports: ports([2]uint16{53, 53})},
 				},
 			},
 		}
@@ -62,16 +61,14 @@ func scenarios() []scenario {
 	return []scenario{
 		{name: "internet", in: Input{Job4: job4, Host: &config.Host{
 			Name: "default",
-			DNS:  config.DefaultDNS,
-			Egress: config.Egress{Internet: true, Allow: []config.Allow{
-				{To: pfx("10.0.0.50/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
-				{To: pfx("192.168.2.0/24"), Protocol: config.ProtocolBoth, Ports: ports([2]uint16{8000, 8100}, [2]uint16{9000, 9000})},
+			DNS:  config.DefaultDNS, Egress: config.Egress{Internet: true, Allow: []config.Allow{
+				{To: config.Destination{Prefix: pfx("10.0.0.50/32")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})},
+				{To: config.Destination{Prefix: pfx("192.168.2.0/24")}, Protocol: config.ProtocolBoth, Ports: ports([2]uint16{8000, 8100}, [2]uint16{9000, 9000})},
 			}},
 		}, State: State{Own4: []netip.Addr{addr("198.51.100.8"), addr("198.51.100.7")}}}},
 		{name: "internet-off", in: Input{Job4: job4, Host: &config.Host{
-			Name:   "offline",
-			DNS:    []netip.Addr{addr("192.168.1.53"), addr("1.1.1.1"), addr("192.168.1.53")},
-			Egress: config.Egress{},
+			Name: "offline",
+			DNS:  []netip.Addr{addr("192.168.1.53"), addr("1.1.1.1"), addr("192.168.1.53")}, Egress: config.Egress{},
 		}, State: offState}},
 		{name: "ipv6", in: Input{Job4: job4, Host: v6Host(true), Job6: job6, State: learned}},
 		{name: "ipv6-unlearned", in: Input{Job4: job4, Host: v6Host(true), Job6: job6}},
@@ -113,9 +110,8 @@ func enrolledInput() Input {
 		Job4: job4,
 		Host: &config.Host{
 			Name: "remote",
-			DNS:  config.DefaultDNS,
-			Egress: config.Egress{Internet: true, Allow: []config.Allow{
-				{To: pfx("192.168.1.0/24"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{7464, 7464})},
+			DNS:  config.DefaultDNS, Egress: config.Egress{Internet: true, Allow: []config.Allow{
+				{To: config.Destination{Prefix: pfx("192.168.1.0/24")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{7464, 7464})},
 			}},
 		},
 		ControlPlane: &ControlPlane{
@@ -133,10 +129,9 @@ func block6Input() Input {
 		Job4: job4,
 		Host: &config.Host{
 			Name: "v6",
-			DNS:  []netip.Addr{addr("1.1.1.1"), addr("2001:db8:1:7::53")},
-			Egress: config.Egress{
+			DNS:  []netip.Addr{addr("1.1.1.1"), addr("2001:db8:1:7::53")}, Egress: config.Egress{
 				Internet: true, IPv6: true,
-				Allow: []config.Allow{{To: pfx("2001:db8:1::/48"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{443, 443})}},
+				Allow: []config.Allow{{To: config.Destination{Prefix: pfx("2001:db8:1::/48")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{443, 443})}},
 			},
 		},
 		Job6:  pfx("fdc6:6d61:6e61:6465::/64"),
@@ -205,9 +200,12 @@ func TestGenerateLearnedLeavesBlockedOut(t *testing.T) {
 	const hour = time.Hour
 	in := Input{
 		Job4: job4,
-		Host: &config.Host{Name: "offline", DNS: config.DefaultDNS, Egress: config.Egress{
-			IPv6: true, Block6: []netip.Prefix{pfx("2a01:e0a:1::/48")},
-		}},
+		Host: &config.Host{
+			Name: "offline",
+			DNS:  config.DefaultDNS, Egress: config.Egress{
+				IPv6: true, Block6: []netip.Prefix{pfx("2a01:e0a:1::/48")},
+			},
+		},
 		Job6:  pfx("fdc6:6d61:6e61:6465::/64"),
 		State: State{Own64: pfx("2a01:e0a:1259:2711::/64")},
 	}
@@ -354,26 +352,26 @@ func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 		ceiling    config.Ceiling
 	}{
 		{
-			"ula", `{"egress": {"ipv6": true, "allow": [{"to": "fd00::5", "ports": [53], "protocol": "udp"}]}, "dns": ["fd00::53"]}`,
+			"ula", `{"egress": {"ipv6": true, "allow": [{"to": "fd00::5", "ports": ["53"], "protocol": "udp"}]}, "dns": ["fd00::53"]}`,
 			config.Ceiling{IPv6: true, Private: []netip.Prefix{pfx("fd00::/8")}, Block: []netip.Prefix{pfx("2001:db8:3::/48")}},
 		},
 		{
-			"aCoveringAllow", `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}, "dns": ["2001:db8:1:7::53"]}`,
+			"aCoveringAllow", `{"egress": {"ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": ["443"], "protocol": "tcp"}]}, "dns": ["2001:db8:1:7::53"]}`,
 			config.Ceiling{IPv6: true, Private: []netip.Prefix{pfx("2001:db8:1::/48")}, Block: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
 		},
 		{
-			"block6LeavingOutTheHosts", `{"egress": {"ipv6": true, "block6": ["2001:db8:9::/48"]}}`,
+			"block6LeavingOutTheHosts", `{"egress": {"ipv6": true, "block6": ["2001:db8:9::/48"]}, "dns": ["1.1.1.1"]}`,
 			config.Ceiling{IPv6: true, Block: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
 		},
 		{
-			"pinned", `{"egress": {"internet": false, "ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": [443]}]}}`,
+			"pinned", `{"egress": {"internet": false, "ipv6": true, "allow": [{"to": "2001:db8:1::/48", "ports": ["443"], "protocol": "tcp"}]}, "dns": ["1.1.1.1"]}`,
 			config.Ceiling{NoInternet: true, IPv6: true, Private: []netip.Prefix{pfx("2001:db8:1::/48")}, Block: []netip.Prefix{pfx("2001:db8:1:5::/64")}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			self := &config.Self{Name: "nas", Ceiling: tc.ceiling}
-			cfg, err := config.ParseSection(self, []byte(`{"hosts": {"nas": `+tc.host+`}}`))
+			cfg, err := config.ParsePart(self, []byte(`{"image_refresh_ms": 3600000, "network": `+tc.host+`}`))
 			if err != nil {
 				t.Fatal(err)
 			}

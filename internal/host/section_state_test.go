@@ -251,8 +251,8 @@ func TestABootRefusalWhoseSaveFails(t *testing.T) {
 					case n != nil || st.State != hostapi.SectionWaiting:
 						t.Errorf("up %v, section status %+v; want the host waiting", n != nil, st)
 					}
-					if st.Refused == nil || st.Refused.Hash != hashOf(t, tc.state.Section) || st.Refused.Errors[0].Path != "hosts[lan].dns" {
-						t.Errorf("refused %+v, want the section at hosts[lan].dns", st.Refused)
+					if st.Refused == nil || st.Refused.Hash != hashOf(t, tc.state.Section) || st.Refused.Errors[0].Path != "network.dns" {
+						t.Errorf("refused %+v, want the section at network.dns", st.Refused)
 					}
 					if st.SaveFailures != 1 {
 						t.Errorf("%d failed saves, want 1", st.SaveFailures)
@@ -281,7 +281,7 @@ func TestACarriedRefusalWhoseClearFails(t *testing.T) {
 			s := waitingOn(t, lanSelf(), rebootable(newUpFixture(t)))
 			refused := &hostapi.SectionRefusal{
 				At: time.Now(), Hash: hashOf(t, sectionOf(2, dnsHost, smallJSON)),
-				Errors: []hostapi.SectionProblem{{Path: "hosts[lan].dns", Message: "no answer"}},
+				Errors: []hostapi.SectionProblem{{Path: "network.dns", Message: "no answer"}},
 			}
 			if err := writeState(t.Context(), s.sectionPath, &hostState{Section: sectionOf(1, lanHost, smallJSON), Refused: refused}); err != nil {
 				t.Fatal(err)
@@ -498,7 +498,7 @@ func failBootedSaves(t *testing.T) (restore func()) {
 // starts with every save failing each settle, up or waiting with the
 // refusal, and once saves succeed at most one more restart comes.
 func TestAStateThatIsNotSavedLoopsNoRestart(t *testing.T) {
-	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []hostapi.SectionProblem{{Path: "hosts[lan].dns", Message: "no answer"}}}
+	refused := &hostapi.SectionRefusal{Hash: "a1", Errors: []hostapi.SectionProblem{{Path: "network.dns", Message: "no answer"}}}
 	for _, tc := range []struct {
 		name  string
 		state *hostState
@@ -595,7 +595,7 @@ const (
 func TestAStateAtTheDeliveryCapIsReadBack(t *testing.T) {
 	s, _, _ := upSupervisor(t, sectionOf(1, lanHost, smallJSON))
 	atCap := func(over int) *hostapi.Section {
-		next := sectionOf(2, dnsHost, smallJSON, `"amp": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/sh", "-c", ""]}`)
+		next := sectionOf(2, dnsHost, smallJSON, `"amp": {"image": "base", "command": ["/bin/sh", "-c", ""]}`)
 		body, err := json.Marshal(next)
 		if err != nil {
 			t.Fatal(err)

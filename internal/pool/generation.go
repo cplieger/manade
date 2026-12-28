@@ -154,14 +154,14 @@ type set struct {
 }
 
 // keepSets records old's scale sets whose scope and profile g's settings
-// still serve (config.Profile.Serves): a scale set is GitHub's record of a profile's name in a
+// still serve (config.Scope.Serves): a scale set is GitHub's record of a profile's name in a
 // scope, which no other setting changes, so it needs no ensure again.
 func (g *generation) keepSets(old *generation) {
 	old.mu.Lock()
 	defer old.mu.Unlock()
 	for _, b := range old.l.books {
-		pr, ok := g.cfg.Profile(b.ss.Profile)
-		if g.scopes[b.ss.Scope] != nil && ok && pr.Serves(b.ss.Scope) {
+		_, ok := g.cfg.Profile(b.ss.Profile)
+		if sc := g.scopes[b.ss.Scope]; ok && sc != nil && sc.cfg.Serves(b.ss.Profile) {
 			g.addSet(b.ss)
 		}
 	}
@@ -202,7 +202,7 @@ func (g *generation) ensureAll(ctx context.Context, due []*scope) {
 // one of sc's scale sets lost.
 func (g *generation) lacksSets(sc *scope) bool {
 	for i := range g.cfg.Profiles {
-		if g.cfg.Profiles[i].Serves(sc.cfg.Key) && g.bookOf(sc.cfg.Key, g.cfg.Profiles[i].Name) == nil {
+		if sc.cfg.Serves(g.cfg.Profiles[i].Name) && g.bookOf(sc.cfg.Key, g.cfg.Profiles[i].Name) == nil {
 			return true
 		}
 	}
@@ -337,7 +337,7 @@ func (g *generation) servedSets() map[setKey]want {
 	}
 	for b, s := range g.sets {
 		if !s.scope.public && !s.lost {
-			out[setKey{b.ss.Scope, b.ss.Profile}] = want{gh: g.gh, scope: s.scope.cfg, owner: g.cfg.PoolName, ss: b.ss}
+			out[setKey{b.ss.Scope, b.ss.Profile}] = want{gh: g.gh, scope: s.scope.cfg, owner: g.cfg.Pool.Name, ss: b.ss}
 		}
 	}
 	return out
@@ -474,10 +474,9 @@ func (g *generation) profileIndex(name string) int {
 // sameSpec reports that a runner built for a would be built the same for
 // b: they differ at most in where and how often the profile is served.
 func sameSpec(a, b *config.Profile) bool {
-	x, y := *a, *b
-	for _, p := range []*config.Profile{&x, &y} {
-		p.Scopes, p.Hosts, p.Retiring, p.Deleting = nil, nil, nil, false
-		p.MaxRunners, p.MaxLifetime, p.IdleTimeout = 0, 0, 0
+	x, y := a.Container, b.Container
+	for _, c := range []*config.Container{&x, &y} {
+		c.MaxLifetime, c.IdleTimeout = 0, 0
 	}
 	return reflect.DeepEqual(x, y)
 }
@@ -541,7 +540,7 @@ func (g *generation) runnerName(b *book) string {
 	for {
 		var r [6]byte
 		_, _ = rand.Read(r[:])
-		name := g.cfg.PoolName + "-" + b.ss.Profile + "-" + hex.EncodeToString(r[:])
+		name := g.cfg.Pool.Name + "-" + b.ss.Profile + "-" + hex.EncodeToString(r[:])
 		if _, taken := b.runners[name]; !taken {
 			return name
 		}

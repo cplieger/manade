@@ -83,7 +83,7 @@ type Host struct {
 
 // NewHost builds the specs of host h of cfg on platform plat.
 func NewHost(cfg *config.Config, h *config.Host, plat *Platform) *Host {
-	return &Host{host: h, protected: cfg.Protected(h), binds: cfg.BindSources(h.Name), plat: *plat}
+	return &Host{host: h, protected: cfg.Self.Protected(), binds: cfg.BindSources(h.Name), plat: *plat}
 }
 
 // errUnenforceable is a profile asking for a limit its host's kernel or
@@ -139,19 +139,19 @@ func (h *Host) Runner(p *config.Profile, r *Runner) (*docker.CreateRequest, erro
 		return nil, err
 	}
 	switch {
-	case (p.RunnerImage == config.ShippedDocker) != (r.DockerVolume != ""):
-		return nil, fmt.Errorf("jobspec: profile %s: a /var/lib/docker volume goes with runner_image %s and only with it", p.Name, config.ShippedDocker)
+	case (p.Image == config.ShippedDocker) != (r.DockerVolume != ""):
+		return nil, fmt.Errorf("jobspec: profile %s: a /var/lib/docker volume goes with the image %s and only with it", p.Name, config.ShippedDocker)
 	case r.DockerVolume != "":
 		hc.Mounts = append(hc.Mounts, docker.Mount{Type: "volume", Source: r.DockerVolume, Target: jobDockerRoot})
 	}
-	if p.Docker == config.DockerHostSocket {
+	if p.DockerSocket {
 		hc.Mounts = append(hc.Mounts, docker.Mount{Type: "bind", Source: hostSocket, Target: socketTarget})
 		hc.GroupAdd = []string{strconv.FormatUint(uint64(h.plat.SocketGID), 10)}
 	}
 	return &docker.CreateRequest{
 		Image:      r.ImageID,
 		User:       p.User,
-		Entrypoint: slices.Clone(p.Command),
+		Entrypoint: slices.Clone(p.Entrypoint()),
 		Env:        slices.Clone(r.Env),
 		Labels: map[string]string{
 			LabelScope: r.Scope, LabelProfile: p.Name, LabelRunner: r.Name, LabelRunnerID: strconv.FormatInt(r.ID, 10),
@@ -168,7 +168,7 @@ func (h *Host) limits(p *config.Profile) *docker.HostConfig {
 		Memory:      p.Memory,
 		ShmSize:     p.ShmSize,
 		Init:        &initOn,
-		Runtime:     p.Runtime,
+		Runtime:     "runc", // the host image ships no other
 		Privileged:  p.Privileged,
 		CapDrop:     []string{"ALL"},
 		CapAdd:      slices.Clone(p.Capabilities),

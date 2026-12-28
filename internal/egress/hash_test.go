@@ -3,16 +3,14 @@ package egress
 import (
 	"net/netip"
 	"testing"
-	"time"
 
 	"github.com/cplieger/manade/internal/config"
 )
 
 func hashHost() *config.Host {
 	return &config.Host{
-		Name:   "nas",
-		DNS:    []netip.Addr{addr("10.0.0.53"), addr("10.0.0.54")},
-		Egress: config.Egress{Internet: true, Allow: []config.Allow{{To: pfx("10.0.0.50/32"), Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})}}},
+		Name: "nas",
+		DNS:  []netip.Addr{addr("10.0.0.53"), addr("10.0.0.54")}, Egress: config.Egress{Internet: true, Allow: []config.Allow{{To: config.Destination{Prefix: pfx("10.0.0.50/32")}, Protocol: config.ProtocolTCP, Ports: ports([2]uint16{5432, 5432})}}},
 	}
 }
 
@@ -53,8 +51,7 @@ func TestPolicyHash(t *testing.T) {
 		change func(*config.Host)
 		name   string
 	}{
-		{func(h *config.Host) { h.ImageRefresh = 30 * time.Minute }, "imagesRefresh"},
-		{func(h *config.Host) { h.Capacity.Memory = 1 << 30 }, "capacity"},
+		{func(h *config.Host) { h.Room = &config.Room{Memory: 1 << 30} }, "room"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

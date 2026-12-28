@@ -43,7 +43,7 @@ func addr(s string) netip.Addr { return netip.MustParseAddr(s) }
 func section(allow ...string) *config.Host {
 	h := &config.Host{Name: "lan", DNS: config.DefaultDNS, Egress: config.Egress{Internet: true}}
 	for _, a := range allow {
-		h.Egress.Allow = append(h.Egress.Allow, config.Allow{To: pfx(a), Protocol: config.ProtocolTCP})
+		h.Egress.Allow = append(h.Egress.Allow, config.Allow{To: config.Destination{Prefix: pfx(a)}, Protocol: config.ProtocolTCP})
 	}
 	return h
 }

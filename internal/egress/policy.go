@@ -466,7 +466,7 @@ func destinations(in *Input, v6, global6 bool) []rule {
 	e := &in.Host.Egress
 	var rs []rule
 	for _, a := range e.Allow {
-		rs = append(rs, rule{daddr: []netip.Prefix{a.To}, proto: a.Protocol, dports: a.Ports, action: accept})
+		rs = append(rs, rule{daddr: []netip.Prefix{a.To.Prefix}, proto: a.Protocol, dports: a.Ports, action: accept})
 	}
 	if !e.Internet {
 		rs = append(rs, rule{daddrSet: setGitHub4, action: accept})

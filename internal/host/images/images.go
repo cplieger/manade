@@ -1,7 +1,7 @@
 // Package images keeps a runner host's job images in service. It pulls what
 // the host's profiles name, checks each image before any runner is created
 // from it, asks the registry for each tag's digest beside the starts and at
-// every images.refresh, takes a vanished image out of service and pulls it
+// every refresh interval, takes a vanished image out of service and pulls it
 // again, and tidies what nothing uses any more. It also builds the probe
 // image from the host's own binary and loads it.
 package images
@@ -83,6 +83,8 @@ type Config struct {
 	Binary string
 	// Profiles are the profiles the host serves, each passing its checks.
 	Profiles []*config.Profile
+	// Refresh is how often a moving tag is asked for again, above 0.
+	Refresh time.Duration
 }
 
 // Manager holds each profile's image in service. Its methods are safe for
@@ -102,6 +104,7 @@ type Manager struct {
 	binary   string
 	rec      record
 	probeID  string
+	refresh  time.Duration
 	checking map[string]int
 	profiles []*profile
 	// tidyAsked is a tidy pass Tidy asked for, not yet begun.
@@ -148,13 +151,13 @@ func New(cfg *Config) *Manager {
 		version: cfg.Version, binary: cfg.Binary, wake: make(chan struct{}, 1), regAuth: cfg.RegistryAuth,
 		rec: record{path: recordPath(cfg.StateDir)}, checking: map[string]int{},
 	}
-	m.set(cfg.Host, cfg.Profiles)
+	m.set(cfg.Host, cfg.Refresh, cfg.Profiles)
 	return m
 }
 
 // set replaces the host section and the profiles, keeping the state of each
 // profile whose image and check stay the same; m.mu is held or m is new.
-func (m *Manager) set(h *config.Host, profiles []*config.Profile) {
+func (m *Manager) set(h *config.Host, refresh time.Duration, profiles []*config.Profile) {
 	old := map[string]*profile{}
 	for _, p := range m.profiles {
 		old[p.cfg.Name] = p
@@ -180,21 +183,21 @@ func (m *Manager) set(h *config.Host, profiles []*config.Profile) {
 		r.profiles = append(r.profiles, p)
 		m.profiles = append(m.profiles, p)
 	}
-	m.host, m.refs = h, refs
+	m.host, m.refresh, m.refs = h, refresh, refs
 }
 
 // sameCheck reports whether an image a passed for profile a also passes
 // for b.
 func sameCheck(a, b *config.Profile) bool {
-	return a.RunnerImage == b.RunnerImage && jobspec.NeedsUserCheck(a) == jobspec.NeedsUserCheck(b)
+	return a.Image == b.Image && jobspec.NeedsUserCheck(a) == jobspec.NeedsUserCheck(b)
 }
 
 // Reload takes the host section and profiles of a section the host applied. A profile whose
 // image and check are unchanged keeps its image in service; every image is
 // checked again at once, and a refused registry resolved again.
-func (m *Manager) Reload(h *config.Host, profiles []*config.Profile) {
+func (m *Manager) Reload(h *config.Host, refresh time.Duration, profiles []*config.Profile) {
 	m.mu.Lock()
-	m.set(h, profiles)
+	m.set(h, refresh, profiles)
 	m.mu.Unlock()
 	m.kick()
 }
@@ -349,7 +352,7 @@ func (m *Manager) Tidy() {
 // Run brings every profile's image into service and keeps it current until
 // ctx ends: a check of each image due, a backoff of 15 s doubling to
 // 5 minutes for one with no image in service, and an idle check and a tidy
-// pass every images.refresh. It returns once ctx ends and its checks are
+// pass every refresh interval. It returns once ctx ends and its checks are
 // done.
 func (m *Manager) Run(ctx context.Context) {
 	m.rec.load(ctx, m.log)
@@ -390,16 +393,15 @@ func (m *Manager) due(lastTidy time.Time) (due []*ref, tidy bool, next time.Time
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := time.Now()
-	refresh := m.host.ImageRefresh
-	next = lastTidy.Add(refresh)
+	next = lastTidy.Add(m.refresh)
 	if m.tidyAsked || !now.Before(next) {
-		tidy, m.tidyAsked, next = true, false, now.Add(refresh)
+		tidy, m.tidyAsked, next = true, false, now.Add(m.refresh)
 	}
 	for _, r := range m.refs {
 		if r.busy {
 			continue
 		}
-		at := r.dueAt(refresh)
+		at := r.dueAt(m.refresh)
 		if !now.Before(at) {
 			r.busy, r.due = true, false
 			due = append(due, r)
