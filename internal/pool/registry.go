@@ -118,6 +118,8 @@ type Registry struct {
 	// spawn opens w's session; nil until Run.
 	spawn   func(w want) *session
 	pending *Settings
+	// waiting closes once the pool runs by pending or a later one.
+	waiting []chan struct{}
 	// sessions holds each open scale-set session by scope and profile.
 	sessions map[setKey]*session
 	// recorded holds the store's scale-set records once read, nil before;
@@ -205,7 +207,8 @@ func (r *Registry) Run(ctx context.Context) {
 	defer endSessions()
 	r.listenUnder(sessions)
 	_ = r.record(calls, nil)
-	r.install(calls, r.take()).run(calls)
+	first, _ := r.take()
+	r.install(calls, first).run(calls)
 	r.sync()
 	for {
 		select {
@@ -216,8 +219,11 @@ func (r *Registry) Run(ctx context.Context) {
 			})
 			return
 		case <-r.changed:
-			if s := r.take(); s != nil {
+			if s, waiting := r.take(); s != nil {
 				r.install(calls, s).run(calls)
+				for _, w := range waiting {
+					close(w)
+				}
 				r.sync()
 			}
 		}
@@ -226,20 +232,22 @@ func (r *Registry) Run(ctx context.Context) {
 
 // Apply hands the pool a committed settings revision. Changes are applied
 // one at a time, and revisions handed over meanwhile are applied together
-// from the latest.
-func (r *Registry) Apply(s *Settings) {
+// from the latest. What it answers closes once the pool runs by s or a later one.
+func (r *Registry) Apply(s *Settings) <-chan struct{} {
+	running := make(chan struct{})
 	r.pmu.Lock()
-	r.pending = s
+	r.pending, r.waiting = s, append(r.waiting, running)
 	r.pmu.Unlock()
 	wake(r.changed)
+	return running
 }
 
-func (r *Registry) take() *Settings {
+func (r *Registry) take() (*Settings, []chan struct{}) {
 	r.pmu.Lock()
 	defer r.pmu.Unlock()
-	s := r.pending
-	r.pending = nil
-	return s
+	s, waiting := r.pending, r.waiting
+	r.pending, r.waiting = nil, nil
+	return s, waiting
 }
 
 // listenUnder runs every session the registry opens under ctx.
@@ -265,10 +273,11 @@ func (r *Registry) current() *generation {
 
 // install builds the generation for s and makes it current. Where an
 // account's key is the same it keeps the current generation's scale sets that
-// s still serves; a new key ensures its scopes again, which finds the scale
-// sets by name and proves it reaches each scope. The ensures come first; then the current generation stops at a pass
-// boundary and the new one takes over its records and boots through the
-// boot path. The caller starts the new generation's loops.
+// s still serves. The current one stops at a pass boundary, so that nothing
+// starts by its settings any more, and the new one takes over its records and
+// boots through the boot path. What it lacks at GitHub it asks for once it
+// runs. The first of a process asks before, since the runners it finds belong to
+// scale sets. The caller starts the new generation's loops.
 func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 	r.pmu.Lock()
 	r.applying = r.now()
@@ -280,11 +289,11 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 	}()
 	g := newGeneration(r, s)
 	old := r.current()
-	if old != nil {
+	if old == nil {
+		g.ensure(ctx)
+	} else {
 		g.keepSets(old)
-	}
-	g.ensure(ctx)
-	if old != nil {
+		wake(g.reensure)
 		old.stop()
 	}
 	r.mu.Lock()

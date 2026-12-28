@@ -11,14 +11,15 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
 
 // stoppedBy answers the profiles a rule stops, which run nowhere, and logs every
-// finding against set.
-func stoppedBy(set *config.Settings, log *slog.Logger) map[string]bool {
+// finding against st.
+func stoppedBy(st *settings.State, log *slog.Logger) map[string]bool {
 	out := map[string]bool{}
-	for _, f := range config.Check(set, nil) {
+	for _, f := range append(st.Lost, config.Check(st.Settings, nil)...) {
 		switch {
 		case f.Stops != "":
 			log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
@@ -34,7 +35,7 @@ func stoppedBy(set *config.Settings, log *slog.Logger) map[string]bool {
 
 // poolSettings answers set as the pool reads it, for a pool that serves at, with
 // the part of each host. No profile of stopped is in any of it.
-func poolSettings(set *config.Settings, at *served, revision uint64, stopped map[string]bool) (*pool.Settings, error) {
+func poolSettings(set *config.Settings, at *served, stopped map[string]bool) (*pool.Settings, error) {
 	cfg := set.Config(at.scopes, at.repos)
 	cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return stopped[p.Name] })
 	sections := make(map[string]pool.Section, len(cfg.Hosts))
@@ -43,14 +44,14 @@ func poolSettings(set *config.Settings, at *served, revision uint64, stopped map
 		if err != nil {
 			return nil, err
 		}
-		sec := hostapi.Section{Revision: hostapi.Revision(revision), Settings: part} //nolint:gosec // G115: revisions count from 1
+		sec := hostapi.Section{Revision: hostapi.Revision(at.revision), Settings: part} //nolint:gosec // G115: revisions count from 1
 		hash, err := sec.Hash()
 		if err != nil {
 			return nil, err
 		}
 		sections[cfg.Hosts[i].Name] = pool.Section{Hash: hash, Body: sec}
 	}
-	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Revision: revision}, nil
+	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Revision: at.revision}, nil
 }
 
 // hostLinks answers the pool each connected host's API.

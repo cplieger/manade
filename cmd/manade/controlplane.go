@@ -54,10 +54,6 @@ var (
 	drainHook   = func() {}
 )
 
-// firstBoot answers the only settings the control plane serves until it stores
-// any; a test seam.
-var firstBoot = config.Defaults
-
 // serveControlPlane runs the control plane until ctx ends. The ops
 // listener binds first and stops last, so /healthz and /readyz answer
 // starting while the store opens and draining until the pool has shut down.
@@ -167,13 +163,13 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
 	defer closeKeys(keys, r.log)
 	secrets := secretsOf(keys)
-	atGitHub, err := newAccountsSide(r, st, secrets, firstBoot())
+	source, err := newFeed(r, st, secrets)
 	if err != nil {
 		r.log.Error("The control plane could not build its way to GitHub", "error", err)
 		return 1
 	}
-	defer atGitHub.close(ctx)
-	first, err := atGitHub.first(ctx)
+	defer source.close(ctx)
+	first, err := source.first(ctx)
 	if err != nil {
 		r.log.Error("The control plane could not work out whom it serves", "error", err)
 		return 1
@@ -207,12 +203,11 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(first, &pool.Deps{
 		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: settleLog{r.log},
-		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: atGitHub.readAgain, Log: r.log,
+		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.readAgain, Log: r.log,
 	})
-	settings := func() *config.Config { return first.Config }
-	keeper := history.NewHousekeeper(st, settings, r.log)
+	keeper := history.NewHousekeeper(st, source.config.Load, r.log)
 	adm := httpserver.New(admin.Handler(&admin.Options{
-		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return settings().Installation.HostAddress }, Log: r.log,
+		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return source.config.Load().Installation.HostAddress }, Log: r.log,
 	}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})
@@ -248,7 +243,8 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	})
 	wg.Go(func() { rec.Run(after) })
 	wg.Go(func() { keeper.Run(after) })
-	wg.Go(func() { atGitHub.run(poolCtx, reg.Apply) })
+	source.apply = reg.Apply
+	wg.Go(func() { source.run(poolCtx) })
 	poolDone := make(chan struct{})
 	go func() {
 		reg.Run(poolCtx)

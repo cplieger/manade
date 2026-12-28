@@ -24,7 +24,7 @@ require (
 	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.31
 	github.com/cplieger/go/sealed/v2 v2.0.0-dev.19
 	github.com/cplieger/go/slogx v1.2.0-dev.7
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.2
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.6
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.46
 	github.com/cplieger/go/textsafe v1.2.0-dev.4
 	github.com/cplieger/go/urlform v1.3.0-dev.5
@@ -43,7 +43,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/ncruces/go-strftime v1.1.0 // indirect
+	github.com/ncruces/go-strftime v1.3.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/valyala/fastrand v1.1.0 // indirect
 	github.com/valyala/histogram v1.2.0 // indirect
@@ -56,6 +56,6 @@ require (
 	golang.org/x/tools v0.54.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
-	modernc.org/memory v1.12.1 // indirect
+	modernc.org/memory v1.13.2 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
 )

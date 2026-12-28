@@ -1108,7 +1108,8 @@ func (r *rig) restart() {
 	r.reg.now = func() time.Time { return r.now }
 	r.reg.spawn = r.sessions.spawn
 	_ = r.reg.record(context.Background(), nil)
-	r.install(r.reg.take())
+	s, _ := r.reg.take()
+	r.install(s)
 }
 
 // apply commits cfg as the next revision: every host is delivered its new
@@ -1131,6 +1132,7 @@ func (r *rig) apply(cfg *config.Config, lagging ...string) {
 // install installs s as Run does, then opens the sessions it serves.
 func (r *rig) install(s *Settings) {
 	r.p = r.reg.install(context.Background(), s)
+	r.p.ensureTick(context.Background()) // the loop's first
 	r.p.visibility(context.Background())
 	r.prove()
 	r.reg.sync()

@@ -27,6 +27,17 @@ type Finding struct {
 	errcode.Field
 }
 
+// Unread is the finding against the stored field at path, which this version cannot
+// read and which has its default now: nobody chose that, so its profile runs
+// nowhere until somebody has.
+func Unread(path string, code errcode.Code) Finding {
+	f := Finding{Path: path, Code: code, RestsOn: []string{path}}
+	if name, _, ok := strings.Cut(strings.TrimPrefix(path, "profiles["), "]"); ok && strings.HasPrefix(path, "profiles[") {
+		f.Stops = name
+	}
+	return f
+}
+
 // StopsHost reports a finding every host it concerns refuses its part for: one
 // in its network, or in the address all of them dial.
 func (f *Finding) StopsHost() bool {
