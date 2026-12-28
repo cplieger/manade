@@ -248,15 +248,21 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 		Name: name, RunnerGroupID: group, Labels: []scaleset.Label{{Name: name, Type: "System"}},
 		RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},
 	}
+	other := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool {
+		return set.ID != made.ID && urlform.EqualASCIIFold(set.Name, name)
+	})
 	if i := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool { return made.ID != 0 && set.ID == made.ID }); i >= 0 {
 		var err error
-		if got := &all[i]; got.Name != name || !got.RunnerSetting.DisableUpdate {
+		if other >= 0 { // ours works as well under the name it has
+			want.Name = all[i].Name
+		}
+		if all[i].Name != want.Name || !all[i].RunnerSetting.DisableUpdate {
 			_, err = c.UpdateRunnerScaleSet(ctx, made.ID, &want)
 		}
 		return made, nil, err
 	}
-	if i := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool { return urlform.EqualASCIIFold(set.Name, name) }); i >= 0 {
-		return ScaleSet{}, &Taken{ID: int64(all[i].ID), Name: all[i].Name}, nil
+	if other >= 0 {
+		return ScaleSet{}, &Taken{ID: int64(all[other].ID), Name: all[other].Name}, nil
 	}
 	if made.ID != 0 {
 		// It can stand in another group, where it would draw jobs nobody serves.

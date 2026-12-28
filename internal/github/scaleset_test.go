@@ -64,6 +64,11 @@ func TestEnsure(t *testing.T) {
 	if len(b.patches) != 2 || b.sets[2] == nil {
 		t.Errorf("updates %v and the other one %+v, want 4 and 5 put right and 2 left alone", b.patches, b.sets[2])
 	}
+	b.sets[1].name = "mine"
+	b.set(6, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
+	if sets, taken, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) error { return nil }); err != nil || ids(sets)["small"] != 1 || b.sets[1].name != "mine" {
+		t.Errorf("Ensure with small renamed and its name taken = %+v, %+v, %v; want set 1 kept as it is", sets, taken, err)
+	}
 	b.scaleSetsFail = true
 	if _, _, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) error { return nil }); err == nil {
 		t.Error("Ensure answered with GitHub refusing the list")
