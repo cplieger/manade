@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/actions/scaleset"
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/config"
@@ -67,6 +68,8 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = other.Close() })
 
+	gh.dropSets(t) // of a run that was cut off
+	t.Cleanup(func() { gh.dropSets(t) })
 	old, dir := firstBoot, t.TempDir()
 	set := realSettings(realGateway+":"+realPort, gh.number(t))
 	firstBoot = func() *config.Settings { return set }
@@ -168,6 +171,29 @@ func realHost(t *testing.T, name string) string {
 // realGitHub reads the repository's workflow run and runners with the test's
 // key.
 type realGitHub struct{ repo, run, key string }
+
+// dropSets deletes the scale sets the test's profiles have at the repository, since
+// manade takes none over that another run of it made.
+func (g *realGitHub) dropSets(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Minute)
+	defer cancel()
+	c, err := scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{
+		GitHubConfigURL: "https://github.com/" + g.repo, PersonalAccessToken: g.key, SystemInfo: scaleset.SystemInfo{System: "manade", Subsystem: "test"},
+	})
+	var sets []scaleset.RunnerScaleSet
+	if err == nil {
+		sets, err = c.ListRunnerScaleSets(ctx, 1)
+	}
+	for i := range sets {
+		if err == nil && strings.HasPrefix(sets[i].Name, "manade-") {
+			err = c.DeleteRunnerScaleSet(ctx, sets[i].ID)
+		}
+	}
+	if err != nil {
+		t.Errorf("deleting the test's scale sets: %v", err)
+	}
+}
 
 // number is the repository's number.
 func (g *realGitHub) number(t *testing.T) int64 {

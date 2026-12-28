@@ -77,7 +77,7 @@ func (r scaleSetRecords) ScaleSets(ctx context.Context) ([]github.ScaleSet, erro
 	}
 	out := make([]github.ScaleSet, len(recs))
 	for i, rec := range recs {
-		out[i] = github.ScaleSet{Scope: rec.Scope, Profile: rec.Profile, ID: rec.ID}
+		out[i] = github.ScaleSet{Scope: rec.Scope, Profile: rec.Profile, ID: rec.ID, Group: rec.Group}
 	}
 	return out, nil
 }
@@ -85,7 +85,7 @@ func (r scaleSetRecords) ScaleSets(ctx context.Context) ([]github.ScaleSet, erro
 func (r scaleSetRecords) RecordScaleSets(ctx context.Context, sets []github.ScaleSet, at time.Time) error {
 	recs := make([]store.ScaleSet, len(sets))
 	for i, ss := range sets {
-		recs[i] = store.ScaleSet{EnsuredAt: at, Scope: ss.Scope, Profile: ss.Profile, ID: ss.ID}
+		recs[i] = store.ScaleSet{EnsuredAt: at, Scope: ss.Scope, Profile: ss.Profile, ID: ss.ID, Group: ss.Group}
 	}
 	return r.st.RecordScaleSets(ctx, recs)
 }

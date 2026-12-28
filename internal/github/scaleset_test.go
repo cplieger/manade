@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -21,7 +20,6 @@ import (
 
 var setLayout = []config.Scope{
 	served("acme/app", "small", "big", "wide", "fresh"),
-	grouped("CI", served("acme", "small", "going")),
 }
 
 // ids maps each scale set's profile to its ID.
@@ -36,76 +34,40 @@ func ids(sets []ScaleSet) map[string]int {
 func TestEnsure(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, setLayout)
-	b := newBroker(t, f, "acme/app", "acme")
-	b.groups["CI"] = 7
-	// Each of sets 1, 4 and 5 differs in one way only.
+	b := newBroker(t, f, "acme/app")
+	// Each of 1, 4 and 5 differs in one way only.
 	b.set(1, fakeSet{name: "small", labels: []string{"small", "extra"}, group: 1, disableUpdate: true})
 	b.set(2, fakeSet{name: "old", labels: []string{"old"}, group: 1, disableUpdate: true})
-	b.set(3, fakeSet{name: "small", labels: []string{"small"}, group: 7, disableUpdate: true})
 	b.set(4, fakeSet{name: "big", labels: []string{"big"}, group: 1})
-	b.set(5, fakeSet{name: "wide", labels: []string{"other"}, group: 1, disableUpdate: true})
-	s, _, m, rec := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
-
-	repo, err := s.Ensure(t.Context(), cfg, scope(t, cfg, "acme/app"))
-	if err != nil {
-		t.Fatalf("Ensure(acme/app) = %v", err)
+	b.set(5, fakeSet{name: "mine", labels: []string{"wide"}, group: 1, disableUpdate: true})
+	s, _, m, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+	at := &Stand{Scope: scope(t, cfg, "acme/app"), Made: map[string]ScaleSet{"small": {ID: 1}, "big": {ID: 4}, "wide": {ID: 5}}}
+	var saved []ScaleSet
+	sets, taken, err := s.Ensure(t.Context(), cfg, at, func(ss ScaleSet) { saved = append(saved, ss) })
+	if err != nil || len(taken) != 0 {
+		t.Fatalf("Ensure(acme/app) = %+v, %v", taken, err)
 	}
-	org, err := s.Ensure(t.Context(), cfg, scope(t, cfg, "acme"))
-	if err != nil {
-		t.Fatalf("Ensure(acme) = %v", err)
+	if got := ids(sets); got["small"] != 1 || got["big"] != 4 || got["wide"] != 5 || got["fresh"] != 101 || len(got) != 4 {
+		t.Errorf("scale sets = %v, want 1, 4 and 5 kept and fresh made as 101", got)
 	}
-
-	t.Run("repoScope", func(t *testing.T) {
-		got := ids(repo)
-		if got["small"] != 1 || got["big"] != 4 || got["wide"] != 5 || got["fresh"] != 101 || len(got) != 4 {
-			t.Errorf("scale sets = %v, want 1, 4 and 5 kept and fresh created as 101", got)
+	if want := (ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "fresh", ID: 101}); !slices.Equal(saved, []ScaleSet{want}) {
+		t.Errorf("saved %+v, want %+v alone", saved, want)
+	}
+	for id, name := range map[int]string{1: "small", 4: "big", 5: "wide", 101: "fresh"} {
+		if st := b.sets[id]; st.name != name || !slices.Equal(st.labels, []string{name}) || !st.disableUpdate || st.group != 1 {
+			t.Errorf("set %d = %+v, want %s with only its own label, runner updates off, in the repository's group", id, st, name)
 		}
-		for _, ss := range repo {
-			if ss.Scope != "repo/11" || ss.Name != "acme/app" {
-				t.Errorf("scale set %+v names another scope", ss)
-			}
-		}
-	})
-	t.Run("orgScopeUsesItsRunnerGroup", func(t *testing.T) {
-		if got := ids(org); got["small"] != 3 || got["going"] != 102 || len(got) != 2 {
-			t.Errorf("scale sets = %v, want small found in group 7 and going, which is leaving acme, created; the others are not allowed there", got)
-		}
-	})
-	t.Run("createdAndUpdatedToOneLabel", func(t *testing.T) {
-		b.do(func(b *broker) {
-			for id, name := range map[int]string{1: "small", 3: "small", 4: "big", 5: "wide", 101: "fresh"} {
-				st := b.sets[id]
-				if st.name != name || !slices.Equal(st.labels, []string{name}) || !st.disableUpdate {
-					t.Errorf("set %d = %+v, want %s with only its own label and runner updates off", id, st, name)
-				}
-			}
-			if b.sets[101].group != 1 {
-				t.Errorf("fresh was created in group %d, want the repository's Default, 1", b.sets[101].group)
-			}
-			if len(b.patches) != 3 {
-				t.Errorf("updates = %v, want sets 1, 4 and 5 only", b.patches)
-			}
-		})
-	})
-	t.Run("orphanReportedNeverDeleted", func(t *testing.T) {
-		b.do(func(b *broker) {
-			if _, ok := b.sets[2]; !ok || b.deletes != 0 {
-				t.Error("an orphaned scale set was deleted")
-			}
-		})
-		if n := rec.CountLevel(slog.LevelWarn, "config does not name"); n != 1 {
-			t.Errorf("orphan WARN lines = %d, want 1", n)
-		}
-	})
-	t.Run("unknownGroupFails", func(t *testing.T) {
-		delete(b.groups, "CI")
-		if _, err := s.Ensure(t.Context(), cfg, scope(t, cfg, "acme")); err == nil {
-			t.Fatal("Ensure succeeded without the runner group")
-		}
-		if v := sample(t, m, `manade_github_errors_total{op="scaleset"}`); v != 1 {
-			t.Errorf("scaleset errors = %v, want 1", v)
-		}
-	})
+	}
+	if len(b.patches) != 3 || b.sets[2] == nil {
+		t.Errorf("updates %v and the other one %+v, want 1, 4 and 5 put right and 2 left alone", b.patches, b.sets[2])
+	}
+	b.scaleSetsFail = true
+	if _, _, err := s.Ensure(t.Context(), cfg, at, func(ScaleSet) {}); err == nil {
+		t.Error("Ensure answered with GitHub refusing the list")
+	}
+	if v := sample(t, m, `manade_github_errors_total{op="scaleset"}`); v != 1 {
+		t.Errorf("scaleset errors = %v, want 1", v)
+	}
 }
 
 func TestJIT(t *testing.T) {

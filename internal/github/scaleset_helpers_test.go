@@ -23,30 +23,31 @@ import (
 type broker struct {
 	createWith http.HandlerFunc
 	// holder is a conflict's message, which names the session's holder.
-	holder     string
-	sets       map[int]*fakeSet
-	groups     map[string]int
-	queue      map[int][]string
-	remove     map[int64]int
-	onPoll     func()
-	f          *fakeGitHub
-	failWith   http.HandlerFunc
-	polls      []brokerPoll
-	patches    []string
-	acks       []int
-	initial    Stats
-	refused    int
-	closes     int
-	jits       int
-	deletes    int
-	conflict   int
-	createFail int
-	nextSet    int
-	closeSt    int
-	pollFail   int
-	creates    int
-	nextMsg    int
-	mu         sync.Mutex
+	holder   string
+	sets     map[int]*fakeSet
+	queue    map[int][]string
+	remove   map[int64]int
+	onPoll   func()
+	f        *fakeGitHub
+	failWith http.HandlerFunc
+	polls    []brokerPoll
+	patches  []string
+	acks     []int
+	initial  Stats
+	refused  int
+	closes   int
+	// scaleSetsFail refuses each list of scale sets.
+	scaleSetsFail bool
+	jits          int
+	deletes       int
+	conflict      int
+	createFail    int
+	nextSet       int
+	closeSt       int
+	pollFail      int
+	creates       int
+	nextMsg       int
+	mu            sync.Mutex
 }
 
 type fakeSet struct {
@@ -63,7 +64,7 @@ type brokerPoll struct{ set, capacity, last int }
 func newBroker(t *testing.T, f *fakeGitHub, scopes ...string) *broker {
 	t.Helper()
 	b := &broker{
-		f: f, sets: map[int]*fakeSet{}, groups: map[string]int{}, queue: map[int][]string{},
+		f: f, sets: map[int]*fakeSet{}, queue: map[int][]string{},
 		remove: map[int64]int{}, nextSet: 100, holder: "refused",
 	}
 	exp := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
@@ -163,13 +164,6 @@ func (b *broker) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case len(parts) < 4 || parts[0] != "svc":
 		http.NotFound(w, r)
-	case parts[3] == "runnergroups":
-		g, ok := b.groups[r.URL.Query().Get("groupName")]
-		if !ok {
-			_, _ = io.WriteString(w, `{"count":0,"value":[]}`)
-			return
-		}
-		_, _ = fmt.Fprintf(w, `{"count":1,"value":[{"id":%d,"name":%q}]}`, g, r.URL.Query().Get("groupName"))
 	case parts[2] == "distributedtask" && r.Method == http.MethodDelete:
 		b.deletes++
 		b.removeRunner(w, int64(id(len(parts)-1)))
@@ -181,6 +175,13 @@ func (b *broker) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(b.setJSON(id(4)))
+	case len(parts) == 5 && r.Method == http.MethodDelete:
+		if b.sets[id(4)] == nil {
+			exception(w, http.StatusNotFound, "RunnerScaleSetNotFoundException")
+			return
+		}
+		delete(b.sets, id(4))
+		w.WriteHeader(http.StatusNoContent)
 	case len(parts) == 5 && r.Method == http.MethodPatch:
 		b.patches = append(b.patches, string(body))
 		b.sets[id(4)] = decodeSet(body)
@@ -231,6 +232,10 @@ func (b *broker) scaleSets(w http.ResponseWriter, r *http.Request, body []byte) 
 		b.nextSet++
 		b.sets[b.nextSet] = decodeSet(body)
 		_ = json.NewEncoder(w).Encode(b.setJSON(b.nextSet))
+		return
+	}
+	if b.scaleSetsFail {
+		exception(w, http.StatusForbidden, "VssServiceException")
 		return
 	}
 	q := r.URL.Query()

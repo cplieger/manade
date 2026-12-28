@@ -19,8 +19,8 @@ var noCredential = &GitHub{ScaleSets: refusing{}, REST: refusing{}, Sweep: refus
 
 type refusing struct{}
 
-func (refusing) Ensure(context.Context, *config.Config, *config.Scope) ([]github.ScaleSet, error) {
-	return nil, errNoCredential
+func (refusing) Ensure(context.Context, *config.Config, *github.Stand, func(github.ScaleSet)) (sets []github.ScaleSet, taken map[string]github.Taken, err error) {
+	return nil, nil, errNoCredential
 }
 
 func (refusing) Listen(ctx context.Context, _ *config.Scope, _ github.ScaleSet, _ string, _ github.Handler) {
@@ -37,7 +37,7 @@ func (refusing) Exists(context.Context, *config.Scope, github.ScaleSet) (bool, e
 	return false, errNoCredential
 }
 
-func (refusing) Private(context.Context, *config.Scope) (bool, error) { return false, errNoCredential }
+func (refusing) Private(context.Context, *github.Stand) (bool, error) { return false, errNoCredential }
 
 func (refusing) Variable(context.Context, *config.Place, string) (value string, found bool, err error) {
 	return "", false, errNoCredential

@@ -132,14 +132,18 @@ type scope struct {
 	// ensureErr is why the scope's scale sets could not be ensured, nil
 	// once they are; the ensure loop retries it.
 	ensureErr error
-	cfg       *config.Scope
+	// taken holds, by profile, what stands at GitHub in the place of its scale
+	// set or runner group, and that manade did not make.
+	taken map[string]github.Taken
+	cfg   *config.Scope
 	// unregister holds, by runner name, the registrations of ended
 	// runners whose removal GitHub has not yet taken.
 	unregister map[string]int64
 	// repos are the repositories whose jobs run here.
 	repos []*repo
-	// wanted reports that a read is due at once.
-	public, wanted bool
+	// wanted reports that a read is due at once, and unsure, that the runner
+	// group of an organization has to be put right.
+	public, wanted, unsure bool
 }
 
 // repo is one repository's records.
@@ -241,6 +245,9 @@ type set struct {
 	// polled is when its last good poll ended; retryAt holds starts back
 	// after a failed JIT config.
 	polled, retryAt time.Time
+	// foreign holds, by runner request, the assigned jobs of repositories that
+	// have no place here.
+	foreign map[int64]foreignJob
 	// holder is the owner GitHub named for a held session.
 	holder string
 	// held reports a session another process holds; lost, a scale set
@@ -262,6 +269,11 @@ func (g *generation) keepSets(old *generation) {
 			ss := b.ss
 			ss.Name = sc.cfg.Name
 			g.addSet(ss)
+			// Once old has ended, which would put the group right after its own
+			// settings.
+			if was.cfg.Name != sc.cfg.Name || was.cfg.RunnerGroup != sc.cfg.RunnerGroup || !slices.Equal(was.cfg.Repos, sc.cfg.Repos) {
+				g.repair(sc)
+			}
 		}
 	}
 }
@@ -317,29 +329,51 @@ func (g *generation) lacksSets(sc *scope) bool {
 // made at its name, which another repository can have taken.
 var errUnproven = errors.New("pool: the scope is not proven private")
 
-// ensureScope ensures sc's scale sets within ectx and records them under
-// ctx, or the failure.
+// errUnknown is a scope whose scale sets are not made while the store does not say
+// which ones manade has.
+var errUnknown = errors.New("pool: the record of the scale sets could not be read")
+
+// stand is sc for GitHub, with what manade made there, and false while that is
+// not known.
+func (g *generation) stand(sc *scope) (*github.Stand, bool) {
+	made, known := g.reg.made(sc.cfg.Key)
+	at := &github.Stand{Scope: sc.cfg, Made: made}
+	for _, r := range sc.repos {
+		at.Repos = append(at.Repos, r.cfg.Repository)
+	}
+	return at, known
+}
+
+// ensureScope ensures sc's scale sets within ectx and records each under ctx as
+// soon as it is made, or the failure.
 func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 	var sets []github.ScaleSet
+	var taken map[string]github.Taken
+	at, known := g.stand(sc)
 	var err error
-	if at := &sc.cfg.Place; !g.connected(at) || g.look(ectx, sc) {
-		sets, err = g.side(at).ScaleSets.Ensure(ectx, g.cfg, sc.cfg)
-	} else {
+	switch {
+	case !known:
+		err = errUnknown
+	// A runner group lets no other repository in from its first moment.
+	case !g.connected(&sc.cfg.Place) || sc.cfg.Kind == config.ScopeOrg || g.look(ectx, sc):
+		sets, taken, err = g.side(&sc.cfg.Place).ScaleSets.Ensure(ectx, g.cfg, at, func(ss github.ScaleSet) { g.reg.record(ctx, []github.ScaleSet{ss}) })
+	default:
 		err = cmp.Or(ectx.Err(), errUnproven)
-	}
-	if err == nil {
-		g.reg.record(ctx, sets)
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err != nil {
 		if sc.ensureErr == nil && ctx.Err() == nil && !errors.Is(err, errNoCredential) && !errors.Is(err, errUnproven) {
-			g.log.Warn("Ensuring a scope's scale sets failed, so the scope is not served until a retry succeeds", "scope", sc.cfg.Name, "error", err)
+			g.log.Warn("Ensuring a scope's scale sets failed, so the pool tries again every minute", "scope", sc.cfg.Name, "error", err)
 		}
 		sc.ensureErr = err
 		return
 	}
-	sc.ensureErr = nil
+	g.heldBack(sc, taken)
+	sc.ensureErr, sc.unsure = nil, false
+	if sc.cfg.Kind == config.ScopeOrg && len(sets) > 0 {
+		g.wantProof(sc)
+	}
 	for _, ss := range sets {
 		if b := g.bookOf(ss.Scope, ss.Profile); b == nil {
 			g.addSet(ss)
@@ -350,11 +384,24 @@ func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 	g.gate()
 }
 
+// heldBack keeps what stands in the place of sc's scale sets, and tells each once;
+// g.mu is held.
+func (g *generation) heldBack(sc *scope, taken map[string]github.Taken) {
+	for profile, other := range taken {
+		if sc.taken[profile] != other {
+			g.log.Error("Something manade did not make has the name of its scale set or runner group at GitHub, so the profile waits there",
+				"scope", sc.cfg.Name, "profile", profile, "name", other.Name, "id", other.ID, "runner_group", other.Group)
+		}
+	}
+	sc.taken = taken
+}
+
 // found takes an ensure's answer for a scale set g holds; g.mu is held. A
 // new ID is a scale set GitHub created again: a runner registered on the
 // old one takes no job, so each is marked stale.
 func (g *generation) found(b *book, ss github.ScaleSet) {
 	s := g.sets[b]
+	b.ss.Group = ss.Group
 	if b.ss.ID != ss.ID {
 		b.ss.ID = ss.ID
 		for _, rr := range b.runners {
@@ -397,7 +444,7 @@ func (g *generation) retryEnsure(ctx context.Context) {
 	g.mu.Lock()
 	var due []*scope
 	for i := range g.cfg.Scopes {
-		if sc := g.scopes[g.cfg.Scopes[i].Key]; sc.ensureErr != nil || g.lacksSets(sc) {
+		if sc := g.scopes[g.cfg.Scopes[i].Key]; sc.ensureErr != nil || sc.unsure || g.lacksSets(sc) {
 			due = append(due, sc)
 		}
 	}
@@ -409,7 +456,7 @@ func (g *generation) retryEnsure(ctx context.Context) {
 func (g *generation) addSet(ss github.ScaleSet) {
 	sc := g.scopes[ss.Scope]
 	b := g.l.addBook(ss)
-	g.sets[b] = &set{scope: sc}
+	g.sets[b] = &set{scope: sc, foreign: map[int64]foreignJob{}}
 }
 
 // book finds the scale set's records, nil for one this generation does
@@ -531,7 +578,7 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 	if nb != nil {
 		nb.carry(ob, at, g.l.profiles[nb.profile].hosts)
 		s, os := g.sets[nb], old.sets[ob]
-		s.polled, s.retryAt, s.held, s.lost, s.holder = os.polled, os.retryAt, os.held, os.lost, os.holder
+		s.polled, s.retryAt, s.held, s.lost, s.holder, s.foreign = os.polled, os.retryAt, os.held, os.lost, os.holder, os.foreign
 		if s.lost {
 			wake(g.reensure)
 		}
@@ -570,11 +617,12 @@ func sameSpec(a, b *config.Profile) bool {
 }
 
 // carry takes old's state for the same scope key. The last read of one that has
-// another name now says nothing of who has that name.
+// another name now says nothing of who has that name, nor of an organization's
+// repositories that are others now.
 func (sc *scope) carry(o *scope) {
 	sc.proof, sc.read, sc.failed, sc.above = o.proof, o.read, o.failed, o.above
 	sc.unregister, sc.public, sc.wanted = o.unregister, o.public, o.wanted
-	if o.cfg.Name != sc.cfg.Name {
+	if o.cfg.Name != sc.cfg.Name || !slices.Equal(o.cfg.Repos, sc.cfg.Repos) {
 		sc.proof, sc.wanted = time.Time{}, true
 	}
 }
@@ -602,11 +650,11 @@ func (b *book) carry(o *book, at, hosts []int) {
 // gate brings every gate the ledger reads to the generation's state and
 // settles it; g.mu is held.
 func (g *generation) gate() {
+	now := g.now()
 	for b, s := range g.sets {
-		b.serve = g.connected(&s.scope.cfg.Place) && !g.stopping && !s.scope.public && !s.held && !s.lost
+		b.serve = g.connected(&s.scope.cfg.Place) && !g.stopping && !s.scope.public && !s.held && !s.lost && !s.strange(now)
 		b.fundable = b.serve && s.scope.private() && s.scope.whole()
 	}
-	now := g.now()
 	for i, h := range g.hosts {
 		hb := &g.l.hosts[i]
 		hb.reachable = h.reachable

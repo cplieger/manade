@@ -29,7 +29,7 @@ const (
 
 var (
 	repoGrant = map[string]string{metadata: read, "administration": read, "actions": read}
-	orgGrant  = map[string]string{metadata: read, "organization_self_hosted_runners": read}
+	orgGrant  = map[string]string{metadata: read, "organization_self_hosted_runners": "write"}
 	// The routing variable's grant: its own, so the scope's grant stays
 	// read-only. Write includes read.
 	variableGrant = map[string]string{metadata: read, "actions_variables": "write"}
@@ -52,11 +52,13 @@ type sourceKey struct {
 type auth struct {
 	gh      *Key
 	byScope map[sourceKey]forgeapi.CredentialSource
+	// clients are forgeapi's clients, one for each source.
+	clients map[forgeapi.CredentialSource]*forgeapi.Client
 	mu      sync.Mutex
 }
 
 func newAuth(gh *Key) *auth {
-	return &auth{gh: gh, byScope: map[sourceKey]forgeapi.CredentialSource{}}
+	return &auth{gh: gh, byScope: map[sourceKey]forgeapi.CredentialSource{}, clients: map[forgeapi.CredentialSource]*forgeapi.Client{}}
 }
 
 // app reports whether the credential is a GitHub App.

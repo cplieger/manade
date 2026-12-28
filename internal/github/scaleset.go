@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -16,7 +17,7 @@ import (
 	"github.com/actions/scaleset"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -32,7 +33,10 @@ type ScaleSet struct {
 	// Scope is the scope's Key, and Name its name, for people alone.
 	Scope, Name string
 	Profile     string
-	ID          int
+	// ID is GitHub's number, 0 for one whose group alone is made.
+	ID int
+	// Group is the number of its runner group, 0 for the repository's own.
+	Group int64
 }
 
 // JIT is a new runner's registration: its one-time config, a credential
@@ -160,69 +164,101 @@ func (s *ScaleSets) build(ctx context.Context, scope *config.Scope) (*scaleset.C
 	return c, nil
 }
 
-// Ensure finds or creates the scale set of each profile of cfg that serves
-// scope, named for the profile with that name as its only label and runner
-// updates off, and updates one that differs. It never deletes one: the
-// scale sets in the scope's runner group cfg does not name are logged and
-// counted as orphans. A failed call is counted as a scale set error.
-func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, scope *config.Scope) ([]ScaleSet, error) {
-	c, err := s.client(ctx, s.scope(scope))
+// Ensure finds each scale set of cfg that serves at by its number, or makes it,
+// named for the profile with that name as its only label and runner updates off,
+// and puts right one that differs; at an organization its runner group first. save
+// takes each as soon as it is made. It touches none manade did not make: one with
+// the name of a profile's is taken, which leaves that profile out. A failed call
+// is counted as a scale set error.
+func (s *ScaleSets) Ensure(ctx context.Context, cfg *config.Config, at *Stand, save func(ScaleSet)) (sets []ScaleSet, taken map[string]Taken, err error) {
+	c, err := s.client(ctx, s.scope(at.Scope))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out, err := s.ensure(ctx, c, cfg, scope)
-	if err != nil {
+	if sets, taken, err = s.ensure(ctx, c, cfg, at, save); err != nil {
 		s.rest.failure(ctx, opScaleSet)
-		return nil, failed("scale sets of "+scope.Name, err)
+		return nil, nil, failed("scale sets of "+at.Scope.Name, err)
 	}
-	return out, nil
+	return sets, taken, nil
 }
 
-func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.Config, scope *config.Scope) ([]ScaleSet, error) {
-	group := defaultGroupID
-	if scope.Kind != config.ScopeRepo {
-		g, err := c.GetRunnerGroupByName(ctx, scope.RunnerGroup)
-		if err != nil {
-			return nil, err
+func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.Config, at *Stand, save func(ScaleSet)) (sets []ScaleSet, taken map[string]Taken, err error) {
+	taken = map[string]Taken{}
+	made, group := maps.Clone(at.Made), defaultGroupID
+	if at.Scope.Kind == config.ScopeOrg {
+		profile := at.Scope.Profiles[0]
+		ss := made[profile]
+		var number int64
+		var other *Taken
+		number, other, err = s.rest.putGroup(ctx, at, ss.Group)
+		switch {
+		case err != nil:
+			return nil, nil, err
+		case other != nil:
+			taken[profile] = *other
+			return nil, taken, nil
+		case number != ss.Group:
+			ss = ScaleSet{Scope: at.Scope.Key, Name: at.Scope.Name, Profile: profile, ID: ss.ID, Group: number}
+			save(ss)
+			made[profile] = ss
 		}
-		group = g.ID
+		group = int(number)
 	}
 	all, err := c.ListRunnerScaleSets(ctx, group)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []ScaleSet
 	for i := range cfg.Profiles {
-		p := &cfg.Profiles[i]
-		if !scope.Serves(p.Name) {
+		p := cfg.Profiles[i].Name
+		if !at.Scope.Serves(p) {
 			continue
 		}
-		want := scaleset.RunnerScaleSet{
-			Name: p.Name, RunnerGroupID: group, Labels: []scaleset.Label{{Name: p.Name, Type: "System"}},
-			RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},
-		}
-		var got *scaleset.RunnerScaleSet
-		if at := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool { return set.Name == p.Name }); at >= 0 {
-			found := all[at]
-			got, all = &found, slices.Delete(all, at, at+1)
-		}
+		ss, other, err := s.put(ctx, c, all, group, made[p], p)
 		switch {
-		case got == nil:
-			got, err = c.CreateRunnerScaleSet(ctx, &want)
-		case !got.RunnerSetting.DisableUpdate || len(got.Labels) != 1 || got.Labels[0].Name != p.Name:
-			got, err = c.UpdateRunnerScaleSet(ctx, got.ID, &want)
+		case err != nil:
+			return nil, nil, err
+		case other != nil:
+			taken[p] = *other
+			continue
 		}
-		if err != nil {
-			return nil, err
+		ss.Scope, ss.Name, ss.Profile = at.Scope.Key, at.Scope.Name, p
+		if ss.ID != made[p].ID {
+			save(ss)
 		}
-		out = append(out, ScaleSet{Scope: scope.Key, Name: scope.Name, Profile: p.Name, ID: got.ID})
+		sets = append(sets, ss)
 	}
-	for i := range all {
-		set := &all[i]
-		s.rest.log.Warn("A scale set the config does not name is left in place; delete it by hand if no workflow uses it",
-			"scope", scope.Name, "scale_set", textsafe.SanitizeSingleLineBounded(set.Name, 64), "id", set.ID)
+	return sets, taken, nil
+}
+
+// put finds the scale set named name by the number of made among all of group's,
+// and puts it right, or makes it.
+func (s *ScaleSets) put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet, group int, made ScaleSet, name string) (ScaleSet, *Taken, error) {
+	want := scaleset.RunnerScaleSet{
+		Name: name, RunnerGroupID: group, Labels: []scaleset.Label{{Name: name, Type: "System"}},
+		RunnerSetting: scaleset.RunnerSetting{DisableUpdate: true},
 	}
-	return out, nil
+	if i := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool { return made.ID != 0 && set.ID == made.ID }); i >= 0 {
+		var err error
+		if got := &all[i]; got.Name != name || !got.RunnerSetting.DisableUpdate || len(got.Labels) != 1 || got.Labels[0].Name != name {
+			_, err = c.UpdateRunnerScaleSet(ctx, made.ID, &want)
+		}
+		return made, nil, err
+	}
+	if i := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool { return urlform.EqualASCIIFold(set.Name, name) }); i >= 0 {
+		return ScaleSet{}, &Taken{ID: int64(all[i].ID), Name: all[i].Name}, nil
+	}
+	if made.ID != 0 {
+		// It can stand in another group, where it would draw jobs nobody serves.
+		if err := c.DeleteRunnerScaleSet(ctx, made.ID); err != nil && !errors.Is(err, scaleset.NotFoundError) {
+			return ScaleSet{}, nil, err
+		}
+	}
+	got, err := c.CreateRunnerScaleSet(ctx, &want)
+	if err != nil {
+		return ScaleSet{}, nil, err
+	}
+	made.ID = got.ID
+	return made, nil, nil
 }
 
 // Exists reports whether GitHub still has ss, a scale set of scope: false

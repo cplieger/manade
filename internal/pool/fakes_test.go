@@ -476,6 +476,10 @@ func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 // fakeGitHub is GitHub's scale sets and REST reads: registrations by ID,
 // and the ones that hold a job, which GitHub refuses to remove.
 type fakeGitHub struct {
+	// names holds what somebody else made in the place of a scale set or group.
+	names map[setKey]github.Taken
+	// lists are the repositories of each runner group.
+	lists map[string][]int64
 	// refuses fails every read of a runner.
 	refuses bool
 	// renamed is the name of a repository that has another one now.
@@ -529,7 +533,7 @@ type fakeGitHub struct {
 func newFakeGitHub(cfg *config.Config) *fakeGitHub {
 	return &fakeGitHub{
 		cfg: cfg, regs: map[int64]bool{}, busy: map[int64]bool{}, public: map[string]bool{}, vars: map[string]string{},
-		gone: map[string]bool{}, existsErr: map[string]bool{}, ids: map[setKey]int{},
+		gone: map[string]bool{}, existsErr: map[string]bool{}, ids: map[setKey]int{}, names: map[setKey]github.Taken{}, lists: map[string][]int64{},
 	}
 }
 
@@ -587,7 +591,8 @@ func (g *fakeGitHub) takeOps() []string {
 	return out
 }
 
-func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, sc *config.Scope) ([]github.ScaleSet, error) {
+func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, at *github.Stand, save func(github.ScaleSet)) (sets []github.ScaleSet, taken map[string]github.Taken, err error) {
+	sc := at.Scope
 	g.mu.Lock()
 	g.ensures++
 	hold, block := g.ensureHold, g.ensureBlock
@@ -606,24 +611,36 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, sc *config.Sc
 		g.mu.Lock()
 		g.blocked--
 		g.mu.Unlock()
-		return nil, ctx.Err()
+		return nil, nil, ctx.Err()
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.ensureFail {
-		return nil, errors.New("fake: GitHub is unreachable")
+		return nil, nil, errors.New("fake: GitHub is unreachable")
 	}
-	var out []github.ScaleSet
+	taken = map[string]github.Taken{}
 	for i := range g.cfg.Profiles {
 		if pr := &g.cfg.Profiles[i]; sc.Serves(pr.Name) {
 			id := g.idBase + i + 1
 			if v, ok := g.ids[setKey{sc.Key, pr.Name}]; ok {
 				id = v
 			}
-			out = append(out, github.ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: pr.Name, ID: id})
+			if other, ok := g.names[setKey{sc.Key, pr.Name}]; ok {
+				taken[pr.Name] = other
+				continue
+			}
+			ss := github.ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: pr.Name, ID: id}
+			if sc.Kind == config.ScopeOrg {
+				ss.Group = 7
+				g.lists[sc.Key] = slices.Clone(at.Repos)
+			}
+			if at.Made[pr.Name].ID != id {
+				save(ss)
+			}
+			sets = append(sets, ss)
 		}
 	}
-	return out, nil
+	return sets, taken, nil
 }
 
 func (*fakeGitHub) Listen(ctx context.Context, _ *config.Scope, _ github.ScaleSet, _ string, _ github.Handler) {
@@ -665,15 +682,24 @@ func (g *fakeGitHub) Exists(_ context.Context, s *config.Scope, ss github.ScaleS
 	return !g.gone[goneKey(s.Key, ss.ID)], nil
 }
 
-func (g *fakeGitHub) Private(_ context.Context, s *config.Scope) (bool, error) {
+func (g *fakeGitHub) Private(_ context.Context, at *github.Stand) (bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	s := at.Scope
 	g.privateReads++
 	if g.privateFail {
 		return false, errors.New("fake: GitHub is unreachable")
 	}
 	if g.renamed == s.Name {
 		return false, errors.New("fake: it has another name now")
+	}
+	if s.Kind == config.ScopeOrg {
+		for _, id := range g.lists[s.Key] {
+			if !slices.Contains(at.Repos, id) || g.public[s.Key] {
+				return false, errors.New("fake: the runner group is not as it was made")
+			}
+		}
+		return true, nil
 	}
 	return !g.public[s.Key], nil
 }

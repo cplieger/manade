@@ -35,7 +35,8 @@ type Links interface {
 // scaleSets is the scale-set side the pool drives, one per credential:
 // every call names its scope.
 type scaleSets interface {
-	Ensure(ctx context.Context, cfg *config.Config, scope *config.Scope) ([]github.ScaleSet, error)
+	Ensure(ctx context.Context, cfg *config.Config, at *github.Stand, save func(github.ScaleSet)) (sets []github.ScaleSet, taken map[string]github.Taken, err error)
+	Private(ctx context.Context, at *github.Stand) (bool, error)
 	Listen(ctx context.Context, scope *config.Scope, ss github.ScaleSet, owner string, h github.Handler)
 	JIT(ctx context.Context, scope *config.Scope, ss github.ScaleSet, name string) (github.JIT, error)
 	RemoveRunner(ctx context.Context, scope *config.Scope, id int64) error
@@ -44,7 +45,6 @@ type scaleSets interface {
 
 // restAPI is the REST reads the pool makes besides the queue's.
 type restAPI interface {
-	Private(ctx context.Context, s *config.Scope) (bool, error)
 	Runner(ctx context.Context, s *config.Place, id int64) (github.Runner, bool, error)
 	Variable(ctx context.Context, s *config.Place, name string) (value string, found bool, err error)
 	SetVariable(ctx context.Context, s *config.Place, name, value string) error
@@ -443,8 +443,24 @@ func (r *Registry) Snapshot() Snapshot {
 	return g.snapshot()
 }
 
-// record writes into the store's record the scale sets an ensure found or
-// created, with those an earlier call left unrecorded, reading the record
+// made answers what manade made at scope, by profile, and false while the store's
+// record could not be read: nothing is made then, since it can be there already.
+func (r *Registry) made(scope string) (map[string]github.ScaleSet, bool) {
+	r.rmu.Lock()
+	defer r.rmu.Unlock()
+	out := map[string]github.ScaleSet{}
+	for _, from := range []map[setKey]github.ScaleSet{r.recorded, r.unrecorded} {
+		for k, ss := range from {
+			if k.scope == scope {
+				out[k.profile] = ss
+			}
+		}
+	}
+	return out, r.recorded != nil
+}
+
+// record writes into the store's record the scale sets and groups an ensure
+// made, with those an earlier call left unrecorded, reading the record
 // first if no read has succeeded. A failed read or write leaves them for
 // the next call, which the ensure loop makes every tick.
 func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
@@ -466,7 +482,7 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 	}
 	var fresh []github.ScaleSet
 	for k, ss := range r.unrecorded {
-		if r.recorded[k].ID == ss.ID {
+		if had := r.recorded[k]; had.ID == ss.ID && had.Group == ss.Group {
 			delete(r.unrecorded, k)
 		} else {
 			fresh = append(fresh, ss)
@@ -492,7 +508,7 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 func (r *Registry) prune(ctx context.Context, g *generation) {
 	for _, ss := range r.orphaned(g.cfg) {
 		scope := g.scopeConfig(ss.Scope)
-		if scope == nil { // not to be seen now, which is not gone
+		if scope == nil || ss.ID == 0 { // not to be seen now, which is not gone, or a group alone
 			continue
 		}
 		ss.Name = scope.Name

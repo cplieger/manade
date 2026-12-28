@@ -3,6 +3,8 @@ package pool
 import (
 	"context"
 	"time"
+
+	"github.com/cplieger/manade/internal/config"
 )
 
 const (
@@ -53,6 +55,11 @@ func (g *generation) visibility(ctx context.Context) {
 		g.rechecked = now
 	}
 	unread := g.unread(now, all)
+	if all {
+		for _, sc := range g.scopes {
+			g.repair(sc)
+		}
+	}
 	g.mu.Unlock()
 	for _, sc := range unread {
 		if !g.read(ctx, sc) {
@@ -65,11 +72,23 @@ func (g *generation) visibility(ctx context.Context) {
 	}
 }
 
-// unread answers the scopes to read at now, every one with all; g.mu is held.
+// repair has the runner group of sc put right, where it has one; g.mu is held.
+func (g *generation) repair(sc *scope) {
+	if sc.cfg.Kind == config.ScopeOrg {
+		sc.unsure = true
+		wake(g.reensure)
+	}
+}
+
+// unread answers the scopes to read at now, every one with all, but none of an
+// organization before its group is made; g.mu is held.
 func (g *generation) unread(now time.Time, all bool) []*scope {
 	var out []*scope
 	for i := range g.cfg.Scopes {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
+		if sc.cfg.Kind == config.ScopeOrg && g.lacksSets(sc) {
+			continue
+		}
 		if g.connected(&sc.cfg.Place) && (all || !sc.public && (sc.wanted || sc.refresh(now) || !sc.failed.IsZero() && now.Sub(sc.read) >= proofRetry)) {
 			out = append(out, sc)
 		}
@@ -81,7 +100,8 @@ func (g *generation) unread(now time.Time, all bool) []*scope {
 // nothing, once ctx ended.
 func (g *generation) read(ctx context.Context, sc *scope) bool {
 	at := g.now()
-	private, err := g.side(&sc.cfg.Place).REST.Private(ctx, sc.cfg)
+	stand, _ := g.stand(sc)
+	private, err := g.side(&sc.cfg.Place).ScaleSets.Private(ctx, stand)
 	if ctx.Err() != nil {
 		return false
 	}
@@ -119,6 +139,7 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 		if sc.failed.IsZero() {
 			sc.failed = at
 			g.d.Reread()
+			g.repair(sc)
 			g.log.Warn("Reading a scope's visibility failed, so the pool funds nothing for it until a read succeeds",
 				"scope", sc.cfg.Name, "error", err)
 		}

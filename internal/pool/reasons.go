@@ -63,6 +63,8 @@ const (
 	detailNotConnected       = "github_not_connected"
 	detailHeldByOtherPool    = "held_by_other_pool"
 	detailScaleSetLost       = "scale_set_lost"
+	detailNameTaken          = "name_taken"
+	detailForeignJob         = "foreign_job"
 	detailPublic             = "public"
 	DetailVisibilityUnproved = "visibility_unproved"
 	detailQueueReadPartial   = "queue_read_partial"
@@ -289,6 +291,8 @@ func (g *generation) unservedDetail(b *book) string {
 		return detailHeldByOtherPool
 	case !s.scope.private():
 		return DetailVisibilityUnproved
+	case s.strange(g.now()):
+		return detailForeignJob
 	}
 	return detailQueueReadPartial
 }
@@ -308,12 +312,20 @@ func (g *generation) unensured() []Waiting {
 			for _, job := range append(jobs, unsure...) {
 				out = append(out, Waiting{
 					Scope: sc.cfg.Key, Repo: job.Repo, Profile: pr.Name, Created: job.Created, Name: job.Name, RunID: job.RunID,
-					Reason: jobScopeNotServed, Detail: ensureDetail(sc.ensureErr),
+					Reason: jobScopeNotServed, Detail: sc.unensuredDetail(pr.Name),
 				})
 			}
 		}
 	}
 	return out
+}
+
+// unensuredDetail names why sc has no scale set of profile.
+func (sc *scope) unensuredDetail(profile string) string {
+	if _, taken := sc.taken[profile]; taken && sc.ensureErr == nil {
+		return detailNameTaken
+	}
+	return ensureDetail(sc.ensureErr)
 }
 
 // ensureDetail names why a scope's scale sets were not ensured: no

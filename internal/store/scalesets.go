@@ -17,6 +17,8 @@ type ScaleSet struct {
 	Scope     string
 	Profile   string
 	ID        int
+	// Group is the number of its runner group, 0 for the repository's own.
+	Group int64
 }
 
 // ScaleSets answers every recorded scale set, ordered by scope and profile.
@@ -24,10 +26,10 @@ func (s *Store) ScaleSets(ctx context.Context) (out []ScaleSet, err error) {
 	err = s.read(ctx, func(t tx) error {
 		out, err = sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (ss ScaleSet, err error) {
 			var at sql.NullInt64
-			err = rows.Scan(&ss.Scope, &ss.Profile, &ss.ID, &at)
+			err = rows.Scan(&ss.Scope, &ss.Profile, &ss.ID, &ss.Group, &at)
 			ss.EnsuredAt = timeOf(at)
 			return ss, err
-		}, `select scope, profile, github_id, ensured_at from scale_sets order by scope, profile`)
+		}, `select scope, profile, github_id, runner_group, ensured_at from scale_sets order by scope, profile`)
 		return err
 	})
 	return out, err
@@ -55,9 +57,9 @@ func (s *Store) RecordScaleSets(ctx context.Context, sets []ScaleSet) error {
 	return s.save(ctx, func(t tx) error {
 		for i := range sets {
 			ss := &sets[i]
-			if err := t.exec(`insert into scale_sets(scope, profile, github_id, ensured_at) values(?, ?, ?, ?)
-				on conflict(scope, profile) do update set github_id = excluded.github_id, ensured_at = excluded.ensured_at`,
-				ss.Scope, ss.Profile, ss.ID, ms(ss.EnsuredAt)); err != nil {
+			if err := t.exec(`insert into scale_sets(scope, profile, github_id, runner_group, ensured_at) values(?, ?, ?, ?, ?)
+				on conflict(scope, profile) do update set github_id = excluded.github_id, runner_group = excluded.runner_group, ensured_at = excluded.ensured_at`,
+				ss.Scope, ss.Profile, ss.ID, ss.Group, ms(ss.EnsuredAt)); err != nil {
 				return err
 			}
 		}

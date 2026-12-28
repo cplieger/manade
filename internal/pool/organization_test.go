@@ -183,3 +183,146 @@ func TestARepositoryLeavesOnceItsOwnJobsHaveRun(t *testing.T) {
 		}
 	})
 }
+
+// numbered is twoRepos with GitHub's numbers, 11 and 12.
+func numbered() *config.Config {
+	cfg := twoRepos()
+	cfg.Repos[0].Repository, cfg.Repos[1].Repository = 11, 12
+	return cfg
+}
+
+func (r *rig) list() []int64 {
+	r.gh.mu.Lock()
+	defer r.gh.mu.Unlock()
+	return slices.Clone(r.gh.lists["orga/small"])
+}
+
+// The list of the runner group follows the settings, and the scale set stays.
+func TestTheRunnerGroupFollowsTheRepositories(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, numbered())
+	made := r.shared().ss
+	if got := r.storedSet("orga/small", "small"); got.Group != 7 || got.ID != made.ID || !slices.Equal(r.list(), []int64{11, 12}) {
+		t.Fatalf("stored %+v, the group's list %v; want group 7 for 11 and 12", got, r.list())
+	}
+	check := func(when string, want []int64, edit func(*config.Config)) {
+		t.Helper()
+		r.commit(edit)
+		r.pass()
+		if got := r.list(); !slices.Equal(got, want) || r.shared().ss != made {
+			t.Errorf("%s: the list is %v and the scale set %+v, want %v and %+v", when, got, r.shared().ss, want, made)
+		}
+		if n := r.reg.Capacity(made, r.now); n == 0 {
+			t.Errorf("%s: no place is offered", when)
+		}
+	}
+	check("one repository fewer", []int64{11}, func(cfg *config.Config) { cfg.Repos = cfg.Repos[:1] })
+	check("another one", []int64{11, 13}, func(cfg *config.Config) {
+		addRepo(cfg, "orga/new")
+		cfg.Repos[1].Repository = 13
+	})
+}
+
+// Somebody puts a repository of their own on the group's list. Nothing runs there
+// until the list is right again, which the next pass sees to.
+func TestAChangedRunnerGroupStopsItsPlaceUntilItIsRight(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, numbered())
+	r.pass()
+	r.assign(r.shared(), 1, 0)
+	if got := len(r.hosts[0].running()); got != 1 {
+		t.Fatalf("Setup: %d runners, want one waiting", got)
+	}
+	r.poll(r.shared(), github.Stats{})
+	r.gh.set(func(g *fakeGitHub) { g.lists["orga/small"] = []int64{11, 12, 99} })
+	r.now = r.now.Add(proofAge + time.Second)
+	r.p.mu.Lock()
+	r.p.wantProof(r.p.scopes["orga/small"])
+	r.p.mu.Unlock()
+	r.pass()
+	if got := len(r.hosts[0].running()); got != 0 || r.reg.Capacity(r.shared().ss, r.now) != 0 {
+		t.Fatalf("%d runners and capacity %d with a foreign repository on the list, want none", got, r.reg.Capacity(r.shared().ss, r.now))
+	}
+	r.pass()
+	if got := r.list(); !slices.Equal(got, []int64{11, 12}) || r.reg.Capacity(r.shared().ss, r.now) == 0 {
+		t.Errorf("the list %v and capacity %d after the next pass, want it right and a place", got, r.reg.Capacity(r.shared().ss, r.now))
+	}
+}
+
+// A scale set somebody else made under a profile's name keeps that profile
+// waiting and no other, until it is gone.
+func TestATakenNameStopsItsProfileAlone(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}},
+		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}, {name: "big", hosts: []string{"default"}, cpus: 4, mem: 8}}, app))
+	taken := func(on bool) {
+		r.gh.set(func(g *fakeGitHub) {
+			if delete(g.names, setKey{app, "small"}); on {
+				g.names[setKey{app, "small"}] = github.Taken{ID: 9, Name: "small"}
+			}
+		})
+	}
+	taken(true)
+	r.restart()
+	r.listed(app, "small", 1)
+	snap := r.reg.Snapshot()
+	if got := scopeStatus(t, &snap, app); got.Detail != detailNameTaken || r.small() != nil || r.book(app, "big") == nil {
+		t.Errorf("status %+v, small %+v, big %+v; want small alone held back by the name", got, r.small(), r.book(app, "big"))
+	}
+	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != detailNameTaken {
+		t.Errorf("the waiting job %+v, want the taken name as its reason", w)
+	}
+	taken(false)
+	r.pass()
+	snap = r.reg.Snapshot()
+	if got := scopeStatus(t, &snap, app); got.Detail != "" || r.small() == nil {
+		t.Errorf("status %+v, small %+v once the name is free; want it served", got, r.small())
+	}
+}
+
+// A job of a repository that is not served there, as after somebody changed the
+// group: no runner starts for it and none waits, until GitHub has taken it back.
+func TestAForeignJobStopsItsScaleSet(t *testing.T) {
+	t.Parallel()
+	assigned := func(request int64, repo string) github.Event {
+		return github.Event{Kind: github.Assigned, Name: "job", RunID: request, RequestID: request, Repository: repo}
+	}
+	setup := func(t *testing.T) *rig {
+		r := quietRig(t, numbered())
+		r.pass()
+		r.rereads = 0
+		r.assign(r.shared(), 1, 0)
+		r.poll(r.shared(), github.Stats{Assigned: 1, Running: 0}, assigned(2, "orga/strange"))
+		r.pass()
+		if got := len(r.hosts[0].running()); got != 0 || r.reg.Capacity(r.shared().ss, r.now) != 0 || r.rereads != 1 {
+			t.Fatalf("%d runners, capacity %d, %d readings asked for; want none, none and one", got, r.reg.Capacity(r.shared().ss, r.now), r.rereads)
+		}
+		snap := r.reg.Snapshot()
+		if got := scopeStatus(t, &snap, "orga/small"); got.Detail != detailForeignJob {
+			t.Errorf("status %+v, want the foreign job told", got)
+		}
+		return r
+	}
+	for name, end := range map[string]func(*rig){
+		"taken back": func(r *rig) { r.poll(r.shared(), github.Stats{}) },
+		"ended": func(r *rig) {
+			r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Completed, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+			r.poll(r.shared(), github.Stats{})
+		},
+		"never heard of again": func(r *rig) { r.now = r.now.Add(foreignFor + time.Second) },
+		"it has another name now": func(r *rig) {
+			r.commit(func(cfg *config.Config) { cfg.Repos[1].Name = "orga/strange" })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := setup(t)
+			end(r)
+			r.pass()
+			r.assign(r.shared(), 1, 0)
+			if got := len(r.hosts[0].running()); got != 1 {
+				t.Errorf("%d runners afterwards, want the next job served", got)
+			}
+		})
+	}
+}

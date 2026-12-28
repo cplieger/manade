@@ -859,12 +859,12 @@ func TestAnIdleRunnerGoesOnceAReadingFails(t *testing.T) {
 
 // slowReads takes a while for each reading.
 type slowReads struct {
-	restAPI
+	scaleSets
 	slow func()
 }
 
-func (s slowReads) Private(ctx context.Context, sc *config.Scope) (bool, error) {
-	private, err := s.restAPI.Private(ctx, sc)
+func (s slowReads) Private(ctx context.Context, at *github.Stand) (bool, error) {
+	private, err := s.scaleSets.Private(ctx, at)
 	s.slow()
 	return private, err
 }
@@ -873,7 +873,7 @@ func TestEachReadingIsAsOldAsItsOwnRequest(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}},
 		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web"))
-	r.p.sides[0].REST = slowReads{r.p.sides[0].REST, func() { r.now = r.now.Add(proofAge - time.Second) }}
+	r.p.sides[0].ScaleSets = slowReads{r.p.sides[0].ScaleSets, func() { r.now = r.now.Add(proofAge - time.Second) }}
 	r.now = r.now.Add(recheckEvery)
 	select {
 	case <-r.p.kick:

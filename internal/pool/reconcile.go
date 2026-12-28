@@ -462,7 +462,7 @@ func (g *generation) judgeRunning(b *book, r *runner, spare bool) *action {
 		return &action{kind: actExpire, b: b, r: r}
 	case r.state == busy:
 		return nil
-	case r.closing == exitIdle || spare || r.stale || g.stopping || g.sets[b].scope.refused() || !g.hosts[r.host].cfg.Accepting || g.hosts[r.host].stopping() ||
+	case r.closing == exitIdle || spare || r.stale || g.stopping || g.sets[b].scope.refused() || g.sets[b].strange(now) || !g.hosts[r.host].cfg.Accepting || g.hosts[r.host].stopping() ||
 		now.Sub(r.created) > pr.IdleTimeout.Duration():
 		return &action{kind: actRetire, b: b, r: r}
 	}

@@ -135,7 +135,8 @@ CREATE TABLE runs(
 CREATE TABLE scale_sets(
 	scope text not null,
 	profile text not null,
-	github_id integer not null,
+	github_id integer not null, -- 0 for one whose runner group alone is made
+	runner_group integer not null, -- 0 for the repository's own
 	ensured_at integer not null,
 	primary key(scope, profile)
 ) strict, without rowid;
