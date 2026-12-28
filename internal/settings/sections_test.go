@@ -13,7 +13,7 @@ import (
 func TestANewFindingIsRefused(t *testing.T) {
 	t.Parallel()
 	of := func(path string, on ...string) config.Finding {
-		return config.Finding{Field: errcode.Field{Path: path, Code: errcode.FieldRange}, RestsOn: on}
+		return config.Finding{Path: path, Code: errcode.FieldRange, RestsOn: on}
 	}
 	old, other := of("pool.name", "pool.name"), of("history.runs_days", "history.runs_days")
 	got := refused([]config.Finding{old}, []config.Finding{old, other}, []string{"log.level"})
