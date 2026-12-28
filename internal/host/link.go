@@ -408,7 +408,7 @@ func (l *link) upgraded(t hostlink.Target) {
 	}
 }
 
-// sectionAddress saves addr, the pool.host_address of a section the host
+// sectionAddress saves addr, the host_address of a section the host
 // accepted, as its newest address.
 func (l *link) sectionAddress(ctx context.Context, addr string) {
 	l.mu.Lock()

@@ -212,7 +212,8 @@ func TestASessionFollowsItsScaleSetToANewID(t *testing.T) {
 		t.Fatalf("no session open on %+v before the ensure", old)
 	}
 	next := cloneConfig(r.cfg)
-	next.Profiles = append(next.Profiles, config.Profile{Name: "large", Hosts: []string{"default"}, MilliCPUs: 4000, Memory: 8 * gib, MaxLifetime: 2 * time.Hour, IdleTimeout: idleFor})
+	next.Profiles = append(next.Profiles, config.Profile{Name: "large", Hosts: []string{"default"}, MilliCPUs: 4000, Memory: 8 * gib, MaxLifetime: config.MillisOf(2 * time.Hour), IdleTimeout: config.MillisOf(idleFor)})
+	next.Scopes[0].Profiles = []string{"small", "large"}
 	r.gh.set(func(g *fakeGitHub) { g.ids[setKey{app, "small"}] = 50 })
 	r.apply(next)
 	moved := r.small().ss

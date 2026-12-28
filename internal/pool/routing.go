@@ -3,6 +3,7 @@ package pool
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/urlform"
@@ -73,7 +74,7 @@ func (g *generation) routing(ctx context.Context, all bool, now time.Time) {
 		if recorded {
 			prev = &rec
 		}
-		st, err := g.route(ctx, j.sc.cfg, Route{Scope: j.sc.cfg.Key, Variable: g.cfg.RunnerVariable, Value: j.value}, prev)
+		st, err := g.route(ctx, j.sc.cfg, Route{Scope: j.sc.cfg.Key, Variable: g.cfg.Pool.RunnerVariable, Value: j.value}, prev)
 		if ctx.Err() != nil {
 			return
 		}
@@ -125,7 +126,7 @@ func (g *generation) route(ctx context.Context, scope *config.Scope, want Route,
 	holds := found && cur == want.Value || !found && want.Value == ""
 	if !holds && prev != nil && *prev == want {
 		st.State = routeHandSet
-		if found && !g.usableBy(scope.Key, cur) {
+		if found && !g.usableBy(scope, cur) {
 			st.State = routeNamesNoProfile
 		}
 		return st, nil
@@ -167,14 +168,9 @@ func (g *generation) dropRenamed(ctx context.Context, scope *config.Scope, want 
 }
 
 // usableBy reports a profile named name, without case as GitHub matches
-// labels, that new jobs of the scope with key may use.
-func (g *generation) usableBy(key, name string) bool {
-	for i := range g.cfg.Profiles {
-		if pr := &g.cfg.Profiles[i]; urlform.EqualASCIIFold(pr.Name, name) {
-			return pr.Usable(key)
-		}
-	}
-	return false
+// labels, that new jobs of scope may use.
+func (g *generation) usableBy(scope *config.Scope, name string) bool {
+	return slices.ContainsFunc(scope.Profiles, func(p string) bool { return urlform.EqualASCIIFold(p, name) })
 }
 
 // routed records a routing of sc begun at at; g.mu is held. A scope whose
@@ -250,7 +246,7 @@ func (g *generation) routeStatuses() []RouteStatus {
 		}
 		st := sc.route
 		if st.State == "" {
-			st = RouteStatus{Scope: sc.cfg.Key, Variable: g.cfg.RunnerVariable, State: routePending}
+			st = RouteStatus{Scope: sc.cfg.Key, Variable: g.cfg.Pool.RunnerVariable, State: routePending}
 		}
 		out = append(out, st)
 	}

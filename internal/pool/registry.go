@@ -531,8 +531,8 @@ func (r *Registry) orphaned(cfg *config.Config) []github.ScaleSet {
 	maps.Copy(known, r.unrecorded)
 	var out []github.ScaleSet
 	for _, ss := range known {
-		pr, ok := cfg.Profile(ss.Profile)
-		if !slices.ContainsFunc(cfg.Scopes, func(s config.Scope) bool { return urlform.EqualASCIIFold(s.Key, ss.Scope) }) || !ok || !pr.Serves(ss.Scope) {
+		_, ok := cfg.Profile(ss.Profile)
+		if !ok || !slices.ContainsFunc(cfg.Scopes, func(s config.Scope) bool { return urlform.EqualASCIIFold(s.Key, ss.Scope) && s.Serves(ss.Profile) }) {
 			out = append(out, ss)
 		}
 	}

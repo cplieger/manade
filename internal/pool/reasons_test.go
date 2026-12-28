@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -116,7 +115,7 @@ func TestEachHostReasonAndTheJobReasonItGives(t *testing.T) {
 		}},
 		{name: "capacityOverLimits", host: hostNotReady, detail: "capacity_over_limits", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
 			cfg := cloneConfig(r.cfg)
-			cfg.Hosts[0].Capacity.Memory = 1 << 50
+			cfg.Hosts[0].Room.Memory = 1 << 50
 			r.apply(cfg)
 		}},
 		{name: "imagePulling", host: hostImagePulling, job: jobImagePulling, set: func(_ *testing.T, r *rig) {
@@ -251,7 +250,7 @@ func TestEachJobReason(t *testing.T) {
 		r := quietRig(t, oneHost())
 		r.gh.set(func(g *fakeGitHub) { g.ensureFail = true })
 		cfg := cloneConfig(r.cfg)
-		cfg.Scopes = append(cfg.Scopes, config.Scope{Key: "acme/web", Owner: "acme", Repo: "web", Kind: config.ScopeRepo, DefaultProfile: defaultOf(cfg, "acme/web")})
+		cfg.Scopes = append(cfg.Scopes, scopeOf(cfg, "acme/web"))
 		r.apply(cfg)
 		r.listed("acme/web", "small", 1)
 		snap := r.reg.Snapshot()

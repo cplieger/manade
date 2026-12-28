@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/cplieger/go/envx/v3"
@@ -118,71 +117,47 @@ func listEnv(key envx.Key) []envEntry {
 // resolver in.
 var globalUnicast6 = netip.MustParsePrefix("2000::/3")
 
-// checkCeiling refuses the egress keys and resolvers of host h its ceiling
-// c does not let it set; checkAllow bounds its allow entries.
-func checkCeiling(h *Host, c *Ceiling, at func(string) string, p *problems) {
-	e := &h.Egress
-	if e.Open && !c.Open {
-		p.addf(at("egress.open"), "refused: this host's machine does not set MANADE_ALLOW_OPEN=true")
-	}
-	if e.Internet && c.NoInternet {
-		key := "egress.internet"
-		if e.Open {
-			key = "egress.open"
+// check refuses what the ceiling does not let n, at path at, set; checkAllow
+// bounds its allow entries. An open host's ceiling bounds no resolver, since it
+// loads no egress rule.
+func (c *Ceiling) check(f *findings, n *Network, at string) {
+	e := &n.Egress
+	for _, x := range []struct {
+		field string
+		over  bool
+	}{{"open", e.Open && (!c.Open || c.NoInternet)}, {"internet", e.Internet && !e.Open && c.NoInternet}, {"ipv6", e.IPv6 && !c.IPv6}} {
+		if x.over {
+			f.refuse(at+".egress."+x.field, CodeHostForbids)
 		}
-		p.addf(at(key), "refused: MANADE_ALLOW_INTERNET=false on this host's machine pins egress.internet to false")
 	}
-	if e.IPv6 && !c.IPv6 {
-		p.addf(at("egress.ipv6"), "refused: this host's machine does not set MANADE_ALLOW_IPV6=true")
+	if !e.Open {
+		c.checkResolvers(f, n, at+".dns")
 	}
-	if e.Open {
-		return
-	}
-	for i, r := range h.DNS {
-		c.checkResolver(r, at("dns["+strconv.Itoa(i)+"]"), p)
+}
+
+// checkResolvers passes over the resolvers that the settings' own rules refuse.
+func (c *Ceiling) checkResolvers(f *findings, n *Network, list string) {
+	for i, r := range n.DNS {
+		r = r.Unmap()
+		one := netip.PrefixFrom(r, r.BitLen())
+		public := r.Is4() && !within(one, PrivateRanges) || globalUnicast6.Contains(r)
+		switch {
+		case !r.IsGlobalUnicast() || r.Is6() && !n.Egress.IPv6:
+		case within(one, c.Block):
+			f.refuse(entry(list, i), CodeHostBlocks, list)
+		case public && c.NoInternet && !slices.Contains(DefaultDNS, r), (r.Is6() || !public) && !within(one, c.Private):
+			f.refuse(entry(list, i), CodeHostForbids, list)
+		}
 	}
 }
 
 // checkAllow refuses an allow entry the ceiling does not reach, one the
-// model's checkAllow accepts: a private IPv4 or an IPv6 prefix.
-func (c *Ceiling) checkAllow(to netip.Prefix, at string, p *problems) {
+// settings' own rules accept: a private IPv4 or an IPv6 prefix.
+func (c *Ceiling) checkAllow(f *findings, to netip.Prefix, p, list string) {
 	switch {
 	case within(to, c.Block):
-		p.addf(at, "lies wholly inside MANADE_BLOCK on this host's machine, which drops it ahead of every allow entry")
+		f.refuse(p, CodeHostBlocks, list)
 	case !within(to, c.Private):
-		p.addf(at, "lies outside %s; list it there on this host's machine", c.privateBound())
+		f.refuse(p, CodeHostForbids, list)
 	}
-}
-
-// checkResolver refuses a resolver the ceiling does not reach. An open
-// host's ceiling bounds no resolver, since it loads no egress rule.
-func (c *Ceiling) checkResolver(r netip.Addr, at string, p *problems) {
-	one := netip.PrefixFrom(r, r.BitLen())
-	public := (r.Is4() && !within(one, PrivateRanges)) || globalUnicast6.Contains(r)
-	switch {
-	case within(one, c.Block):
-		p.addf(at, "lies inside MANADE_BLOCK on this host's machine, which drops it ahead of every resolver")
-	case public && c.NoInternet && !slices.Contains(DefaultDNS, r):
-		p.addf(at, "is a public resolver, and MANADE_ALLOW_INTERNET=false on this host's machine opens none but %s; use a resolver on the LAN at a private IPv4 or unique-local IPv6 address listed in MANADE_ALLOW_PRIVATE",
-			addrList(DefaultDNS))
-	case (r.Is6() || !public) && !within(one, c.Private):
-		p.addf(at, "lies outside %s; list it there on this host's machine", c.privateBound())
-	}
-}
-
-func addrList(as []netip.Addr) string {
-	s := make([]string, len(as))
-	for i, a := range as {
-		s[i] = a.String()
-	}
-	return strings.Join(s, " and ")
-}
-
-// privateBound names MANADE_ALLOW_PRIVATE, and says when the host's machine
-// leaves it empty.
-func (c *Ceiling) privateBound() string {
-	if len(c.Private) == 0 {
-		return "MANADE_ALLOW_PRIVATE, which is empty"
-	}
-	return "MANADE_ALLOW_PRIVATE"
 }

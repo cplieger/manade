@@ -31,7 +31,7 @@ func TestAForgedSenderReachesNoPrivateAddress(t *testing.T) {
 		name, host string
 		arrives    bool
 	}{
-		{"open", `{"egress": {"open": true}}`, true},
+		{"open", `{"egress": {"open": true, "internet": true}}`, true},
 		{"internet", `{"egress": {"internet": true}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,7 +48,7 @@ func TestAForgedSenderReachesNoPrivateAddress(t *testing.T) {
 			defer lan.Close()
 			docker(t, "cp", bin, h.ctr+":/forge")
 			h.inner("run", "--rm", "--network", "manade", "--user", "0", "--cap-drop", "ALL", "--cap-add", "NET_RAW", "-v", "/forge:/forge:ro",
-				"--entrypoint", "/forge", jobspec.ImageRef(&config.Profile{RunnerImage: "base"}, "dev"), lan.LocalAddr().String(), "9.9.9.9:7777")
+				"--entrypoint", "/forge", jobspec.ImageRef(&config.Profile{Image: "base"}, "dev"), lan.LocalAddr().String(), "9.9.9.9:7777")
 			if got := forgedArrived(t, lan); got != tc.arrives {
 				t.Errorf("the forged answer arrived: %v, want %v", got, tc.arrives)
 			}

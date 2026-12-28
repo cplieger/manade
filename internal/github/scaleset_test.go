@@ -19,19 +19,10 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-const setLayout = `scopes:
-  - repo: acme/app
-  - org: acme
-    runner_group: CI
-    default_profile: small
-profiles:
-  small: {}
-  big: {scopes: [acme/app]}
-  wide: {scopes: [acme/app]}
-  fresh: {scopes: [acme/app]}
-  going: {deleting: true, retiring: [acme]}
-  gone: {deleting: true}
-`
+var setLayout = []config.Scope{
+	served("acme/app", "small", "big", "wide", "fresh"),
+	leaving("going", grouped("CI", served("acme", "small"))),
+}
 
 // ids maps each scale set's profile to its ID.
 func ids(sets []ScaleSet) map[string]int {
@@ -181,13 +172,7 @@ func TestRemoveRunner(t *testing.T) {
 	}
 }
 
-const reinstallLayout = `scopes:
-  - repo: acme/app
-  - repo: solo/tool
-    installation_id: 77
-profiles:
-  small: {}
-`
+var reinstallLayout = []config.Scope{served("acme/app", "small"), installedAs(77, served("solo/tool", "small"))}
 
 // A reinstall gives the installation a new ID, which the scope's client
 // cannot follow on its own: Recheck rebuilds it, and its session reopens.

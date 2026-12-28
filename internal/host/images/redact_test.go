@@ -52,7 +52,7 @@ func TestNoImageFailureNamesWhatItWasGiven(t *testing.T) {
 	canaryHost := func() *config.Host {
 		h := offlineHost()
 		h.Name = "canaryhost"
-		h.Egress.Allow[0].To = netip.MustParsePrefix("10.99.0.0/16")
+		h.Egress.Allow[0].To = config.Destination{Prefix: netip.MustParsePrefix("10.99.0.0/16")}
 		return h
 	}
 	cases := map[string]struct {

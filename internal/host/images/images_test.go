@@ -196,12 +196,12 @@ func TestIdleCheckEveryRefresh(t *testing.T) {
 		time.Sleep(time.Hour - time.Second)
 		synctest.Wait()
 		if n := hs.d.digestCalls(); n != 0 {
-			t.Errorf("digest asks before images.refresh = %d, want 0", n)
+			t.Errorf("digest asks before the refresh = %d, want 0", n)
 		}
 		time.Sleep(time.Second)
 		synctest.Wait()
 		if n := hs.d.digestCalls(); n != 1 {
-			t.Errorf("digest asks at images.refresh = %d, want 1", n)
+			t.Errorf("digest asks at the refresh = %d, want 1", n)
 		}
 		if got := hs.status(t, "small").CheckedAt; !got.After(first) {
 			t.Errorf("checked at %v, want later than %v", got, first)
@@ -311,13 +311,18 @@ func TestAllowRootSkipsTheUserCheck(t *testing.T) {
 // offlineHost is an internet: false host whose one allow entry covers
 // 10.1.0.0/16 on TCP 5000.
 func offlineHost() *config.Host {
-	return &config.Host{Name: "lab", ImageRefresh: time.Hour, Egress: config.Egress{Allow: []config.Allow{{
-		To: netip.MustParsePrefix("10.1.0.0/16"), Protocol: config.ProtocolTCP, Ports: []config.PortRange{{First: 5000, Last: 5000}},
-	}}}}
+	return &config.Host{
+		Name: "lab",
+		Egress: config.Egress{Allow: []config.Allow{{
+			To:       config.Destination{Prefix: netip.MustParsePrefix("10.1.0.0/16")},
+			Protocol: config.ProtocolTCP,
+			Ports:    []config.PortRange{{First: 5000, Last: 5000}},
+		}}},
+	}
 }
 
 // A registry that resolved outside allow is served again at the next
-// images.refresh once its answer falls inside, with no new section.
+// the refresh interval once its answer falls inside, with no new section.
 func TestRefusedRegistryServedAgainAtRefresh(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const ref = "registry.lan:5000/ci/runner:1"
@@ -348,12 +353,12 @@ func TestRefusedRegistryServedAgainAtRefresh(t *testing.T) {
 		time.Sleep(time.Hour - time.Second)
 		synctest.Wait()
 		if s := hs.status(t, "lab"); s.Ready || lookups.Load() != 1 {
-			t.Errorf("status = %+v after %d lookups; want still refused before images.refresh", s, lookups.Load())
+			t.Errorf("status = %+v after %d lookups; want still refused before the refresh", s, lookups.Load())
 		}
 		time.Sleep(time.Second)
 		synctest.Wait()
 		if s := hs.status(t, "lab"); !s.Ready || s.Reason != "" {
-			t.Errorf("status = %+v, want served at images.refresh", s)
+			t.Errorf("status = %+v, want served at the refresh", s)
 		}
 	})
 }
@@ -393,8 +398,8 @@ func TestReloadResolvesARefusedRegistryAtOnce(t *testing.T) {
 		hs.start()
 		defer hs.stop()
 		h := offlineHost()
-		h.Egress.Allow[0].To = netip.MustParsePrefix("192.168.5.0/24")
-		hs.m.Reload(h, []*config.Profile{p})
+		h.Egress.Allow[0].To = config.Destination{Prefix: netip.MustParsePrefix("192.168.5.0/24")}
+		hs.m.Reload(h, testRefresh, []*config.Profile{p})
 		synctest.Wait()
 		if s := hs.status(t, "lab"); !s.Ready {
 			t.Errorf("status = %+v, want served at once after the reload", s)
@@ -456,7 +461,7 @@ func TestReloadKeepsAnUnchangedProfile(t *testing.T) {
 		hs.start()
 		defer hs.stop()
 		hs.d.pullErr[baseRef] = errors.New("down")
-		hs.m.Reload(internetHost(), []*config.Profile{profileOf("small", "base"), profileOf("build", "build")})
+		hs.m.Reload(internetHost(), testRefresh, []*config.Profile{profileOf("small", "base"), profileOf("build", "build")})
 		if id, ok := hs.forStart("small"); !ok || id != "sha256:a1" {
 			t.Errorf("ForStart(small) = %q, %v; want its image kept across the reload", id, ok)
 		}

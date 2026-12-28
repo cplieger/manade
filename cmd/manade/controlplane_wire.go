@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
@@ -31,25 +32,31 @@ func githubSide(gh *config.GitHub, m *obs.Metrics, log *slog.Logger) (*pool.GitH
 	return &pool.GitHub{ScaleSets: github.NewScaleSets(gh, tr, rest, version), REST: rest, Sweep: github.NewSweep(rest)}, nil
 }
 
-// poolSettings answers settings document doc as the pool reads it, with the
-// section of each host.
-func poolSettings(doc string, revision uint64, gh *pool.GitHub) (*pool.Settings, error) {
-	cfg, err := config.Parse([]byte(doc), nil, nil)
-	if err != nil {
-		return nil, err
+// poolSettings answers settings set as the pool reads them, for a pool that
+// serves scopes, with the part of each host. A profile a rule stops is in
+// none of it; each finding is logged.
+func poolSettings(set *config.Settings, scopes []config.Scope, revision uint64, gh *pool.GitHub, log *slog.Logger) (*pool.Settings, error) {
+	cfg := set.Config(scopes)
+	for _, f := range config.Check(set, nil) {
+		if f.Stops == "" {
+			log.Warn("A setting is outside what this version takes, so somebody should look at it", "finding", f.String())
+			continue
+		}
+		log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
+		cfg.Profiles = slices.DeleteFunc(cfg.Profiles, func(p config.Profile) bool { return p.Name == f.Stops })
 	}
-	raw, err := config.Sections([]byte(doc), cfg)
-	if err != nil {
-		return nil, err
-	}
-	sections := make(map[string]pool.Section, len(raw))
-	for name, settings := range raw {
-		sec := hostapi.Section{Revision: hostapi.Revision(revision), Settings: settings} //nolint:gosec // G115: revisions count from 1
+	sections := make(map[string]pool.Section, len(cfg.Hosts))
+	for i := range cfg.Hosts {
+		part, err := cfg.Part(&cfg.Hosts[i])
+		if err != nil {
+			return nil, err
+		}
+		sec := hostapi.Section{Revision: hostapi.Revision(revision), Settings: part} //nolint:gosec // G115: revisions count from 1
 		hash, err := sec.Hash()
 		if err != nil {
 			return nil, err
 		}
-		sections[name] = pool.Section{Hash: hash, Body: sec}
+		sections[cfg.Hosts[i].Name] = pool.Section{Hash: hash, Body: sec}
 	}
 	return &pool.Settings{Config: cfg, GitHub: gh, Sections: sections, Revision: revision}, nil
 }

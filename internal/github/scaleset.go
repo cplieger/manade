@@ -252,7 +252,7 @@ func (s *ScaleSets) ensure(ctx context.Context, c *scaleset.Client, cfg *config.
 	var out []ScaleSet
 	for i := range cfg.Profiles {
 		p := &cfg.Profiles[i]
-		if !p.Serves(scope.Key) {
+		if !scope.Serves(p.Name) {
 			continue
 		}
 		want := scaleset.RunnerScaleSet{

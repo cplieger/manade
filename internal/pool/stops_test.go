@@ -126,13 +126,13 @@ func TestAStoppingScopeResumesAfterAControlPlaneRestart(t *testing.T) {
 }
 
 // A profile leaving a scope keeps its scale set serving, which is not
-// orphaned while its retiring entry stands; Stop now, the entry cleared
-// and the scope taken from the profile, leaves exactly the named jobs
+// orphaned while it leaves; Stop now, the profile taken from the scope,
+// leaves exactly the named jobs
 // queued on a scale set that then reads orphaned.
 func TestStopNowLeavesTheNamedJobsOnAnOrphanedScaleSet(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, twoProfiles())
-	r.commit(func(cfg *config.Config) { cfg.Profiles[1].Retiring = []string{app} })
+	r.commit(func(cfg *config.Config) { leave(cfg, "small", app) })
 	r.listed(app, "small", 1, 2)
 	snap := r.reg.Snapshot()
 	st := stopOf(t, &snap, app, "small")
@@ -146,7 +146,7 @@ func TestStopNowLeavesTheNamedJobsOnAnOrphanedScaleSet(t *testing.T) {
 	if !slices.Equal(named, []int64{1, 2}) {
 		t.Errorf("the stop names runs %v, want 1 and 2", named)
 	}
-	r.commit(func(cfg *config.Config) { cfg.Profiles[1].Retiring, cfg.Profiles[1].Scopes = nil, []string{} })
+	r.commit(func(cfg *config.Config) { takeAway(cfg, "small", app) })
 	snap = r.reg.Snapshot()
 	want := []Orphan{{Scope: app, Profile: "small", ID: 2, Queued: 2}}
 	if !slices.Equal(snap.Orphaned, want) || len(snap.Stops) != 0 || r.small() != nil {
@@ -161,12 +161,12 @@ func TestADeletedProfileStoppedNowFreesItsName(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, twoProfiles())
 	r.commit(func(cfg *config.Config) {
-		cfg.Profiles[1].Deleting, cfg.Profiles[1].Retiring = true, []string{app}
+		leave(cfg, "small", app)
 	})
 	r.listed(app, "small", 3)
 	snap := r.reg.Snapshot()
 	if st := stopOf(t, &snap, app, "small"); st.Queued != 1 || r.small() == nil {
-		t.Fatalf("stop %+v, want the deleting profile serving its 1 job", st)
+		t.Fatalf("stop %+v, want the leaving profile serving its 1 job", st)
 	}
 	deleted := cloneConfig(r.cfg)
 	deleted.Profiles = deleted.Profiles[:1]
@@ -176,7 +176,8 @@ func TestADeletedProfileStoppedNowFreesItsName(t *testing.T) {
 		t.Errorf("orphaned %+v, want small's scale set with its 1 job", snap.Orphaned)
 	}
 	r.commit(func(cfg *config.Config) {
-		cfg.Profiles = append(cfg.Profiles, config.Profile{Name: "small", Hosts: []string{"default"}, MilliCPUs: 1000, Memory: gib, MaxLifetime: time.Hour, IdleTimeout: idleFor})
+		cfg.Profiles = append(cfg.Profiles, config.Profile{Name: "small", Hosts: []string{"default"}, MilliCPUs: 1000, Memory: gib, MaxLifetime: config.MillisOf(time.Hour), IdleTimeout: config.MillisOf(idleFor)})
+		takeAway(cfg, "small", app)[0].Profiles = []string{"large", "small"}
 	})
 	if snap = r.reg.Snapshot(); len(snap.Orphaned) != 0 || r.small() == nil {
 		t.Errorf("orphaned %+v with a new profile of the name, want its scale set served again", snap.Orphaned)
@@ -185,11 +186,11 @@ func TestADeletedProfileStoppedNowFreesItsName(t *testing.T) {
 
 // A profile leaving one scope while it serves another keeps the other's
 // scale set out of the stop and out of the orphans.
-func TestARetiringEntryStopsOnlyItsScope(t *testing.T) {
+func TestALeavingProfileStopsOnlyItsScope(t *testing.T) {
 	t.Parallel()
 	cfg := poolConfig([]hostSpec{{name: "default", cpus: 8, mem: 32}}, []profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, app, "acme/web")
 	r := quietRig(t, cfg)
-	r.commit(func(cfg *config.Config) { cfg.Profiles[0].Retiring = []string{"acme/web"} })
+	r.commit(func(cfg *config.Config) { leave(cfg, "small", "acme/web") })
 	r.quiet(r.book("acme/web", "small"))
 	r.listed(app, "small", 1)
 	r.pass()
@@ -197,7 +198,7 @@ func TestARetiringEntryStopsOnlyItsScope(t *testing.T) {
 	if len(calls) != 1 || len(calls[0].ended) != 1 || calls[0].ended[0].Scope != "acme/web" {
 		t.Fatalf("settled %+v, want acme/web's stop alone", calls)
 	}
-	r.commit(func(cfg *config.Config) { cfg.Profiles[0].Retiring, cfg.Profiles[0].Scopes = nil, []string{app} })
+	r.commit(func(cfg *config.Config) { takeAway(cfg, "small", "acme/web") })
 	snap := r.reg.Snapshot()
 	if len(snap.Orphaned) != 1 || snap.Orphaned[0].Scope != "acme/web" || r.small() == nil {
 		t.Errorf("orphaned %+v, want acme/web's scale set alone, acme/app's still served", snap.Orphaned)
@@ -231,7 +232,7 @@ func TestOrphansWaitForTheRecordsRead(t *testing.T) {
 	r.records.fail = true
 	r.records.mu.Unlock()
 	r.restart()
-	r.commit(func(cfg *config.Config) { cfg.Profiles[1].Scopes = []string{} })
+	r.commit(func(cfg *config.Config) { takeAway(cfg, "small", app) })
 	if snap := r.reg.Snapshot(); len(snap.Orphaned) != 0 {
 		t.Fatalf("orphaned %+v with the record unread", snap.Orphaned)
 	}

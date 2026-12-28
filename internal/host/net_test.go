@@ -363,10 +363,10 @@ func TestHostRefusals(t *testing.T) {
 		row  row
 		path string
 	}{
-		"an allow entry inside the subnet in use": {func(h *config.Host) { *h = *section("172.18.3.4/32") }, rowPosture, "hosts[lan].egress.allow[0].to"},
-		"an allow entry containing it":            {func(h *config.Host) { *h = *section("172.16.0.0/12") }, rowPosture, "hosts[lan].egress.allow[0].to"},
-		"a subnet an on-link route shadows":       {func(h *config.Host) { h.Subnet = pfx("172.17.5.0/24") }, rowRestart, "hosts[lan].network.subnet"},
-		"ipv6 on a kernel with no IPv6 nat":       {func(h *config.Host) { h.Egress.IPv6 = true }, rowRestart, "hosts[lan].egress.ipv6"},
+		"an allow entry inside the subnet in use": {func(h *config.Host) { *h = *section("172.18.3.4/32") }, rowPosture, "network.egress.allow[0].to"},
+		"an allow entry containing it":            {func(h *config.Host) { *h = *section("172.16.0.0/12") }, rowPosture, "network.egress.allow[0].to"},
+		"a subnet an on-link route shadows":       {func(h *config.Host) { h.Subnet = pfx("172.17.5.0/24") }, rowRestart, "network.subnet"},
+		"ipv6 on a kernel with no IPv6 nat":       {func(h *config.Host) { h.Egress.IPv6 = true }, rowRestart, "network.egress.ipv6"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			n := up(t)

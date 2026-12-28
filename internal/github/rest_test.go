@@ -21,15 +21,9 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-const patLayout = `scopes:
-  - repo: acme/app
-  - org: acme
-    runner_group: CI
-  - enterprise: big
-profiles:
-  small: {scopes: [acme/app]}
-  wide: {}
-`
+var patLayout = []config.Scope{
+	served("acme/app", "small", "wide"), grouped("CI", served("acme", "wide")), served("enterprises/big", "wide"),
+}
 
 func TestNewTransportFailsClosed(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://env-proxy.invalid:3128")

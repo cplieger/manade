@@ -33,8 +33,8 @@ func TestASnapshotCarriesWhatTheReadSeriesRead(t *testing.T) {
 		if want := (Resources{MilliCPUs: 8000, Memory: 32 << 30}); h.Capacity == nil || *h.Capacity != want {
 			t.Errorf("capacity %v, want %v", h.Capacity, want)
 		}
-		if !slices.Equal(h.Profiles, []string{"small"}) || h.ImageRefresh != r.cfg.Hosts[0].ImageRefresh {
-			t.Errorf("profiles %v refresh %v, want small and the host's images.refresh", h.Profiles, h.ImageRefresh)
+		if !slices.Equal(h.Profiles, []string{"small"}) || h.ImageRefresh != time.Hour {
+			t.Errorf("profiles %v refresh %v, want small and an hour", h.Profiles, h.ImageRefresh)
 		}
 		if !h.Reconciled.Equal(r.now) || !h.ReconcileDue.Equal(r.now.Add(reconcileLease)) {
 			t.Errorf("reconciled %v due %v, want the pass's end and its lease after it", h.Reconciled, h.ReconcileDue)
@@ -82,7 +82,7 @@ func TestAHostViewWithoutAnAnswer(t *testing.T) {
 	t.Run("a reported capacity before the first status", func(t *testing.T) {
 		t.Parallel()
 		cfg := oneHost()
-		cfg.Hosts[0].Capacity = config.Capacity{}
+		cfg.Hosts[0].Room = nil
 		r := newRig(t, cfg)
 		if h := r.view("default"); h.Capacity == nil || h.Capacity.MilliCPUs != 64000 {
 			t.Errorf("capacity %v once the host reported, want its 64 CPUs", h.Capacity)

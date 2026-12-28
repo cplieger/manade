@@ -101,9 +101,9 @@ func LookupVia(ctx context.Context, server netip.Addr, name string) ([]netip.Add
 }
 
 // CheckName resolves egress.GitHubAPI through the host's forwarder, which
-// must be serving; it fails naming h's dns field and the lookup's class,
+// must be serving; it fails naming the dns field and the lookup's class,
 // never a resolver's address.
-func CheckName(ctx context.Context, h *config.Host, lookup Lookup) error {
+func CheckName(ctx context.Context, lookup Lookup) error {
 	addrs, err := lookup(ctx, ForwarderAddr, egress.GitHubAPI)
 	if err == nil && len(addrs) > 0 {
 		return nil
@@ -111,8 +111,8 @@ func CheckName(ctx context.Context, h *config.Host, lookup Lookup) error {
 	if err == nil {
 		err = connerr.Fixed("no address")
 	}
-	return fmt.Errorf("netsetup: %s did not resolve through the host's resolver, which forwards to %s.dns: %w; list resolvers the host can reach on port 53",
-		egress.GitHubAPI, config.HostPath(h.Name), connerr.Wrap("the lookup", err))
+	return fmt.Errorf("netsetup: %s did not resolve through the host's resolver, which forwards to network.dns: %w; list resolvers the host can reach on port 53",
+		egress.GitHubAPI, connerr.Wrap("the lookup", err))
 }
 
 // CheckUpstreams resolves egress.GitHubAPI through each resolver h's dns
@@ -122,7 +122,7 @@ func CheckUpstreams(ctx context.Context, h *config.Host, lookup Lookup) error {
 	errs := make([]error, len(h.DNS))
 	var wg sync.WaitGroup
 	for i, a := range h.DNS {
-		at := fmt.Sprintf("%s.dns[%d]", config.HostPath(h.Name), i)
+		at := fmt.Sprintf("network.dns[%d]", i)
 		wg.Go(func() {
 			addrs, err := lookup(ctx, a, egress.GitHubAPI)
 			if err == nil && len(addrs) == 0 {

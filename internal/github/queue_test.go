@@ -15,12 +15,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-const queueLayout = `scopes:
-  - repo: acme/app
-profiles:
-  small: {}
-  large: {}
-`
+var queueLayout = []config.Scope{served("acme/app", "small", "large")}
 
 const (
 	runsPath = "/repos/acme/app/actions/runs"
@@ -331,7 +326,7 @@ func TestRateLimitedReadsTheSecondaryLimitInASCII(t *testing.T) {
 // its own scope's read and holds no other scope on the same credential.
 func TestSweepPlainRefusalHoldsNothing(t *testing.T) {
 	f := newFake(t)
-	cfg, gh := load(t, false, "scopes: [{repo: acme/app}, {repo: other/web}]\nprofiles: {small: {}}\n")
+	cfg, gh := load(t, false, []config.Scope{served("acme/app", "small"), served("other/web", "small")})
 	r, _, _ := newTestREST(t, f, gh)
 	s := NewSweep(r)
 	log := captureSweep(t, &testSweep{Sweep: s, cfg: cfg})

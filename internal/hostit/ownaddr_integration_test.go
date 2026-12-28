@@ -68,7 +68,7 @@ func echoEndpoint(t *testing.T) (at netip.AddrPort, cert string, stop func()) {
 func TestAJobDoesNotComeHomeOverThePublicAddress(t *testing.T) {
 	at, cert, stopEcho := echoEndpoint(t)
 	probe := "if out=$(timeout 5 bash -c '</dev/tcp/" + at.Addr().String() + "/" + strconv.Itoa(int(at.Port())) + "' 2>&1); then echo connected; else echo \"failed: $out\"; fi"
-	profile := `"home": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/bash", "-c", ` + strconv.Quote(probe) + `]}`
+	profile := `"home": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/bash", "-c", ` + strconv.Quote(probe) + `]}`
 	for _, tc := range []struct{ name, echo, want string }{
 		{"told to ask nobody", "none", "connected"},
 		{"knowing its address", "https://" + at.String() + "/", "No route to host"},

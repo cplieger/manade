@@ -105,7 +105,7 @@ func blob(t *testing.T, st *store.Store, id uint64) (store.Blob, bool) {
 }
 
 func settings(runs, evidence time.Duration) *config.Config {
-	return &config.Config{History: config.History{Runs: runs, Evidence: evidence}}
+	return &config.Config{History: config.History{Runs: config.Days(runs / day), Evidence: config.Days(evidence / day)}}
 }
 
 const day = 24 * time.Hour

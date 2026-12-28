@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 )
 
@@ -41,7 +42,7 @@ func decodeLedger(data []byte) (*ledger, time.Time) {
 		profiles = append(profiles, p)
 	}
 	cfg := testConfig(hosts, profiles)
-	cfg.HeadReserveAfter = time.Duration(in.n(4)) * 30 * time.Minute
+	cfg.Pool.HeadReserve = config.MillisOf(time.Duration(in.n(4)) * 30 * time.Minute)
 	l := openLedger(cfg)
 	for h := range l.hosts {
 		l.hosts[h].serving = in.n(5) != 0

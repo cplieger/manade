@@ -134,7 +134,7 @@ type TokenRequest struct {
 	By store.Actor
 	// Name is the host's name.
 	Name string
-	// Address is pool.host_address, which the host dials first.
+	// Address is installation.host_address, which the host dials first.
 	Address string
 }
 
@@ -146,11 +146,11 @@ type JoinToken struct {
 
 // CreateToken makes a join token for q.Name and answers it, the one time
 // it exists outside the host. A refusal of q's name is an
-// errcode.FieldErrors; an unusable pool.host_address, a held name or a host
+// errcode.FieldErrors; an unusable installation.host_address, a held name or a host
 // listener that is down is a *httpwire.Error of host_address_unusable,
 // host_name_in_use or host_listener_down.
 func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, error) {
-	if config.CheckHostName(q.Name) != nil || q.Name == hostlink.ControlPlaneName {
+	if !config.IsHostName(q.Name) || q.Name == hostlink.ControlPlaneName {
 		return JoinToken{}, errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldPattern}}
 	}
 	if refusal := checkAddress(q.Address); refusal != nil {
@@ -182,14 +182,14 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, er
 	return JoinToken{ExpiresAt: j.ExpiresAt, Token: tok.String()}, nil
 }
 
-// checkAddress refuses a pool.host_address a host could not dial.
+// checkAddress refuses a installation.host_address a host could not dial.
 func checkAddress(addr string) error {
 	unusable := func(msg string) error { return &httpwire.Error{Code: codes.HostAddressUnusable, Message: msg} }
 	if addr == "" {
-		return unusable("pool.host_address is empty: set it to the control plane's IP and host listener port, which a host on another machine dials")
+		return unusable("installation.host_address is empty: set it to the control plane's IP and host listener port, which a host on another machine dials")
 	}
 	if err := config.CheckDialAddress(addr); err != nil {
-		return unusable("pool.host_address is not an address a host dials: " + err.Error())
+		return unusable("installation.host_address is not an address a host dials: " + err.Error())
 	}
 	return nil
 }

@@ -22,7 +22,7 @@ func TestDockerStopLetsTheRunningJobFinish(t *testing.T) {
 		name, seconds string
 		twice         bool
 	}{{"once", "45", false}, {"twice", "250", true}} {
-		profile := `"slow": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/sleep", "` + tc.seconds + `"]}`
+		profile := `"slow": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/sleep", "` + tc.seconds + `"]}`
 		t.Run(tc.name, func(t *testing.T) {
 			h := startHost(t, newControlPlane(t), nil)
 			if _, err := h.deliver(1, settings(`{}`)); err != nil {

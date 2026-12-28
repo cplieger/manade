@@ -3,7 +3,6 @@ package pool
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -19,8 +18,7 @@ const (
 // twoScopes is twoProfiles serving app and web, each defaulting to small.
 func twoScopes() *config.Config {
 	cfg := twoProfiles()
-	owner, repo, _ := strings.Cut(web, "/")
-	cfg.Scopes = append(cfg.Scopes, config.Scope{Key: web, Owner: owner, Repo: repo, Kind: config.ScopeRepo})
+	cfg.Scopes = append(cfg.Scopes, scopeOf(cfg, web))
 	for i := range cfg.Scopes {
 		cfg.Scopes[i].DefaultProfile = "small"
 	}
@@ -157,9 +155,9 @@ func TestAHandSetVariableIsLeftAlone(t *testing.T) {
 	}
 }
 
-// A profile retiring from a scope whose default it is gets the scope's
+// A profile leaving a scope whose default it is gets the scope's
 // variable rewritten to the new default before its stop can end; a scope
-// whose variable names the retiring profile by hand is left alone.
+// whose variable names the leaving profile by hand is left alone.
 func TestRetiringADefaultRewritesTheVariableBeforeTheStop(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, twoScopes())
@@ -168,7 +166,7 @@ func TestRetiringADefaultRewritesTheVariableBeforeTheStop(t *testing.T) {
 	r.gh.takeOps()
 	r.commit(func(cfg *config.Config) {
 		cfg.Scopes[0].DefaultProfile = "small"
-		cfg.Profiles[0].Scopes, cfg.Profiles[0].Retiring = []string{}, []string{app, web}
+		leave(cfg, "large", app, web)
 	})
 	if got := r.gh.takeOps(); !slices.Equal(got, []string{"set acme/app MANADE_RUNNER small"}) {
 		t.Errorf("variable writes %q, want app rewritten to its new default", got)
@@ -189,7 +187,7 @@ func TestRenamingTheVariable(t *testing.T) {
 	r := quietRig(t, twoScopes())
 	r.handSet(web, runnerV, "large")
 	r.gh.takeOps()
-	r.commit(func(cfg *config.Config) { cfg.RunnerVariable = "CI_RUNNER" })
+	r.commit(func(cfg *config.Config) { cfg.Pool.RunnerVariable = "CI_RUNNER" })
 	want := []string{"set acme/app CI_RUNNER small", "delete acme/app MANADE_RUNNER", "set acme/web CI_RUNNER small"}
 	if got := r.gh.takeOps(); !slices.Equal(got, want) {
 		t.Errorf("variable writes %q, want %q", got, want)
