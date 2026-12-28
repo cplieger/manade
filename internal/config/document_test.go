@@ -362,7 +362,7 @@ func TestDecodeRefusals(t *testing.T) {
 		{"trailing", `{} {}`, "", "want one JSON object"},
 		{"duplicateKey", `{"queue": {}, "queue": {}}`, "queue", "want one JSON object"},
 		{"unknownHostKey", `{"hosts": {"nas": {"cpus": 2}}}`, "hosts[nas]", "holds an unknown key"},
-		{"notAHostsName", `{"hosts": {"nas.lan": {"x": 1}}}`, "hosts", "holds an unknown key"},
+		{"notAHostsName", `{"hosts": {"nas.lan": {"dns": "1.1.1.1"}}}`, "hosts[*].dns", "want a list"},
 		{"dottedProfileName", `{"profiles": {"go.build": {"x": 1}}}`, "profiles[go.build]", "holds an unknown key"},
 		{"numericHostName", `{"hosts": {"10": {"x": 1}}}`, "hosts[10]", "holds an unknown key"},
 		{"listIndex", `{"scopes": [{"repo": "a/b"}, {"x": 1}]}`, "scopes[1]", "holds an unknown key"},
@@ -370,7 +370,7 @@ func TestDecodeRefusals(t *testing.T) {
 		{"listForObject", `{"hosts": []}`, "hosts", "want an object"},
 		{"stringForList", `{"hosts": {"nas": {"dns": "1.1.1.1"}}}`, "hosts[nas].dns", "want a list"},
 		{"numberForString", `{"profiles": {"p": {"image": 7}}}`, "profiles[p].image", "want a string"},
-		{"tooDeep", `{"profiles": {"p": {"capabilities": ` + strings.Repeat("[", 70) + strings.Repeat("]", 70) + `}}}`, "", "the document is too large"},
+		{"tooDeep", `{"profiles": {"p": {"capabilities": ` + strings.Repeat("[", 70) + strings.Repeat("]", 70) + `}}}`, "", "the document is too large or nested too deep"},
 		{"objectForScalar", `{"profiles": {"p": {"cpus": {"n": 1}}}}`, "profiles[p].cpus", "want a string, a number, true or false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -132,7 +132,12 @@ func decode(data []byte, v any) error {
 	if strings.HasPrefix(e.Path(nil), hostsTable) {
 		valid = hostNameRe
 	}
-	path := e.Path(func(name string) (string, bool) { return name, valid.MatchString(name) })
+	path := e.Path(func(name string) (string, bool) {
+		if !valid.MatchString(name) {
+			name = "*"
+		}
+		return name, true
+	})
 	fe := FieldError{Path: path, Message: "want one JSON object: the document is not valid JSON"}
 	switch e.Kind {
 	case jsonx.UnknownField:
@@ -146,7 +151,7 @@ func decode(data []byte, v any) error {
 			fe.Message = own.Error()
 		}
 	case jsonx.TooLong, jsonx.TooManyElements, jsonx.TooDeep:
-		fe.Message = "the document is too large"
+		fe.Message = "the document is too large or nested too deep"
 	}
 	return FieldErrors{fe}
 }
