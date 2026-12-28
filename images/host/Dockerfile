@@ -30,6 +30,7 @@ ARG PKG_REFRESH=static
 # plugins go too: jobs build and compose with their runner image's own CLI
 # against this daemon, and nothing on the host calls them.
 RUN echo "OS package refresh: ${PKG_REFRESH}" \
+    && apk upgrade --no-cache \
     && apk add --no-cache nftables \
     && apk del --no-cache iptables-legacy \
     && rm -rf /usr/local/sbin/.iptables-legacy \

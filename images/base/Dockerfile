@@ -58,6 +58,10 @@ RUN echo "OS package refresh: ${PKG_REFRESH}" \
     zip \
     zstd \
     && rm -rf /var/lib/apt/lists/*
+# The runner starts its own Node.js builds for actions, never the npm and
+# corepack beside them, which are old by the time a runner ships them.
+RUN rm -r /home/runner/externals/node*/lib/node_modules \
+    && rm -f /home/runner/externals/node*/bin/{corepack,npm,npx}
 COPY --from=licenses /out/ /usr/share/licenses/
 COPY LICENSE NOTICE /usr/share/licenses/manade-runner/
 LABEL manade.runner-image=base manade.agent-diagnostics=/home/runner/_diag manade.agent-job-process=Runner.Worker
