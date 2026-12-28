@@ -276,25 +276,9 @@ func FuzzAllocate_standingFromLeftover(f *testing.F) {
 	})
 }
 
-// standingOrder is the order standing slots are offered in: organization
-// and enterprise claims, then repo claims, each in their given order.
-func standingOrder(s *scenario) []int {
-	var orgs, repos []int
-	for i, c := range s.claims {
-		if c.org {
-			orgs = append(orgs, i)
-		} else {
-			repos = append(repos, i)
-		}
-	}
-	return append(orgs, repos...)
-}
-
 // Walking the standing order, a fundable claim with no standing slot of
 // its own never fits the budget and its profile's cap left at its turn,
-// unless the head reserve holds. The standing order is organization and
-// enterprise claims first, then repo claims, to as many as the budget left
-// covers.
+// unless the head reserve holds. The standing order is the claims' own.
 func FuzzAllocate_standingInOrder(f *testing.F) {
 	seeds(f)
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -306,7 +290,7 @@ func FuzzAllocate_standingInOrder(f *testing.F) {
 		for i, g := range a.grants {
 			used[s.claims[i].profile] += g.funded
 		}
-		for _, j := range standingOrder(&s) {
+		for j := range s.claims {
 			cj := &s.claims[j]
 			if a.grants[j].standing {
 				left = left.minus(cj.slot)

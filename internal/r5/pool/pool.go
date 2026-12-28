@@ -419,6 +419,7 @@ type view struct {
 	slots   int
 	covered int
 	skipped int
+	spare   int
 	// fundable is reason "" and a whole last queue read.
 	fundable bool
 }
@@ -452,6 +453,7 @@ func (p *Pool) view(s *set, now time.Time) view {
 		}
 		v.open = append(v.open, j)
 	}
+	v.spare = max(0, min(extra, v.covered-len(v.open)))
 	switch {
 	case p.stopping || !s.open || s.held || !s.scope.private():
 		v.reason = "not_serving"
@@ -463,33 +465,35 @@ func (p *Pool) view(s *set, now time.Time) view {
 }
 
 // allocate runs one allocation at now over every scale set, in the order
-// standing slots are offered: organization and enterprise scale sets by
-// when their last standing slot ended, never-held first, then repo scale
-// sets, most recently assigned first, but before them each with an
-// unassignable job in its turn, since such a slot is all that job can still
-// get.
+// standing slots are offered: each repo scale set with an unassignable job in
+// its turn, since such a slot is all that job can still get; then
+// organization and enterprise scale sets by when their last standing slot
+// ended, never-held first; then repo scale sets, most recently assigned first.
 func (p *Pool) allocate(now time.Time) (allocation, []*set, []view) {
 	order := slices.Clone(p.sets)
 	of, turn := make(map[*set]view, len(order)), map[*set]bool{}
 	for _, s := range order {
 		of[s] = p.view(s, now)
-		turn[s] = of[s].skipped > 0 && now.Sub(s.stood) >= standAgain
+		turn[s] = !s.org() && of[s].skipped > 0 && now.Sub(s.stood) >= standAgain
 	}
 	slices.SortStableFunc(order, func(x, y *set) int {
+		if turn[x] != turn[y] {
+			return b2i(turn[y]) - b2i(turn[x])
+		}
+		if turn[x] {
+			return x.stood.Compare(y.stood)
+		}
 		if c := cmp.Compare(b2i(y.org()), b2i(x.org())); c != 0 || x.org() {
 			return cmp.Or(c, x.standEnded.Compare(y.standEnded))
 		}
-		if turn[x] && turn[y] {
-			return x.stood.Compare(y.stood)
-		}
-		return cmp.Or(b2i(turn[y])-b2i(turn[x]), y.lastAssigned.Compare(x.lastAssigned))
+		return y.lastAssigned.Compare(x.lastAssigned)
 	})
 	views := make([]view, len(order))
 	cs := make([]claim, len(order))
 	for i, s := range order {
 		v := of[s]
 		views[i] = v
-		cs[i] = claim{held: v.held, slot: p.slot(s.profile), profile: s.profile, covered: v.covered, fundable: v.fundable, org: s.org()}
+		cs[i] = claim{held: v.held, slot: p.slot(s.profile), profile: s.profile, covered: v.covered, fundable: v.fundable, org: s.org(), turn: turn[s], spare: v.spare}
 		for _, j := range v.open {
 			cs[i].waiting = append(cs[i].waiting, j.Created)
 		}

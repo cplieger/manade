@@ -22,6 +22,12 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 	a := l.allocate(start)
 	l.keep(&a)
 	i := slices.Index(l.books, b)
+	l.due = l.due[:0]
+	for _, j := range a.due {
+		if j != i {
+			l.due = append(l.due, l.books[j])
+		}
+	}
 	figure := b.reserved() - l.takeBack(i, &a) + b.lost()
 	grants := slices.Clone(a.grants[i])
 	if h := a.standing[i]; h >= 0 {

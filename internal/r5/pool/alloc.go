@@ -57,6 +57,11 @@ type claim struct {
 	// age.
 	fundable bool
 	org      bool
+	// turn reports an unassignable job whose scale set comes first now, and
+	// spare how many of held's slots are the headroom of a poll in flight that
+	// no waiting job needs: its standing slot.
+	turn  bool
+	spare int
 }
 
 // grant is what an allocation funds a scale set above what it holds.
@@ -80,8 +85,7 @@ type allocation struct {
 // cap or does not fit (backfill). The head is the oldest job whose profile
 // is under its cap; once it has waited reserveAfter and still does not
 // fit, nothing is funded. What is left gives standing slots, one per
-// fundable scale set: organization and enterprise claims first, then repo
-// claims, each in cs's order, passing over one that does not fit. caps
+// fundable scale set in cs's order, passing over one that does not fit. caps
 // holds each profile's max_runners, 0 for none.
 func allocate(budget res, caps []int, cs []claim, now time.Time, reserveAfter time.Duration) allocation {
 	a := allocation{grants: make([]grant, len(cs)), head: -1}
@@ -96,23 +100,31 @@ func allocate(budget res, caps []int, cs []claim, now time.Time, reserveAfter ti
 		clear(a.grants)
 		a.reserved = true
 	}
-	a.stand(cs, caps, used, &free, true)
-	a.stand(cs, caps, used, &free, false)
+	a.stand(cs, caps, used, free)
 	return a
 }
 
-// stand offers standing slots to the fundable claims whose org field is
-// org, in cs's order.
-func (a *allocation) stand(cs []claim, caps, used []int, free *res, org bool) {
+// stand offers standing slots to the fundable claims in cs's order. Where one in
+// its turn needs more room than is left, but no more than the standing slots of the
+// others take, nobody after it gets one: their next polls give the room up.
+func (a *allocation) stand(cs []claim, caps, used []int, free res) {
+	if a.reserved {
+		return
+	}
+	spared := free
+	for i := range cs {
+		spared = spared.plus(cs[i].slot.times(cs[i].spare))
+	}
 	for i := range cs {
 		c := &cs[i]
-		if !c.fundable || c.org != org || c.covered > len(ranked(c)) || a.reserved {
-			continue
-		}
-		if underCap(caps, used, c.profile) && c.slot.within(*free) {
-			*free = free.minus(c.slot)
+		switch {
+		case !c.fundable || c.covered > len(ranked(c)) || !underCap(caps, used, c.profile):
+		case c.slot.within(free):
+			free, spared = free.minus(c.slot), spared.minus(c.slot)
 			used[c.profile]++
 			a.grants[i].standing = true
+		case c.turn && c.slot.within(spared):
+			return
 		}
 	}
 }

@@ -58,9 +58,18 @@ func (p *Pool) Capacity(ss github.ScaleSet, start time.Time) int {
 			if sc.private() {
 				p.wantProof(sc)
 			}
+			if !sc.failed.IsZero() {
+				s.stood = start // its turn passes, since nobody else has the room as long as it lasts
+			}
 			f = flight{figure: owed, active: true}
 		}
 	}
+	return s.carry(f, start)
+}
+
+// carry is s's poll with f, begun at start, and when its standing slot began and
+// ended by it.
+func (s *set) carry(f flight, start time.Time) int {
 	if f.standing {
 		s.stood = start
 	}
