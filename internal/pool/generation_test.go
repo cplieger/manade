@@ -40,15 +40,17 @@ func TestAGenerationChangeKeepsABusyRunnerAndItsJob(t *testing.T) {
 
 // The idle runner covers an assignment GitHub has not started, so a
 // retired one is replaced by a runner built for the new spec.
-func TestAnIdleRunnerIsReplacedOnlyWhenItsProfileChanged(t *testing.T) {
+func TestAnIdleRunnerIsReplacedOnlyWhenItsJobsWouldRunOtherwise(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		edit    func(cpu *int64, runners *int)
+		edit    func(*config.Config)
 		name    string
 		retired bool
 	}{
-		{name: "resized", edit: func(cpu *int64, _ *int) { *cpu = 1000 }, retired: true},
-		{name: "maxRunnersOnly", edit: func(_ *int64, runners *int) { *runners = 5 }},
+		{name: "resized", edit: func(c *config.Config) { c.Profiles[0].MilliCPUs = 1000 }, retired: true},
+		{name: "network", edit: func(c *config.Config) { c.Hosts[0].Egress.Internet = !c.Hosts[0].Egress.Internet }, retired: true},
+		{name: "maxRunnersOnly", edit: func(c *config.Config) { c.Profiles[0].MaxRunners = 5 }},
+		{name: "roomOnly", edit: func(c *config.Config) { c.Hosts[0].Room = &config.Room{MilliCPUs: 6000, Memory: 16 << 30} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -57,7 +59,7 @@ func TestAnIdleRunnerIsReplacedOnlyWhenItsProfileChanged(t *testing.T) {
 			r.pass()
 			old := r.hosts[0].running()[0]
 			cfg := cloneConfig(r.cfg)
-			tc.edit(&cfg.Profiles[0].MilliCPUs, &cfg.Profiles[0].MaxRunners)
+			tc.edit(cfg)
 			r.apply(cfg)
 			r.pass()
 			got := r.hosts[0].running()
@@ -68,6 +70,28 @@ func TestAnIdleRunnerIsReplacedOnlyWhenItsProfileChanged(t *testing.T) {
 				t.Errorf("idle runner replaced %v after the change, want %v", replaced, tc.retired)
 			}
 		})
+	}
+}
+
+// A runner that waits on a host its profile lists no more would take its next job
+// there.
+func TestAnIdleRunnerLeavesAHostItsProfileLeft(t *testing.T) {
+	t.Parallel()
+	hosts, profiles := twoHosts()
+	r := newRig(t, poolConfig(hosts, profiles, app))
+	r.assign(r.small(), 1, 0)
+	r.pass()
+	if n := len(r.hosts[1].running()); n != 1 {
+		t.Fatalf("%d runners on nas, want the first host's one", n)
+	}
+	cfg := cloneConfig(r.cfg)
+	for i := range cfg.Profiles {
+		cfg.Profiles[i].Hosts = []string{"default"}
+	}
+	r.apply(cfg)
+	r.pass()
+	if on, there := len(r.hosts[1].running()), len(r.hosts[0].running()); on != 0 || there != 1 {
+		t.Errorf("%d runners on nas and %d on default after nas left the profile, want none and one", on, there)
 	}
 }
 

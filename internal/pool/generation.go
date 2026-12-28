@@ -265,10 +265,11 @@ func (g *generation) keepSets(old *generation) {
 	for _, b := range old.l.books {
 		_, ok := g.cfg.Profile(b.ss.Profile)
 		sc, was := g.scopes[b.ss.Scope], old.sets[b].scope
-		if ok && sc != nil && sc.cfg.Serves(b.ss.Profile) && old.side(&was.cfg.Place) == g.side(&sc.cfg.Place) {
+		if ok && sc != nil && sc.cfg.Serves(b.ss.Profile) && g.connected(&sc.cfg.Place) {
 			ss := b.ss
 			ss.Name = sc.cfg.Name
-			g.addSet(ss)
+			// Under another key it is looked for before a session opens.
+			g.addSet(ss).lost = old.side(&was.cfg.Place) != g.side(&sc.cfg.Place)
 			// Once old has ended, which would put the group right after its own
 			// settings.
 			if was.cfg.Name != sc.cfg.Name || was.cfg.RunnerGroup != sc.cfg.RunnerGroup || !slices.Equal(was.cfg.Repos, sc.cfg.Repos) {
@@ -454,10 +455,10 @@ func (g *generation) retryEnsure(ctx context.Context) {
 }
 
 // addSet records a scale set Ensure found or created; g.mu is held.
-func (g *generation) addSet(ss github.ScaleSet) {
-	sc := g.scopes[ss.Scope]
-	b := g.l.addBook(ss)
-	g.sets[b] = &set{scope: sc, assigned: map[int64]assignedJob{}}
+func (g *generation) addSet(ss github.ScaleSet) *set {
+	s := &set{scope: g.scopes[ss.Scope], assigned: map[int64]assignedJob{}}
+	g.sets[g.l.addBook(ss)] = s
+	return s
 }
 
 // book finds the scale set's records, nil for one this generation does
@@ -579,7 +580,7 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 	if nb != nil {
 		nb.carry(ob, at, g.l.profiles[nb.profile].hosts)
 		s, os := g.sets[nb], old.sets[ob]
-		s.polled, s.retryAt, s.held, s.lost, s.holder, s.assigned = os.polled, os.retryAt, os.held, os.lost, os.holder, os.assigned
+		s.polled, s.retryAt, s.held, s.lost, s.holder, s.assigned = os.polled, os.retryAt, os.held, s.lost || os.lost, os.holder, os.assigned
 		if s.lost {
 			wake(g.reensure)
 		}
@@ -593,10 +594,16 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 			g.l.hold(name, &stray{created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), recheck: true, busy: r.state == busy})
 		default:
 			c := *r
-			c.host, c.stale = h, r.stale || !same
+			c.host, c.stale = h, r.stale || !same || !g.stillFor(nb, h, &old.hosts[r.host].cfg.Network)
 			nb.runners[name] = &c
 		}
 	}
+}
+
+// stillFor reports that a runner of b on host h, made while its network was was,
+// would be made there today.
+func (g *generation) stillFor(b *book, h int, was *config.Network) bool {
+	return slices.Contains(g.cfg.Profiles[b.profile].Hosts, g.hosts[h].cfg.Name) && reflect.DeepEqual(*was, g.hosts[h].cfg.Network)
 }
 
 // profileIndex is the profile named name's index, -1 for none.

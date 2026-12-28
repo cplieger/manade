@@ -23,11 +23,7 @@ func (s *Store) Settings(ctx context.Context) (st *settings.State, err error) {
 // where somebody else has saved one of its sections since it was read.
 func (s *Store) SaveSettings(ctx context.Context, c *settings.Change) error {
 	return s.save(ctx, func(t tx) error {
-		before, err := s.settings.Read(t.ctx, t)
-		if err != nil {
-			return err
-		}
-		st, err := s.settings.Save(t.ctx, t.Tx, c)
+		before, st, err := s.settings.Save(t.ctx, t.Tx, c)
 		if err != nil {
 			return err
 		}

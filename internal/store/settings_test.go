@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -216,5 +218,66 @@ func TestARefusedSaveIsNoFaultOfTheDisk(t *testing.T) {
 	ruled := s.SaveSettings(t.Context(), &settings.Change{Who: "test", History: edited(now, "history", config.History{})})
 	if !errors.Is(stale, library.ErrStale) || ruled == nil || s.WriteFailures() != 0 {
 		t.Errorf("%v and %v count as %d failures, want none", stale, ruled, s.WriteFailures())
+	}
+}
+
+// Every save is held against every rule, also where the rule rests on a field of
+// another profile or host.
+func TestARuleRestsOnEveryFieldThatBreaksIt(t *testing.T) {
+	s := newStore(t)
+	base := func(now *settings.State, c *settings.Change) {
+		h, p := now.Settings.Hosts["default"], now.Settings.Profiles["default"]
+		h.Egress = config.Egress{Open: true, Internet: true}
+		h.DNS = append(slices.Clone(h.DNS), netip.MustParseAddr("2001:4860:4860::8888"))
+		c.Hosts = edited(now, "hosts", map[string]config.Host{"default": h, "nas": h})
+		p.Access = []string{"github:1"}
+		above, below := p, p
+		above.Mounts = []config.Mount{{Source: "/srv", Target: "/srv"}}
+		below.Mounts, below.Hosts = []config.Mount{{Source: "/srv/data", Target: "/data"}}, []string{"nas"}
+		c.Profiles = edited(now, "profiles", map[string]config.Profile{"above": above, "below": below})
+	}
+	if bad := change(t, s, base); bad != nil {
+		t.Fatal(bad)
+	}
+	for name, tc := range map[string]struct {
+		edit func(now *settings.State, c *settings.Change)
+		want []string
+	}{
+		"a host with the job rules on again": {func(now *settings.State, c *settings.Change) {
+			all := maps.Clone(now.Settings.Hosts)
+			h := all["nas"]
+			h.Egress = config.Egress{Internet: true}
+			all["nas"] = h
+			c.Hosts = edited(now, "hosts", all)
+		}, []string{"hosts[nas].network.dns[2]: needs_ipv6"}},
+		"two profiles on one host": {func(now *settings.State, c *settings.Change) {
+			all := maps.Clone(now.Settings.Profiles)
+			p := all["below"]
+			p.Hosts = []string{"nas", "default"}
+			all["below"] = p
+			hosts := maps.Clone(now.Settings.Hosts)
+			h := hosts["default"]
+			h.Egress, h.DNS = config.Egress{Internet: true}, h.DNS[:2]
+			hosts["default"] = h
+			c.Profiles, c.Hosts = edited(now, "profiles", all), edited(now, "hosts", hosts)
+		}, []string{"profiles[above].container.mounts[0].source: writable_above"}},
+	} {
+		if bad := change(t, s, tc.edit); !reflect.DeepEqual(bad, tc.want) {
+			t.Errorf("%s: %q, want %q", name, bad, tc.want)
+		}
+	}
+}
+
+// Nothing is deleted by a time nobody has chosen.
+func TestAHistoryThatCannotBeReadDeletesNothing(t *testing.T) {
+	s := newStore(t)
+	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
+		c.History = edited(now, "history", config.History{Runs: 400, Evidence: 30})
+	}); bad != nil {
+		t.Fatal(bad)
+	}
+	stored(t, s, "history", "$.runs_days", `"long"`)
+	if now, err := s.Settings(t.Context()); err != nil || now.Settings.History != (config.History{}) || len(now.Lost) != 1 {
+		t.Errorf("%+v, %v; want no time and one finding", now, err)
 	}
 }

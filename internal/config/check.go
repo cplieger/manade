@@ -416,7 +416,7 @@ func (f *findings) network(pl *placement, controlPlane []netip.Addr, c *Ceiling)
 		case !b.IsValid() || !b.Addr().Is6() || b != b.Masked():
 			f.refuse(p, errcode.FieldPattern, at+".egress.block6")
 		case !e.IPv6 && !e.Open:
-			f.refuse(p, codeNeedsIPv6, at+".egress.ipv6", at+".egress.block6")
+			f.refuse(p, codeNeedsIPv6, at+".egress.ipv6", at+".egress.open", at+".egress.block6")
 		}
 	}
 	f.resolvers(n, at)
@@ -453,7 +453,7 @@ func (f *findings) resolvers(n *Network, at string) {
 		case r.Zone() != "" || r.Is4In6() || !r.IsGlobalUnicast():
 			f.refuse(p, errcode.FieldPattern, at+".dns")
 		case r.Is6() && !n.Egress.IPv6 && !n.Egress.Open:
-			f.refuse(p, codeNeedsIPv6, at+".dns", at+".egress.ipv6")
+			f.refuse(p, codeNeedsIPv6, at+".dns", at+".egress.ipv6", at+".egress.open")
 		}
 	}
 }
@@ -478,7 +478,7 @@ func (f *findings) allow(a *Allow, p string, e *Egress, at string, controlPlane 
 	case to.Addr().Is4() && !within(to, PrivateRanges), to.Addr().Is6() && !within(to, ipv6AllowRanges):
 		f.refuse(p+".to", codeAddressNotPrivate, list)
 	case to.Addr().Is6() && !e.IPv6 && !e.Open:
-		f.refuse(p+".to", codeNeedsIPv6, list, at+".egress.ipv6")
+		f.refuse(p+".to", codeNeedsIPv6, list, at+".egress.ipv6", at+".egress.open")
 	case slices.ContainsFunc(controlPlane, to.Contains):
 		f.refuse(p+".to", codeHoldsControlPlane, list, hostAddress)
 	case c != nil:

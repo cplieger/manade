@@ -69,7 +69,7 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 		func() error { return read(ctx, q, s.hosts, &st.Settings.Hosts, st) },
 		func() error { return read(ctx, q, s.profiles, &st.Settings.Profiles, st) },
 		func() error { return read(ctx, q, s.repositories, &st.Settings.Repositories, st) },
-		func() error { return read(ctx, q, s.history, &st.Settings.History, st) },
+		func() error { return s.readHistory(ctx, q, st) },
 		func() error { return read(ctx, q, s.installation, &st.Settings.Installation, st) },
 		func() error { return read(ctx, q, s.log, &st.Settings.Log, st) },
 	} {
@@ -82,6 +82,17 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 		st.Revision += uint64(newest[0].ID) //nolint:gosec // G115: SQLite counts it from 1
 	}
 	return st, err
+}
+
+// readHistory reads how long the history stays. With a field that was lost nothing is
+// deleted, since the usual time can be shorter than the one somebody chose.
+func (s *Sections) readHistory(ctx context.Context, q sqlitestore.Queryer, st *State) error {
+	had := len(st.Lost)
+	err := read(ctx, q, s.history, &st.Settings.History, st)
+	if len(st.Lost) > had {
+		st.Settings.History = config.History{}
+	}
+	return err
 }
 
 func read[T any](ctx context.Context, q sqlitestore.Queryer, sec *settings.Section[T], into *T, st *State) error {
@@ -118,10 +129,13 @@ type Change struct {
 	Who, Mark string
 }
 
-// Save sets the sections of c and answers the settings with them. Where a rule has
-// something against them that was not there before it answers errcode.FieldErrors,
-// and the caller's save takes all of it back.
-func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (*State, error) {
+// Save sets the sections of c and answers the settings before and with them. Where a
+// rule has something against them that was not there before it answers
+// errcode.FieldErrors, and the caller's save takes all of it back.
+func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (before, after *State, err error) {
+	if before, err = s.Read(ctx, tx); err != nil {
+		return nil, nil, err
+	}
 	var changed []string
 	for _, one := range []func() error{
 		func() error { return set(ctx, tx, s.pool, c.Pool, c, &changed) },
@@ -133,21 +147,21 @@ func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (*St
 		func() error { return set(ctx, tx, s.log, c.Log, c, &changed) },
 	} {
 		if err := one(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	st, err := s.Read(ctx, tx)
+	if after, err = s.Read(ctx, tx); err != nil {
+		return nil, nil, err
+	}
+	large, err := tooLarge(after.Settings)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	large, err := tooLarge(st.Settings)
-	if err != nil {
-		return nil, err
+	bad := refused(config.Check(before.Settings, nil), config.Check(after.Settings, nil), changed)
+	if bad = append(bad, large...); len(bad) > 0 {
+		return nil, nil, bad
 	}
-	if bad := append(refused(config.Check(st.Settings, nil), changed), large...); len(bad) > 0 {
-		return nil, bad
-	}
-	return st, nil
+	return before, after, nil
 }
 
 func set[T any](ctx context.Context, tx *sqlitestore.Tx, sec *settings.Section[T], e *Edit[T], c *Change, changed *[]string) error {
@@ -165,17 +179,23 @@ func set[T any](ctx context.Context, tx *sqlitestore.Tx, sec *settings.Section[T
 }
 
 // refused is what found has against a save that changed the fields at changed. A
-// finding none of whose grounds has changed was there before, and keeps nobody
-// from saving another field.
-func refused(found []config.Finding, changed []string) (bad errcode.FieldErrors) {
+// finding of before, none of whose grounds has changed, keeps nobody from saving
+// another field.
+func refused(before, found []config.Finding, changed []string) (bad errcode.FieldErrors) {
 	for i := range found {
 		on := slices.IndexFunc(found[i].RestsOn, func(on string) bool {
 			return slices.ContainsFunc(changed, func(path string) bool { return within(path, on) || within(on, path) })
 		})
-		if on < 0 {
+		var f errcode.Field
+		switch {
+		case on >= 0:
+			f = found[i].Against(found[i].RestsOn[on])
+		case slices.ContainsFunc(before, func(old config.Finding) bool { return old.Path == found[i].Path && old.Code == found[i].Code }):
 			continue
+		default: // it rests on a field its rule does not name
+			f = found[i].Field
 		}
-		if f := found[i].Against(found[i].RestsOn[on]); !slices.Contains(bad, f) { // two profiles can list one host
+		if !slices.Contains(bad, f) { // two profiles can list one host
 			bad = append(bad, f)
 		}
 	}
