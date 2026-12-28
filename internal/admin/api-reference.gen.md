@@ -180,7 +180,7 @@ Every error code
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
-| `host_address_unusable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Set pool.host\_address as the message says, then ask for the join token again. |
+| `host_address_unusable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Set installation.host\_address as the message says, then ask for the join token again. |
 | `host_listener_down` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the host listener up as the message says, then ask for the join token again. |
 | `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or remove the host or the join that holds the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
