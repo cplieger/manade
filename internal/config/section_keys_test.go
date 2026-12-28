@@ -11,9 +11,10 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// The keys a host's section may hold, as of the current version of the host
-// API, whose document does not show them. A host refuses a key it does not
-// know, so a key that goes raises Major and a new one Minor.
+// The keys a host's section may hold and the values of its lists, as of the
+// current version of the host API, whose document does not show them. A host
+// refuses what it does not know, so one that goes raises Major and a new one
+// Minor.
 func TestTheVersionFitsTheSectionsKeys(t *testing.T) {
 	const file = "testdata/section-keys.txt"
 	b, err := os.ReadFile(file)
@@ -22,6 +23,17 @@ func TestTheVersionFitsTheSectionsKeys(t *testing.T) {
 	}
 	version, rest, _ := strings.Cut(string(b), "\n")
 	before, now := strings.Fields(rest), sectionKeys(reflect.TypeFor[docSection](), "")
+	for key, values := range map[string][]string{
+		"hosts.*.egress.allow.protocol": protocols, "profiles.*.runner_image": shippedImages,
+		"profiles.*.docker": dockerModes, "profiles.*.runtime": runtimes,
+	} {
+		if !slices.Contains(now, key) {
+			t.Errorf("a section has no key %s", key)
+		}
+		for _, v := range values {
+			now = append(now, key+"="+v)
+		}
+	}
 	slices.Sort(now)
 	gone := slices.DeleteFunc(slices.Clone(before), func(k string) bool { return slices.Contains(now, k) })
 	added := slices.DeleteFunc(slices.Clone(now), func(k string) bool { return slices.Contains(before, k) })
@@ -44,6 +56,13 @@ func TestTheVersionFitsTheSectionsKeys(t *testing.T) {
 	}
 }
 
+// notSent are the keys that stay with the pool (Sections) or that every host
+// refuses.
+var notSent = []string{
+	"hosts.*.capacity", "hosts.*.accepting", "hosts.*.address", "hosts.*.registry_auth", "hosts.*.egress.ipv6_echo",
+	"profiles.*.hosts", "profiles.*.deleting", "profiles.*.retiring",
+}
+
 // sectionKeys answers the path of each key below at of a value of type t.
 func sectionKeys(t reflect.Type, at string) []string {
 	switch t.Kind() {
@@ -58,7 +77,7 @@ func sectionKeys(t reflect.Type, at string) []string {
 	var keys []string
 	for f := range t.Fields() {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if name == "" || name == "-" {
+		if name == "" || name == "-" || slices.Contains(notSent, at+name) {
 			continue
 		}
 		keys = append(keys, at+name)

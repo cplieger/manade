@@ -160,6 +160,23 @@ func TestClientTypedErrors(t *testing.T) {
 			t.Errorf("err = %#v", err)
 		}
 	})
+	t.Run("a refusal only a newer host knows", func(t *testing.T) {
+		const envelope = `{"code":"disk_encrypted","message":"m","remediation":"r","request_id":"q1"}`
+		for _, tc := range []struct {
+			body   string
+			status int
+			want   bool
+		}{{envelope, http.StatusConflict, true}, {envelope, http.StatusInternalServerError, false}, {"no such page", http.StatusNotFound, false}} {
+			c := rawHost(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			})
+			if _, err := c.LaunchRunner(t.Context(), &req); err == nil || errors.Is(err, ErrRefused) != tc.want {
+				t.Errorf("%d %s: err = %v, a refusal %t, want %t", tc.status, tc.body, err, !tc.want, tc.want)
+			}
+		}
+	})
 	t.Run("probe past its deadline", func(t *testing.T) {
 		c := linkClient(t, &fakeBackend{deadline: 50 * time.Millisecond, probe: func(ctx context.Context) (ProbeReport, error) {
 			<-ctx.Done()

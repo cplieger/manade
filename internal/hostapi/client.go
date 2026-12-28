@@ -33,6 +33,16 @@ type apiError struct {
 	Status  int
 }
 
+// ErrRefused is a host's refusal by a code this package gives no error of its
+// own, one a host of a later Minor brings among them.
+var ErrRefused = errors.New("the host refused")
+
+// Is reports e as ErrRefused when the host answered it in an envelope of a
+// 4xx: it then did nothing of what it was asked.
+func (e *apiError) Is(target error) bool {
+	return target == ErrRefused && e.Code != codeUnknown && e.Status >= 400 && e.Status < 500
+}
+
 func (e *apiError) Error() string {
 	s := "host API " + e.Op + ": status " + strconv.Itoa(e.Status) + " (" + e.Code + "): " + e.Message
 	if len(e.Fields) > 0 {

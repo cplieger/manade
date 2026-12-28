@@ -6,7 +6,7 @@ The API names no forge, no account and no repository. A start carries the runner
 
 ## The version and the channel
 
-The API has a version such as 1.0. The first number rises when a host and a control plane of the versions before and after can no longer work together, the second when something is added, and a corrected text raises neither. So hosts and control plane can be updated one after the other, in any order, as long as the first number stays. What a second number added is asked only of a host that has it, and a host refuses a setting it does not know. Two tests compare the document and the keys of a section with those of the current version and say which number to raise. A new protection raises the first number, and so does a stricter check of a setting, although no test sees either.
+The API has a version such as 1.0. The first number rises when a host and a control plane of the versions before and after can no longer work together, the second when something is added, and a corrected text raises neither. So hosts and control plane can be updated one after the other, in any order, as long as the first number stays. What a second number added is asked only of a host that has it, and a host refuses a setting it does not know. Two tests compare the document and the keys of a section with those of the current version and say which number to raise. A new protection raises the first number, and so does a stricter check or another default of a setting, although no test sees them.
 
 A host dials the control plane and sends `POST /connect` as an HTTP/1.1 upgrade, with `Connection: Upgrade` and `Upgrade: manade-host/1`, where 1 is the version's first number. It names itself in these headers:
 

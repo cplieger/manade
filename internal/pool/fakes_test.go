@@ -72,11 +72,13 @@ type fakeHost struct {
 	runs     map[string]*hostapi.Runner
 	probe    func(ctx context.Context) (hostapi.ProbeReport, error)
 	notReady map[string]bool
-	reasons  map[string]hostapi.Reason
-	cfg      *config.Config
-	held     chan struct{}
-	name     string
-	section  string
+	// refusal is what a host that refuses answers, NotReadyError when nil.
+	refusal error
+	reasons map[string]hostapi.Reason
+	cfg     *config.Config
+	held    chan struct{}
+	name    string
+	section string
 	// pending and refused are the sections it holds and refuses beside it;
 	// delivery, set, is its answer to a delivery, each kept in delivered.
 	pending, refused string
@@ -217,6 +219,9 @@ func (f *fakeHost) LaunchRunner(_ context.Context, req *hostapi.RunnerRequest) (
 	pr, ok := f.cfg.Profile(req.Profile)
 	if !ok || !slices.Contains(pr.Hosts, f.name) {
 		return hostapi.RunnerAnswer{}, hostapi.ErrUnknownProfile
+	}
+	if f.refuse && f.refusal != nil {
+		return hostapi.RunnerAnswer{}, f.refusal
 	}
 	if f.refuse || f.notReady[req.Profile] {
 		return hostapi.RunnerAnswer{}, &hostapi.NotReadyError{Profile: req.Profile, Reason: hostapi.ReasonImageMissing}

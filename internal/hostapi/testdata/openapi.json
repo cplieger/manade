@@ -2188,7 +2188,8 @@
               "restart_pending",
               "own_address_unknown",
               "stopping"
-            ]
+            ],
+            "open": true
           }
         }
       }

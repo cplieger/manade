@@ -179,22 +179,30 @@ func TestAStartSendsTheAgentGitHubsRegistrationDescribes(t *testing.T) {
 	}
 }
 
-func TestAPOSTRefusedNotReadyFreesItsSlotAtOnce(t *testing.T) {
+func TestARefusedPOSTFreesItsSlotAtOnce(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, oneHost())
-	r.hosts[0].set(func(f *fakeHost) { f.refuse = true })
-	r.assign(r.small(), 1, 0)
-	if n := r.runners(r.small()); n != 0 {
-		t.Errorf("records after a 409 = %d, want 0", n)
-	}
-	if !r.gh.wasRemoved(1) {
-		t.Error("the registration of a start the host refused stays")
-	}
-	if r.m.starts["false"] != 1 {
-		t.Errorf("failed starts = %d, want 1", r.m.starts["false"])
-	}
-	if posts := r.hosts[0].posts; posts != 1 {
-		t.Errorf("POSTs = %d, want 1: the profile is not ready until the host's next status", posts)
+	for name, refusal := range map[string]error{
+		"the profile is not ready":       nil,
+		"a code only a newer host knows": hostapi.ErrRefused,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t, oneHost())
+			r.hosts[0].set(func(f *fakeHost) { f.refuse, f.refusal = true, refusal })
+			r.assign(r.small(), 1, 0)
+			if n := r.runners(r.small()); n != 0 {
+				t.Errorf("records after a refusal = %d, want 0", n)
+			}
+			if !r.gh.wasRemoved(1) {
+				t.Error("the registration of a start the host refused stays")
+			}
+			if r.m.starts["false"] != 1 {
+				t.Errorf("failed starts = %d, want 1", r.m.starts["false"])
+			}
+			if posts := r.hosts[0].posts; posts != 1 {
+				t.Errorf("POSTs = %d, want 1: the profile is not ready until the host's next status", posts)
+			}
+		})
 	}
 }
 

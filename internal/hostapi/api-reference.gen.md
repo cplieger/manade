@@ -348,7 +348,7 @@ Reasons of runners.launch
 
 | Code | Reasons |
 | --- | --- |
-| `not_ready` | `pulling`, `image_missing`, `refused`, `data_full`, `egress_change_pending`, `egress_change_failed`, `restart_pending`, `own_address_unknown`, `stopping` |
+| `not_ready` | `pulling`, `image_missing`, `refused`, `data_full`, `egress_change_pending`, `egress_change_failed`, `restart_pending`, `own_address_unknown`, `stopping`, and reasons not listed here |
 
 Errors of runners.launch
 
