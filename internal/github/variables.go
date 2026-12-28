@@ -17,14 +17,13 @@ import (
 // token without it. The user sets the variable by hand.
 var ErrVariablesForbidden = errors.New("github: the credential may not write the scope's Actions variables")
 
-// variablesURL is the Actions variables of s, a repository or an
-// organization scope.
+// variablesURL is the Actions variables of s, a repo scope.
 func (r *REST) variablesURL(s *config.Scope) string {
-	return r.api + accountPath(s) + "/actions/variables"
+	return r.api + restPath(s) + "/actions/variables"
 }
 
-// Variable reads Actions variable name of s, a repository or organization
-// scope, under the variable grant: its value, and found false when it is
+// Variable reads Actions variable name of s, a repo scope, under the variable
+// grant: its value, and found false when it is
 // not set. A failed read is counted as a variable error.
 func (r *REST) Variable(ctx context.Context, s *config.Scope, name string) (value string, found bool, err error) {
 	a, err := r.variable(ctx, s, http.MethodGet, "/"+url.PathEscape(name), nil)
@@ -50,14 +49,9 @@ func (r *REST) Variable(ctx context.Context, s *config.Scope, name string) (valu
 }
 
 // SetVariable sets Actions variable name of s to value: an update, or a
-// create when it is not set. An organization's variable is visible to its
-// private repositories only. A failed write is counted as a variable error.
+// create when it is not set. A failed write is counted as a variable error.
 func (r *REST) SetVariable(ctx context.Context, s *config.Scope, name, value string) error {
-	body := map[string]string{"name": name, "value": value}
-	if s.Kind == config.ScopeOrg {
-		body["visibility"] = "private"
-	}
-	data, err := json.Marshal(body)
+	data, err := json.Marshal(map[string]string{"name": name, "value": value})
 	if err != nil {
 		return fmt.Errorf("github: encoding a variable: %w", err)
 	}

@@ -66,6 +66,48 @@ func TestAServedScopeRoutesToItsDefaultProfile(t *testing.T) {
 	}
 }
 
+// A variable somebody else set is theirs: turning a row off leaves it, and so
+// does a repository whose variable the settings keep the pool from.
+func TestAVariableThatIsNotThePoolsStays(t *testing.T) {
+	t.Parallel()
+	t.Run("set by hand after the pool", func(t *testing.T) {
+		t.Parallel()
+		r := quietRig(t, oneHost())
+		r.handSet(app, runnerV, "theirs")
+		r.gh.takeOps()
+		r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
+		if got, _ := r.gh.variable(app, runnerV); got != "theirs" || len(r.gh.takeOps()) != 0 {
+			t.Errorf("the variable reads %q, want it as it was set by hand", got)
+		}
+		r.quiet(r.small())
+		r.pass()
+		r.pass()
+		if calls := r.settler.take(); len(calls) != 1 {
+			t.Errorf("settled %+v, want the stop to end beside a variable that is not the pool's", calls)
+		}
+	})
+	t.Run("never the pool's", func(t *testing.T) {
+		t.Parallel()
+		cfg := oneHost()
+		cfg.Scopes[0].WriteVariable = false
+		r := quietRig(t, cfg)
+		r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
+		if got := r.gh.takeOps(); len(got) != 0 {
+			t.Errorf("variable writes %q, want none", got)
+		}
+		snap := r.reg.Snapshot()
+		if len(snap.Routes) != 0 {
+			t.Errorf("routes %+v, want none", snap.Routes)
+		}
+		r.now = r.now.Add(time.Second)
+		r.quiet(r.small())
+		r.pass()
+		if calls := r.settler.take(); len(calls) != 1 {
+			t.Errorf("settled %+v, want the stop to end with no variable to wait for", calls)
+		}
+	})
+}
+
 // Turning a row off deletes its variable first, so no new job is routed
 // to the pool, and the scope keeps serving the jobs it holds.
 func TestTurningARowOffDeletesTheVariableFirst(t *testing.T) {
@@ -74,7 +116,7 @@ func TestTurningARowOffDeletesTheVariableFirst(t *testing.T) {
 	r.gh.takeOps()
 	b := r.small()
 	r.busy(b)
-	r.commit(func(cfg *config.Config) { cfg.Scopes[0].Stopping = true })
+	r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
 	if got := r.gh.takeOps(); !slices.Equal(got, []string{"delete acme/app MANADE_RUNNER"}) {
 		t.Errorf("variable writes %q, want the delete", got)
 	}
@@ -100,7 +142,7 @@ func TestAStopHoldsUntilItsVariableIsDeleted(t *testing.T) {
 			t.Parallel()
 			r := quietRig(t, oneHost())
 			r.gh.set(func(g *fakeGitHub) { g.varErr = refusal })
-			r.commit(func(cfg *config.Config) { cfg.Scopes[0].Stopping = true })
+			r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
 			r.quiet(r.small())
 			r.pass()
 			r.pass()

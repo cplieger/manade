@@ -42,11 +42,35 @@ var testPEM = sync.OnceValue(func() string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 })
 
-// served is the scope key names with profiles, the first its default.
-func served(key string, profiles ...string) config.Scope {
-	s := config.ScopeOf(key)
-	s.Profiles, s.DefaultProfile = profiles, profiles[0]
+// numbers are the tests' accounts and repositories at GitHub.
+var numbers = map[string]int64{
+	"acme": 1, "solo": 2, "other": 3, "acme/app": 11, "acme/web": 12, "solo/tool": 21, "other/web": 31,
+}
+
+// served is the scope of the repository or organization name with profiles, the
+// first its default.
+func served(name string, profiles ...string) config.Scope {
+	owner, _, repo := strings.Cut(name, "/")
+	s := config.Scope{
+		Key: fmt.Sprintf("org/%d/%s", numbers[owner], profiles[0]), Name: name, Owner: owner, Account: numbers[owner],
+		RunnerGroup: "Default", Kind: config.ScopeOrg, Profiles: profiles, DefaultProfile: profiles[0],
+	}
+	if repo {
+		s.Key, s.Repository, s.RunnerGroup, s.Kind = fmt.Sprintf("repo/%d", numbers[name]), numbers[name], "", config.ScopeRepo
+	}
 	return s
+}
+
+// byNumber is path with a repository's name as the number manade asks by.
+func byNumber(path string) string {
+	rest, ok := strings.CutPrefix(path, "/repos/")
+	owner, rest, _ := strings.Cut(rest, "/")
+	end := strings.IndexAny(rest+"/", "/?")
+	id := numbers[owner+"/"+rest[:end]]
+	if !ok || id == 0 || rest[end:] == "/installation" { // looked up by name
+		return path
+	}
+	return fmt.Sprintf("/repositories/%d%s", id, rest[end:])
 }
 
 func installedAs(id int64, s config.Scope) config.Scope   { s.InstallationID = id; return s }
@@ -148,11 +172,12 @@ func (f *fakeGitHub) handler(path, query string) (http.HandlerFunc, bool) {
 func (f *fakeGitHub) route(key string, h http.HandlerFunc) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.routes[key] = h
+	f.routes[byNumber(key)] = h
 }
 
 // seen answers the calls whose path is path, under ghesAPI or not.
 func (f *fakeGitHub) seen(path string) []call {
+	path = byNumber(path)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []call

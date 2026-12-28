@@ -1,7 +1,6 @@
 package github
 
 import (
-	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -32,24 +31,6 @@ func TestEnsureUnderASecondCredentialFindsTheScaleSetByName(t *testing.T) {
 			t.Errorf("scale sets on GitHub = %d, want the one the token created", len(b.sets))
 		}
 	})
-}
-
-// Only a classic token reaches an enterprise's runner groups, so an
-// App refuses an enterprise scope before sending anything.
-func TestAppRefusesAnEnterpriseScopeUnsent(t *testing.T) {
-	f := newFake(t)
-	cfg, gh := load(t, true, patLayout)
-	s, r, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
-	ent := scope(t, cfg, "enterprises/big")
-	if _, err := s.Ensure(t.Context(), cfg, ent); !errors.Is(err, ErrEnterpriseNeedsToken) {
-		t.Errorf("Ensure = %v, want ErrEnterpriseNeedsToken", err)
-	}
-	if _, err := r.Private(t.Context(), ent); !errors.Is(err, ErrEnterpriseNeedsToken) {
-		t.Errorf("Private = %v, want ErrEnterpriseNeedsToken", err)
-	}
-	if len(f.calls) != 0 {
-		t.Errorf("calls = %+v, want none", f.calls)
-	}
 }
 
 // The sweep serves each revision's settings: a scope a revision drops is

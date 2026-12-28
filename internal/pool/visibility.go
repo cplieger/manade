@@ -92,19 +92,19 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 		if sc.failed.IsZero() {
 			sc.failed = at
 			g.log.Warn("Reading a scope's visibility failed, so the pool funds nothing for it until a read succeeds",
-				"scope", sc.cfg.Key, "error", err)
+				"scope", sc.cfg.Name, "error", err)
 		}
 	case !private:
 		sc.public = true
 		g.log.Error("A scope's repository is public or its runner group admits public repositories, so the pool stops serving it",
-			"scope", sc.cfg.Key)
+			"scope", sc.cfg.Name)
 		g.reg.closeScope(sc.cfg.Key)
 		// Its variable is deleted at once, so no new job is routed to it.
 		sc.routed, sc.routeTry = time.Time{}, time.Time{}
 		g.wakeAll()
 	default:
 		if !sc.failed.IsZero() {
-			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Key, "after", at.Sub(sc.failed).String())
+			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Name, "after", at.Sub(sc.failed).String())
 		}
 		sc.failed, sc.proof = time.Time{}, at
 	}

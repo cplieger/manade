@@ -154,7 +154,7 @@ func (w *walk) take(l *ledger, p, h int) {
 }
 
 // close shuts every host profile p could use to the standing slots after
-// an organization's or enterprise's of p that did not fit: its jobs, which
+// an organization's of p that did not fit: its jobs, which
 // no read sees, reach a runner only through a standing slot, and smaller
 // slots offered past it would keep its hosts split for good.
 func (l *ledger) close(p int, closed []bool) {
@@ -196,7 +196,7 @@ func (l *ledger) unplaced(now time.Time) []int {
 }
 
 // ranked answers every fundable repository book's waiting jobs, oldest
-// queue time first. An organization's or enterprise's jobs cannot be
+// queue time first. An organization's jobs cannot be
 // read, so they take part only through standing slots.
 func (l *ledger) ranked(now time.Time) []queued {
 	var jobs []queued

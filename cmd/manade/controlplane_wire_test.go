@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -106,11 +107,48 @@ func TestGitHubSideFollowsTheCredential(t *testing.T) {
 	}
 }
 
+// Who is served is worked out against what the store kept from the last start,
+// so a repository somebody unticked while the control plane was down leaves in
+// its turn.
+func TestWhomThePoolServesOutlastsARestart(t *testing.T) {
+	st := openStore(t)
+	set := config.Defaults()
+	set.Repositories = map[string]config.Repository{config.RepositoryKey(11): {DefaultProfile: "default", WriteVariable: true}}
+	seen := &atGitHub{
+		accounts:     []serving.Account{{ID: 1, Name: "acme"}},
+		repositories: []serving.Repository{{ID: 11, Account: 1, Name: "app", Private: true}},
+	}
+	check := func(when string, want []config.Scope) {
+		t.Helper()
+		scopes, places, err := servedNow(t.Context(), st, set, seen)
+		if err != nil || len(scopes) != len(want) {
+			t.Fatalf("%s: %+v, %v; want %+v", when, scopes, err, want)
+		}
+		for i, sc := range scopes {
+			if sc.Key != want[i].Key || sc.Name != want[i].Name || !slices.Equal(sc.Profiles, want[i].Profiles) || !slices.Equal(sc.Leaving, want[i].Leaving) {
+				t.Errorf("%s: %+v, want %+v", when, sc, want[i])
+			}
+			if at, ok := places.Scope(sc.Key); !ok || at.Name != sc.Name {
+				t.Errorf("%s: the key %s names %+v, %v", when, sc.Key, at, ok)
+			}
+		}
+	}
+	check("ticked", []config.Scope{{Key: "repo/11", Name: "acme/app", Profiles: []string{"default"}}})
+	clear(set.Repositories)
+	check("unticked", []config.Scope{{Key: "repo/11", Name: "acme/app", Leaving: []string{"default"}}})
+	check("a start later", []config.Scope{{Key: "repo/11", Name: "acme/app", Leaving: []string{"default"}}})
+	seen.repositories[0].Private = false
+	check("public", nil)
+	if rows, err := st.Serves(t.Context()); err != nil || len(rows) != 0 {
+		t.Errorf("the store keeps %+v, %v; want nothing", rows, err)
+	}
+}
+
 // Every host of the settings has the section the pool delivers it, under the
 // hash the host will report for it.
 func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
-	set, scopes := firstBoot()
-	s, err := poolSettings(set, scopes, 3, nil, slog.New(slog.DiscardHandler))
+	set, seen := firstBoot()
+	s, err := poolSettings(set, nil, serving.NewPlaces(seen.accounts, seen.repositories, set.Pool.Name), 3, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +177,7 @@ func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 	set.Profiles["escapes"], set.Profiles["long"] = escapes, long
 	set.Installation.HostAddress = "cp.example:7464"
 	log := &syncBuffer{}
-	s, err := poolSettings(set, nil, 1, nil, slog.New(slog.NewTextHandler(log, nil)))
+	s, err := poolSettings(set, nil, serving.NewPlaces(nil, nil, ""), 1, nil, slog.New(slog.NewTextHandler(log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

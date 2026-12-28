@@ -101,6 +101,32 @@ func TestRulesOfTheResolversAndTheSubnet(t *testing.T) {
 	})
 }
 
+func TestRulesOfTheRepositories(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		key  string
+		repo Repository
+		want string
+	}{
+		"served by all":      {"github:7", Repository{DefaultProfile: "default"}, ""},
+		"listed":             {"github:8", Repository{DefaultProfile: "listed"}, ""},
+		"not listed":         {"github:7", Repository{DefaultProfile: "listed"}, "repositories[github:7].default_profile: profile_refuses"},
+		"no profile":         {"github:7", Repository{}, "repositories[github:7].default_profile: required"},
+		"an unknown profile": {"github:7", Repository{DefaultProfile: "gone"}, "repositories[github:7].default_profile: profile_unknown"},
+		"not a number":       {"acme/secret", Repository{DefaultProfile: "default"}, "repositories: pattern"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := Defaults()
+			listed := s.Profiles["default"]
+			listed.Access = []string{"github:8"}
+			s.Profiles["listed"] = listed
+			s.Repositories = map[string]Repository{tc.key: tc.repo}
+			checkFindings(t, Check(s, nil), tc.want)
+		})
+	}
+}
+
 func TestRulesOfThePool(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

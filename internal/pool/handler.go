@@ -73,7 +73,7 @@ func (g *generation) polled(ss github.ScaleSet, poll *github.Poll) {
 			if !e.Queued.IsZero() && !e.RunnerAssigned.IsZero() {
 				g.d.Metrics.JobAssigned(ss.Profile, e.RunnerAssigned.Sub(e.Queued))
 			}
-			g.log.Info("Job started", "scope", ss.Scope, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
+			g.log.Info("Job started", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
 				"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128))
 		case github.Completed:
 			if e.Runner == "" {
@@ -83,7 +83,7 @@ func (g *generation) polled(ss github.ScaleSet, poll *github.Poll) {
 			if !e.RunnerAssigned.IsZero() && !e.Finished.IsZero() {
 				g.d.Metrics.JobFinished(ss.Profile, jobResult(e.Result), e.Finished.Sub(e.RunnerAssigned))
 			}
-			g.log.Info("Job finished", "scope", ss.Scope, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
+			g.log.Info("Job finished", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
 				"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128), "result", textsafe.SanitizeSingleLineBounded(e.Result, 32))
 		}
 	}
@@ -188,7 +188,7 @@ func (g *generation) queued(ended time.Time, qs []github.Queue) {
 			}
 			for _, sk := range g.l.reread(b, sc.jobsOf(b.ss.Profile), ended) {
 				g.log.Warn("GitHub did not assign a queued job, so the pool skips it until its retry time",
-					"scope", b.ss.Scope, "profile", b.ss.Profile, "run_id", sk.job.RunID,
+					"scope", b.ss.Name, "profile", b.ss.Profile, "run_id", sk.job.RunID,
 					"job", textsafe.SanitizeSingleLineBounded(sk.job.Name, 128), "retry", sk.until.UTC().Format(time.RFC3339))
 			}
 		}

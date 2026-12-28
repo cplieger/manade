@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -32,10 +33,28 @@ func githubSide(gh *config.GitHub, m *obs.Metrics, log *slog.Logger) (*pool.GitH
 	return &pool.GitHub{ScaleSets: github.NewScaleSets(gh, tr, rest, version), REST: rest, Sweep: github.NewSweep(rest)}, nil
 }
 
+// servedNow works out whose jobs the pool runs under set, by what was last read at
+// GitHub, and keeps it.
+func servedNow(ctx context.Context, st *store.Store, set *config.Settings, seen *atGitHub) ([]config.Scope, *serving.Places, error) {
+	before, err := st.Serves(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows := serving.Next(before, set, seen.repositories, time.Now().UTC().Truncate(time.Millisecond))
+	if !slices.Equal(rows, before) {
+		if err := st.SaveServes(ctx, rows); err != nil {
+			return nil, nil, err
+		}
+	}
+	places := serving.NewPlaces(seen.accounts, seen.repositories, set.Pool.Name)
+	scopes := places.Scopes(rows, set)
+	return scopes, places, nil
+}
+
 // poolSettings answers settings set as the pool reads them, for a pool that
 // serves scopes, with the part of each host. A profile a rule stops is in
 // none of it; each finding is logged.
-func poolSettings(set *config.Settings, scopes []config.Scope, revision uint64, gh *pool.GitHub, log *slog.Logger) (*pool.Settings, error) {
+func poolSettings(set *config.Settings, scopes []config.Scope, places *serving.Places, revision uint64, gh *pool.GitHub, log *slog.Logger) (*pool.Settings, error) {
 	cfg := set.Config(scopes)
 	for _, f := range config.Check(set, nil) {
 		switch {
@@ -61,7 +80,7 @@ func poolSettings(set *config.Settings, scopes []config.Scope, revision uint64, 
 		}
 		sections[cfg.Hosts[i].Name] = pool.Section{Hash: hash, Body: sec}
 	}
-	return &pool.Settings{Config: cfg, GitHub: gh, Sections: sections, Revision: revision}, nil
+	return &pool.Settings{Config: cfg, GitHub: gh, Sections: sections, Place: places.Scope, Revision: revision}, nil
 }
 
 // hostLinks answers the pool each connected host's API.

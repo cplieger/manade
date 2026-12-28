@@ -144,7 +144,7 @@ func slotsFor(short, s res) int {
 	return int(k)
 }
 
-// rotate ends an organization or enterprise book's standing slot still
+// rotate ends an organization book's standing slot still
 // unfilled rotateAfter after the first poll carrying it began, so the next
 // goes to the one whose last slot ended longest ago. While the budget
 // covers all of them, the allocation that follows grants it again.

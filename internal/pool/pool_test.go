@@ -481,7 +481,7 @@ func TestAStrayHoldsItsReservationUntilItEnds(t *testing.T) {
 	r := newRig(t, cfg)
 	r.hosts[0].set(func(f *fakeHost) {
 		f.runs["manade-gone-1"] = &hostapi.Runner{
-			Name: "manade-gone-1", Scope: "acme/old", Profile: "gone", RunnerID: 9, State: hostapi.StateRunning,
+			Name: "manade-gone-1", Scope: "unknown/old", Profile: "gone", RunnerID: 9, State: hostapi.StateRunning,
 			Limits: hostapi.Limits{MilliCPUs: 2000, Memory: 4 * gib},
 		}
 	})
@@ -501,7 +501,7 @@ func TestAStrayPastTheDefaultLifetimeIsRemoved(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
 	r.hosts[0].set(func(f *fakeHost) {
-		f.runs["manade-gone-1"] = &hostapi.Runner{Name: "manade-gone-1", Scope: "acme/old", Profile: "gone", RunnerID: 9, State: hostapi.StateRunning}
+		f.runs["manade-gone-1"] = &hostapi.Runner{Name: "manade-gone-1", Scope: "unknown/old", Profile: "gone", RunnerID: 9, State: hostapi.StateRunning}
 	})
 	r.restart()
 	r.now = r.now.Add(config.DefaultMaxLifetime)

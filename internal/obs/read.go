@@ -1,6 +1,7 @@
 package obs
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync/atomic"
@@ -54,7 +55,7 @@ func newDescs() descs {
 	return descs{
 		booting:      gauge("booting", "1 until the first pool generation's boot pass has run.", measure.UnitNone),
 		headWait:     gauge("queue_head_wait_seconds", "How long the oldest claim on the queue has waited, 0 with none.", measure.UnitSeconds),
-		scopeServing: gauge("scope_serving", "1 while the scope is served.", measure.UnitNone, labelScope),
+		scopeServing: gauge("scope_serving", "1 while the scope is served, every profile of an organization.", measure.UnitNone, labelScope),
 		pollLast: gauge("poll_last_success_timestamp_seconds",
 			"When the scale set's last good poll ended, 0 before the first.", measure.UnitSeconds, labelScope, labelProfile),
 		queueRead: gauge("queue_read_last_success_timestamp_seconds",
@@ -173,17 +174,22 @@ func (m *Metrics) collect(_ context.Context, e *measure.Emitter) error {
 
 func (m *Metrics) emitScopes(e *measure.Emitter, s *pool.Snapshot) {
 	d := &m.d
-	orphans := map[string]int{}
+	orphans, serving := map[string]int{}, map[string]bool{}
 	for _, sc := range s.Scopes {
-		orphans[sc.Scope] = 0
-		e.Emit(d.scopeServing, b2f(sc.Serving), sc.Scope)
+		orphans[sc.Name] = 0
+		// An organization has a scope for each profile under one name.
+		before, more := serving[sc.Name]
+		serving[sc.Name] = sc.Serving && (before || !more)
 		if sc.Kind == config.ScopeRepo {
-			e.Emit(d.queueRead, unixSeconds(sc.ReadAt), sc.Scope)
-			e.Emit(d.queueDue, unixSeconds(sc.ReadDue), sc.Scope)
+			e.Emit(d.queueRead, unixSeconds(sc.ReadAt), sc.Name)
+			e.Emit(d.queueDue, unixSeconds(sc.ReadDue), sc.Name)
 		}
 	}
+	for name, all := range serving {
+		e.Emit(d.scopeServing, b2f(all), name)
+	}
 	for _, o := range s.Orphaned {
-		orphans[o.Scope]++
+		orphans[cmp.Or(o.Name, o.Scope)]++
 	}
 	for scope, n := range orphans {
 		e.Emit(d.orphaned, float64(n), scope)
@@ -193,10 +199,10 @@ func (m *Metrics) emitScopes(e *measure.Emitter, s *pool.Snapshot) {
 func (m *Metrics) emitQueue(e *measure.Emitter, s *pool.Snapshot) {
 	d := &m.d
 	for _, set := range s.Sets {
-		e.Emit(d.queued, float64(set.Queued), set.Scope, set.Profile)
+		e.Emit(d.queued, float64(set.Queued), set.Name, set.Profile)
 		if set.ID != 0 {
-			e.Emit(d.unstarted, float64(set.AssignedUnstarted), set.Scope, set.Profile)
-			e.Emit(d.pollLast, unixSeconds(set.Polled), set.Scope, set.Profile)
+			e.Emit(d.unstarted, float64(set.AssignedUnstarted), set.Name, set.Profile)
+			e.Emit(d.pollLast, unixSeconds(set.Polled), set.Name, set.Profile)
 		}
 	}
 	type key struct {

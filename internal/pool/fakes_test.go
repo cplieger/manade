@@ -35,10 +35,14 @@ func poolConfig(hosts []hostSpec, profiles []profileSpec, scopes ...string) *con
 	return cfg
 }
 
-// scopeOf is the scope key names, served every profile of cfg, the first its
-// default.
+// scopeOf is the scope with key, a repository's with a slash in it, served every
+// profile of cfg, the first its default. Its name is never its key, so that no
+// test takes one for the other.
 func scopeOf(cfg *config.Config, key string) config.Scope {
-	sc := config.ScopeOf(key)
+	sc := config.Scope{Key: key, Name: "the " + key, Owner: key, Kind: config.ScopeOrg, WriteVariable: true}
+	if owner, _, repo := strings.Cut(key, "/"); repo {
+		sc.Owner, sc.Kind = owner, config.ScopeRepo
+	}
 	for i := range cfg.Profiles {
 		sc.Profiles = append(sc.Profiles, cfg.Profiles[i].Name)
 	}
@@ -53,6 +57,13 @@ func scopeOf(cfg *config.Config, key string) config.Scope {
 func leave(cfg *config.Config, profile string, keys ...string) {
 	for _, sc := range takeAway(cfg, profile, keys...) {
 		sc.Leaving = append(slices.Clone(sc.Leaving), profile)
+	}
+}
+
+// turnOff has every profile leave the scope with key.
+func turnOff(cfg *config.Config, key string) {
+	for i := range cfg.Profiles {
+		leave(cfg, cfg.Profiles[i].Name, key)
 	}
 }
 
@@ -566,7 +577,7 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, sc *config.Sc
 			if v, ok := g.ids[setKey{sc.Key, pr.Name}]; ok {
 				id = v
 			}
-			out = append(out, github.ScaleSet{Scope: sc.Key, Profile: pr.Name, ID: id})
+			out = append(out, github.ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: pr.Name, ID: id})
 		}
 	}
 	return out, nil
@@ -973,7 +984,9 @@ func section(rev uint64) Section {
 
 // settings is the rig's current revision as the pool reads it.
 func (r *rig) settings() *Settings {
-	s := &Settings{Config: r.cfg, GitHub: r.side, Revision: r.rev, Sections: map[string]Section{}}
+	s := &Settings{Config: r.cfg, GitHub: r.side, Revision: r.rev, Sections: map[string]Section{}, Place: func(key string) (config.Scope, bool) {
+		return scopeOf(r.cfg, key), !strings.HasPrefix(key, "unknown/")
+	}}
 	for i := range r.cfg.Hosts {
 		s.Sections[r.cfg.Hosts[i].Name] = section(r.rev)
 	}

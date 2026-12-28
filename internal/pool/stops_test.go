@@ -52,10 +52,10 @@ func TestAStoppingScopeServesItsJobsBeforeItEnds(t *testing.T) {
 	b := r.small()
 	r.busy(b)
 	r.listed(app, "small", 1)
-	r.commit(func(cfg *config.Config) { cfg.Scopes[0].Stopping = true })
+	r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
 	b = r.small()
 	snap := r.reg.Snapshot()
-	if st := stopOf(t, &snap, app, ""); st.Ended || st.Assigned != 1 || st.Queued != 1 {
+	if st := stopOf(t, &snap, app, "small"); st.Ended || st.Assigned != 1 || st.Queued != 1 {
 		t.Errorf("stop %+v, want 1 queued and 1 assigned, not ended", st)
 	}
 	before := len(r.hosts[0].running())
@@ -77,7 +77,7 @@ func TestAStoppingScopeServesItsJobsBeforeItEnds(t *testing.T) {
 	}
 	r.commit(func(cfg *config.Config) { cfg.Scopes = nil })
 	snap = r.reg.Snapshot()
-	if want := []Orphan{{Scope: app, Profile: "small", ID: 1}}; !slices.Equal(snap.Orphaned, want) || len(snap.Stops) != 0 {
+	if want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 1}}; !slices.Equal(snap.Orphaned, want) || len(snap.Stops) != 0 {
 		t.Errorf("orphaned %+v, stops %+v; want the written-off scale set orphaned with nothing queued", snap.Orphaned, snap.Stops)
 	}
 }
@@ -88,10 +88,10 @@ func TestAStopEndsOnlyOnCountsReadAfterItBegan(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, oneHost())
 	r.quiet(r.small())
-	r.commit(func(cfg *config.Config) { cfg.Scopes[0].Stopping = true })
+	r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
 	r.pass()
 	snap := r.reg.Snapshot()
-	if st := stopOf(t, &snap, app, ""); st.Ended {
+	if st := stopOf(t, &snap, app, "small"); st.Ended {
 		t.Errorf("stop %+v ended on counts from before it began", st)
 	}
 	r.poll(r.small(), github.Stats{})
@@ -111,11 +111,11 @@ func TestAStopEndsOnlyOnCountsReadAfterItBegan(t *testing.T) {
 func TestAStoppingScopeResumesAfterAControlPlaneRestart(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, oneHost())
-	r.commit(func(cfg *config.Config) { cfg.Scopes[0].Stopping = true })
+	r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
 	r.restart()
 	r.now = r.now.Add(time.Second)
 	snap := r.reg.Snapshot()
-	if st := stopOf(t, &snap, app, ""); st.Ended {
+	if st := stopOf(t, &snap, app, "small"); st.Ended {
 		t.Errorf("stop %+v ended at boot", st)
 	}
 	r.quiet(r.small())
@@ -148,7 +148,7 @@ func TestStopNowLeavesTheNamedJobsOnAnOrphanedScaleSet(t *testing.T) {
 	}
 	r.commit(func(cfg *config.Config) { takeAway(cfg, "small", app) })
 	snap = r.reg.Snapshot()
-	want := []Orphan{{Scope: app, Profile: "small", ID: 2, Queued: 2}}
+	want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 2, Queued: 2}}
 	if !slices.Equal(snap.Orphaned, want) || len(snap.Stops) != 0 || r.small() != nil {
 		t.Errorf("orphaned %+v, stops %+v; want small's scale set orphaned with its 2 jobs and no longer served", snap.Orphaned, snap.Stops)
 	}
@@ -172,7 +172,7 @@ func TestADeletedProfileStoppedNowFreesItsName(t *testing.T) {
 	deleted.Profiles = deleted.Profiles[:1]
 	r.apply(deleted)
 	snap = r.reg.Snapshot()
-	if want := []Orphan{{Scope: app, Profile: "small", ID: 2, Queued: 1}}; !slices.Equal(snap.Orphaned, want) {
+	if want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 2, Queued: 1}}; !slices.Equal(snap.Orphaned, want) {
 		t.Errorf("orphaned %+v, want small's scale set with its 1 job", snap.Orphaned)
 	}
 	r.commit(func(cfg *config.Config) {

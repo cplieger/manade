@@ -288,7 +288,7 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 		t.Errorf("%d record writes after an ensure answered the recorded scale set, want none", n)
 	}
 	r.records.mu.Unlock()
-	want := []Orphan{{Scope: app, Profile: "small", ID: 41}}
+	want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 41}}
 	r.commit(func(cfg *config.Config) { cfg.Scopes = nil })
 	if snap := r.reg.Snapshot(); !slices.Equal(snap.Orphaned, want) {
 		t.Errorf("orphaned %+v once the scope is dropped, want %+v", snap.Orphaned, want)
@@ -401,6 +401,19 @@ func TestASnapshotWaitingOnARecordWriteLeavesHealthFree(t *testing.T) {
 // of each orphaned scale set GitHub no longer has, reading one of a scope
 // the settings dropped under the scope its key names. A served one, one
 // GitHub still has and one whose read fails are kept.
+// A scale set whose repository is not to be seen any more went with it.
+func TestARecordOfAnUnseenRepositoryIsDropped(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	old := github.ScaleSet{Scope: "unknown/old", Profile: "small", ID: 7}
+	r.records.sets[keyOf(old)] = old
+	r.restart()
+	r.recheck()
+	if got := r.reg.Snapshot().Orphaned; len(got) != 0 {
+		t.Errorf("orphaned %+v, want the record dropped", got)
+	}
+}
+
 func TestTheVisibilityCheckDropsRecordsGitHubNoLongerHas(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
@@ -436,8 +449,8 @@ func TestTheVisibilityCheckDropsRecordsGitHubNoLongerHas(t *testing.T) {
 	asked := slices.Clone(r.gh.asked)
 	r.gh.mu.Unlock()
 	if i := slices.IndexFunc(asked, func(s config.Scope) bool { return s.Key == "acme/web" }); i < 0 ||
-		asked[i].Kind != config.ScopeRepo || asked[i].Owner != "acme" || asked[i].Repo != "web" {
-		t.Errorf("reads %+v, want acme/web read as the repository its key names", asked)
+		asked[i].Name != "the acme/web" {
+		t.Errorf("reads %+v, want acme/web read under the name it has now", asked)
 	}
 	r.gh.mu.Lock()
 	readSets := slices.Clone(r.gh.askedSets)

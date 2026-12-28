@@ -18,11 +18,20 @@ var part = sqlitestore.Part{
 	Secret:   []string{"ca.sealed_key"},
 }
 
-// GitHub compares owner and repository names without case, in ASCII, and so
-// does nocase.
+// A scope is named by GitHub's numbers (config.Scope.Key), which a new name of
+// its repository does not change.
 const tables = `
+create table serves(
+	repository integer not null,
+	account integer not null,
+	profile text not null,
+	since_at integer not null,
+	leaving_at integer,
+	primary key(repository, account, profile)
+) strict, without rowid;
+
 create table scale_sets(
-	scope text not null collate nocase,
+	scope text not null,
 	profile text not null,
 	github_id integer not null,
 	ensured_at integer not null,
@@ -30,7 +39,7 @@ create table scale_sets(
 ) strict, without rowid;
 
 create table routes(
-	scope text not null collate nocase primary key,
+	scope text not null primary key,
 	variable text not null,
 	value text not null,
 	written_at integer not null

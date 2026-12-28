@@ -59,18 +59,17 @@ var JobReasons = []JobReason{
 // state (hostapi.SectionState) or a profile's readiness reason
 // (hostapi.Reason) is passed through as its own text.
 const (
-	detailEnsureFailed         = "ensure_failed"
-	detailNotConnected         = "github_not_connected"
-	detailEnterpriseNeedsToken = "enterprise_needs_token"
-	detailHeldByOtherPool      = "held_by_other_pool"
-	detailScaleSetLost         = "scale_set_lost"
-	detailPublic               = "public"
-	DetailVisibilityUnproved   = "visibility_unproved"
-	detailQueueReadPartial     = "queue_read_partial"
-	detailPoolStopping         = "pool_stopping"
-	detailAdopting             = "adopting"
-	detailCapacityOverLimits   = "capacity_over_limits"
-	detailProfileRefused       = "profile_refused"
+	detailEnsureFailed       = "ensure_failed"
+	detailNotConnected       = "github_not_connected"
+	detailHeldByOtherPool    = "held_by_other_pool"
+	detailScaleSetLost       = "scale_set_lost"
+	detailPublic             = "public"
+	DetailVisibilityUnproved = "visibility_unproved"
+	detailQueueReadPartial   = "queue_read_partial"
+	detailPoolStopping       = "pool_stopping"
+	detailAdopting           = "adopting"
+	detailCapacityOverLimits = "capacity_over_limits"
+	detailProfileRefused     = "profile_refused"
 )
 
 // Waiting is one job waiting for a runner: an assignment GitHub made with
@@ -316,14 +315,10 @@ func (g *generation) unensured() []Waiting {
 }
 
 // ensureDetail names why a scope's scale sets were not ensured: no
-// credential, a credential that cannot serve the scope's kind, or a
-// failed call.
+// credential, or a failed call.
 func ensureDetail(err error) string {
-	switch {
-	case errors.Is(err, errNoCredential):
+	if errors.Is(err, errNoCredential) {
 		return detailNotConnected
-	case errors.Is(err, github.ErrEnterpriseNeedsToken):
-		return detailEnterpriseNeedsToken
 	}
 	return detailEnsureFailed
 }

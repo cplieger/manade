@@ -31,7 +31,7 @@ func TestNoSecretInClear(t *testing.T) {
 		field(reflect.TypeFor[Ceiling](), "Warnings"),
 		field(reflect.TypeFor[Pool](), "Name", "RunnerVariable"),
 		field(reflect.TypeFor[Installation](), "HostAddress"),
-		field(reflect.TypeFor[Scope](), "DefaultProfile", "Key", "Leaving", "Owner", "Profiles", "Repo", "RunnerGroup"),
+		field(reflect.TypeFor[Scope](), "DefaultProfile", "Key", "Leaving", "Name", "Owner", "Profiles", "RunnerGroup"),
 		field(reflect.TypeFor[Host](), "Name"),
 		field(reflect.TypeFor[Allow](), "Protocol"),
 		field(reflect.TypeFor[Profile](), "Access", "Hosts", "Name"),

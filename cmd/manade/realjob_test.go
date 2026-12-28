@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
+	"github.com/cplieger/manade/internal/serving"
 )
 
 // The test's port for its machines and how long it waits for the jobs.
@@ -34,22 +35,20 @@ const (
 )
 
 // realSettings are two machines that differ in one word, the internet, each
-// with one kind of job named after it, for the one repository scope.
-func realSettings(address, repo string) (*config.Settings, []config.Scope) {
+// with one kind of job named after it, for the one repository.
+func realSettings(address string, repo int64) *config.Settings {
 	set := config.Defaults()
 	host, job := set.Hosts["default"], set.Profiles["default"]
 	clear(set.Hosts)
 	clear(set.Profiles)
 	set.Installation.HostAddress = address
-	sc := config.ScopeOf(repo)
 	for _, name := range []string{"closed", "open"} {
 		host.Egress.Internet = name == "open"
 		job.Hosts, job.MilliCPUs, job.Memory = []string{name}, 1000, 2<<30
 		set.Hosts[name], set.Profiles["manade-"+name] = host, job
-		sc.Profiles = append(sc.Profiles, "manade-"+name)
 	}
-	sc.DefaultProfile = "manade-closed"
-	return set, []config.Scope{sc}
+	set.Repositories = map[string]config.Repository{config.RepositoryKey(repo): {DefaultProfile: "manade-closed", WriteVariable: true}}
+	return set
 }
 
 // Two real jobs of a private repository wait at GitHub, "closed" and "open",
@@ -69,7 +68,10 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	t.Cleanup(func() { _ = other.Close() })
 
 	old := firstBoot
-	firstBoot = func() (*config.Settings, []config.Scope) { return realSettings(realGateway+":"+realPort, gh.repo) }
+	account, repo := gh.read(t)
+	firstBoot = func() (*config.Settings, *atGitHub) {
+		return realSettings(realGateway+":"+realPort, repo.ID), &atGitHub{accounts: []serving.Account{account}, repositories: []serving.Repository{repo}}
+	}
 	t.Cleanup(func() { firstBoot = old })
 	t.Setenv("DATA_DIR", t.TempDir())
 	useSocket(t)
@@ -168,6 +170,24 @@ func realHost(t *testing.T, name string) string {
 // realGitHub reads the repository's workflow run and runners with the test's
 // key.
 type realGitHub struct{ repo, run, key string }
+
+// read answers the repository and its owner, as the reading of an account will.
+func (g *realGitHub) read(t *testing.T) (serving.Account, serving.Repository) {
+	t.Helper()
+	var r struct {
+		Name  string `json:"name"`
+		Owner struct {
+			Login string `json:"login"`
+			Type  string `json:"type"`
+			ID    int64  `json:"id"`
+		} `json:"owner"`
+		ID      int64 `json:"id"`
+		Private bool  `json:"private"`
+	}
+	g.get(t, "", &r)
+	return serving.Account{ID: r.Owner.ID, Name: r.Owner.Login, Organization: r.Owner.Type == "Organization"},
+		serving.Repository{ID: r.ID, Account: r.Owner.ID, Name: r.Name, Private: r.Private}
+}
 
 func (g *realGitHub) get(t *testing.T, path string, v any) {
 	t.Helper()

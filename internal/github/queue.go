@@ -185,10 +185,10 @@ func (s *Sweep) settle(sc *config.Scope, err error) {
 	since, failing := s.failing[sc.Key]
 	switch {
 	case err == nil && failing:
-		s.log.Info("Queue reads recovered", "scope", sc.Key, "duration", s.now().Sub(since).Round(time.Second))
+		s.log.Info("Queue reads recovered", "scope", sc.Name, "duration", s.now().Sub(since).Round(time.Second))
 		delete(s.failing, sc.Key)
 	case err != nil && !failing && !errors.Is(err, context.Canceled):
-		s.log.Warn("Queue reads are failing, so the scope gets no new funding", "scope", sc.Key, "error", err)
+		s.log.Warn("Queue reads are failing, so the scope gets no new funding", "scope", sc.Name, "error", err)
 		s.failing[sc.Key] = s.now()
 	}
 }
@@ -233,7 +233,7 @@ func (s *Sweep) runs(ctx context.Context, sc *config.Scope, state string) ([]int
 		Total int `json:"total_count"`
 	}
 	m, total := memo{read: s.now()}, 0
-	err := s.pages(ctx, sc, accountPath(sc)+"/actions/runs?status="+state+"&per_page=100", maxRunPages, &m, func(body []byte) error {
+	err := s.pages(ctx, sc, restPath(sc)+"/actions/runs?status="+state+"&per_page=100", maxRunPages, &m, func(body []byte) error {
 		page.Runs = nil
 		if err := json.Unmarshal(body, &page); err != nil {
 			return err
@@ -264,10 +264,10 @@ func (s *Sweep) window(sc *config.Scope, state string, total int) {
 	switch over := total > runsWindow; {
 	case over && !was:
 		s.log.Warn("Queued runs passed GitHub's list limit of 1,000, so the pool orders this scope by its newest 1,000 runs",
-			"scope", sc.Key, "state", state, "runs", total)
+			"scope", sc.Name, "state", state, "runs", total)
 		s.over[key] = s.now()
 	case !over && was:
-		s.log.Info("Queued runs are back inside GitHub's list limit of 1,000", "scope", sc.Key, "state", state, "runs", total,
+		s.log.Info("Queued runs are back inside GitHub's list limit of 1,000", "scope", sc.Name, "state", state, "runs", total,
 			"duration", s.now().Sub(since).Round(time.Second))
 		delete(s.over, key)
 	}
@@ -283,7 +283,7 @@ func (s *Sweep) jobs(ctx context.Context, sc *config.Scope, id int64, fresh bool
 		return m.jobs, nil
 	}
 	m := memo{read: s.now()}
-	err := s.pages(ctx, sc, accountPath(sc)+"/actions/runs/"+strconv.FormatInt(id, 10)+"/jobs?filter=latest&per_page=100", maxJobPages, &m, func(body []byte) error {
+	err := s.pages(ctx, sc, restPath(sc)+"/actions/runs/"+strconv.FormatInt(id, 10)+"/jobs?filter=latest&per_page=100", maxJobPages, &m, func(body []byte) error {
 		return s.queued(id, body, &m)
 	})
 	if err != nil {
@@ -383,7 +383,7 @@ func (s *Sweep) read(ctx context.Context, sc *config.Scope, u string) (answer, e
 		return a, err
 	}
 	if !q.since.IsZero() {
-		s.log.Info("Queue reads resumed after the rate limit", "scope", sc.Key, "wait", s.now().Sub(q.since).Round(time.Second))
+		s.log.Info("Queue reads resumed after the rate limit", "scope", sc.Name, "wait", s.now().Sub(q.since).Round(time.Second))
 		q.since, q.until, q.backoff = time.Time{}, time.Time{}, 0
 	}
 	if s.rest.cache.State().Hits > hits {
@@ -411,7 +411,7 @@ func (s *Sweep) holdFor(sc *config.Scope, q *quota, h http.Header) {
 	q.until = now.Add(min(wait, maxHold))
 	if q.since.IsZero() {
 		q.since = now
-		s.log.Warn("GitHub rate limit reached, so queue reads wait until the reset time", "scope", sc.Key, "reset", q.until)
+		s.log.Warn("GitHub rate limit reached, so queue reads wait until the reset time", "scope", sc.Name, "reset", q.until)
 	}
 }
 

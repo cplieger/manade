@@ -63,7 +63,7 @@ type Orphan struct {
 // read named the next, both zero before one.
 type ScopeStatus struct {
 	ReadAt, ReadDue time.Time
-	Scope           string
+	Scope, Name     string
 	Detail          string
 	Held            []HeldSet
 	Kind            config.ScopeKind
@@ -195,7 +195,7 @@ func (g *generation) scopeStatuses() []ScopeStatus {
 	out := make([]ScopeStatus, 0, len(g.cfg.Scopes))
 	for i := range g.cfg.Scopes {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
-		st := ScopeStatus{Scope: sc.cfg.Key, Kind: sc.cfg.Kind, Detail: g.scopeDetail(sc), ReadAt: sc.readAt, ReadDue: sc.readDue}
+		st := ScopeStatus{Scope: sc.cfg.Key, Name: sc.cfg.Name, Kind: sc.cfg.Kind, Detail: g.scopeDetail(sc), ReadAt: sc.readAt, ReadDue: sc.readDue}
 		st.Serving = st.Detail == ""
 		for _, b := range g.l.books {
 			if s := g.sets[b]; s.scope == sc && s.held {
@@ -240,8 +240,11 @@ func (l *ledger) runnerCounts(h int) []RunnerCounts {
 func (g *generation) orphans(sets []github.ScaleSet) []Orphan {
 	out := make([]Orphan, 0, len(sets))
 	for _, ss := range sets {
+		if sc := g.scopeConfig(ss.Scope); sc != nil {
+			ss.Name = sc.Name
+		}
 		o := Orphan{ScaleSet: ss}
-		if sc := g.scopeOf(ss.Scope); sc != nil {
+		if sc := g.scopes[ss.Scope]; sc != nil {
 			o.Queued = len(sc.jobsOf(ss.Profile))
 		}
 		out = append(out, o)
@@ -258,7 +261,7 @@ func (g *generation) unserved() []SetCounts {
 		for j := range g.cfg.Profiles {
 			pr := &g.cfg.Profiles[j]
 			if n := len(sc.jobsOf(pr.Name)); n > 0 && g.bookOf(sc.cfg.Key, pr.Name) == nil {
-				out = append(out, SetCounts{Scope: sc.cfg.Key, Profile: pr.Name, Queued: n})
+				out = append(out, SetCounts{Scope: sc.cfg.Key, Name: sc.cfg.Name, Profile: pr.Name, Queued: n})
 			}
 		}
 	}

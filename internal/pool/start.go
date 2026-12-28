@@ -104,7 +104,7 @@ func (g *generation) start(parent context.Context, j launch) {
 		}
 		g.mu.Unlock()
 		if parent.Err() == nil {
-			g.log.Warn("Registering a runner failed, so the start is retried", "scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name, "error", err)
+			g.log.Warn("Registering a runner failed, so the start is retried", "scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 		}
 		g.poke()
 		return
@@ -152,12 +152,12 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	case !held || err == nil:
 	case refused:
 		g.log.Warn("A host refused a runner, so its registration is removed and its slot freed", "host", h.cfg.Name,
-			"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name, "error", err)
+			"scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 		g.unregister(ctx, b.ss.Scope, r.name, r.id)
 		wake(h.wake)
 	case !errors.Is(ctx.Err(), context.Canceled):
 		g.log.Warn("A host did not answer a runner's start, so the start is sent again by name", "host", h.cfg.Name,
-			"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name, "error", err)
+			"scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 	}
 	g.poke()
 }
@@ -202,15 +202,17 @@ func (g *generation) removals(key string) map[string]int64 {
 	return g.departed[key]
 }
 
-// scopeConfig is the settings' scope with key, or a dropped one an earlier
-// generation held, which its runners deregister under; nil for one no
-// generation of this process held. It reads only what takeOver set before
-// the generation runs, so it takes no lock.
+// scopeConfig is the settings' scope with key, or one they no longer serve,
+// which its runners deregister under; nil for one GitHub's last readings do not
+// know. It reads nothing that changes, so it takes no lock.
 func (g *generation) scopeConfig(key string) *config.Scope {
 	if sc := g.scopes[key]; sc != nil {
 		return sc.cfg
 	}
-	return g.gone[key]
+	if sc, ok := g.place(key); ok {
+		return &sc
+	}
+	return nil
 }
 
 // unregisterPending retries every registration removal still owed.

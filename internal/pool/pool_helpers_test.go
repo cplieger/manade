@@ -92,7 +92,7 @@ func (m *smodel) session(s *sset) *fakeSession {
 // rewrite before the stop makes sure.
 func (m *smodel) routed(s *sset) bool {
 	i := slices.IndexFunc(m.r.cfg.Scopes, func(sc config.Scope) bool { return sc.Key == s.scope })
-	return i >= 0 && !m.r.cfg.Scopes[i].Stopping && m.r.cfg.Scopes[i].Usable(s.profile)
+	return i >= 0 && m.r.cfg.Scopes[i].Usable(s.profile)
 }
 
 func (m *smodel) queue(s *sset, n int) {
@@ -412,8 +412,11 @@ func (m *smodel) reconfigure(in *bytesIn) {
 		cfg.Pool.HeadReserve = config.MillisOf(time.Duration(in.n(4)) * time.Minute)
 	case 5:
 		if len(cfg.Scopes) > 0 {
-			sc := &cfg.Scopes[in.n(len(cfg.Scopes))]
-			sc.Stopping = !sc.Stopping
+			if sc := &cfg.Scopes[in.n(len(cfg.Scopes))]; len(sc.Profiles) > 0 {
+				turnOff(cfg, sc.Key)
+			} else {
+				sc.Profiles, sc.Leaving = sc.Leaving, nil
+			}
 		}
 	case 6:
 		m.retire(cfg, m.sets[in.n(len(m.sets))])
@@ -454,9 +457,8 @@ func (m *smodel) addScope(cfg *config.Config) {
 }
 
 // settle commits what the settings owner does with each stop the pool
-// handed over at the revision in force: the scope written off, or the
-// profile taken from it. A stop of
-// an older revision is dropped.
+// handed over at the revision in force: the profile taken from the scope, and
+// a scope with none left dropped. A stop of an older revision is dropped.
 func (m *smodel) settle() {
 	cfg, ended := cloneConfig(m.r.cfg), false
 	for _, call := range m.r.settler.take() {
@@ -465,11 +467,8 @@ func (m *smodel) settle() {
 		}
 		for _, st := range call.ended {
 			ended = true
-			if st.Profile == "" {
-				cfg.Scopes = slices.DeleteFunc(cfg.Scopes, func(sc config.Scope) bool { return sc.Key == st.Scope })
-				continue
-			}
 			takeAway(cfg, st.Profile, st.Scope)
+			cfg.Scopes = slices.DeleteFunc(cfg.Scopes, func(sc config.Scope) bool { return len(sc.Profiles)+len(sc.Leaving) == 0 })
 		}
 	}
 	if ended {

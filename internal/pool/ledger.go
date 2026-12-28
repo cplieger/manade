@@ -325,8 +325,8 @@ func sum(xs []int) int {
 	return n
 }
 
-// standOrder is the order standing slots are offered in: organization and
-// enterprise scale sets by when their last standing slot ended, never-held
+// standOrder is the order standing slots are offered in: organization
+// scale sets by when their last standing slot ended, never-held
 // first, then repository scale sets, most recently assigned first.
 func (l *ledger) standOrder() []int {
 	order := make([]int, len(l.books))

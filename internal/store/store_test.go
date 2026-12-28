@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/manade/internal/serving"
 )
 
 func open(t *testing.T, dir string) *Store {
@@ -88,8 +89,9 @@ func full(t *testing.T, s *Store) {
 		t.Fatal(err)
 	}
 	if err := errors.Join(
-		s.RecordRoute(t.Context(), &Route{Scope: "acme/app", Variable: "MANADE_RUNNER", Value: "small", WrittenAt: at}),
-		s.RecordScaleSets(t.Context(), []ScaleSet{{Scope: "acme/app", Profile: "small", ID: 3, EnsuredAt: at}}),
+		s.SaveServes(t.Context(), []serving.Row{{Repository: 11, Account: 1, Profile: "small", Since: at, Leaving: at}}),
+		s.RecordRoute(t.Context(), &Route{Scope: "repo/11", Variable: "MANADE_RUNNER", Value: "small", WrittenAt: at}),
+		s.RecordScaleSets(t.Context(), []ScaleSet{{Scope: "repo/11", Profile: "small", ID: 3, EnsuredAt: at}}),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +130,7 @@ func TestAStoreIsMadeOnceAndHeldByOne(t *testing.T) {
 		t.Errorf("a second holder = %v, want ErrLocked", err)
 	}
 	mustClose(t, s)
-	if err := s.RecordRoute(t.Context(), &Route{Scope: "acme/app"}); !errors.Is(err, ErrClosed) {
+	if err := s.RecordRoute(t.Context(), &Route{Scope: "repo/11"}); !errors.Is(err, ErrClosed) {
 		t.Errorf("a save after Close = %v, want ErrClosed", err)
 	}
 	again := open(t, dir)
@@ -167,7 +169,7 @@ func TestWriteHealth(t *testing.T) {
 	s := newStore(t)
 	old := writeLease
 	t.Cleanup(func() { writeLease = old })
-	save := func(ctx context.Context) error { return s.RecordRoute(ctx, &Route{Scope: "acme/app", WrittenAt: at}) }
+	save := func(ctx context.Context) error { return s.RecordRoute(ctx, &Route{Scope: "repo/11", WrittenAt: at}) }
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := save(gone); err == nil || s.WriteFailures() != 0 {
@@ -198,7 +200,7 @@ func TestASaveNobodyKnowsOfStopsTheStore(t *testing.T) {
 	s := open(t, t.TempDir())
 	defer func() { _ = s.Close() }()
 	storetest.LoseTrack(t, s.db, storetest.Lost)
-	if err := s.RecordRoute(t.Context(), &Route{Scope: "acme/app", WrittenAt: at}); !errors.Is(err, sqlitestore.ErrUnknown) {
+	if err := s.RecordRoute(t.Context(), &Route{Scope: "repo/11", WrittenAt: at}); !errors.Is(err, sqlitestore.ErrUnknown) {
 		t.Errorf("the save = %v, want ErrUnknown", err)
 	}
 	select {

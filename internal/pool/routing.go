@@ -24,7 +24,7 @@ type Route struct {
 // the pool last wrote it, which tells a hand-set value from the pool's.
 type routeRecords interface {
 	Routes(ctx context.Context) ([]Route, error)
-	// RecordRoute replaces the record of rt's scope, compared without case.
+	// RecordRoute replaces the record of rt's scope.
 	RecordRoute(ctx context.Context, rt Route, at time.Time) error
 }
 
@@ -69,7 +69,7 @@ func (g *generation) routing(ctx context.Context, all bool, now time.Time) {
 		return
 	}
 	for _, j := range g.routesDue(all, now) {
-		rec, recorded := recs[urlform.FoldHostASCII(j.sc.cfg.Key)]
+		rec, recorded := recs[j.sc.cfg.Key]
 		var prev *Route
 		if recorded {
 			prev = &rec
@@ -98,12 +98,12 @@ func (g *generation) routesDue(all bool, now time.Time) []routeJob {
 	var due []routeJob
 	for i := range g.cfg.Scopes {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
-		if sc.cfg.Kind == config.ScopeEnterprise || !all && (!sc.routed.IsZero() || now.Sub(sc.routeTry) < routeRetry) {
+		if !sc.cfg.WriteVariable || !all && (!sc.routed.IsZero() || now.Sub(sc.routeTry) < routeRetry) {
 			continue
 		}
 		sc.routeTry = now
 		value := sc.cfg.DefaultProfile
-		if sc.cfg.Stopping || sc.public {
+		if sc.public || !sc.cfg.Usable(value) {
 			value = ""
 		}
 		due = append(due, routeJob{sc, value})
@@ -111,11 +111,10 @@ func (g *generation) routesDue(all bool, now time.Time) []routeJob {
 	return due
 }
 
-// route brings scope's routing variable to want. GitHub's value is left
-// alone when it differs from want while the pool's last write was want: a
-// user set it by hand. Otherwise it is written, since want then is a change
-// the user made to the row. A renamed variable is deleted under its old
-// name where it still holds the pool's last value.
+// route brings scope's routing variable to want. A value a user set by hand
+// (theirs) is left alone. Otherwise it is written, since want then is a change
+// the user made to the row. A renamed variable is deleted under its old name
+// where it still holds the pool's last value.
 func (g *generation) route(ctx context.Context, scope *config.Scope, want Route, prev *Route) (RouteStatus, error) {
 	st := RouteStatus{Scope: want.Scope, Variable: want.Variable, State: routeSet}
 	cur, found, err := g.gh.REST.Variable(ctx, scope, want.Variable)
@@ -124,7 +123,7 @@ func (g *generation) route(ctx context.Context, scope *config.Scope, want Route,
 	}
 	st.Value, st.Found = cur, found
 	holds := found && cur == want.Value || !found && want.Value == ""
-	if !holds && prev != nil && *prev == want {
+	if !holds && theirs(cur, &want, prev) {
 		st.State = routeHandSet
 		if found && !g.usableBy(scope, cur) {
 			st.State = routeNamesNoProfile
@@ -144,6 +143,16 @@ func (g *generation) route(ctx context.Context, scope *config.Scope, want Route,
 		return st, g.reg.recordRoute(ctx, want)
 	}
 	return st, nil
+}
+
+// theirs reports that a user set cur, a value that is not want: the pool's last
+// write, prev, was want already, or there is nothing to write and cur is not
+// the pool's to delete.
+func theirs(cur string, want, prev *Route) bool {
+	if want.Value == "" && (prev == nil || cur != prev.Value) {
+		return true
+	}
+	return prev != nil && *prev == *want
 }
 
 // write sets scope's variable name to value, or deletes it for none.
@@ -192,18 +201,18 @@ func (g *generation) routed(sc *scope, st *RouteStatus, err error, at time.Time)
 	}
 	switch st.State {
 	case routeForbidden:
-		g.log.Warn("The credential may not write the scope's runner variable, so set it by hand", "scope", sc.cfg.Key, "variable", st.Variable, "error", err)
+		g.log.Warn("The credential may not write the scope's runner variable, so set it by hand", "scope", sc.cfg.Name, "variable", st.Variable, "error", err)
 	case routeFailed:
-		g.log.Warn("Writing the scope's runner variable failed, so it is retried every minute", "scope", sc.cfg.Key, "variable", st.Variable, "error", err)
+		g.log.Warn("Writing the scope's runner variable failed, so it is retried every minute", "scope", sc.cfg.Name, "variable", st.Variable, "error", err)
 	case routeHandSet:
-		g.log.Info("The scope's runner variable was set by hand, so the pool leaves it alone", "scope", sc.cfg.Key, "variable", st.Variable)
+		g.log.Info("The scope's runner variable was set by hand, so the pool leaves it alone", "scope", sc.cfg.Name, "variable", st.Variable)
 	case routeNamesNoProfile:
-		g.log.Warn("The scope's runner variable was set by hand to no profile it may use, so its jobs get no runner", "scope", sc.cfg.Key, "variable", st.Variable)
+		g.log.Warn("The scope's runner variable was set by hand to no profile it may use, so its jobs get no runner", "scope", sc.cfg.Name, "variable", st.Variable)
 	case routeSet, routePending:
 	}
 }
 
-// routes answers the store's route records by scope without case, reading
+// routes answers the store's route records by scope, reading
 // them on first use; a failed read is logged and tried again at the next
 // routing.
 func (r *Registry) routes(ctx context.Context) (map[string]Route, error) {
@@ -219,7 +228,7 @@ func (r *Registry) routes(ctx context.Context) (map[string]Route, error) {
 	}
 	r.routeRecs = map[string]Route{}
 	for _, rt := range got {
-		r.routeRecs[urlform.FoldHostASCII(rt.Scope)] = rt
+		r.routeRecs[rt.Scope] = rt
 	}
 	return r.routeRecs, nil
 }
@@ -231,7 +240,7 @@ func (r *Registry) recordRoute(ctx context.Context, rt Route) error {
 	if err := r.d.Routes.RecordRoute(ctx, rt, r.now()); err != nil {
 		return err
 	}
-	r.routeRecs[urlform.FoldHostASCII(rt.Scope)] = rt
+	r.routeRecs[rt.Scope] = rt
 	return nil
 }
 
@@ -241,7 +250,7 @@ func (g *generation) routeStatuses() []RouteStatus {
 	var out []RouteStatus
 	for i := range g.cfg.Scopes {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
-		if sc.cfg.Kind == config.ScopeEnterprise {
+		if !sc.cfg.WriteVariable {
 			continue
 		}
 		st := sc.route

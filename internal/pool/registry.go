@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -88,6 +87,9 @@ type Settings struct {
 	Config   *config.Config
 	GitHub   *GitHub
 	Sections map[string]Section
+	// Place answers the scope a key names, also one that is no longer served,
+	// and false for one GitHub's last readings do not know.
+	Place    func(key string) (config.Scope, bool)
 	Revision uint64
 }
 
@@ -120,7 +122,7 @@ type Registry struct {
 	// unrecorded, each scale set an ensure answered that is not written yet,
 	// the newest by scope and profile.
 	recorded, unrecorded map[setKey]github.ScaleSet
-	// routeRecs holds the store's route records by scope without case once
+	// routeRecs holds the store's route records by scope once
 	// read, nil before.
 	routeRecs map[string]Route
 	// unreadable holds the recorded scale sets whose last read failed.
@@ -457,7 +459,7 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 	}
 	var fresh []github.ScaleSet
 	for k, ss := range r.unrecorded {
-		if r.recorded[k] == ss {
+		if r.recorded[k].ID == ss.ID {
 			delete(r.unrecorded, k)
 		} else {
 			fresh = append(fresh, ss)
@@ -482,15 +484,19 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) {
 // it fails.
 func (r *Registry) prune(ctx context.Context, g *generation) {
 	for _, ss := range r.orphaned(g.cfg) {
-		scope := g.settingsOf(ss.Scope)
-		found, err := g.gh.ScaleSets.Exists(ctx, &scope, ss)
+		var found bool
+		var err error
+		// One whose repository is not to be seen any more went with it.
+		if scope := g.scopeConfig(ss.Scope); scope != nil {
+			found, err = g.gh.ScaleSets.Exists(ctx, scope, ss)
+		}
 		if ctx.Err() != nil {
 			return
 		}
 		r.rmu.Lock()
 		k := keyOf(ss)
 		if err != nil && !r.unreadable[k] {
-			r.d.Log.Warn("Reading a recorded scale set failed, so its record is kept until a read tells", "scope", ss.Scope, "profile", ss.Profile, "id", ss.ID, "error", err)
+			r.d.Log.Warn("Reading a recorded scale set failed, so its record is kept until a read tells", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID, "error", err)
 		}
 		if r.unreadable[k] = err != nil; err == nil {
 			delete(r.unreadable, k)
@@ -507,15 +513,15 @@ func (r *Registry) prune(ctx context.Context, g *generation) {
 func (r *Registry) drop(ctx context.Context, ss github.ScaleSet) {
 	r.rmu.Lock()
 	defer r.rmu.Unlock()
-	if r.recorded[keyOf(ss)] != ss {
+	if r.recorded[keyOf(ss)].ID != ss.ID {
 		return
 	}
 	if err := r.d.Records.DropScaleSet(ctx, ss, r.now()); err != nil {
-		r.d.Log.Warn("Dropping the record of a scale set GitHub no longer has failed, so the next check drops it", "scope", ss.Scope, "profile", ss.Profile, "error", err)
+		r.d.Log.Warn("Dropping the record of a scale set GitHub no longer has failed, so the next check drops it", "scope", ss.Name, "profile", ss.Profile, "error", err)
 		return
 	}
 	delete(r.recorded, keyOf(ss))
-	r.d.Log.Info("GitHub no longer has an orphaned scale set, so its record is dropped", "scope", ss.Scope, "profile", ss.Profile, "id", ss.ID)
+	r.d.Log.Info("GitHub no longer has an orphaned scale set, so its record is dropped", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
 }
 
 // orphaned answers the recorded scale sets cfg would not ensure, each
@@ -532,7 +538,7 @@ func (r *Registry) orphaned(cfg *config.Config) []github.ScaleSet {
 	var out []github.ScaleSet
 	for _, ss := range known {
 		_, ok := cfg.Profile(ss.Profile)
-		if !ok || !slices.ContainsFunc(cfg.Scopes, func(s config.Scope) bool { return urlform.EqualASCIIFold(s.Key, ss.Scope) && s.Serves(ss.Profile) }) {
+		if !ok || !slices.ContainsFunc(cfg.Scopes, func(s config.Scope) bool { return s.Key == ss.Scope && s.Serves(ss.Profile) }) {
 			out = append(out, ss)
 		}
 	}
@@ -542,5 +548,4 @@ func (r *Registry) orphaned(cfg *config.Config) []github.ScaleSet {
 	return out
 }
 
-// keyOf names a scale set's record: its scope, without case, and profile.
-func keyOf(ss github.ScaleSet) setKey { return setKey{urlform.FoldHostASCII(ss.Scope), ss.Profile} }
+func keyOf(ss github.ScaleSet) setKey { return setKey{ss.Scope, ss.Profile} }

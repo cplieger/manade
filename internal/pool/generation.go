@@ -56,10 +56,9 @@ type generation struct {
 	// settled holds each stop handed to the settler.
 	settled map[setKey]bool
 	// departed holds, by scope key, the registration removals owed in
-	// scopes the settings no longer hold, and gone those scopes' settings
-	// while a stray or a removal names them.
+	// scopes the settings no longer hold.
 	departed map[string]map[string]int64
-	gone     map[string]*config.Scope
+	place    func(key string) (config.Scope, bool)
 	hosts    []*host
 	wg       sync.WaitGroup
 	rev      uint64
@@ -78,18 +77,18 @@ func newGeneration(r *Registry, s *Settings) *generation {
 		gh = noCredential
 	}
 	g := &generation{
-		reg: r, d: &r.d, gh: gh, credentialed: s.GitHub != nil, cfg: cfg, sections: s.Sections, rev: s.Revision, log: r.d.Log, now: r.now,
+		reg: r, d: &r.d, gh: gh, credentialed: s.GitHub != nil, cfg: cfg, sections: s.Sections, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
 		l: newLedger(cfg), booting: true, kick: make(chan struct{}, 1), verify: make(chan struct{}, 1), reensure: make(chan struct{}, 1),
-		scopes: map[string]*scope{}, sets: map[*book]*set{}, settled: map[setKey]bool{}, departed: map[string]map[string]int64{}, gone: map[string]*config.Scope{}, born: r.now(),
+		scopes: map[string]*scope{}, sets: map[*book]*set{}, settled: map[setKey]bool{}, departed: map[string]map[string]int64{}, born: r.now(),
 	}
 	for i := range cfg.Hosts {
 		g.hosts = append(g.hosts, &host{cfg: &cfg.Hosts[i], want: make(chan struct{}, 1), wake: make(chan struct{}, 1)})
 	}
 	for i := range cfg.Scopes {
-		// A scope this generation adds is read at once. An enterprise scope
-		// has no routing variable, so it is routed from the start.
+		// A scope this generation adds is read at once. One whose variable is
+		// not the pool's is routed from the start.
 		sc := &scope{cfg: &cfg.Scopes[i], unregister: map[string]int64{}, waits: map[waitKey]*dwell{}, wanted: true}
-		if sc.cfg.Kind == config.ScopeEnterprise {
+		if !sc.cfg.WriteVariable {
 			sc.routed = g.born
 		}
 		g.scopes[cfg.Scopes[i].Key] = sc
@@ -225,7 +224,7 @@ func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 	defer g.mu.Unlock()
 	if err != nil {
 		if sc.ensureErr == nil && ctx.Err() == nil && !errors.Is(err, errNoCredential) {
-			g.log.Warn("Ensuring a scope's scale sets failed, so the scope is not served until a retry succeeds", "scope", sc.cfg.Key, "error", err)
+			g.log.Warn("Ensuring a scope's scale sets failed, so the scope is not served until a retry succeeds", "scope", sc.cfg.Name, "error", err)
 		}
 		sc.ensureErr = err
 		return
@@ -374,7 +373,6 @@ func (g *generation) takeOver(old *generation) {
 	for name, st := range old.l.strays {
 		g.takeStray(old, name, &st, at)
 	}
-	g.keepGone(old)
 	for i := range g.hosts {
 		if g.hosts[i].st != nil {
 			g.judge(i)
@@ -396,27 +394,6 @@ func (g *generation) takeRemovals(old *generation) {
 	for key, o := range old.scopes {
 		if g.scopes[key] == nil && len(o.unregister) > 0 {
 			g.departed[key] = o.unregister
-		}
-	}
-}
-
-// keepGone keeps the settings of each scope g drops that a stray or an
-// owed removal still names; both locks are held and the strays taken.
-func (g *generation) keepGone(old *generation) {
-	named := map[string]bool{}
-	for _, st := range g.l.strays {
-		named[st.scope] = true
-	}
-	for key := range g.departed {
-		named[key] = true
-	}
-	for key := range named {
-		switch {
-		case g.scopes[key] != nil:
-		case old.scopes[key] != nil:
-			g.gone[key] = old.scopes[key].cfg
-		case old.gone[key] != nil:
-			g.gone[key] = old.gone[key]
 		}
 	}
 }

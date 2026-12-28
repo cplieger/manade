@@ -18,7 +18,7 @@ import (
 var queueLayout = []config.Scope{served("acme/app", "small", "large")}
 
 const (
-	runsPath = "/repos/acme/app/actions/runs"
+	runsPath = "/repositories/11/actions/runs"
 	listQ    = runsPath + "?status=queued&per_page=100"
 	listIP   = runsPath + "?status=in_progress&per_page=100"
 	listW    = runsPath + "?status=waiting&per_page=100"

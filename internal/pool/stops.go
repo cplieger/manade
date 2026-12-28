@@ -1,15 +1,13 @@
 package pool
 
 import (
-	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 )
 
-// Stop is one stopping state of the settings as the pool reads it:
-// a scope turned off (Profile empty) or a profile leaving a scope, with its
-// scale sets' queued and assigned jobs, and for a repository scope the
-// queued jobs its last read named, which Stop now leaves queued. Ended
+// Stop is a profile that leaves a scope as the pool reads it, with its scale
+// set's queued and assigned jobs, and for a repository scope the queued jobs
+// its last read named, which Stop now leaves queued. Ended
 // reports that every one of them has run, read from statistics GitHub sent
 // and a queue read that both came after this generation was built.
 type Stop struct {
@@ -37,21 +35,11 @@ func (g *generation) stops() []Stop {
 	var out []Stop
 	for i := range g.cfg.Scopes {
 		sc := &g.cfg.Scopes[i]
-		if !sc.Stopping {
-			for _, profile := range sc.Leaving {
-				st := Stop{Scope: sc.Key, Profile: profile, Ended: true}
-				g.count(&st, sc.Key, profile)
-				out = append(out, st)
-			}
-			continue
+		for _, profile := range sc.Leaving {
+			st := Stop{Scope: sc.Key, Profile: profile, Ended: true}
+			g.count(&st, sc.Key, profile)
+			out = append(out, st)
 		}
-		st := Stop{Scope: sc.Key, Ended: true}
-		for j := range g.cfg.Profiles {
-			if pr := &g.cfg.Profiles[j]; sc.Serves(pr.Name) {
-				g.count(&st, sc.Key, pr.Name)
-			}
-		}
-		out = append(out, st)
 	}
 	return out
 }
@@ -63,7 +51,7 @@ func (g *generation) stops() []Stop {
 // or that is public leaves the scale set nothing the pool can run; one
 // with no scale set recorded yet cannot be read, so it has not ended.
 func (g *generation) count(st *Stop, key, profile string) {
-	sc := g.scopeOf(key)
+	sc := g.scopes[key]
 	switch {
 	case sc == nil || sc.public:
 		return
@@ -83,32 +71,6 @@ func (g *generation) count(st *Stop, key, profile string) {
 	since := sc.routed
 	fresh := !since.IsZero() && b.asg.at.After(since) && (sc.cfg.Kind != config.ScopeRepo || sc.readAt.After(since) && !sc.partial)
 	st.Ended = st.Ended && fresh && queued == 0 && stats.Assigned == 0
-}
-
-// scopeOf finds the scope with key, compared without case as GitHub does.
-func (g *generation) scopeOf(key string) *scope {
-	for k, sc := range g.scopes {
-		if urlform.EqualASCIIFold(k, key) {
-			return sc
-		}
-	}
-	return nil
-}
-
-// settingsOf answers the settings of the scope with key: the generation's,
-// a dropped scope's it still keeps, or else the scope the key names.
-func (g *generation) settingsOf(key string) config.Scope {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if sc := g.scopeOf(key); sc != nil {
-		return *sc.cfg
-	}
-	for k, sc := range g.gone {
-		if urlform.EqualASCIIFold(k, key) {
-			return *sc
-		}
-	}
-	return config.ScopeOf(key)
 }
 
 // settle hands the settler each stop that ended and that this generation
