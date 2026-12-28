@@ -569,8 +569,8 @@ func (g *fakeGitHub) SetVariable(ctx context.Context, s *config.Place, name, val
 func (g *fakeGitHub) DeleteVariable(_ context.Context, s *config.Place, name string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.varErr != nil {
-		return g.varErr
+	if err := cmp.Or(g.varErr, g.writeErr); err != nil {
+		return err
 	}
 	delete(g.vars, varKey(s.Key, name))
 	g.varOps = append(g.varOps, "delete "+s.Key+" "+name)

@@ -16,8 +16,9 @@ const (
 	// recheckEvery is the pass that reads every scope's visibility, idle and
 	// public ones included.
 	recheckEvery = 10 * time.Minute
-	// pruneEvery is how often scale sets that nobody needs are looked for.
-	pruneEvery = time.Minute
+	// pruneEvery is how often scale sets that nobody needs are looked for, and
+	// heardAfter how long a start waits with that for hosts that do not answer.
+	pruneEvery, heardAfter = time.Minute, 10 * time.Minute
 	// proofTick is how often the loop looks for a read due.
 	proofTick = 5 * time.Second
 	// refreshMargin is how long before proofAge a scope polls keep above
@@ -146,6 +147,7 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 	sc.wanted, sc.read = false, at
 	switch {
 	case err != nil:
+		sc.off = time.Time{}
 		if sc.failed.IsZero() {
 			sc.failed = at
 			g.d.Reread()
@@ -177,6 +179,9 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Name, "after", at.Sub(sc.failed).String())
 		}
 		sc.failed, sc.proof = time.Time{}, at
+		if sc.off.IsZero() && !at.Before(g.offFrom(sc)) {
+			sc.off = at
+		}
 		g.poke()
 	}
 	g.gate()

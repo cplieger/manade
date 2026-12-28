@@ -401,3 +401,28 @@ func TestARepositoryThatLeavesIsWrittenOff(t *testing.T) {
 		t.Errorf("rows %+v, %v; want none", known.Serves, err)
 	}
 }
+
+// An account the App is no longer installed at is asked nothing, as one with no key.
+func TestAnAccountWithoutTheAppHasNoSide(t *testing.T) {
+	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())
+	connectTo(t, fakeAt(t, "app"))
+	saveToken(t, st, secrets, "key", "text")
+	serveIn(t, st, 11)
+	a, _ := feedOver(t, st, secrets)
+	if err := a.read(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for problem, want := range map[string]int{"": 1, accounts.ProblemNotInstalled: 0} {
+		known, err := st.Accounts(t.Context())
+		if err != nil || len(known) != 1 {
+			t.Fatalf("accounts %+v, %v", known, err)
+		}
+		known[0].Problem = problem
+		if _, err := st.NoteAccount(t.Context(), &known[0]); err != nil {
+			t.Fatal(err)
+		}
+		if s, _, err := a.settings(t.Context()); err != nil || len(s.Sides) != want || len(s.Config.Repos) != 1 {
+			t.Errorf("with the problem %q: %d sides, %d repositories, %v; want %d and the repository kept", problem, len(s.Sides), len(s.Config.Repos), err, want)
+		}
+	}
+}

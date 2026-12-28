@@ -136,8 +136,9 @@ type scope struct {
 	// above its assignments, which keeps the proof refreshed.
 	proof, read, failed, above time.Time
 	// written is when this generation last put the list of an organization's runner
-	// group right.
-	written time.Time
+	// group right, and off when the first reading of it began that says who is off it
+	// (offFrom), zero until one has.
+	written, off time.Time
 	// ensureErr is why the scope's scale sets could not be ensured, nil
 	// once they are; the ensure loop retries it.
 	ensureErr error

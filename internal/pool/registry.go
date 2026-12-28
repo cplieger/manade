@@ -147,8 +147,10 @@ type Registry struct {
 	attempts map[string]Route
 	// undeleted holds the recorded scale sets whose last deletion failed.
 	undeleted map[setKey]bool
-	// listed holds each host whose runners were listed in this process.
+	// listed holds each host whose runners were listed in this process, which began
+	// at began.
 	listed  map[string]bool
+	began   time.Time
 	changed chan struct{}
 	// syncing holds one element while a sync runs.
 	syncing chan struct{}
@@ -336,6 +338,9 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 	old := r.current()
 	var g *generation
 	if old == nil {
+		r.lmu.Lock()
+		r.began = r.now()
+		r.lmu.Unlock()
 		g = newGeneration(r, s)
 		g.ensure(ctx)
 	} else {
@@ -565,9 +570,12 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) error {
 // its last runner is gone, and drops its record. A failure is logged once while it
 // lasts, and the next pass tries again.
 func (r *Registry) prune(ctx context.Context, g *generation) {
+	if !r.heard(g.cfg) {
+		return
+	}
 	for _, ss := range r.orphaned(g.cfg) {
-		scope := g.scopeConfig(ss.Scope)
-		if scope == nil || !g.connected(&scope.Place) || r.opened(keyOf(ss)) || g.runs(ss) {
+		scope := r.deletable(g, ss)
+		if scope == nil {
 			continue
 		}
 		ss.Name = scope.Name
@@ -595,6 +603,30 @@ func (r *Registry) end(k setKey, s *session) {
 	s.cancel()
 	delete(r.sessions, k)
 	r.closing[k] = s.done
+}
+
+// deletable answers the scope ss is deleted at, nil while it is not. One that is
+// still served waits, with its jobs, for a repair of its profile's settings.
+func (r *Registry) deletable(g *generation, ss github.ScaleSet) *config.Scope {
+	if sc := g.scopes[ss.Scope]; sc != nil && sc.cfg.Serves(ss.Profile) {
+		return nil
+	}
+	scope := g.scopeConfig(ss.Scope)
+	if scope == nil || !g.connected(&scope.Place) || r.opened(keyOf(ss)) || g.runs(ss) {
+		return nil
+	}
+	return scope
+}
+
+// heard reports that every host has listed its runners in this process, or had the
+// time to: until then nobody knows whose jobs still run.
+func (r *Registry) heard(cfg *config.Config) bool {
+	r.lmu.Lock()
+	defer r.lmu.Unlock()
+	if r.now().Sub(r.began) >= heardAfter {
+		return true
+	}
+	return !slices.ContainsFunc(cfg.Hosts, func(h config.Host) bool { return !r.listed[h.Name] })
 }
 
 // opened reports a session on the scale set k, also one whose close GitHub has not

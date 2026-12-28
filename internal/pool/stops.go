@@ -64,7 +64,7 @@ func (g *generation) stops() []Stop {
 // counts none. A public scope leaves nothing the pool can run;
 // a profile whose
 // scale set is not made yet has not ended, but one whose name somebody else has at
-// GitHub never got a job.
+// GitHub never got a job, and with no key for the account none can come.
 func (g *generation) count(st *Stop, r *repo) {
 	sc := r.at(st.Profile)
 	if sc == nil || sc.public {
@@ -72,7 +72,8 @@ func (g *generation) count(st *Stop, r *repo) {
 	}
 	b := g.bookOf(sc.cfg.Key, st.Profile)
 	if b == nil {
-		_, st.Ended = sc.taken[st.Profile]
+		_, taken := sc.taken[st.Profile]
+		st.Ended = taken || !g.connected(&sc.cfg.Place)
 		return
 	}
 	st.Jobs = r.jobsOf(st.Profile)
@@ -159,8 +160,11 @@ func (g *generation) gone(o *serving.Out, deleted func() bool) bool {
 	if sc == nil || !sc.cfg.Serves(o.Profile) {
 		return deleted()
 	}
+	if _, taken := sc.taken[o.Profile]; taken { // so nothing of ours is there
+		return true
+	}
 	b := g.bookOf(o.Scope, o.Profile)
-	return b != nil && sc.private() && !sc.unsure && !sc.proof.Before(g.offFrom(sc)) && b.asg.began.After(sc.proof) && sc.assigned(b, nil) == 0
+	return b != nil && sc.private() && !sc.unsure && !sc.off.IsZero() && b.asg.began.After(sc.off) && sc.assigned(b, nil) == 0
 }
 
 // offFrom is from when on a reading of sc's runner group says who is off its list.
@@ -174,8 +178,7 @@ func (g *generation) offFrom(sc *scope) time.Time {
 
 // outDue reports that a repository waits to be read off sc's runner group.
 func (g *generation) outDue(sc *scope, now time.Time) bool {
-	from := g.offFrom(sc)
-	return sc.failed.IsZero() && sc.proof.Before(from) && !now.Before(from) && slices.ContainsFunc(g.out, func(o serving.Out) bool { return o.Scope == sc.cfg.Key })
+	return sc.failed.IsZero() && sc.off.IsZero() && !now.Before(g.offFrom(sc)) && slices.ContainsFunc(g.out, func(o serving.Out) bool { return o.Scope == sc.cfg.Key })
 }
 
 // runs reports a runner of ss, which the settings serve no more, on a host.

@@ -57,6 +57,8 @@ type RouteStatus struct {
 	Variable, Value string
 	State           RouteState
 	Found           bool
+	// unseen reports a variable the key may not even read.
+	unseen bool
 }
 
 // routing sets, rewrites or deletes the routing variable of each scope due:
@@ -140,6 +142,7 @@ func (g *generation) route(ctx context.Context, repo *config.Repo, want Route, p
 	st := RouteStatus{Variable: want.Variable, State: routeSet}
 	cur, found, err := g.side(&repo.Place).REST.Variable(ctx, &repo.Place, want.Variable)
 	if err != nil {
+		st.unseen = errors.Is(err, github.ErrVariablesForbidden)
 		return st, err
 	}
 	st.Value, st.Found = cur, found
@@ -233,17 +236,19 @@ func (g *generation) usableBy(repo *config.Repo, name string) bool {
 }
 
 // routed records a routing of r begun at at; g.mu is held. A repository whose
-// variable the credential may not write stays unsettled, so its stops hold
-// until the user sets it by hand or uses Stop now.
+// variable the key may read and not write stays unsettled, so its stops hold until
+// the user sets it by hand. One it may not even read is settled, since nobody would
+// ever tell that it changed.
 func (g *generation) routed(r *repo, st *RouteStatus, err error, at time.Time) {
 	before := r.route.State
+	if r.routed.IsZero() && (err == nil || st.unseen) {
+		r.routed = at
+	}
 	switch {
 	case errors.Is(err, github.ErrVariablesForbidden):
 		st.State = routeForbidden
 	case err != nil:
 		st.State = routeFailed
-	case r.routed.IsZero():
-		r.routed = at
 	}
 	r.route = *st
 	if st.State == before {

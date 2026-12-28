@@ -148,6 +148,25 @@ func TestARepositoryIsReadOffItsRunnerGroup(t *testing.T) {
 			t.Errorf("gone %+v, deleted %+v; want the repository gone and the set kept", got, r.deletions())
 		}
 	})
+	// An idle set's proof is renewed about as often as its questions come back.
+	t.Run("while the list is read again and again", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t)
+		r.now = r.now.Add(outAfter + time.Second)
+		r.pass()
+		began := r.now.Add(time.Second)
+		r.now = began.Add(40 * time.Second)
+		r.p.mu.Lock()
+		r.p.wantProof(r.p.scopes["orga/small"])
+		r.p.mu.Unlock()
+		r.pass()
+		r.now = r.now.Add(10 * time.Second)
+		r.reg.Polled(r.shared().ss, &github.Poll{Started: began, Ended: r.now, Stats: &github.Stats{}, Idle: true})
+		r.pass()
+		if got := r.takeGone(); !slices.Equal(got, r.out) {
+			t.Errorf("gone %+v, want %+v by the question that began after the first right reading", got, r.out)
+		}
+	})
 	t.Run("a job of it still came", func(t *testing.T) {
 		t.Parallel()
 		r := setup(t)
@@ -291,6 +310,87 @@ func TestARepositoryLeavesWhereTheNameIsTaken(t *testing.T) {
 	}
 	if r.small() != nil || len(ran) != 1 || ran[0].Scope != app {
 		t.Errorf("ended %+v with the scale set %+v, want the repository's leaving ended", ran, r.small())
+	}
+}
+
+// A repository that leaves when its account's key goes has left too.
+func TestARepositoryLeavesWithItsKey(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.listed(app, "small", 1)
+	r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
+	r.pass()
+	if got := r.settler.take(); len(got) != 0 {
+		t.Fatalf("ended %+v with a job that waits", got)
+	}
+	r.sides = map[int64]*GitHub{}
+	r.apply(cloneConfig(r.cfg))
+	r.pass()
+	if got := r.settler.take(); len(got) != 1 || len(got[0].ran) != 1 {
+		t.Errorf("ended %+v without a key, want the repository's leaving", got)
+	}
+}
+
+// A profile a rule stops waits for somebody to repair it, and so do its jobs at
+// GitHub.
+func TestAStoppedProfileKeepsItsScaleSet(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, twoProfiles())
+	r.commit(func(cfg *config.Config) {
+		cfg.Profiles = slices.DeleteFunc(slices.Clone(cfg.Profiles), func(p config.Profile) bool { return p.Name == "small" })
+	})
+	r.minute()
+	if got := r.deletions(); len(got) != 0 || r.storedSet(app, "small").ID == 0 {
+		t.Errorf("deleted %+v, want the scale set kept", got)
+	}
+}
+
+// After a start nobody knows whose jobs run on a host that has not answered yet, so
+// nothing is deleted until it does or has had its time.
+func TestNothingIsDeletedBeforeTheHostsAreHeard(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		then func(*rig)
+	}{
+		"it answers":    {func(r *rig) { r.hosts[0].set(func(f *fakeHost) { f.down = false }) }},
+		"it stays away": {func(r *rig) { r.now = r.now.Add(heardAfter) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := quietRig(t, oneHost())
+			r.hosts[0].set(func(f *fakeHost) { f.down = true })
+			r.commit(func(cfg *config.Config) { cfg.Repos = nil })
+			r.restart()
+			r.minute()
+			if got := r.deletions(); len(got) != 0 {
+				t.Fatalf("deleted %+v before the host was heard", got)
+			}
+			tc.then(r)
+			r.pass()
+			r.minute()
+			if got := r.deletions(); len(got) != 1 {
+				t.Errorf("deletions %+v then, want one", got)
+			}
+		})
+	}
+}
+
+// Where the name of the runner group is somebody else's, nothing of ours is there.
+func TestARepositoryIsGoneWhereTheGroupIsTaken(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, numbered())
+	r.gh.set(func(g *fakeGitHub) {
+		g.gone[goneKey("orga/small", r.shared().ss.ID)] = true
+		g.names[setKey{"orga/small", "small"}] = github.Taken{Name: "manade-small", ID: 9, Group: true}
+	})
+	r.reg.Lost(r.shared().ss)
+	r.restart()
+	r.out = []serving.Out{outOf("orga/small")}
+	r.commit(func(cfg *config.Config) { takeAway(cfg, "small", orgCLI); cfg.Repos = cfg.Repos[:1]; seat(cfg) })
+	r.pass()
+	r.pass()
+	if got := r.takeGone(); r.shared() != nil || !slices.Equal(got, r.out) {
+		t.Errorf("gone %+v with the scale set %+v, want %+v", got, r.shared(), r.out)
 	}
 }
 

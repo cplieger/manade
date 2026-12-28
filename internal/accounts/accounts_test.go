@@ -280,7 +280,7 @@ func TestAnAppReachesEachAccountItIsInstalledAt(t *testing.T) {
 
 	r.github(usual(), acmeOwner)
 	r.read()
-	r.want("taken off alice", map[string]string{"alice": problemNotInstalled, "acme": ""}, []string{"alice/app", "alice/web*", "acme/api"}, app)
+	r.want("taken off alice", map[string]string{"alice": ProblemNotInstalled, "acme": ""}, []string{"alice/app", "alice/web*", "acme/api"}, app)
 
 	r.github([]*githubtest.Repo{private(app, "renamed", aliceOwner), private(web, "web", aliceOwner)}, aliceOwner, acmeOwner)
 	r.read()

@@ -22,8 +22,9 @@ const (
 	problemReconnect = "reconnect"
 	// problemSuspended is an installation somebody suspended at GitHub.
 	problemSuspended = "installation_suspended"
-	// problemNotInstalled is an account the App is no longer installed at.
-	problemNotInstalled = "not_installed"
+	// ProblemNotInstalled is an account the App is no longer installed at, so its key
+	// reaches nothing there.
+	ProblemNotInstalled = "not_installed"
 	// problemOthers is a key all of whose accounts have another key.
 	problemOthers = "accounts_have_a_key"
 	// problemUnread is a reading that failed with no code.
@@ -114,7 +115,7 @@ func (r *Reader) readApp(ctx context.Context, key *store.Credential) (problem st
 		}
 		owns = owns || own
 	}
-	return none(seen, owns), r.absent(ctx, key, seen, problemNotInstalled)
+	return none(seen, owns), r.absent(ctx, key, seen, ProblemNotInstalled)
 }
 
 // none is the problem of a key that reaches accounts and has none of them.

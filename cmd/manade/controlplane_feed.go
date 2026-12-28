@@ -308,7 +308,7 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 }
 
 // sidesOf answers the pool's side of each account, none for an account whose key
-// is gone or has no text any more. The side of a key stays the same for as long
+// is gone, has no text any more or reaches nothing there. The side of a key stays the same for as long
 // as its text does, so the pool keeps its sessions.
 func (a *feed) sidesOf(ctx context.Context, known *store.GitHub) (map[int64]*pool.GitHub, error) {
 	byKey, held := map[string]*pool.GitHub{}, map[keyText]*pool.GitHub{}
@@ -332,7 +332,7 @@ func (a *feed) sidesOf(ctx context.Context, known *store.GitHub) (map[int64]*poo
 	a.sides = held
 	out := map[int64]*pool.GitHub{}
 	for i := range known.Accounts {
-		if side := byKey[known.Accounts[i].Credential]; side != nil {
+		if side := byKey[known.Accounts[i].Credential]; side != nil && known.Accounts[i].Problem != accounts.ProblemNotInstalled {
 			out[known.Accounts[i].ID] = side
 		}
 	}
