@@ -100,7 +100,7 @@ type HostView struct {
 	Profiles []string
 	Runners  []RunnerCounts
 	Reserved Resources
-	// ImageRefresh is the host's images.refresh.
+	// ImageRefresh is how often the host looks for newer images.
 	ImageRefresh time.Duration
 	// Connected reports an open connection; Current, Status running the
 	// section the generation delivers the host; ProbeFailed, that the last
@@ -157,7 +157,7 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 	_, connected := g.d.Links.Host(h.cfg.Name)
 	v := HostView{
 		Host: h.cfg.Name, Seen: h.st, Probe: h.report, Reconciled: h.passed, ReconcileDue: h.beat.Add(reconcileLease),
-		ImageRefresh: h.cfg.ImageRefresh, Connected: connected, Serving: h.serving(now), Accepting: h.cfg.Accepting,
+		ImageRefresh: g.cfg.Pool.ImageRefresh.Duration(), Connected: connected, Serving: h.serving(now), Accepting: h.cfg.Accepting,
 		EgressOpen: h.cfg.Egress.Open, ProbeFailed: h.fprint != "" && h.failed == h.fprint,
 	}
 	switch {

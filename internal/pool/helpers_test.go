@@ -41,14 +41,14 @@ type profileSpec struct {
 }
 
 func testConfig(hosts []hostSpec, profiles []profileSpec) *config.Config {
-	cfg := &config.Config{HeadReserveAfter: 2 * time.Minute}
+	cfg := &config.Config{Pool: config.Pool{HeadReserve: config.MillisOf(2 * time.Minute)}}
 	for _, h := range hosts {
-		cfg.Hosts = append(cfg.Hosts, config.Host{Name: h.name, Accepting: true, Capacity: config.Capacity{
+		cfg.Hosts = append(cfg.Hosts, config.Host{Name: h.name, Accepting: true, Room: &config.Room{
 			MilliCPUs: h.cpus * 1000, Memory: h.mem * gib, Disk: h.disk * gib, MaxRunners: h.max,
 		}})
 	}
 	for _, p := range profiles {
-		cfg.Profiles = append(cfg.Profiles, config.Profile{Name: p.name, Hosts: p.hosts, MilliCPUs: p.cpus * 1000, Memory: p.mem * gib, Disk: p.disk * gib, MaxRunners: p.max})
+		cfg.Profiles = append(cfg.Profiles, config.Profile{Name: p.name, Hosts: p.hosts, MaxRunners: p.max, MilliCPUs: p.cpus * 1000, Memory: p.mem * gib, Disk: p.disk * gib})
 	}
 	return cfg
 }

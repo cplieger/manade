@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/cplieger/manade/internal/config"
 )
 
 // No job is ever stuck: whatever boots, budgets, assignments, exits,
@@ -40,7 +42,7 @@ func randomWorld(t testing.TB, in *bytesIn) *world {
 		profiles = append(profiles, p)
 	}
 	cfg := testConfig(hosts, profiles)
-	cfg.HeadReserveAfter = time.Duration(in.n(4)) * time.Minute
+	cfg.Pool.HeadReserve = config.MillisOf(time.Duration(in.n(4)) * time.Minute)
 	var sets []setSpec
 	for i := range 2 + in.n(3) {
 		sets = append(sets, setSpec{scope: fmt.Sprintf("acme/r%d", i), profile: profiles[in.n(len(profiles))].name, org: in.n(5) == 0})
@@ -198,7 +200,7 @@ func randomRig(t testing.TB, in *bytesIn) *smodel {
 		scopes = append(scopes, fmt.Sprintf("acme/r%d", i))
 	}
 	cfg := poolConfig(hosts, profiles, scopes...)
-	cfg.HeadReserveAfter = time.Duration(in.n(4)) * time.Minute
+	cfg.Pool.HeadReserve = config.MillisOf(time.Duration(in.n(4)) * time.Minute)
 	m := newModel(quietRig(t, cfg))
 	for _, h := range m.r.hosts {
 		h.enrolled = in.n(2) == 0

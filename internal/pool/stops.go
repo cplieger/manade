@@ -38,23 +38,20 @@ func (g *generation) stops() []Stop {
 	for i := range g.cfg.Scopes {
 		sc := &g.cfg.Scopes[i]
 		if !sc.Stopping {
+			for _, profile := range sc.Leaving {
+				st := Stop{Scope: sc.Key, Profile: profile, Ended: true}
+				g.count(&st, sc.Key, profile)
+				out = append(out, st)
+			}
 			continue
 		}
 		st := Stop{Scope: sc.Key, Ended: true}
 		for j := range g.cfg.Profiles {
-			if pr := &g.cfg.Profiles[j]; pr.Serves(sc.Key) {
+			if pr := &g.cfg.Profiles[j]; sc.Serves(pr.Name) {
 				g.count(&st, sc.Key, pr.Name)
 			}
 		}
 		out = append(out, st)
-	}
-	for j := range g.cfg.Profiles {
-		pr := &g.cfg.Profiles[j]
-		for _, key := range pr.Retiring {
-			st := Stop{Scope: key, Profile: pr.Name, Ended: true}
-			g.count(&st, key, pr.Name)
-			out = append(out, st)
-		}
 	}
 	return out
 }

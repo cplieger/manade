@@ -34,7 +34,7 @@ func (d Dials) Narrows(prev Dials) bool {
 // PolicyHash answers the hash of what host section h's rules are built
 // from: dns, egress and network.subnet, and the dial targets d that fill
 // the exception sets. A host reports it, and a proof counts only while it
-// is the running section's, so a change to a profile, images.refresh or
+// is the running section's, so a change to a profile, the refresh interval or
 // capacity keeps the proof.
 func PolicyHash(h *config.Host, d Dials) string {
 	return digest("manade policy\n", struct {

@@ -19,7 +19,7 @@ func TestABlockedConnectionEndsAtOnce(t *testing.T) {
 		return "out=$(timeout 5 bash -c '</dev/tcp/" + addr + "/443' 2>&1); echo \"$out\"; [[ $out == *'No route to host'* ]]"
 	}
 	profile := func(name, script string) string {
-		return strconv.Quote(name) + `: {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/bash", "-c", ` + strconv.Quote(script) + `]}`
+		return strconv.Quote(name) + `: {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/bash", "-c", ` + strconv.Quote(script) + `]}`
 	}
 	for _, tc := range []struct {
 		name, host string

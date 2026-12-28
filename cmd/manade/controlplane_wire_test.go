@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,7 +109,8 @@ func TestGitHubSideFollowsTheCredential(t *testing.T) {
 // Every host of the settings has the section the pool delivers it, under the
 // hash the host will report for it.
 func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
-	s, err := poolSettings(firstBoot, 3, nil)
+	set, scopes := firstBoot()
+	s, err := poolSettings(set, scopes, 3, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,8 +123,37 @@ func TestPoolSettingsHoldEachHostsSection(t *testing.T) {
 		if hash, err := sec.Body.Hash(); err != nil || hash != sec.Hash || sec.Body.Revision != 3 {
 			t.Errorf("section of %s = %+v; its settings hash to %s, %v", name, sec, hash, err)
 		}
-		if _, err := config.ParseSection(&config.Self{Name: name}, sec.Body.Settings); err != nil {
+		if _, err := config.ParsePart(&config.Self{Name: name}, sec.Body.Settings); err != nil {
 			t.Errorf("%s refuses its section: %v", name, err)
+		}
+	}
+}
+
+// A profile that could get out of its host's job rules is in no part and in
+// nothing the pool serves, whatever let it into the settings, and the log
+// names it. One that is only too small keeps running.
+func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
+	set := config.Defaults()
+	escapes, small := set.Profiles["default"], set.Profiles["default"]
+	escapes.Access, escapes.Privileged, small.Memory = []string{"github:1"}, true, 1<<20
+	set.Profiles["escapes"], set.Profiles["small"] = escapes, small
+	log := &syncBuffer{}
+	s, err := poolSettings(set, nil, 1, nil, slog.New(slog.NewTextHandler(log, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Config.Profile("escapes"); ok || strings.Contains(string(s.Sections["default"].Body.Settings), "escapes") {
+		t.Errorf("the pool serves it: %s", s.Sections["default"].Body.Settings)
+	}
+	if _, ok := s.Config.Profile("small"); !ok || !strings.Contains(string(s.Sections["default"].Body.Settings), "small") {
+		t.Error("the pool leaves out a profile no rule stops")
+	}
+	for _, want := range []string{
+		`level=ERROR msg="A profile runs nowhere until its settings are repaired" profile=escapes finding="profiles[escapes].container.privileged: needs_open_host"`,
+		`level=WARN msg="A setting is outside what this version takes, so somebody should look at it" finding="profiles[small].container.memory_bytes: range"`,
+	} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("the log lacks %s:\n%s", want, log)
 		}
 	}
 }

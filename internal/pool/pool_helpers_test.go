@@ -92,8 +92,7 @@ func (m *smodel) session(s *sset) *fakeSession {
 // rewrite before the stop makes sure.
 func (m *smodel) routed(s *sset) bool {
 	i := slices.IndexFunc(m.r.cfg.Scopes, func(sc config.Scope) bool { return sc.Key == s.scope })
-	pr, ok := m.r.cfg.Profile(s.profile)
-	return i >= 0 && !m.r.cfg.Scopes[i].Stopping && ok && pr.Allowed(s.scope) && !pr.Deleting && !slices.Contains(pr.Retiring, s.scope)
+	return i >= 0 && !m.r.cfg.Scopes[i].Stopping && m.r.cfg.Scopes[i].Usable(s.profile)
 }
 
 func (m *smodel) queue(s *sset, n int) {
@@ -381,7 +380,7 @@ func (m *smodel) reconfigure(in *bytesIn) {
 		cpus, mem := int64(1<<40), int64(1<<40)
 		for _, name := range pr.Hosts {
 			h, _ := cfg.Host(name)
-			cpus, mem = min(cpus, h.Capacity.MilliCPUs/1000), min(mem, h.Capacity.Memory/gib)
+			cpus, mem = min(cpus, h.Room.MilliCPUs/1000), min(mem, h.Room.Memory/gib)
 		}
 		pr.MilliCPUs, pr.Memory = (1+int64(in.n(int(cpus))))*1000, (1+int64(in.n(int(mem))))*gib
 	case 1:
@@ -390,7 +389,7 @@ func (m *smodel) reconfigure(in *bytesIn) {
 		pr := &cfg.Profiles[in.n(len(cfg.Profiles))]
 		var fit []string
 		for i := range cfg.Hosts {
-			if c := cfg.Hosts[i].Capacity; c.MilliCPUs >= pr.MilliCPUs && c.Memory >= pr.Memory {
+			if c := cfg.Hosts[i].Room; c.MilliCPUs >= pr.MilliCPUs && c.Memory >= pr.Memory {
 				fit = append(fit, cfg.Hosts[i].Name)
 			}
 		}
@@ -407,10 +406,10 @@ func (m *smodel) reconfigure(in *bytesIn) {
 				cpus, mem = max(cpus, pr.MilliCPUs/1000), max(mem, pr.Memory/gib)
 			}
 		}
-		h.Capacity.MilliCPUs, h.Capacity.Memory = (cpus+int64(in.n(8)))*1000, (mem+int64(in.n(16)))*gib
-		h.Capacity.MaxRunners = []int{0, 0, 2, 4}[in.n(4)]
+		h.Room.MilliCPUs, h.Room.Memory = (cpus+int64(in.n(8)))*1000, (mem+int64(in.n(16)))*gib
+		h.Room.MaxRunners = []int{0, 0, 2, 4}[in.n(4)]
 	case 4:
-		cfg.HeadReserveAfter = time.Duration(in.n(4)) * time.Minute
+		cfg.Pool.HeadReserve = config.MillisOf(time.Duration(in.n(4)) * time.Minute)
 	case 5:
 		if len(cfg.Scopes) > 0 {
 			sc := &cfg.Scopes[in.n(len(cfg.Scopes))]
@@ -433,32 +432,30 @@ func (m *smodel) reconfigure(in *bytesIn) {
 // retire has s's profile leave s's scope, or come back to it when it is
 // leaving already.
 func (*smodel) retire(cfg *config.Config, s *sset) {
-	pr, ok := cfg.Profile(s.profile)
+	i := slices.IndexFunc(cfg.Scopes, func(sc config.Scope) bool { return sc.Key == s.scope })
 	switch {
-	case !ok || !pr.Serves(s.scope) || !slices.ContainsFunc(cfg.Scopes, func(sc config.Scope) bool { return sc.Key == s.scope }):
-	case slices.Contains(pr.Retiring, s.scope):
-		pr.Retiring = slices.DeleteFunc(slices.Clone(pr.Retiring), func(k string) bool { return k == s.scope })
-	default:
-		pr.Retiring = append(slices.Clone(pr.Retiring), s.scope)
+	case i < 0:
+	case cfg.Scopes[i].Usable(s.profile):
+		leave(cfg, s.profile, s.scope)
+	case cfg.Scopes[i].Serves(s.profile):
+		sc := takeAway(cfg, s.profile, s.scope)[0]
+		sc.Profiles = append(sc.Profiles, s.profile)
 	}
 }
 
-// addScope serves a new repository scope with every profile that serves
-// it, each a scale set GitHub models from then on.
+// addScope serves a new repository scope with every profile, each a scale set GitHub models from then on.
 func (m *smodel) addScope(cfg *config.Config) {
 	m.added++
 	key := fmt.Sprintf("acme/n%d", m.added)
-	cfg.Scopes = append(cfg.Scopes, config.Scope{Key: key, Owner: "acme", Repo: fmt.Sprintf("n%d", m.added), Kind: config.ScopeRepo, DefaultProfile: defaultOf(cfg, key)})
+	cfg.Scopes = append(cfg.Scopes, scopeOf(cfg, key))
 	for i := range cfg.Profiles {
-		if cfg.Profiles[i].Serves(key) {
-			m.sets = append(m.sets, &sset{scope: key, profile: cfg.Profiles[i].Name})
-		}
+		m.sets = append(m.sets, &sset{scope: key, profile: cfg.Profiles[i].Name})
 	}
 }
 
 // settle commits what the settings owner does with each stop the pool
 // handed over at the revision in force: the scope written off, or the
-// retiring entry cleared with the scope taken from the profile. A stop of
+// profile taken from it. A stop of
 // an older revision is dropped.
 func (m *smodel) settle() {
 	cfg, ended := cloneConfig(m.r.cfg), false
@@ -472,15 +469,7 @@ func (m *smodel) settle() {
 				cfg.Scopes = slices.DeleteFunc(cfg.Scopes, func(sc config.Scope) bool { return sc.Key == st.Scope })
 				continue
 			}
-			pr, _ := cfg.Profile(st.Profile)
-			pr.Retiring = slices.DeleteFunc(slices.Clone(pr.Retiring), func(k string) bool { return k == st.Scope })
-			if pr.Scopes == nil {
-				pr.Scopes = []string{}
-				for _, sc := range cfg.Scopes {
-					pr.Scopes = append(pr.Scopes, sc.Key)
-				}
-			}
-			pr.Scopes = slices.DeleteFunc(slices.Clone(pr.Scopes), func(k string) bool { return k == st.Scope })
+			takeAway(cfg, st.Profile, st.Scope)
 		}
 	}
 	if ended {

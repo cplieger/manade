@@ -3,7 +3,6 @@ package config
 import (
 	"cmp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -48,17 +47,12 @@ func (e *Egress) Posture() Posture {
 }
 
 func (a *Allow) text() string {
-	protocol := map[Protocol]string{ProtocolTCP: "tcp", ProtocolUDP: "udp", ProtocolBoth: "both"}[a.Protocol]
 	ranges := slices.SortedFunc(slices.Values(a.Ports), func(x, y PortRange) int {
 		return cmp.Or(cmp.Compare(x.First, y.First), cmp.Compare(x.Last, y.Last))
 	})
-	ports := make([]string, 0, len(ranges))
-	for _, r := range ranges {
-		s := strconv.Itoa(int(r.First))
-		if r.Last != r.First {
-			s += "-" + strconv.Itoa(int(r.Last))
-		}
-		ports = append(ports, s)
+	ports := make([]string, len(ranges))
+	for i, r := range ranges {
+		ports[i] = r.String()
 	}
-	return protocol + " " + a.To.String() + " " + strings.Join(ports, ",")
+	return string(a.Protocol) + " " + a.To.String() + " " + strings.Join(ports, ",")
 }

@@ -163,7 +163,7 @@ func TestAHostTokenRefusalOfTheEnrolmentKeepsItsCode(t *testing.T) {
 		code string
 	}{
 		"held name":       {hostlink.NameInUse("an enrolled host holds this name"), "host_name_in_use"},
-		"address unset":   {&httpwire.Error{Code: codes.HostAddressUnusable, Message: "pool.host_address is empty"}, "host_address_unusable"},
+		"address unset":   {&httpwire.Error{Code: codes.HostAddressUnusable, Message: "installation.host_address is empty"}, "host_address_unusable"},
 		"listener not up": {&httpwire.Error{Code: codes.HostListenerDown, Message: "the host listener is not serving"}, "host_listener_down"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -195,7 +195,7 @@ type userCheck struct {
 func (m *Manager) checkFor(ctx context.Context, cfg *config.Profile, img *docker.Image, isNew bool, user *userCheck) (agent, error) {
 	ag, err := agentOf(img)
 	if err == nil {
-		err = shippedLabel(cfg.RunnerImage, img)
+		err = shippedLabel(cfg, img)
 	}
 	if err == nil && isNew && jobspec.NeedsUserCheck(cfg) {
 		if !user.done {
@@ -210,11 +210,8 @@ func (m *Manager) checkFor(ctx context.Context, cfg *config.Profile, img *docker
 // label: not a job image this host's contract was built for.
 var errNotShipped = errors.New("the image lacks its manade.runner-image label")
 
-func shippedLabel(name string, img *docker.Image) error {
-	if name == "" {
-		return nil
-	}
-	if img.Config.Labels[docker.LabelRunnerImage] != name {
+func shippedLabel(p *config.Profile, img *docker.Image) error {
+	if p.Shipped() && img.Config.Labels[docker.LabelRunnerImage] != p.Image {
 		return errNotShipped
 	}
 	return nil

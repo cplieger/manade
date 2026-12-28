@@ -103,10 +103,10 @@ type profileBook struct {
 }
 
 func newLedger(cfg *config.Config) *ledger {
-	l := &ledger{byName: map[string]int{}, strays: map[string]stray{}, held: make([]bool, len(cfg.Hosts)), need: make([]res, len(cfg.Hosts)), reserveAfter: cfg.HeadReserveAfter}
+	l := &ledger{byName: map[string]int{}, strays: map[string]stray{}, held: make([]bool, len(cfg.Hosts)), need: make([]res, len(cfg.Hosts)), reserveAfter: cfg.Pool.HeadReserve.Duration()}
 	hostAt := map[string]int{}
 	for i := range cfg.Hosts {
-		c := &cfg.Hosts[i].Capacity
+		c := cfg.Hosts[i].Budget()
 		hb := hostBook{budget: res{c.MilliCPUs, c.Memory, unbounded, unbounded}, ready: make([]bool, len(cfg.Profiles)), reported: c.MilliCPUs == 0}
 		if c.Disk > 0 {
 			hb.budget.disk, hb.disk = c.Disk, true

@@ -48,7 +48,7 @@ func TestAJobReachesOnlyWhatWasOpened(t *testing.T) {
 		return `if out=$(timeout 20 bash -c '</dev/tcp/` + addr + `/` + port + `' 2>&1); then echo ` + name + `=open; ` +
 			`elif [[ $out == *"No route to host"* ]]; then echo ` + name + `=refused; else echo "` + name + `=$out"; fi; `
 	}
-	profile := `"reach": {"runner_image": "base", "cpus": 1, "memory": "512MiB", "scopes": ["acme/app"], "command": ["/bin/bash", "-c", ` +
+	profile := `"reach": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/bash", "-c", ` +
 		strconv.Quote(try("github", "github.com", "443")+try("public", public, publicPort)+try("home", home, homePort)) + `]}`
 
 	h := startHost(t, newControlPlane(t), []string{"MANADE_ALLOW_PRIVATE=" + home})
@@ -68,7 +68,7 @@ func TestAJobReachesOnlyWhatWasOpened(t *testing.T) {
 		}
 	}
 	allow := func(addr string) string {
-		return fmt.Sprintf(`{"egress": {"internet": true, "allow": [{"to": %q, "ports": [%s]}]}}`, addr, homePort)
+		return fmt.Sprintf(`{"egress": {"internet": true, "allow": [{"to": %q, "ports": ["%s"], "protocol": "tcp"}]}}`, addr, homePort)
 	}
 	for i, tc := range []struct {
 		when, host, want string
@@ -91,7 +91,7 @@ func TestAJobReachesOnlyWhatWasOpened(t *testing.T) {
 	}
 	_, err := h.deliver(9, settings(allow("10.213.0.2"), profile))
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
-	if !ok || !slices.ContainsFunc(sr.Errors, func(p hostapi.SectionProblem) bool { return p.Path == "hosts[default].egress.allow[0].to" }) {
+	if !ok || !slices.ContainsFunc(sr.Errors, func(p hostapi.SectionProblem) bool { return p.Path == "network.egress.allow[0].to" }) {
 		t.Errorf("an address the machine's own line does not name = %v, want it refused at its place", err)
 	}
 }

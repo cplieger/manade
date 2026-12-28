@@ -179,7 +179,7 @@ func TestAnEnrolledHostsDialOrder(t *testing.T) {
 }
 
 // Every upgrade answered writes the address it went over as the last good
-// one, and a section's pool.host_address is saved as the newest.
+// one, and a section's host_address is saved as the newest.
 func TestTheHostsTwoAddresses(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
 	id.Newest, id.LastGood = "10.0.0.1:7464", "10.0.0.2:7464"

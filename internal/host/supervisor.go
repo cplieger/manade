@@ -385,7 +385,7 @@ func (s *supervisor) refusalOf(ctx context.Context, err error, b *booting, unboo
 		return nil
 	}
 	b.written = true
-	return []hostapi.SectionProblem{{Path: config.HostPath(s.self.Name) + "." + se.at, Message: failureText(err)}}
+	return []hostapi.SectionProblem{{Path: "network." + se.at, Message: failureText(err)}}
 }
 
 // booting is what the boots of one run left in the namespace.
@@ -606,7 +606,7 @@ func (s *supervisor) warnNoMemoryLimit(sv *served, cg *platform.Cgroup) {
 // mounts.
 func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, ms []platform.Mount) error {
 	s.images = images.New(&images.Config{
-		Daemon: s.dk, Host: h, RegistryAuth: s.self.RegistryAuth, Lookup: lookupRegistry, ByName: s.net.gitHubName, Log: s.log,
+		Daemon: s.dk, Host: h, Refresh: sv.Config.Pool.ImageRefresh.Duration(), RegistryAuth: s.self.RegistryAuth, Lookup: lookupRegistry, ByName: s.net.gitHubName, Log: s.log,
 		Keep:    images.Keep{Runner: func(n string) bool { return s.runners.holds(n) }, ProbeLeftover: func(r string) bool { return s.prober.Leftover(r) }},
 		Version: s.opts.Version, StateDir: stateDir, Binary: binaryPath, Profiles: sv.Profiles,
 		Tidied: func() { s.runners.tidied() },
@@ -673,7 +673,7 @@ func (s *supervisor) apply(cfg *config.Config, h *config.Host) {
 	sv := s.newServed(cfg, h)
 	s.served.Store(sv)
 	s.runners.setServed(sv)
-	s.images.Reload(h, sv.Profiles)
+	s.images.Reload(h, cfg.Pool.ImageRefresh.Duration(), sv.Profiles)
 	s.supersede()
 }
 
@@ -702,8 +702,16 @@ func (s *supervisor) host() *config.Host {
 }
 
 // checked answers the profiles host h serves whose limits it can enforce;
-// each refused one is logged.
+// each refused one is logged, and what the rules have against the others.
 func (s *supervisor) checked(cfg *config.Config, h *config.Host, spec *jobspec.Host) []*config.Profile {
+	for i := range cfg.Findings {
+		f := &cfg.Findings[i]
+		if f.Stops != "" {
+			s.log.Error("A profile is refused on this host until its settings are repaired", "profile", f.Stops, "finding", f.String())
+		} else {
+			s.log.Warn("A setting is outside what this version takes, so somebody should look at it", "finding", f.String())
+		}
+	}
 	var out []*config.Profile
 	for _, p := range servedProfiles(cfg, h.Name) {
 		if err := spec.Check(p); err != nil {
@@ -755,7 +763,7 @@ func (s *supervisor) dialsChanged() {
 	s.supersede()
 }
 
-// addressRestarts reports a section whose pool.host_address an enrolled
+// addressRestarts reports a section whose installation.host_address an enrolled
 // host dials in a family its namespace lacks, which only a restart gives
 // it; MANADE_CONTROL_PLANE, when set, is the only target.
 func (s *supervisor) addressRestarts(next *accepted) bool {
@@ -763,7 +771,7 @@ func (s *supervisor) addressRestarts(next *accepted) bool {
 		return false
 	}
 	d, enrolled := s.link.dials()
-	a := next.cfg.HostAddress
+	a := next.cfg.Installation.HostAddress
 	return enrolled && a != "" && a != d.Newest && s.net.lacksFamily(a)
 }
 

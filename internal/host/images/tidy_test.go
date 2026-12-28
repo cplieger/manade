@@ -37,7 +37,7 @@ func TestTidy(t *testing.T) {
 		synctest.Wait()
 		hs.d.addContainer(docker.Summary{ID: "running", Labels: map[string]string{jobspec.LabelRunner: "runner-a"}}, "sha256:a1")
 		// The browser profile leaves the config.
-		hs.m.Reload(internetHost(), []*config.Profile{profileOf("small", "base")})
+		hs.m.Reload(internetHost(), testRefresh, []*config.Profile{profileOf("small", "base")})
 		synctest.Wait()
 
 		hs.d.mu.Lock()
@@ -194,7 +194,7 @@ func TestTidiedFollowsEachPass(t *testing.T) {
 		if got := calls(); !slices.Equal(got, []bool{true}) {
 			t.Errorf("Tidied calls %v, want one, after the asked pass removed the leftover", got)
 		}
-		time.Sleep(internetHost().ImageRefresh + time.Second)
+		time.Sleep(testRefresh + time.Second)
 		synctest.Wait()
 		if got := calls(); len(got) != 2 {
 			t.Errorf("Tidied calls %v, want a second after the periodic pass", got)

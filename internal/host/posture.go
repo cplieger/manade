@@ -81,7 +81,7 @@ func (n *hostNet) ready(ctx context.Context, p *posture) error {
 			return step("egress.internet", "GitHub's domain list could not be read", err)
 		}
 	}
-	return step("dns", "GitHub's API name did not resolve through the section's resolvers", netsetup.CheckName(ctx, p.host.Load(), n.seams.Lookup))
+	return step("dns", "GitHub's API name did not resolve through the section's resolvers", netsetup.CheckName(ctx, n.seams.Lookup))
 }
 
 // rulesGuard answers the running posture's guard.
