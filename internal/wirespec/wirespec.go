@@ -25,7 +25,7 @@ const (
 // Host answers the registry of the host API's derived table.
 func Host() (*wiregen.Registry, error) {
 	return goOnly(hostapi.Table(), wiregen.OpenAPIInfo{
-		Title: "manade host API", Version: "3",
+		Title:       "manade host API",
 		Description: "The API a runner host serves to the control plane over the link it opened.",
 	})
 }
@@ -33,7 +33,7 @@ func Host() (*wiregen.Registry, error) {
 // Admin answers the registry of the admin socket's derived table.
 func Admin() (*wiregen.Registry, error) {
 	return goOnly(admin.Table(), wiregen.OpenAPIInfo{
-		Title: "manade admin socket", Version: "1",
+		Title:       "manade admin socket",
 		Description: "The host-only verbs the control plane serves on its admin socket to `manade admin`.",
 	})
 }
