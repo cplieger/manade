@@ -570,7 +570,7 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) error {
 // its last runner is gone, and drops its record. A failure is logged once while it
 // lasts, and the next pass tries again.
 func (r *Registry) prune(ctx context.Context, g *generation) {
-	if !r.heard(g.cfg) {
+	if !r.heard(g) {
 		return
 	}
 	for _, ss := range r.orphaned(g.cfg) {
@@ -618,15 +618,15 @@ func (r *Registry) deletable(g *generation, ss github.ScaleSet) *config.Scope {
 	return scope
 }
 
-// heard reports that every host has listed its runners in this process, or had the
-// time to: until then nobody knows whose jobs still run.
-func (r *Registry) heard(cfg *config.Config) bool {
+// heard reports that the runners of every host are known, or that each had the time
+// to say: until then nobody knows whose jobs still run.
+func (r *Registry) heard(g *generation) bool {
 	r.lmu.Lock()
-	defer r.lmu.Unlock()
-	if r.now().Sub(r.began) >= heardAfter {
-		return true
-	}
-	return !slices.ContainsFunc(cfg.Hosts, func(h config.Host) bool { return !r.listed[h.Name] })
+	since := r.now().Sub(r.began)
+	r.lmu.Unlock()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return since >= heardAfter || !slices.ContainsFunc(g.hosts, func(h *host) bool { return !h.settled })
 }
 
 // opened reports a session on the scale set k, also one whose close GitHub has not

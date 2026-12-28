@@ -180,7 +180,7 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 		}
 		sc.failed, sc.proof = time.Time{}, at
 		if sc.off.IsZero() && !at.Before(g.offFrom(sc)) {
-			sc.off = at
+			sc.off = g.now()
 		}
 		g.poke()
 	}

@@ -85,6 +85,23 @@ func TestVariableReadAndDelete(t *testing.T) {
 	}
 }
 
+// An App that may only read variables is not asked for a token that writes them:
+// GitHub would refuse it, and a variable that could be read would look unreadable.
+func TestVariableIsReadWithTheRightToRead(t *testing.T) {
+	f := newFake(t)
+	cfg, gh := load(t, true, appLayout)
+	r, _, _ := newTestREST(t, f, gh)
+	f.app(42, "/repos/acme/app/installation")
+	f.route(varPath+"/MANADE_RUNNER", jsonOK(`{"name":"MANADE_RUNNER","value":"large"}`))
+	if v, found, err := r.Variable(t.Context(), &scope(t, cfg, "acme/app").Place, "MANADE_RUNNER"); v != "large" || !found || err != nil {
+		t.Fatalf("Variable = %q, %v, %v; want large", v, found, err)
+	}
+	got := mints(t, f, mint42)
+	if want := map[string]string{"metadata": "read", "actions_variables": "read"}; len(got) != 1 || !maps.Equal(got[0].Permissions, want) || !slices.Equal(got[0].Repositories, []int64{11}) {
+		t.Errorf("tokens = %+v, want one with %v over app alone", got, want)
+	}
+}
+
 // A credential refused the permission reads ErrVariablesForbidden, so the
 // user is told to set the variable by hand; a rate limit is no refusal.
 func TestVariableForbidden(t *testing.T) {
