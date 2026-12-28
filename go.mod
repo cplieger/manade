@@ -12,7 +12,7 @@ require (
 	github.com/cplieger/go/errcode v1.0.0-dev.9
 	github.com/cplieger/go/filesafe v1.3.0-dev.23
 	github.com/cplieger/go/health/v2 v2.1.0-dev.17
-	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.1
+	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.2
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.39
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.80
 	github.com/cplieger/go/httpwire v1.0.0-dev.108
@@ -37,6 +37,7 @@ require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/httpcache v1.2.0-dev.24 // indirect
+	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.2 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.23 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
