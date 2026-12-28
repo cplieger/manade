@@ -34,8 +34,9 @@ type Repository struct {
 // belongs to it: a repository that moves leaves the old one.
 type Row struct {
 	// Leaving is when the repository began to leave, zero while its new jobs
-	// may use the profile.
-	Leaving             time.Time
+	// may use the profile. Out is since when none of its jobs runs any more and
+	// GitHub has to take it out, zero before.
+	Leaving, Out        time.Time
 	Profile             string
 	Repository, Account int64
 }
@@ -46,9 +47,10 @@ type pair struct {
 }
 
 // Next answers the rows the settings and repos ask for now, before being the
-// last ones. A pair nobody asks for any more leaves, and stays until its last
-// job has run. It is gone at once where no job of it may run: its repository is
-// public, elsewhere or not to be seen, or its profile is no more.
+// last ones. A pair nobody asks for any more leaves, and is out once its last job
+// has run. It is out at once where no job of it may run: its repository is public,
+// elsewhere or not to be seen, or its profile is no more. The pool says when a row
+// can go.
 func Next(before []Row, set *config.Settings, repos []Repository, now time.Time) []Row {
 	private := map[int64]int64{} // the account of each private repository
 	for _, r := range repos {
@@ -62,14 +64,17 @@ func Next(before []Row, set *config.Settings, repos []Repository, now time.Time)
 		p := pair{r.Profile, r.Repository, r.Account}
 		_, kept := set.Profiles[r.Profile]
 		account, seen := private[r.Repository]
-		switch {
-		case !kept || !seen || account != r.Account:
-			continue
-		case wanted[p]:
-			r.Leaving = time.Time{}
+		if wanted[p] {
+			r.Leaving, r.Out = time.Time{}, time.Time{}
 			delete(wanted, p)
-		case r.Leaving.IsZero():
+			out = append(out, r)
+			continue
+		}
+		if r.Leaving.IsZero() {
 			r.Leaving = now
+		}
+		if r.Out.IsZero() && (!kept || !seen || account != r.Account) {
+			r.Out = now
 		}
 		out = append(out, r)
 	}
@@ -120,7 +125,8 @@ func NewPlaces(accounts []Account, repos []Repository, pool string) *Places {
 	return p
 }
 
-func repoKey(account, id int64) string {
+// RepoKey is the key of repository id of account.
+func RepoKey(account, id int64) string {
 	return "repo/" + strconv.FormatInt(account, 10) + "/" + strconv.FormatInt(id, 10)
 }
 
@@ -157,12 +163,13 @@ func place(key string, a *Account) config.Place {
 func (p *Places) repo(account, id int64) (config.Place, bool) {
 	a, known := p.accounts[account]
 	r, ok := p.repos[id]
-	at := place(repoKey(account, id), &a)
+	at := place(RepoKey(account, id), &a)
 	at.Kind, at.Name, at.Repository = config.ScopeRepo, a.Name+"/"+r.Name, id
 	return at, known && ok && r.Account == account
 }
 
-// Serve answers rows as the pool reads them, each by key: the repositories, and
+// Serve answers rows as the pool reads them, those that are out left out, each by
+// key: the repositories, and
 // the scopes their jobs run at. A repository of a person is a scope of its own,
 // and an organization has one for each profile, since each has a runner group of
 // its own.
@@ -170,7 +177,7 @@ func (p *Places) Serve(rows []Row, set *config.Settings) ([]config.Scope, []conf
 	scopes, repos := map[string]*config.Scope{}, map[string]*config.Repo{}
 	for _, r := range rows {
 		at, ok := p.repo(r.Account, r.Repository)
-		if !ok {
+		if !ok || !r.Out.IsZero() {
 			continue
 		}
 		repo := repos[at.Key]
@@ -196,6 +203,29 @@ func (p *Places) Serve(rows []Row, set *config.Settings) ([]config.Scope, []conf
 		scope.Profiles, scope.Repos = with(scope.Profiles, r.Profile), with(scope.Repos, at.Key)
 	}
 	return sorted(scopes), sorted(repos)
+}
+
+// Out is a repository that GitHub has to take out of a profile, with the key of the
+// scope its jobs of that ran at.
+type Out struct {
+	Profile, Scope      string
+	Repository, Account int64
+}
+
+// Out answers the rows that are out.
+func (p *Places) Out(rows []Row) []Out {
+	var out []Out
+	for _, r := range rows {
+		if r.Out.IsZero() {
+			continue
+		}
+		o := Out{Profile: r.Profile, Scope: RepoKey(r.Account, r.Repository), Repository: r.Repository, Account: r.Account}
+		if p.accounts[r.Account].Organization {
+			o.Scope = orgKey(r.Account, r.Profile)
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // repoOf is the repository at at with what the settings say of its variable,

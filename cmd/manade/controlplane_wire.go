@@ -74,7 +74,7 @@ func poolSettings(set *config.Settings, at *served, stopped stops) (*pool.Settin
 		}
 		sections[cfg.Hosts[i].Name] = pool.Section{Hash: hash, Body: sec}
 	}
-	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Revision: at.revision}, nil
+	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Out: at.out, Revision: at.revision}, nil
 }
 
 // hostLinks answers the pool each connected host's API.
@@ -135,14 +135,4 @@ func (r routeRecords) Routes(ctx context.Context) ([]pool.Route, error) {
 
 func (r routeRecords) RecordRoute(ctx context.Context, rt pool.Route, at time.Time) error {
 	return r.st.RecordRoute(ctx, &store.Route{WrittenAt: at, Repo: rt.Repo, Variable: rt.Variable, Value: rt.Value})
-}
-
-// settleLog logs each stop the pool read as ended: with no settings store
-// yet, nothing can write the stop off, so the pool keeps it.
-type settleLog struct{ log *slog.Logger }
-
-func (s settleLog) Settle(rev uint64, ended []pool.Stop) {
-	for _, st := range ended {
-		s.log.Info("A repository that leaves a profile has no queued or assigned job of it left", "revision", rev, "repository", st.Name, "profile", st.Profile)
-	}
 }

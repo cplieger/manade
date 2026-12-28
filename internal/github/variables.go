@@ -22,8 +22,7 @@ func (r *REST) variablesURL(s *config.Place) string {
 	return r.api + restPath(s) + "/actions/variables"
 }
 
-// Variable reads Actions variable name of s, a repo scope, under the variable
-// grant: its value, and found false when it is
+// Variable reads Actions variable name of s, a repo scope: its value, and found false when it is
 // not set. A failed read is counted as a variable error.
 func (r *REST) Variable(ctx context.Context, s *config.Place, name string) (value string, found bool, err error) {
 	a, err := r.variable(ctx, s, http.MethodGet, "/"+url.PathEscape(name), nil)
@@ -83,9 +82,13 @@ func (r *REST) DeleteVariable(ctx context.Context, s *config.Place, name string)
 	return nil
 }
 
-// variable sends one request to s's variables under the variable grant.
+// variable sends one request to s's variables under a grant for it alone.
 func (r *REST) variable(ctx context.Context, s *config.Place, method, path string, body []byte) (answer, error) {
-	src, err := r.auth.sourceFor(s, true)
+	use := writeVariable
+	if method == http.MethodGet {
+		use = readVariable
+	}
+	src, err := r.auth.sourceFor(s, use)
 	if err != nil {
 		return answer{}, err
 	}

@@ -247,14 +247,14 @@ func TestTurningARowOffDeletesTheVariableFirst(t *testing.T) {
 // left to run, and the delete's retry a minute later frees it.
 func TestAStopHoldsUntilItsVariableIsDeleted(t *testing.T) {
 	t.Parallel()
-	for name, refusal := range map[string]error{
-		"failing":   fmt.Errorf("fake: GitHub answered 502"),
-		"forbidden": fmt.Errorf("%w: fake", github.ErrVariablesForbidden),
+	for name, refuse := range map[string]func(*fakeGitHub){
+		"failing":   func(g *fakeGitHub) { g.varErr = fmt.Errorf("fake: GitHub answered 502") },
+		"forbidden": func(g *fakeGitHub) { g.writeErr = fmt.Errorf("%w: fake", github.ErrVariablesForbidden) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := quietRig(t, oneHost())
-			r.gh.set(func(g *fakeGitHub) { g.varErr = refusal })
+			r.gh.set(refuse)
 			r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
 			r.quiet(r.small())
 			r.pass()
@@ -266,19 +266,33 @@ func TestAStopHoldsUntilItsVariableIsDeleted(t *testing.T) {
 			if want := map[string]RouteState{"failing": routeFailed, "forbidden": routeForbidden}[name]; routeOf(t, &snap, app).State != want {
 				t.Errorf("route %+v, want %s", routeOf(t, &snap, app), want)
 			}
-			r.gh.set(func(g *fakeGitHub) { g.varErr = nil })
+			r.gh.set(func(g *fakeGitHub) { g.varErr, g.writeErr = nil, nil })
 			r.now = r.now.Add(routeRetry)
 			r.pass()
 			r.now = r.now.Add(time.Second)
 			r.quiet(r.small())
 			r.pass()
-			if calls := r.settler.take(); len(calls) != 1 || calls[0].ended[0].Repo != app {
+			if calls := r.settler.take(); len(calls) != 1 || calls[0].ran[0].Scope != app {
 				t.Errorf("settled %+v, want the scope's stop once its variable was deleted", calls)
 			}
 			if _, set := r.gh.variable(app, runnerV); set {
 				t.Error("the variable is still set")
 			}
 		})
+	}
+}
+
+// Where the key may not even read the variable, nobody would ever tell that it is
+// gone, so a stop does not wait for that.
+func TestAStopEndsWhereTheVariableCannotBeRead(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.gh.set(func(g *fakeGitHub) { g.varErr = fmt.Errorf("%w: fake", github.ErrVariablesForbidden) })
+	r.commit(func(cfg *config.Config) { turnOff(cfg, app) })
+	r.quiet(r.small())
+	r.pass()
+	if calls := r.settler.take(); len(calls) != 1 || len(calls[0].ran) != 1 {
+		t.Errorf("settled %+v, want the scope's stop", calls)
 	}
 }
 

@@ -189,6 +189,9 @@ func (r *rig) want(when string, problems map[string]string, repos []string, serv
 	}
 	var ids []int64
 	for _, row := range known.Serves {
+		if !row.Out.IsZero() { // GitHub still has to take it out
+			continue
+		}
 		ids = append(ids, row.Repository)
 	}
 	if !slices.Equal(ids, serves) {
@@ -277,7 +280,7 @@ func TestAnAppReachesEachAccountItIsInstalledAt(t *testing.T) {
 
 	r.github(usual(), acmeOwner)
 	r.read()
-	r.want("taken off alice", map[string]string{"alice": problemNotInstalled, "acme": ""}, []string{"alice/app", "alice/web*", "acme/api"}, app)
+	r.want("taken off alice", map[string]string{"alice": ProblemNotInstalled, "acme": ""}, []string{"alice/app", "alice/web*", "acme/api"}, app)
 
 	r.github([]*githubtest.Repo{private(app, "renamed", aliceOwner), private(web, "web", aliceOwner)}, aliceOwner, acmeOwner)
 	r.read()

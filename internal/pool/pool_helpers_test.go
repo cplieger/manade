@@ -464,12 +464,12 @@ func (m *smodel) addScope(cfg *config.Config) {
 func (m *smodel) settle() {
 	cfg, ended := cloneConfig(m.r.cfg), false
 	for _, call := range m.r.settler.take() {
-		if call.rev != m.r.rev {
+		if call.turn != m.r.rev {
 			continue
 		}
-		for _, st := range call.ended {
+		for _, st := range call.ran {
 			ended = true
-			takeAway(cfg, st.Profile, st.Repo)
+			takeAway(cfg, st.Profile, st.Scope)
 			cfg.Repos = slices.DeleteFunc(cfg.Repos, func(sc config.Repo) bool { return len(sc.Profiles)+len(sc.Leaving) == 0 })
 			seat(cfg)
 		}

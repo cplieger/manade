@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/serving"
 )
 
 // poolConfig is testConfig with one repository per key, the pool's
@@ -500,12 +501,12 @@ type fakeGitHub struct {
 	vars   map[string]string
 	varOps []string
 	// gone holds the scale sets GitHub no longer has, by goneKey;
-	// existsErr, the scopes whose scale-set reads fail. asked and
-	// askedSets are every such read's scope and scale set.
+	// deleteErr, the scopes whose deletions of one fail. asked and
+	// deleted are every such call's scope and scale set.
 	gone      map[string]bool
-	existsErr map[string]bool
+	deleteErr map[string]bool
 	asked     []config.Scope
-	askedSets []github.ScaleSet
+	deleted   []github.ScaleSet
 	next      int64
 	// idBase is added to every ID Ensure answers, and ids replaces the ID
 	// of a scale set GitHub created again.
@@ -535,7 +536,7 @@ type fakeGitHub struct {
 func newFakeGitHub(cfg *config.Config) *fakeGitHub {
 	return &fakeGitHub{
 		cfg: cfg, regs: map[int64]bool{}, busy: map[int64]bool{}, public: map[string]bool{}, vars: map[string]string{},
-		gone: map[string]bool{}, existsErr: map[string]bool{}, ids: map[setKey]int{}, names: map[setKey]github.Taken{}, lists: map[string][]int64{},
+		gone: map[string]bool{}, deleteErr: map[string]bool{}, ids: map[setKey]int{}, names: map[setKey]github.Taken{}, lists: map[string][]int64{},
 	}
 }
 
@@ -568,8 +569,8 @@ func (g *fakeGitHub) SetVariable(ctx context.Context, s *config.Place, name, val
 func (g *fakeGitHub) DeleteVariable(_ context.Context, s *config.Place, name string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.varErr != nil {
-		return g.varErr
+	if err := cmp.Or(g.varErr, g.writeErr); err != nil {
+		return err
 	}
 	delete(g.vars, varKey(s.Key, name))
 	g.varOps = append(g.varOps, "delete "+s.Key+" "+name)
@@ -679,14 +680,15 @@ func (g *fakeGitHub) RemoveRunner(_ context.Context, _ *config.Scope, id int64) 
 // goneKey names a scale set in fakeGitHub.gone.
 func goneKey(scope string, id int) string { return strings.ToLower(scope) + "\x00" + strconv.Itoa(id) }
 
-func (g *fakeGitHub) Exists(_ context.Context, s *config.Scope, ss github.ScaleSet) (bool, error) {
+func (g *fakeGitHub) Delete(_ context.Context, s *config.Scope, ss github.ScaleSet) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.asked, g.askedSets = append(g.asked, *s), append(g.askedSets, ss)
-	if g.existsErr[s.Key] {
-		return false, errors.New("fake: GitHub refused the read")
+	g.asked, g.deleted = append(g.asked, *s), append(g.deleted, ss)
+	if g.deleteErr[s.Key] {
+		return errors.New("fake: GitHub refused the deletion")
 	}
-	return !g.gone[goneKey(s.Key, ss.ID)], nil
+	g.gone[goneKey(s.Key, ss.ID)] = true
+	return nil
 }
 
 func (g *fakeGitHub) Private(_ context.Context, at *github.Stand) (bool, error) {
@@ -807,14 +809,14 @@ type fakeSettler struct {
 }
 
 type settleCall struct {
-	ended []Stop
-	rev   uint64
+	ran, gone []serving.Out
+	turn      uint64
 }
 
-func (s *fakeSettler) Settle(rev uint64, ended []Stop) {
+func (s *fakeSettler) Settle(turn uint64, ran, gone []serving.Out) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.calls = append(s.calls, settleCall{rev: rev, ended: ended})
+	s.calls = append(s.calls, settleCall{turn: turn, ran: ran, gone: gone})
 }
 
 // take answers the calls since the last take.
@@ -1038,6 +1040,8 @@ type rig struct {
 	hostLog  *fakeHostLog
 	hosts    []*fakeHost
 	rev      uint64
+	// out are the repositories the settings have out of a profile.
+	out []serving.Out
 	// rereads counts the pool's calls of Reread.
 	rereads int
 }
@@ -1085,7 +1089,7 @@ func (r *rig) settings() *Settings {
 	if sides == nil {
 		sides = map[int64]*GitHub{0: r.side}
 	}
-	s := &Settings{Config: r.cfg, Sides: sides, Revision: r.rev, Sections: map[string]Section{}, Place: func(key string) (config.Scope, bool) {
+	s := &Settings{Config: r.cfg, Sides: sides, Revision: r.rev, Turn: r.rev, Out: r.out, Sections: map[string]Section{}, Place: func(key string) (config.Scope, bool) {
 		return config.Scope{Place: repoOf(r.cfg, key).Place}, !strings.HasPrefix(key, "unknown/") && key != r.unseen
 	}}
 	for i := range r.cfg.Hosts {

@@ -53,6 +53,7 @@ create table serves(
 	account integer not null,
 	profile text not null,
 	leaving_at integer,
+	out_at integer,
 	primary key(repository, account, profile)
 ) strict, without rowid;
 

@@ -47,6 +47,9 @@ func TestNext(t *testing.T) {
 	var never time.Time
 	all := map[string][]string{"build": {"*"}}
 	serving := []Row{row(app, alice, "build", never)}
+	gone := func(leaving, out time.Time) Row {
+		return Row{Repository: app, Account: alice, Profile: "build", Leaving: leaving, Out: out}
+	}
 	changed := func(id int64, f func(*Repository)) []Repository {
 		out := slices.Clone(repos)
 		for i := range out {
@@ -69,12 +72,14 @@ func TestNext(t *testing.T) {
 		"one a profile lists no more leaves": {serving, ticked(map[string][]string{"build": {"github:12"}}, app), repos, []Row{row(app, alice, "build", t1)}},
 		"one that leaves keeps its time":     {[]Row{row(app, alice, "build", t0)}, ticked(all), repos, []Row{row(app, alice, "build", t0)}},
 		"one that leaves comes back":         {[]Row{row(app, alice, "build", t0)}, ticked(all, app), repos, serving},
-		"public":                             {serving, ticked(all, app), changed(app, func(r *Repository) { r.Private = false }), []Row{}},
-		"public while it leaves":             {[]Row{row(app, alice, "build", t0)}, ticked(all), changed(app, func(r *Repository) { r.Private = false }), []Row{}},
-		"not seen any more":                  {serving, ticked(all, app), repos[1:], []Row{}},
-		"moved to another account":           {serving, ticked(all, app), changed(app, func(r *Repository) { r.Account = zoo }), []Row{row(app, zoo, "build", never)}},
+		"public":                             {serving, ticked(all, app), changed(app, func(r *Repository) { r.Private = false }), []Row{gone(t1, t1)}},
+		"public while it leaves":             {[]Row{row(app, alice, "build", t0)}, ticked(all), changed(app, func(r *Repository) { r.Private = false }), []Row{gone(t0, t1)}},
+		"one that is out keeps its times":    {[]Row{gone(t0, t0)}, ticked(all), repos, []Row{gone(t0, t0)}},
+		"one that is out comes back":         {[]Row{gone(t0, t0)}, ticked(all, app), repos, serving},
+		"not seen any more":                  {serving, ticked(all, app), repos[1:], []Row{gone(t1, t1)}},
+		"moved to another account":           {serving, ticked(all, app), changed(app, func(r *Repository) { r.Account = zoo }), []Row{gone(t1, t1), row(app, zoo, "build", never)}},
 		"renamed":                            {serving, ticked(all, app), changed(app, func(r *Repository) { r.Name = "new" }), serving},
-		"its profile is no more":             {serving, ticked(nil, app), repos, []Row{}},
+		"its profile is no more":             {serving, ticked(nil, app), repos, []Row{gone(t1, t1)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -94,6 +99,7 @@ func TestServe(t *testing.T) {
 		row(app, alice, "build", never), row(app, alice, "deploy", t1), row(web, alice, "build", t1),
 		row(api, acme, "build", never), row(api, acme, "deploy", t1), row(cli, acme, "build", t1),
 		row(99, acme, "build", t1), row(99, alice, "build", never), row(app, zoo, "build", never),
+		{Repository: web, Account: alice, Profile: "deploy", Leaving: t0, Out: t1},
 	}, set)
 	at := func(key, name string, account, repo int64) config.Place {
 		p := config.Place{Key: key, Name: name, Owner: "alice", Account: account, Repository: repo, Kind: config.ScopeRepo}
@@ -122,6 +128,24 @@ func TestServe(t *testing.T) {
 	}
 	if !reflect.DeepEqual(repos, wantRepos) {
 		t.Errorf("repositories =\n%+v\nwant\n%+v", repos, wantRepos)
+	}
+}
+
+func TestOut(t *testing.T) {
+	t.Parallel()
+	got := NewPlaces(accounts, repos, "manade").Out([]Row{
+		row(app, alice, "build", t0),
+		{Repository: web, Account: alice, Profile: "build", Leaving: t0, Out: t1},
+		{Repository: api, Account: acme, Profile: "deploy", Leaving: t0, Out: t1},
+		{Repository: 99, Account: 98, Profile: "build", Leaving: t0, Out: t1},
+	})
+	want := []Out{
+		{Profile: "build", Scope: "repo/1/12", Repository: web, Account: alice},
+		{Profile: "deploy", Scope: "org/2/deploy", Repository: api, Account: acme},
+		{Profile: "build", Scope: "repo/98/99", Repository: 99, Account: 98},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Out = %+v, want %+v", got, want)
 	}
 }
 

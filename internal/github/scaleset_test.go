@@ -172,38 +172,54 @@ func TestAnotherInstallationGetsAClientOfItsOwn(t *testing.T) {
 	}
 }
 
-// A recorded scale set is gone once GitHub answers 404 for its ID, and under any
-// name it is manade's; any other failure tells nothing.
-func TestExists(t *testing.T) {
-	f := newFake(t)
-	cfg, gh := load(t, false, setLayout)
-	b := newBroker(t, f, "acme/app")
-	b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
-	b.set(2, fakeSet{name: "big", labels: []string{"big"}, group: 1, disableUpdate: true})
-	s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
-	sc := scope(t, cfg, "acme/app")
-	f.route("/svc/_apis/runtime/runnerscalesets/7", reply(http.StatusOK, ""))
-	for _, tc := range []struct {
-		name  string
-		ss    ScaleSet
-		found bool
-	}{
-		{name: "present", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}, found: true},
-		{name: "notFound", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 9}},
-		{name: "deletedAndEmpty", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 7}},
-		{name: "renamedByHand", ss: ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 2}, found: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			found, err := s.Exists(t.Context(), sc, tc.ss)
-			if err != nil || found != tc.found {
-				t.Errorf("Exists(%+v) = %v, %v; want %v", tc.ss, found, err, tc.found)
+// A scale set is deleted by its number, under any name, and one that is gone already
+// counts as deleted. A repository with another name now is left alone: the number
+// can be somebody else's there.
+func TestDelete(t *testing.T) {
+	setup := func(t *testing.T, name string) (*broker, *fakeGitHub, func(id int) error) {
+		f := newFake(t)
+		cfg, gh := load(t, false, setLayout)
+		b := newBroker(t, f, "acme/app")
+		b.set(1, fakeSet{name: "small", labels: []string{"small"}, group: 1, disableUpdate: true})
+		b.set(2, fakeSet{name: "renamed by hand", labels: []string{"big"}, group: 1, disableUpdate: true})
+		s, _, _ := newTestScaleSets(t, f, gh, &clock{t: time.Now()})
+		sc := scope(t, cfg, "acme/app")
+		// Public by now, which is why it leaves.
+		f.route(restPath(&sc.Place), reply(http.StatusOK, fmt.Sprintf(`{"full_name":%q,"private":false,"owner":{"id":%d}}`, name, max(sc.Account, 1))))
+		f.route("/svc/_apis/runtime/runnerscalesets/7", reply(http.StatusOK, ""))
+		return b, f, func(id int) error {
+			return s.Delete(t.Context(), sc, ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: "small", ID: id})
+		}
+	}
+	for name, id := range map[string]int{"present": 1, "renamed by hand": 2, "gone": 9, "deleted and empty": 7} {
+		t.Run(name, func(t *testing.T) {
+			b, _, del := setup(t, "acme/app")
+			if err := del(id); err != nil {
+				t.Errorf("Delete(%d) = %v, want it deleted", id, err)
 			}
+			b.do(func(b *broker) {
+				if want := 2 - map[int]int{1: 1, 2: 1}[id]; len(b.sets) != want || b.sets[id] != nil {
+					t.Errorf("%d scale sets are left, want %d without %d", len(b.sets), want, id)
+				}
+			})
 		})
 	}
-	t.Run("failureTellsNothing", func(t *testing.T) {
+	t.Run("another repository has the name", func(t *testing.T) {
+		b, _, del := setup(t, "acme/moved")
+		if err := del(1); !errors.Is(err, errRenamed) {
+			t.Errorf("Delete at a name the repository no longer has = %v, want errRenamed", err)
+		}
+		b.do(func(b *broker) {
+			if len(b.sets) != 2 {
+				t.Errorf("%d scale sets are left, want both", len(b.sets))
+			}
+		})
+	})
+	t.Run("a failure", func(t *testing.T) {
+		_, f, del := setup(t, "acme/app")
 		f.route("/svc/_apis/runtime/runnerscalesets/1", reply(http.StatusForbidden, `{}`))
-		if found, err := s.Exists(t.Context(), sc, ScaleSet{Scope: "repo/11", Name: "acme/app", Profile: "small", ID: 1}); err == nil {
-			t.Errorf("Exists on a failing GitHub = %v with no error, want the failure", found)
+		if err := del(1); err == nil {
+			t.Error("Delete at a failing GitHub = nil, want the failure")
 		}
 	})
 }

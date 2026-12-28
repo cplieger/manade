@@ -145,6 +145,7 @@ CREATE TABLE serves(
 	account integer not null,
 	profile text not null,
 	leaving_at integer,
+	out_at integer,
 	primary key(repository, account, profile)
 ) strict, without rowid;
 CREATE TABLE settings_changes(id integer primary key autoincrement, at int not null, who text not null, section text not null, fields text not null) strict;

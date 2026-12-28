@@ -76,25 +76,7 @@ func (c *Container) Entrypoint() []string {
 
 // Grants names each field that gives a job more than the usual, in the order
 // of the elevated-access table.
-func (c *Container) Grants() []string {
-	var g []string
-	for _, x := range []struct {
-		name string
-		on   bool
-	}{
-		{"allow_privilege_escalation", c.AllowPrivilegeEscalation},
-		{"capabilities", len(c.Capabilities) > 0},
-		{"allow_root", c.AllowRoot},
-		{"docker_socket", c.DockerSocket},
-		{"privileged", c.Privileged},
-		{"mounts", len(c.Mounts) > 0},
-	} {
-		if x.on {
-			g = append(g, x.name)
-		}
-	}
-	return g
-}
+func (c *Container) Grants() []string { return c.beyond(&Container{}) }
 
 // container judges what holds for profile's container c at path at wherever it
 // runs.

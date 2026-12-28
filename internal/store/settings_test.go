@@ -278,3 +278,57 @@ func TestAHistoryThatCannotBeReadDeletesNothing(t *testing.T) {
 		t.Errorf("%+v, %v; want no time and one finding", now, err)
 	}
 }
+
+// While a repository leaves, nothing is given to its last jobs, by the save that
+// takes it away neither, and its profile stays.
+func TestNothingIsGivenWhileARepositoryLeaves(t *testing.T) {
+	s := newStore(t)
+	if err := errors.Join(serve(t, s, 11, 12), saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}}))); err != nil {
+		t.Fatal(err)
+	}
+	internet := func(on bool) func(*settings.State, *settings.Change) {
+		return func(now *settings.State, c *settings.Change) {
+			h := now.Settings.Hosts["default"]
+			h.Egress.Internet = on
+			c.Hosts = edited(now, "hosts", map[string]config.Host{"default": h})
+		}
+	}
+	leave := func(now *settings.State, c *settings.Change) {
+		c.Repositories = edited(now, "repositories", map[string]config.Repository{config.RepositoryKey(12): {DefaultProfile: "default"}})
+	}
+	both := func(a, b func(*settings.State, *settings.Change)) func(*settings.State, *settings.Change) {
+		return func(now *settings.State, c *settings.Change) { a(now, c); b(now, c) }
+	}
+	refused := []string{"hosts[default].network.egress: repository_leaving"}
+	renamed := func(now *settings.State, c *settings.Change) {
+		c.Profiles = edited(now, "profiles", map[string]config.Profile{"small": now.Settings.Profiles["default"]})
+		c.Repositories = edited(now, "repositories", map[string]config.Repository{config.RepositoryKey(12): {DefaultProfile: "small"}})
+	}
+	for i, step := range []struct {
+		do   func(*settings.State, *settings.Change)
+		want []string
+	}{
+		{both(leave, internet(true)), refused},
+		{leave, nil},
+		{internet(true), refused},
+		{renamed, []string{"profiles[default]: profile_in_use"}},
+		{internet(false), nil},
+	} {
+		if bad := change(t, s, step.do); !reflect.DeepEqual(bad, step.want) {
+			t.Errorf("step %d: %q, want %q", i, bad, step.want)
+		}
+	}
+	app := []serving.Out{{Profile: "default", Repository: 11, Account: 1}}
+	if err := s.Settle(t.Context(), app, nil, at); err != nil {
+		t.Fatal(err)
+	}
+	if bad := change(t, s, internet(true)); !reflect.DeepEqual(bad, refused) {
+		t.Errorf("while GitHub takes it out: %q, want %q", bad, refused)
+	}
+	if err := s.Settle(t.Context(), nil, app, at); err != nil {
+		t.Fatal(err)
+	}
+	if bad := change(t, s, internet(true)); bad != nil {
+		t.Errorf("once it is gone: %q, want it saved", bad)
+	}
+}

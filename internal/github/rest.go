@@ -246,7 +246,7 @@ func restPath(s *config.Place) string {
 	return "/repositories/" + strconv.FormatInt(s.Repository, 10)
 }
 
-var errRenamed = errors.New("github: the repository has another name now, so nothing is registered until its account is read again")
+var errRenamed = errors.New("github: the place has another name now, so nothing is changed there until its account is read again")
 
 // failure counts a failed call of op and reports true, or reports false
 // once ctx was cancelled: a call shutdown cut short is no failure. A call
@@ -264,6 +264,19 @@ func (r *REST) failure(ctx context.Context, op Op) bool {
 // register at the name, and somebody can have made a public repository under the
 // old one. A failed read proves nothing and is counted as a visibility error.
 func (r *REST) private(ctx context.Context, s *config.Scope) (bool, error) {
+	private, name, err := r.repository(ctx, s)
+	if err == nil && private && !urlform.EqualASCIIFold(name, s.Name) {
+		err = errRenamed
+	}
+	if err != nil {
+		r.failure(ctx, opVisibility)
+	}
+	return err == nil && private, err
+}
+
+// repository reads the repository of s by its number: its name now, and whether it
+// is private and still the account's.
+func (r *REST) repository(ctx context.Context, s *config.Scope) (private bool, name string, err error) {
 	var repo struct {
 		Name    string `json:"full_name"`
 		Private *bool  `json:"private"`
@@ -275,13 +288,22 @@ func (r *REST) private(ctx context.Context, s *config.Scope) (bool, error) {
 	if err == nil && (!found || repo.Private == nil || repo.Owner.ID == 0) {
 		err = errors.New("github: the repository answer carries no visibility or owner")
 	}
-	if err == nil && *repo.Private && repo.Owner.ID == s.Account && !urlform.EqualASCIIFold(repo.Name, s.Name) {
-		err = errRenamed
-	}
 	if err != nil {
-		r.failure(ctx, opVisibility)
+		return false, "", err
 	}
-	return err == nil && *repo.Private && repo.Owner.ID == s.Account, err
+	return *repo.Private && repo.Owner.ID == s.Account, repo.Name, nil
+}
+
+// organization reads the number of the organization that has the name of s now.
+func (r *REST) organization(ctx context.Context, s *config.Scope) (int64, error) {
+	var org struct {
+		ID int64 `json:"id"`
+	}
+	found, err := r.getJSON(ctx, &s.Place, r.api+restPath(&s.Place), &org)
+	if err == nil && (!found || org.ID == 0) {
+		err = errors.New("github: the organization answer carries no number")
+	}
+	return org.ID, err
 }
 
 // Runner is a registration's state on GitHub.

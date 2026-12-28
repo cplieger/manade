@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -49,10 +50,13 @@ type feed struct {
 	// config is what the pool was given last.
 	config atomic.Pointer[config.Config]
 	again  chan struct{}
-	conn   forgeapi.Connection
-	opts   []forgeapi.Option
-	// mu guards the rest: a save publishes beside a reading.
-	mu sync.Mutex
+	// settled asks for ended to be saved.
+	settled chan struct{}
+	conn    forgeapi.Connection
+	opts    []forgeapi.Option
+	// mu guards the rest: a save publishes beside a reading. endedMu guards ended,
+	// which the pool hands over while a publish waits for the store.
+	mu, endedMu sync.Mutex
 	// sides holds the pool's side of each key in use.
 	sides map[keyText]*pool.GitHub
 	last  *served
@@ -60,6 +64,16 @@ type feed struct {
 	running <-chan struct{}
 	// stopped is what the settings of last's revision stop.
 	stopped stops
+	// turn counts what the pool was given, and ended is what it has read since of
+	// repositories that leave.
+	turn  uint64
+	ended ended
+}
+
+// ended is what the pool hands to Settle.
+type ended struct {
+	ran, gone []serving.Out
+	turn      uint64
 }
 
 // keyText is a key with one text: a new text has a new binding.
@@ -74,6 +88,7 @@ type served struct {
 	sides    map[int64]*pool.GitHub
 	scopes   []config.Scope
 	repos    []config.Repo
+	out      []serving.Out
 	revision uint64
 }
 
@@ -84,7 +99,7 @@ func newFeed(r *cpRun, st *store.Store, secrets *settings.Secrets) (*feed, error
 	}
 	a := &feed{
 		r: r, store: st, custody: creds.NewCustody(accounts.Keeper{Store: st, Secrets: secrets}), tr: tr,
-		sides: map[keyText]*pool.GitHub{}, again: make(chan struct{}, 1),
+		sides: map[keyText]*pool.GitHub{}, again: make(chan struct{}, 1), settled: make(chan struct{}, 1),
 	}
 	a.conn, a.opts = connect(r.cfg.Proxy, r.log)
 	a.reader = accounts.NewReader(&accounts.Options{Store: st, Custody: a.custody, Log: r.log, Connection: a.conn, Options: a.opts})
@@ -113,14 +128,89 @@ func (a *feed) run(ctx context.Context) {
 			a.r.log.Error("The store failed while the accounts at GitHub were read, so they are read again in a minute", "error", err)
 			next = readAccountsRetry
 		}
-		t := time.NewTimer(next)
+		a.wait(ctx, next)
+	}
+}
+
+// wait returns once the next reading is due, and saves meanwhile what has ended.
+func (a *feed) wait(ctx context.Context, next time.Duration) {
+	due := time.NewTimer(next)
+	defer due.Stop()
+	for {
+		var retry <-chan time.Time
+		if err := a.settle(ctx); err != nil && ctx.Err() == nil {
+			a.r.log.Error("The store failed while the end of a repository's jobs was saved, so it is saved again in a minute", "error", err)
+			retry = time.After(readAccountsRetry)
+		}
 		select {
 		case <-ctx.Done():
-		case <-t.C:
+			return
+		case <-due.C:
+			return
 		case <-a.again:
+			return
+		case <-a.settled:
+		case <-retry:
 		}
-		t.Stop()
 	}
+}
+
+// Settle takes what the pool has read, and returns at once: run saves it.
+func (a *feed) Settle(turn uint64, ran, gone []serving.Out) {
+	a.endedMu.Lock()
+	if a.ended.turn != turn {
+		a.ended = ended{turn: turn}
+	}
+	a.ended.ran, a.ended.gone = append(a.ended.ran, ran...), append(a.ended.gone, gone...)
+	a.endedMu.Unlock()
+	select {
+	case a.settled <- struct{}{}:
+	default:
+	}
+}
+
+// settle saves what the pool has read under what it was given last, and gives it
+// what follows.
+func (a *feed) settle(ctx context.Context) error {
+	saved, err := a.saveEnded(ctx)
+	if saved {
+		_, err = a.publish(ctx)
+	}
+	return err
+}
+
+func (a *feed) saveEnded(ctx context.Context) (saved bool, err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.endedMu.Lock()
+	e := a.ended
+	a.endedMu.Unlock()
+	if e.turn != a.turn || len(e.ran)+len(e.gone) == 0 {
+		return false, nil
+	}
+	if err := a.store.Settle(ctx, e.ran, e.gone, time.Now()); err != nil {
+		return false, err
+	}
+	a.endedMu.Lock()
+	a.ended = ended{}
+	a.endedMu.Unlock()
+	for _, o := range e.ran {
+		a.r.log.Info("The last job of a repository that leaves a profile has ended, so GitHub takes it out now", "repository", a.nameOf(&o), "profile", o.Profile)
+	}
+	for _, o := range e.gone {
+		a.r.log.Info("A repository has left a profile", "repository", a.nameOf(&o), "profile", o.Profile)
+	}
+	return true, nil
+}
+
+// nameOf is what a person calls o's repository, or its key where the readings do not
+// know it.
+func (a *feed) nameOf(o *serving.Out) string {
+	key := serving.RepoKey(o.Account, o.Repository)
+	if at, ok := a.places.Load().Scope(key); ok {
+		return at.Name
+	}
+	return key
 }
 
 // read reads each key, and what each changed goes to the pool before the next.
@@ -167,6 +257,8 @@ func (a *feed) publish(ctx context.Context) (<-chan struct{}, error) {
 		return nil, err
 	}
 	if changed {
+		a.turn++
+		s.Turn = a.turn
 		a.r.log.Info("The pool takes over what changed", "revision", s.Revision, "accounts", len(s.Sides), "repositories", len(s.Config.Repos))
 		a.running = a.apply(s)
 	}
@@ -199,12 +291,13 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 		return nil, false, err
 	}
 	now.scopes, now.repos = places.Serve(known.Serves, set)
+	now.out = places.Out(known.Serves)
 	a.places.Store(places)
 	if a.last == nil || a.last.revision != now.revision {
 		a.r.level.Set(set.Log.Level.Slog())
 		a.stopped = stoppedBy(known.Settings, a.r.log)
 	}
-	changed = a.last == nil || a.last.revision != now.revision || !maps.Equal(a.last.sides, now.sides) || !reflect.DeepEqual(a.last.scopes, now.scopes) || !reflect.DeepEqual(a.last.repos, now.repos)
+	changed = a.last == nil || a.last.revision != now.revision || !maps.Equal(a.last.sides, now.sides) || !reflect.DeepEqual(a.last.scopes, now.scopes) || !reflect.DeepEqual(a.last.repos, now.repos) || !slices.Equal(a.last.out, now.out)
 	if s, err = poolSettings(set, now, a.stopped); err != nil {
 		return nil, false, err
 	}
@@ -215,7 +308,7 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 }
 
 // sidesOf answers the pool's side of each account, none for an account whose key
-// is gone or has no text any more. The side of a key stays the same for as long
+// is gone, has no text any more or reaches nothing there. The side of a key stays the same for as long
 // as its text does, so the pool keeps its sessions.
 func (a *feed) sidesOf(ctx context.Context, known *store.GitHub) (map[int64]*pool.GitHub, error) {
 	byKey, held := map[string]*pool.GitHub{}, map[keyText]*pool.GitHub{}
@@ -239,7 +332,7 @@ func (a *feed) sidesOf(ctx context.Context, known *store.GitHub) (map[int64]*poo
 	a.sides = held
 	out := map[int64]*pool.GitHub{}
 	for i := range known.Accounts {
-		if side := byKey[known.Accounts[i].Credential]; side != nil {
+		if side := byKey[known.Accounts[i].Credential]; side != nil && known.Accounts[i].Problem != accounts.ProblemNotInstalled {
 			out[known.Accounts[i].ID] = side
 		}
 	}

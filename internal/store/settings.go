@@ -35,7 +35,21 @@ func (s *Store) SaveSettings(ctx context.Context, c *settings.Change) error {
 			return bad
 		}
 		*t.wrote = true
-		return s.serve(t, st.Settings)
+		rows, err := s.serve(t, st.Settings, known)
+		if err != nil {
+			return err
+		}
+		var leaving, used []string
+		for i := range rows {
+			used = append(used, rows[i].Profile)
+			if !rows[i].Leaving.IsZero() {
+				leaving = append(leaving, rows[i].Profile)
+			}
+		}
+		if bad := config.WhileLeaving(before.Settings, st.Settings, leaving, used); len(bad) > 0 {
+			return bad
+		}
+		return nil
 	})
 }
 

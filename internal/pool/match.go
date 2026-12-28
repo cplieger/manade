@@ -26,7 +26,9 @@ type assignments struct {
 	kept map[jobKey]struct{}
 	// at is when the last poll answered: GitHub sends a message with each
 	// change of stats, so an idle answer leaves them current then.
-	at    time.Time
+	at time.Time
+	// began is when that poll began.
+	began time.Time
 	stats github.Stats
 	// unbacked is how many assignments the previous process left that the
 	// budget has not funded yet; they hold no reservation until owed funds
