@@ -25,12 +25,12 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	return []httpwire.Endpoint{
 		{
 			Name: "stats.days", Method: http.MethodGet, Path: "/stats/days", Access: scoped(access.RightView), Owners: owners,
-			Summary: "Count the finished jobs day by day", Description: "Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The history keeps a job as long as the settings say, so an older day is empty.",
+			Summary: "Count the finished jobs day by day", Description: "Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The last day is today, which is not over yet. The history keeps a job as long as the settings say, so an older day is empty.",
 			Query: reflect.TypeFor[wire.DaysQuery](), Response: reflect.TypeFor[wire.DayStats](), Codes: unknown,
 		},
 		{
 			Name: "stats.jobs", Method: http.MethodGet, Path: "/stats/jobs", Access: scoped(access.RightView), Owners: owners, List: true,
-			Summary: "Count the finished jobs of each job", Description: "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and how much memory and how many processors it used beside what its kind has. A job that used far less can have a smaller kind, and more of them fit on a machine.",
+			Summary: "Count the finished jobs of each job", Description: "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the most at any moment, processors an average over the whole time, which says nothing on a short rush. The order is that of the moment, so a job can change its place between two pages.",
 			Query: reflect.TypeFor[wire.JobStatsQuery](), Response: reflect.TypeFor[httpwire.List[wire.JobStats]](), Codes: unknown,
 		},
 	}, []httpwire.Binding{
@@ -108,9 +108,9 @@ func jobStats(j *stats.Job, p *config.Profile) wire.JobStats {
 		Repository: j.Repository, Workflow: j.Workflow, Job: j.Job, Profile: j.Profile, Runs: j.Runs, Failed: j.Failed, OutOfMemory: j.OutOfMemory,
 		RunnerTime: config.Millis(j.RunnerMS), Waited: times(j.Waited), Ran: times(j.Ran),
 	}
-	if j.Measured > 0 {
+	if j.Measured > 0 || j.MilliCPUs > 0 {
 		out.Used = &wire.JobUsage{
-			Memory: config.Amount(j.Memory.P95), MostMemory: config.Amount(j.MostMemory), OfMemory: p.Memory,
+			Measured: j.Measured, Memory: config.Amount(j.Memory.P95), MostMemory: config.Amount(j.MostMemory), OfMemory: p.Memory,
 			Processors: config.Amount(j.MilliCPUs), OfProcessors: p.MilliCPUs,
 		}
 	}

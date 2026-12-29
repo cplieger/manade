@@ -5439,7 +5439,7 @@ The finished jobs counted\: by day for charts, and by job.
 
 Count the finished jobs day by day
 
-Answers four charts of the last days\: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The history keeps a job as long as the settings say, so an older day is empty.
+Answers four charts of the last days\: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The last day is today, which is not over yet. The history keeps a job as long as the settings say, so an older day is empty.
 
 Access\: an API key with scope `view`
 
@@ -5482,7 +5482,7 @@ Errors of stats.days
 
 Count the finished jobs of each job
 
-Answers each job of a workflow, the one that took the most time first\: how often it ran and failed, how long it waited and ran, and how much memory and how many processors it used beside what its kind has. A job that used far less can have a smaller kind, and more of them fit on a machine.
+Answers each job of a workflow, the one that took the most time first\: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the most at any moment, processors an average over the whole time, which says nothing on a short rush. The order is that of the moment, so a job can change its place between two pages.
 
 Access\: an API key with scope `view`
 
@@ -7044,6 +7044,7 @@ Members of JobUsage
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `measured` | integer | yes | `-2147483648` to `2147483647` |
 | `milli_cpus` | integer | yes | `0` to `9007199254740991` |
 | `most_memory_bytes` | integer | yes | `0` to `9007199254740991` |
 | `of_memory_bytes` | integer | no | `0` to `9007199254740991` |

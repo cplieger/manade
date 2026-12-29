@@ -3187,6 +3187,11 @@
       "JobUsage": {
         "additionalProperties": true,
         "properties": {
+          "measured": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
           "milli_cpus": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -3214,6 +3219,7 @@
           }
         },
         "required": [
+          "measured",
           "p95_memory_bytes",
           "most_memory_bytes",
           "milli_cpus"
@@ -47063,7 +47069,7 @@
     },
     "/api/stats/days": {
       "get": {
-        "description": "Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The history keeps a job as long as the settings say, so an older day is empty.",
+        "description": "Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The last day is today, which is not over yet. The history keeps a job as long as the settings say, so an older day is empty.",
         "operationId": "stats.days",
         "parameters": [
           {
@@ -47463,7 +47469,7 @@
     },
     "/api/stats/jobs": {
       "get": {
-        "description": "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and how much memory and how many processors it used beside what its kind has. A job that used far less can have a smaller kind, and more of them fit on a machine.",
+        "description": "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the most at any moment, processors an average over the whole time, which says nothing on a short rush. The order is that of the moment, so a job can change its place between two pages.",
         "operationId": "stats.jobs",
         "parameters": [
           {

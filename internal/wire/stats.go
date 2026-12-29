@@ -43,10 +43,13 @@ type DaysQuery struct {
 // DayStats is a chart for each number, with a place for every day of the window.
 type DayStats struct {
 	// Jobs is how many ended, and RunnerTime how long they ran together, with a series for
-	// each value of by: the four with the most jobs, and "(others)" for the rest.
+	// each value of by, those with the most jobs first. Where there are more than five, the
+	// fifth series is the rest together, "(others)". "(none)" are jobs that never came to a
+	// machine.
 	Jobs       chartdata.BinsFrame `json:"jobs"`
 	RunnerTime chartdata.BinsFrame `json:"runner_time"`
-	// Waited and Ran are the median, p50, and p95, what 95 of 100 jobs stay within.
+	// Waited and Ran are the median, p50, and p95, what 95 of 100 jobs stay within, of the
+	// jobs whose times are known. A day without one is a gap.
 	Waited chartdata.SeriesFrame `json:"waited"`
 	Ran    chartdata.SeriesFrame `json:"ran"`
 }
@@ -86,12 +89,15 @@ type Times struct {
 // JobUsage is what a job used, beside what its kind has now, which is left out where the
 // kind is gone.
 type JobUsage struct {
+	// Measured is how many of the runs a machine measured the memory of.
+	Measured int32 `json:"measured"`
 	// Memory is the most that 95 of 100 runs used at any moment, and MostMemory the most of
-	// all.
+	// all. One that ran out of memory needed more than it says.
 	Memory     config.Amount `json:"p95_memory_bytes"`
 	MostMemory config.Amount `json:"most_memory_bytes"`
 	OfMemory   config.Amount `json:"of_memory_bytes,omitempty"`
-	// Processors are used on average, in thousandths of one.
+	// Processors are used on average over the whole time, in thousandths of one. A job can
+	// have used many more for a while.
 	Processors   config.Amount `json:"milli_cpus"`
 	OfProcessors config.Amount `json:"of_milli_cpus,omitempty"`
 }

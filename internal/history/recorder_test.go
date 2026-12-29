@@ -51,6 +51,45 @@ func TestARunFromAssignmentToEnd(t *testing.T) {
 	})
 }
 
+// How long a run waited and ran is counted from what is known of it, whichever comes first.
+func TestTheTimesOfARun(t *testing.T) {
+	const second = 1000
+	unqueued := message(github.Started, 1, "r1", "")
+	unqueued.Queued = time.Time{}
+	started, done := message(github.Started, 1, "r1", ""), message(github.Completed, 1, "r1", "Succeeded")
+	gone := queued.Add(2 * time.Minute)
+	for name, tc := range map[string]struct {
+		exit        pool.ExitReason // between the messages, or before them
+		first       bool
+		messages    []github.Event
+		waited, ran int64
+	}{
+		"a queue time that comes late":      {messages: []github.Event{unqueued, done}, waited: 30 * second, ran: 300 * second},
+		"none at all":                       {messages: []github.Event{unqueued}},
+		"a runner that went without a word": {messages: []github.Event{started}, exit: pool.ExitFailed, waited: 30 * second, ran: 90 * second},
+		"one whose job's word came later":   {messages: []github.Event{started, done}, exit: pool.ExitFailed, waited: 30 * second, ran: 300 * second},
+		"one that went before the message":  {messages: []github.Event{started}, exit: pool.ExitFailed, first: true, waited: 30 * second, ran: 90 * second},
+		"a lost one":                        {messages: []github.Event{started}, exit: pool.ExitLost, waited: 30 * second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			at := queued
+			rec, st := recorder(t, &at)
+			for i, m := range tc.messages {
+				if tc.exit != "" && tc.first {
+					rec.Exited(t.Context(), exitOf("r1", tc.exit, 1, gone))
+				}
+				write(t, rec, "nas", m)
+				if tc.exit != "" && i == 0 {
+					rec.Exited(t.Context(), exitOf("r1", tc.exit, 1, gone))
+				}
+			}
+			if r, _ := run(t, st, 1); r.WaitMS != tc.waited || r.DurationMS != tc.ran {
+				t.Errorf("waited %d ms and ran %d ms, want %d and %d", r.WaitMS, r.DurationMS, tc.waited, tc.ran)
+			}
+		})
+	}
+}
+
 // GitHub's verdict on the job and the pool's on the runner are kept
 // apart, in either order: a job that failed its tests on a runner that
 // completed, and a lost runner whose job GitHub later fails.

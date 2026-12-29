@@ -25,7 +25,7 @@ func (a *app) counted(t *testing.T) {
 			{Repository: "alice/web", Job: "build", Host: "pi", Result: "succeeded", DurationMS: 60000, Profile: "gone"},
 			{Repository: "alice/app", Job: "test", Host: "nas", Result: "succeeded", DurationMS: 1000, EndedAt: at.AddDate(0, 0, -40)},
 		} {
-			r.ID, r.SeenAt, r.StartedAt = uint64(i+1), at, at
+			r.ID, r.SeenAt, r.QueuedAt, r.StartedAt = uint64(i+1), at, at, at
 			if r.EndedAt.IsZero() {
 				r.EndedAt = at
 			}
@@ -87,7 +87,7 @@ func TestTheRunsOfEachJob(t *testing.T) {
 		t.Errorf("%+v", test)
 	}
 	kind := a.profile(t, "default").Value
-	if u := test.Used; u == nil || u.Memory != 1<<30 || u.OfMemory != kind.Memory || u.Processors != 500 || u.OfProcessors != kind.MilliCPUs {
+	if u := test.Used; u == nil || u.Measured != 2 || u.Memory != 1<<30 || u.OfMemory != kind.Memory || u.Processors != 500 || u.OfProcessors != kind.MilliCPUs {
 		t.Errorf("used %+v of %+v", test.Used, kind)
 	}
 	if build.Used == nil || build.Used.OfMemory != 0 || lint.Used != nil {

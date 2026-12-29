@@ -40,6 +40,31 @@ func TestADayIsOneOfTheCalendar(t *testing.T) {
 	}
 }
 
+// Where the clocks change at midnight, a day begins at the first moment that has its date.
+func TestADayBeginsAtItsFirstMoment(t *testing.T) {
+	for name, year := range map[string]int{
+		"America/Sao_Paulo": 2018, "America/Havana": 2026, "Asia/Beirut": 2026, "Africa/Cairo": 2026, "America/Santiago": 2026, "Asia/Amman": 2021,
+		"Atlantic/Azores": 2026, "Europe/Paris": 2026, "Australia/Lord_Howe": 2026, "UTC": 2026,
+	} {
+		zone, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for d := 1; d <= 365; d++ {
+			noon := time.Date(year, 1, d, 12, 0, 0, 0, zone)
+			first := noon
+			for at := noon; noon.Sub(at) < 14*time.Hour; at = at.Add(-time.Minute) {
+				if at.Day() == noon.Day() {
+					first = at
+				}
+			}
+			if got := begin(year, 1, d, zone); !got.Equal(first) {
+				t.Errorf("%s: %s begins at %v, want %v", name, noon.Format(time.DateOnly), got, first)
+			}
+		}
+	}
+}
+
 func values(s []chartdata.FrameSeries) map[string][]float64 {
 	out := map[string][]float64{}
 	for _, one := range s {
@@ -69,7 +94,7 @@ func TestTheDaysAreCounted(t *testing.T) {
 	add := func(host string, jobs, day int) {
 		at := w.starts[day].Add(time.Hour)
 		for range jobs {
-			d.Add(&store.Run{Host: host, StartedAt: at, EndedAt: at, DurationMS: 1500, WaitMS: 500})
+			d.Add(&store.Run{Host: host, QueuedAt: at, StartedAt: at, EndedAt: at, DurationMS: 1500, WaitMS: 500})
 		}
 	}
 	for host, jobs := range map[string]int{"a": 7, "b": 6, "c": 5, "d": 4} {
@@ -84,7 +109,7 @@ func TestTheDaysAreCounted(t *testing.T) {
 		t.Errorf("five machines are %q, want each", got)
 	}
 	for range 3 { // which never came to a machine
-		d.Add(&store.Run{EndedAt: w.starts[1], WaitMS: 9000})
+		d.Add(&store.Run{QueuedAt: w.starts[1], EndedAt: w.starts[1], WaitMS: 9000})
 	}
 	d.Add(&store.Run{Host: "a", EndedAt: w.starts[0].Add(-time.Second)})
 	if f, err = d.Frames(); err != nil {
@@ -100,8 +125,8 @@ func TestTheDaysAreCounted(t *testing.T) {
 	if !f.Jobs.Open || len(f.Jobs.X1) != 2 || f.Jobs.X2[1] != float64(w.starts[2].UnixMilli()) {
 		t.Errorf("the days %v to %v, open %v", f.Jobs.X1, f.Jobs.X2, f.Jobs.Open)
 	}
-	if got := values(f.Waited.Series); !slices.Equal(got[Median], []float64{0.5, 9}) || !slices.Equal(got[P95], []float64{0.5, 9}) {
-		t.Errorf("waited %v", got)
+	if got := values(f.Waited.Series); !slices.Equal(got[Median], []float64{0.5, 0.5}) || !slices.Equal(got[P95], []float64{0.5, 0.5}) {
+		t.Errorf("waited %v, want nothing of those that got no runner", got)
 	}
 	if got := values(f.Ran.Series); !slices.Equal(got[Median], []float64{1.5, 1.5}) {
 		t.Errorf("ran %v, want nothing of the one that never did", got)
@@ -148,17 +173,17 @@ func TestTheRunsOfAJobAreCountedTogether(t *testing.T) {
 	at := time.Now()
 	jobs := Jobs{}
 	run := func(branch string, change func(*store.Run)) {
-		r := &store.Run{Repository: "o/r", WorkflowRef: "o/r/.github/workflows/ci.yaml@" + branch, Job: "test", Profile: "small", Result: "succeeded", StartedAt: at, EndedAt: at, DurationMS: 1000, WaitMS: 100}
+		r := &store.Run{Repository: "o/r", WorkflowRef: "o/r/.github/workflows/ci.yaml@" + branch, Job: "test", Profile: "small", Result: "succeeded", QueuedAt: at, StartedAt: at, EndedAt: at, DurationMS: 1000, WaitMS: 100}
 		change(r)
 		jobs.Add(r, "oom")
 	}
 	run("refs/heads/dev", func(r *store.Run) { r.Usage = &store.Usage{CPUMS: 3000, RanMS: 1000, PeakMemory: 50} })
 	run("refs/pull/1/merge", func(r *store.Run) {
-		r.Usage, r.Result, r.Exit = &store.Usage{CPUMS: 1000, RanMS: 3000, PeakMemory: 90}, "failed", "oom"
+		r.Usage, r.Result, r.Exit, r.WaitMS = &store.Usage{CPUMS: 1000, RanMS: 3000, PeakMemory: 90}, "failed", "oom", 700
 	})
 	run("refs/heads/dev", func(r *store.Run) { r.Usage = &store.Usage{} })
 	for range 3 {
-		run("refs/heads/dev", func(r *store.Run) { r.Result, r.StartedAt, r.DurationMS, r.WaitMS = "cancelled", time.Time{}, 0, 700 })
+		run("refs/heads/dev", func(r *store.Run) { r.Result, r.StartedAt, r.DurationMS, r.WaitMS = "cancelled", time.Time{}, 0, 9000 })
 	}
 	run("refs/heads/dev", func(r *store.Run) { r.Profile = "big" })
 	all := jobs.All()

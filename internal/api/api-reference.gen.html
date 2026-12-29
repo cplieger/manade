@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="fcfe864e8e292df3">
+<meta name="document-digest" content="37837d91a2dd660b">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -6377,7 +6377,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The finished jobs counted: by day for charts, and by job.</p>
 <h3 id="opStatsDays"><code>GET /api/stats/days</code> stats.days</h3>
 <p>Count the finished jobs day by day</p>
-<p>Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The history keeps a job as long as the settings say, so an older day is empty.</p>
+<p>Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The last day is today, which is not over yet. The history keeps a job as long as the settings say, so an older day is empty.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -6428,7 +6428,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opStatsJobs"><code>GET /api/stats/jobs</code> stats.jobs</h3>
 <p>Count the finished jobs of each job</p>
-<p>Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and how much memory and how many processors it used beside what its kind has. A job that used far less can have a smaller kind, and more of them fit on a machine.</p>
+<p>Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the most at any moment, processors an average over the whole time, which says nothing on a short rush. The order is that of the moment, so a job can change its place between two pages.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -8076,6 +8076,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>measured</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>milli_cpus</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>most_memory_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>of_memory_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>

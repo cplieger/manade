@@ -52,9 +52,28 @@ func NewWindow(now time.Time, zone *time.Location, n int) *Window {
 	y, m, d := now.In(zone).Date()
 	w := &Window{starts: make([]time.Time, n+1)}
 	for i := range w.starts {
-		w.starts[i] = time.Date(y, m, d-n+1+i, 0, 0, 0, 0, zone)
+		w.starts[i] = begin(y, m, d-n+1+i, zone)
 	}
 	return w
+}
+
+// begin is the first moment of a day in zone. Where the clocks change at midnight there is
+// none, or two of them.
+func begin(y int, m time.Month, d int, zone *time.Location) time.Time {
+	t := time.Date(y, m, d, 0, 0, 0, 0, zone)
+	since, until := t.ZoneBounds()
+	if t.Hour() > 12 { // none, and this is the evening before
+		return until
+	}
+	if since.IsZero() {
+		return t
+	}
+	_, now := t.Zone()
+	_, before := since.Add(-1).Zone()
+	if first := t.Add(time.Duration(now-before) * time.Second); first.Before(since) && first.Day() == t.Day() {
+		return first
+	}
+	return t
 }
 
 // From is when the first day begins.
@@ -73,29 +92,17 @@ func (w *Window) day(t time.Time) (int, bool) {
 type Days struct {
 	window      *Window
 	by          func(*store.Run) string
-	split       map[string]*perDay
+	split       map[string]map[int]cell // of the days with jobs
 	waited, ran [][]int64
 }
 
-type perDay struct {
-	jobs, seconds []float64
-	total         float64
-}
+// cell is the jobs of a day, and how long they ran together.
+type cell struct{ jobs, seconds float64 }
 
 // NewDays counts the jobs of each day of w apart by what by says of one.
 func NewDays(w *Window, by func(*store.Run) string) *Days {
 	n := len(w.starts) - 1
-	return &Days{window: w, by: by, split: map[string]*perDay{}, waited: make([][]int64, n), ran: make([][]int64, n)}
-}
-
-func (d *Days) of(key string) *perDay {
-	p := d.split[key]
-	if p == nil {
-		n := len(d.window.starts) - 1
-		p = &perDay{jobs: make([]float64, n), seconds: make([]float64, n)}
-		d.split[key] = p
-	}
-	return p
+	return &Days{window: w, by: by, split: map[string]map[int]cell{}, waited: make([][]int64, n), ran: make([][]int64, n)}
 }
 
 // Add counts r.
@@ -104,15 +111,22 @@ func (d *Days) Add(r *store.Run) {
 	if !ok {
 		return
 	}
-	p := d.of(cmp.Or(d.by(r), Nowhere))
-	p.jobs[i]++
-	p.seconds[i] += float64(r.DurationMS) / 1000
-	p.total++
-	d.waited[i] = append(d.waited[i], r.WaitMS)
-	if !r.StartedAt.IsZero() {
+	key := cmp.Or(d.by(r), Nowhere)
+	if d.split[key] == nil {
+		d.split[key] = map[int]cell{}
+	}
+	c := d.split[key][i]
+	d.split[key][i] = cell{c.jobs + 1, c.seconds + float64(r.DurationMS)/1000}
+	if waitKnown(r) {
+		d.waited[i] = append(d.waited[i], r.WaitMS)
+	}
+	if r.DurationMS > 0 {
 		d.ran[i] = append(d.ran[i], r.DurationMS)
 	}
 }
+
+// waitKnown reports that GitHub said when r began to wait and that it got a runner.
+func waitKnown(r *store.Run) bool { return !r.QueuedAt.IsZero() && !r.StartedAt.IsZero() }
 
 // Frames are the charts of the days.
 type Frames struct {
@@ -120,31 +134,36 @@ type Frames struct {
 	Waited, Ran      chartdata.SeriesFrame
 }
 
-// Frames answers the charts of what was added. The values with the most jobs have a
-// series each, the first with the most, and the rest is one together.
+// Frames answers the charts of what was added, with at most five series: the values with
+// the most jobs come first, and where there are more than five, the fifth is the rest.
 func (d *Days) Frames() (f Frames, err error) {
-	keys := slices.SortedFunc(maps.Keys(d.split), func(a, b string) int {
-		return cmp.Or(cmp.Compare(d.split[b].total, d.split[a].total), cmp.Compare(a, b))
-	})
-	if len(keys) > most+1 {
-		rest := d.of(Others)
-		for _, k := range keys[most:] {
-			for i := range rest.jobs {
-				rest.jobs[i] += d.split[k].jobs[i]
-				rest.seconds[i] += d.split[k].seconds[i]
-			}
+	total := map[string]float64{}
+	for k, days := range d.split {
+		for _, c := range days {
+			total[k] += c.jobs
 		}
-		keys = append(keys[:most:most], Others)
 	}
+	keys := slices.SortedFunc(maps.Keys(d.split), func(a, b string) int {
+		return cmp.Or(cmp.Compare(total[b], total[a]), cmp.Compare(a, b))
+	})
 	n := len(d.window.starts) - 1
+	jobs, seconds := make([]chartdata.Series, min(len(keys), most+1)), make([]chartdata.Series, min(len(keys), most+1))
+	for i := range jobs {
+		jobs[i], seconds[i] = chartdata.Series{Key: keys[i], Values: make([]float64, n)}, chartdata.Series{Key: keys[i], Values: make([]float64, n)}
+	}
+	if len(keys) > most+1 {
+		jobs[most].Key, seconds[most].Key = Others, Others
+	}
+	for i, k := range keys {
+		for day, c := range d.split[k] {
+			jobs[min(i, most)].Values[day] += c.jobs
+			seconds[min(i, most)].Values[day] += c.seconds
+		}
+	}
 	bins, at := make([]chartdata.Bin, n), make([]float64, n)
 	for i := range bins {
 		at[i] = float64(d.window.starts[i].UnixMilli())
 		bins[i] = chartdata.Bin{From: at[i], To: float64(d.window.starts[i+1].UnixMilli())}
-	}
-	jobs, seconds := make([]chartdata.Series, len(keys)), make([]chartdata.Series, len(keys))
-	for i, k := range keys {
-		jobs[i], seconds[i] = chartdata.Series{Key: k, Values: d.split[k].jobs}, chartdata.Series{Key: k, Values: d.split[k].seconds}
 	}
 	open := chartdata.WithOpen(true)
 	if f.Jobs, err = chartdata.NewBinsFrame(jobsEnded, chartdata.AxisTime, bins, jobs, open); err != nil {
@@ -201,9 +220,10 @@ type Job struct {
 	Waited, Ran Spread
 	// Memory is the peaks of the runs whose machine said them, which are Measured, and
 	// MilliCPUs what those used on average.
-	Memory              Spread
-	MostMemory          int64
-	Measured, MilliCPUs int64
+	Memory     Spread
+	MostMemory int64
+	Measured   int32
+	MilliCPUs  int64
 
 	waited, ran, memory []int64
 	cpuMS, ranMS        int64
@@ -229,12 +249,15 @@ func (j Jobs) Add(r *store.Run, outOfMemory string) {
 		one.OutOfMemory++
 	}
 	one.RunnerMS += r.DurationMS
-	one.waited = append(one.waited, r.WaitMS)
-	if !r.StartedAt.IsZero() {
+	if waitKnown(r) {
+		one.waited = append(one.waited, r.WaitMS)
+	}
+	if r.DurationMS > 0 {
 		one.ran = append(one.ran, r.DurationMS)
 	}
 	if u := r.Usage; u != nil && u.PeakMemory > 0 {
 		one.memory = append(one.memory, u.PeakMemory)
+		one.Measured++
 	}
 	if u := r.Usage; u != nil && u.RanMS > 0 {
 		one.cpuMS += u.CPUMS
@@ -247,7 +270,7 @@ func (j Jobs) All() []Job {
 	out := make([]Job, 0, len(j))
 	for _, one := range j {
 		one.Waited, one.Ran, one.Memory = spread(one.waited), spread(one.ran), spread(one.memory)
-		if one.Measured = int64(len(one.memory)); one.Measured > 0 {
+		if one.Measured > 0 {
 			one.MostMemory = one.memory[len(one.memory)-1]
 		}
 		if one.ranMS > 0 {
