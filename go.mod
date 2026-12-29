@@ -10,7 +10,7 @@ require (
 	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.5
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.132
 	github.com/cplieger/go/apptest v1.0.0-dev.30
-	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.17
+	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.18
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.26
 	github.com/cplieger/go/errcode v1.0.0-dev.10
 	github.com/cplieger/go/filesafe v1.3.0-dev.24
@@ -40,6 +40,7 @@ require (
 require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
+	github.com/cplieger/go/core v1.0.0-dev.4 // indirect
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.3 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.26 // indirect
