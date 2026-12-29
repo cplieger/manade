@@ -143,6 +143,22 @@ func TestARemovedHostEndsItsJobs(t *testing.T) {
 			t.Errorf("nas's states = %v, want its end last", got)
 		}
 	})
+	for name, first := range map[string]bool{"added again meanwhile": true, "added again in the same step": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, without := setup(t)
+			with := cloneConfig(r.cfg)
+			if first {
+				r.apply(without)
+				r.pass()
+			}
+			r.identity = map[string]string{"nas": "another"}
+			r.apply(with)
+			if nas := r.view("nas"); !r.hosts[1].letGo || nas.Connected || nas.Serving || len(nas.Runners) > 0 && nas.Runners[0].Busy > 0 || r.hosts[0].letGo {
+				t.Errorf("nas %+v, let go %v; want the old one let go, and nothing of it in the new one", nas, r.hosts[1].letGo)
+			}
+		})
+	}
 	t.Run("made anew meanwhile", func(t *testing.T) {
 		t.Parallel()
 		r, cfg := setup(t)

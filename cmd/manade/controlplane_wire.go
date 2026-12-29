@@ -88,14 +88,12 @@ type hostLinks struct {
 // letGoWait bounds the wait for a host's name, which an enrolment under it holds.
 const letGoWait = 10 * time.Second
 
-func (h hostLinks) LetGo(name string) {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), letGoWait)
-		defer cancel()
-		if err := h.enrol.LetGo(ctx, name); err != nil {
-			h.log.Warn("The connection of a host that was taken away could not be closed, so it stays without a use until it ends", "host", name, "error", err)
-		}
-	}()
+func (h hostLinks) LetGo(ctx context.Context, name string) {
+	ctx, cancel := context.WithTimeout(ctx, letGoWait)
+	defer cancel()
+	if err := h.enrol.LetGo(ctx, name); err != nil {
+		h.log.Warn("The connection of a host that was taken away could not be closed", "host", name, "error", err)
+	}
 }
 
 // poolNow is the pool as the API sees it.
@@ -104,7 +102,7 @@ type poolNow struct {
 	feed *feed
 }
 
-func (p poolNow) Running(ctx context.Context) bool { return p.feed.Running(ctx) }
+func (p poolNow) Running(ctx context.Context) bool { return p.feed.runs(ctx) }
 
 var _ pool.Links = hostLinks{}
 

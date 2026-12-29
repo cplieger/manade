@@ -101,6 +101,7 @@ func TestAKindOfJobAsGoodAsTheMachine(t *testing.T) {
 	})
 	key := a.newKey(t, "settings", access.RightView, access.RightSettings)
 	p := a.profile(t, "default")
+	usual := p.Value
 	for name, change := range map[string]func(*config.Profile){
 		"all rights": func(p *config.Profile) { p.Privileged = true },
 		"its Docker": func(p *config.Profile) { p.DockerSocket = true },
@@ -109,7 +110,7 @@ func TestAKindOfJobAsGoodAsTheMachine(t *testing.T) {
 		},
 		"a kernel's modules": func(p *config.Profile) { p.Capabilities = []string{"SYS_MODULE"} },
 	} {
-		v := p.Value
+		v := usual
 		change(&v)
 		save := a.by(t, key, http.MethodPut, "/profiles/default", valueOf(t, v))
 		save.Header.Set("If-Match", `"`+p.Tag+`"`)
@@ -118,8 +119,7 @@ func TestAKindOfJobAsGoodAsTheMachine(t *testing.T) {
 		}
 		p = want[wire.ProfileView](t, a.serve(a.tagged(t, http.MethodPut, "/profiles/default", p.Tag, valueOf(t, v))), http.StatusOK)
 	}
-	usual := p.Value
-	usual.Privileged, usual.DockerSocket, usual.Capabilities, usual.Mounts = false, false, nil, []config.Mount{{Source: "cache", Target: "/cache"}}
+	usual.Mounts = []config.Mount{{Source: "cache", Target: "/cache"}}
 	save := a.by(t, key, http.MethodPut, "/profiles/default", valueOf(t, usual))
 	save.Header.Set("If-Match", `"`+p.Tag+`"`)
 	if w := a.serve(save); w.Code != http.StatusOK {

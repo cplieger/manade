@@ -192,7 +192,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	// Each machine calls again, and is not let in any more.
 	for _, h := range hosts {
-		gone := func() bool { return strings.Contains(dockerLogs(t, h), "certificate") }
+		gone := func() bool { return strings.Contains(dockerLogs(t, h), "bad certificate") }
 		for deadline := time.Now().Add(2 * time.Minute); !gone() && time.Now().Before(deadline); {
 			time.Sleep(5 * time.Second)
 		}

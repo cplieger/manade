@@ -1,4 +1,4 @@
-package hostapi_test
+package wirespec_test
 
 import (
 	"path/filepath"

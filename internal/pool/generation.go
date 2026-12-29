@@ -47,6 +47,7 @@ type generation struct {
 	cfg      *config.Config
 	sections map[string]Section
 	ending   map[string]bool
+	identity map[string]string
 	sets     map[*book]*set
 	now      func() time.Time
 	kick     chan struct{}
@@ -79,7 +80,7 @@ type generation struct {
 func newGeneration(r *Registry, s *Settings) *generation {
 	cfg := s.Config
 	g := &generation{
-		reg: r, d: &r.d, sides: s.Sides, cfg: cfg, sections: s.Sections, ending: s.ending, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
+		reg: r, d: &r.d, sides: s.Sides, cfg: cfg, sections: s.Sections, ending: s.ending, identity: s.Identity, rev: s.Revision, place: s.Place, log: r.d.Log, now: r.now,
 		l: newLedger(cfg), booting: true, kick: make(chan struct{}, 1), verify: make(chan struct{}, 1), reensure: make(chan struct{}, 1),
 		scopes: map[string]*scope{}, repos: map[string]*repo{}, sets: map[*book]*set{}, settled: map[serving.Out]bool{}, out: s.Out, turn: s.Turn, departed: map[string]map[string]int64{}, born: r.now(),
 	}
@@ -543,7 +544,7 @@ func (g *generation) left() bool {
 // and hosts keep their state by name; a runner keeps its record where its
 // scale set and host remain, marked stale when its profile's spec changed,
 // and becomes a stray its next listing judges where its scale set went.
-func (g *generation) takeOver(old *generation) {
+func (g *generation) takeOver(old *generation) (gone []string) {
 	g.rechecked, g.pruned, g.booting = old.rechecked, old.pruned, old.booting
 	for key, sc := range g.scopes {
 		if o := old.scopes[key]; o != nil {
@@ -557,7 +558,7 @@ func (g *generation) takeOver(old *generation) {
 		}
 	}
 	g.takeRemovals(old)
-	at := g.takeHosts(old)
+	at, gone := g.takeHosts(old)
 	for _, ob := range old.l.books {
 		g.takeBook(old, ob, at)
 	}
@@ -570,24 +571,26 @@ func (g *generation) takeOver(old *generation) {
 		}
 	}
 	g.gate()
+	return gone
 }
 
-// takeHosts carries the state of each host of old that g has too and lets go of the
-// others. It answers where in g each is, -1 for one that is not; both locks are held.
-func (g *generation) takeHosts(old *generation) []int {
-	at := make([]int, len(old.hosts))
+// takeHosts carries the state of each host of old that g has too. It answers where in g
+// each is, -1 for one that is not, and the names of those. A host that was taken away and
+// one that was added under its name since are two; both locks are held.
+func (g *generation) takeHosts(old *generation) (at []int, gone []string) {
+	at = make([]int, len(old.hosts))
 	for j, oh := range old.hosts {
 		at[j] = slices.IndexFunc(g.hosts, func(h *host) bool { return h.cfg.Name == oh.cfg.Name })
-		if at[j] >= 0 {
+		if at[j] >= 0 && g.identity[oh.cfg.Name] == old.identity[oh.cfg.Name] {
 			g.hosts[at[j]].carry(oh)
 			continue
 		}
-		g.d.Links.LetGo(oh.cfg.Name)
+		at[j], gone = -1, append(gone, oh.cfg.Name)
 		if oh.noted != "" {
 			g.d.Hosts.State(oh.cfg.Name, g.now(), "", DetailHostRemoved)
 		}
 	}
-	return at
+	return at, gone
 }
 
 // takeRemovals carries the registration removals old owed: into the scope

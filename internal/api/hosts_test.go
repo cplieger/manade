@@ -3,9 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
@@ -20,11 +18,9 @@ import (
 
 // poolNow is a pool that runs by the settings as soon as it is given them.
 type poolNow struct {
-	t      *testing.T
-	store  *store.Store
-	now    pool.Snapshot
-	closed []string
-	mu     sync.Mutex
+	t     *testing.T
+	store *store.Store
+	now   pool.Snapshot
 }
 
 func (p *poolNow) Snapshot() pool.Snapshot { return p.now }
@@ -37,12 +33,6 @@ func (p *poolNow) Running(ctx context.Context) bool {
 	}
 	p.now.Revision = st.Revision
 	return true
-}
-
-func (p *poolNow) close(name string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.closed = append(p.closed, name)
 }
 
 type noRecord struct{}
@@ -73,9 +63,6 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 		t.Fatalf("added %+v at %q, want nas with the usual settings and no code", added, w.Header().Get("Location"))
 	}
 	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"nas","join":false}`)), http.StatusConflict, "host_name_in_use")
-	if !slices.Contains(a.pool.closed, "nas") {
-		t.Error("a machine of before was not let go when the name was given anew")
-	}
 
 	saved := want[wire.HostView](t, a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", added.Host.Tag, `{"value":{"room":{"milli_cpus":4000,"memory_bytes":8589934592,"disk_bytes":0,"max_runners":2},`+usualNetwork+`}}`)), http.StatusOK)
 	if saved.Value.Room == nil || saved.Value.Room.MilliCPUs != 4000 || len(saved.Value.Network.DNS) != 1 || saved.Tag == added.Host.Tag || !saved.Accepting {
@@ -141,6 +128,20 @@ func TestAMachineOnAnotherComputer(t *testing.T) {
 		if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || len(e.Fields) != 1 || e.Fields[0].Path != "name" {
 			t.Errorf("a machine called %q: %d %s, want its name refused", name, w.Code, w.Body)
 		}
+	}
+}
+
+// A machine that somebody takes away while another one asks for its code gets none.
+func TestNoCodeForAMachineThatGoes(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(s *config.Settings) {
+		s.Installation.HostAddress, s.Hosts["shed"] = "192.0.2.1:7464", s.Hosts["default"]
+	})
+	a.saved(t, func(s *config.Settings) { delete(s.Hosts, "shed") })
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusNotFound, "host_not_found")
+	o, err := a.store.Overview(t.Context())
+	if err != nil || len(o.Joins) != 0 {
+		t.Errorf("codes %v, %v; want none", o.Joins, err)
 	}
 }
 

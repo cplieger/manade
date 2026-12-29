@@ -105,18 +105,21 @@ func (s *Store) Overview(ctx context.Context) (o Overview, err error) {
 	return o, err
 }
 
-func tags(t tx) (map[Entry]string, error) {
+func tags(t tx) (map[Entry]string, error) { return texts(t, `select path, tag from entries`) }
+
+// texts answers the rows of query, a text by entry.
+func texts(t tx, query string) (map[Entry]string, error) {
 	type row struct {
 		path Entry
-		tag  string
+		text string
 	}
 	all, err := sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (r row, err error) {
-		err = rows.Scan(&r.path, &r.tag)
+		err = rows.Scan(&r.path, &r.text)
 		return r, err
-	}, `select path, tag from entries`)
+	}, query)
 	out := make(map[Entry]string, len(all))
 	for _, r := range all {
-		out[r.path] = r.tag
+		out[r.path] = r.text
 	}
 	return out, err
 }
@@ -157,7 +160,8 @@ func tagEntries(t tx, set *config.Settings, known []serving.Repository, changed 
 		}) {
 			continue
 		}
-		if err := t.exec(`insert into entries(path, tag, was, mark) values(?, ?, '', '') on conflict(path) do update set tag = excluded.tag, was = '', mark = ''`, e, rand.Text()); err != nil {
+		if err := t.exec(`insert into entries(path, born, tag, was, mark) values(?, ?, ?, '', '')
+			on conflict(path) do update set tag = excluded.tag, was = '', mark = ''`, e, rand.Text(), rand.Text()); err != nil {
 			return err
 		}
 	}

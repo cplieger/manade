@@ -479,7 +479,7 @@ func (e *Enrol) spend(ctx context.Context, hash []byte, st *enrolState, key []by
 		}
 		st.join.UsedAt = now
 		return errors.Join(tx.PutJoin(hash, &st.join), tx.PutPin(&store.Pin{EnrolledAt: now, Name: st.join.Name, Key: key}),
-			tx.JournalEnrolled(&st.join, st.pinned))
+			tx.NewHost(st.join.Name), tx.JournalEnrolled(&st.join, st.pinned))
 	})
 	return refused, err
 }

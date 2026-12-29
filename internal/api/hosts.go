@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"net/http"
@@ -24,8 +25,6 @@ import (
 // Joining is how machines on other computers join.
 type Joining interface {
 	CreateToken(ctx context.Context, q *enrol.TokenRequest) (enrol.JoinToken, error)
-	// LetGo closes the connections of a machine that was taken away.
-	LetGo(ctx context.Context, name string) error
 }
 
 type (
@@ -111,10 +110,15 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			return httpwire.None{}, removeHost(ctx, o, string(c.Params.Name), c.IfMatch)
 		}),
 		httpwire.Bind("hosts.join", func(ctx context.Context, c hostCall) (wire.JoinCode, error) {
-			if _, err := hostView(ctx, o, c.Params.Name); err != nil {
-				return wire.JoinCode{}, err
-			}
-			return joinCode(ctx, o, string(c.Params.Name), nil)
+			name := string(c.Params.Name)
+			return joinCode(ctx, o, name, func(ctx context.Context, with func(*store.EnrolTx) error) error {
+				return o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
+					if has, err := tx.HasHost(name); err != nil || !has {
+						return cmp.Or(err, missing(hostEntry(name)))
+					}
+					return with(tx)
+				})
+			})
 		}),
 		httpwire.Bind("hosts.pause", accepting(o, false)),
 		httpwire.Bind("hosts.resume", accepting(o, true)),
@@ -141,27 +145,11 @@ func accepting(o *Options, on bool) httpwire.Handler[wire.HostParams, httpwire.N
 	}
 }
 
-// makeWay lets a machine go that was taken away under name and still ends its last jobs:
-// it must not pass for the new one.
-func makeWay(ctx context.Context, o *Options, name string) error {
-	now, err := o.Store.Settings(ctx)
-	if err != nil {
-		return err
-	}
-	if _, had := now.Settings.Hosts[name]; had {
-		return errHostThere
-	}
-	return o.Joining.LetGo(ctx, name)
-}
-
 func addHost(ctx context.Context, o *Options, n *wire.NewHost) (hostAnswer, error) {
 	var out hostAnswer
 	name := string(n.Name)
 	if !config.IsHostName(name) || name == hostlink.ControlPlaneName {
 		return out, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a machine cannot have this name", Fields: []errcode.Field{{Path: "name", Code: errcode.FieldPattern}}}
-	}
-	if err := makeWay(ctx, o, name); err != nil {
-		return out, err
 	}
 	save := func(ctx context.Context, with func(*store.EnrolTx) error) error {
 		return saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), With: with}, func(set *config.Settings) error { return putHost(set, name, n.Value) })
@@ -199,7 +187,7 @@ func putHost(set *config.Settings, name string, v *wire.HostSettings) error {
 	return nil
 }
 
-// joinCode makes a join code for the machine name, inside save where it is not nil.
+// joinCode makes a join code for the machine name, saved by save.
 func joinCode(ctx context.Context, o *Options, name string, save func(context.Context, func(*store.EnrolTx) error) error) (wire.JoinCode, error) {
 	now, err := o.Store.Settings(ctx)
 	if err != nil {
