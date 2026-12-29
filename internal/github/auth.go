@@ -21,29 +21,52 @@ type Key struct {
 }
 
 // The REST grants per scope kind. Administration is a repository
-// permission; an organization's runner groups answer to Self-hosted runners.
+// permission; an organization's runner groups answer to Self-hosted runners, and its
+// App needs no Administration.
 const (
-	read     = "read"
-	metadata = "metadata"
+	read           = "read"
+	write          = "write"
+	metadata       = "metadata"
+	actionsRight   = "actions"
+	administration = "administration"
+	variablesRight = "actions_variables"
+	orgRunners     = "organization_self_hosted_runners"
 )
 
 var (
-	repoGrant = map[string]string{metadata: read, "administration": read, "actions": read}
-	orgGrant  = map[string]string{metadata: read, "organization_self_hosted_runners": "write"}
+	repoGrant  = map[string]string{metadata: read, administration: read}
+	orgGrant   = map[string]string{metadata: read, orgRunners: write}
+	queueGrant = map[string]string{metadata: read, actionsRight: read}
 	// The routing variable's grants: their own, so the scope's grant stays
 	// read-only. Reading asks for no more than reading, since GitHub refuses a token
 	// for a right the App does not have.
 	variableGrants = map[use]map[string]string{
-		readVariable:  {metadata: read, "actions_variables": read},
-		writeVariable: {metadata: read, "actions_variables": "write"},
+		readVariable:  {metadata: read, variablesRight: read},
+		writeVariable: {metadata: read, variablesRight: write},
 	}
 )
+
+// Missing are the rights that an App whose installation holds held lacks to serve a
+// person or an organization, each as GitHub writes it with its level.
+func Missing(organization bool, held map[string]string) (out []string) {
+	runners := administration // which adds a repository's runners
+	if organization {
+		runners = orgRunners
+	}
+	for _, need := range [][2]string{{runners, write}, {actionsRight, read}, {variablesRight, write}} {
+		if has := held[need[0]]; has != need[1] && has != write && has != "admin" {
+			out = append(out, need[0]+":"+need[1])
+		}
+	}
+	return out
+}
 
 // use is what a token is for.
 type use int
 
 const (
 	useScope use = iota
+	readQueue
 	readVariable
 	writeVariable
 )
@@ -117,7 +140,10 @@ func grant(s *config.Place, use use) creds.AppGrant {
 		return creds.AppGrant{Permissions: orgGrant}
 	}
 	g := creds.AppGrant{Permissions: repoGrant, RepositoryIDs: []int64{s.Repository}}
-	if use != useScope {
+	switch use {
+	case readQueue:
+		g.Permissions = queueGrant
+	case readVariable, writeVariable:
 		g.Permissions = variableGrants[use]
 	}
 	return g

@@ -20,11 +20,11 @@ var (
 // New answers the calls, and the names of the credentials the gates of its ports look
 // for. version is the running build.
 func New(o *Options, version string) (*httpwire.API, httpserver.CredentialNames, error) {
-	t, opts, _, err := Table(o)
+	t, bindings, opts, _, err := Table(o)
 	if err != nil {
 		return nil, httpserver.CredentialNames{}, err
 	}
-	a, err := httpwire.New(t, nil, append(opts, httpwire.WithSchema(document), httpwire.WithReference(reference), httpwire.WithAppVersion(version), httpwire.WithSealer(o.Secrets.Sealer()))...)
+	a, err := httpwire.New(t, bindings, append(opts, httpwire.WithSchema(document), httpwire.WithReference(reference), httpwire.WithAppVersion(version), httpwire.WithSealer(o.Secrets.Sealer()))...)
 	if err != nil {
 		return nil, httpserver.CredentialNames{}, fmt.Errorf("api: %w", err)
 	}

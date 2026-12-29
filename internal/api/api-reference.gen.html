@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="8b60b9579dcdf1b3">
+<meta name="document-digest" content="a5f941d798936504">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -128,12 +128,27 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opAuthUsersUpdate"><code>POST /api/auth/users/{id}/update</code> auth.users.update</a></li>
 </ul>
 </li>
+<li><a href="#areaConnections">Area <code>connections</code></a>
+<ul>
+<li><a href="#opConnectionsGet"><code>GET /api/connections/{key}</code> connections.get</a></li>
+<li><a href="#opConnectionsList"><code>GET /api/connections</code> connections.list</a></li>
+<li><a href="#opConnectionsRead"><code>POST /api/connections/{key}/read</code> connections.read</a></li>
+<li><a href="#opConnectionsTakeAccount"><code>POST /api/connections/{key}/take-account</code> connections.take_account</a></li>
+</ul>
+</li>
 <li><a href="#areaDocument">Area <code>document</code></a>
 <ul>
 <li><a href="#opDocumentApiCatalog"><code>GET /.well-known/api-catalog</code> document.api_catalog</a></li>
 <li><a href="#opDocumentGet"><code>GET /api/openapi.json</code> document.get</a></li>
 <li><a href="#opDocumentReference"><code>GET /api/reference</code> document.reference</a></li>
 <li><a href="#opDocumentVersion"><code>GET /api/version</code> document.version</a></li>
+</ul>
+</li>
+<li><a href="#areaForge">Area <code>forge</code></a>
+<ul>
+<li><a href="#opForgeCheck"><code>POST /api/forges/check</code> forge.check</a></li>
+<li><a href="#opForgeConnect"><code>POST /api/forges/connect</code> forge.connect</a></li>
+<li><a href="#opForgeDelete"><code>DELETE /api/forges/{key}</code> forge.delete</a></li>
 </ul>
 </li>
 <li><a href="#areaSettings">Area <code>settings</code></a>
@@ -159,20 +174,45 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#errors">Errors</a></li>
 <li><a href="#shapes">Shapes</a>
 <ul>
+<li><a href="#shapeAccountDetail">Shape <code>AccountDetail</code></a></li>
 <li><a href="#shapeAccountView">Shape <code>AccountView</code></a></li>
+<li><a href="#shapeAppRequest">Shape <code>AppRequest</code></a></li>
+<li><a href="#shapeCapsDetail">Shape <code>CapsDetail</code></a></li>
 <li><a href="#shapeChange">Shape <code>Change</code></a></li>
+<li><a href="#shapeCheckAnswer">Shape <code>CheckAnswer</code></a></li>
+<li><a href="#shapeCheckResult">Shape <code>CheckResult</code></a></li>
 <li><a href="#shapeChecked">Shape <code>Checked</code></a></li>
 <li><a href="#shapeCheckedField">Shape <code>CheckedField</code></a></li>
 <li><a href="#shapeCheckedWarning">Shape <code>CheckedWarning</code></a></li>
 <li><a href="#shapeClosedValue">Shape <code>ClosedValue</code></a></li>
 <li><a href="#shapeCodeRequest">Shape <code>CodeRequest</code></a></li>
+<li><a href="#shapeConnection">Shape <code>Connection</code></a></li>
+<li><a href="#shapeConnectionAccount">Shape <code>ConnectionAccount</code></a></li>
+<li><a href="#shapeConnectionKind">Shape <code>ConnectionKind</code></a></li>
+<li><a href="#shapeConnectionView">Shape <code>ConnectionView</code></a></li>
 <li><a href="#shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></a></li>
 <li><a href="#shapeCurrentSessionView">Shape <code>CurrentSessionView</code></a></li>
+<li><a href="#shapeDraftRequestConnection">Shape <code>DraftRequest_Connection</code></a></li>
 <li><a href="#shapeEnrolledResponse">Shape <code>EnrolledResponse</code></a></li>
 <li><a href="#shapeEnrolmentOutcome">Shape <code>EnrolmentOutcome</code></a></li>
 <li><a href="#shapeEnvelope">Shape <code>Envelope</code></a></li>
+<li><a href="#shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></a></li>
+<li><a href="#shapeEnvelopeAccountNotReached">Shape <code>Envelope.account_not_reached</code></a></li>
+<li><a href="#shapeEnvelopeConnectionAccountChanged">Shape <code>Envelope.connection_account_changed</code></a></li>
+<li><a href="#shapeEnvelopeConnectionChanged">Shape <code>Envelope.connection_changed</code></a></li>
+<li><a href="#shapeEnvelopeConnectionInvalid">Shape <code>Envelope.connection_invalid</code></a></li>
+<li><a href="#shapeEnvelopeConnectionRefused">Shape <code>Envelope.connection_refused</code></a></li>
+<li><a href="#shapeEnvelopeForgeCapsInsufficient">Shape <code>Envelope.forge_caps_insufficient</code></a></li>
+<li><a href="#shapeEnvelopeForgeDeviceDenied">Shape <code>Envelope.forge_device_denied</code></a></li>
+<li><a href="#shapeEnvelopeForgeDevicePending">Shape <code>Envelope.forge_device_pending</code></a></li>
+<li><a href="#shapeEnvelopeForgeRefused">Shape <code>Envelope.forge_refused</code></a></li>
+<li><a href="#shapeEnvelopeGrantConsumed">Shape <code>Envelope.grant_consumed</code></a></li>
+<li><a href="#shapeEnvelopeReconnectRequired">Shape <code>Envelope.reconnect_required</code></a></li>
+<li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
+<li><a href="#shapeEvidence">Shape <code>Evidence</code></a></li>
+<li><a href="#shapeEvidenceSource">Shape <code>EvidenceSource</code></a></li>
 <li><a href="#shapeFactorRemovalRequest">Shape <code>FactorRemovalRequest</code></a></li>
 <li><a href="#shapeFault">Shape <code>Fault</code></a></li>
 <li><a href="#shapeHistory">Shape <code>History</code></a></li>
@@ -185,6 +225,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeKeyCreatedResponse">Shape <code>KeyCreatedResponse</code></a></li>
 <li><a href="#shapeKeyView">Shape <code>KeyView</code></a></li>
 <li><a href="#shapeListChange">Shape <code>List_Change</code></a></li>
+<li><a href="#shapeListConnectionView">Shape <code>List_ConnectionView</code></a></li>
 <li><a href="#shapeLog">Shape <code>Log</code></a></li>
 <li><a href="#shapeLogActorView">Shape <code>LogActorView</code></a></li>
 <li><a href="#shapeLogClassView">Shape <code>LogClassView</code></a></li>
@@ -199,6 +240,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeNewKeyRequest">Shape <code>NewKeyRequest</code></a></li>
 <li><a href="#shapeNewUserRequest">Shape <code>NewUserRequest</code></a></li>
 <li><a href="#shapeNoSecrets">Shape <code>NoSecrets</code></a></li>
+<li><a href="#shapeNotReached">Shape <code>NotReached</code></a></li>
+<li><a href="#shapeOwner">Shape <code>Owner</code></a></li>
+<li><a href="#shapeOwnerKind">Shape <code>OwnerKind</code></a></li>
 <li><a href="#shapeOwnerRequest">Shape <code>OwnerRequest</code></a></li>
 <li><a href="#shapePasswordChangeRequest">Shape <code>PasswordChangeRequest</code></a></li>
 <li><a href="#shapePasswordLengthView">Shape <code>PasswordLengthView</code></a></li>
@@ -208,14 +252,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapePendingTOTPBeginResponse">Shape <code>PendingTOTPBeginResponse</code></a></li>
 <li><a href="#shapePool">Shape <code>Pool</code></a></li>
 <li><a href="#shapePoolInput">Shape <code>PoolInput</code></a></li>
+<li><a href="#shapeProbeRequest">Shape <code>ProbeRequest</code></a></li>
 <li><a href="#shapeProfileRequest">Shape <code>ProfileRequest</code></a></li>
 <li><a href="#shapeRangeUnit">Shape <code>RangeUnit</code></a></li>
+<li><a href="#shapeReachedAccount">Shape <code>ReachedAccount</code></a></li>
+<li><a href="#shapeReading">Shape <code>Reading</code></a></li>
 <li><a href="#shapeRecoveryCodeIssuedResponse">Shape <code>RecoveryCodeIssuedResponse</code></a></li>
 <li><a href="#shapeRecoveryCodeResponse">Shape <code>RecoveryCodeResponse</code></a></li>
 <li><a href="#shapeRegisterPasswordRequest">Shape <code>RegisterPasswordRequest</code></a></li>
 <li><a href="#shapeRegistrationOutcome">Shape <code>RegistrationOutcome</code></a></li>
+<li><a href="#shapeRemoveResult">Shape <code>RemoveResult</code></a></li>
 <li><a href="#shapeRight">Shape <code>Right</code></a></li>
 <li><a href="#shapeRightView">Shape <code>RightView</code></a></li>
+<li><a href="#shapeSaveRequestConnection">Shape <code>SaveRequest_Connection</code></a></li>
+<li><a href="#shapeSaveResult">Shape <code>SaveResult</code></a></li>
 <li><a href="#shapeSaveHistoryNoSecrets">Shape <code>Save_History_NoSecrets</code></a></li>
 <li><a href="#shapeSaveInstallationNoSecrets">Shape <code>Save_Installation_NoSecrets</code></a></li>
 <li><a href="#shapeSaveLogNoSecrets">Shape <code>Save_Log_NoSecrets</code></a></li>
@@ -233,14 +283,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSignedInResponse">Shape <code>SignedInResponse</code></a></li>
 <li><a href="#shapeStateResponse">Shape <code>StateResponse</code></a></li>
 <li><a href="#shapeStepUpCodeRequest">Shape <code>StepUpCodeRequest</code></a></li>
+<li><a href="#shapeSupport">Shape <code>Support</code></a></li>
+<li><a href="#shapeSupportEntry">Shape <code>SupportEntry</code></a></li>
 <li><a href="#shapeTOTPBeginResponse">Shape <code>TOTPBeginResponse</code></a></li>
 <li><a href="#shapeTOTPFinishRequest">Shape <code>TOTPFinishRequest</code></a></li>
 <li><a href="#shapeTOTPView">Shape <code>TOTPView</code></a></li>
+<li><a href="#shapeTakeAccount">Shape <code>TakeAccount</code></a></li>
 <li><a href="#shapeTemporaryPasswordRequest">Shape <code>TemporaryPasswordRequest</code></a></li>
 <li><a href="#shapeTemporaryPasswordResponse">Shape <code>TemporaryPasswordResponse</code></a></li>
 <li><a href="#shapeTemporaryPasswordView">Shape <code>TemporaryPasswordView</code></a></li>
 <li><a href="#shapeTicketRequest">Shape <code>TicketRequest</code></a></li>
+<li><a href="#shapeTokenKind">Shape <code>TokenKind</code></a></li>
 <li><a href="#shapeTokenResponse">Shape <code>TokenResponse</code></a></li>
+<li><a href="#shapeTokenResult">Shape <code>TokenResult</code></a></li>
 <li><a href="#shapeTokenView">Shape <code>TokenView</code></a></li>
 <li><a href="#shapeUpstream">Shape <code>Upstream</code></a></li>
 <li><a href="#shapeUserMethodsView">Shape <code>UserMethodsView</code></a></li>
@@ -3080,6 +3135,207 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaConnections">
+<h2 id="areaConnections">Area <code>connections</code></h2>
+<p>The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve.</p>
+<h3 id="opConnectionsGet"><code>GET /api/connections/{key}</code> connections.get</h3>
+<p>Read a key for GitHub</p>
+<p>Answers one key as connections.list does.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of connections.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>key</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeConnectionView"><code>ConnectionView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opConnectionsList"><code>GET /api/connections</code> connections.list</h3>
+<p>List the keys for GitHub</p>
+<p>Answers each key by name, never its text: what is wrong with it, the accounts it serves, and those it reaches too.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of connections.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListConnectionView"><code>List_ConnectionView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opConnectionsRead"><code>POST /api/connections/{key}/read</code> connections.read</h3>
+<p>Read what a key reaches</p>
+<p>Has the accounts and repositories that the key reaches read again now. The answer comes at once, and reading in connections.get says when it ended. A repeat asks once more.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of connections.read</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>key</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.read</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.read</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opConnectionsTakeAccount"><code>POST /api/connections/{key}/take-account</code> connections.take_account</h3>
+<p>Serve an account with this key</p>
+<p>Gives the key an account that another key serves, once GitHub has answered that the key reaches it, with the repositories that it reaches there. The other key keeps its other accounts. Where the key serves the account already it stays so. A call that is sent again after somebody gave the account to another key takes it back.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeTakeAccount"><code>TakeAccount</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of connections.take_account</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>key</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.take_account</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeConnectionView"><code>ConnectionView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.take_account</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_not_reached</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaDocument">
 <h2 id="areaDocument">Area <code>document</code></h2>
 <p>The API&#39;s own description: its version, its OpenAPI document, its reference page and its API catalog.</p>
@@ -3208,6 +3464,227 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaForge">
+<h2 id="areaForge">Area <code>forge</code></h2>
+<p>Connects a forge account: detects the forge, runs a device sign-in, checks what a credential can do, and saves or removes the connection.</p>
+<h3 id="opForgeCheck"><code>POST /api/forges/check</code> forge.check</h3>
+<p>Check a connection&#39;s credential</p>
+<p>Reads what the draft&#39;s credential can do at its destination: the account and its owners, every grant key&#39;s verdict, the probe&#39;s reach and permissions and the consumer&#39;s own checks, with the check_ticket forge.connect takes back. A draft keeping a saved secret at another destination is the person action secret_retarget.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>secret_retarget</code>.</dd>
+<dt>Adapter</dt>
+<dd><code>forgewire</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeDraftRequestConnection"><code>DraftRequest_Connection</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of forge.check</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of forge.check</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeCheckResult"><code>CheckResult</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Reasons of forge.check</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>connection_invalid</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>connection_refused</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_app_key_invalid</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_device_denied</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_device_expired</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_rate_limited</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_refused</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_token_invalid</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_unknown_product</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_unreachable</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>reconnect_required</code></td><td>, and reasons not listed here</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of forge.check</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>forge_unknown_product</code></a>, <a href="#errors"><code>forge_token_invalid</code></a>, <a href="#errors"><code>forge_app_key_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>connection_forbidden</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>reconnect_required</code></a>, <a href="#errors"><code>forge_device_pending</code></a>, <a href="#errors"><code>grant_consumed</code></a>, <a href="#errors"><code>forge_device_denied</code></a>, <a href="#errors"><code>connection_account_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>410 Gone</td><td><a href="#errors"><code>forge_device_expired</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>forge_refused</code></a>, <a href="#errors"><code>connection_invalid</code></a>, <a href="#errors"><code>connection_refused</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>forge_rate_limited</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>forge_unreachable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opForgeConnect"><code>POST /api/forges/connect</code> forge.connect</h3>
+<p>Save a checked connection</p>
+<p>Checks the draft again and saves it with the app&#39;s own data where the key still holds the credential forge.check saw, answering the saved connection&#39;s version. The check_ticket is the precondition: a credential changed since the check answers connection_changed with nothing sent or written, and a save whose answer was lost answers the same version when sent again.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>secret_retarget</code>.</dd>
+<dt>Adapter</dt>
+<dd><code>forgewire</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveRequestConnection"><code>SaveRequest_Connection</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of forge.connect</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of forge.connect</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeSaveResult"><code>SaveResult</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Reasons of forge.connect</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>connection_invalid</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>connection_refused</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_app_key_invalid</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_device_denied</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_device_expired</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_rate_limited</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_refused</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_token_invalid</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_unknown_product</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>forge_unreachable</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>reconnect_required</code></td><td>, and reasons not listed here</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of forge.connect</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>forge_unknown_product</code></a>, <a href="#errors"><code>forge_token_invalid</code></a>, <a href="#errors"><code>forge_app_key_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>connection_forbidden</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>reconnect_required</code></a>, <a href="#errors"><code>forge_device_pending</code></a>, <a href="#errors"><code>grant_consumed</code></a>, <a href="#errors"><code>forge_device_denied</code></a>, <a href="#errors"><code>connection_account_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>410 Gone</td><td><a href="#errors"><code>forge_device_expired</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>forge_refused</code></a>, <a href="#errors"><code>connection_invalid</code></a>, <a href="#errors"><code>connection_refused</code></a>, <a href="#errors"><code>forge_caps_insufficient</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>forge_rate_limited</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>forge_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opForgeDelete"><code>DELETE /api/forges/{key}</code> forge.delete</h3>
+<p>Remove a connection</p>
+<p>Removes the connection where it is still at the version the person confirmed, then asks the forge, once, to end its token; revoked says whether it did. A version the key no longer holds answers connection_changed with nothing removed, and a removal already done answers success.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>Adapter</dt>
+<dd><code>forgewire</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of forge.delete</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>key</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>version</code></td><td>query</td><td>yes</td><td>string</td><td><code>1</code> to <code>19</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of forge.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRemoveResult"><code>RemoveResult</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Reasons of forge.delete</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>connection_invalid</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>connection_refused</code></td><td>, and reasons not listed here</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of forge.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>connection_forbidden</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>connection_invalid</code></a>, <a href="#errors"><code>connection_refused</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -4052,6 +4529,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>access_all_elevated</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name the repositories one by one: a kind of job with more than the usual rights serves nobody else.</td></tr>
 <tr><td><code>account_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td><code>account_not_reached</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeAccountNotReached"><code>Envelope.account_not_reached</code></a></td><td>Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.</td></tr>
 <tr><td><code>accounts_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The service is unavailable. Try again shortly.</td></tr>
 <tr><td><code>address_not_private</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give an address of a private network.</td></tr>
 <tr><td><code>auth_assertion_failed</code></td><td>401</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The passkey could not be verified.</td></tr>
@@ -4090,9 +4568,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
 <tr><td><code>beside_open</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Take the rule away, or close the network again: an open network has no rules.</td></tr>
 <tr><td><code>body_too_large</code></td><td>413</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
+<tr><td><code>connection_account_changed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#shapeEnvelopeConnectionAccountChanged"><code>Envelope.connection_account_changed</code></a></td><td>Use a credential of the account the connection acts as, or add the other account as a connection of its own.</td></tr>
+<tr><td><code>connection_changed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the connection again, check it, then save or remove it.</td></tr>
+<tr><td><code>connection_forbidden</code></td><td>403</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an account that may change the app&#39;s forge connections to make this change.</td></tr>
+<tr><td><code>connection_invalid</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the connection the reason names, then check it again.</td></tr>
+<tr><td><code>connection_refused</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This app does not take the connection, for the reason it names.</td></tr>
 <tr><td><code>cross_origin_refused</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td><code>cursor_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again from its first page, without a cursor.</td></tr>
+<tr><td><code>forge_app_key_invalid</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the App key or its App id, then check it again.</td></tr>
+<tr><td><code>forge_caps_insufficient</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#shapeEnvelopeForgeCapsInsufficient"><code>Envelope.forge_caps_insufficient</code></a></td><td>Use a credential that holds the grants the detail names.</td></tr>
+<tr><td><code>forge_device_denied</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Start the sign-in again and approve it on the forge.</td></tr>
+<tr><td><code>forge_device_expired</code></td><td>410</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Start the sign-in again.</td></tr>
+<tr><td><code>forge_device_pending</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Approve the sign-in on the forge, then send the request again.</td></tr>
+<tr><td><code>forge_rate_limited</code></td><td>429</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The forge limits this credential&#39;s requests; send the request again after the Retry-After delay.</td></tr>
+<tr><td><code>forge_refused</code></td><td>422</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The forge refused the request the reason names; fix the credential&#39;s access, then check it again.</td></tr>
+<tr><td><code>forge_token_invalid</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use a token the forge accepts: this one was refused as not signed in.</td></tr>
+<tr><td><code>forge_unknown_product</code></td><td>400</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the address: it names no forge this app can connect.</td></tr>
+<tr><td><code>forge_unreachable</code></td><td>502</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check that the forge is reachable from the app, then send the request again.</td></tr>
 <tr><td><code>forwarded_proto_required</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client&#39;s HTTPS.</td></tr>
+<tr><td><code>grant_consumed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the connection: an earlier request saved this sign-in.</td></tr>
 <tr><td><code>holds_control_plane</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Open a smaller range that leaves out manade&#39;s own address.</td></tr>
 <tr><td><code>host_blocks</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Take the address out: the machine&#39;s own start file blocks it.</td></tr>
 <tr><td><code>host_forbids</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Allow it in the machine&#39;s own start file first.</td></tr>
@@ -4108,6 +4602,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>internal_error</code></td><td>500</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>
 <tr><td><code>internal_not_run</code></td><td>500</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.</td></tr>
 <tr><td><code>invalid_body</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the fields the error names, then send the request again.</td></tr>
+<tr><td><code>invalid_path</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td><code>loopback_only</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Call this endpoint from the server&#39;s own host.</td></tr>
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td><code>needs_ipv6</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Turn on IPv6 for the jobs of this machine first.</td></tr>
@@ -4124,6 +4619,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>profile_unknown</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Add the kind of job first, or choose another.</td></tr>
 <tr><td><code>protected_path</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose another folder: this one is, holds or lies in one of the machine&#39;s own.</td></tr>
 <tr><td><code>rate_limited</code></td><td>429</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
+<tr><td><code>reconnect_required</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Connect the forge account again: its saved credential can no longer be used.</td></tr>
 <tr><td><code>registry_unreachable</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Allow the internet on this machine, or take an image it can reach.</td></tr>
 <tr><td><code>repository_leaving</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait until the last jobs of the repository that leaves have ended, or stop them.</td></tr>
 <tr><td><code>repository_public</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Make the repository private at GitHub first: anybody can start a job in a public one.</td></tr>
@@ -4134,6 +4630,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>stale_version</code></td><td>412</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the row again, reapply the change, and resend with the new tag.</td></tr>
 <tr><td><code>star_alone</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Keep the star alone, or name the repositories without it.</td></tr>
 <tr><td><code>store_damaged</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server cannot read its data. Restore a backup, then send the request again.</td></tr>
+<tr><td><code>store_failed</code></td><td>503</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Nothing was written: the app is stopping or its store failed; send the request again once it runs.</td></tr>
 <tr><td><code>store_full</code></td><td>507</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The disk with the server&#39;s data is full. Free some space on it, then send the request again.</td></tr>
 <tr><td><code>store_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s data store to open, then retry.</td></tr>
 <tr><td><code>subnet_taken</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose another network for the jobs: this one holds an address they need.</td></tr>
@@ -4146,6 +4643,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 </section>
 <section aria-labelledby="shapes">
 <h2 id="shapes">Shapes</h2>
+<h3 id="shapeAccountDetail">Shape <code>AccountDetail</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of AccountDetail</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>found</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>saved</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeAccountView">Shape <code>AccountView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -4164,6 +4673,29 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>username</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeAppRequest">Shape <code>AppRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of AppRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>issuer</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>128</code> bytes</td></tr>
+<tr><td><code>private_key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>16384</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeCapsDetail">Shape <code>CapsDetail</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of CapsDetail</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>missing</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeChange">Shape <code>Change</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -4177,6 +4709,38 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>fields</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>section</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeCheckAnswer">Shape <code>CheckAnswer</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of CheckAnswer</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>check</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>value</code></td><td>any JSON value</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeCheckResult">Shape <code>CheckResult</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of CheckResult</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>account</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>check_ticket</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>checks</code></td><td>array of <a href="#shapeCheckAnswer"><code>CheckAnswer</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>credential</code></td><td><a href="#shapeTokenKind"><code>TokenKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>grant</code></td><td>array of <a href="#shapeSupportEntry"><code>SupportEntry</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>owners</code></td><td>array of <a href="#shapeOwner"><code>Owner</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>owners_partial</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>permissions</code></td><td>array of <a href="#shapeSupportEntry"><code>SupportEntry</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>reach</code></td><td><a href="#shapeSupportEntry"><code>SupportEntry</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>token</code></td><td><a href="#shapeTokenResult"><code>TokenResult</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeChecked">Shape <code>Checked</code></h3>
@@ -4240,6 +4804,54 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>ticket</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeConnection">Shape <code>Connection</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of Connection</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>keep</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>128</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeConnectionAccount">Shape <code>ConnectionAccount</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ConnectionAccount</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>missing</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>organization</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>problem</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>read_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeConnectionKind">Shape <code>ConnectionKind</code></h3>
+<p>Type: one of <code>&#34;app&#34;</code>, <code>&#34;token&#34;</code></p>
+<h3 id="shapeConnectionView">Shape <code>ConnectionView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ConnectionView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>accounts</code></td><td>array of <a href="#shapeConnectionAccount"><code>ConnectionAccount</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>also_reaches</code></td><td>array of <a href="#shapeReachedAccount"><code>ReachedAccount</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>256</code> bytes</td></tr>
+<tr><td><code>kind</code></td><td><a href="#shapeConnectionKind"><code>ConnectionKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>problem</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>reading</code></td><td><a href="#shapeReading"><code>Reading</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>version</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -4266,6 +4878,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>method</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>step_up_time</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>trusted_device</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeDraftRequestConnection">Shape <code>DraftRequest_Connection</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of DraftRequest_Connection</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>app</code></td><td><a href="#shapeAppRequest"><code>AppRequest</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>connection</code></td><td><a href="#shapeConnection"><code>Connection</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>device</code></td><td>string</td><td>no</td><td><code>1</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>256</code> bytes</td></tr>
+<tr><td><code>probe</code></td><td><a href="#shapeProbeRequest"><code>ProbeRequest</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>token</code></td><td>string</td><td>no</td><td><code>1</code> to <code>8192</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeEnrolledResponse">Shape <code>EnrolledResponse</code></h3>
@@ -4314,6 +4942,253 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.account_mismatch</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;account_mismatch&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeAccountNotReached">Shape <code>Envelope.account_not_reached</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.account_not_reached</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;account_not_reached&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td><a href="#shapeNotReached"><code>NotReached</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeConnectionAccountChanged">Shape <code>Envelope.connection_account_changed</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.connection_account_changed</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;connection_account_changed&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td><a href="#shapeAccountDetail"><code>AccountDetail</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeConnectionChanged">Shape <code>Envelope.connection_changed</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.connection_changed</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;connection_changed&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeConnectionInvalid">Shape <code>Envelope.connection_invalid</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.connection_invalid</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;connection_invalid&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeConnectionRefused">Shape <code>Envelope.connection_refused</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.connection_refused</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;connection_refused&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeForgeCapsInsufficient">Shape <code>Envelope.forge_caps_insufficient</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.forge_caps_insufficient</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;forge_caps_insufficient&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td><a href="#shapeCapsDetail"><code>CapsDetail</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeForgeDeviceDenied">Shape <code>Envelope.forge_device_denied</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.forge_device_denied</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;forge_device_denied&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeForgeDevicePending">Shape <code>Envelope.forge_device_pending</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.forge_device_pending</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;forge_device_pending&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeForgeRefused">Shape <code>Envelope.forge_refused</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.forge_refused</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;forge_refused&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeGrantConsumed">Shape <code>Envelope.grant_consumed</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.grant_consumed</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;grant_consumed&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeReconnectRequired">Shape <code>Envelope.reconnect_required</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.reconnect_required</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;reconnect_required&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.wire_mismatch</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;wire_mismatch&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeField">Shape <code>EnvelopeField</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -4341,6 +5216,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>of</code></td><td><a href="#shapeRangeUnit"><code>RangeUnit</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEvidence">Shape <code>Evidence</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Evidence</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>detail</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>floor</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>needs</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>source</code></td><td><a href="#shapeEvidenceSource"><code>EvidenceSource</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEvidenceSource">Shape <code>EvidenceSource</code></h3>
+<p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;default&#34;</code>, <code>&#34;metadata&#34;</code>, <code>&#34;probe&#34;</code>, <code>&#34;response-body&#34;</code>, <code>&#34;response-header&#34;</code>, <code>&#34;swagger&#34;</code>, <code>&#34;version&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeFactorRemovalRequest">Shape <code>FactorRemovalRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -4499,6 +5390,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeChange"><code>Change</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListConnectionView">Shape <code>List_ConnectionView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_ConnectionView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeConnectionView"><code>ConnectionView</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -4688,6 +5594,33 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeNoSecrets">Shape <code>NoSecrets</code></h3>
 <p>A member not listed here is refused.</p>
+<h3 id="shapeNotReached">Shape <code>NotReached</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of NotReached</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>problem</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeOwner">Shape <code>Owner</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Owner</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>forge_id</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>kind</code></td><td><a href="#shapeOwnerKind"><code>OwnerKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>login</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>web_url</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeOwnerKind">Shape <code>OwnerKind</code></h3>
+<p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;user&#34;</code>, <code>&#34;org&#34;</code></p>
 <h3 id="shapeOwnerRequest">Shape <code>OwnerRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -4799,6 +5732,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>runner_variable</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeProbeRequest">Shape <code>ProbeRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of ProbeRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>needs</code></td><td>array of string or null</td><td>no</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>owner</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+</tbody>
+</table>
 <h3 id="shapeProfileRequest">Shape <code>ProfileRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -4812,6 +5757,34 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeRangeUnit">Shape <code>RangeUnit</code></h3>
 <p>Type: one of <code>&#34;value&#34;</code>, <code>&#34;characters&#34;</code>, <code>&#34;bytes&#34;</code>, <code>&#34;items&#34;</code></p>
+<h3 id="shapeReachedAccount">Shape <code>ReachedAccount</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ReachedAccount</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>connection</code></td><td>string</td><td>no</td><td><code>1</code> to <code>256</code> bytes</td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>missing</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>organization</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>problem</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeReading">Shape <code>Reading</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Reading</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>asked_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>ended_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeRecoveryCodeIssuedResponse">Shape <code>RecoveryCodeIssuedResponse</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -4859,6 +5832,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>waiting_approval</code></td><td>boolean</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeRemoveResult">Shape <code>RemoveResult</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RemoveResult</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>revoked</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeRight">Shape <code>Right</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -4883,6 +5867,34 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>counts</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSaveRequestConnection">Shape <code>SaveRequest_Connection</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of SaveRequest_Connection</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>app</code></td><td><a href="#shapeAppRequest"><code>AppRequest</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>check_ticket</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>2048</code> bytes</td></tr>
+<tr><td><code>connection</code></td><td><a href="#shapeConnection"><code>Connection</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>device</code></td><td>string</td><td>no</td><td><code>1</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>256</code> bytes</td></tr>
+<tr><td><code>probe</code></td><td><a href="#shapeProbeRequest"><code>ProbeRequest</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>token</code></td><td>string</td><td>no</td><td><code>1</code> to <code>8192</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeSaveResult">Shape <code>SaveResult</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SaveResult</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>version</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>19</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeSaveHistoryNoSecrets">Shape <code>Save_History_NoSecrets</code></h3>
@@ -5110,6 +6122,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSupport">Shape <code>Support</code></h3>
+<p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;yes&#34;</code>, <code>&#34;no&#34;</code></p>
+<h3 id="shapeSupportEntry">Shape <code>SupportEntry</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SupportEntry</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>evidence</code></td><td><a href="#shapeEvidence"><code>Evidence</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>support</code></td><td><a href="#shapeSupport"><code>Support</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeTOTPBeginResponse">Shape <code>TOTPBeginResponse</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -5148,6 +6175,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>removable</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>usable</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTakeAccount">Shape <code>TakeAccount</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of TakeAccount</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>account</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeTemporaryPasswordRequest">Shape <code>TemporaryPasswordRequest</code></h3>
@@ -5195,6 +6233,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>ticket</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeTokenKind">Shape <code>TokenKind</code></h3>
+<p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;classic&#34;</code>, <code>&#34;fine_grained&#34;</code>, <code>&#34;oauth&#34;</code>, <code>&#34;app_user&#34;</code>, <code>&#34;app_installation&#34;</code>, <code>&#34;app&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeTokenResponse">Shape <code>TokenResponse</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -5205,6 +6245,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>expires_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>token</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTokenResult">Shape <code>TokenResult</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of TokenResult</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>created_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>expires_at</code></td><td>string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>last_used_at</code></td><td>string or null</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>last_used_ips</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeTokenView">Shape <code>TokenView</code></h3>

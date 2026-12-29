@@ -189,7 +189,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	// httpserver.Run closes it too; a second Close is harmless.
 	defer aln.Close()
 
-	ports, err := openAPI(ctx, r, st, secrets)
+	ports, err := openAPI(ctx, r, st, secrets, source)
 	if err != nil {
 		r.log.Error("The control plane could not open its API", "error", err)
 		return 1
@@ -212,7 +212,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(first, &pool.Deps{
 		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
-		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.readAgain, Log: r.log,
+		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.signal, Log: r.log,
 	})
 	keeper := history.NewHousekeeper(st, source.config.Load, r.log)
 	adm := httpserver.New(admin.Handler(&admin.Options{

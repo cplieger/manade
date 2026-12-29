@@ -362,7 +362,7 @@ func (s *Sweep) pages(ctx context.Context, repo *config.Place, path string, most
 // error holds every read on that rate limit (holdFor); any other refusal
 // fails this scope's read alone.
 func (s *Sweep) read(ctx context.Context, repo *config.Place, u string) (answer, error) {
-	src, err := s.rest.auth.source(repo)
+	src, err := s.rest.auth.sourceFor(repo, readQueue)
 	if err != nil {
 		return answer{}, err
 	}

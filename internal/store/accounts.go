@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -34,8 +36,13 @@ const (
 type Account struct {
 	// ReadAt is when its last whole reading began, zero before one.
 	ReadAt time.Time
-	// Credential is the key it was read with.
-	Credential string
+	// Credential is the key it was read with. Binding is that one's when the reading
+	// began, and Taken is Store.Taken then: what comes back once the key has another
+	// text or is gone, or somebody has handed the account over, is not saved.
+	Credential     string
+	Binding, Taken int64
+	// Missing are the rights the App lacks there, "administration:write".
+	Missing []string
 	// Problem is a code that says why it cannot be read, "" for none.
 	Problem string
 	serving.Account
@@ -72,11 +79,13 @@ func (s *Store) Credential(ctx context.Context, key string) (c Credential, found
 
 // PutCredential saves c in the place of the one with its key.
 func (s *Store) PutCredential(ctx context.Context, c *Credential) error {
-	return s.save(ctx, func(t tx) error {
-		return t.exec(`insert into credentials(key, name, kind, binding, sealed_text, problem) values(?, ?, ?, ?, nullif(?, ''), ?)
-			on conflict(key) do update set name = excluded.name, kind = excluded.kind, binding = excluded.binding, sealed_text = excluded.sealed_text, problem = excluded.problem`,
-			c.Key, c.Name, c.Kind, c.Binding, c.Sealed, c.Problem)
-	})
+	return s.save(ctx, func(t tx) error { return putCredential(t, c) })
+}
+
+func putCredential(t tx, c *Credential) error {
+	return t.exec(`insert into credentials(key, name, kind, binding, sealed_text, problem) values(?, ?, ?, ?, nullif(?, ''), ?)
+		on conflict(key) do update set name = excluded.name, kind = excluded.kind, binding = excluded.binding, sealed_text = excluded.sealed_text, problem = excluded.problem`,
+		c.Key, c.Name, c.Kind, c.Binding, c.Sealed, c.Problem)
 }
 
 // ResealCredential writes the text of the key named key where it still has
@@ -91,18 +100,98 @@ func (s *Store) ResealCredential(ctx context.Context, key string, binding int64,
 	return found, err
 }
 
-// DropCredential removes the key named key. What it reached stays, for a new key
-// of the same accounts to go on with.
-func (s *Store) DropCredential(ctx context.Context, key string) error {
-	return s.save(ctx, func(t tx) error { return t.exec(`delete from credentials where key = ?`, key) })
+// SaveConnection saves the key c in the place of the one with its name in the store,
+// which has to have the binding expected, 0 for none, and reports whether it had. One
+// without a text keeps the saved one.
+func (s *Store) SaveConnection(ctx context.Context, c *Credential, expected int64) (ok bool, err error) {
+	err = s.save(ctx, func(t tx) error {
+		now, _, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, c.Key)
+		if ok = fault == nil && now.Binding == expected; !ok {
+			return fault
+		}
+		if c.Sealed == "" {
+			return t.exec(`update credentials set name = ? where key = ?`, c.Name, c.Key)
+		}
+		// What another text reached says nothing of this one.
+		return errors.Join(putCredential(t, c), t.exec(`delete from reached where credential = ?`, c.Key))
+	})
+	return ok && err == nil, err
 }
 
-// NoteCredential records why the key named key reaches nothing, "" for a key
-// that works.
-func (s *Store) NoteCredential(ctx context.Context, key, problem string) error {
-	return s.save(ctx, func(t tx) error {
-		return t.exec(`update credentials set problem = ? where key = ? and problem <> ?`, problem, key, problem)
+// RemoveConnection removes the key named key, which has to have the binding expected,
+// and reports whether it had or was gone already. The accounts it served stay with no
+// key, for the next that reaches them to go on with.
+func (s *Store) RemoveConnection(ctx context.Context, key string, expected int64) (ok bool, err error) {
+	err = s.save(ctx, func(t tx) error {
+		now, found, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, key)
+		if ok = fault == nil && (!found || now.Binding == expected); !ok || !found {
+			return fault
+		}
+		return errors.Join(
+			t.exec(`update accounts set credential = '' where credential = ?`, key),
+			t.exec(`delete from reached where credential = ?`, key),
+			t.exec(`delete from credentials where key = ?`, key),
+		)
 	})
+	return ok && err == nil, err
+}
+
+// ProblemOthers is a key all of whose accounts have another key.
+const ProblemOthers = "accounts_have_a_key"
+
+// NoteCredential records why the key named key cannot be read, where it still has
+// binding.
+func (s *Store) NoteCredential(ctx context.Context, key string, binding int64, problem string) error {
+	return s.save(ctx, func(t tx) error {
+		_, err := noteProblem(t, key, binding, problem)
+		return err
+	})
+}
+
+// NoteReached records what a whole reading of the key named key found beside its own
+// accounts, where it still has binding: why it serves nobody, "" where it does, and the
+// accounts that it reaches too though another key serves them.
+func (s *Store) NoteReached(ctx context.Context, key string, binding int64, problem string, also []Account) error {
+	return s.save(ctx, func(t tx) error {
+		now, err := noteProblem(t, key, binding, problem)
+		if err != nil || !now {
+			return err
+		}
+		if err := t.exec(`delete from reached where credential = ?`, key); err != nil {
+			return err
+		}
+		for i := range also {
+			a := &also[i]
+			if err := t.exec(`insert into reached(credential, account, name, organization, missing, problem) select ?, ?, ?, ?, ?, ?
+				where not exists (select 1 from accounts where number = ? and credential = ?)`,
+				key, a.ID, a.Name, a.Organization, strings.Join(a.Missing, " "), a.Problem, a.ID, key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func noteProblem(t tx, key string, binding int64, problem string) (now bool, err error) {
+	if now, err = has(t, key, binding); err != nil || !now {
+		return false, err
+	}
+	if problem == ProblemOthers {
+		_, given, err := sqlitestore.One(t.ctx, t, one, `select 1 from accounts where credential = ? and problem = '' limit 1`, key)
+		if err != nil {
+			return false, err
+		}
+		if given { // since it was read
+			problem = ""
+		}
+	}
+	return true, t.exec(`update credentials set problem = ? where key = ? and problem <> ?`, problem, key, problem)
+}
+
+// has reports whether key is there with binding.
+func has(t tx, key string, binding int64) (bool, error) {
+	_, found, err := sqlitestore.One(t.ctx, t, one, `select 1 from credentials where key = ? and binding = ?`, key, binding)
+	return found, err
 }
 
 // Accounts answers every account a key reached, by name.
@@ -117,10 +206,19 @@ func (s *Store) Accounts(ctx context.Context) (out []Account, err error) {
 func accounts(t tx) ([]Account, error) {
 	return sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (a Account, err error) {
 		var at sql.NullInt64
-		err = rows.Scan(&a.ID, &a.Credential, &a.Name, &a.Organization, &a.Installation, &at, &a.Problem)
-		a.ReadAt = timeOf(at)
+		var missing string
+		err = rows.Scan(&a.ID, &a.Credential, &a.Name, &a.Organization, &a.Installation, &at, &missing, &a.Problem)
+		a.ReadAt, a.Missing = timeOf(at), rights(missing)
 		return a, err
-	}, `select number, credential, name, organization, installation, read_at, problem from accounts order by name, number`)
+	}, `select number, credential, name, organization, installation, read_at, missing, problem from accounts order by name, number`)
+}
+
+// rights is the list that a column holds with spaces between, nil for an empty one.
+func rights(column string) []string {
+	if column == "" {
+		return nil
+	}
+	return strings.Fields(column)
 }
 
 func repositories(ctx context.Context, q sqlitestore.Queryer) ([]serving.Repository, error) {
@@ -176,22 +274,52 @@ func one(rows *sql.Rows) (n int, err error) {
 
 // NoteAccount records why a, which a key names, cannot be read now. What was
 // read of it before stays. It changes nothing and reports false where the
-// account has another key.
+// account has another key, or the key another text.
 func (s *Store) NoteAccount(ctx context.Context, a *Account) (own bool, err error) {
-	return s.own(ctx, a, func(t tx) error {
-		return t.exec(`insert into accounts(number, credential, name, organization, installation, problem) values(?, ?, ?, ?, ?, ?)
-			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
-				installation = excluded.installation, problem = excluded.problem`,
-			a.ID, a.Credential, a.Name, a.Organization, a.Installation, a.Problem)
-	})
+	return s.own(ctx, a, func(t tx) error { return putAccount(t, a, time.Time{}) })
 }
 
-// own runs save where a's key has the account or no key has it, and reports
-// whether it did.
+// putAccount saves a as its key's, read whole at the time read, zero for one that was
+// not.
+func putAccount(t tx, a *Account, read time.Time) error {
+	return errors.Join(
+		t.exec(`insert into accounts(number, credential, name, organization, installation, read_at, taken, missing, problem) values(?, ?, ?, ?, ?, ?, 0, ?, ?)
+			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
+				installation = excluded.installation, read_at = coalesce(excluded.read_at, read_at), missing = excluded.missing, problem = excluded.problem`,
+			a.ID, a.Credential, a.Name, a.Organization, a.Installation, ms(read), strings.Join(a.Missing, " "), a.Problem),
+		t.exec(`delete from reached where credential = ? and account = ?`, a.Credential, a.ID),
+	)
+}
+
+// Taken answers a number that grows each time somebody hands an account over.
+func (s *Store) Taken(ctx context.Context) (n int64, err error) {
+	err = s.read(ctx, func(t tx) error {
+		n, err = taken(t)
+		return err
+	})
+	return n, err
+}
+
+func taken(t tx) (n int64, err error) {
+	err = t.QueryRowContext(t.ctx, `select coalesce(max(taken), 0) from accounts`).Scan(&n)
+	return n, err
+}
+
+// own runs save where a's key has the account or no key has it, and still has the text
+// that a was read with, and reports that. A reading that began before the account was
+// handed over last saves nothing.
 func (s *Store) own(ctx context.Context, a *Account, save func(tx) error) (own bool, err error) {
 	err = s.save(ctx, func(t tx) error {
-		other, fault := others(t, a.ID, a.Credential)
-		if own = fault == nil && !other; !own {
+		now, fault := has(t, a.Credential, a.Binding)
+		other := false
+		if fault == nil && now {
+			other, fault = others(t, a.ID, a.Credential)
+		}
+		if own = fault == nil && now && !other; !own {
+			return fault
+		}
+		_, late, fault := sqlitestore.One(t.ctx, t, one, `select 1 from accounts where number = ? and taken > ?`, a.ID, a.Taken)
+		if fault != nil || late {
 			return fault
 		}
 		return save(t)
@@ -200,28 +328,81 @@ func (s *Store) own(ctx context.Context, a *Account, save func(tx) error) (own b
 }
 
 // SaveReading saves one whole reading of a in the place of the one before, and
-// with it whom the pool serves then.
+// with it whom the pool serves then. a.Problem is why there is nothing in it.
 // Readings are saved one after another as they were made, so a repository that
 // moved is the account's that was read last. It saves nothing and reports false
-// where the account has another key.
+// where the account has another key, or the key another text.
 func (s *Store) SaveReading(ctx context.Context, a *Account, repos []serving.Repository) (own bool, err error) {
-	return s.own(ctx, a, func(t tx) error {
-		if err := t.exec(`insert into accounts(number, credential, name, organization, installation, read_at, problem) values(?, ?, ?, ?, ?, ?, '')
-			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
-				installation = excluded.installation, read_at = excluded.read_at, problem = ''`,
-			a.ID, a.Credential, a.Name, a.Organization, a.Installation, ms(a.ReadAt)); err != nil {
+	return s.own(ctx, a, func(t tx) error { return s.saveReading(t, a, repos) })
+}
+
+func (s *Store) saveReading(t tx, a *Account, repos []serving.Repository) error {
+	if err := errors.Join(putAccount(t, a, a.ReadAt), t.exec(`delete from repositories where account = ?`, a.ID)); err != nil {
+		return err
+	}
+	for _, r := range repos {
+		if err := t.exec(`insert into repositories(number, account, name, private) values(?, ?, ?, ?)
+			on conflict(number) do update set account = excluded.account, name = excluded.name, private = excluded.private`,
+			r.ID, a.ID, r.Name, r.Private); err != nil {
 			return err
 		}
-		if err := t.exec(`delete from repositories where account = ?`, a.ID); err != nil {
+	}
+	return s.serveNow(t)
+}
+
+// TakeAccount is SaveReading for an account that another key may serve: a's key serves
+// it from now on, and the other one, where it still works, reaches it too. It reports
+// false where a's key has another text or is gone.
+func (s *Store) TakeAccount(ctx context.Context, a *Account, repos []serving.Repository) (ok bool, err error) {
+	err = s.save(ctx, func(t tx) (err error) {
+		if ok, err = has(t, a.Credential, a.Binding); err != nil || !ok {
 			return err
 		}
-		for _, r := range repos {
-			if err := t.exec(`insert into repositories(number, account, name, private) values(?, ?, ?, ?)
-				on conflict(number) do update set account = excluded.account, name = excluded.name, private = excluded.private`,
-				r.ID, a.ID, r.Name, r.Private); err != nil {
-				return err
-			}
+		n, err := taken(t)
+		if err != nil {
+			return err
 		}
-		return s.serveNow(t)
+		return errors.Join(
+			t.exec(`insert into reached(credential, account, name, organization, missing, problem)
+				select credentials.key, number, accounts.name, organization, missing, '' from accounts join credentials on credentials.key = accounts.credential
+				where number = ? and credentials.key <> ? and accounts.problem = '' and credentials.problem = ''
+				on conflict do nothing`, a.ID, a.Credential),
+			s.saveReading(t, a, repos),
+			t.exec(`update accounts set taken = ? where number = ?`, n+1, a.ID),
+			t.exec(`update credentials set problem = '' where key = ?`, a.Credential),
+		)
 	})
+	return ok && err == nil, err
+}
+
+func reached(t tx) ([]Account, error) {
+	return sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (a Account, err error) {
+		var missing string
+		err = rows.Scan(&a.Credential, &a.ID, &a.Name, &a.Organization, &missing, &a.Problem)
+		a.Missing = rights(missing)
+		return a, err
+	}, `select credential, account, name, organization, missing, problem from reached order by credential, name, account`)
+}
+
+// Connections is every key for GitHub with what it reaches, at one moment.
+type Connections struct {
+	Credentials []Credential
+	// Accounts are served by their Credential, and Also are reached by theirs and
+	// served by another.
+	Accounts, Also []Account
+}
+
+// Connections answers all of it from one read.
+func (s *Store) Connections(ctx context.Context) (c Connections, err error) {
+	err = s.read(ctx, func(t tx) error {
+		if c.Credentials, err = credentials(t); err != nil {
+			return err
+		}
+		if c.Accounts, err = accounts(t); err != nil {
+			return err
+		}
+		c.Also, err = reached(t)
+		return err
+	})
+	return c, err
 }

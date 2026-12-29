@@ -230,6 +230,16 @@ func (f *failing) ResealCredential(ctx context.Context, key string, binding int6
 	return f.Store.ResealCredential(ctx, key, binding, text)
 }
 
+// drop removes the key named key.
+func drop(ctx context.Context, st *store.Store, key string) error {
+	c, _, err := st.Credential(ctx, key)
+	if err != nil {
+		return err
+	}
+	_, err = st.RemoveConnection(ctx, key, c.Binding)
+	return err
+}
+
 func TestTheKeeper(t *testing.T) {
 	credstest.TestKeeper(t, func(t *testing.T) credstest.Subject {
 		dir := t.TempDir()
@@ -240,7 +250,7 @@ func TestTheKeeper(t *testing.T) {
 			Put: func(ctx context.Context, key string, s creds.Stored) error {
 				return k.save(ctx, &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: s.Binding}, s.Text)
 			},
-			Remove: f.DropCredential,
+			Remove: func(ctx context.Context, key string) error { return drop(ctx, f.Store, key) },
 			Spoil: func(ctx context.Context, key string) error {
 				c, _, err := f.Credential(ctx, key)
 				c.Sealed = ""
@@ -303,7 +313,12 @@ func TestATokenReachesTheOwnersOfItsRepositories(t *testing.T) {
 	}
 	r.github(usual()[:2])
 	r.read()
-	r.want("no access to acme any more", fine, []string{"alice/app", "alice/web*"}, app)
+	r.want("no access to acme any more", map[string]string{"alice": "", "acme": problemNotReached}, []string{"alice/app", "alice/web*"}, app)
+	r.github(nil)
+	r.read()
+	if got := r.problem("token-key"); got != problemNobody {
+		t.Errorf("a token that reaches nothing says %q, want %q", got, problemNobody)
+	}
 }
 
 // The token came first, so its accounts stay with it, and the App says why it has
@@ -319,16 +334,152 @@ func TestASecondKeyIsToldThatTheAccountsHaveOne(t *testing.T) {
 	if err != nil || len(known) != 2 || known[0].Credential != "token-key" || known[1].Credential != "token-key" {
 		t.Errorf("accounts %+v, %v; want both with the token", known, err)
 	}
-	if app, token := r.problem("app-key"), r.problem("token-key"); app != problemOthers || token != "" {
-		t.Errorf("the App says %q and the token %q, want %q and nothing", app, token, problemOthers)
+	if app, token := r.problem("app-key"), r.problem("token-key"); app != store.ProblemOthers || token != "" {
+		t.Errorf("the App says %q and the token %q, want %q and nothing", app, token, store.ProblemOthers)
 	}
-	if err := r.st.DropCredential(t.Context(), "token-key"); err != nil {
+	if err := drop(t.Context(), r.st, "token-key"); err != nil {
 		t.Fatal(err)
 	}
 	r.read()
 	known, err = r.st.Accounts(t.Context())
 	if err != nil || len(known) != 2 || known[0].Credential != "app-key" || known[1].Credential != "app-key" || r.problem("app-key") != "" {
 		t.Errorf("accounts %+v, %v, the App says %q; want both with the App", known, err, r.problem("app-key"))
+	}
+}
+
+// A key takes an account with what GitHub says now, and not where GitHub refuses it.
+func TestAnAccountGoesToTheKeyThatReachesItNow(t *testing.T) {
+	r := newRig(t)
+	r.github(usual(), aliceOwner, acmeOwner)
+	r.saveApp()
+	r.read()
+	r.saveToken()
+	r.read()
+	token, _, err := r.st.Credential(t.Context(), "token-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	take := func(when string, number int64, want bool, problem, keyOfAcme string) {
+		t.Helper()
+		if ok, why, err := r.reader.Take(t.Context(), &token, number); ok != want || (why != "") != (problem != "") || err != nil {
+			t.Errorf("%s: %v, %q, %v; want %v, %q", when, ok, why, err, want, problem)
+		}
+		if known, err := r.st.Accounts(t.Context()); err != nil || len(known) != 2 || known[0].Name != "acme" || known[0].Credential != keyOfAcme || known[1].Credential != "app-key" {
+			t.Errorf("%s: accounts %+v, %v; want acme with %s", when, known, err, keyOfAcme)
+		}
+	}
+	take("an account it does not reach", 77, false, "", "app-key")
+	r.gh.Answer("GET /user/repos", http.StatusUnauthorized, nil, `{"message":"Bad credentials"}`)
+	take("the key is refused", acme, false, "refused", "app-key")
+	r.github(append(usual(), private(22, "new", acmeOwner)), aliceOwner, acmeOwner)
+	take("it works again", acme, true, "", "token-key")
+	r.want("taken", map[string]string{"alice": "", "acme": ""}, []string{"alice/app", "alice/web*", "acme/api", "acme/new"}, app)
+	if got := r.problem("token-key"); got != "" {
+		t.Errorf("the token says %q, want nothing", got)
+	}
+	r.read()
+	c, err := r.st.Connections(t.Context())
+	if err != nil || len(c.Also) != 2 || c.Also[0].Credential != "app-key" || c.Also[0].ID != acme || c.Also[1].Credential != "token-key" || c.Also[1].ID != alice {
+		t.Errorf("reached too: %+v, %v; want acme by the App and alice by the token", c.Also, err)
+	}
+}
+
+// What GitHub answered for a text that was taken away meanwhile is not saved.
+func TestAReadingWhoseKeyGoesSavesNothing(t *testing.T) {
+	r := newRig(t)
+	r.saveToken()
+	key, _, err := r.st.Credential(t.Context(), "token-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	began, err := r.reader.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := r.reader.reach(t.Context(), &key, began)
+	if err != nil || len(found) != 2 {
+		t.Fatalf("reached %+v, %v; want alice and acme", found, err)
+	}
+	if err := drop(t.Context(), r.st, "token-key"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.reader.save(t.Context(), &key, found, began); err != nil {
+		t.Fatal(err)
+	}
+	r.want("the key gone", map[string]string{}, nil)
+}
+
+// An App is read while somebody installs it at a second account and gives it that: the
+// reading knows only the first, and takes nothing back.
+func TestAHandoverBesideAReadingStays(t *testing.T) {
+	r := newRig(t)
+	r.saveToken()
+	r.read()
+	r.github(usual(), aliceOwner)
+	r.saveApp()
+	key, _, err := r.st.Credential(t.Context(), "app-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	began, err := r.reader.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := r.reader.reach(t.Context(), &key, began)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("reached %+v, %v; want alice", found, err)
+	}
+	r.github(usual(), aliceOwner, acmeOwner)
+	if ok, why, err := r.reader.Take(t.Context(), &key, acme); !ok || err != nil {
+		t.Fatalf("Take = %v, %q, %v; want acme taken", ok, why, err)
+	}
+	if _, err := r.reader.save(t.Context(), &key, found, began); err != nil {
+		t.Fatal(err)
+	}
+	r.want("after the reading", map[string]string{"alice": "", "acme": ""}, []string{"alice/app", "alice/web*", "acme/api"}, app)
+	if c, err := r.st.Connections(t.Context()); err != nil || c.Accounts[0].Credential != "app-key" || c.Accounts[0].Installation != 102 {
+		t.Errorf("acme %+v, %v; want it with the App", c.Accounts[0], err)
+	}
+}
+
+// A key names what GitHub has against it at an account that another key serves, and
+// that one stays.
+func TestAnAccountThatAKeyMayNotReadYet(t *testing.T) {
+	r := newRig(t)
+	r.saveToken()
+	r.read()
+	r.github(usual())
+	r.gh.Apps.AddInstallation(&githubtest.Installation{ID: 102, Account: acmeOwner, SuspendedAt: r.now, Permissions: map[string]string{"actions": "read", "actions_variables": "write"}})
+	r.saveApp()
+	r.read()
+	c, err := r.st.Connections(t.Context())
+	if err != nil || len(c.Also) != 1 || c.Also[0].ID != acme || c.Also[0].Problem != problemSuspended || !slices.Equal(c.Also[0].Missing, []string{"organization_self_hosted_runners:write"}) {
+		t.Errorf("reached too: %+v, %v; want acme, suspended, without the right to its runners", c.Also, err)
+	}
+	key, _, err := r.st.Credential(t.Context(), "app-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, why, err := r.reader.Take(t.Context(), &key, acme); ok || why == "" || err != nil {
+		t.Errorf("Take = %v, %q, %v; want it refused with the reason", ok, why, err)
+	}
+}
+
+// The rights that an App lacks stand at each account, by what manade does there.
+func TestAnAccountNamesTheRightsItsAppLacks(t *testing.T) {
+	r := newRig(t)
+	r.github(usual())
+	for owner, held := range map[*forgeapi.Owner]map[string]string{
+		&aliceOwner: {"administration": "write", "actions": "read", "actions_variables": "write"},
+		&acmeOwner:  {"administration": "write", "actions": "read"},
+	} {
+		r.gh.Apps.AddInstallation(&githubtest.Installation{ID: 100 + owner.ForgeID, Account: *owner, Permissions: held})
+	}
+	r.saveApp()
+	r.read()
+	known, err := r.st.Accounts(t.Context())
+	if err != nil || len(known) != 2 || !slices.Equal(known[0].Missing, []string{"organization_self_hosted_runners:write", "actions_variables:write"}) || len(known[1].Missing) != 0 {
+		t.Errorf("accounts %+v, %v; want acme without its runners and variables, and alice with all", known, err)
 	}
 }
 

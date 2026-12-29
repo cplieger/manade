@@ -41,6 +41,28 @@ func mints(t *testing.T, f *fakeGitHub, path string) []tokenRequest {
 	return out
 }
 
+// What an App needs is by the manual's tables of the calls that manade makes
+// (https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps):
+// an organization's needs no Administration.
+func TestTheRightsAnAppLacks(t *testing.T) {
+	for _, tc := range []struct {
+		organization bool
+		held         map[string]string
+		want         []string
+	}{
+		{false, map[string]string{"administration": "write", "actions": "read", "actions_variables": "write"}, nil},
+		{false, map[string]string{"administration": "write", "actions": "write", "actions_variables": "write"}, nil},
+		{false, map[string]string{"administration": "read", "actions": "read"}, []string{"administration:write", "actions_variables:write"}},
+		{false, nil, []string{"administration:write", "actions:read", "actions_variables:write"}},
+		{true, map[string]string{"organization_self_hosted_runners": "write", "actions": "read", "actions_variables": "write"}, nil},
+		{true, map[string]string{"administration": "write", "actions": "read", "actions_variables": "read"}, []string{"organization_self_hosted_runners:write", "actions_variables:write"}},
+	} {
+		if got := Missing(tc.organization, tc.held); !slices.Equal(got, tc.want) {
+			t.Errorf("Missing(%v, %v) = %q, want %q", tc.organization, tc.held, got, tc.want)
+		}
+	}
+}
+
 func TestAppGrantPerScope(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, true, appLayout)
@@ -61,10 +83,10 @@ func TestAppGrantPerScope(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("mints = %+v, want one per repo scope and one for the organization", got)
 	}
-	repoPerms := map[string]string{"metadata": "read", "administration": "read", "actions": "read"}
+	repoPerms := map[string]string{"metadata": "read", "administration": "read"}
 	for i, want := range []int64{12, 11} {
 		if !maps.Equal(got[i].Permissions, repoPerms) || !slices.Equal(got[i].Repositories, []int64{want}) {
-			t.Errorf("repo-scope grant %d = %+v, want metadata, administration and actions read over %d alone", i, got[i], want)
+			t.Errorf("repo-scope grant %d = %+v, want metadata and administration read over %d alone", i, got[i], want)
 		}
 	}
 	if org := got[2]; !maps.Equal(org.Permissions, map[string]string{"metadata": "read", "organization_self_hosted_runners": "write"}) || org.Repositories != nil {
@@ -114,6 +136,25 @@ func TestRefusedMintFundsNothing(t *testing.T) {
 	for _, q := range s.sweep(t.Context(), cfg, true) {
 		if q.Complete {
 			t.Errorf("sweep read %s whole without a token", q.Repo)
+		}
+	}
+}
+
+// The runs are read under the right to read them and no other, which an organization's
+// App has too.
+func TestTheQueueIsReadUnderActionsAlone(t *testing.T) {
+	f := newFake(t)
+	cfg, gh := load(t, true, appLayout)
+	r, _, _ := newTestREST(t, f, gh)
+	f.app(42)
+	NewSweep(r).sweep(t.Context(), cfg, true)
+	got := mints(t, f, mint42)
+	if len(got) == 0 {
+		t.Fatal("no token was asked for")
+	}
+	for _, m := range got {
+		if !maps.Equal(m.Permissions, map[string]string{"metadata": "read", "actions": "read"}) || len(m.Repositories) != 1 {
+			t.Errorf("a token for %+v, want metadata and actions read over one repository", m)
 		}
 	}
 }

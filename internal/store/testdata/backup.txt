@@ -1,4 +1,4 @@
-accounts: number, credential, name, organization, installation, read_at, problem
+accounts: number, credential, name, organization, installation, read_at, taken, missing, problem
 ca: name, created_at, certificate, sealed_key = NULL
 credentials: key, name, kind, binding, sealed_text = NULL, problem
 early_exits: no rows
@@ -8,6 +8,7 @@ hosts: no rows
 joins: no rows
 journal: id, done_at, actor_kind, actor_id, action, subject, outcome, facts
 probes: no rows
+reached: no rows
 repositories: number, account, name, private
 routes: repo, variable, value, written_at
 run_evidence: no rows

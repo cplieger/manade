@@ -8,6 +8,8 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/cplieger/forgeapi/forgewire"
+	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -19,6 +21,7 @@ import (
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // The tables' documents and reference pages, relative to the module root.
@@ -62,7 +65,10 @@ func Admin() (*wiregen.Registry, error) {
 }
 
 // productEnums are the lists of values the product API's types declare.
-var productEnums = []wiregen.EnumRef{wiregen.StringEnum[config.LogLevel](), wiregen.StringEnum[settingsapi.SecretState]()}
+var productEnums = []wiregen.EnumRef{
+	wiregen.StringEnum[config.LogLevel](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wire.ConnectionKind](),
+	wiregen.StringEnum[forgewire.Support](), wiregen.StringEnum[forgewire.TokenKind](), wiregen.StringEnum[forgewire.EvidenceSource](), wiregen.StringEnum[forgewire.OwnerKind](),
+}
 
 // Product answers the registry of the product API's derived table. The table is made
 // from the running pieces, so it is asked for over a new store in dir.
@@ -81,7 +87,7 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, people.Close(ctx)) }()
-	t, _, guard, err := api.Table(&api.Options{People: people, Store: st})
+	t, _, _, guard, err := api.Table(&api.Options{People: people, Store: st, GitHub: noGitHub{}})
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +99,17 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 		Title:       "manade",
 		Description: "The API of manade: everything a person can do has a call, and a program does the same with an API key.",
 	}}, nil
+}
+
+// noGitHub is a way to GitHub for a table that nobody calls.
+type noGitHub struct{ api.GitHub }
+
+func (noGitHub) Connector() *forgewire.Connector {
+	c, err := forgewire.New(forgewire.Config{Custody: creds.NewCustody(nil), Apps: true})
+	if err != nil {
+		panic(err)
+	}
+	return c
 }
 
 // goOnly answers t's registry. Only manade's Go clients call these tables,

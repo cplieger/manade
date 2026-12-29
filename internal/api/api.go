@@ -29,6 +29,7 @@ type Options struct {
 	// Secrets are those of the key file: a call sent again after a restart is known by
 	// them.
 	Secrets *settings.Secrets
+	GitHub  GitHub
 	// Log is nil for slog.Default().
 	Log *slog.Logger
 	// KeyRate is how fast one key may call, zero for httpserver's own.
@@ -37,27 +38,33 @@ type Options struct {
 
 // Table answers the table of the calls, the options httpwire.New needs beside the
 // document, and who admits. cmd/wiregen makes the document from the table.
-func Table(o *Options) (*httpwire.Table, []httpwire.Option, *accesswire.Guard, error) {
+func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, *accesswire.Guard, error) {
 	log := cmp.Or(o.Log, slog.Default())
 	guard, err := accesswire.New(accesswire.Config{Accounts: o.People.Service, Audit: signin.Audit(log), Logger: o.Log})
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("api: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
 	rate, err := httpserver.NewKeyedRateLimiter(o.KeyRate)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("api: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
 	people, err1 := guard.Routes(accesswire.RoutesConfig{Catalog: codes.Catalog, KeyRate: rate, Prefix: prefix})
 	sections, err2 := settingsapi.Adapter(settingsSet(o))
-	if err := errors.Join(err1, err2); err != nil {
-		return nil, nil, nil, fmt.Errorf("api: %w", err)
+	keys, err3 := connector(o)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("api: %w", err)
 	}
 	self := httpwire.DescriptionAdapter()
 	t := &httpwire.Table{
 		Prefix: prefix, Catalog: codes.Catalog, Schemes: guard.Schemes(),
-		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(&self, false, nil)},
+		Areas: []httpwire.Area{
+			{Name: "connections", Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
+		},
+		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
-	return t, []httpwire.Option{
+	rows, bindings := connections(o)
+	t.Endpoints = append(t.Endpoints, rows...)
+	return t, bindings, []httpwire.Option{
 		httpwire.WithGuard(guard), httpwire.WithKeyRate(rate), httpwire.WithLogger(log),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }),
 	}, guard, nil

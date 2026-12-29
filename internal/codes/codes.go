@@ -4,11 +4,13 @@ package codes
 
 import (
 	"net/http"
+	"reflect"
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // The host channel's codes.
@@ -52,6 +54,12 @@ const (
 	Applying          errcode.Code = "applying"
 )
 
+// The product API's codes.
+const (
+	// AccountNotReached is an account at GitHub that a key does not reach.
+	AccountNotReached errcode.Code = "account_not_reached"
+)
+
 // StreamingUnsupported is sse's code for a response writer that cannot stream.
 const StreamingUnsupported errcode.Code = "streaming_unsupported"
 
@@ -60,6 +68,7 @@ const rejoin = "Give the host a new join token."
 // The six codes without NoEffect answer a failed enrolment, which counts
 // against its sender (internal/enrol).
 var own = map[errcode.Code]httpwire.Spec{
+	AccountNotReached:   {Status: http.StatusConflict, Detail: reflect.TypeFor[wire.NotReached](), Remediation: "Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.", NoEffect: true},
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Update the host or the control plane, whichever is behind.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},
 	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join token was made for."},

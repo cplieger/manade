@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/sqlitestore"
@@ -33,6 +34,9 @@ const (
 	// saveWait bounds the wait of a save for the pool to run by it, which can be
 	// as long as the calls its hosts are answering.
 	saveWait = 10 * time.Second
+	// takeWait bounds what a call waits for GitHub to show that a key reaches an
+	// account.
+	takeWait = 40 * time.Second
 )
 
 // feed keeps the pool in step with the settings and with GitHub: it reads what each
@@ -41,8 +45,11 @@ type feed struct {
 	r       *cpRun
 	store   *store.Store
 	custody *creds.Custody
-	reader  *accounts.Reader
-	tr      http.RoundTripper
+	keeper  accounts.Keeper
+	// connector checks and saves a key that somebody connects.
+	connector *forgewire.Connector
+	reader    *accounts.Reader
+	tr        http.RoundTripper
 	// places are those of the last reading. The pool asks for one also where
 	// nothing it serves changed.
 	places atomic.Pointer[serving.Places]
@@ -70,7 +77,12 @@ type feed struct {
 	// repositories that leave.
 	turn  uint64
 	ended ended
+	// readings are the readings of a key that somebody asked for, by key.
+	readings map[string]reading
 }
+
+// reading is one that somebody asked for: when, and when it ended, zero before.
+type reading struct{ asked, ended time.Time }
 
 // ended is what the pool hands to Settle.
 type ended struct {
@@ -99,11 +111,15 @@ func newFeed(r *cpRun, st *store.Store, secrets *settings.Secrets) (*feed, error
 	if err != nil {
 		return nil, err
 	}
+	keeper := accounts.Keeper{Store: st, Secrets: secrets}
 	a := &feed{
-		r: r, store: st, custody: creds.NewCustody(accounts.Keeper{Store: st, Secrets: secrets}), tr: tr,
-		sides: map[keyText]*pool.GitHub{}, again: make(chan struct{}, 1), settled: make(chan struct{}, 1),
+		r: r, store: st, keeper: keeper, custody: creds.NewCustody(keeper), tr: tr,
+		readings: map[string]reading{}, sides: map[keyText]*pool.GitHub{}, again: make(chan struct{}, 1), settled: make(chan struct{}, 1),
 	}
 	a.conn, a.opts = connect(r.cfg.Proxy, r.log)
+	if a.connector, err = forgewire.New(forgewire.Config{Custody: a.custody, ClientOptions: a.opts, Logger: r.log, Apps: true}); err != nil {
+		return nil, err
+	}
 	a.reader = accounts.NewReader(&accounts.Options{Store: st, Custody: a.custody, Log: r.log, Connection: a.conn, Options: a.opts})
 	return a, nil
 }
@@ -121,7 +137,7 @@ func (a *feed) first(ctx context.Context) (*pool.Settings, error) {
 	return s, err
 }
 
-// run reads GitHub at once, every readAccountsEvery and when readAgain asks, and
+// run reads GitHub at once, every readAccountsEvery and when signal asks, and
 // gives the pool what changed, until ctx ends.
 func (a *feed) run(ctx context.Context) {
 	for ctx.Err() == nil {
@@ -221,11 +237,86 @@ func (a *feed) read(ctx context.Context) error {
 	_, fault := a.publish(ctx)
 	err = errors.Join(err, fault)
 	for i := range keys {
-		fault = a.reader.Read(ctx, &keys[i])
+		began := time.Now()
+		if fault = a.readKey(ctx, keys[i].Key); fault == nil {
+			a.noteReading(keys[i].Key, began)
+		}
 		_, late := a.publish(ctx)
 		err = errors.Join(err, fault, late)
 	}
 	return err
+}
+
+// readKey reads the key named key as it is now: it can have another text since read
+// listed them.
+func (a *feed) readKey(ctx context.Context, key string) error {
+	c, found, err := a.store.Credential(ctx, key)
+	if err != nil || !found {
+		return err
+	}
+	return a.reader.Read(ctx, &c)
+}
+
+// noteReading ends the reading of key that somebody asked for before began.
+func (a *feed) noteReading(key string, began time.Time) {
+	a.endedMu.Lock()
+	defer a.endedMu.Unlock()
+	if r, ok := a.readings[key]; ok && r.ended.IsZero() && !r.asked.After(began) {
+		a.readings[key] = reading{asked: r.asked, ended: time.Now()}
+	}
+}
+
+// Connection answers GitHub, with no credential.
+func (a *feed) Connection() forgeapi.Connection { return a.conn }
+
+// Connector answers what checks and saves a key that somebody connects.
+func (a *feed) Connector() *forgewire.Connector { return a.connector }
+
+// SaveConnection saves the key that s holds, called name.
+func (a *feed) SaveConnection(ctx context.Context, s *forgewire.Saving, name string) error {
+	return a.keeper.SaveConnection(ctx, s, name)
+}
+
+// RemoveConnection removes the key that r names, and the pool's side of it.
+func (a *feed) RemoveConnection(ctx context.Context, r *forgewire.Removing) error {
+	if err := a.keeper.RemoveConnection(ctx, r); err != nil {
+		return err
+	}
+	a.endedMu.Lock()
+	delete(a.readings, r.Key)
+	a.endedMu.Unlock()
+	a.signal() // the next reading publishes first
+	return nil
+}
+
+// TakeAccount has the key named key serve account number in the place of another one,
+// and reports whether it reaches the account now, or the problem.
+func (a *feed) TakeAccount(ctx context.Context, key string, number int64) (ok bool, problem string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, takeWait)
+	defer cancel()
+	c, found, err := a.store.Credential(ctx, key)
+	if err != nil || !found {
+		return false, "", err
+	}
+	ok, problem, err = a.reader.Take(ctx, &c, number)
+	a.ReadAgain(key) // which gives the pool what changed first
+	return ok, problem, err
+}
+
+// ReadAgain has what key reaches read now.
+func (a *feed) ReadAgain(key string) {
+	a.endedMu.Lock()
+	a.readings[key] = reading{asked: time.Now()}
+	a.endedMu.Unlock()
+	a.signal()
+}
+
+// Reading answers when somebody asked for what key reaches last, and when that ended.
+func (a *feed) Reading(key string) (asked, ended time.Time) {
+	a.endedMu.Lock()
+	defer a.endedMu.Unlock()
+	r := a.readings[key]
+	return r.asked, r.ended
 }
 
 // save saves c and gives it to the pool. It reports whether the pool runs by it
@@ -236,7 +327,7 @@ func (a *feed) save(ctx context.Context, c *settings.Change) (running bool, err 
 	}
 	done, fault := a.publish(ctx)
 	if fault != nil {
-		a.readAgain() // which publishes again
+		a.signal() // which publishes again
 		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, saveWait)
@@ -257,7 +348,7 @@ func (a *feed) follow(ctx context.Context) (stop func()) {
 		}
 		if _, err := a.publish(ctx); err != nil && ctx.Err() == nil {
 			a.r.log.Error("The store failed while the pool took over a change of the settings, so it is read again", "error", err)
-			a.readAgain() // which publishes again
+			a.signal() // which publishes again
 		}
 	})
 }
@@ -280,8 +371,8 @@ func (a *feed) publish(ctx context.Context) (<-chan struct{}, error) {
 	return a.running, nil
 }
 
-// readAgain asks for a reading now.
-func (a *feed) readAgain() {
+// signal asks for a reading of every key now.
+func (a *feed) signal() {
 	select {
 	case a.again <- struct{}{}:
 	default:
@@ -375,6 +466,7 @@ func (a *feed) key(ctx context.Context, c *store.Credential) (*github.Key, error
 func (a *feed) close(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), custodyWait)
 	defer cancel()
+	a.connector.Close()
 	if err := a.custody.Shutdown(ctx); err != nil {
 		a.r.log.Error("A key for GitHub was not saved to the end, so it may have to be connected again", "error", err)
 	}
