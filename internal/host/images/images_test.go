@@ -244,6 +244,7 @@ func TestTheRunnerOfAnImage(t *testing.T) {
 		"GitHub's own":    {parts, "2.339.1"},
 		"another program": {`{"libraries":{"Other/1.2.3":{}}}`, ""},
 		"no version":      {`{"libraries":{"Runner.Listener/<b>1</b>":{}}}`, ""},
+		"two of them":     {`{"libraries":{"Runner.Listener/2.1.0":{},"Runner.Listener/2.339.1":{}}}`, ""},
 		"no list":         {"nonsense", ""},
 		"no such file":    {"", ""},
 	} {

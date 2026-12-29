@@ -261,7 +261,7 @@ func (m *Manager) Missing(name, id string) {
 	now := time.Now()
 	for _, q := range r.profiles {
 		if q.id == id {
-			q.id, q.digest, q.missing = "", "", true
+			q.id, q.digest, q.missing, q.agent = "", "", true, agent{}
 			q.fail(now, failureGone)
 		}
 	}
