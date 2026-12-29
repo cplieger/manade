@@ -137,7 +137,7 @@ func Table() *httpwire.Table {
 			{
 				Name: "images.pull", Method: http.MethodPost, Path: "/images/pull", Access: channel, MaxBody: requestLimit,
 				Summary: "Look for a newer image", Description: "Has the host ask the registry for the profile's image now, and pull one that is newer. It answers at once, and the profile's status says when the check has ended." + byListener,
-				Request: reflect.TypeFor[ImagePull](), Codes: withUp(codes.UnknownProfile, httpwire.CodeInvalidBody),
+				Request: reflect.TypeFor[imagePull](), Codes: withUp(codes.UnknownProfile, httpwire.CodeInvalidBody),
 			},
 			{
 				Name: "section.deliver", Method: http.MethodPost, Path: "/section/deliver", Access: channel,

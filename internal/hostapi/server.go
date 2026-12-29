@@ -225,7 +225,7 @@ func (s *Server) bindings() []httpwire.Binding {
 		httpwire.BindProducer("runners.logs", s.logs),
 		httpwire.BindStream("events.stream", http.HandlerFunc(s.events)),
 		httpwire.Bind("probe.run", s.probe),
-		httpwire.Bind("images.pull", func(ctx context.Context, c httpwire.Call[none, none, ImagePull, none]) (none, error) {
+		httpwire.Bind("images.pull", func(ctx context.Context, c httpwire.Call[none, none, imagePull, none]) (none, error) {
 			if err := s.backend.PullImage(c.Body.Profile); err != nil {
 				return none{}, s.refusal(ctx, err)
 			}

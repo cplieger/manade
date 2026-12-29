@@ -152,7 +152,7 @@ func (c *Client) DeliverSection(ctx context.Context, section *Section) (SectionA
 func (c *Client) PullImage(ctx context.Context, profile string) error {
 	ctx, cancel := context.WithTimeout(ctx, quickTimeout+clientSlack)
 	defer cancel()
-	resp, err := c.send(ctx, c.api, "pull image", http.MethodPost, "/images/pull", &ImagePull{Profile: profile})
+	resp, err := c.send(ctx, c.api, "pull image", http.MethodPost, "/images/pull", &imagePull{Profile: profile})
 	if err != nil {
 		return err
 	}

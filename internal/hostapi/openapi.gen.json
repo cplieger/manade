@@ -388,18 +388,6 @@
         },
         "type": "object"
       },
-      "ImagePull": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "profile"
-        ],
-        "type": "object"
-      },
       "Limits": {
         "additionalProperties": true,
         "properties": {
@@ -1230,6 +1218,18 @@
           "ran_ms"
         ],
         "type": "object"
+      },
+      "imagePull": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
       }
     }
   },
@@ -1486,7 +1486,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ImagePull"
+                "$ref": "#/components/schemas/imagePull"
               }
             }
           },

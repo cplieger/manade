@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="73a35236bef5e9ab">
+<meta name="document-digest" content="e751311c87dcf0d0">
 <meta name="generator" content="wiregen">
 <title>manade host API 1.2</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -130,7 +130,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeGitHubStatus">Shape <code>GitHubStatus</code></a></li>
 <li><a href="#shapeHostLimits">Shape <code>HostLimits</code></a></li>
 <li><a href="#shapeIPv6Status">Shape <code>IPv6Status</code></a></li>
-<li><a href="#shapeImagePull">Shape <code>ImagePull</code></a></li>
 <li><a href="#shapeLimits">Shape <code>Limits</code></a></li>
 <li><a href="#shapeLinkFailure">Shape <code>LinkFailure</code></a></li>
 <li><a href="#shapeLinkStatus">Shape <code>LinkStatus</code></a></li>
@@ -159,6 +158,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeStatus">Shape <code>Status</code></a></li>
 <li><a href="#shapeUpstream">Shape <code>Upstream</code></a></li>
 <li><a href="#shapeUsage">Shape <code>Usage</code></a></li>
+<li><a href="#shapeImagePull">Shape <code>imagePull</code></a></li>
 </ul>
 </li>
 </ul>
@@ -306,7 +306,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
-<dd>JSON <a href="#shapeImagePull"><code>ImagePull</code></a></dd>
+<dd>JSON <a href="#shapeImagePull"><code>imagePull</code></a></dd>
 </dl>
 <table>
 <caption>Parameters of images.pull</caption>
@@ -894,17 +894,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
-<h3 id="shapeImagePull">Shape <code>ImagePull</code></h3>
-<p>A member not listed here is refused.</p>
-<table>
-<caption>Members of ImagePull</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>profile</code></td><td>string</td><td>yes</td><td></td></tr>
-</tbody>
-</table>
 <h3 id="shapeLimits">Shape <code>Limits</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -1271,6 +1260,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>cpu_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>peak_memory</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>ran_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeImagePull">Shape <code>imagePull</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of imagePull</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>profile</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 </section>

@@ -454,8 +454,8 @@ type ProfileStatus struct {
 	Ready    bool   `json:"ready"`
 }
 
-// ImagePull is a POST /images/pull body.
-type ImagePull struct {
+// imagePull is a POST /images/pull body.
+type imagePull struct {
 	// Profile is whose image to look for.
 	Profile string `json:"profile"`
 }
