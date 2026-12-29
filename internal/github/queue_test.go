@@ -528,3 +528,20 @@ func TestSweepNamesEachScopesNextRead(t *testing.T) {
 		}
 	})
 }
+
+// A job that no profile takes does not have its run read at every sweep.
+func TestSweepReadsARunOfOtherJobsOncePerMinute(t *testing.T) {
+	f := newFake(t)
+	s, _, c := newTestSweep(t, f)
+	f.route(listIP, etagged(runs(1, 7)))
+	f.route(jobsPath(7), etagged(jobsPage(7, []string{"train", "queued", "gpu"})))
+	for range 3 {
+		if got := names(s.sweep(t.Context(), s.cfg, false)[0]); got != "train:" {
+			t.Errorf("jobs %q, want the one that no profile takes", got)
+		}
+		c.t = c.t.Add(10 * time.Second)
+	}
+	if n := len(f.seen(jobsPath(7))); n != 1 {
+		t.Errorf("%d reads in half a minute, want 1", n)
+	}
+}

@@ -9,8 +9,8 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 )
 
-// Run is one job run's row, keyed by GitHub's runner request ID,
-// unique per job attempt. A zero time is one not recorded yet.
+// Run is one job run's row. Key is GitHub's ID of the job from its assignment to its end,
+// and ID the store's own number, 0 until the row is saved. A zero time is one not recorded yet.
 type Run struct {
 	QueuedAt   time.Time
 	AssignedAt time.Time
@@ -47,6 +47,7 @@ type Run struct {
 	DurationMS int64
 	RunID      int64
 	ID         uint64
+	Key        string
 }
 
 // Usage is what a run's runner used over its container's life,
@@ -89,13 +90,13 @@ func (s *Store) UpdateHistory(ctx context.Context, fn func(*HistoryTx) error) er
 	return s.save(ctx, func(t tx) error { return fn(&HistoryTx{t}) })
 }
 
-const runColumns = `request, run_id, scope, repository, workflow_ref, job, event, profile, host, runner, result, result_text, exit, exit_code,
+const runColumns = `id, job_id, run_id, scope, repository, workflow_ref, job, event, profile, host, runner, result, result_text, exit, exit_code,
 	wait_reason, wait_ms, duration_ms, queued_at, assigned_at, started_at, finished_at, exited_at, ended_at, seen_at, cpu_ms, ran_ms, peak_memory_bytes`
 
 func scanRun(rows *sql.Rows) (r Run, err error) {
 	var queued, assigned, started, finished, exited, ended, seen, code sql.NullInt64
 	var u usageRow
-	err = rows.Scan(&r.ID, &r.RunID, &r.Scope, &r.Repository, &r.WorkflowRef, &r.Job, &r.Event, &r.Profile, &r.Host, &r.Runner, &r.Result, &r.ResultText, &r.Exit, &code,
+	err = rows.Scan(&r.ID, &r.Key, &r.RunID, &r.Scope, &r.Repository, &r.WorkflowRef, &r.Job, &r.Event, &r.Profile, &r.Host, &r.Runner, &r.Result, &r.ResultText, &r.Exit, &code,
 		&r.WaitReason, &r.WaitMS, &r.DurationMS, &queued, &assigned, &started, &finished, &exited, &ended, &seen, &u.cpu, &u.ran, &u.memory)
 	r.QueuedAt, r.AssignedAt, r.StartedAt, r.FinishedAt = timeOf(queued), timeOf(assigned), timeOf(started), timeOf(finished)
 	r.ExitedAt, r.EndedAt, r.SeenAt = timeOf(exited), timeOf(ended), timeOf(seen)
@@ -130,29 +131,37 @@ func intOf(v sql.NullInt64) *int {
 	return &n
 }
 
-// Run answers run id's row.
-func (h *HistoryTx) Run(id uint64) (Run, bool, error) {
-	return sqlitestore.One(h.t.ctx, h.t, scanRun, `select `+runColumns+` from runs where request = ?`, id)
+// run answers run id's row.
+func (h *HistoryTx) run(id uint64) (Run, bool, error) {
+	return sqlitestore.One(h.t.ctx, h.t, scanRun, `select `+runColumns+` from runs where id = ?`, id)
 }
 
-// PutRun writes r under its ID.
+// RunOfJob answers the run of the job with GitHub's ID key.
+func (h *HistoryTx) RunOfJob(key string) (Run, bool, error) {
+	return sqlitestore.One(h.t.ctx, h.t, scanRun, `select `+runColumns+` from runs where job_id = ? and job_id <> ''`, key)
+}
+
+// PutRun writes r under its ID, and gives it one where it has none.
 func (h *HistoryTx) PutRun(r *Run) error {
 	u := rowOf(r.Usage)
-	return h.t.exec(`insert into runs(`+runColumns+`) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		on conflict(request) do update set run_id = excluded.run_id, scope = excluded.scope, repository = excluded.repository,
+	if err := h.t.exec(`insert into runs(`+runColumns+`) values(nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		on conflict(id) do update set job_id = excluded.job_id, run_id = excluded.run_id, scope = excluded.scope, repository = excluded.repository,
 		workflow_ref = excluded.workflow_ref, job = excluded.job, event = excluded.event, profile = excluded.profile, host = excluded.host,
 		runner = excluded.runner, result = excluded.result, result_text = excluded.result_text, exit = excluded.exit, exit_code = excluded.exit_code,
 		wait_reason = excluded.wait_reason, wait_ms = excluded.wait_ms, duration_ms = excluded.duration_ms, queued_at = excluded.queued_at,
 		assigned_at = excluded.assigned_at, started_at = excluded.started_at, finished_at = excluded.finished_at, exited_at = excluded.exited_at,
 		ended_at = excluded.ended_at, seen_at = excluded.seen_at, cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes`,
-		r.ID, r.RunID, r.Scope, r.Repository, r.WorkflowRef, r.Job, r.Event, r.Profile, r.Host, r.Runner, r.Result, r.ResultText, r.Exit, r.ExitCode,
+		r.ID, r.Key, r.RunID, r.Scope, r.Repository, r.WorkflowRef, r.Job, r.Event, r.Profile, r.Host, r.Runner, r.Result, r.ResultText, r.Exit, r.ExitCode,
 		r.WaitReason, r.WaitMS, r.DurationMS, ms(r.QueuedAt), ms(r.AssignedAt), ms(r.StartedAt), ms(r.FinishedAt), ms(r.ExitedAt), ms(r.EndedAt), ms(r.SeenAt),
-		u.cpu, u.ran, u.memory)
+		u.cpu, u.ran, u.memory); err != nil || r.ID != 0 {
+		return err
+	}
+	return h.t.QueryRowContext(h.t.ctx, `select last_insert_rowid()`).Scan(&r.ID)
 }
 
 // DeleteRun deletes run id's row and its evidence.
 func (h *HistoryTx) DeleteRun(id uint64) error {
-	return h.t.exec(`delete from runs where request = ?`, id)
+	return h.t.exec(`delete from runs where id = ?`, id)
 }
 
 // RunOfRunner answers the run the runner named name took.
@@ -167,8 +176,8 @@ func (h *HistoryTx) OpenRuns(host string) ([]Run, error) {
 
 // PutBlob writes run id's evidence. The run has to be there.
 func (h *HistoryTx) PutBlob(id uint64, b *Blob) error {
-	return h.t.exec(`insert into run_evidence(request, stored_at, log, archive, blocked) values(?, ?, ?, ?, ?)
-		on conflict(request) do update set stored_at = excluded.stored_at, log = excluded.log, archive = excluded.archive, blocked = excluded.blocked`,
+	return h.t.exec(`insert into run_evidence(run, stored_at, log, archive, blocked) values(?, ?, ?, ?, ?)
+		on conflict(run) do update set stored_at = excluded.stored_at, log = excluded.log, archive = excluded.archive, blocked = excluded.blocked`,
 		id, ms(b.StoredAt), b.Log, b.Diag, strings.Join(b.Blocked, "\n"))
 }
 
@@ -180,7 +189,7 @@ func (h *HistoryTx) Blob(id uint64) (Blob, bool, error) {
 		err = rows.Scan(&stored, &b.Log, &b.Diag, &blocked)
 		b.StoredAt, b.Blocked = timeOf(stored), lines(blocked)
 		return b, err
-	}, `select stored_at, log, archive, blocked from run_evidence where request = ?`, id)
+	}, `select stored_at, log, archive, blocked from run_evidence where run = ?`, id)
 }
 
 // lines are those of a text that joins them.
@@ -247,11 +256,11 @@ func (s *Store) Retain(ctx context.Context, r *Retention) error {
 		query string
 		args  []any
 	}{
-		{`delete from run_evidence where request = (select request from run_evidence where stored_at < ? order by stored_at limit 1)`, []any{ms(r.Evidence)}},
-		{`delete from run_evidence where request = (select e.request from runs r join run_evidence e on e.request = r.request
+		{`delete from run_evidence where run = (select run from run_evidence where stored_at < ? order by stored_at limit 1)`, []any{ms(r.Evidence)}},
+		{`delete from run_evidence where run = (select e.run from runs r join run_evidence e on e.run = r.id
 			where coalesce(r.ended_at, r.seen_at) < ? limit 1)`, []any{ms(r.Runs)}},
 		{`delete from early_exits where runner = (select runner from early_exits where exited_at < ? limit 1)`, []any{ms(r.Exits)}},
-		{`delete from runs where request in (select request from runs where coalesce(ended_at, seen_at) < ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs)}},
+		{`delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs)}},
 		{`delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
 		{`delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},
 		{`delete from joins where hash in (select hash from joins where expires_at < ? limit 500)`, []any{ms(r.Joins)}},

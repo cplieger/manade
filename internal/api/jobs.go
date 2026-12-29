@@ -3,7 +3,9 @@ package api
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -54,7 +56,7 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			all = slices.DeleteFunc(all, func(j job) bool {
 				return !asked(q.Repository, j.Repository) || !asked(q.Profile, j.Profile) || !asked(q.Host, j.Host) || !asked(q.State, string(j.State))
 			})
-			return offered(ctx, c, "jobs.list", all, q.Offers, (*job).offer, func(j *job) wire.JobView { return j.JobView })
+			return offered(ctx, c, "jobs.list", all, (*job).place, q.Offers, (*job).offer, func(j *job) wire.JobView { return j.JobView })
 		}),
 		httpwire.Bind("jobs.get", func(ctx context.Context, c jobCall) (wire.JobView, error) {
 			j, err := openJob(ctx, o, c.Params.ID)
@@ -75,6 +77,16 @@ func asked[T ~string](want T, got string) bool { return want == "" || string(wan
 type job struct {
 	wire.JobView
 	held bool
+}
+
+// place sorts those that run first, then the oldest.
+func (j *job) place() string {
+	rank := 0
+	if j.State == wire.JobWaiting {
+		rank = 1
+	}
+	name := sha256.Sum256([]byte(j.Repository + "\x00" + j.Job)) // which can be long
+	return fmt.Sprintf("%d %020d %020d %020d %x", rank, max(0, j.QueuedAt.UnixMilli()), j.ID, j.WorkflowRun, name[:8])
 }
 
 func (j *job) offer(ctx context.Context) (err error) {
@@ -107,13 +119,16 @@ func stopJob(ctx context.Context, o *Options, id wire.RunID) (wire.JobView, erro
 	case err != nil:
 		return wire.JobView{}, err
 	default:
-		if err := o.Store.Note(ctx, actor(ctx), store.ActJobStopped, j.Repository, map[string]string{
-			"job": j.Job, "id": strconv.FormatInt(int64(j.ID), 10), "profile": j.Profile, "host": j.Host,
-		}); err != nil {
-			return wire.JobView{}, err
-		}
-		if !o.Pool.Stop(j.Runner) {
+		runs, first := o.Pool.Stop(j.Runner)
+		if !runs {
 			return wire.JobView{}, errNoJob // it has ended since
+		}
+		if first {
+			if err := o.Store.Note(ctx, actor(ctx), store.ActJobStopped, j.Repository, map[string]string{
+				"job": j.Job, "id": strconv.FormatInt(int64(j.ID), 10), "profile": j.Profile, "host": j.Host,
+			}); err != nil {
+				return wire.JobView{}, err
+			}
 		}
 		j.State = wire.JobEnding
 	}
@@ -152,10 +167,6 @@ func openJobs(ctx context.Context, o *Options) ([]job, error) {
 			WorkflowRun: wire.RunID(w.RunID), Waits: waitOf(w),
 		})
 	}
-	slices.SortStableFunc(out, func(a, b job) int {
-		waits := func(j *job) int { return len(strings.TrimPrefix(string(j.State), string(wire.JobWaiting))) }
-		return cmp.Or(cmp.Compare(waits(&b), waits(&a)), a.QueuedAt.Compare(b.QueuedAt), strings.Compare(a.Job, b.Job))
-	})
 	return out, nil
 }
 
@@ -176,9 +187,10 @@ func openRun(r *store.Run, snap *pool.Snapshot) job {
 		}
 		return j
 	}
-	i, held := slices.BinarySearchFunc(snap.Busy, r.Runner, func(b pool.BusyRunner, name string) int { return strings.Compare(b.Name, name) })
-	if j.held = held; held && snap.Busy[i].Ending {
-		j.State = wire.JobEnding
+	if i, found := slices.BinarySearchFunc(snap.Busy, r.Runner, func(b pool.BusyRunner, name string) int { return strings.Compare(b.Name, name) }); found {
+		if j.held = snap.Busy[i].Endable; snap.Busy[i].Ending {
+			j.State = wire.JobEnding
+		}
 	}
 	return j
 }

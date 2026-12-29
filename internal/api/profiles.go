@@ -74,7 +74,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.ProfileView]{}, err
 			}
-			return offered(ctx, c, "profiles.list", all, c.Query.Offers, (*profile).offer, func(p *profile) wire.ProfileView { return p.ProfileView })
+			return offered(ctx, c, "profiles.list", all, (*profile).place, c.Query.Offers, (*profile).offer, func(p *profile) wire.ProfileView { return p.ProfileView })
 		}),
 		httpwire.Bind("profiles.get", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {
 			return profileView(ctx, o, c.Params.Name)
@@ -96,17 +96,13 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			return profileView(ctx, o, c.Params.Name)
 		}),
 		httpwire.Bind("profiles.pull", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {
-			p, err := profileAt(ctx, o, c.Params.Name)
-			if err != nil {
+			if _, err := profileAt(ctx, o, c.Params.Name); err != nil {
 				return wire.ProfileView{}, err
 			}
-			if err := p.pullable(); err != nil {
-				return wire.ProfileView{}, err
-			}
-			if o.Pool.PullImage(ctx, string(p.Name)) == 0 {
+			if o.Pool.PullImage(ctx, string(c.Params.Name)) == 0 {
 				return wire.ProfileView{}, errProfileNotUp
 			}
-			return profileView(ctx, o, p.Name)
+			return profileView(ctx, o, c.Params.Name)
 		}),
 		httpwire.Bind("profiles.delete", func(ctx context.Context, c profileCall) (httpwire.None, error) {
 			return httpwire.None{}, removeProfile(ctx, o, string(c.Params.Name), c.IfMatch)
@@ -179,6 +175,8 @@ type profile struct {
 	wire.ProfileView
 }
 
+func (p *profile) place() string { return string(p.Name) }
+
 func (p *profile) offer(ctx context.Context) (err error) {
 	var used error
 	if len(p.by) > 0 {
@@ -190,7 +188,7 @@ func (p *profile) offer(ctx context.Context) (err error) {
 
 var errProfileNotUp = &httpwire.Error{Code: codes.ProfileNotUp, Message: "no machine that this kind of job runs on is connected"}
 
-// pullable is the rule of profiles.pull.
+// pullable is the rule of profiles.pull. The pool asks the same machines.
 func (p *profile) pullable() error {
 	if len(p.State.Images) == 0 {
 		return errProfileNotUp

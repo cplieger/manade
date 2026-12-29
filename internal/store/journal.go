@@ -94,12 +94,24 @@ func (s *Store) Note(ctx context.Context, by *Actor, act, subject string, facts 
 	})
 }
 
-// write appends e to the journal in t's save.
+// write appends e to the journal in t's save, and gives it its ID.
 func write(t tx, e *JournalEntry) error {
 	facts, err := text(e.Facts)
 	if err != nil {
 		return err
 	}
-	return t.exec(`insert into journal(done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts) values(?, ?, ?, ?, ?, ?, ?, ?)`,
-		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Actor.Name, e.Action, e.Subject, e.Outcome, facts)
+	if err := t.exec(`insert into journal(done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts) values(?, ?, ?, ?, ?, ?, ?, ?)`,
+		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Actor.Name, e.Action, e.Subject, e.Outcome, facts); err != nil {
+		return err
+	}
+	return t.QueryRowContext(t.ctx, `select last_insert_rowid()`).Scan(&e.ID)
+}
+
+// rewrite gives the line of an act that goes on the facts of e.
+func rewrite(t tx, e *JournalEntry) error {
+	facts, err := text(e.Facts)
+	if err != nil {
+		return err
+	}
+	return t.exec(`update journal set facts = ? where id = ?`, facts, e.ID)
 }

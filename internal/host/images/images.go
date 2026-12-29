@@ -209,8 +209,8 @@ func (m *Manager) kick() {
 	}
 }
 
-// Pull has the image of profile name asked for now, also one whose last check failed or
-// whose registry was refused, and reports whether there is such a profile.
+// Pull has the image of profile name asked for now, also one whose last check failed, and
+// reports whether there is such a profile.
 func (m *Manager) Pull(name string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -218,7 +218,7 @@ func (m *Manager) Pull(name string) bool {
 	if p == nil {
 		return false
 	}
-	p.ref.due, p.ref.wait, p.ref.retry = true, 0, time.Time{}
+	p.ref.due = true
 	m.kick()
 	return true
 }

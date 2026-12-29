@@ -22,7 +22,7 @@ func TestARunFromAssignmentToEnd(t *testing.T) {
 	t.Run("assigned", func(t *testing.T) {
 		r, found := run(t, st, 7)
 		want := store.Run{
-			ID: 7, SeenAt: at, Scope: "acme", Profile: "small", Repository: "acme/app", RunID: 41, Job: "build", Event: "push",
+			ID: r.ID, Key: "7", SeenAt: at, Scope: "acme", Profile: "small", Repository: "acme/app", RunID: 41, Job: "build", Event: "push",
 			WorkflowRef: "acme/app/.github/workflows/ci.yaml@refs/heads/main", QueuedAt: queued, AssignedAt: queued.Add(10 * time.Second),
 		}
 		if !found || !equalRun(&r, &want) {
@@ -166,7 +166,7 @@ func TestCancels(t *testing.T) {
 	at := queued
 	rec, st := recorder(t, &at)
 	write(t, rec, "", message(github.Assigned, 1, "", ""))
-	write(t, rec, "", github.Event{Kind: github.Completed, RequestID: 1, Result: "canceled"})
+	write(t, rec, "", github.Event{Kind: github.Completed, ID: "1", Result: "canceled"})
 	if _, found := run(t, st, 1); found {
 		t.Error("a reassignment cancel left its row")
 	}
@@ -224,12 +224,10 @@ func TestTheLongestWaitReasonLandsOnTheRun(t *testing.T) {
 }
 
 // Job queues messages for Run, which writes them in order, with their
-// reasons, and those still queued at shutdown; a message naming no request
-// is no run's.
+// reasons, and those still queued at shutdown.
 func TestRunWritesTheQueuedMessages(t *testing.T) {
 	at := queued
 	rec, st := recorder(t, &at)
-	rec.Job(ss, "nas", new(message(github.Started, 0, "r0", "")), "")
 	rec.Job(ss, "", new(message(github.Assigned, 1, "", "")), pool.JobProfileLimit)
 	rec.Job(ss, "nas", new(message(github.Started, 1, "r1", "")), "")
 	rec.Job(ss, "nas", new(message(github.Completed, 1, "r1", "succeeded")), "")
@@ -238,9 +236,6 @@ func TestRunWritesTheQueuedMessages(t *testing.T) {
 	rec.Run(ctx)
 	if r, _ := run(t, st, 1); r.Result != "succeeded" || r.Runner != "r1" || r.WaitReason != "profile_limit" {
 		t.Errorf("row = %+v, want assigned after profile_limit, started, then succeeded", r)
-	}
-	if _, found := run(t, st, 0); found {
-		t.Error("a message with no request wrote a row")
 	}
 }
 

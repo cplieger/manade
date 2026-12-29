@@ -33,7 +33,7 @@ type RunsQuery struct {
 }
 
 // Place is r's place in the list of finished runs.
-func (r *Run) Place() Place { return Place{At: r.EndedAt, ID: int64(r.ID)} } //nolint:gosec // G115: GitHub counts them from 1
+func (r *Run) Place() Place { return Place{At: r.EndedAt, ID: int64(r.ID)} } //nolint:gosec // G115: the store counts them from 1
 
 // finished is what a RunsQuery asks for, its six arguments first.
 const finished = ` from runs where ended_at is not null and (?1 = '' or repository = ?1) and (?2 = '' or profile = ?2) and (?3 = '' or host = ?3)
@@ -45,9 +45,9 @@ func (s *Store) Runs(ctx context.Context, q *RunsQuery, from *Place, backward bo
 	args := []any{q.Repository, q.Profile, q.Host, q.Result, ms(q.From), ms(q.To)}
 	err = s.read(ctx, func(t tx) error {
 		out, err = newest(t, scanRun, (*Run).Place, from, backward, limit, args, queries{
-			after:  `select ` + runColumns + finished + ` and (?7 is null or (coalesce(ended_at, seen_at), request) < (?7, ?8)) order by coalesce(ended_at, seen_at) desc, request desc limit ?9`,
-			before: `select ` + runColumns + finished + ` and (coalesce(ended_at, seen_at), request) > (?7, ?8) order by coalesce(ended_at, seen_at), request limit ?9`,
-			newer:  `select count(*)` + finished + ` and (coalesce(ended_at, seen_at), request) > (?7, ?8)`,
+			after:  `select ` + runColumns + finished + ` and (?7 is null or (coalesce(ended_at, seen_at), id) < (?7, ?8)) order by coalesce(ended_at, seen_at) desc, id desc limit ?9`,
+			before: `select ` + runColumns + finished + ` and (coalesce(ended_at, seen_at), id) > (?7, ?8) order by coalesce(ended_at, seen_at), id limit ?9`,
+			newer:  `select count(*)` + finished + ` and (coalesce(ended_at, seen_at), id) > (?7, ?8)`,
 			all:    `select count(*)` + finished,
 		})
 		return err
@@ -55,7 +55,7 @@ func (s *Store) Runs(ctx context.Context, q *RunsQuery, from *Place, backward bo
 	return out, err
 }
 
-const unfinished = ` from runs where ended_at is null order by coalesce(queued_at, seen_at), request`
+const unfinished = ` from runs where ended_at is null order by coalesce(queued_at, seen_at), id`
 
 // OpenRuns answers the runs that have not ended, the oldest first.
 func (s *Store) OpenRuns(ctx context.Context) (out []Run, err error) {
@@ -144,7 +144,7 @@ func (s *Store) Evidence(ctx context.Context, id uint64) (b Blob, found bool, er
 // Run answers run id, with the sizes of what it left.
 func (s *Store) Run(ctx context.Context, id uint64) (r Run, left Left, found bool, err error) {
 	err = s.read(ctx, func(t tx) error {
-		if r, found, err = (&HistoryTx{t}).Run(id); err != nil || !found {
+		if r, found, err = (&HistoryTx{t}).run(id); err != nil || !found {
 			return err
 		}
 		left, _, err = sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (l Left, err error) {
@@ -152,7 +152,7 @@ func (s *Store) Run(ctx context.Context, id uint64) (r Run, left Left, found boo
 			err = rows.Scan(&l.Log, &l.Diagnostics, &blocked)
 			l.Blocked = len(lines(blocked))
 			return l, err
-		}, `select length(cast(log as blob)), coalesce(length(archive), 0), blocked from run_evidence where request = ?`, id)
+		}, `select length(cast(log as blob)), coalesce(length(archive), 0), blocked from run_evidence where run = ?`, id)
 		return err
 	})
 	return r, left, found, err
@@ -170,24 +170,50 @@ type Left struct {
 const clearAtOnce = 500
 
 // ClearRuns deletes the finished runs that ended before at, with what they left, and
-// journals it as by's. It answers how many they were.
-func (s *Store) ClearRuns(ctx context.Context, by *Actor, at time.Time) (n int64, err error) {
+// journals it as by's, in one line that is true after each piece. It answers how many they
+// were.
+func (s *Store) ClearRuns(ctx context.Context, by *Actor, at time.Time) (int64, error) {
+	c := clearing{by: by, before: at}
 	for more := true; more; {
-		if err := s.save(ctx, func(t tx) error {
-			gone, err := t.change(`delete from runs where request in (select request from runs where coalesce(ended_at, seen_at) < ? and ended_at is not null order by coalesce(ended_at, seen_at) limit ?)`, ms(at), clearAtOnce)
-			if n += gone; err != nil {
-				return err
-			}
-			if more = gone == clearAtOnce; more || n == 0 {
-				return nil
-			}
-			return write(t, &JournalEntry{
-				At: now(), Actor: *by, Action: actionRunsCleared, Outcome: outcomeDone,
-				Facts: map[string]string{"before": at.UTC().Format(time.RFC3339), "runs": strconv.FormatInt(n, 10)},
-			})
-		}); err != nil {
-			return n, err
+		var err error
+		if more, err = s.clearSome(ctx, &c); err != nil {
+			return c.runs, err
 		}
 	}
-	return n, nil
+	return c.runs, nil
+}
+
+// clearing is one of the history that goes on: how many runs it has deleted, and its line
+// in the journal, 0 before the first.
+type clearing struct {
+	by         *Actor
+	before     time.Time
+	runs, line int64
+}
+
+// clearSome deletes a piece for c, and reports whether there can be more.
+func (s *Store) clearSome(ctx context.Context, c *clearing) (more bool, err error) {
+	next := *c
+	err = s.save(ctx, func(t tx) error {
+		gone, fault := t.change(`delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? and ended_at is not null order by coalesce(ended_at, seen_at) limit ?)`, ms(c.before), clearAtOnce)
+		if fault != nil || gone == 0 {
+			return fault
+		}
+		more, next.runs = gone == clearAtOnce, c.runs+gone
+		e := &JournalEntry{
+			ID: c.line, At: now(), Actor: *c.by, Action: actionRunsCleared, Outcome: outcomeDone,
+			Facts: map[string]string{"before": c.before.UTC().Format(time.RFC3339), "runs": strconv.FormatInt(next.runs, 10)},
+		}
+		if c.line > 0 {
+			return rewrite(t, e)
+		}
+		fault = write(t, e)
+		next.line = e.ID
+		return fault
+	})
+	if err != nil {
+		return false, err
+	}
+	*c = next
+	return more, nil
 }

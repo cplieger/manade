@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -42,7 +43,7 @@ func (a *app) atWork(t *testing.T) {
 	}
 	set := github.ScaleSet{Scope: "repo/5/12", Name: "alice/app", Profile: "default"}
 	a.pool.now.Repos = []pool.RepoStatus{{Repo: "repo/5/12", Name: "alice/app"}, {Repo: "repo/5/13", Name: "alice/web"}}
-	a.pool.now.Busy = []pool.BusyRunner{{Name: "r1"}}
+	a.pool.now.Busy = []pool.BusyRunner{{Name: "r1", Endable: true}, {Name: "r2"}}
 	a.pool.now.Waiting = []pool.Waiting{
 		{ScaleSet: set, Repo: "repo/5/12", Name: "deploy", RunID: 71, Created: ended.Add(2 * time.Minute), Reason: "scope_not_served", Detail: "held_by_other_pool", HeldBy: "other"},
 		{ScaleSet: github.ScaleSet{Scope: "repo/5/13", Name: "alice/web", Profile: "default"}, Assigned: true, Reason: "starting"},
@@ -141,7 +142,7 @@ func TestTheActsOnAMachine(t *testing.T) {
 	})
 	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/default/check", "")), http.StatusConflict, "host_not_up")
 	now := &a.pool.now.Hosts[0]
-	now.Checkable, now.WaitedFor = true, 2
+	now.Checkable, now.WaitedFor, now.ToEnd = true, 2, 2
 	calls := func(h *wire.HostView) (out []string) {
 		o, err := h.Offers.Read()
 		if err != nil {
@@ -164,9 +165,12 @@ func TestTheActsOnAMachine(t *testing.T) {
 	if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/default/check", "")), http.StatusAccepted); !h.State.CheckAskedAt.Equal(ended) || !h.State.CheckEndedAt.IsZero() {
 		t.Errorf("%+v, want the check asked for and open", h.State)
 	}
+	a.pool.behind = true
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/default/apply-now", "")), http.StatusConflict, "pool_behind")
+	a.pool.behind = false
 	for range 2 {
 		h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/default/apply-now", "")), http.StatusAccepted)
-		if got := calls(&h); slices.Contains(got, "apply") || h.State.WaitedFor != 0 {
+		if got := calls(&h); slices.Contains(got, "apply") || h.State.WaitedFor != 2 {
 			t.Errorf("after it %q, waited for %d", got, h.State.WaitedFor)
 		}
 	}
@@ -206,7 +210,7 @@ func TestTheStatus(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
 	s := want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK)
-	if len(s.Conditions) != 1 || s.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 1, Waiting: 3}) {
+	if len(s.Conditions) != 1 || s.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 2, Waiting: 3}) {
 		t.Errorf("%+v, want that there is no key", s)
 	}
 	codes := want[health.Codes](t, a.serve(a.request(t, http.MethodGet, "/status/codes/all", "")), http.StatusOK)
@@ -218,7 +222,7 @@ func TestTheStatus(t *testing.T) {
 func TestEveryAnswerAboutAJobHasItsShape(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
-	a.pool.now.Hosts = []pool.HostView{{Host: "default", State: pool.HostReady, Checkable: true, WaitedFor: 1}}
+	a.pool.now.Hosts = []pool.HostView{{Host: "default", State: pool.HostReady, Checkable: true, WaitedFor: 1, ToEnd: 1}}
 	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
 		{Row: "jobs.list", Request: a.request(t, http.MethodGet, "/jobs?offers=true", "")},
 		{Row: "jobs.get", Request: a.request(t, http.MethodGet, "/jobs/3", "")},
@@ -284,6 +288,9 @@ func TestAnImageIsLookedFor(t *testing.T) {
 		t.Errorf("images %+v with no machine", p.State.Images)
 	}
 	pull := func(string) *http.Request { return a.request(t, http.MethodPost, "/profiles/default/pull", "") }
+	if o, err := p.Offers.Read(); err != nil || canDo(o.Pull) {
+		t.Errorf("%+v, %v; want it blocked", o, err)
+	}
 	httpwiretest.Offers(t, a.api, p.Offers, pull)
 	refused(t, a.serve(pull("")), http.StatusConflict, "profile_not_up")
 	a.pool.now.Hosts = []pool.HostView{{
@@ -298,4 +305,51 @@ func TestAnImageIsLookedFor(t *testing.T) {
 		t.Errorf("%+v, %v; want it offered", o, err)
 	}
 	httpwiretest.Contract(t, a.api, []httpwiretest.Case{{Row: "profiles.pull", Request: pull("")}, {Row: "profiles.get", Request: a.request(t, http.MethodGet, "/profiles/default", "")}})
+}
+
+// A list that is at hand whole is read page by page, there and back, each row once, also
+// when another one comes or goes between two pages.
+func TestAListThatChangesBetweenTwoPages(t *testing.T) {
+	a := newApp(t)
+	hosts := func(names ...string) {
+		a.saved(t, func(s *config.Settings) {
+			clear(s.Hosts)
+			for _, n := range append(names, "default") {
+				s.Hosts[n] = config.NewHost()
+			}
+		})
+	}
+	read := func(cursor string) (httpwire.List[wire.HostView], string) {
+		t.Helper()
+		l := want[httpwire.List[wire.HostView]](t, a.serve(a.request(t, http.MethodGet, "/hosts?limit=2&cursor="+cursor, "")), http.StatusOK)
+		names := ""
+		for i := range l.Items {
+			names += string(l.Items[i].Name) + " "
+		}
+		return l, names
+	}
+	hosts("b", "c", "e", "f")
+	one, first := read("")
+	hosts("a", "b", "e", "f") // a comes and c goes
+	two, second := read(one.NextCursor)
+	three, third := read(two.NextCursor)
+	_, back := read(three.PrevCursor)
+	if first != "b c " || second != "default e " || third != "f " || back != "default e " || three.NextCursor != "" || two.Offset != 2 || two.Total != 5 {
+		t.Errorf("pages %q, %q, %q and back %q, the second at %d of %d", first, second, third, back, two.Offset, two.Total)
+	}
+	hosts("b")
+	if _, names := read(three.PrevCursor); names != "b default " {
+		t.Errorf("before a row that is gone %q, want what is left", names)
+	}
+	last, names := read(two.NextCursor)
+	if names != "" || last.NextCursor != "" || last.Offset != 2 {
+		t.Errorf("after the last row %q at %d", names, last.Offset)
+	}
+	if _, names := read(last.PrevCursor); names != "b default " {
+		t.Errorf("back from there %q, want what is left", names)
+	}
+	hosts("a", "b")
+	if _, names := read(two.PrevCursor); names != "a b " {
+		t.Errorf("before the first page's end %q, want the first page", names)
+	}
 }

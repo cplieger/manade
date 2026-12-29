@@ -75,6 +75,20 @@ func TestTheFinishedJobs(t *testing.T) {
 		t.Errorf("in one minute %v, want 2", got)
 	}
 
+	if _, err := a.store.ClearRuns(t.Context(), &store.Actor{}, ended.Add(90*time.Second)); err != nil { // number 1 and 2
+		t.Fatal(err)
+	}
+	gone := read("&cursor=" + two.NextCursor)
+	if len(gone.Items) != 0 || gone.Offset != 4 || gone.Total != 4 || gone.NextCursor != "" {
+		t.Errorf("after the last one %+v, want the end of four", gone)
+	}
+	if got := ids(read("&cursor=" + gone.PrevCursor)); !slices.Equal(got, []wire.RunID{4, 3}) {
+		t.Errorf("back from there %v, want 4 and 3", got)
+	}
+	if got := ids(read("&cursor=" + two.PrevCursor)); !slices.Equal(got, []wire.RunID{5, 4}) {
+		t.Errorf("before the second page %v, want 5 and 4", got)
+	}
+
 	r := want[wire.RunView](t, a.serve(a.request(t, http.MethodGet, "/runs/5", "")), http.StatusOK)
 	if r.Left == nil || r.Left.Blocked != 1 || r.Left.Log != 26 || r.Left.Diagnostics != 3 || r.Used == nil || r.Waited != 1500 || r.ExitCode == nil || *r.ExitCode != 1 {
 		t.Errorf("%+v, want what it left and what it used", r)

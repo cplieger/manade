@@ -68,12 +68,8 @@ func NewRecorder(st *store.Store, log *slog.Logger) *Recorder {
 	}
 }
 
-// Job queues e for its write. A message naming no runner request is no
-// run's, and a full queue drops the message with a warning.
+// Job queues e for its write. A full queue drops it with a warning.
 func (rec *Recorder) Job(ss github.ScaleSet, host string, e *github.Event, waited pool.JobReason) {
-	if e.RequestID <= 0 {
-		return
-	}
 	m := jobMsg{at: rec.now(), e: *e, ss: ss, host: host, waited: waited}
 	rec.enqueue(func(ctx context.Context) { rec.write(ctx, &m) })
 }
@@ -155,7 +151,7 @@ func (rec *Recorder) written(ctx context.Context, w func(context.Context)) {
 func (rec *Recorder) write(ctx context.Context, m *jobMsg) {
 	err := rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error { return job(h, m) })
 	if err != nil && !skipped(ctx, err) {
-		rec.log.Warn("Writing a job message to the run history failed", "scope", m.ss.Name, "request_id", m.e.RequestID, "error", err)
+		rec.log.Warn("Writing a job message to the run history failed", "scope", m.ss.Name, "job_id", m.e.ID, "error", err)
 	}
 }
 

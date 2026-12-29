@@ -1,9 +1,9 @@
 package api
 
 import (
-	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -49,7 +49,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "repositories.stop_now", Method: http.MethodPost, Path: one + "/stop-now", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
 			Summary: "End the last jobs of a repository", Description: "Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them cancelled. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryNotFound},
+			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryNotFound, codes.PoolBehind},
 		},
 	}
 	for i := range rows {
@@ -61,7 +61,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.RepositoryView]{}, err
 			}
-			return offered(ctx, c, "repositories.list", all, c.Query.Offers, (*repository).offer, func(r *repository) wire.RepositoryView { return r.RepositoryView })
+			return offered(ctx, c, "repositories.list", all, (*repository).place, c.Query.Offers, (*repository).offer, func(r *repository) wire.RepositoryView { return r.RepositoryView })
 		}),
 		httpwire.Bind("repositories.get", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
 			return repositoryView(ctx, o, c.Params.ID)
@@ -74,7 +74,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return wire.RepositoryView{}, err
 			}
-			if err := stopAll(ctx, o, r.running, repositoryEntry(config.RepositoryKey(int64(c.Params.ID))), func() { o.Pool.StopLeaving(r.key) }); err != nil {
+			if err := stopAll(ctx, o, repositoryEntry(config.RepositoryKey(int64(c.Params.ID))), func() int { return o.Pool.StopLeaving(r.key) }); err != nil {
 				return wire.RepositoryView{}, err
 			}
 			return repositoryView(ctx, o, c.Params.ID)
@@ -120,6 +120,8 @@ type repository struct {
 	wire.RepositoryView
 	running int
 }
+
+func (r *repository) place() string { return fmt.Sprintf("%s %020d", r.Name, r.ID) }
 
 func (r *repository) offer(ctx context.Context) (err error) {
 	r.Offers, err = httpwire.OffersOf(ctx, wire.RepositoryOffers{StopNow: offerOf(offeredIf(r.running > 0))})
@@ -172,9 +174,6 @@ func repositoryViews(ctx context.Context, o *Options) ([]repository, error) {
 		uses(&v, &known, &snap)
 		out = append(out, v)
 	}
-	slices.SortStableFunc(out, func(a, b repository) int {
-		return cmp.Or(strings.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
-	})
 	return out, nil
 }
 

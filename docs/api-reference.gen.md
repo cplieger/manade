@@ -3359,7 +3359,7 @@ Errors of hosts.apply\_now
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`pool_behind`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -4434,7 +4434,7 @@ Errors of repositories.stop\_now
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`repository_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`pool_behind`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -5580,6 +5580,7 @@ Every error code
 | `over_room` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the job smaller, or give the machine more room. |
 | `part_too_large` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take some of the kinds of job or addresses away from this machine\: it has more than it can take in one piece. |
 | `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs a person's signed-in session. |
+| `pool_behind` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again in a moment. running in the answer for the machine or repository says when it works by them. |
 | `profile_in_use` | 409 | yes | no | | [`Envelope.profile_in_use`](#shape-envelopeprofile_in_use) | Give the repositories that use this kind of job another one first, and wait until the last jobs have ended. |
 | `profile_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Choose another name, or save the kind of job that has this one. |
 | `profile_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the kinds of job, and name one of them. |
@@ -5838,7 +5839,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_check_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"no_connection"`, `"connection_unusable"`, `"account_unreadable"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"settings_unreadable"`, `"store_end_unknown"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
+Type\: one of `"host_disconnected"`, `"host_check_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"no_connection"`, `"connection_unusable"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"settings_unreadable"`, `"store_end_unknown"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
 
 ### Shape `Connection`
 
@@ -6562,7 +6563,7 @@ Members of HostOffers.hosts.apply\_now
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"host_not_found"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"host_not_found"`, `"pool_behind"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"hosts.apply_now"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -7679,7 +7680,7 @@ Members of RepositoryOffers.repositories.stop\_now
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"repository_not_found"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"repository_not_found"`, `"pool_behind"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"repositories.stop_now"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |

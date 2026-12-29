@@ -25,6 +25,8 @@ type poolNow struct {
 	now   pool.Snapshot
 	// named says that a code is being made, which holds the machine's name.
 	named bool
+	// behind is a pool that does not run by the newest settings.
+	behind bool
 }
 
 // joining tells the pool while it holds a machine's name.
@@ -49,6 +51,9 @@ func (p *poolNow) Running(ctx context.Context) bool {
 	st, err := p.store.Settings(ctx)
 	if err != nil {
 		p.t.Error(err)
+		return false
+	}
+	if p.behind {
 		return false
 	}
 	p.now.Revision = st.Revision
@@ -237,18 +242,18 @@ func TestARepeatedSaveOfAMachineLandsOnce(t *testing.T) {
 	})
 }
 
-func (p *poolNow) Stop(runner string) bool {
+func (p *poolNow) Stop(runner string) (runs, first bool) {
 	i := slices.IndexFunc(p.now.Busy, func(b pool.BusyRunner) bool { return b.Name == runner })
 	if i >= 0 {
-		p.now.Busy[i].Ending = true
+		first, p.now.Busy[i].Ending = !p.now.Busy[i].Ending, true
 	}
-	return i >= 0
+	return i >= 0, first
 }
 
 func (p *poolNow) StopWaitedFor(host string) int {
 	h := p.at(host)
-	n := h.WaitedFor
-	h.WaitedFor = 0
+	n := h.ToEnd
+	h.ToEnd = 0
 	return n
 }
 

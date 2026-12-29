@@ -148,36 +148,53 @@ func listed[T, V, P, Q, B, H any](c httpwire.Call[P, Q, B, H], row string, place
 	if len(pos) == 16 {
 		from = &store.Place{At: time.UnixMilli(int64(binary.BigEndian.Uint64(pos))), ID: int64(binary.BigEndian.Uint64(pos[8:]))} //nolint:gosec // G115: this function sealed it
 	}
-	got, err := read(from, backward)
+	got, err := onePage(read, from, backward, c.Limit)
 	if err != nil {
 		return out, err
 	}
-	rows, more := got.Rows, len(got.Rows) > c.Limit
-	if more && backward {
-		rows, got.Before = rows[1:], got.Before+1
-	} else if more {
-		rows = rows[:c.Limit]
-	}
+	rows := got.Rows
 	out.Items, out.Offset, out.Total = make([]V, len(rows)), got.Before, got.Total
 	for i := range rows {
 		out.Items[i] = view(&rows[i])
 	}
 	if len(rows) == 0 {
-		return out, nil
-	}
-	mark := func(r *T) []byte {
-		at := place(r)
-		return binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint64(nil, uint64(at.At.UnixMilli())), uint64(at.ID)) //nolint:gosec // G115: read back by this function
+		if from != nil && got.Total > 0 { // what came after has gone since
+			out.Offset = out.Total
+			out.PrevCursor, err = c.SealPrev(marker(store.Place{At: from.At, ID: from.ID - 1}))
+		}
+		return out, err
 	}
 	if out.Offset+int64(len(rows)) < out.Total {
-		if out.NextCursor, err = c.SealNext(mark(&rows[len(rows)-1])); err != nil {
+		if out.NextCursor, err = c.SealNext(marker(place(&rows[len(rows)-1]))); err != nil {
 			return out, err
 		}
 	}
 	if out.Offset > 0 {
-		out.PrevCursor, err = c.SealPrev(mark(&rows[0]))
+		out.PrevCursor, err = c.SealPrev(marker(place(&rows[0])))
 	}
 	return out, err
+}
+
+// onePage reads at most limit rows after from, or before it: read answers one more where
+// there are more.
+func onePage[T any](read func(*store.Place, bool) (store.Listed[T], error), from *store.Place, backward bool, limit int) (store.Listed[T], error) {
+	got, err := read(from, backward)
+	if err == nil && backward && len(got.Rows) <= limit { // the first page where fewer come before
+		backward = false
+		got, err = read(nil, false)
+	}
+	switch more := len(got.Rows) > limit; {
+	case more && backward:
+		got.Rows, got.Before = got.Rows[1:], got.Before+1
+	case more:
+		got.Rows = got.Rows[:limit]
+	}
+	return got, err
+}
+
+// marker is at as listed reads it back.
+func marker(at store.Place) []byte {
+	return binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint64(nil, uint64(at.At.UnixMilli())), uint64(at.ID)) //nolint:gosec // G115: read back by listed
 }
 
 func runView(r *store.Run) wire.RunView {

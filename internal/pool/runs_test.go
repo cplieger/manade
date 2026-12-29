@@ -16,9 +16,9 @@ func TestRunsTakeEachJobMessageWithItsRunnersHost(t *testing.T) {
 	r.assign(b, 1, 0)
 	name := r.hosts[0].running()[0]
 	r.pass()
-	r.poll(b, github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, RequestID: 7, Name: "a", RunID: 1})
-	r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, RequestID: 7, Runner: name, Name: "a", RunID: 1})
-	r.poll(b, github.Stats{}, github.Event{Kind: github.Completed, RequestID: 8, Runner: "elsewhere", Name: "b", RunID: 2, Result: "failed"})
+	r.poll(b, github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, ID: "7", Name: "a", RunID: 1})
+	r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, ID: "7", Runner: name, Name: "a", RunID: 1})
+	r.poll(b, github.Stats{}, github.Event{Kind: github.Completed, ID: "8", Runner: "elsewhere", Name: "b", RunID: 2, Result: "failed"})
 	got := r.runs.jobs
 	if len(got) != 3 {
 		t.Fatalf("jobs = %+v, want the 3 messages", got)
@@ -28,7 +28,7 @@ func TestRunsTakeEachJobMessageWithItsRunnersHost(t *testing.T) {
 			t.Errorf("message %d went with host %q of %v, want %q of %v", i, got[i].host, got[i].ss, want, b.ss)
 		}
 	}
-	if got[1].e.RequestID != 7 || got[1].e.Runner != name {
+	if got[1].e.ID != "7" || got[1].e.Runner != name {
 		t.Errorf("started = %+v, want request 7 on %s", got[1].e, name)
 	}
 }
@@ -56,7 +56,7 @@ func TestARunnersExitReachesTheRunHistory(t *testing.T) {
 			r.assign(b, 1, 0)
 			name := r.hosts[0].running()[0]
 			r.pass()
-			r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, RequestID: 7, Runner: name, Name: "a", RunID: 1})
+			r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, ID: "7", Runner: name, Name: "a", RunID: 1})
 			r.hosts[0].exit(name, tc.code)
 			r.pass()
 			got := r.runs.exitOf(name)
@@ -129,7 +129,7 @@ func TestAnExitNoRecordHeldReachesTheRunHistory(t *testing.T) {
 	r.assign(b, 1, 0)
 	name := r.hosts[0].running()[0]
 	r.pass()
-	r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, RequestID: 7, Runner: name, Name: "a", RunID: 1})
+	r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, ID: "7", Runner: name, Name: "a", RunID: 1})
 	r.hosts[0].exit(name, 137)
 	r.restart()
 	r.pass()

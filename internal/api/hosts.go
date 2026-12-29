@@ -82,7 +82,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "hosts.apply_now", Method: http.MethodPost, Path: one + "/apply-now", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
 			Summary: "Apply a machine's settings now", Description: "Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them cancelled. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.",
-			Params: params, Response: view, Codes: unknown,
+			Params: params, Response: view, Codes: []errcode.Code{codes.HostNotFound, codes.PoolBehind},
 		},
 		{
 			Name: "hosts.pause", Method: http.MethodPost, Path: one + "/pause", Access: scoped(signin.RightJobs),
@@ -104,7 +104,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.HostView]{}, err
 			}
-			return offered(ctx, c, "hosts.list", all, c.Query.Offers, (*host).offer, func(h *host) wire.HostView { return h.HostView })
+			return offered(ctx, c, "hosts.list", all, (*host).place, c.Query.Offers, (*host).offer, func(h *host) wire.HostView { return h.HostView })
 		}),
 		httpwire.Bind("hosts.get", func(ctx context.Context, c hostCall) (wire.HostView, error) { return hostView(ctx, o, c.Params.Name) }),
 		httpwire.Bind("hosts.create", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewHost, httpwire.None]) (hostAnswer, error) {
@@ -161,12 +161,11 @@ func checkHost(o *Options) hostHandler {
 
 func applyNow(o *Options) hostHandler {
 	return func(ctx context.Context, c hostCall) (wire.HostView, error) {
-		h, err := hostAt(ctx, o, c.Params.Name)
-		if err != nil {
+		if _, err := hostAt(ctx, o, c.Params.Name); err != nil {
 			return wire.HostView{}, err
 		}
 		name := string(c.Params.Name)
-		if err := stopAll(ctx, o, h.waitedFor, hostEntry(name), func() { o.Pool.StopWaitedFor(name) }); err != nil {
+		if err := stopAll(ctx, o, hostEntry(name), func() int { return o.Pool.StopWaitedFor(name) }); err != nil {
 			return wire.HostView{}, err
 		}
 		return hostView(ctx, o, c.Params.Name)
@@ -292,15 +291,17 @@ func removable(set *config.Settings, name string) error {
 type host struct {
 	wire.HostView
 	set *config.Settings
-	// waitedFor is how many jobs a change of its settings waits for.
-	waitedFor int
-	up        bool
+	// toEnd is how many jobs hosts.apply_now would end.
+	toEnd int
+	up    bool
 }
+
+func (h *host) place() string { return string(h.Name) }
 
 func (h *host) offer(ctx context.Context) (err error) {
 	h.Offers, err = httpwire.OffersOf(ctx, wire.HostOffers{
 		Pause: offerOf(offeredIf(h.Accepting)), Resume: offerOf(offeredIf(!h.Accepting)), Check: offerOf(h.checkable()),
-		ApplyNow: offerOf(offeredIf(h.waitedFor > 0)), CancelJoin: offerOf(offeredIf(!h.State.JoinEndsAt.IsZero())),
+		ApplyNow: offerOf(offeredIf(h.toEnd > 0)), CancelJoin: offerOf(offeredIf(!h.State.JoinEndsAt.IsZero())),
 		Delete: offerOf(removable(h.set, string(h.Name))),
 	})
 	return err
@@ -329,17 +330,17 @@ func (h *host) checkable() error {
 	return nil
 }
 
-// stopAll has stop end n jobs over the entry at of the settings, once the journal says
-// that whoever makes the call asked for it.
-func stopAll(ctx context.Context, o *Options, n int, at store.Entry, stop func()) error {
+// stopAll has stop end jobs over the entry at of the settings, by those that are saved
+// now, and journals how many there were.
+func stopAll(ctx context.Context, o *Options, at store.Entry, stop func() int) error {
+	if !o.Pool.Running(ctx) {
+		return &httpwire.Error{Code: codes.PoolBehind, Message: "manade does not work by the newest settings yet, by which these jobs may go on"}
+	}
+	n := stop()
 	if n == 0 {
 		return nil
 	}
-	if err := o.Store.Note(ctx, actor(ctx), store.ActJobsStopped, string(at), map[string]string{"jobs": strconv.Itoa(n)}); err != nil {
-		return err
-	}
-	stop()
-	return nil
+	return o.Store.Note(ctx, actor(ctx), store.ActJobsStopped, string(at), map[string]string{"jobs": strconv.Itoa(n)})
 }
 
 func hostView(ctx context.Context, o *Options, name wire.HostName) (wire.HostView, error) {
@@ -379,7 +380,7 @@ func hostViews(ctx context.Context, o *Options) ([]host, error) {
 		}
 		if i := slices.IndexFunc(snap.Hosts, func(h pool.HostView) bool { return h.Host == name }); i >= 0 {
 			stateOf(&v.State, &snap.Hosts[i])
-			v.waitedFor, v.up = snap.Hosts[i].WaitedFor, snap.Hosts[i].Checkable
+			v.toEnd, v.up = snap.Hosts[i].ToEnd, snap.Hosts[i].Checkable
 		}
 		out = append(out, v)
 	}

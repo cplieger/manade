@@ -195,7 +195,7 @@ func TestARepositoryIsReadOffItsRunnerGroup(t *testing.T) {
 		r.now = r.now.Add(outAfter + 5*time.Second)
 		r.pass()
 		r.now = r.now.Add(time.Second)
-		r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, RequestID: 2, Repository: "the " + orgCLI})
+		r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, ID: "2", Repository: "the " + orgCLI})
 		r.pass()
 		if got := r.takeGone(); got != nil {
 			t.Fatalf("gone %+v while a job of it waits there", got)

@@ -13,7 +13,7 @@ reached: no rows
 repositories: number, account, name, private
 routes: repo, variable, value, written_at
 run_evidence: no rows
-runs: request, run_id, scope, repository, workflow_ref, job, event, profile, host, runner, result, result_text, exit, exit_code, wait_reason, wait_ms, duration_ms, queued_at, assigned_at, started_at, finished_at, exited_at, ended_at, seen_at, cpu_ms, ran_ms, peak_memory_bytes
+runs: id, job_id, run_id, scope, repository, workflow_ref, job, event, profile, host, runner, result, result_text, exit, exit_code, wait_reason, wait_ms, duration_ms, queued_at, assigned_at, started_at, finished_at, exited_at, ended_at, seen_at, cpu_ms, ran_ms, peak_memory_bytes
 scale_sets: scope, profile, github_id, runner_group, ensured_at
 serves: repository, account, profile, leaving_at, out_at
 settings_changes: id, at, who, section, fields

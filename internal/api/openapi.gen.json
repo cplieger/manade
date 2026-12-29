@@ -496,6 +496,8 @@
           "no_connection",
           "connection_unusable",
           "account_unreadable",
+          "account_without_key",
+          "queue_unread",
           "account_rights_missing",
           "place_not_served",
           "name_taken",
@@ -2310,6 +2312,7 @@
             "type": "string",
             "x-extensible-enum": [
               "host_not_found",
+              "pool_behind",
               "stale_version",
               "settings_file_foreign",
               "not_found"
@@ -4795,6 +4798,7 @@
             "type": "string",
             "x-extensible-enum": [
               "repository_not_found",
+              "pool_behind",
               "stale_version",
               "settings_file_foreign",
               "not_found"
@@ -28303,6 +28307,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "pool_behind",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -28316,6 +28321,7 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "pool_behind",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -36880,6 +36886,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "pool_behind",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -36893,6 +36900,7 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "pool_behind",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -47993,6 +48001,11 @@
       "pre_lookup": true,
       "remediation": "This needs a person's signed-in session.",
       "status": 403
+    },
+    "pool_behind": {
+      "no_effect": true,
+      "remediation": "Try again in a moment. running in the answer for the machine or repository says when it works by them.",
+      "status": 409
     },
     "profile_in_use": {
       "no_effect": true,

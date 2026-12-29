@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -285,7 +286,7 @@ func TestATakenNameStopsItsProfileAlone(t *testing.T) {
 func TestAForeignJobStopsItsScaleSet(t *testing.T) {
 	t.Parallel()
 	assigned := func(request int64, repo string) github.Event {
-		return github.Event{Kind: github.Assigned, Name: "job", RunID: request, RequestID: request, Repository: repo}
+		return github.Event{Kind: github.Assigned, Name: "job", RunID: request, ID: fmt.Sprint(request), Repository: repo}
 	}
 	setup := func(t *testing.T) *rig {
 		r := quietRig(t, numbered())
@@ -306,7 +307,7 @@ func TestAForeignJobStopsItsScaleSet(t *testing.T) {
 	for name, end := range map[string]func(*rig){
 		"taken back": func(r *rig) { r.poll(r.shared(), github.Stats{}) },
 		"ended": func(r *rig) {
-			r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Completed, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+			r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Completed, Name: "job", RunID: 2, ID: "2", Repository: "orga/strange"})
 			r.poll(r.shared(), github.Stats{})
 		},
 		"never heard of again": func(r *rig) { r.now = r.now.Add(foreignFor + time.Second) },
@@ -332,7 +333,7 @@ func TestAForeignJobIsKnownUnderANewKey(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, numbered())
 	r.pass()
-	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, ID: "2", Repository: "orga/strange"})
 	before := r.shared().ss
 	r.side = sideOf(r.gh)
 	r.apply(cloneConfig(r.cfg))
@@ -354,7 +355,7 @@ func TestAForeignJobStopsAStartUnderWay(t *testing.T) {
 	r.pass()
 	r.gh.set(func(g *fakeGitHub) {
 		g.onJIT = func() {
-			r.poll(r.shared(), github.Stats{Assigned: 2}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+			r.poll(r.shared(), github.Stats{Assigned: 2}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, ID: "2", Repository: "orga/strange"})
 		}
 	})
 	r.assign(r.shared(), 1, 0)
@@ -371,7 +372,7 @@ func TestAnAssignedJobGoesWithItsRepository(t *testing.T) {
 	r.pass()
 	r.hosts[0].set(func(f *fakeHost) { f.section = "" }) // nothing starts yet
 	r.pass()
-	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 1, RequestID: 1, Repository: "the " + orgCLI})
+	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 1, ID: "1", Repository: "the " + orgCLI})
 	r.commit(func(cfg *config.Config) { cfg.Repos = cfg.Repos[:1] })
 	r.pass()
 	r.pass()
@@ -430,7 +431,7 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 			for _, no := range []struct {
 				scope, profile string
 				number         int64
-			}{{tc.scope, "small", 8}, {tc.scope, "small", 0}, {tc.scope, "big", 9}, {"nobody", "small", 9}} {
+			}{{tc.scope, "small", 8}, {tc.scope, "small", 0}, {tc.scope, "big", 9}, {tc.scope, "big", 0}, {"nobody", "small", 9}} {
 				if ok, err := r.reg.TakeOver(t.Context(), no.scope, no.profile, no.number); ok || err != nil {
 					t.Errorf("%+v is taken over, %v", no, err)
 				}
@@ -438,10 +439,16 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 			if ok, err := r.reg.TakeOver(t.Context(), tc.scope, "small", 9); !ok || err != nil {
 				t.Fatalf("not taken over: %v", err)
 			}
-			r.pass()
+			if len(r.p.reensure) != 1 {
+				t.Error("the place is not looked at again at once")
+			}
 			made, _ := r.reg.made(tc.scope)
-			if got := taken(); len(got) != 0 || made["small"].ID != 9 && made["small"].Group != 9 {
-				t.Errorf("in the way %+v and made %+v; want number 9 as the pool's own", got, made)
+			if tc.other.Group && (made["small"].Group != 9 || made["small"].ID != 0) || !tc.other.Group && made["small"].ID != 9 {
+				t.Errorf("made %+v, want number 9 as the pool's own", made)
+			}
+			r.pass()
+			if got := taken(); len(got) != 0 {
+				t.Errorf("in the way %+v after it", got)
 			}
 		})
 	}

@@ -46,21 +46,23 @@ func TestAJobIsEnded(t *testing.T) {
 	t.Parallel()
 	r, name := withJobs(t, app)
 	for _, other := range r.hosts[0].running() {
-		if other != name && r.reg.Stop(other) {
+		if runs, _ := r.reg.Stop(other); other != name && runs {
 			t.Error("a runner with no job was ended")
 		}
 	}
-	if r.reg.Stop("nobody") {
+	r, name = withJobs(t, app)
+	if runs, _ := r.reg.Stop("nobody"); runs {
 		t.Error("a runner that is not there was ended")
 	}
-	if got := r.reg.Snapshot().Busy; !slices.Equal(got, []BusyRunner{{Name: name}}) {
+	if got := r.reg.Snapshot().Busy; !slices.Equal(got, []BusyRunner{{Name: name, Endable: true}}) {
 		t.Errorf("at work %+v, want the one with a job", got)
 	}
-	first, again := r.reg.Stop(name), r.reg.Stop(name)
-	if !first || !again {
-		t.Error("the job is not known, want it ended, also when it is asked for twice")
+	for _, want := range []bool{true, false} {
+		if runs, first := r.reg.Stop(name); !runs || first != want {
+			t.Errorf("runs %v, for the first time %v; want it known both times, and the first told apart", runs, first)
+		}
 	}
-	if got := r.reg.Snapshot().Busy; !slices.Equal(got, []BusyRunner{{Name: name, Ending: true}}) {
+	if got := r.reg.Snapshot().Busy; !slices.Equal(got, []BusyRunner{{Name: name, Ending: true, Endable: true}}) {
 		t.Errorf("at work %+v, want it ending", got)
 	}
 	if !r.ended(t, name) {
@@ -74,8 +76,29 @@ func TestAnEndingJobKeepsItsReason(t *testing.T) {
 	r, name := withJobs(t, app)
 	rr := r.small().runners[name]
 	rr.closing = exitLifetime
-	if !r.reg.Stop(name) || rr.closing != exitLifetime {
+	if _, first := r.reg.Stop(name); first || rr.closing != exitLifetime {
 		t.Errorf("it ends as %q, want %q", rr.closing, exitLifetime)
+	}
+}
+
+// A job that GitHub has called over, or whose host does not answer, is none to end.
+func TestAJobThatCannotBeEnded(t *testing.T) {
+	t.Parallel()
+	for name, do := range map[string]func(*rig, string){
+		"over":    func(r *rig, runner string) { r.small().runners[runner].completed = true },
+		"no host": func(r *rig, _ string) { r.hosts[0].set(func(f *fakeHost) { f.disconnected = true }); r.pass() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, runner := withJobs(t, app)
+			do(r, runner)
+			if runs, _ := r.reg.Stop(runner); runs {
+				t.Error("it was ended")
+			}
+			if got := r.reg.Snapshot().Busy; len(got) != 1 || got[0].Endable {
+				t.Errorf("at work %+v, want one that cannot be ended", got)
+			}
+		})
 	}
 }
 
@@ -86,16 +109,29 @@ func TestTheJobsThatAChangeWaitsForAreEnded(t *testing.T) {
 	if n := r.reg.StopWaitedFor("default"); n != 0 {
 		t.Errorf("%d jobs ended while no change waits", n)
 	}
-	r.hosts[0].set(func(f *fakeHost) { f.waitingFor = slices.Collect(maps.Keys(f.runs)) })
-	r.pass()
-	if n := r.view("default").WaitedFor; n != 1 {
-		t.Errorf("waits for %d jobs, want the runner with a job alone", n)
+	wait := func(section string) {
+		r.hosts[0].set(func(f *fakeHost) { f.pending, f.waitingFor = section, slices.Collect(maps.Keys(f.runs)) })
+		r.pass()
+	}
+	wait("older")
+	if n := r.reg.StopWaitedFor("default"); n != 0 || r.view("default").WaitedFor != 0 {
+		t.Errorf("%d jobs ended for settings that the host should not have any more", n)
+	}
+	wait(r.p.sections["default"].Hash)
+	if h := r.view("default"); h.WaitedFor != 1 || h.ToEnd != 1 {
+		t.Errorf("waits for %d jobs of which %d can be ended, want the runner with a job alone", h.WaitedFor, h.ToEnd)
 	}
 	if n := r.reg.StopWaitedFor("nas"); n != 0 {
 		t.Errorf("%d jobs ended for a host that is not there", n)
 	}
-	if n := r.reg.StopWaitedFor("default"); n != 1 || !r.ended(t, name) {
-		t.Errorf("%d jobs ended, exits %+v; want the one waited for", n, r.runs.exitOf(name))
+	if first, again := r.reg.StopWaitedFor("default"), r.reg.StopWaitedFor("default"); first != 1 || again != 0 {
+		t.Errorf("%d jobs ended and then %d, want the one waited for, once", first, again)
+	}
+	if h := r.view("default"); h.WaitedFor != 1 || h.ToEnd != 0 {
+		t.Errorf("waits for %d jobs of which %d can be ended, want it ending", h.WaitedFor, h.ToEnd)
+	}
+	if !r.ended(t, name) {
+		t.Errorf("exits %+v, want the job stopped", r.runs.exitOf(name))
 	}
 }
 

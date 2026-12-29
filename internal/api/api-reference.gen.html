@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="c172f9536c8366fe">
+<meta name="document-digest" content="175b07af28a2cf15">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -3945,7 +3945,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>pool_behind</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -5212,7 +5212,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>repository_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>pool_behind</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -6530,6 +6530,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>over_room</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Make the job smaller, or give the machine more room.</td></tr>
 <tr><td><code>part_too_large</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Take some of the kinds of job or addresses away from this machine: it has more than it can take in one piece.</td></tr>
 <tr><td><code>person_required</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This needs a person&#39;s signed-in session.</td></tr>
+<tr><td><code>pool_behind</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Try again in a moment. running in the answer for the machine or repository says when it works by them.</td></tr>
 <tr><td><code>profile_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeProfileInUse"><code>Envelope.profile_in_use</code></a></td><td>Give the repositories that use this kind of job another one first, and wait until the last jobs have ended.</td></tr>
 <tr><td><code>profile_name_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose another name, or save the kind of job that has this one.</td></tr>
 <tr><td><code>profile_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the kinds of job, and name one of them.</td></tr>
@@ -6807,7 +6808,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
-<p>Type: one of <code>&#34;host_disconnected&#34;</code>, <code>&#34;host_check_failed&#34;</code>, <code>&#34;host_stopped&#34;</code>, <code>&#34;host_settings_not_applied&#34;</code>, <code>&#34;host_waits_for_jobs&#34;</code>, <code>&#34;host_room_too_large&#34;</code>, <code>&#34;host_certificate_not_renewed&#34;</code>, <code>&#34;host_listener_down&#34;</code>, <code>&#34;profile_stopped&#34;</code>, <code>&#34;profile_not_ready&#34;</code>, <code>&#34;no_connection&#34;</code>, <code>&#34;connection_unusable&#34;</code>, <code>&#34;account_unreadable&#34;</code>, <code>&#34;account_rights_missing&#34;</code>, <code>&#34;place_not_served&#34;</code>, <code>&#34;name_taken&#34;</code>, <code>&#34;runner_variable_not_set&#34;</code>, <code>&#34;jobs_without_profile&#34;</code>, <code>&#34;settings_unreadable&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code></p>
+<p>Type: one of <code>&#34;host_disconnected&#34;</code>, <code>&#34;host_check_failed&#34;</code>, <code>&#34;host_stopped&#34;</code>, <code>&#34;host_settings_not_applied&#34;</code>, <code>&#34;host_waits_for_jobs&#34;</code>, <code>&#34;host_room_too_large&#34;</code>, <code>&#34;host_certificate_not_renewed&#34;</code>, <code>&#34;host_listener_down&#34;</code>, <code>&#34;profile_stopped&#34;</code>, <code>&#34;profile_not_ready&#34;</code>, <code>&#34;no_connection&#34;</code>, <code>&#34;connection_unusable&#34;</code>, <code>&#34;account_unreadable&#34;</code>, <code>&#34;account_without_key&#34;</code>, <code>&#34;queue_unread&#34;</code>, <code>&#34;account_rights_missing&#34;</code>, <code>&#34;place_not_served&#34;</code>, <code>&#34;name_taken&#34;</code>, <code>&#34;runner_variable_not_set&#34;</code>, <code>&#34;jobs_without_profile&#34;</code>, <code>&#34;settings_unreadable&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code></p>
 <h3 id="shapeConnection">Shape <code>Connection</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -7559,7 +7560,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;pool_behind&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;hosts.apply_now&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -8736,7 +8737,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;repository_not_found&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;repository_not_found&#34;</code>, <code>&#34;pool_behind&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;repositories.stop_now&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>

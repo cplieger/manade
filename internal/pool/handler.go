@@ -72,30 +72,39 @@ func (g *generation) polled(ss github.ScaleSet, poll *github.Poll) {
 	s.polled = poll.Ended
 	g.l.polled(b, poll)
 	for i := range poll.Events {
-		e := &poll.Events[i]
-		g.d.Runs.Job(ss, g.runnerHost(b, e.Runner), e, s.scope.waited(ss.Profile, e))
-		switch e.Kind {
-		case github.Assigned:
-		case github.Started:
-			if !e.Queued.IsZero() && !e.RunnerAssigned.IsZero() {
-				g.d.Metrics.JobAssigned(ss.Profile, e.RunnerAssigned.Sub(e.Queued))
-			}
-			g.log.Info("Job started", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
-				"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128))
-		case github.Completed:
-			if e.Runner == "" {
-				continue
-			}
-			delete(s.scope.unregister, e.Runner)
-			if !e.RunnerAssigned.IsZero() && !e.Finished.IsZero() {
-				g.d.Metrics.JobFinished(ss.Profile, jobResult(e.Result), e.Finished.Sub(e.RunnerAssigned))
-			}
-			g.log.Info("Job finished", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
-				"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128), "result", textsafe.SanitizeSingleLineBounded(e.Result, 32))
-		}
+		g.job(b, s, &poll.Events[i])
+	}
+	if poll.Stats != nil && poll.Stats.Assigned == 0 {
+		clear(s.queued)
 	}
 	g.mu.Unlock()
 	g.poke()
+}
+
+// job hands job message e of s to the history, the metrics and the log; g.mu is held.
+func (g *generation) job(b *book, s *set, e *github.Event) {
+	ss := b.ss
+	waited := s.times(ss.Profile, e)
+	g.d.Runs.Job(ss, g.runnerHost(b, e.Runner), e, waited)
+	switch e.Kind {
+	case github.Assigned:
+	case github.Started:
+		if !e.Queued.IsZero() && !e.RunnerAssigned.IsZero() {
+			g.d.Metrics.JobAssigned(ss.Profile, e.RunnerAssigned.Sub(e.Queued))
+		}
+		g.log.Info("Job started", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
+			"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128))
+	case github.Completed:
+		if e.Runner == "" {
+			return
+		}
+		delete(s.scope.unregister, e.Runner)
+		if !e.RunnerAssigned.IsZero() && !e.Finished.IsZero() {
+			g.d.Metrics.JobFinished(ss.Profile, jobResult(e.Result), e.Finished.Sub(e.RunnerAssigned))
+		}
+		g.log.Info("Job finished", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
+			"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128), "result", textsafe.SanitizeSingleLineBounded(e.Result, 32))
+	}
 }
 
 // runnerHost names the host holding runner name of b, or a stray's, empty

@@ -79,6 +79,8 @@ type RepoStatus struct {
 	ReadAt, ReadDue time.Time
 	Repo, Name      string
 	Route           RouteStatus
+	// Partial says that the last read was not whole.
+	Partial bool
 }
 
 // TakenName is the scale set or runner group that has a profile's name.
@@ -91,10 +93,10 @@ type TakenName struct {
 type HeldSet struct{ Profile, Owner string }
 
 // BusyRunner is a runner with a job, which is Ending once somebody has asked for its end
-// or the pool has.
+// or the pool has. Registry.Stop can end one that is Endable.
 type BusyRunner struct {
-	Name   string
-	Ending bool
+	Name            string
+	Ending, Endable bool
 }
 
 // Resources is a reservation in the settings' units.
@@ -134,8 +136,9 @@ type HostView struct {
 	Reserved Resources
 	// ImageRefresh is how often the host looks for newer images.
 	ImageRefresh time.Duration
-	// WaitedFor is how many jobs a change of the host's settings waits for.
-	WaitedFor int
+	// WaitedFor is how many jobs a change of the host's settings waits for, and ToEnd how
+	// many of them Registry.StopWaitedFor would end.
+	WaitedFor, ToEnd int
 	// Connected reports an open connection; Current, Status running the
 	// section the generation delivers the host; ProbeFailed, that the last
 	// completed probe of the status's fingerprint failed and none passed
@@ -175,7 +178,7 @@ func (g *generation) snapshot() Snapshot {
 	for _, b := range g.l.books {
 		for _, r := range b.runners {
 			if r.state == busy {
-				snap.Busy = append(snap.Busy, BusyRunner{Name: r.name, Ending: r.closing != ""})
+				snap.Busy = append(snap.Busy, BusyRunner{Name: r.name, Ending: r.closing != "", Endable: g.endable(r)})
 			}
 		}
 		st := b.asg.stats
@@ -202,8 +205,9 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 		Host: h.cfg.Name, Seen: h.st, Probe: h.report, Reconciled: h.passed, ReconcileDue: h.beat.Add(reconcileLease),
 		ImageRefresh: g.cfg.Pool.ImageRefresh.Duration(), Connected: connected, CheckAsked: h.asked, CheckEnded: h.answered, Serving: h.serving(now), Accepting: h.cfg.Accepting,
 		EgressOpen: h.cfg.Egress.Open, ProbeFailed: h.fprint != "" && h.failed == h.fprint, Checkable: h.reachable && h.up,
-		StateSince: h.notedAt, WaitedFor: g.busyAmong(h.waited()),
+		StateSince: h.notedAt,
 	}
+	v.WaitedFor, v.ToEnd = g.busyAmong(g.waitsFor(h))
 	v.State, v.Detail = stateOf(h, now)
 	switch {
 	case h.waiting:
@@ -239,7 +243,7 @@ func (g *generation) repoStatuses() []RepoStatus {
 	out := make([]RepoStatus, 0, len(g.cfg.Repos))
 	for i := range g.cfg.Repos {
 		r := g.repos[g.cfg.Repos[i].Key]
-		st := RepoStatus{Repo: r.cfg.Key, Name: r.cfg.Name, ReadAt: r.readAt, ReadDue: r.readDue}
+		st := RepoStatus{Repo: r.cfg.Key, Name: r.cfg.Name, ReadAt: r.readAt, ReadDue: r.readDue, Partial: r.partial}
 		if r.cfg.WriteVariable {
 			st.Route = r.route
 			if st.Route.State == "" {

@@ -77,6 +77,9 @@ const (
 	NameNotTaken errcode.Code = "name_not_taken"
 	// ProfileNotUp is a kind of job that runs on no machine that is connected.
 	ProfileNotUp errcode.Code = "profile_not_up"
+	// PoolBehind is an act on what the settings say, while the pool does not run by the
+	// newest ones yet.
+	PoolBehind errcode.Code = "pool_behind"
 	// HostNotUp is a machine that is not connected, or that is still starting.
 	HostNotUp errcode.Code = "host_not_up"
 )
@@ -112,6 +115,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	JobOutOfReach:       {Status: http.StatusConflict, Remediation: "Bring the machine back, or cancel the workflow run at GitHub.", NoEffect: true},
 	NameNotTaken:        {Status: http.StatusConflict, Remediation: "Read status.get again: it names what is in the way now, if anything is.", NoEffect: true},
 	ProfileNotUp:        {Status: http.StatusConflict, Remediation: "Try again once a machine that the kind of job names is connected. A machine looks for a newer image by itself when it comes back.", NoEffect: true},
+	PoolBehind:          {Status: http.StatusConflict, Remediation: "Try again in a moment. running in the answer for the machine or repository says when it works by them.", NoEffect: true},
 	HostNotUp:           {Status: http.StatusConflict, Remediation: "Try again once the machine is connected and has its settings.", NoEffect: true},
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Update the host or the control plane, whichever is behind.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},
