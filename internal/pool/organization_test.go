@@ -430,10 +430,17 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 				t.Fatalf("in the way %+v, want %+v", got, tc.other)
 			}
 			for _, no := range []struct {
-				scope, profile string
-				number         int64
-			}{{tc.scope, "small", 8}, {tc.scope, "small", 0}, {tc.scope, "big", 9}, {tc.scope, "big", 0}, {"nobody", "small", 9}} {
-				if ok, err := r.reg.TakeOver(no.scope, no.profile, no.number, nil); ok || err != nil {
+				scope string
+				name  TakenName
+			}{
+				{tc.scope, TakenName{Profile: "small", ID: 8, Name: tc.other.Name, Group: tc.other.Group}},
+				{tc.scope, TakenName{Profile: "small"}},
+				{tc.scope, TakenName{Profile: "small", ID: 9, Name: tc.other.Name, Group: !tc.other.Group}},
+				{tc.scope, TakenName{Profile: "big", Taken: tc.other}},
+				{tc.scope, TakenName{Profile: "big"}},
+				{"nobody", TakenName{Profile: "small", Taken: tc.other}},
+			} {
+				if ok, err := r.reg.TakeOver(no.scope, &no.name, nil); ok || err != nil {
 					t.Errorf("%+v is taken over, %v", no, err)
 				}
 			}
@@ -441,15 +448,16 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 			case <-r.p.reensure: // what the start left
 			default:
 			}
+			name := &TakenName{Profile: "small", Taken: tc.other}
 			full, kept := errors.New("test: the disk is full"), 0
-			if ok, err := r.reg.TakeOver(tc.scope, "small", 9, func(int, int64) error { return full }); ok || !errors.Is(err, full) {
+			if ok, err := r.reg.TakeOver(tc.scope, name, func(int, int64) error { return full }); ok || !errors.Is(err, full) {
 				t.Errorf("taken over %v, %v; want the store's error", ok, err)
 			}
 			if made, known := r.reg.made(tc.scope); !known || made["small"].ID == 9 || made["small"].Group == 9 || len(r.p.reensure) != 0 {
 				t.Errorf("made %+v, known %v, although the store did not take it", made, known)
 			}
 			for range 2 {
-				if ok, err := r.reg.TakeOver(tc.scope, "small", 9, func(id int, group int64) error {
+				if ok, err := r.reg.TakeOver(tc.scope, name, func(id int, group int64) error {
 					kept++
 					if tc.other.Group != (group == 9) || tc.other.Group == (id == 9) {
 						t.Errorf("scale set %d in group %d is kept", id, group)
@@ -466,7 +474,7 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 				t.Error("the place is not looked at again at once")
 			}
 			made, _ := r.reg.made(tc.scope)
-			if tc.other.Group && (made["small"].Group != 9 || made["small"].ID != 0) || !tc.other.Group && made["small"].ID != 9 {
+			if tc.other.Group && made["small"].Group != 9 || !tc.other.Group && made["small"].ID != 9 {
 				t.Errorf("made %+v, want number 9 as the pool's own", made)
 			}
 			r.pass()
@@ -474,6 +482,71 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 				t.Errorf("in the way %+v after it", got)
 			}
 		})
+	}
+}
+
+// A take-over that is asked for again leaves the scale set alone that the pool has made in
+// the place of the one it took over, also while the look that made it has not ended well.
+func TestATakeOverAskedForAgainLeavesThePoolsOwn(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	other, k := github.Taken{ID: 9, Name: "small"}, setKey{app, "small"}
+	r.gh.set(func(g *fakeGitHub) { g.names[k] = other })
+	r.restart()
+	name := &TakenName{Profile: "small", Taken: other}
+	if ok, err := r.reg.TakeOver(app, name, func(int, int64) error { return nil }); !ok || err != nil {
+		t.Fatalf("not taken over: %v", err)
+	}
+	r.gh.set(func(g *fakeGitHub) {
+		delete(g.names, k)
+		g.ids[k], g.ensureCut = 12, true
+	})
+	r.pass()
+	if ok, err := r.reg.TakeOver(app, name, func(int, int64) error { return nil }); ok || err != nil {
+		t.Errorf("taken over again %v, %v", ok, err)
+	}
+	if made, _ := r.reg.made(app); made["small"].ID != 12 {
+		t.Errorf("made %+v, want number 12, which the pool has made", made)
+	}
+}
+
+// What has a name at GitHub is known on when the settings change, as far as they still
+// ask for the name.
+func TestATakenNameOutlivesASave(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	other := github.Taken{ID: 9, Name: "small"}
+	r.gh.set(func(g *fakeGitHub) { g.names[setKey{app, "small"}] = other })
+	r.restart()
+	r.gh.set(func(g *fakeGitHub) { g.ensureFail = true }) // so that no look answers after it
+	r.commit(func(cfg *config.Config) {
+		cfg.Profiles = append(cfg.Profiles, cfg.Profiles[0])
+		cfg.Profiles[1].Name = "big"
+	})
+	snap := r.reg.Snapshot()
+	if got := scopeStatus(t, &snap, app).Taken; len(got) != 1 || got[0].Taken != other {
+		t.Errorf("in the way after a save %+v, want %+v", got, other)
+	}
+	old, sc := r.p.scopes[app], &scope{cfg: &config.Scope{Key: app}}
+	if sc.carry(old); len(sc.taken) != 0 {
+		t.Errorf("in the way of a profile that serves it no more: %+v", sc.taken)
+	}
+}
+
+// A profile whose name is taken does not hide what another one of the repository waits for.
+func TestATakenNameHidesNothing(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.pass()
+	r.p.mu.Lock()
+	defer r.p.mu.Unlock()
+	sc, s := r.p.scopes[app], r.p.sets[r.small()]
+	sc.taken = map[string]github.Taken{"big": {ID: 9, Name: "big"}}
+	if got := r.p.scopeDetail(sc); got != DetailNameTaken {
+		t.Errorf("%q, want %q", got, DetailNameTaken)
+	}
+	if s.held = true; r.p.scopeDetail(sc) != detailHeldByOtherPool {
+		t.Errorf("%q, want %q", r.p.scopeDetail(sc), detailHeldByOtherPool)
 	}
 }
 

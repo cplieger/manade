@@ -186,7 +186,7 @@ func (p *profile) offer(ctx context.Context) (err error) {
 	return err
 }
 
-var errProfileNotUp = &httpwire.Error{Code: codes.ProfileNotUp, Message: "no machine that this kind of job runs on is connected"}
+var errProfileNotUp = &httpwire.Error{Code: codes.ProfileNotUp, Message: "no machine that this kind of job runs on is connected and answers"}
 
 // pullable is the rule of profiles.pull. The pool asks the same machines.
 func (p *profile) pullable() error {

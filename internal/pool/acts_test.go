@@ -233,6 +233,12 @@ func TestAnImageIsLookedFor(t *testing.T) {
 	if at := r.reg.Snapshot().Pulls["small"]; at != r.now {
 		t.Errorf("asked for at %v, want %v", at, r.now)
 	}
+	asked := r.now
+	r.now = r.now.Add(time.Minute)
+	r.hosts[0].set(func(f *fakeHost) { f.down = true })
+	if n := r.reg.PullImage(t.Context(), "small"); n != 0 || r.reg.Snapshot().Pulls["small"] != asked {
+		t.Errorf("%d hosts look, asked for at %v; want none, and the time of the last that some did", n, r.reg.Snapshot().Pulls["small"])
+	}
 	if n := r.reg.PullImage(t.Context(), "nobody"); n != 0 || len(r.reg.Snapshot().Pulls) != 1 {
 		t.Errorf("%d hosts look for the image of a profile that is not there", n)
 	}
@@ -271,7 +277,7 @@ func TestNoActBeforeTheFirstSettings(t *testing.T) {
 	t.Parallel()
 	r := NewRegistry(&Settings{}, &Deps{})
 	runs, _ := r.Stop("r1")
-	over, err := r.TakeOver(app, "small", 1, nil)
+	over, err := r.TakeOver(app, &TakenName{Profile: "small", ID: 1}, nil)
 	if over || err != nil || r.PullImage(t.Context(), "small") != 0 || runs || r.StopWaitedFor("default") != 0 || r.StopLeaving(app) != 0 || r.Check("default") {
 		t.Error("something was done")
 	}

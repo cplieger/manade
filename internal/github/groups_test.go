@@ -193,6 +193,26 @@ func TestWhatSomebodyDeletedIsMadeAnew(t *testing.T) {
 	}
 }
 
+// The scale set that manade had before it took a runner group over goes, also while another
+// one has its name in there: it would draw jobs that nobody serves.
+func TestTheScaleSetOfAGroupThatWentGoes(t *testing.T) {
+	t.Parallel()
+	o := newOrg(t)
+	first := o.ensure()
+	o.sets.sets[first.ID].group = 1
+	o.api.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 5, Name: groupName, Visibility: "selected"})
+	o.sets.set(77, fakeSet{name: "small", labels: []string{"small"}, group: 5})
+	at := *o.at
+	at.Made = map[string]ScaleSet{"small": {ID: first.ID, Group: 5}}
+	_, taken, err := o.Ensure(t.Context(), o.cfg, &at, func(ScaleSet) error { return nil })
+	if err != nil || taken["small"] != (Taken{ID: 77, Name: "small"}) {
+		t.Errorf("taken %+v, %v; want number 77 told", taken, err)
+	}
+	if o.sets.sets[first.ID] != nil || o.sets.sets[77] == nil {
+		t.Errorf("at GitHub %+v, want the old one gone and the other left alone", o.sets.sets)
+	}
+}
+
 // manade takes nothing over by its name, and changes nothing there.
 func TestATakenNameIsLeftAlone(t *testing.T) {
 	t.Parallel()

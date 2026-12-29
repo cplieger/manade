@@ -75,7 +75,7 @@ const (
 	JobOutOfReach errcode.Code = "job_out_of_reach"
 	// NameNotTaken is a take-over of what is not in the way.
 	NameNotTaken errcode.Code = "name_not_taken"
-	// ProfileNotUp is a kind of job that runs on no machine that is connected.
+	// ProfileNotUp is a kind of job that runs on no machine that is connected and answers.
 	ProfileNotUp errcode.Code = "profile_not_up"
 	// PoolBehind is an act on what the settings say, while the pool does not run by the
 	// newest ones yet.

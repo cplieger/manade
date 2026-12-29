@@ -556,8 +556,9 @@ type fakeGitHub struct {
 	blockedPeak  int
 	ensureBlock  bool
 	mu           sync.Mutex
-	// jitFail refuses each JIT config; ensureFail, each ensure.
-	jitFail, ensureFail bool
+	// jitFail refuses each JIT config; ensureFail, each ensure; and ensureCut fails each
+	// once what it made is saved.
+	jitFail, ensureFail, ensureCut bool
 	// ensures counts every ensure asked.
 	ensures int
 }
@@ -676,6 +677,9 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, at *github.St
 			}
 			sets = append(sets, ss)
 		}
+	}
+	if g.ensureCut {
+		return nil, nil, errors.New("fake: GitHub went away")
 	}
 	return sets, taken, nil
 }

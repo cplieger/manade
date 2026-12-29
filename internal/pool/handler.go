@@ -193,16 +193,16 @@ func (g *generation) scopeDetail(sc *scope) string {
 		return detailPublic
 	case sc.ensureErr != nil:
 		return ensureDetail(sc.ensureErr)
-	case len(sc.taken) > 0:
-		return DetailNameTaken
 	case anySet(func(s *set) bool { return s.lost }):
 		return detailScaleSetLost
 	case anySet(func(s *set) bool { return s.held }):
 		return detailHeldByOtherPool
-	case !sc.private():
-		return DetailVisibilityUnproved
 	case anySet(func(s *set) bool { return s.strange(g.now()) }):
 		return detailForeignJob
+	case len(sc.taken) > 0: // which has its own condition, so what others wait for is before it
+		return DetailNameTaken
+	case !sc.private():
+		return DetailVisibilityUnproved
 	}
 	return ""
 }

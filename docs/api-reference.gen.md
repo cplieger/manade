@@ -339,6 +339,7 @@ Version\: `1.0`
   - [Shape `TOTPView`](#shape-totpview)
   - [Shape `TakeAccount`](#shape-takeaccount)
   - [Shape `TakeOver`](#shape-takeover)
+  - [Shape `TakenKind`](#shape-takenkind)
   - [Shape `TemporaryPasswordRequest`](#shape-temporarypasswordrequest)
   - [Shape `TemporaryPasswordResponse`](#shape-temporarypasswordresponse)
   - [Shape `TemporaryPasswordView`](#shape-temporarypasswordview)
@@ -8222,9 +8223,14 @@ Members of TakeOver
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `kind` | [`TakenKind`](#shape-takenkind) | yes | |
 | `number` | integer | yes | `1` to `9007199254740991` |
 | `place` | string | yes | `12` to `64` bytes |
 | `profile` | string | yes | `1` to `32` bytes |
+
+### Shape `TakenKind`
+
+Type\: one of `"scale_set"`, `"runner_group"`
 
 ### Shape `TemporaryPasswordRequest`
 

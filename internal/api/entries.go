@@ -35,7 +35,7 @@ type Pool interface {
 	// TakeOver has it work with a scale set or a runner group it did not make, false where
 	// that one is not in the way. PullImage has the hosts of a profile look for a newer
 	// image, and answers how many do.
-	TakeOver(scope, profile string, number int64, record func(id int, group int64) error) (bool, error)
+	TakeOver(scope string, name *pool.TakenName, record func(id int, group int64) error) (bool, error)
 	PullImage(ctx context.Context, profile string) int
 }
 

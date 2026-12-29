@@ -262,9 +262,6 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 		}
 		return made, nil, err
 	}
-	if other >= 0 {
-		return ScaleSet{}, &Taken{ID: int64(all[other].ID), Name: all[other].Name}, nil
-	}
 	if made.ID != 0 {
 		// It can stand in another group, where it would draw jobs nobody serves, or have
 		// other labels, which GitHub never changes.
@@ -275,6 +272,9 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 		if err != nil {
 			return ScaleSet{}, nil, err
 		}
+	}
+	if other >= 0 {
+		return ScaleSet{}, &Taken{ID: int64(all[other].ID), Name: all[other].Name}, nil
 	}
 	ctx, cancel := making(ctx)
 	defer cancel()

@@ -372,6 +372,11 @@ func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 	// A runner group lets no other repository in from its first moment.
 	case !g.connected(&sc.cfg.Place) || sc.cfg.Kind == config.ScopeOrg || g.look(ectx, sc):
 		sets, taken, err = g.side(&sc.cfg.Place).ScaleSets.Ensure(ectx, g.cfg, at, func(ss github.ScaleSet) error {
+			// Before the record: a take-over asked for again would put the number of what
+			// stood there in the place of this one's.
+			g.mu.Lock()
+			delete(sc.taken, ss.Profile)
+			g.mu.Unlock()
 			return g.reg.record(context.WithoutCancel(ctx), []github.ScaleSet{ss})
 		})
 	default:
@@ -686,6 +691,8 @@ func (sc *scope) carry(o *scope) {
 	sc.proof, sc.read, sc.failed, sc.above = o.proof, o.read, o.failed, o.above
 	sc.unregister, sc.public, sc.wanted = o.unregister, o.public, o.wanted
 	sc.unsure = sc.unsure || o.unsure
+	sc.taken = maps.Clone(o.taken)
+	maps.DeleteFunc(sc.taken, func(profile string, _ github.Taken) bool { return !sc.cfg.Serves(profile) })
 	if o.cfg.Name != sc.cfg.Name || !slices.Equal(o.cfg.Repos, sc.cfg.Repos) {
 		sc.proof, sc.wanted = time.Time{}, true
 	}

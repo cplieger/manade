@@ -263,8 +263,11 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 	if got := named(); !slices.Equal(got, []string{"organization:7:default runner_group 4", "repository:12:default scale_set 9"}) {
 		t.Errorf("in the way %q", got)
 	}
-	const it = `{"place":"repository:12","profile":"default","number":9}`
-	for _, no := range []string{`{"place":"repository:12","profile":"default","number":4}`, `{"place":"organization:12","profile":"default","number":9}`, `{"place":"repository:12","profile":"small","number":9}`} {
+	const it = `{"place":"repository:12","profile":"default","kind":"scale_set","number":9}`
+	for _, no := range []string{
+		`{"place":"repository:12","profile":"default","kind":"scale_set","number":4}`, `{"place":"organization:12","profile":"default","kind":"scale_set","number":9}`,
+		`{"place":"repository:12","profile":"small","kind":"scale_set","number":9}`, `{"place":"repository:12","profile":"default","kind":"runner_group","number":9}`,
+	} {
 		refused(t, a.serve(a.request(t, http.MethodPost, "/connections/take-over", no)), http.StatusConflict, "name_not_taken")
 	}
 	refused(t, a.serve(a.by(t, a.newKey(t, "jobs", signin.RightJobs), http.MethodPost, "/connections/take-over", it)), http.StatusForbidden, "auth_right_required")

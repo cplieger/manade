@@ -5921,6 +5921,9 @@
       "TakeOver": {
         "additionalProperties": false,
         "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TakenKind"
+          },
           "number": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -5942,9 +5945,17 @@
         "required": [
           "place",
           "profile",
+          "kind",
           "number"
         ],
         "type": "object"
+      },
+      "TakenKind": {
+        "enum": [
+          "scale_set",
+          "runner_group"
+        ],
+        "type": "string"
       },
       "TemporaryPasswordRequest": {
         "additionalProperties": false,

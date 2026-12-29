@@ -7,7 +7,6 @@ import (
 
 	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
-	"github.com/cplieger/manade/internal/github"
 )
 
 // What a person or a program asks the pool for, beside its settings. Each act returns at
@@ -157,31 +156,30 @@ func counted(jobs []working, match func(*working) bool) (all, fresh int) {
 	return all, fresh
 }
 
-// TakeOver has the pool work from now on with the scale set or runner group number, which
-// has the name of profile's at scope and which manade did not make, once record has kept
-// its number. It reports false where another one has the name now, or none.
-func (r *Registry) TakeOver(scope, profile string, number int64, record func(id int, group int64) error) (bool, error) {
-	var other github.Taken
-	var name string
+// TakeOver has the pool work from now on with name, a scale set or runner group that has
+// the name of a profile's at scope and that manade did not make, once record has kept its
+// number. It reports false where another one has the name now, or none.
+func (r *Registry) TakeOver(scope string, name *TakenName, record func(id int, group int64) error) (bool, error) {
+	made, known := r.made(scope)
+	var at string
 	r.act(func(g *generation) {
-		if sc := g.scopes[scope]; sc != nil {
-			other, name = sc.taken[profile], sc.cfg.Name
+		if sc := g.scopes[scope]; sc != nil && name.ID != 0 && sc.taken[name.Profile] == name.Taken {
+			at = sc.cfg.Name
 		}
 	})
-	if number == 0 || other.ID != number {
+	switch {
+	case at == "":
 		return false, nil
-	}
-	made, known := r.made(scope)
-	if !known {
+	case !known:
 		return false, errUnknown
 	}
-	had := made[profile]
+	had := made[name.Profile]
 	ss := had
-	ss.Scope, ss.Name, ss.Profile = scope, name, profile
-	if other.Group {
-		ss.ID, ss.Group = 0, number // a scale set of before stood in another group
+	ss.Scope, ss.Name, ss.Profile = scope, at, name.Profile
+	if name.Group {
+		ss.Group = name.ID
 	} else {
-		ss.ID = int(number)
+		ss.ID = int(name.ID)
 	}
 	if had.ID == ss.ID && had.Group == ss.Group {
 		return true, nil // asked for before, and the place was not looked at since
@@ -189,12 +187,16 @@ func (r *Registry) TakeOver(scope, profile string, number int64, record func(id 
 	// Not by r.record, which tries again what the store did not take: whoever asked was
 	// told that nothing came of it.
 	r.rmu.Lock()
-	err := record(ss.ID, ss.Group)
-	if err == nil {
-		r.recorded[keyOf(ss)] = ss
+	now := r.recorded[keyOf(ss)]
+	same := now.ID == had.ID && now.Group == had.Group // else the pool has made its own since
+	var err error
+	if same {
+		if err = record(ss.ID, ss.Group); err == nil {
+			r.recorded[keyOf(ss)] = ss
+		}
 	}
 	r.rmu.Unlock()
-	if err != nil {
+	if !same || err != nil {
 		return false, err
 	}
 	r.act(func(g *generation) { wake(g.reensure) })
@@ -218,11 +220,7 @@ func (r *Registry) PullImage(ctx context.Context, profile string) int {
 			}
 		}
 	})
-	if len(on) > 0 {
-		r.rmu.Lock()
-		r.pulls[profile] = r.now()
-		r.rmu.Unlock()
-	}
+	at := r.now()
 	ctx, cancel := context.WithTimeout(ctx, askWithin)
 	defer cancel()
 	asked := make(chan bool, len(on))
@@ -240,6 +238,11 @@ func (r *Registry) PullImage(ctx context.Context, profile string) int {
 		if <-asked {
 			n++
 		}
+	}
+	if n > 0 {
+		r.rmu.Lock()
+		r.pulls[profile] = at
+		r.rmu.Unlock()
 	}
 	return n
 }

@@ -146,12 +146,13 @@ func takeOver(ctx context.Context, o *Options, t *wire.TakeOver) error {
 	snap := o.Pool.Snapshot()
 	for i := range snap.Scopes {
 		sc := &snap.Scopes[i]
-		if status.PlaceOf(sc.Scope) != string(t.Place) || !slices.ContainsFunc(sc.Taken, func(n pool.TakenName) bool {
-			return n.Profile == string(t.Profile) && n.ID == int64(t.Number)
-		}) {
+		at := slices.IndexFunc(sc.Taken, func(n pool.TakenName) bool {
+			return n.Profile == string(t.Profile) && n.ID == int64(t.Number) && status.KindOf(&n) == string(t.Kind)
+		})
+		if at < 0 || status.PlaceOf(sc.Scope) != string(t.Place) {
 			continue
 		}
-		ok, err := o.Pool.TakeOver(sc.Scope, string(t.Profile), int64(t.Number), func(id int, group int64) error {
+		ok, err := o.Pool.TakeOver(sc.Scope, &sc.Taken[at], func(id int, group int64) error {
 			return o.Store.TakeOver(ctx, actor(ctx), &store.ScaleSet{EnsuredAt: time.Now(), Scope: sc.Scope, Profile: string(t.Profile), ID: id, Group: group}, sc.Name)
 		})
 		if err != nil || ok {

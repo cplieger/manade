@@ -278,7 +278,7 @@ func (cs *conditions) places(snap *pool.Snapshot) {
 		}
 		for _, t := range sc.Taken {
 			f := cs.add(codeNameTaken, PlaceOf(sc.Scope)+":"+t.Profile, time.Time{})
-			f.SetText(factKind, map[bool]health.Text{true: "runner_group", false: "scale_set"}[t.Group])
+			f.SetText(factKind, health.Text(KindOf(&t)))
 			f.SetText(factNumber, health.Text(strconv.FormatInt(t.ID, 10)))
 		}
 	}
@@ -332,6 +332,14 @@ func placeID(scope string) string {
 		return PlaceOf(scope) + ":" + profile
 	}
 	return PlaceOf(scope)
+}
+
+// KindOf is what has the name n at GitHub: scale_set or runner_group.
+func KindOf(n *pool.TakenName) string {
+	if n.Group {
+		return "runner_group"
+	}
+	return "scale_set"
 }
 
 // PlaceOf is where the scope with the key is at GitHub: repository:<id> or

@@ -86,14 +86,14 @@ func (c *caller) remove(t *testing.T, path, tag string) {
 
 func quoted(tag string) string { return `"` + tag + `"` }
 
-// Three real jobs of a private repository wait at GitHub, "closed", "open" and
-// "stopped", in the same workflow run as this test. manade takes them, on two
-// machines that joined over TLS, ends the third when it is asked to, and leaves no runner at GitHub and no
-// container behind. The jobs check for themselves what they reach. Then the
+// Three real jobs of a private repository wait at GitHub, "closed" and "open" in the
+// same workflow run as this test and "stopped" in one of its own, which the workflow
+// deletes afterwards. manade takes them, on two machines that joined over TLS, ends the
+// third when it is asked to, and leaves no runner at GitHub and no container behind. The jobs check for themselves what they reach. Then the
 // repository is served no more, and manade takes its scale sets and its variable
 // away at GitHub, and lets the machines go. All of it is asked for over the API.
 func TestARealJobRunsAndLeavesNothing(t *testing.T) {
-	gh := realGitHub{repo: need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), key: need(t, "MANADE_TEST_TOKEN")}
+	gh := realGitHub{repo: need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), toEnd: need(t, "RUN_TO_END"), key: need(t, "MANADE_TEST_TOKEN")}
 	before := gh.runners(t) // a key that has run out ends the test here, with its sentence
 	if gw := dockerRun(t, "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"); gw != realGateway {
 		t.Fatalf("Docker's bridge has the address %s, and the jobs try %s", gw, realGateway)
@@ -246,7 +246,7 @@ func (c *caller) takesOver(t *testing.T, repo int64, profile string, number int)
 		}
 	}
 	wait(true, "manade does not say that somebody else's scale set is in the way")
-	if a := c.call(t, http.MethodPost, "/api/connections/take-over", wire.TakeOver{Place: wire.PlaceName(place), Profile: wire.ProfileName(profile), Number: wire.GitHubID(number)}); a.status != http.StatusAccepted {
+	if a := c.call(t, http.MethodPost, "/api/connections/take-over", wire.TakeOver{Place: wire.PlaceName(place), Profile: wire.ProfileName(profile), Kind: "scale_set", Number: wire.GitHubID(number)}); a.status != http.StatusAccepted {
 		t.Fatalf("taking the scale set over: %d %s", a.status, a.body)
 	}
 	wait(false, "the scale set that was taken over is still in the way")
@@ -376,7 +376,7 @@ func realHost(t *testing.T, name, code string) string {
 
 // realGitHub reads the repository's workflow run and runners with the test's
 // key.
-type realGitHub struct{ repo, run, key string }
+type realGitHub struct{ repo, run, toEnd, key string }
 
 // dropSets deletes the scale sets the test's profiles have at the repository, since
 // manade takes none over that another run of it made.
@@ -511,7 +511,7 @@ func (g *realGitHub) conclusion(t *testing.T, name string) string {
 		var l struct {
 			Jobs []struct{ Name, Conclusion string } `json:"jobs"`
 		}
-		g.get(t, "/actions/runs/"+g.run+"/jobs?per_page=100", &l)
+		g.get(t, "/actions/runs/"+g.toEnd+"/jobs?per_page=100", &l)
 		for _, j := range l.Jobs {
 			if j.Name == name && j.Conclusion != "" {
 				return j.Conclusion

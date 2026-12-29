@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="167c38ca57f85e87">
+<meta name="document-digest" content="f8881f572a5821bf">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -443,6 +443,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTOTPView">Shape <code>TOTPView</code></a></li>
 <li><a href="#shapeTakeAccount">Shape <code>TakeAccount</code></a></li>
 <li><a href="#shapeTakeOver">Shape <code>TakeOver</code></a></li>
+<li><a href="#shapeTakenKind">Shape <code>TakenKind</code></a></li>
 <li><a href="#shapeTemporaryPasswordRequest">Shape <code>TemporaryPasswordRequest</code></a></li>
 <li><a href="#shapeTemporaryPasswordResponse">Shape <code>TemporaryPasswordResponse</code></a></li>
 <li><a href="#shapeTemporaryPasswordView">Shape <code>TemporaryPasswordView</code></a></li>
@@ -9314,11 +9315,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>kind</code></td><td><a href="#shapeTakenKind"><code>TakenKind</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>number</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>place</code></td><td>string</td><td>yes</td><td><code>12</code> to <code>64</code> bytes</td></tr>
 <tr><td><code>profile</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>32</code> bytes</td></tr>
 </tbody>
 </table>
+<h3 id="shapeTakenKind">Shape <code>TakenKind</code></h3>
+<p>Type: one of <code>&#34;scale_set&#34;</code>, <code>&#34;runner_group&#34;</code></p>
 <h3 id="shapeTemporaryPasswordRequest">Shape <code>TemporaryPasswordRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
