@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/hex"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,15 +65,18 @@ func (w *Watch) Run(ctx context.Context) {
 
 // Now answers what is wrong, by code and id.
 func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
+	w.mu.Lock() // also while it reads: an older look must not end after a newer one
+	defer w.mu.Unlock()
 	f, err := w.Read(ctx)
 	if err != nil {
 		return nil, err
 	}
 	all := derive(f)
 	now := time.Now()
-	w.mu.Lock()
-	defer w.mu.Unlock()
 	began := map[key]time.Time{}
+	if f.behind() {
+		maps.Copy(began, w.began) // what cannot be judged now may still be there
+	}
 	for i := range all {
 		c := &all[i]
 		if c.Since.IsZero() {
@@ -97,6 +101,12 @@ func (cs *conditions) add(c ConditionCode, id string, since time.Time) *health.F
 	return &(*cs)[len(*cs)-1].Facts
 }
 
+// behind says that the pool has not tried yet what the settings say, at its start or for
+// a moment after a save.
+func (f *Facts) behind() bool {
+	return !f.Pool.Booted || f.Pool.Revision != f.Known.Settings.Revision
+}
+
 // derive answers what is wrong by f, by code and id. One whose beginning f does not know
 // has none.
 func derive(f *Facts) []health.Condition {
@@ -111,7 +121,7 @@ func derive(f *Facts) []health.Condition {
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
 	}
-	if f.Pool.Booted { // before that it has not tried anything yet
+	if !f.behind() {
 		cs.profiles(f, stopped)
 		cs.places(&f.Pool)
 	}
@@ -170,6 +180,9 @@ func (cs *conditions) gitHub(o *store.Overview) {
 	for i := range o.Accounts {
 		a := &o.Accounts[i]
 		id := strconv.FormatInt(a.ID, 10)
+		if a.Credential == "" && len(o.Credentials) > 0 && slices.ContainsFunc(o.Serves, func(r serving.Row) bool { return r.Account == a.ID && r.Leaving.IsZero() }) {
+			cs.add(codeAccountNoKey, id, time.Time{})
+		}
 		if a.Problem != "" && !unusable[a.Credential] {
 			cs.add(codeAccountUnreadable, id, time.Time{}).SetText(factReason, health.Text(a.Problem))
 		}
@@ -245,6 +258,7 @@ func unready(snap *pool.Snapshot, name string) string {
 		at := slices.IndexFunc(h.Status.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == name })
 		switch {
 		case at < 0: // it has the settings with this one not yet
+			why = reasonNoHostReady
 		case h.Status.Profiles[at].Ready:
 			return ""
 		case why == reasonNoHost || why == reasonNoHostReady:
@@ -265,13 +279,24 @@ func (cs *conditions) places(snap *pool.Snapshot) {
 	}
 	for i := range snap.Repos {
 		r := &snap.Repos[i]
+		if r.Partial && snap.At.Sub(r.ReadAt) > unreadFor {
+			f := cs.add(codeQueueUnread, repositoryID(r.Repo), time.Time{})
+			if !r.ReadAt.IsZero() {
+				f.SetInstant(factReadAt, r.ReadAt)
+			}
+		}
 		switch r.Route.State {
 		case pool.RouteNamesNoProfile, pool.RouteForbidden, pool.RouteFailed:
-			id := r.Repo[strings.LastIndexByte(r.Repo, '/')+1:]
-			cs.add(codeRunnerVariableNotSet, id, time.Time{}).SetText(factState, health.Text(r.Route.State))
+			cs.add(codeRunnerVariableNotSet, repositoryID(r.Repo), time.Time{}).SetText(factState, health.Text(r.Route.State))
 		}
 	}
 }
+
+// unreadFor is how long a queue may go unread before that is a condition.
+const unreadFor = 5 * time.Minute
+
+// repositoryID is GitHub's number of the repository with key.
+func repositoryID(key string) string { return key[strings.LastIndexByte(key, '/')+1:] }
 
 // placeID is the id of the place with the key scope: repository:<id>, or
 // organization:<id>:<profile>.

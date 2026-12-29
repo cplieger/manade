@@ -73,6 +73,9 @@ const (
 	JobNotFound   errcode.Code = "job_not_found"
 	JobNotStarted errcode.Code = "job_not_started"
 	JobOutOfReach errcode.Code = "job_out_of_reach"
+	// PoolBehind is an act on what the settings say, while the pool does not run by the
+	// newest ones yet.
+	PoolBehind errcode.Code = "pool_behind"
 	// HostNotUp is a machine that is not connected, or that is still starting.
 	HostNotUp errcode.Code = "host_not_up"
 )
@@ -106,6 +109,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	JobNotFound:         {Status: http.StatusNotFound, Remediation: "List the jobs that run or wait, or read the finished job of this number.", NoEffect: true},
 	JobNotStarted:       {Status: http.StatusConflict, Remediation: "Cancel its workflow run at GitHub, or try again once the job runs.", NoEffect: true},
 	JobOutOfReach:       {Status: http.StatusConflict, Remediation: "Bring the machine back, or cancel the workflow run at GitHub.", NoEffect: true},
+	PoolBehind:          {Status: http.StatusConflict, Remediation: "Try again in a moment. running in the answer for the machine or repository says when it works by them.", NoEffect: true},
 	HostNotUp:           {Status: http.StatusConflict, Remediation: "Try again once the machine is connected and has its settings.", NoEffect: true},
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Update the host or the control plane, whichever is behind.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},

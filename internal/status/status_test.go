@@ -108,11 +108,16 @@ func TestWhatIsWrong(t *testing.T) {
 		"a kind whose image comes": {func(f *Facts) {
 			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: hostapi.ReasonPulling}}
 		}, "profile_not_ready:small:pulling"},
-		"a kind that no machine runs": {func(f *Facts) { host(f).Profiles = nil }, "profile_not_ready:small:no_host"},
-		"a kind that nobody uses":     {func(f *Facts) { host(f).Profiles, f.Known.Serves = nil, nil }, ""},
-		"no key":                      {func(f *Facts) { f.Known.Credentials, f.Known.Accounts = nil, nil }, "no_connection::"},
-		"a key that ended":            {func(f *Facts) { f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "refused", "refused" }, "connection_unusable:home:refused"},
-		"an account out of reach":     {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
+		"a kind that no machine runs":  {func(f *Facts) { host(f).Profiles = nil }, "profile_not_ready:small:no_host"},
+		"a kind that nobody uses":      {func(f *Facts) { host(f).Profiles, f.Known.Serves = nil, nil }, ""},
+		"an account that lost its key": {func(f *Facts) { f.Known.Accounts[0].Credential = "" }, "account_without_key:5:"},
+		"one that nobody needs":        {func(f *Facts) { f.Known.Accounts[0].Credential, f.Known.Serves = "", nil }, ""},
+		"a queue that cannot be read":  {func(f *Facts) { f.Pool.Repos[0].Partial, f.Pool.Repos[0].ReadAt = true, at.Add(-time.Hour) }, "queue_unread:12:2026-12-29T03:00:00Z"},
+		"one that was read just now":   {func(f *Facts) { f.Pool.Repos[0].Partial, f.Pool.Repos[0].ReadAt = true, at.Add(-time.Minute) }, ""},
+		"for a moment after a save":    {func(f *Facts) { f.Known.Settings.Revision, f.Pool.Hosts[0].Profiles = 2, nil }, ""},
+		"no key":                       {func(f *Facts) { f.Known.Credentials, f.Known.Accounts = nil, nil }, "no_connection::"},
+		"a key that ended":             {func(f *Facts) { f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "refused", "refused" }, "connection_unusable:home:refused"},
+		"an account out of reach":      {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
 		"rights that the App lacks": {func(f *Facts) {
 			f.Known.Accounts[0].Missing = []string{"administration:write", "actions_variables:write"}
 		}, "account_rights_missing:5:administration:write actions_variables:write"},
@@ -204,6 +209,28 @@ func TestSinceWhen(t *testing.T) {
 		w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("closed") }
 		if _, err := w.Now(ctx); err == nil {
 			t.Error("a store that cannot be read says that all is well")
+		}
+	})
+}
+
+// A condition that cannot be judged for a moment keeps its beginning.
+func TestSinceWhenAfterASave(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := well()
+		f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "public"}
+		w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
+		began := time.Now()
+		for _, x := range []struct {
+			revision uint64
+			want     int
+		}{{0, 1}, {1, 0}, {0, 1}} {
+			f.Pool.Revision = x.revision
+			got, err := w.Now(t.Context())
+			if err != nil || len(got) != x.want || x.want == 1 && !got[0].Since.Equal(began) {
+				t.Errorf("at revision %d %+v, %v; want %d since %v", x.revision, got, err, x.want, began)
+			}
+			time.Sleep(time.Minute)
 		}
 	})
 }

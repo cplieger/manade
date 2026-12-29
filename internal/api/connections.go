@@ -103,7 +103,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.ConnectionView]{}, err
 			}
-			return page(c, "connections.list", all)
+			return page(c, "connections.list", all, func(v *wire.ConnectionView) string { return v.Name + "\x00" + string(v.Key) })
 		}),
 		httpwire.Bind("connections.get", func(ctx context.Context, c httpwire.Call[wire.ConnectionParams, httpwire.None, httpwire.None, httpwire.None]) (wire.ConnectionView, error) {
 			return viewOf(ctx, o, c.Params.Key)

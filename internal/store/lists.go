@@ -164,24 +164,50 @@ type Left struct{ Log, Diagnostics int64 }
 const clearAtOnce = 500
 
 // ClearRuns deletes the finished runs that ended before at, with what they left, and
-// journals it as by's. It answers how many they were.
-func (s *Store) ClearRuns(ctx context.Context, by *Actor, at time.Time) (n int64, err error) {
+// journals it as by's, in one line that is true after each piece. It answers how many they
+// were.
+func (s *Store) ClearRuns(ctx context.Context, by *Actor, at time.Time) (int64, error) {
+	c := clearing{by: by, before: at}
 	for more := true; more; {
-		if err := s.save(ctx, func(t tx) error {
-			gone, err := t.change(`delete from runs where request in (select request from runs where coalesce(ended_at, seen_at) < ? and ended_at is not null order by coalesce(ended_at, seen_at) limit ?)`, ms(at), clearAtOnce)
-			if n += gone; err != nil {
-				return err
-			}
-			if more = gone == clearAtOnce; more || n == 0 {
-				return nil
-			}
-			return write(t, &JournalEntry{
-				At: now(), Actor: *by, Action: actionRunsCleared, Outcome: outcomeDone,
-				Facts: map[string]string{"before": at.UTC().Format(time.RFC3339), "runs": strconv.FormatInt(n, 10)},
-			})
-		}); err != nil {
-			return n, err
+		var err error
+		if more, err = s.clearSome(ctx, &c); err != nil {
+			return c.runs, err
 		}
 	}
-	return n, nil
+	return c.runs, nil
+}
+
+// clearing is one of the history that goes on: how many runs it has deleted, and its line
+// in the journal, 0 before the first.
+type clearing struct {
+	by         *Actor
+	before     time.Time
+	runs, line int64
+}
+
+// clearSome deletes a piece for c, and reports whether there can be more.
+func (s *Store) clearSome(ctx context.Context, c *clearing) (more bool, err error) {
+	next := *c
+	err = s.save(ctx, func(t tx) error {
+		gone, err := t.change(`delete from runs where request in (select request from runs where coalesce(ended_at, seen_at) < ? and ended_at is not null order by coalesce(ended_at, seen_at) limit ?)`, ms(c.before), clearAtOnce)
+		if err != nil || gone == 0 {
+			return err
+		}
+		more, next.runs = gone == clearAtOnce, c.runs+gone
+		e := &JournalEntry{
+			ID: c.line, At: now(), Actor: *c.by, Action: actionRunsCleared, Outcome: outcomeDone,
+			Facts: map[string]string{"before": c.before.UTC().Format(time.RFC3339), "runs": strconv.FormatInt(next.runs, 10)},
+		}
+		if c.line > 0 {
+			return rewrite(t, e)
+		}
+		err = write(t, e)
+		next.line = e.ID
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	*c = next
+	return more, nil
 }

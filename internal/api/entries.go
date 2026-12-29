@@ -24,10 +24,11 @@ type Pool interface {
 	// Running gives it the settings as they are now, and reports whether it runs by them
 	// after a moment.
 	Running(ctx context.Context) bool
-	// Stop ends the job of a runner. StopWaitedFor ends those that a change of a host's
-	// settings waits for, and StopLeaving those of a repository on the profiles that it
-	// leaves; each answers how many. Check has a host checked again.
-	Stop(runner string) bool
+	// Stop ends the job of a runner, and reports whether it runs one and whether nobody
+	// had asked before. StopWaitedFor ends those that a change of a host's settings waits
+	// for, and StopLeaving those of a repository on the profiles that it leaves; each
+	// answers how many nobody had ended before. Check has a host checked again.
+	Stop(runner string) (runs, first bool)
 	StopWaitedFor(host string) int
 	StopLeaving(repository string) int
 	Check(host string) bool

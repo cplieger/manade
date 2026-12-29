@@ -68,7 +68,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.ProfileView]{}, err
 			}
-			return offered(ctx, c, "profiles.list", all, c.Query.Offers, (*profile).offer, func(p *profile) wire.ProfileView { return p.ProfileView })
+			return offered(ctx, c, "profiles.list", all, (*profile).place, c.Query.Offers, (*profile).offer, func(p *profile) wire.ProfileView { return p.ProfileView })
 		}),
 		httpwire.Bind("profiles.get", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {
 			return profileView(ctx, o, c.Params.Name)
@@ -159,6 +159,8 @@ type profile struct {
 	by []string
 	wire.ProfileView
 }
+
+func (p *profile) place() string { return string(p.Name) }
 
 func (p *profile) offer(ctx context.Context) (err error) {
 	var used error

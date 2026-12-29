@@ -77,6 +77,26 @@ func TestClearingTheHistory(t *testing.T) {
 	}
 }
 
+// What was deleted before a clearing was cut off is in the journal.
+func TestAClearingThatIsCutOff(t *testing.T) {
+	s := newStore(t)
+	history(t, s, func(h *HistoryTx) error {
+		var err error
+		for i := range uint64(clearAtOnce) + 1 {
+			err = errors.Join(err, h.PutRun(aRun(i+1, 0, "acme/app", "failed")))
+		}
+		return err
+	})
+	c := clearing{by: &Actor{Kind: ActorPerson, ID: "1"}, before: at.Add(time.Hour)}
+	if more, err := s.clearSome(t.Context(), &c); err != nil || !more {
+		t.Fatalf("more %v, %v; want a second piece", more, err)
+	}
+	lines, err := s.Journal(t.Context(), &JournalQuery{Action: "runs_cleared"}, nil, false, 9)
+	if err != nil || lines.Total != 1 || lines.Rows[0].Facts["runs"] != "500" || count(t, s, "runs") != 1 {
+		t.Errorf("the journal %+v, %v; want one line with 500", lines, err)
+	}
+}
+
 // Each save of the settings has a line with who and what, and points at the fields.
 func TestASaveOfTheSettingsStandsInTheJournal(t *testing.T) {
 	s := newStore(t)

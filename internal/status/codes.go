@@ -31,6 +31,8 @@ const (
 	codeNoConnection         ConditionCode = "no_connection"
 	codeConnectionUnusable   ConditionCode = "connection_unusable"
 	codeAccountUnreadable    ConditionCode = "account_unreadable"
+	codeAccountNoKey         ConditionCode = "account_without_key"
+	codeQueueUnread          ConditionCode = "queue_unread"
 	codeAccountRightsMissing ConditionCode = "account_rights_missing"
 	codePlaceNotServed       ConditionCode = "place_not_served"
 	codeRunnerVariableNotSet ConditionCode = "runner_variable_not_set"
@@ -65,6 +67,7 @@ const (
 	factFields      = "field_count"
 	factRights      = "rights"
 	factState       = "state"
+	factReadAt      = "read_at"
 	factNotAfter    = "not_after_at"
 	factFingerprint = "root_fingerprint"
 	factInUse       = "in_use_bytes"
@@ -126,6 +129,9 @@ var Codes = slices.Concat(health.Codes{
 		text(factReason, "A code for what is wrong, as connections.get has it.")),
 	code(codeAccountUnreadable, subjectAccount, health.LevelProblem, "A key does not reach an account at GitHub that it serves.",
 		text(factReason, "A code for what is wrong, as connections.get has it.")),
+	code(codeAccountNoKey, subjectAccount, health.LevelProblem, "An account at GitHub has repositories that are served, and no key serves it any more. A key that reaches it takes it over by itself, or by connections.take_account."),
+	code(codeQueueUnread, subjectRepository, health.LevelProblem, "The waiting jobs of a repository could not be read for more than five minutes, so manade starts nothing new for it.",
+		health.FactSpec{Name: factReadAt, Kind: health.FactInstant, Optional: true, Meaning: "When they were last read whole. Absent where they never were."}),
 	code(codeAccountRightsMissing, subjectAccount, health.LevelWarning, "A GitHub App lacks rights at an account that manade needs there.",
 		text(factRights, "The rights as GitHub writes them, with a space between two.")),
 	code(codePlaceNotServed, subjectPlace, health.LevelProblem, "A repository or an organization gets no runner. The id is repository:<GitHub's number> or organization:<GitHub's number>:<kind of job>.",

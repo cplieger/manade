@@ -57,7 +57,7 @@ func (g *generation) stops() []Stop {
 			g.count(&st, r)
 			for _, b := range g.l.books {
 				if b.ss.Profile == profile {
-					st.Running += b.jobsAt(r.cfg)
+					st.Running += g.jobsAt(b, r.cfg)
 				}
 			}
 			out = append(out, st)
@@ -95,10 +95,10 @@ func (g *generation) count(st *Stop, r *repo) {
 	st.Ended = !r.routed.IsZero() && empty.After(r.routed) && b.asg.at.After(empty) && st.Queued == 0 && st.Assigned == 0
 }
 
-// jobsAt counts the runners of b with a job of rp.
-func (b *book) jobsAt(rp *config.Repo) (n int) {
+// jobsAt counts the jobs of rp on the runners of b that can be ended and are not yet.
+func (g *generation) jobsAt(b *book, rp *config.Repo) (n int) {
 	for _, r := range b.runners {
-		if r.state == busy && r.runs(rp) {
+		if g.endable(r) && r.closing == "" && r.runs(rp) {
 			n++
 		}
 	}
