@@ -71,6 +71,17 @@ func TestTheFinishedJobs(t *testing.T) {
 	if got := ids(read("&repository=alice/web&result=succeeded")); !slices.Equal(got, []wire.RunID{6}) {
 		t.Errorf("of alice/web %v, want 6", got)
 	}
+	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+		return h.PutRun(&store.Run{ID: 7, Repository: "alice/lost", SeenAt: ended, EndedAt: ended.Add(-time.Hour)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(read("&result=unknown")); !slices.Equal(got, []wire.RunID{7}) {
+		t.Errorf("with no result %v, want 7", got)
+	}
+	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error { return h.DeleteRun(7) }); err != nil {
+		t.Fatal(err)
+	}
 	if got := ids(read("&since=2026-12-29T03:01:00Z&until=2026-12-29T03:02:00Z")); !slices.Equal(got, []wire.RunID{2}) {
 		t.Errorf("in one minute %v, want 2", got)
 	}

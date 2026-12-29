@@ -3328,7 +3328,7 @@ The machines that run the jobs, and the codes that they join with.
 
 Apply a machine's settings now
 
-Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them cancelled. The answer comes at once, and waited\_for in hosts.get says how many are left. Without such jobs it changes nothing.
+Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them failed. The answer comes at once, and waited\_for in hosts.get says how many are left. Without such jobs it changes nothing.
 
 Access\: an API key with scope `jobs`
 
@@ -3416,7 +3416,7 @@ Errors of hosts.cancel\_join
 
 Check what a machine's jobs can reach
 
-Has a machine check now that its jobs reach nothing of your network. It does so by itself every few hours, and after each change. The answer comes at once, and check\_ended\_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.
+Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check\_ended\_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.
 
 Access\: an API key with scope `jobs`
 
@@ -3825,7 +3825,7 @@ The jobs that run or wait, why they wait, and ending one.
 
 Read a job that runs or waits
 
-Answers one job as jobs.list does. One that has ended is in runs.get under the same number.
+Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.
 
 Access\: an API key with scope `view`
 
@@ -3907,7 +3907,7 @@ Errors of jobs.list
 
 End a job
 
-Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.
+Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.
 
 Access\: an API key with scope `jobs`
 
@@ -4403,7 +4403,7 @@ Errors of repositories.save
 
 End the last jobs of a repository
 
-Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them cancelled. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.
+Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them failed. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.
 
 Access\: an API key with scope `jobs`
 

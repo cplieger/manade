@@ -162,6 +162,20 @@ func (rec *Recorder) Exited(ctx context.Context, x *pool.RunnerExit) {
 	}
 }
 
+// Open answers the jobs whose end nobody has seen.
+func (rec *Recorder) Open(ctx context.Context) ([]pool.OpenJob, error) {
+	runs, err := rec.st.OpenRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pool.OpenJob, len(runs))
+	for i := range runs {
+		r := &runs[i]
+		out[i] = pool.OpenJob{ID: r.Key, Scope: r.Scope, Profile: r.Profile, Runner: r.Runner, Repository: r.Repository, Name: r.Job, RunID: r.RunID, Queued: r.QueuedAt}
+	}
+	return out, nil
+}
+
 // Listed closes as lost every open run of host whose runner runners does
 // not hold.
 func (rec *Recorder) Listed(ctx context.Context, host string, runners []string) {

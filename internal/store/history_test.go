@@ -164,3 +164,19 @@ func TestRetain(t *testing.T) {
 		t.Errorf("with no machine held: %v, %d seen", err, count(t, s, "host_seen"))
 	}
 }
+
+// A job that GitHub gave and took back unseen goes after a day, and one with a runner
+// stays.
+func TestAJobThatNeverRanGoes(t *testing.T) {
+	s := newStore(t)
+	history(t, s, func(h *HistoryTx) error {
+		old := at.Add(-time.Hour)
+		return errors.Join(h.PutRun(&Run{ID: 1, SeenAt: old}), h.PutRun(&Run{ID: 2, SeenAt: old, Runner: "r"}), h.PutRun(&Run{ID: 3, SeenAt: at}), h.PutRun(&Run{ID: 4, SeenAt: old, EndedAt: old}))
+	})
+	if err := s.Retain(t.Context(), &Retention{Never: at}); err != nil {
+		t.Fatal(err)
+	}
+	if left := count(t, s, "runs"); left != 3 || count(t, s, "runs where id = 1") != 0 {
+		t.Errorf("%d runs left, want all but the first", left)
+	}
+}

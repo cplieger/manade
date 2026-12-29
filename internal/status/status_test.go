@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -112,17 +113,25 @@ func TestWhatIsWrong(t *testing.T) {
 		"a kind that nobody uses":      {func(f *Facts) { host(f).Profiles, f.Known.Serves = nil, nil }, ""},
 		"an account that lost its key": {func(f *Facts) { f.Known.Accounts[0].Credential = "" }, "account_without_key:5:"},
 		"one that nobody needs":        {func(f *Facts) { f.Known.Accounts[0].Credential, f.Known.Serves = "", nil }, ""},
-		"a queue that cannot be read":  {func(f *Facts) { f.Pool.Repos[0].Partial, f.Pool.Repos[0].ReadAt = true, at.Add(-time.Hour) }, "queue_unread:12:2026-12-29T03:00:00Z"},
-		"one that was read just now":   {func(f *Facts) { f.Pool.Repos[0].Partial, f.Pool.Repos[0].ReadAt = true, at.Add(-time.Minute) }, ""},
-		"for a moment after a save":    {func(f *Facts) { f.Known.Settings.Revision, f.Pool.Hosts[0].Profiles = 2, nil }, ""},
-		"no key":                       {func(f *Facts) { f.Known.Credentials, f.Known.Accounts = nil, nil }, "no_connection::"},
-		"a key that ended":             {func(f *Facts) { f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "refused", "refused" }, "connection_unusable:home:refused"},
-		"an account out of reach":      {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
+		"a queue that cannot be read": {func(f *Facts) {
+			f.Pool.Repos[0].UnreadSince, f.Pool.Repos[0].ReadAt = at.Add(-time.Hour), at.Add(-time.Hour)
+		}, "queue_unread:12:2026-12-29T03:00:00Z"},
+		"one that failed just now":  {func(f *Facts) { f.Pool.Repos[0].UnreadSince = at.Add(-time.Minute) }, ""},
+		"for a moment after a save": {func(f *Facts) { f.Known.Settings.Revision, f.Pool.Hosts[0].Profiles = 2, nil }, ""},
+		"no key":                    {func(f *Facts) { f.Known.Credentials, f.Known.Accounts = nil, nil }, "no_connection::"},
+		"a key that ended":          {func(f *Facts) { f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "refused", "refused" }, "connection_unusable:home:refused"},
+		"an account out of reach":   {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
 		"rights that the App lacks": {func(f *Facts) {
 			f.Known.Accounts[0].Missing = []string{"administration:write", "actions_variables:write"}
 		}, "account_rights_missing:5:administration:write actions_variables:write"},
 		"a repository with no runner":    {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "public"} }, "place_not_served:repository:12:public"},
 		"an organization with no runner": {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: "ensure_failed"} }, "place_not_served:organization:7:small:ensure_failed"},
+		"a place that is not tried yet": {func(f *Facts) {
+			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailVisibilityUnproved, Pending: true}
+		}, ""},
+		"first settings refused": {func(f *Facts) {
+			host(f).Status.Section = hostapi.SectionStatus{State: hostapi.SectionWaiting, Refused: &hostapi.SectionRefusal{At: at}}
+		}, "host_settings_not_applied:nas:section_refused"},
 		"a place whose key is gone": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailNotConnected}
 		}, ""},
@@ -188,9 +197,16 @@ func first(c health.Condition) string {
 func TestSinceWhen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		f := well()
-		f.ListenerDown = true
-		w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
+		var down, closed atomic.Bool
+		down.Store(true)
+		w := &Watch{Read: func(context.Context) (*Facts, error) {
+			if closed.Load() {
+				return nil, errors.New("closed")
+			}
+			f := well()
+			f.ListenerDown = down.Load()
+			return f, nil
+		}}
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
 		go w.Run(ctx)
@@ -208,14 +224,14 @@ func TestSinceWhen(t *testing.T) {
 		if got := since(); !got.Equal(began) {
 			t.Errorf("since %v, want %v", got, began)
 		}
-		f.ListenerDown = false
+		down.Store(false)
 		time.Sleep(lookEvery)
 		synctest.Wait()
-		f.ListenerDown = true
+		down.Store(true)
 		if got := since(); !got.Equal(time.Now()) {
 			t.Errorf("since %v, want now", got)
 		}
-		w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("closed") }
+		closed.Store(true)
 		if _, err := w.Now(ctx); err == nil {
 			t.Error("a store that cannot be read says that all is well")
 		}

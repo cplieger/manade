@@ -940,6 +940,7 @@ func (f *fakeRecords) RecordRoute(_ context.Context, rt Route, _ time.Time) erro
 
 // fakeRuns keeps what the pool hands the run history.
 type fakeRuns struct {
+	open   []OpenJob
 	listed map[string][][]string
 	jobs   []runJob
 	exits  []RunnerExit
@@ -1143,6 +1144,7 @@ func (r *rig) restart() {
 	r.reg.now = func() time.Time { return r.now }
 	r.reg.spawn = r.sessions.spawn
 	_ = r.reg.record(context.Background(), nil)
+	r.reg.before.read(r.runs.open)
 	s, _ := r.reg.take()
 	r.install(s)
 }
@@ -1360,3 +1362,5 @@ func (f *fakeSessions) usable(ss github.ScaleSet) *fakeSession {
 	}
 	return mine
 }
+
+func (f *fakeRuns) Open(context.Context) ([]OpenJob, error) { return f.open, nil }

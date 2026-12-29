@@ -70,6 +70,8 @@ type ScopeStatus struct {
 	// Taken are the profiles whose name something manade did not make has there.
 	Taken   []TakenName
 	Serving bool
+	// Pending says that GitHub has not answered yet whether it can be served.
+	Pending bool
 }
 
 // RepoStatus is one repository of the settings: ReadAt is when the last whole
@@ -79,8 +81,8 @@ type RepoStatus struct {
 	ReadAt, ReadDue time.Time
 	Repo, Name      string
 	Route           RouteStatus
-	// Partial says that the last read was not whole.
-	Partial bool
+	// UnreadSince is when the reads of its queue began to fail, zero while they do not.
+	UnreadSince time.Time
 }
 
 // TakenName is the scale set or runner group that has a profile's name.
@@ -174,15 +176,14 @@ func (g *generation) snapshot() Snapshot {
 	if a.headFound {
 		snap.HeadSince = a.headSince
 	}
-	snap.Waiting = g.waiting(now, &a)
+	snap.Waiting = append(g.waiting(now, &a), g.takenBack()...)
 	for _, b := range g.l.books {
-		for _, r := range b.runners {
-			if r.state == busy {
-				snap.Busy = append(snap.Busy, BusyRunner{Name: r.name, Ending: r.closing != "", Endable: g.endable(r)})
-			}
-		}
 		st := b.asg.stats
 		snap.Sets = append(snap.Sets, SetCounts{ScaleSet: b.ss, AssignedUnstarted: max(0, st.Assigned-st.Running), Queued: len(b.asg.waiting(b.jobs)), Polled: g.sets[b].polled})
+	}
+	jobs := g.atWork()
+	for i := range jobs {
+		snap.Busy = append(snap.Busy, BusyRunner{Name: jobs[i].name, Ending: jobs[i].ending, Endable: jobs[i].endable})
 	}
 	slices.SortFunc(snap.Busy, func(a, b BusyRunner) int { return strings.Compare(a.Name, b.Name) })
 	snap.Sets = append(snap.Sets, g.unserved()...)
@@ -207,7 +208,8 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 		EgressOpen: h.cfg.Egress.Open, ProbeFailed: h.fprint != "" && h.failed == h.fprint, Checkable: h.reachable && h.up,
 		StateSince: h.notedAt,
 	}
-	v.WaitedFor, v.ToEnd = g.busyAmong(g.waitsFor(h))
+	names := g.waitsFor(h)
+	v.WaitedFor, v.ToEnd = counted(g.atWork(), func(w *working) bool { return slices.Contains(names, w.name) })
 	v.State, v.Detail = stateOf(h, now)
 	switch {
 	case h.waiting:
@@ -243,7 +245,7 @@ func (g *generation) repoStatuses() []RepoStatus {
 	out := make([]RepoStatus, 0, len(g.cfg.Repos))
 	for i := range g.cfg.Repos {
 		r := g.repos[g.cfg.Repos[i].Key]
-		st := RepoStatus{Repo: r.cfg.Key, Name: r.cfg.Name, ReadAt: r.readAt, ReadDue: r.readDue, Partial: r.partial}
+		st := RepoStatus{Repo: r.cfg.Key, Name: r.cfg.Name, ReadAt: r.readAt, ReadDue: r.readDue, UnreadSince: r.unread}
 		if r.cfg.WriteVariable {
 			st.Route = r.route
 			if st.Route.State == "" {
@@ -265,6 +267,7 @@ func (g *generation) scopeStatuses() []ScopeStatus {
 		for _, profile := range slices.Sorted(maps.Keys(sc.taken)) {
 			st.Taken = append(st.Taken, TakenName{Profile: profile, Taken: sc.taken[profile]})
 		}
+		st.Pending = !st.Serving && !sc.public && sc.failed.IsZero() && sc.proof.IsZero() && sc.ensureErr == nil && g.connected(&sc.cfg.Place)
 		for _, b := range g.l.books {
 			if s := g.sets[b]; s.scope == sc && s.held {
 				st.Held = append(st.Held, HeldSet{Profile: b.ss.Profile, Owner: s.holder})

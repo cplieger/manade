@@ -453,3 +453,19 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 		})
 	}
 }
+
+// Two jobs that GitHub gives a scale set are two: the end of one of ours leaves the other
+// one's repository a foreign one.
+func TestAForeignJobBesideOneOfOurs(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, numbered())
+	r.pass()
+	at := func(kind github.EventKind, id, repo string) github.Event {
+		return github.Event{Kind: kind, ID: id, Name: id, RunID: 1, Repository: repo}
+	}
+	r.poll(r.shared(), github.Stats{Assigned: 2}, at(github.Assigned, "a", "orga/strange"), at(github.Assigned, "b", "the "+orgAPI))
+	r.poll(r.shared(), github.Stats{Assigned: 1}, at(github.Completed, "b", "the "+orgAPI))
+	if s := r.p.sets[r.shared()]; !s.strange(r.now) {
+		t.Error("a runner may start for the job of a repository that is not served")
+	}
+}

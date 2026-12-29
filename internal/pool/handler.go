@@ -1,10 +1,12 @@
 package pool
 
 import (
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 )
 
@@ -53,8 +55,27 @@ func (g *generation) opened(ss github.ScaleSet, st github.Stats) {
 	s.held, s.holder = false, "" // a new key's session says nothing of an old one's
 	g.gate()
 	g.l.opened(b, st, g.now())
+	g.nameLeft(b, s)
 	g.mu.Unlock()
 	g.poke()
+}
+
+// nameLeft names the assignments of b that a process before this one was told of: GitHub
+// says only how many there are. The newest are left where there are more names; g.mu is
+// held.
+func (g *generation) nameLeft(b *book, s *set) {
+	left := g.reg.before.take(b.ss)
+	n := b.asg.stats.Assigned - b.asg.stats.Running - len(b.asg.named)
+	for _, j := range slices.Backward(left) {
+		if n <= 0 {
+			return
+		}
+		n--
+		b.asg.named[jobKey{j.Name, j.RunID}], s.queued[j.ID] = j.Repository, j.Queued
+		if s.scope.cfg.Kind == config.ScopeOrg {
+			s.assigned[j.ID] = assignedJob{repo: j.Repository, until: g.now().Add(foreignFor)}
+		}
+	}
 }
 
 // polled takes an answered poll: its assignments and its runners' job
@@ -198,10 +219,13 @@ func (g *generation) queued(ended time.Time, qs []github.Queue) {
 		if r == nil {
 			continue
 		}
-		r.partial = !q.Complete
-		if !q.Complete {
+		if r.partial = !q.Complete; r.partial {
+			if r.unread.IsZero() {
+				r.unread = ended
+			}
 			continue
 		}
+		r.unread = time.Time{}
 		r.take(&q, ended)
 		for _, sc := range r.scopes {
 			fresh[sc] = true

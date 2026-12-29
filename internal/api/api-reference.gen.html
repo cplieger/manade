@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="175b07af28a2cf15">
+<meta name="document-digest" content="d9f1e3cac28827c5">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -3905,7 +3905,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The machines that run the jobs, and the codes that they join with.</p>
 <h3 id="opHostsApplyNow"><code>POST /api/hosts/{name}/apply-now</code> hosts.apply_now</h3>
 <p>Apply a machine&#39;s settings now</p>
-<p>Ends the jobs that a change of a machine&#39;s network waits for, so that it takes place at once. GitHub calls them cancelled. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.</p>
+<p>Ends the jobs that a change of a machine&#39;s network waits for, so that it takes place at once. GitHub calls them failed. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>jobs</code></dd>
@@ -4009,7 +4009,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opHostsCheck"><code>POST /api/hosts/{name}/check</code> hosts.check</h3>
 <p>Check what a machine&#39;s jobs can reach</p>
-<p>Has a machine check now that its jobs reach nothing of your network. It does so by itself every few hours, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.</p>
+<p>Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>jobs</code></dd>
@@ -4490,7 +4490,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The jobs that run or wait, why they wait, and ending one.</p>
 <h3 id="opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</h3>
 <p>Read a job that runs or waits</p>
-<p>Answers one job as jobs.list does. One that has ended is in runs.get under the same number.</p>
+<p>Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -4588,7 +4588,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opJobsStop"><code>POST /api/jobs/{id}/stop</code> jobs.stop</h3>
 <p>End a job</p>
-<p>Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.</p>
+<p>Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>jobs</code></dd>
@@ -5172,7 +5172,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opRepositoriesStopNow"><code>POST /api/repositories/{id}/stop-now</code> repositories.stop_now</h3>
 <p>End the last jobs of a repository</p>
-<p>Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them cancelled. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.</p>
+<p>Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them failed. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>jobs</code></dd>

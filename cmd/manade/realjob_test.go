@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -106,6 +107,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	drop := func() { gh.dropSets(t); gh.dropVariable(t) }
 	drop() // what a run that was cut off left
 	t.Cleanup(drop)
+	there := gh.makeSet(t, "manade-closed") // as one of an earlier installation
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
 	code := setupCode(t, dir)
@@ -125,6 +127,8 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
 
+	me.takesOver(t, gh.number(t), "manade-closed", there)
+	me.looksForImages(t, "manade-closed")
 	me.ends(t, &gh, "stopped")
 	for name, runner := range gh.await(t, "closed", "open") {
 		if runner == "" || !strings.Contains(out.String(), runner) {
@@ -142,6 +146,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 			}
 		}
 		return strings.Join(left, ", ")
+	}
+	if names := me.blocked(t, "closed"); !slices.Contains(names, "registry.npmjs.org") {
+		t.Errorf("the job was kept from %q, want the package server it tried among them", names)
 	}
 	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions) > 0 {
 		t.Errorf("after the jobs %+v is wrong, want nothing", s.Conditions)
@@ -210,6 +217,65 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 }
 
+// takesOver has manade work with the scale set number, which has the name of the kind of
+// job profile at repository repo, once manade says that it is in the way.
+func (c *caller) takesOver(t *testing.T, repo int64, profile string, number int) {
+	t.Helper()
+	place := "repository:" + strconv.FormatInt(repo, 10)
+	inTheWay := func() bool {
+		return slices.ContainsFunc(read[wire.StatusView](t, c.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions, func(w health.Condition) bool {
+			it, _ := w.Facts.Text("number")
+			return w.Code == "name_taken" && w.ID == place+":"+profile && it == strconv.Itoa(number)
+		})
+	}
+	wait := func(want bool, what string) {
+		t.Helper()
+		for deadline := time.Now().Add(3 * time.Minute); inTheWay() != want; time.Sleep(2 * time.Second) {
+			if time.Now().After(deadline) {
+				t.Fatal(what)
+			}
+		}
+	}
+	wait(true, "manade does not say that somebody else's scale set is in the way")
+	if a := c.call(t, http.MethodPost, "/api/connections/take-over", wire.TakeOver{Place: wire.PlaceName(place), Profile: wire.ProfileName(profile), Number: wire.GitHubID(number)}); a.status != http.StatusAccepted {
+		t.Fatalf("taking the scale set over: %d %s", a.status, a.body)
+	}
+	wait(false, "the scale set that was taken over is still in the way")
+}
+
+// looksForImages has the machine of profile look for a newer image, and waits until it
+// has.
+func (c *caller) looksForImages(t *testing.T, profile string) {
+	t.Helper()
+	path := "/api/profiles/" + profile
+	a := c.call(t, http.MethodPost, path+"/pull", nil)
+	for deadline := time.Now().Add(3 * time.Minute); a.status == http.StatusConflict && time.Now().Before(deadline); a = c.call(t, http.MethodPost, path+"/pull", nil) {
+		time.Sleep(2 * time.Second) // its machine has not joined yet
+	}
+	asked := read[wire.ProfileView](t, a, http.StatusAccepted).State.PullAskedAt
+	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(2 * time.Second) {
+		images := read[wire.ProfileView](t, c.call(t, http.MethodGet, path, nil), http.StatusOK).State.Images
+		if len(images) == 1 && images[0].CheckedAt.After(asked) && images[0].Digest != "" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("asked at %v the images are %+v", asked, images)
+		}
+	}
+}
+
+// blocked answers the names that the finished job name was kept from.
+func (c *caller) blocked(t *testing.T, name string) []string {
+	t.Helper()
+	for _, r := range read[httpwire.List[wire.RunView]](t, c.call(t, http.MethodGet, "/api/runs", nil), http.StatusOK).Items {
+		if r.Job == name {
+			return read[wire.BlockedNames](t, c.call(t, http.MethodGet, "/api/runs/"+strconv.FormatInt(int64(r.ID), 10)+"/blocked", nil), http.StatusOK).Names
+		}
+	}
+	t.Fatalf("the history does not have the job %s", name)
+	return nil
+}
+
 // ends ends the job name once it runs, and waits until GitHub and the history know it.
 func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	t.Helper()
@@ -227,8 +293,8 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	if j := read[wire.JobView](t, c.call(t, http.MethodPost, "/api/jobs/"+id+"/stop", nil), http.StatusAccepted); j.State != wire.JobEnding {
 		t.Errorf("%+v, want it ending", j)
 	}
-	if got := gh.conclusion(t, name); got != "cancelled" {
-		t.Errorf("GitHub calls the job that was ended %q, want cancelled", got)
+	if got := gh.conclusion(t, name); got != "failure" {
+		t.Errorf("GitHub calls the job that was ended %q, want failure", got)
 	}
 	r := c.call(t, http.MethodGet, "/api/runs/"+id, nil)
 	for deadline := time.Now().Add(time.Minute); r.status == http.StatusNotFound && time.Now().Before(deadline); r = c.call(t, http.MethodGet, "/api/runs/"+id, nil) {
@@ -315,6 +381,19 @@ func (g *realGitHub) dropSets(t *testing.T) {
 			t.Errorf("deleting the test's scale sets: %v", err)
 		}
 	}
+}
+
+// makeSet makes a scale set called name at the repository, and answers its number.
+func (g *realGitHub) makeSet(t *testing.T, name string) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	c, _ := g.read(ctx, t)
+	s, err := c.CreateRunnerScaleSet(ctx, &scaleset.RunnerScaleSet{Name: name, RunnerGroupID: 1, Labels: []scaleset.Label{{Name: name, Type: "System"}}})
+	if err != nil {
+		t.Fatalf("making a scale set: %v", err)
+	}
+	return s.ID
 }
 
 // dropVariable deletes the repository's runner variable. One that is there before

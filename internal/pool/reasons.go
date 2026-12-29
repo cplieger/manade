@@ -171,6 +171,19 @@ func (g *generation) unmatched() (out []Waiting) {
 	return out
 }
 
+// takenBack answers the queued jobs that GitHub has taken back since the last poll, each
+// of which it assigns again or lists as waiting by the next; g.mu is held.
+func (g *generation) takenBack() (out []Waiting) {
+	for _, b := range g.l.books {
+		for _, j := range b.jobs {
+			if _, kept := b.asg.kept[jobKey{j.Name, j.RunID}]; kept {
+				out = append(out, Waiting{ScaleSet: b.ss, Repo: j.Repo, Created: j.Created, Name: j.Name, RunID: j.RunID, Reason: jobAwaitingAssignment})
+			}
+		}
+	}
+	return out
+}
+
 // slotReason fills w's reason for a job of book bi that a holds no slot
 // for: the profile's cap, then the nearest any host comes to a slot.
 func (g *generation) slotReason(w *Waiting, bi int, a *allocation, used []int, now time.Time) {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/errcode"
@@ -38,12 +39,12 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: scoped(access.RightView), Owners: owners,
-			Summary: "Read a job that runs or waits", Description: "Answers one job as jobs.list does. One that has ended is in runs.get under the same number.",
+			Summary: "Read a job that runs or waits", Description: "Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.JobNotFound},
 		},
 		{
 			Name: "jobs.stop", Method: http.MethodPost, Path: "/jobs/{id}/stop", Access: scoped(signin.RightJobs), Owners: owners, Status: http.StatusAccepted,
-			Summary: "End a job", Description: "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.",
+			Summary: "End a job", Description: "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.JobNotFound, codes.JobNotStarted, codes.JobOutOfReach},
 		},
 	}, []httpwire.Binding{
@@ -76,6 +77,8 @@ func asked[T ~string](want T, got string) bool { return want == "" || string(wan
 // job is a job that runs or waits, and whether the pool can end it.
 type job struct {
 	wire.JobView
+	// nth tells jobs apart that GitHub does not: of one name, run and time.
+	nth  int
 	held bool
 }
 
@@ -86,7 +89,7 @@ func (j *job) place() string {
 		rank = 1
 	}
 	name := sha256.Sum256([]byte(j.Repository + "\x00" + j.Job)) // which can be long
-	return fmt.Sprintf("%d %020d %020d %020d %x", rank, max(0, j.QueuedAt.UnixMilli()), j.ID, j.WorkflowRun, name[:8])
+	return fmt.Sprintf("%d %020d %020d %020d %x %05d", rank, max(0, j.QueuedAt.UnixMilli()), j.ID, j.WorkflowRun, name[:8], j.nth)
 }
 
 func (j *job) offer(ctx context.Context) (err error) {
@@ -158,7 +161,9 @@ func openJobs(ctx context.Context, o *Options) ([]job, error) {
 	snap := o.Pool.Snapshot()
 	out := make([]job, 0, len(open)+len(snap.Waiting))
 	for i := range open {
-		out = append(out, openRun(&open[i], &snap))
+		if j, there := openRun(&open[i], &snap); there {
+			out = append(out, j)
+		}
 	}
 	for i := range snap.Waiting {
 		w := &snap.Waiting[i]
@@ -167,12 +172,23 @@ func openJobs(ctx context.Context, o *Options) ([]job, error) {
 			WorkflowRun: wire.RunID(w.RunID), Waits: waitOf(w),
 		})
 	}
+	same := map[string]int{}
+	for i := range out {
+		p := out[i].place()
+		out[i].nth = same[p]
+		same[p]++
+	}
 	return out, nil
 }
 
-// openRun is r as snap sees it. One that GitHub has given to manade and that has no
-// runner yet takes its reason from those of snap, which name no job.
-func openRun(r *store.Run, snap *pool.Snapshot) job {
+// lingers is how long a job without a runner is shown that the pool does not count: its
+// runner has just come, and the store was read before.
+const lingers = 2 * time.Minute
+
+// openRun is r as snap sees it, and false for one that GitHub has given to nobody any
+// more. One that GitHub has given to manade and that has no runner yet takes its reason
+// from those of snap, which name no job.
+func openRun(r *store.Run, snap *pool.Snapshot) (job, bool) {
 	j := job{JobView: wire.JobView{
 		QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, State: wire.JobRunning, Repository: r.Repository, Job: r.Job, Workflow: r.WorkflowRef, Event: r.Event,
 		Profile: r.Profile, Host: r.Host, Runner: r.Runner, ID: wire.RunID(r.ID), WorkflowRun: wire.RunID(r.RunID), //nolint:gosec // G115: GitHub counts them from 1
@@ -184,15 +200,23 @@ func openRun(r *store.Run, snap *pool.Snapshot) job {
 		}); i >= 0 {
 			j.Waits = waitOf(&snap.Waiting[i])
 			snap.Waiting = slices.Delete(snap.Waiting, i, i+1)
+			return j, true
 		}
-		return j
+		return j, time.Since(r.SeenAt) < lingers || !asksGitHub(snap, r)
 	}
 	if i, found := slices.BinarySearchFunc(snap.Busy, r.Runner, func(b pool.BusyRunner, name string) int { return strings.Compare(b.Name, name) }); found {
 		if j.held = snap.Busy[i].Endable; snap.Busy[i].Ending {
 			j.State = wire.JobEnding
 		}
 	}
-	return j
+	return j, true
+}
+
+// asksGitHub reports that the pool has heard from GitHub how many jobs the scale set of r
+// has.
+func asksGitHub(snap *pool.Snapshot, r *store.Run) bool {
+	i := slices.IndexFunc(snap.Sets, func(s pool.SetCounts) bool { return s.Name == r.Scope && s.Profile == r.Profile })
+	return snap.Booted && (i < 0 || !snap.Sets[i].Polled.IsZero())
 }
 
 // repositoryOf is what people call the repository of w. GitHub names none for a job that
