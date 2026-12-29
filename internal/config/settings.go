@@ -240,8 +240,6 @@ type Days int64
 
 // Range is what a call may carry at all: up to ten years. Each field has a narrower rule
 // of its own.
-//
-//deadset:ignore DS1102 -- httpwire asks each type of a call for it by reflection
 func (Days) Range() (least, most int64) { return 0, 3650 }
 
 // Duration answers d, at most the longest a time.Duration holds.

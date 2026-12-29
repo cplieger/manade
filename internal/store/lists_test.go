@@ -91,3 +91,50 @@ func TestASaveOfTheSettingsStandsInTheJournal(t *testing.T) {
 		t.Errorf("%+v, want the save of the repositories, change 1", e)
 	}
 }
+
+// The runs that have not ended come in the order in which their jobs were queued.
+func TestTheOpenRuns(t *testing.T) {
+	s := newStore(t)
+	history(t, s, func(h *HistoryTx) error {
+		return errors.Join(
+			h.PutRun(aRun(1, 1, "acme/app", "failed")), h.PutRun(&Run{ID: 2, SeenAt: at.Add(time.Hour), QueuedAt: at.Add(time.Minute), Runner: "r2"}),
+			h.PutRun(&Run{ID: 3, SeenAt: at}), h.PutRun(&Run{ID: 4, SeenAt: at.Add(2 * time.Minute)}),
+		)
+	})
+	if got, err := s.OpenRuns(t.Context()); err != nil || !slices.Equal(ids(got), []uint64{3, 2, 4}) {
+		t.Errorf("%v, %v; want 3, 2 and 4", ids(got), err)
+	}
+}
+
+// A join token that somebody cancels is gone, and one that was used stays. The journal
+// has a line only where there was one.
+func TestAJoinTokenIsCancelled(t *testing.T) {
+	s := newStore(t)
+	by := Actor{Kind: ActorPerson, ID: "1", Name: "alice"}
+	if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
+		return errors.Join(e.PutJoin([]byte{1}, &Join{Name: "nas", CreatedAt: at, ExpiresAt: at}), e.PutJoin([]byte{2}, &Join{Name: "nas", CreatedAt: at, ExpiresAt: at, UsedAt: at}), e.PutJoin([]byte{3}, &Join{Name: "attic", CreatedAt: at, ExpiresAt: at}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error { return e.CancelJoins(&by, "nas") }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, err := s.Journal(t.Context(), &JournalQuery{Subject: "nas"}, nil, false, 5)
+	if err != nil || len(l.Rows) != 1 || l.Rows[0].Action != actionJoinTokenCancelled || l.Rows[0].Actor != by {
+		t.Errorf("the journal %+v, %v; want one line of alice's", l.Rows, err)
+	}
+	if n := count(t, s, "joins"); n != 2 {
+		t.Errorf("%d tokens left, want the used one and the other machine's", n)
+	}
+}
+
+// Both files say how they are, by their names.
+func TestHowTheFilesAre(t *testing.T) {
+	s := newStore(t)
+	got, err := s.Files(t.Context())
+	if err != nil || len(got) != 2 || got[file].Bytes == 0 || got[accountsFile].Bytes == 0 {
+		t.Errorf("%+v, %v; want both files", got, err)
+	}
+}

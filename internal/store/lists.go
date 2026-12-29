@@ -55,10 +55,12 @@ func (s *Store) Runs(ctx context.Context, q *RunsQuery, from *Place, backward bo
 	return out, err
 }
 
+const unfinished = ` from runs where ended_at is null order by coalesce(queued_at, seen_at), request`
+
 // OpenRuns answers the runs that have not ended, the oldest first.
 func (s *Store) OpenRuns(ctx context.Context) (out []Run, err error) {
 	err = s.read(ctx, func(t tx) error {
-		out, err = sqlitestore.All(t.ctx, t, scanRun, `select `+runColumns+` from runs where ended_at is null order by coalesce(queued_at, seen_at), request`)
+		out, err = sqlitestore.All(t.ctx, t, scanRun, `select `+runColumns+unfinished)
 		return err
 	})
 	return out, err

@@ -181,3 +181,4 @@ CREATE INDEX run_evidence_stored on run_evidence(stored_at);
 CREATE INDEX runs_age on runs(coalesce(ended_at, seen_at));
 CREATE INDEX runs_open on runs(host, runner) where runner <> '' and exit = '';
 CREATE UNIQUE INDEX runs_runner on runs(runner) where runner <> '';
+CREATE INDEX runs_unfinished on runs(coalesce(queued_at, seen_at), request) where ended_at is null;

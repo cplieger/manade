@@ -68,7 +68,7 @@ func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
 	if err != nil {
 		return nil, err
 	}
-	all := Derive(f)
+	all := derive(f)
 	now := time.Now()
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -97,9 +97,9 @@ func (cs *conditions) add(c ConditionCode, id string, since time.Time) *health.F
 	return &(*cs)[len(*cs)-1].Facts
 }
 
-// Derive answers what is wrong by f, by code and id. One whose beginning f does not know
+// derive answers what is wrong by f, by code and id. One whose beginning f does not know
 // has none.
-func Derive(f *Facts) []health.Condition {
+func derive(f *Facts) []health.Condition {
 	cs, stopped := conditions{}, Stopped(f.Known)
 	cs.hosts(f)
 	cs.gitHub(f.Known)

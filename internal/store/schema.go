@@ -138,6 +138,7 @@ create table runs(
 create unique index runs_runner on runs(runner) where runner <> '';
 create index runs_open on runs(host, runner) where runner <> '' and exit = '';
 create index runs_age on runs(coalesce(ended_at, seen_at));
+create index runs_unfinished on runs(coalesce(queued_at, seen_at), request) where ended_at is null;
 
 create table run_evidence(
 	request integer primary key references runs(request) on delete cascade,
