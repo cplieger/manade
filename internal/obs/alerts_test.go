@@ -1,0 +1,74 @@
+package obs
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/apptest/alertrules"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/status"
+)
+
+// notAlerted are the codes that no rule wakes anybody for.
+var notAlerted = map[string]string{
+	"host_waits_for_jobs": "it ends by itself with the jobs that it waits for",
+}
+
+// Every series and code that a rule reads is on the page, every code has a rule, and each
+// rule a case in which it fires.
+func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
+	alertrules.CheckPromQL(t, "alerts", alertrules.PromQL{
+		Build: func(t testing.TB, read alertrules.ConditionRead) *measure.Registry {
+			t.Helper()
+			snap := fixture()
+			m, err := New("v1.0.0-test", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.Generation(settings(), time.Now())
+			m.Ready(&Sources{
+				Pool: func() pool.Snapshot { return snap }, Store: &fakeStore{size: 1, free: 1}, Housekeeping: time.Now,
+				Conditions: func(ctx context.Context) ([]health.Condition, map[string][]string) {
+					wrong, things, err := read(ctx)
+					if err != nil {
+						t.Error(err)
+					}
+					return wrong, things
+				},
+			})
+			return m.reg
+		},
+		Read: func(context.Context) ([]health.Condition, map[string][]string, error) {
+			return []health.Condition{{Code: "no_connection", Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}}, map[string][]string{"host": {"default"}}, nil
+		},
+		Codes: status.Codes, NoRule: notAlerted,
+		Released: map[string]string{
+			"ManadeDown": "", "ManadeBootStalled": "", "ManadeProblem": "", "ManadeWarning": "", "ManadeRunnerStartsFailing": "", "ManadeAssignedNotStarted": "",
+			"ManadeQueueBackedUp": "", "ManadeRunnerOOMKilled": "", "ManadeReconcileStalled": "", "ManadeHousekeepingStalled": "", "ManadeImageStale": "",
+		},
+	})
+}
+
+// A problem is an alert that wakes somebody, and a warning one that does not.
+func TestTheAlertRulesTellProblemsFromWarnings(t *testing.T) {
+	rules := alertrules.Load(t, "alerts/promql.yaml")
+	for alert, level := range map[string]health.Level{"ManadeProblem": health.LevelProblem, "ManadeWarning": health.LevelWarning} {
+		i := slices.IndexFunc(rules, func(r alertrules.Rule) bool { return r.Alert == alert })
+		if i < 0 {
+			t.Fatalf("there is no %s", alert)
+		}
+		_, list, _ := strings.Cut(rules[i].Expr, `code=~"`)
+		list, _, _ = strings.Cut(list, `"`)
+		for _, c := range status.Codes {
+			want := c.Level == level && notAlerted[c.Name] == ""
+			if got := slices.Contains(strings.Split(list, "|"), c.Name); got != want {
+				t.Errorf("%s has %s: %v, want %v", alert, c.Name, got, want)
+			}
+		}
+	}
+}
