@@ -6,6 +6,7 @@
 package pool
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"time"
@@ -52,11 +53,13 @@ type ledger struct {
 	// held is, by host, the head reserve the last poll's allocation kept:
 	// only a book holding a claim (book.claimant) is placed there. need is
 	// what the claims want there.
-	held         []bool
-	need         []res
-	hosts        []hostBook
-	profiles     []profileBook
-	books        []*book
+	held     []bool
+	need     []res
+	hosts    []hostBook
+	profiles []profileBook
+	books    []*book
+	// due holds the scale sets the last poll of another left room to (standOrder).
+	due          []*book
 	reserveAfter time.Duration
 }
 
@@ -134,6 +137,8 @@ func newLedger(cfg *config.Config) *ledger {
 type book struct {
 	unplacedSince time.Time
 	lastAssigned  time.Time
+	stood         time.Time // when its last poll with a standing slot began, or its turn passed
+	turned        time.Time // since when the others leave it room, zero while they do not
 	asg           *assignments
 	runners       map[string]*runner
 	skipped       map[jobKey]skip
@@ -326,13 +331,20 @@ func sum(xs []int) int {
 	return n
 }
 
-// standOrder is the order standing slots are offered in: the scale sets most
-// recently assigned a job first.
-func (l *ledger) standOrder() []int {
-	order := make([]int, len(l.books))
-	for i := range order {
-		order[i] = i
+// standOrder is the order standing slots are offered in: those most recently assigned
+// a job first, but before them each scale set with an unassignable job in its turn,
+// since such a slot is all that job can still get. turn says, by book, who has it.
+func (l *ledger) standOrder(now time.Time) (order []int, turn []bool) {
+	order, turn = make([]int, len(l.books)), make([]bool, len(l.books))
+	for i, b := range l.books {
+		order[i], turn[i] = i, len(l.open(b, now)) < len(b.asg.waiting(b.jobs)) && now.Sub(b.stood) >= standAgain
 	}
-	slices.SortStableFunc(order, func(i, j int) int { return l.books[j].lastAssigned.Compare(l.books[i].lastAssigned) })
-	return order
+	slices.SortStableFunc(order, func(i, j int) int {
+		a, b := l.books[i], l.books[j]
+		if turn[i] && turn[j] {
+			return a.stood.Compare(b.stood)
+		}
+		return cmp.Or(b2i(turn[j])-b2i(turn[i]), b.lastAssigned.Compare(a.lastAssigned))
+	})
+	return order, turn
 }

@@ -14,6 +14,13 @@ const (
 	countedPoll = 30 * time.Second
 	skipFirst   = 10 * time.Minute
 	skipMax     = 24 * time.Hour
+	// standAgain is how long after its last standing slot a scale set with an
+	// unassignable job comes first again. A poll with one lasts about 50 seconds, so
+	// the others have their turn in between.
+	standAgain = 5 * time.Minute
+	// standWait is how long the others leave it room for that slot, a poll of theirs
+	// and one of its own: then its turn passes, whatever kept it from taking it.
+	standWait = 2 * time.Minute
 )
 
 // allocation is one pass over the queue: what it funds each book beyond
@@ -36,6 +43,10 @@ type allocation struct {
 	left      []res
 	claimant  []bool
 	headFound bool
+	// due holds the books whose unassignable job has its turn, with room or once
+	// the others have given theirs up, which yields says they do.
+	due    []int
+	yields bool
 	// turn holds, by profile at its cap, the book whose job has waited
 	// longest for a slot of it, -1 for none.
 	turn []int
@@ -139,18 +150,46 @@ func (l *ledger) fundJob(w *walk, j queued, now time.Time) {
 }
 
 // offerStanding offers one standing slot per fundable book in standOrder,
-// on hosts not held.
+// on hosts not held. Where one in its turn needs more room than is left, but no more
+// than the standing slots of the others take, nobody after it gets one: their next
+// polls give the room up.
 func (l *ledger) offerStanding(w *walk, now time.Time) {
-	for _, i := range l.standOrder() {
+	order, turn := l.standOrder(now)
+	for _, i := range order {
 		b := l.books[i]
 		if !b.fundable || w.covered[i] > len(l.rankedOf(b, now)) || !l.underCap(b.profile, w.used) {
 			continue
 		}
-		if h, ok := l.fit(b.profile, w.free, w.a.held); ok {
+		h, ok := l.fit(b.profile, w.free, w.a.held)
+		if ok {
 			w.take(l, b.profile, h)
 			w.a.standing[i] = h
+		} else if turn[i] {
+			_, ok = l.fit(b.profile, l.spared(w, now), w.a.held)
+			w.a.yields = ok
+		}
+		if turn[i] && ok {
+			w.a.due = append(w.a.due, i)
+		}
+		if w.a.yields {
+			return
 		}
 	}
+}
+
+// spared is what is free once the polls in flight have given back their standing
+// slots, from the least preferred host up as trim does.
+func (l *ledger) spared(w *walk, now time.Time) []res {
+	free := slices.Clone(w.free)
+	for i, b := range l.books {
+		n, hosts := w.covered[i]-len(l.rankedOf(b, now)), l.profiles[b.profile].hosts
+		for k := len(hosts) - 1; k >= 0 && n > 0; k-- {
+			h := hosts[k]
+			give := min(n, b.pend[h])
+			free[h], n = free[h].plus(l.slot(b.profile, h).times(give)), n-give
+		}
+	}
+	return free
 }
 
 func (w *walk) take(l *ledger, p, h int) {

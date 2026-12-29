@@ -19,9 +19,20 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 	if !b.serve {
 		return 0, false
 	}
+	l.lapse(start)
 	a := l.allocate(start)
 	l.keep(&a)
 	i := slices.Index(l.books, b)
+	l.due = l.due[:0]
+	for _, j := range a.due {
+		o := l.books[j]
+		if o.turned.IsZero() {
+			o.turned = start
+		}
+		if j != i {
+			l.due = append(l.due, o)
+		}
+	}
 	figure := b.reserved() - l.takeBack(i, &a) + b.lost()
 	grants := slices.Clone(a.grants[i])
 	if h := a.standing[i]; h >= 0 {
@@ -36,6 +47,9 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 	if above && !fresh {
 		figure, grants = owed, nil
 	}
+	if len(grants) > len(a.grants[i]) {
+		b.stood, b.turned = start, time.Time{}
+	}
 	room, open := max(0, figure-owed), len(l.open(b, start))
 	for _, h := range grants {
 		b.pend[h]++
@@ -43,6 +57,15 @@ func (l *ledger) capacity(b *book, start time.Time, fresh bool) (int, bool) {
 	b.flight = flight{figure: figure, funded: min(open, room), active: true}
 	l.settle(start)
 	return figure, above
+}
+
+// lapse ends each turn that nobody has used for standWait.
+func (l *ledger) lapse(start time.Time) {
+	for _, b := range l.books {
+		if !b.turned.IsZero() && start.Sub(b.turned) >= standWait {
+			b.stood, b.turned = start, time.Time{}
+		}
+	}
 }
 
 // keep records a's head reserve for settle: a refill GitHub assigns

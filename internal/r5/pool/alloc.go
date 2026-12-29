@@ -57,6 +57,13 @@ type claim struct {
 	// age.
 	fundable bool
 	org      bool
+	// turn reports a scale set with an unassignable job that comes first for a
+	// standing slot now, the one whose last stood longest ago before others.
+	turn  bool
+	stood time.Time
+	// spare is how many of held's slots are the headroom of a poll in flight
+	// that no waiting job needs: its standing slot.
+	spare int
 }
 
 // grant is what an allocation funds a scale set above what it holds.
@@ -73,6 +80,9 @@ type allocation struct {
 	// reserved reports that the head waited past the reserve and does not
 	// fit, so nothing was funded.
 	reserved bool
+	// due holds the claims in their turn that have room, or have it once the
+	// others give theirs up.
+	due []int
 }
 
 // allocate funds cs's ranked jobs from the budget left after every claim's
@@ -80,8 +90,7 @@ type allocation struct {
 // cap or does not fit (backfill). The head is the oldest job whose profile
 // is under its cap; once it has waited reserveAfter and still does not
 // fit, nothing is funded. What is left gives standing slots, one per
-// fundable scale set: organization and enterprise claims first, then repo
-// claims, each in cs's order, passing over one that does not fit. caps
+// fundable scale set (stand), passing over one that does not fit. caps
 // holds each profile's max_runners, 0 for none.
 func allocate(budget res, caps []int, cs []claim, now time.Time, reserveAfter time.Duration) allocation {
 	a := allocation{grants: make([]grant, len(cs)), head: -1}
@@ -96,24 +105,44 @@ func allocate(budget res, caps []int, cs []claim, now time.Time, reserveAfter ti
 		clear(a.grants)
 		a.reserved = true
 	}
-	a.stand(cs, caps, used, &free, true)
-	a.stand(cs, caps, used, &free, false)
+	a.stand(cs, caps, used, free)
 	return a
 }
 
-// stand offers standing slots to the fundable claims whose org field is
-// org, in cs's order.
-func (a *allocation) stand(cs []claim, caps, used []int, free *res, org bool) {
+// stand offers standing slots to the fundable claims, those in their turn first and
+// then in cs's order. Where one in its turn needs more room than is left, but no more
+// than the standing slots of the others take, nobody after it gets one: their next
+// polls give the room up.
+func (a *allocation) stand(cs []claim, caps, used []int, free res) {
+	if a.reserved {
+		return
+	}
+	order, spared := make([]int, len(cs)), free
 	for i := range cs {
+		order[i], spared = i, spared.plus(cs[i].slot.times(cs[i].spare))
+	}
+	slices.SortStableFunc(order, func(i, j int) int {
+		if cs[i].turn && cs[j].turn {
+			return cs[i].stood.Compare(cs[j].stood)
+		}
+		return b2i(cs[j].turn) - b2i(cs[i].turn)
+	})
+	for _, i := range order {
 		c := &cs[i]
-		if !c.fundable || c.org != org || c.covered > len(ranked(c)) || a.reserved {
+		if !c.fundable || c.covered > len(ranked(c)) || !underCap(caps, used, c.profile) || !c.slot.within(spared) {
 			continue
 		}
-		if underCap(caps, used, c.profile) && c.slot.within(*free) {
-			*free = free.minus(c.slot)
-			used[c.profile]++
-			a.grants[i].standing = true
+		if c.turn {
+			a.due = append(a.due, i)
+		} else if !c.slot.within(free) {
+			continue
 		}
+		if !c.slot.within(free) {
+			return
+		}
+		free, spared = free.minus(c.slot), spared.minus(c.slot)
+		used[c.profile]++
+		a.grants[i].standing = true
 	}
 }
 
