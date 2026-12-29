@@ -159,6 +159,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if names := me.blocked(t, "closed"); !slices.Contains(names, "registry.npmjs.org") {
 		t.Errorf("the job was kept from %q, want the package server it tried among them", names)
 	}
+	me.counts(t, "closed", "open", "stopped")
 	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions) > 0 {
 		t.Errorf("after the jobs %+v is wrong, want nothing", s.Conditions)
 	}
@@ -311,6 +312,24 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	}
 	if run := read[wire.RunView](t, r, http.StatusOK); run.Exit != "stopped" {
 		t.Errorf("the history has %+v, want its runner stopped", run)
+	}
+}
+
+// counts has the statistics know each of jobs, how long it took and what it used.
+func (c *caller) counts(t *testing.T, jobs ...string) {
+	t.Helper()
+	all := read[httpwire.List[wire.JobStats]](t, c.call(t, http.MethodGet, "/api/stats/jobs", nil), http.StatusOK).Items
+	for _, name := range jobs {
+		i := slices.IndexFunc(all, func(j wire.JobStats) bool { return j.Job == name })
+		if i < 0 {
+			t.Errorf("the statistics do not know the job %s: %+v", name, all)
+			continue
+		}
+		if j := &all[i]; j.Runs != 1 || j.Ran.P95 <= 0 || j.Used == nil || j.Used.Memory <= 0 || j.Used.Memory > j.Used.OfMemory || j.Used.Processors <= 0 {
+			t.Errorf("the statistics of %s are %+v, used %+v", name, j, j.Used)
+		} else {
+			t.Logf("%s: waited %d ms, ran %d ms, used %d of %d bytes and %d of %d thousandths of a processor", name, j.Waited.Median, j.Ran.Median, j.Used.Memory, j.Used.OfMemory, j.Used.Processors, j.Used.OfProcessors)
+		}
 	}
 }
 
