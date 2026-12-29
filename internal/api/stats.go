@@ -1,0 +1,118 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"net/http"
+	"reflect"
+	"time"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/stats"
+	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
+)
+
+func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
+	owners, unknown := []*httpwire.Owner{storewire.Owner()}, []errcode.Code{codes.ZoneUnknown}
+	return []httpwire.Endpoint{
+		{
+			Name: "stats.days", Method: http.MethodGet, Path: "/stats/days", Access: scoped(access.RightView), Owners: owners,
+			Summary: "Count the finished jobs day by day", Description: "Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The history keeps a job as long as the settings say, so an older day is empty.",
+			Query: reflect.TypeFor[wire.DaysQuery](), Response: reflect.TypeFor[wire.DayStats](), Codes: unknown,
+		},
+		{
+			Name: "stats.jobs", Method: http.MethodGet, Path: "/stats/jobs", Access: scoped(access.RightView), Owners: owners, List: true,
+			Summary: "Count the finished jobs of each job", Description: "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and how much memory and how many processors it used beside what its kind has. A job that used far less can have a smaller kind, and more of them fit on a machine.",
+			Query: reflect.TypeFor[wire.JobStatsQuery](), Response: reflect.TypeFor[httpwire.List[wire.JobStats]](), Codes: unknown,
+		},
+	}, []httpwire.Binding{
+		httpwire.Bind("stats.days", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.DaysQuery, httpwire.None, httpwire.None]) (out wire.DayStats, err error) {
+			w, err := window(&c.Query.Counted)
+			if err != nil {
+				return out, err
+			}
+			days := stats.NewDays(w, splits[c.Query.By])
+			err = each(ctx, o, &c.Query.Counted, w, days.Add)
+			if err != nil {
+				return out, err
+			}
+			f, err := days.Frames()
+			return wire.DayStats{Jobs: f.Jobs, RunnerTime: f.RunnerTime, Waited: f.Waited, Ran: f.Ran}, err
+		}),
+		httpwire.Bind("stats.jobs", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.JobStatsQuery, httpwire.None, httpwire.None]) (httpwire.List[wire.JobStats], error) {
+			var none httpwire.List[wire.JobStats]
+			w, err := window(&c.Query.Counted)
+			if err != nil {
+				return none, err
+			}
+			known, err := o.Store.Overview(ctx)
+			if err != nil {
+				return none, err
+			}
+			jobs := stats.Jobs{}
+			if err := each(ctx, o, &c.Query.Counted, w, func(r *store.Run) { jobs.Add(r, string(pool.ExitOOM)) }); err != nil {
+				return none, err
+			}
+			return offered(ctx, c, "stats.jobs", jobs.All(), jobPlace, false, nil, func(j *stats.Job) wire.JobStats {
+				p := known.Settings.Settings.Profiles[j.Profile]
+				return jobStats(j, &p)
+			})
+		}),
+	}
+}
+
+// splits is what each SplitBy says of a run, by result where none is asked for.
+var splits = map[wire.SplitBy]func(*store.Run) string{
+	"": result, "result": result,
+	"repository": func(r *store.Run) string { return r.Repository },
+	"profile":    func(r *store.Run) string { return r.Profile },
+	"host":       func(r *store.Run) string { return r.Host },
+}
+
+func result(r *store.Run) string { return string(resultOf(r)) }
+
+func window(q *wire.Counted) (*stats.Window, error) {
+	zone, err := time.LoadLocation(string(q.Zone))
+	if err != nil || q.Zone == "Local" {
+		return nil, &httpwire.Error{Code: codes.ZoneUnknown, Message: "there is no time zone of this name"}
+	}
+	days := int(q.Days)
+	if days == 0 {
+		days = 30
+	}
+	return stats.NewWindow(time.Now(), zone, days), nil
+}
+
+func each(ctx context.Context, o *Options, q *wire.Counted, w *stats.Window, add func(*store.Run)) error {
+	return o.Store.EachRun(ctx, &store.RunsQuery{Repository: string(q.Repository), Profile: string(q.Profile), Host: string(q.Host), From: w.From()}, add)
+}
+
+// jobPlace is j's place in the list: what took the most time comes first.
+func jobPlace(j *stats.Job) string {
+	return fmt.Sprintf("%019d\x00%s\x00%s\x00%s\x00%s", math.MaxInt64-j.RunnerMS, j.Repository, j.Workflow, j.Job, j.Profile)
+}
+
+func jobStats(j *stats.Job, p *config.Profile) wire.JobStats {
+	times := func(s stats.Spread) wire.Times {
+		return wire.Times{Median: config.Millis(s.Median), P95: config.Millis(s.P95)}
+	}
+	out := wire.JobStats{
+		Repository: j.Repository, Workflow: j.Workflow, Job: j.Job, Profile: j.Profile, Runs: j.Runs, Failed: j.Failed, OutOfMemory: j.OutOfMemory,
+		RunnerTime: config.Millis(j.RunnerMS), Waited: times(j.Waited), Ran: times(j.Ran),
+	}
+	if j.Measured > 0 {
+		out.Used = &wire.JobUsage{
+			Memory: config.Amount(j.Memory.P95), MostMemory: config.Amount(j.MostMemory), OfMemory: p.Memory,
+			Processors: config.Amount(j.MilliCPUs), OfProcessors: p.MilliCPUs,
+		}
+	}
+	return out
+}

@@ -141,6 +141,93 @@
         ],
         "type": "object"
       },
+      "BinsFrame": {
+        "additionalProperties": true,
+        "properties": {
+          "axis": {
+            "$ref": "#/components/schemas/FrameAxis"
+          },
+          "domain": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/FrameNote"
+            },
+            "type": "array"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "read": {
+            "$ref": "#/components/schemas/Read"
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/FrameRef"
+            },
+            "type": "array"
+          },
+          "resets": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/FrameSeries"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "type": {
+            "const": "bins",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "x1": {
+            "items": {
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "x2": {
+            "items": {
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "unit",
+          "axis",
+          "x1",
+          "x2",
+          "series"
+        ],
+        "type": "object"
+      },
       "BlockedNames": {
         "additionalProperties": true,
         "properties": {
@@ -928,6 +1015,30 @@
           "id",
           "method",
           "trusted_device"
+        ],
+        "type": "object"
+      },
+      "DayStats": {
+        "additionalProperties": true,
+        "properties": {
+          "jobs": {
+            "$ref": "#/components/schemas/BinsFrame"
+          },
+          "ran": {
+            "$ref": "#/components/schemas/SeriesFrame"
+          },
+          "runner_time": {
+            "$ref": "#/components/schemas/BinsFrame"
+          },
+          "waited": {
+            "$ref": "#/components/schemas/SeriesFrame"
+          }
+        },
+        "required": [
+          "jobs",
+          "runner_time",
+          "waited",
+          "ran"
         ],
         "type": "object"
       },
@@ -2177,6 +2288,87 @@
         ],
         "type": "object"
       },
+      "FrameAxis": {
+        "enum": [
+          "time",
+          "value"
+        ],
+        "type": "string"
+      },
+      "FrameNote": {
+        "additionalProperties": true,
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "at"
+        ],
+        "type": "object"
+      },
+      "FrameRef": {
+        "additionalProperties": true,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
+      "FrameSeries": {
+        "additionalProperties": true,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "values"
+        ],
+        "type": "object"
+      },
+      "FrameType": {
+        "enum": [
+          "series",
+          "bins",
+          "categories",
+          "boxes",
+          "points",
+          "grid",
+          "calendar",
+          "tree",
+          "flow",
+          "events",
+          "states",
+          "value"
+        ],
+        "type": "string"
+      },
       "History": {
         "additionalProperties": true,
         "properties": {
@@ -2934,6 +3126,100 @@
         ],
         "type": "string"
       },
+      "JobStats": {
+        "additionalProperties": true,
+        "properties": {
+          "failed": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "job": {
+            "type": "string"
+          },
+          "out_of_memory": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "ran": {
+            "$ref": "#/components/schemas/Times"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "runner_time_ms": {
+            "maximum": 31536000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "runs": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "used": {
+            "$ref": "#/components/schemas/JobUsage"
+          },
+          "waited": {
+            "$ref": "#/components/schemas/Times"
+          },
+          "workflow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "job",
+          "profile",
+          "runs",
+          "failed",
+          "out_of_memory",
+          "runner_time_ms",
+          "waited",
+          "ran"
+        ],
+        "type": "object"
+      },
+      "JobUsage": {
+        "additionalProperties": true,
+        "properties": {
+          "milli_cpus": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "most_memory_bytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "of_memory_bytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "of_milli_cpus": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "p95_memory_bytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "p95_memory_bytes",
+          "most_memory_bytes",
+          "milli_cpus"
+        ],
+        "type": "object"
+      },
       "JobView": {
         "additionalProperties": true,
         "properties": {
@@ -3324,6 +3610,42 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/HostView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "List_JobStats": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobStats"
             },
             "type": [
               "array",
@@ -4672,6 +4994,42 @@
         ],
         "type": "object"
       },
+      "Read": {
+        "additionalProperties": true,
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReadState"
+          }
+        },
+        "required": [
+          "state",
+          "as_of"
+        ],
+        "type": "object"
+      },
+      "ReadState": {
+        "enum": [
+          "complete",
+          "partial",
+          "blind",
+          "unread",
+          "unsupported",
+          "excluded"
+        ],
+        "type": "string"
+      },
       "Reading": {
         "additionalProperties": true,
         "properties": {
@@ -5561,6 +5919,79 @@
         ],
         "type": "object"
       },
+      "SeriesFrame": {
+        "additionalProperties": true,
+        "properties": {
+          "domain": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/FrameNote"
+            },
+            "type": "array"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "read": {
+            "$ref": "#/components/schemas/Read"
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/FrameRef"
+            },
+            "type": "array"
+          },
+          "resets": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/FrameSeries"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "type": {
+            "const": "series",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "x": {
+            "items": {
+              "type": "number"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "unit",
+          "x",
+          "series"
+        ],
+        "type": "object"
+      },
       "SessionView": {
         "additionalProperties": true,
         "properties": {
@@ -5699,6 +6130,15 @@
           "user"
         ],
         "type": "object"
+      },
+      "SplitBy": {
+        "enum": [
+          "result",
+          "repository",
+          "profile",
+          "host"
+        ],
+        "type": "string"
       },
       "StateResponse": {
         "additionalProperties": true,
@@ -6009,6 +6449,26 @@
         },
         "required": [
           "ticket"
+        ],
+        "type": "object"
+      },
+      "Times": {
+        "additionalProperties": true,
+        "properties": {
+          "p50_ms": {
+            "maximum": 31536000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "p95_ms": {
+            "maximum": 31536000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "p50_ms",
+          "p95_ms"
         ],
         "type": "object"
       },
@@ -46601,6 +47061,822 @@
         "x-adapter": "settingsapi"
       }
     },
+    "/api/stats/days": {
+      "get": {
+        "description": "Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The history keeps a job as long as the settings say, so an older day is empty.",
+        "operationId": "stats.days",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "maximum": 3650,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zone",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "repository",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SplitBy"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayStats"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "zone_unknown",
+                        "bad_query",
+                        "idempotency_key_unsupported",
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "zone_unknown",
+              "bad_query",
+              "idempotency_key_unsupported",
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_right_required",
+                        "auth_https_required",
+                        "auth_forbidden",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "auth_right_required",
+              "auth_https_required",
+              "auth_forbidden",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_damaged",
+                        "store_unavailable",
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "store_damaged",
+              "store_unavailable",
+              "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "view"
+            ]
+          },
+          {
+            "key": [
+              "view"
+            ]
+          }
+        ],
+        "summary": "Count the finished jobs day by day",
+        "tags": [
+          "stats"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "view"
+        }
+      }
+    },
+    "/api/stats/jobs": {
+      "get": {
+        "description": "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and how much memory and how many processors it used beside what its kind has. A job that used far less can have a smaller kind, and more of them fit on a machine.",
+        "operationId": "stats.jobs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "maximum": 3650,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zone",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "repository",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 1416,
+              "type": "string",
+              "x-max-bytes": 1416
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_JobStats"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "zone_unknown",
+                        "bad_query",
+                        "cursor_invalid",
+                        "idempotency_key_unsupported",
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "zone_unknown",
+              "bad_query",
+              "cursor_invalid",
+              "idempotency_key_unsupported",
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_right_required",
+                        "auth_https_required",
+                        "auth_forbidden",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "auth_right_required",
+              "auth_https_required",
+              "auth_forbidden",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_damaged",
+                        "store_unavailable",
+                        "sealing_key_unavailable",
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "store_damaged",
+              "store_unavailable",
+              "sealing_key_unavailable",
+              "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "view"
+            ]
+          },
+          {
+            "key": [
+              "view"
+            ]
+          }
+        ],
+        "summary": "Count the finished jobs of each job",
+        "tags": [
+          "stats"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "view"
+        }
+      }
+    },
     "/api/status": {
       "get": {
         "description": "Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.",
@@ -47435,6 +48711,10 @@
       "name": "settings"
     },
     {
+      "description": "The finished jobs counted: by day for charts, and by job.",
+      "name": "stats"
+    },
+    {
       "description": "What is wrong now, and what manade does.",
       "name": "status"
     }
@@ -48171,6 +49451,11 @@
       "no_effect": true,
       "remediation": "Let the jobs only read the upper folder, or take the other one out.",
       "status": 422
+    },
+    "zone_unknown": {
+      "no_effect": true,
+      "remediation": "Name the zone as the IANA list does, such as Europe/Paris, or leave it out for UTC.",
+      "status": 400
     }
   }
 }

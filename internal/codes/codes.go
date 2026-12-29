@@ -73,6 +73,8 @@ const (
 	JobNotFound   errcode.Code = "job_not_found"
 	JobNotStarted errcode.Code = "job_not_started"
 	JobOutOfReach errcode.Code = "job_out_of_reach"
+	// ZoneUnknown is a time zone that there is not.
+	ZoneUnknown errcode.Code = "zone_unknown"
 	// NameNotTaken is a take-over of what is not in the way.
 	NameNotTaken errcode.Code = "name_not_taken"
 	// ProfileNotUp is a kind of job that runs on no machine that is connected and answers.
@@ -113,6 +115,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	JobNotFound:         {Status: http.StatusNotFound, Remediation: "List the jobs that run or wait, or read the finished job of this number.", NoEffect: true},
 	JobNotStarted:       {Status: http.StatusConflict, Remediation: "Cancel its workflow run at GitHub, or try again once the job runs.", NoEffect: true},
 	JobOutOfReach:       {Status: http.StatusConflict, Remediation: "Bring the machine back, or cancel the workflow run at GitHub.", NoEffect: true},
+	ZoneUnknown:         {Status: http.StatusBadRequest, Remediation: "Name the zone as the IANA list does, such as Europe/Paris, or leave it out for UTC.", NoEffect: true},
 	NameNotTaken:        {Status: http.StatusConflict, Remediation: "Read status.get again: it names what is in the way now, if anything is.", NoEffect: true},
 	ProfileNotUp:        {Status: http.StatusConflict, Remediation: "Try again once a machine that the kind of job names is connected. A machine looks for a newer image by itself when it comes back.", NoEffect: true},
 	PoolBehind:          {Status: http.StatusConflict, Remediation: "Try again in a moment. running in the answer for the machine or repository says when it works by them.", NoEffect: true},
