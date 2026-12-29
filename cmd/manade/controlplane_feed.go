@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
@@ -247,6 +249,19 @@ func (a *feed) save(ctx context.Context, c *settings.Change) (running bool, err 
 	}
 }
 
+// follow gives the pool each change of the settings that a call saves, until stop.
+func (a *feed) follow(ctx context.Context) (stop func()) {
+	return a.store.DB().OnSaved(func(changes []sqlitestore.Change) {
+		if !slices.ContainsFunc(changes, func(c sqlitestore.Change) bool { return strings.HasPrefix(c.Kind, "settings.") }) {
+			return
+		}
+		if _, err := a.publish(ctx); err != nil && ctx.Err() == nil {
+			a.r.log.Error("The store failed while the pool took over a change of the settings, so it is read again", "error", err)
+			a.readAgain() // which publishes again
+		}
+	})
+}
+
 // publish gives the pool its settings where they changed, and answers what closes
 // once it runs by them.
 func (a *feed) publish(ctx context.Context) (<-chan struct{}, error) {
@@ -259,8 +274,8 @@ func (a *feed) publish(ctx context.Context) (<-chan struct{}, error) {
 	if changed {
 		a.turn++
 		s.Turn = a.turn
-		a.r.log.Info("The pool takes over what changed", "revision", s.Revision, "accounts", len(s.Sides), "repositories", len(s.Config.Repos))
 		a.running = a.apply(s)
+		a.r.log.Info("The pool takes over what changed", "revision", s.Revision, "accounts", len(s.Sides), "repositories", len(s.Config.Repos))
 	}
 	return a.running, nil
 }

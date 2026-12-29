@@ -1,0 +1,109 @@
+// Package api is manade's product API: what a person, their page and a program can do.
+package api
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/store"
+)
+
+// prefix is where the API stands on its ports.
+const prefix = "/api"
+
+// Options is what the calls act on.
+type Options struct {
+	People *signin.Service
+	Store  *store.Store
+	// Secrets are those of the key file: a call sent again after a restart is known by
+	// them.
+	Secrets *settings.Secrets
+	// Log is nil for slog.Default().
+	Log *slog.Logger
+	// KeyRate is how fast one key may call, zero for httpserver's own.
+	KeyRate httpserver.KeyedRate
+}
+
+// Table answers the table of the calls, the options httpwire.New needs beside the
+// document, and who admits. cmd/wiregen makes the document from the table.
+func Table(o *Options) (*httpwire.Table, []httpwire.Option, *accesswire.Guard, error) {
+	log := cmp.Or(o.Log, slog.Default())
+	guard, err := accesswire.New(accesswire.Config{Accounts: o.People.Service, Audit: signin.Audit(log), Logger: o.Log})
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("api: %w", err)
+	}
+	rate, err := httpserver.NewKeyedRateLimiter(o.KeyRate)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("api: %w", err)
+	}
+	people, err1 := guard.Routes(accesswire.RoutesConfig{Catalog: codes.Catalog, KeyRate: rate, Prefix: prefix})
+	sections, err2 := settingsapi.Adapter(settingsSet(o))
+	if err := errors.Join(err1, err2); err != nil {
+		return nil, nil, nil, fmt.Errorf("api: %w", err)
+	}
+	self := httpwire.DescriptionAdapter()
+	t := &httpwire.Table{
+		Prefix: prefix, Catalog: codes.Catalog, Schemes: guard.Schemes(),
+		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(&self, false, nil)},
+	}
+	return t, []httpwire.Option{
+		httpwire.WithGuard(guard), httpwire.WithKeyRate(rate), httpwire.WithLogger(log),
+		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }),
+	}, guard, nil
+}
+
+// waits are the parts of the sign-in that need the address people reach manade at, or
+// a login service. No setting holds either yet.
+var waits = []string{"oidc", "sso", "passkey", "second_passkey", "set_passkey", "passkeys", "webauthn", "well_known"}
+
+// use mounts every row of a but those that have one of skip among the words of their
+// name.
+func use(a *httpwire.Adapter, admits bool, skip []string) httpwire.AdapterUse {
+	u := httpwire.AdapterUse{Adapter: a, Admits: admits}
+	for i := range a.Endpoints {
+		name := a.Endpoints[i].Name
+		if slices.ContainsFunc(skip, func(word string) bool { return slices.Contains(words(name), word) }) {
+			u.Skip = append(u.Skip, name)
+		} else {
+			u.Mount = append(u.Mount, name)
+		}
+	}
+	return u
+}
+
+// may reports whether whoever makes the call has right.
+func may(ctx context.Context, right string) bool {
+	p, ok := accesswire.Principal(ctx)
+	return ok && p.May(right)
+}
+
+// who is what the history calls whoever makes the call.
+func who(ctx context.Context) string {
+	p, ok := accesswire.Principal(ctx)
+	switch {
+	case !ok || p.User == nil:
+		return ""
+	case p.IsAPIKey():
+		return p.User.Username + " (" + cmp.Or(p.KeyLabel, "API key") + ")"
+	}
+	return p.User.Username
+}
+
+// everybody are the ways to sign in that a call takes which people and programs may
+// both make.
+var everybody = []string{accesswire.SchemeSession, accesswire.SchemeKey}
+
+func scoped(right string) httpwire.Access {
+	return httpwire.Access{Class: httpwire.Scoped, Scope: right, Schemes: everybody}
+}

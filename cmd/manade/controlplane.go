@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/cplieger/go/health/v2"
@@ -45,10 +47,11 @@ func runControlPlane(args []string, stderr io.Writer) int {
 // Test seams: drainHook runs once /healthz and /readyz read draining, before
 // the shutdown goes on.
 var (
-	hostsSocket = hostlink.SocketPath
 	listenHosts = hostlink.ListenSocket
 	listenAdmin = ownersock.Listen
 	listenTLS   = httpserver.Listen
+	listenAPI   = httpserver.ListenTLS
+	listenPlain = httpserver.Listen
 	runOps      = httpserver.RunWithOps
 	connect     = github.Connection
 	drainHook   = func() {}
@@ -152,8 +155,8 @@ func outage(ctx context.Context, r *cpRun, folder string, err error) int {
 	return 0
 }
 
-// stopped is (*store.Store).Stopped, a test seam.
-var stopped = (*store.Store).Stopped
+// Test seams for the end of the store's two files.
+var stopped, peopleStopped = (*store.Store).Stopped, (*store.Store).PeopleStopped
 
 // serveStore runs the pool and its loops over st until ctx ends or the store
 // stops.
@@ -172,6 +175,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		r.log.Error("The control plane could not work out whom it serves", "error", err)
 		return 1
 	}
+	hostsSocket, adminSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath), cmp.Or(r.cfg.AdminSocket, admin.SocketPath)
 	ln, err := listenHosts(hostsSocket)
 	if err != nil {
 		r.log.Error("The control plane could not listen for its hosts", "socket", hostsSocket, "error", err)
@@ -184,6 +188,13 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	}
 	// httpserver.Run closes it too; a second Close is harmless.
 	defer aln.Close()
+
+	ports, err := openAPI(ctx, r, st, secrets)
+	if err != nil {
+		r.log.Error("The control plane could not open its API", "error", err)
+		return 1
+	}
+	defer ports.end(ctx, r.log)
 
 	// The pool's shutdown removes idle runners over the host links and
 	// records their exits, so the host listeners and the recorder stop only
@@ -209,40 +220,37 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})
-	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), pool: reg.Health, recorder: rec, housekeeper: keeper})
+	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper})
 
-	var wg sync.WaitGroup
-	var hostsErr, tlsErr, adminErr error
-	wg.Go(func() {
-		hostsErr = srv.Serve(after, ln)
-		stopPool()
+	run := loops{stop: stopPool, log: r.log}
+	run.start("hosts listener", func() error {
+		defer stopPool()
+		return srv.Serve(after, ln)
 	})
 	if r.tls != nil {
-		wg.Go(func() {
-			if tlsErr = srv.ServeTLS(after, r.tls, hosts.enrol); tlsErr != nil {
-				hosts.tlsFailed.Store(true)
-				stopPool()
-			}
+		run.start("TLS host listener", func() error {
+			err := srv.ServeTLS(after, r.tls, hosts.enrol)
+			hosts.tlsFailed.Store(err != nil)
+			return err
 		})
 	}
-	wg.Go(func() {
-		if adminErr = httpserver.Run(after, adm, aln); adminErr != nil {
-			stopPool()
-		}
-	})
-	storeStopped := false
-	wg.Go(func() {
+	run.start("admin socket", func() error { return httpserver.Run(after, adm, aln) })
+	run.start("API", func() error { return ports.run(poolCtx) })
+	run.start("store", func() error {
 		select {
 		case <-stopped(st):
-			storeStopped = true
-			stopPool()
+			return errStoreStopped
+		case <-peopleStopped(st):
+			return errStoreStopped
 		case <-after.Done():
+			return nil
 		}
 	})
-	wg.Go(func() { rec.Run(after) })
-	wg.Go(func() { keeper.Run(after) })
+	run.start("recorder", func() error { rec.Run(after); return nil })
+	run.start("housekeeping", func() error { keeper.Run(after); return nil })
 	source.apply = reg.Apply
-	wg.Go(func() { source.run(poolCtx) })
+	defer source.follow(poolCtx)()
+	run.start("reading of the accounts", func() error { source.run(poolCtx); return nil })
 	poolDone := make(chan struct{})
 	go func() {
 		reg.Run(poolCtx)
@@ -252,35 +260,43 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	if r.tls != nil {
 		running = append(running, "hosts_listen", r.tls.Addr().String())
 	}
+	running = append(running, ports.where()...)
 	r.log.Info("The control plane is running", running...)
 	<-poolCtx.Done()
 	r.health.beginDrain()
 	drainHook()
 	<-poolDone
 	stopAfter()
-	wg.Wait()
-	return stopCode(r.log, storeStopped, hostsErr, tlsErr, adminErr)
+	return run.wait()
 }
 
-// stopCode answers the exit code of a control plane that has stopped, and
-// logs each failure that ended it.
-func stopCode(log *slog.Logger, storeStopped bool, hostsErr, tlsErr, adminErr error) int {
-	code := 0
-	if storeStopped {
-		log.Error("The control plane ends itself, since nobody knows whether its store's last save is on the disk; a new start finds out, and running jobs go on")
-		code = 1
+// errStoreStopped ends a control plane that does not know whether its last save is on
+// the disk.
+var errStoreStopped = errors.New("nobody knows whether the last save is on the disk; a new start finds out, and running jobs go on")
+
+// loops are what a control plane runs beside its pool. One that fails stops all.
+type loops struct {
+	stop   func()
+	log    *slog.Logger
+	wg     sync.WaitGroup
+	failed atomic.Bool
+}
+
+func (l *loops) start(what string, run func() error) {
+	l.wg.Go(func() {
+		if err := run(); err != nil {
+			l.log.Error("The control plane's "+what+" stopped on a failure", "error", err)
+			l.failed.Store(true)
+			l.stop()
+		}
+	})
+}
+
+// wait answers the exit code once every loop has ended.
+func (l *loops) wait() int {
+	l.wg.Wait()
+	if l.failed.Load() {
+		return 1
 	}
-	if hostsErr != nil {
-		log.Error("The control plane's hosts listener stopped on a failure", "error", hostsErr)
-		code = 1
-	}
-	if tlsErr != nil {
-		log.Error("The control plane's TLS host listener stopped on a failure", "error", tlsErr)
-		code = 1
-	}
-	if adminErr != nil {
-		log.Error("The control plane's admin socket stopped on a failure", "error", adminErr)
-		code = 1
-	}
-	return code
+	return 0
 }

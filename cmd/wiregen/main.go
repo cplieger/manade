@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -27,7 +28,20 @@ var documents = []struct {
 	{wirespec.Admin, wirespec.AdminDocument, wirespec.AdminReferenceHTML, wirespec.AdminReferenceMD},
 }
 
-func run() error {
+func run() (err error) {
+	dir, err := os.MkdirTemp("", "manade-wiregen-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	product, err := wirespec.Product(context.Background(), dir)
+	if err != nil {
+		return err
+	}
+	if err := product.Generate(context.Background(), wiregen.WithOpenAPIFiles(wirespec.ProductDocument, wirespec.ProductPublicDocument),
+		wiregen.WithReferenceFiles(wirespec.ProductReferenceHTML, wirespec.ProductReferenceMD)); err != nil {
+		return err
+	}
 	for _, d := range documents {
 		r, err := d.registry()
 		if err != nil {

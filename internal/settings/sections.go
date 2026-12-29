@@ -13,40 +13,40 @@ import (
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
-// codePartTooLarge is a host whose network and profiles are more than it takes.
-const codePartTooLarge errcode.Code = "part_too_large"
+// CodePartTooLarge is a host whose network and profiles are more than it takes.
+const CodePartTooLarge errcode.Code = "part_too_large"
 
 // Sections are the settings as the store keeps them, each what a person saves with
 // one button. The JSON name of its member in config.Settings is its name.
 type Sections struct {
-	all          *settings.Settings
-	pool         *settings.Section[config.Pool]
-	hosts        *settings.Section[map[string]config.Host]
-	profiles     *settings.Section[map[string]config.Profile]
-	repositories *settings.Section[map[string]config.Repository]
-	history      *settings.Section[config.History]
-	installation *settings.Section[config.Installation]
-	log          *settings.Section[config.Log]
+	All          *settings.Settings
+	Pool         *settings.Section[config.Pool]
+	Hosts        *settings.Section[map[string]config.Host]
+	Profiles     *settings.Section[map[string]config.Profile]
+	Repositories *settings.Section[map[string]config.Repository]
+	History      *settings.Section[config.History]
+	Installation *settings.Section[config.Installation]
+	Log          *settings.Section[config.Log]
 }
 
 // NewSections answers the settings. None of them is a secret.
 func NewSections() (*Sections, error) {
 	s := &Sections{
-		pool:         &settings.Section[config.Pool]{Name: "pool", Default: func() config.Pool { return config.Defaults().Pool }},
-		hosts:        &settings.Section[map[string]config.Host]{Name: "hosts", Default: func() map[string]config.Host { return config.Defaults().Hosts }},
-		profiles:     &settings.Section[map[string]config.Profile]{Name: "profiles", Default: func() map[string]config.Profile { return config.Defaults().Profiles }},
-		repositories: &settings.Section[map[string]config.Repository]{Name: "repositories"},
-		history:      &settings.Section[config.History]{Name: "history", Default: func() config.History { return config.Defaults().History }},
-		installation: &settings.Section[config.Installation]{Name: "installation", Local: true},
-		log:          &settings.Section[config.Log]{Name: "log", Local: true, Default: func() config.Log { return config.Defaults().Log }},
+		Pool:         &settings.Section[config.Pool]{Name: "pool", Default: func() config.Pool { return config.Defaults().Pool }},
+		Hosts:        &settings.Section[map[string]config.Host]{Name: "hosts", Default: func() map[string]config.Host { return config.Defaults().Hosts }},
+		Profiles:     &settings.Section[map[string]config.Profile]{Name: "profiles", Default: func() map[string]config.Profile { return config.Defaults().Profiles }},
+		Repositories: &settings.Section[map[string]config.Repository]{Name: "repositories"},
+		History:      &settings.Section[config.History]{Name: "history", Default: func() config.History { return config.Defaults().History }},
+		Installation: &settings.Section[config.Installation]{Name: "installation", Local: true},
+		Log:          &settings.Section[config.Log]{Name: "log", Local: true, Default: func() config.Log { return config.Defaults().Log }},
 	}
 	var err error
-	s.all, err = settings.New("manade", nil, s.pool, s.hosts, s.profiles, s.repositories, s.history, s.installation, s.log)
+	s.All, err = settings.New("manade", nil, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.History, s.Installation, s.Log)
 	return s, err
 }
 
 // Part is the settings' part of the store's file.
-func (s *Sections) Part() sqlitestore.Part { return s.all.Part() }
+func (s *Sections) Part() sqlitestore.Part { return s.All.Part() }
 
 // State are the settings at one moment.
 type State struct {
@@ -65,19 +65,19 @@ type State struct {
 func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, error) {
 	st := &State{Settings: &config.Settings{}, Tags: map[string]string{}, Revision: 1}
 	for _, one := range []func() error{
-		func() error { return read(ctx, q, s.pool, &st.Settings.Pool, st) },
-		func() error { return read(ctx, q, s.hosts, &st.Settings.Hosts, st) },
-		func() error { return read(ctx, q, s.profiles, &st.Settings.Profiles, st) },
-		func() error { return read(ctx, q, s.repositories, &st.Settings.Repositories, st) },
+		func() error { return read(ctx, q, s.Pool, &st.Settings.Pool, st) },
+		func() error { return read(ctx, q, s.Hosts, &st.Settings.Hosts, st) },
+		func() error { return read(ctx, q, s.Profiles, &st.Settings.Profiles, st) },
+		func() error { return read(ctx, q, s.Repositories, &st.Settings.Repositories, st) },
 		func() error { return s.readHistory(ctx, q, st) },
-		func() error { return read(ctx, q, s.installation, &st.Settings.Installation, st) },
-		func() error { return read(ctx, q, s.log, &st.Settings.Log, st) },
+		func() error { return read(ctx, q, s.Installation, &st.Settings.Installation, st) },
+		func() error { return read(ctx, q, s.Log, &st.Settings.Log, st) },
 	} {
 		if err := one(); err != nil {
 			return nil, err
 		}
 	}
-	newest, err := s.all.Changes(ctx, q, 0, 1)
+	newest, err := s.All.Changes(ctx, q, 0, 1)
 	if err == nil && len(newest) > 0 {
 		st.Revision += uint64(newest[0].ID) //nolint:gosec // G115: SQLite counts it from 1
 	}
@@ -88,7 +88,7 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 // deleted, since the usual time can be shorter than the one somebody chose.
 func (s *Sections) readHistory(ctx context.Context, q sqlitestore.Queryer, st *State) error {
 	had := len(st.Lost)
-	err := read(ctx, q, s.history, &st.Settings.History, st)
+	err := read(ctx, q, s.History, &st.Settings.History, st)
 	if len(st.Lost) > had {
 		st.Settings.History = config.History{}
 	}
@@ -129,39 +129,27 @@ type Change struct {
 	Who, Mark string
 }
 
-// Save sets the sections of c and answers the settings before and with them. Where a
-// rule has something against them that was not there before it answers
-// errcode.FieldErrors, and the caller's save takes all of it back.
-func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (before, after *State, err error) {
+// Save sets the sections of c and answers the settings before and with them, and the
+// fields that differ. What the rules have against them is the caller's to ask.
+func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (before, after *State, changed []string, err error) {
 	if before, err = s.Read(ctx, tx); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	var changed []string
 	for _, one := range []func() error{
-		func() error { return set(ctx, tx, s.pool, c.Pool, c, &changed) },
-		func() error { return set(ctx, tx, s.hosts, c.Hosts, c, &changed) },
-		func() error { return set(ctx, tx, s.profiles, c.Profiles, c, &changed) },
-		func() error { return set(ctx, tx, s.repositories, c.Repositories, c, &changed) },
-		func() error { return set(ctx, tx, s.history, c.History, c, &changed) },
-		func() error { return set(ctx, tx, s.installation, c.Installation, c, &changed) },
-		func() error { return set(ctx, tx, s.log, c.Log, c, &changed) },
+		func() error { return set(ctx, tx, s.Pool, c.Pool, c, &changed) },
+		func() error { return set(ctx, tx, s.Hosts, c.Hosts, c, &changed) },
+		func() error { return set(ctx, tx, s.Profiles, c.Profiles, c, &changed) },
+		func() error { return set(ctx, tx, s.Repositories, c.Repositories, c, &changed) },
+		func() error { return set(ctx, tx, s.History, c.History, c, &changed) },
+		func() error { return set(ctx, tx, s.Installation, c.Installation, c, &changed) },
+		func() error { return set(ctx, tx, s.Log, c.Log, c, &changed) },
 	} {
 		if fault := one(); fault != nil {
-			return nil, nil, fault
+			return nil, nil, nil, fault
 		}
 	}
-	if after, err = s.Read(ctx, tx); err != nil {
-		return nil, nil, err
-	}
-	large, err := tooLarge(after.Settings)
-	if err != nil {
-		return nil, nil, err
-	}
-	bad := refused(config.Check(before.Settings, nil), config.Check(after.Settings, nil), changed)
-	if bad = append(bad, large...); len(bad) > 0 {
-		return nil, nil, bad
-	}
-	return before, after, nil
+	after, err = s.Read(ctx, tx)
+	return before, after, changed, err
 }
 
 func set[T any](ctx context.Context, tx *sqlitestore.Tx, sec *settings.Section[T], e *Edit[T], c *Change, changed *[]string) error {
@@ -178,10 +166,10 @@ func set[T any](ctx context.Context, tx *sqlitestore.Tx, sec *settings.Section[T
 	return nil
 }
 
-// refused is what found has against a save that changed the fields at changed. A
+// Refused is what found has against a save that changed the fields at changed. A
 // finding of before, none of whose grounds has changed, keeps nobody from saving
 // another field.
-func refused(before, found []config.Finding, changed []string) (bad errcode.FieldErrors) {
+func Refused(before, found []config.Finding, changed []string) (bad errcode.FieldErrors) {
 	for i := range found {
 		on := slices.IndexFunc(found[i].RestsOn, func(on string) bool {
 			return slices.ContainsFunc(changed, func(path string) bool { return within(path, on) || within(on, path) })
@@ -205,8 +193,8 @@ func refused(before, found []config.Finding, changed []string) (bad errcode.Fiel
 // partLimit is the most bytes of a host's part, with room for what goes around it.
 const partLimit = hostapi.SectionLimit - 1<<10
 
-// tooLarge refuses the hosts whose part is more than a host takes.
-func tooLarge(set *config.Settings) (bad errcode.FieldErrors, err error) {
+// TooLarge refuses the hosts whose part is more than a host takes.
+func TooLarge(set *config.Settings) (bad errcode.FieldErrors, err error) {
 	all := set.Config(nil, nil)
 	for i := range all.Hosts {
 		part, err := all.Part(&all.Hosts[i])
@@ -214,7 +202,7 @@ func tooLarge(set *config.Settings) (bad errcode.FieldErrors, err error) {
 			return nil, err
 		}
 		if len(part) > partLimit {
-			bad = append(bad, errcode.Field{Path: config.HostPath(all.Hosts[i].Name), Code: codePartTooLarge})
+			bad = append(bad, errcode.Field{Path: config.HostPath(all.Hosts[i].Name), Code: CodePartTooLarge})
 		}
 	}
 	return bad, nil

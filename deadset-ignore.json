@@ -158,12 +158,6 @@
       "reason": "staging: the API's calls that connect, replace and remove a key for GitHub read it; delete this entry when they do"
     },
     {
-      "code": "DS1002",
-      "symbol": "go://github.com/cplieger/manade/cmd/manade#saveWait",
-      "path": "cmd/manade/controlplane_feed.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
-    },
-    {
       "code": "DS1102",
       "symbol": "go://github.com/cplieger/manade/cmd/manade#feed.save",
       "path": "cmd/manade/controlplane_feed.go",
@@ -195,12 +189,6 @@
     },
     {
       "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/store#Store.Settings",
-      "path": "internal/store/settings.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1102",
       "symbol": "go://github.com/cplieger/manade/internal/store#Store.SaveSettings",
       "path": "internal/store/settings.go",
       "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
@@ -216,6 +204,12 @@
       "symbol": "go://github.com/cplieger/manade/internal/pool#Stop.Name",
       "path": "internal/pool/stops.go",
       "reason": "staging: the API's repositories that leave (GET /api/repositories) read it; delete this entry when they do"
+    },
+    {
+      "code": "DS1102",
+      "symbol": "go://github.com/cplieger/manade/internal/store#Store.Settings",
+      "path": "internal/store/settings.go",
+      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
     }
   ]
 }

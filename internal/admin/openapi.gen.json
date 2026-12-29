@@ -513,7 +513,7 @@
     "auth_https_required": {
       "no_effect": true,
       "pre_lookup": true,
-      "remediation": "Resend the request over HTTPS.",
+      "remediation": "This needs HTTPS.",
       "status": 403
     },
     "bad_body": {

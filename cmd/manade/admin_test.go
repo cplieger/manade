@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -21,10 +22,9 @@ import (
 // useAdminSocket points the admin socket at a fresh path.
 func useAdminSocket(t *testing.T) string {
 	t.Helper()
-	old := adminSocket
-	adminSocket = filepath.Join(t.TempDir(), "admin", "admin.sock")
-	t.Cleanup(func() { adminSocket = old })
-	return adminSocket
+	sock := filepath.Join(t.TempDir(), "admin", "admin.sock")
+	t.Setenv("ADMIN_SOCKET", sock)
+	return sock
 }
 
 type tokenAsks struct {
@@ -133,7 +133,7 @@ func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	useSocket(t)
 	out, stop := startControlPlane(t)
-	if !strings.Contains(out.String(), "admin_socket="+adminSocket) {
+	if !strings.Contains(out.String(), "admin_socket="+os.Getenv("ADMIN_SOCKET")) {
 		t.Errorf("the running line names no admin socket; log:\n%s", out.String())
 	}
 	var stdout, stderr bytes.Buffer

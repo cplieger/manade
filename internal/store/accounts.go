@@ -123,8 +123,8 @@ func accounts(t tx) ([]Account, error) {
 	}, `select number, credential, name, organization, installation, read_at, problem from accounts order by name, number`)
 }
 
-func repositories(t tx) ([]serving.Repository, error) {
-	return sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (r serving.Repository, err error) {
+func repositories(ctx context.Context, q sqlitestore.Queryer) ([]serving.Repository, error) {
+	return sqlitestore.All(ctx, q, func(rows *sql.Rows) (r serving.Repository, err error) {
 		err = rows.Scan(&r.ID, &r.Account, &r.Name, &r.Private)
 		return r, err
 	}, `select number, account, name, private from repositories order by number`)
@@ -151,10 +151,10 @@ func (s *Store) GitHub(ctx context.Context) (g GitHub, err error) {
 		if g.Accounts, err = accounts(t); err != nil {
 			return err
 		}
-		if g.Repositories, err = repositories(t); err != nil {
+		if g.Repositories, err = repositories(t.ctx, t); err != nil {
 			return err
 		}
-		g.Serves, err = serves(t)
+		g.Serves, err = serves(t.ctx, t)
 		return err
 	})
 	return g, err

@@ -47,12 +47,13 @@ func (b *syncBuffer) String() string {
 // paths and its TLS host listener at a free loopback port.
 func useSocket(t *testing.T) string {
 	t.Helper()
-	t.Setenv("HOSTS_LISTEN_ADDR", "127.0.0.1:0")
+	for _, name := range []string{"HOSTS_LISTEN_ADDR", "LISTEN_ADDR", "PLAIN_LISTEN_ADDR"} {
+		t.Setenv(name, "127.0.0.1:0")
+	}
 	useAdminSocket(t)
-	old := hostsSocket
-	hostsSocket = filepath.Join(t.TempDir(), "hosts.sock")
-	t.Cleanup(func() { hostsSocket = old })
-	return hostsSocket
+	sock := filepath.Join(t.TempDir(), "hosts.sock")
+	t.Setenv("HOSTS_SOCKET", sock)
+	return sock
 }
 
 // startControlPlane runs the control plane, its ops listener on a free
@@ -247,7 +248,7 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		if err := os.WriteFile(file, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		hostsSocket = filepath.Join(file, "hosts.sock")
+		t.Setenv("HOSTS_SOCKET", filepath.Join(file, "hosts.sock"))
 		var out bytes.Buffer
 		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not listen for its hosts") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the socket; log:\n%s", code, out.String())
@@ -272,7 +273,7 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		if err := os.Chmod(open, 0o707); err != nil {
 			t.Fatal(err)
 		}
-		adminSocket = filepath.Join(open, "admin.sock")
+		t.Setenv("ADMIN_SOCKET", filepath.Join(open, "admin.sock"))
 		var out bytes.Buffer
 		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not open its admin socket") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the admin socket; log:\n%s", code, out.String())

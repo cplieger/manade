@@ -158,11 +158,19 @@ func (s *Server) AwaitStreams(ctx context.Context) {
 	}
 }
 
-// openStream counts an events stream open until the func it answers runs.
-func (s *Server) openStream() func() {
+// maxStreams is how many events streams a control plane may hold open: it needs one,
+// and a second while it connects again.
+const maxStreams = 8
+
+// openStream counts an events stream open until release runs, and refuses one past
+// maxStreams.
+func (s *Server) openStream(*http.Request) (release func(), refusal *httpwire.Error) {
 	s.streamsMu.Lock()
+	defer s.streamsMu.Unlock()
+	if s.streams >= maxStreams {
+		return nil, &httpwire.Error{Code: httpwire.CodeHeldLimit, RetryAfter: time.Second}
+	}
 	s.streams++
-	s.streamsMu.Unlock()
 	return func() {
 		s.streamsMu.Lock()
 		defer s.streamsMu.Unlock()
@@ -171,7 +179,7 @@ func (s *Server) openStream() func() {
 			close(s.idle)
 			s.idle = nil
 		}
-	}
+	}, nil
 }
 
 // NewServer serves backend, stamping instanceID on every answer that names
@@ -186,7 +194,7 @@ func NewServer(backend Backend, instanceID string, log *slog.Logger) *Server {
 // Handler answers every row of the host table, each bounded as its row's
 // wait needs.
 func (s *Server) Handler() http.Handler {
-	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(Document), httpwire.WithGuard(linkGuard{}), httpwire.WithLogger(s.log))
+	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(Document), httpwire.WithGuard(linkGuard{}), httpwire.WithHold(s.openStream), httpwire.WithLogger(s.log))
 	if err != nil {
 		panic("hostapi: the host table does not bind: " + err.Error())
 	}
@@ -378,7 +386,6 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, c httpwire.Call[ru
 
 // events writes restarting as the stream's last frame when the host restarts.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
-	defer s.openStream()()
 	ctx, cancel := context.WithTimeout(r.Context(), eventsBound)
 	defer cancel()
 	r = r.WithContext(ctx)

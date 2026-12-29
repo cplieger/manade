@@ -18,7 +18,9 @@ type cpParts struct {
 	// accept loop is held; hosts, /healthz's, passes it, since a restart
 	// does not open the pool CA.
 	serving health.Signal
-	pool    func() pool.Health
+	// api is /readyz's alone: a restart repairs none of what closes the API.
+	api  health.Signal
+	pool func() pool.Health
 }
 
 // cpHealth answers the control plane's /healthz, one check per loop, and
@@ -89,6 +91,10 @@ func (h *cpHealth) readyz() http.Handler {
 			p := h.parts.Load()
 			return p == nil || p.serving.Healthy()
 		}), Reason: "the hosts listener or the TLS host listener is not accepting connections"},
+		health.Check{Signal: health.SignalFunc(func() bool {
+			p := h.parts.Load()
+			return p == nil || p.api.Healthy()
+		}), Reason: "the API is closed: its certificates or the file of its accounts do not open, and the log says why"},
 	)
 }
 

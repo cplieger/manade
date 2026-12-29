@@ -15,6 +15,13 @@ import (
 	"github.com/cplieger/go/urlform"
 )
 
+// Codes are those a finding can have beside the ones every field knows.
+func Codes() []errcode.Code {
+	return []errcode.Code{
+		codeAccessAllElevated, codeAddressNotPrivate, codeBesideOpen, codeHoldsControlPlane, codeHostForbids, codeHostBlocks, codeHostUnknown, codeHostInUse, codeImageNeeds, codeImageForbids, codeNeedsIPv6, codeNeedsOpenHost, codeNeedsSetuid, codeOverRoom, codeProfileRefuses, codeProfileUnknown, codeProfileInUse, codeProtectedPath, codeRegistryUnreachable, codeStarAlone, codeSubnetTaken, codeWritableAbove, codeRepositoryLeaving,
+	}
+}
+
 // Finding is what a rule has against the settings. It holds facts and no words.
 type Finding struct {
 	// Stops names the profile that runs nowhere until this is repaired, set
@@ -199,7 +206,8 @@ func entry(path string, i int) string { return path + "[" + strconv.Itoa(i) + "]
 // HostPath is the path of the host named name.
 func HostPath(name string) string { return "hosts[" + name + "]" }
 
-func profilePath(name string) string { return "profiles[" + name + "]" }
+// ProfilePath is the path of the profile named name.
+func ProfilePath(name string) string { return "profiles[" + name + "]" }
 
 // The limits manade chose, which a later version may narrow.
 const (
@@ -272,9 +280,9 @@ func (f *findings) repository(key string, s *Settings) {
 	case name == "":
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
-		f.refuse(at, codeProfileUnknown, profilePath(name))
+		f.refuse(at, codeProfileUnknown, ProfilePath(name))
 	case !slices.Contains(p.Access, everyRepository) && !slices.Contains(p.Access, key):
-		f.refuse(at, codeProfileRefuses, profilePath(name)+".access")
+		f.refuse(at, codeProfileRefuses, ProfilePath(name)+".access")
 	}
 }
 
@@ -287,7 +295,7 @@ func (f *findings) pool(s *Settings) {
 	}
 	f.within("pool.head_reserve_ms", int64(s.Pool.HeadReserve), 1, maxReserve.Milliseconds())
 	f.within("pool.image_refresh_ms", int64(s.Pool.ImageRefresh), minRefresh.Milliseconds(), maxRefresh.Milliseconds())
-	if !slices.Contains([]LogLevel{logDebug, logInfo, logWarn, logError}, s.Log.Level) {
+	if !slices.Contains(s.Log.Level.Values(), string(s.Log.Level)) {
 		f.refuse("log.level", errcode.FieldEnum)
 	}
 	f.within("history.runs_days", int64(s.History.Runs), 7, 400)
@@ -319,7 +327,7 @@ type placement struct {
 }
 
 func (f *findings) profile(name string, p *Profile, hosts map[string]*placement) {
-	at := profilePath(name)
+	at := ProfilePath(name)
 	f.within(at+".max_runners", int64(p.MaxRunners), 0, maxRunners)
 	in := at + ".container"
 	f.container(name, &p.Container, in)
@@ -345,7 +353,7 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 // reaches more than the internet, reaches every other job there, so the
 // operator names whose jobs those are.
 func (f *findings) access(name string, p *Profile, hosts map[string]*placement) {
-	at := profilePath(name) + ".access"
+	at := ProfilePath(name) + ".access"
 	for i, id := range p.Access {
 		switch {
 		case slices.Index(p.Access, id) < i:
@@ -361,11 +369,11 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 	}
 	var why []string
 	for _, g := range p.Grants() {
-		why = append(why, profilePath(name)+".container."+g)
+		why = append(why, ProfilePath(name)+".container."+g)
 	}
 	for _, hn := range p.Hosts {
 		if pl := hosts[hn]; pl != nil && pl.net.elevated() {
-			why = append(why, profilePath(name)+".hosts", pl.at+".egress.open", pl.at+".egress.allow")
+			why = append(why, ProfilePath(name)+".hosts", pl.at+".egress.open", pl.at+".egress.allow")
 		}
 	}
 	if len(why) > 0 {

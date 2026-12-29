@@ -17,12 +17,18 @@ const PurposePoolCAKey sealed.Purpose = "pool-ca-key"
 // PurposeGitHubKey is the purpose a key for GitHub is sealed for.
 const PurposeGitHubKey sealed.Purpose = "github-key"
 
+// PurposeSignInKey is the purpose the key of the sign-in is sealed for.
+const PurposeSignInKey sealed.Purpose = "sign-in-key"
+
 // Secrets seals and opens manade's secrets under the key file's sealer.
 type Secrets struct{ sealer *sealed.Sealer }
 
 // NewSecrets answers Secrets over sealer, which may be nil: a sealer
 // holding no key answers sealed.ErrNoKey to every seal and open.
 func NewSecrets(sealer *sealed.Sealer) *Secrets { return &Secrets{sealer: sealer} }
+
+// Sealer answers the sealer itself, for a library that seals under a purpose of its own.
+func (x *Secrets) Sealer() *sealed.Sealer { return x.sealer }
 
 // SealKey seals a private key for p as PKCS #8 DER.
 func (x *Secrets) SealKey(p sealed.Purpose, key crypto.Signer) (string, error) {

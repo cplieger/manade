@@ -185,7 +185,7 @@ func dockerRun(t *testing.T, args ...string) string {
 // a code, and answers its container.
 func realHost(t *testing.T, name string) string {
 	t.Helper()
-	tok, err := admin.CreateHostToken(t.Context(), adminSocket, &admin.HostTokenRequest{Name: name})
+	tok, err := admin.CreateHostToken(t.Context(), os.Getenv("ADMIN_SOCKET"), &admin.HostTokenRequest{Name: name})
 	if err != nil {
 		t.Fatalf("a join code for %s: %v", name, err)
 	}

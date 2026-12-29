@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/health/v2"
@@ -62,7 +63,7 @@ func answer(t *testing.T, handler http.Handler, path string) (int, []string) {
 func healthyParts() *cpParts {
 	ok := health.SignalFunc(func() bool { return true })
 	return &cpParts{
-		store: ok, hosts: ok, serving: ok, recorder: ok, housekeeper: ok,
+		store: ok, hosts: ok, serving: ok, api: ok, recorder: ok, housekeeper: ok,
 		pool: func() pool.Health { return pool.Health{Booted: true, Passing: true, Reconciling: true, Applied: true} },
 	}
 }
@@ -206,6 +207,20 @@ func TestControlPlaneReadiness(t *testing.T) {
 		h.ready(p)
 		if code, reasons := readyz(t, &h); code != http.StatusServiceUnavailable || !slices.Equal(reasons, []string{readyHosts}) {
 			t.Errorf("/readyz = %d %q, want 503 with only %q", code, reasons, readyHosts)
+		}
+	})
+	// The API is closed until somebody repairs something, so /healthz passes: a new
+	// start would not help.
+	t.Run("apiClosed", func(t *testing.T) {
+		p := healthyParts()
+		p.api = failing
+		var h cpHealth
+		h.ready(p)
+		if code, reasons := readyz(t, &h); code != http.StatusServiceUnavailable || len(reasons) != 1 || !strings.HasPrefix(reasons[0], "the API is closed") {
+			t.Errorf("/readyz = %d %q, want 503 with the API alone", code, reasons)
+		}
+		if code, reasons := healthz(t, &h); code != http.StatusOK {
+			t.Errorf("/healthz = %d %q, want 200", code, reasons)
 		}
 	})
 	t.Run("outage", func(t *testing.T) {

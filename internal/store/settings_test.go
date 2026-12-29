@@ -182,8 +182,8 @@ func TestAHostsPartIsNoLargerThanItTakes(t *testing.T) {
 			all[fmt.Sprintf("p%d", i)] = p
 		}
 		c.Profiles = edited(now, "profiles", all)
-	}); !reflect.DeepEqual(bad, []string{"hosts[default]: part_too_large"}) {
-		t.Errorf("60 profiles of 60 folders: %q, want the host refused", bad)
+	}); !reflect.DeepEqual(bad, []string{"profiles[p0]: part_too_large"}) {
+		t.Errorf("60 profiles of 60 folders: %q, want the first of them refused", bad)
 	}
 }
 
