@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="4268bb1a00f38446">
+<meta name="document-digest" content="e751311c87dcf0d0">
 <meta name="generator" content="wiregen">
-<title>manade host API 1.1</title>
+<title>manade host API 1.2</title>
 <!-- [html-validate-disable-next no-style-tag] -->
 <style>
 :root {
@@ -58,10 +58,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <body>
 <a class="skip" href="#main">Skip to the reference</a>
 <header id="top">
-<h1>manade host API 1.1</h1>
+<h1>manade host API 1.2</h1>
 <dl>
 <dt>Version</dt>
-<dd><code>1.1</code></dd>
+<dd><code>1.2</code></dd>
 </dl>
 </header>
 <nav aria-label="Contents">
@@ -82,6 +82,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#areaEvents">Area <code>events</code></a>
 <ul>
 <li><a href="#opEventsStream"><code>GET /events</code> events.stream</a></li>
+</ul>
+</li>
+<li><a href="#areaImages">Area <code>images</code></a>
+<ul>
+<li><a href="#opImagesPull"><code>POST /images/pull</code> images.pull</a></li>
 </ul>
 </li>
 <li><a href="#areaProbe">Area <code>probe</code></a>
@@ -153,6 +158,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeStatus">Shape <code>Status</code></a></li>
 <li><a href="#shapeUpstream">Shape <code>Upstream</code></a></li>
 <li><a href="#shapeUsage">Shape <code>Usage</code></a></li>
+<li><a href="#shapeImagePull">Shape <code>imagePull</code></a></li>
 </ul>
 </li>
 </ul>
@@ -284,6 +290,57 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>held_limit</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>streaming_unsupported</code></a>, <a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>waiting_for_section</code></a>, <a href="#errors"><code>starting</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaImages">
+<h2 id="areaImages">Area <code>images</code></h2>
+<p>The images of the profiles.</p>
+<h3 id="opImagesPull"><code>POST /images/pull</code> images.pull</h3>
+<p>Look for a newer image</p>
+<p>Has the host ask the registry for the profile&#39;s image now, and pull one that is newer. It answers at once, and the profile&#39;s status says when the check has ended. The request is authenticated by the listener that admitted the host&#39;s link.</p>
+<dl>
+<dt>Access</dt>
+<dd>public: no credential</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeImagePull"><code>imagePull</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of images.pull</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of images.pull</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of images.pull</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>unknown_profile</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>waiting_for_section</code></a>, <a href="#errors"><code>starting</code></a></td></tr>
 </tbody>
 </table>
@@ -1205,10 +1262,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>ran_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeImagePull">Shape <code>imagePull</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of imagePull</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>profile</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 </section>
 </main>
 <footer>
-<p>Generated by wiregen from the OpenAPI document of version <code>1.1</code>.</p>
+<p>Generated by wiregen from the OpenAPI document of version <code>1.2</code>.</p>
 </footer>
 </body>
 </html>

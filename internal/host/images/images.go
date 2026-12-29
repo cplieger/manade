@@ -209,6 +209,20 @@ func (m *Manager) kick() {
 	}
 }
 
+// Pull has the image of profile name asked for now, also one whose last check failed, and
+// reports whether there is such a profile.
+func (m *Manager) Pull(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := m.find(name)
+	if p == nil {
+		return false
+	}
+	p.ref.due = true
+	m.kick()
+	return true
+}
+
 // Start is what a runner of a ready profile is created from: the checked
 // image ID and the agent that image declares.
 type Start struct {

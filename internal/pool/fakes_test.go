@@ -165,6 +165,7 @@ type fakeHost struct {
 	policy, narrowed string
 	state            hostapi.SectionState
 	deleted          []string
+	pulled           []string
 	probes           int
 	streams          int
 	timeouts         int
@@ -371,6 +372,19 @@ func (*fakeHost) Logs(_ context.Context, name string, tail int) ([]byte, error) 
 	return fmt.Appendf(nil, "the last %d lines of %s", tail, name), nil
 }
 
+func (f *fakeHost) PullImage(ctx context.Context, profile string) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("test: whoever asked would wait as long as the host does")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return errLink
+	}
+	f.pulled = append(f.pulled, profile)
+	return nil
+}
+
 func (f *fakeHost) Probe(ctx context.Context, _ time.Duration) (hostapi.ProbeReport, error) {
 	f.mu.Lock()
 	f.probes++
@@ -411,6 +425,9 @@ func (f *fakeHost) streamCount() int {
 	return f.streams
 }
 
+// exitBlocked is what every runner the fake host ends was kept from.
+var exitBlocked = []string{"registry.npmjs.org"}
+
 // exitUsage is what every runner the fake host ends reports it used.
 var exitUsage = hostapi.Usage{CPU: hostapi.MillisOf(90 * time.Second), Ran: hostapi.MillisOf(5 * time.Minute), PeakMemory: 300 << 20}
 
@@ -421,7 +438,7 @@ func (f *fakeHost) exit(name string, code int) {
 	if r := f.runs[name]; r != nil && r.State == hostapi.StateRunning {
 		u := exitUsage
 		c := hostapi.ExitCode(code)
-		r.State, r.ExitCode, r.Usage = hostapi.StateExited, &c, &u
+		r.State, r.ExitCode, r.Usage, r.BlockedNames = hostapi.StateExited, &c, &u, exitBlocked
 	}
 }
 
@@ -539,8 +556,9 @@ type fakeGitHub struct {
 	blockedPeak  int
 	ensureBlock  bool
 	mu           sync.Mutex
-	// jitFail refuses each JIT config; ensureFail, each ensure.
-	jitFail, ensureFail bool
+	// jitFail refuses each JIT config; ensureFail, each ensure; and ensureCut fails each
+	// once what it made is saved.
+	jitFail, ensureFail, ensureCut bool
 	// ensures counts every ensure asked.
 	ensures int
 }
@@ -641,8 +659,11 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, at *github.St
 				id = v
 			}
 			if other, ok := g.names[setKey{sc.Key, pr.Name}]; ok {
-				taken[pr.Name] = other
-				continue
+				if ours := at.Made[pr.Name]; int64(ours.ID) != other.ID && ours.Group != other.ID {
+					taken[pr.Name] = other
+					continue
+				}
+				id = int(other.ID)
 			}
 			ss := github.ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: pr.Name, ID: id}
 			if sc.Kind == config.ScopeOrg {
@@ -656,6 +677,9 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, at *github.St
 			}
 			sets = append(sets, ss)
 		}
+	}
+	if g.ensureCut {
+		return nil, nil, errors.New("fake: GitHub went away")
 	}
 	return sets, taken, nil
 }

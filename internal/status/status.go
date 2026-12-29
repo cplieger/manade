@@ -273,10 +273,16 @@ func unready(snap *pool.Snapshot, name string) string {
 func (cs *conditions) places(snap *pool.Snapshot) {
 	for i := range snap.Scopes {
 		sc := &snap.Scopes[i]
-		if !sc.Serving && !sc.Pending && sc.Detail != pool.DetailPoolStopping && sc.Detail != pool.DetailNotConnected {
+		if !sc.Serving && !sc.Pending && !slices.Contains([]string{pool.DetailPoolStopping, pool.DetailNotConnected, pool.DetailNameTaken}, sc.Detail) {
 			cs.add(codePlaceNotServed, placeID(sc.Scope), time.Time{}).SetText(factReason, health.Text(sc.Detail))
 		}
+		for _, t := range sc.Taken {
+			f := cs.add(codeNameTaken, PlaceOf(sc.Scope)+":"+t.Profile, time.Time{})
+			f.SetText(factKind, health.Text(KindOf(&t)))
+			f.SetText(factNumber, health.Text(strconv.FormatInt(t.ID, 10)))
+		}
 	}
+	cs.unmatched(snap)
 	for i := range snap.Repos {
 		r := &snap.Repos[i]
 		if !r.UnreadSince.IsZero() && snap.At.Sub(r.UnreadSince) > unreadFor {
@@ -295,18 +301,56 @@ func (cs *conditions) places(snap *pool.Snapshot) {
 // unreadFor is how long a queue may go unread before that is a condition.
 const unreadFor = 5 * time.Minute
 
+// patience is how long a job may wait for a runner that is not manade's.
+const patience = 10 * time.Minute
+
+// unmatched adds the repositories with jobs that no kind takes.
+func (cs *conditions) unmatched(snap *pool.Snapshot) {
+	n, since := map[string]int{}, map[string]time.Time{}
+	for i := range snap.Waiting {
+		w := &snap.Waiting[i]
+		if w.Reason != pool.JobNoProfile && w.Reason != pool.JobProfileRefuses || snap.At.Sub(w.Created) < patience {
+			continue
+		}
+		n[w.Repo]++
+		if at := since[w.Repo]; at.IsZero() || w.Created.Before(at) {
+			since[w.Repo] = w.Created
+		}
+	}
+	for repo, count := range n {
+		cs.add(codeJobsUnmatched, repositoryID(repo), since[repo]).SetNumber(factWaiting, float64(count))
+	}
+}
+
 // repositoryID is GitHub's number of the repository with key.
 func repositoryID(key string) string { return key[strings.LastIndexByte(key, '/')+1:] }
 
 // placeID is the id of the place with the key scope: repository:<id>, or
-// organization:<id>:<profile>.
+// organization:<id>:<profile>, since an organization has a place for each profile.
 func placeID(scope string) string {
-	kind, rest, _ := strings.Cut(scope, "/")
-	first, second, _ := strings.Cut(rest, "/")
-	if kind == "repo" {
-		return "repository:" + second
+	if _, profile, org := strings.Cut(strings.TrimPrefix(scope, "org/"), "/"); org && strings.HasPrefix(scope, "org/") {
+		return PlaceOf(scope) + ":" + profile
 	}
-	return "organization:" + first + ":" + second
+	return PlaceOf(scope)
+}
+
+// KindOf is what has the name n at GitHub: scale_set or runner_group.
+func KindOf(n *pool.TakenName) string {
+	if n.Group {
+		return "runner_group"
+	}
+	return "scale_set"
+}
+
+// PlaceOf is where the scope with the key is at GitHub: repository:<id> or
+// organization:<id>.
+func PlaceOf(scope string) string {
+	kind, rest, _ := strings.Cut(scope, "/")
+	account, repository, _ := strings.Cut(rest, "/")
+	if kind == "repo" {
+		return "repository:" + repository
+	}
+	return "organization:" + account
 }
 
 func (cs *conditions) files(files map[string]sqlitestore.State) {

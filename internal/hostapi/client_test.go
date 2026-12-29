@@ -387,3 +387,17 @@ func TestClientEventsWatchdogResetsPerFrame(t *testing.T) {
 		}
 	})
 }
+
+// The host is asked for a newer image of one profile, which it has to have.
+func TestPullImage(t *testing.T) {
+	c := linkClient(t, &fakeBackend{})
+	if err := c.PullImage(t.Context(), "small"); err != nil {
+		t.Error(err)
+	}
+	if err := c.PullImage(t.Context(), "nobody"); err == nil || !strings.Contains(err.Error(), ErrUnknownProfile.Error()) {
+		t.Errorf("a profile that is not there: %v", err)
+	}
+	if err := linkClient(t, &fakeBackend{err: ErrStarting}).PullImage(t.Context(), "small"); !errors.Is(err, ErrStarting) {
+		t.Errorf("a host that starts: %v", err)
+	}
+}

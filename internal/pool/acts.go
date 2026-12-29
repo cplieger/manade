@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -153,4 +154,100 @@ func counted(jobs []working, match func(*working) bool) (all, fresh int) {
 		}
 	}
 	return all, fresh
+}
+
+// TakeOver has the pool work from now on with name, a scale set or runner group that has
+// the name of a profile's at scope and that manade did not make, once record has kept its
+// number. It reports false where another one has the name now, or none.
+func (r *Registry) TakeOver(scope string, name *TakenName, record func(id int, group int64) error) (bool, error) {
+	made, known := r.made(scope)
+	var at string
+	r.act(func(g *generation) {
+		if sc := g.scopes[scope]; sc != nil && name.ID != 0 && sc.taken[name.Profile] == name.Taken {
+			at = sc.cfg.Name
+		}
+	})
+	switch {
+	case at == "":
+		return false, nil
+	case !known:
+		return false, errUnknown
+	}
+	had := made[name.Profile]
+	ss := had
+	ss.Scope, ss.Name, ss.Profile = scope, at, name.Profile
+	if name.Group {
+		ss.Group = name.ID
+	} else {
+		ss.ID = int(name.ID)
+	}
+	if had.ID == ss.ID && had.Group == ss.Group {
+		return true, nil // asked for before, and the place was not looked at since
+	}
+	// Not by r.record, which tries again what the store did not take: whoever asked was
+	// told that nothing came of it.
+	r.rmu.Lock()
+	now := r.recorded[keyOf(ss)]
+	same := now.ID == had.ID && now.Group == had.Group // else the pool has made its own since
+	var err error
+	if same {
+		if err = record(ss.ID, ss.Group); err == nil {
+			r.recorded[keyOf(ss)] = ss
+		}
+	}
+	r.rmu.Unlock()
+	if !same || err != nil {
+		return false, err
+	}
+	r.act(func(g *generation) { wake(g.reensure) })
+	return true, nil
+}
+
+// askWithin is how long a host may take to say that it looks for an image: whoever asked
+// waits for all of them.
+const askWithin = 5 * time.Second
+
+// PullImage has each host that profile runs on look for a newer image of it now, and
+// answers how many do. One that does not answer looks for it by itself once it is back.
+func (r *Registry) PullImage(ctx context.Context, profile string) int {
+	var g *generation
+	var on []int
+	r.act(func(cur *generation) {
+		g = cur
+		for i, h := range g.hosts {
+			if h.reachable && h.up && g.runsOn(profile, h.cfg.Name) {
+				on = append(on, i)
+			}
+		}
+	})
+	at := r.now()
+	ctx, cancel := context.WithTimeout(ctx, askWithin)
+	defer cancel()
+	asked := make(chan bool, len(on))
+	for _, i := range on {
+		go func() {
+			err := g.api(i).PullImage(ctx, profile)
+			if err != nil {
+				g.log.Warn("A host was not asked for a newer image", "host", g.hosts[i].cfg.Name, "profile", profile, "error", err)
+			}
+			asked <- err == nil
+		}()
+	}
+	n := 0
+	for range on {
+		if <-asked {
+			n++
+		}
+	}
+	if n > 0 {
+		r.rmu.Lock()
+		r.pulls[profile] = at
+		r.rmu.Unlock()
+	}
+	return n
+}
+
+func (g *generation) runsOn(profile, host string) bool {
+	i := g.profileIndex(profile)
+	return i >= 0 && slices.Contains(g.cfg.Profiles[i].Hosts, host)
 }

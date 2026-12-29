@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
@@ -267,6 +268,26 @@ func (p *poolNow) Check(host string) bool {
 	h := p.at(host)
 	h.CheckAsked = ended
 	return h.Checkable
+}
+
+func (p *poolNow) TakeOver(scope string, name *pool.TakenName, record func(id int, group int64) error) (bool, error) {
+	if err := record(int(name.ID), 0); err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(p.now.Scopes, func(s pool.ScopeStatus) bool { return s.Scope == scope })
+	n := len(p.now.Scopes[i].Taken)
+	p.now.Scopes[i].Taken = slices.DeleteFunc(p.now.Scopes[i].Taken, func(t pool.TakenName) bool { return t == *name })
+	return len(p.now.Scopes[i].Taken) < n, nil
+}
+
+func (p *poolNow) PullImage(_ context.Context, profile string) (n int) {
+	for i := range p.now.Hosts {
+		if h := &p.now.Hosts[i]; h.Checkable && slices.Contains(h.Profiles, profile) {
+			n++
+		}
+	}
+	p.now.Pulls = map[string]time.Time{profile: ended}
+	return n
 }
 
 func (p *poolNow) at(host string) *pool.HostView {

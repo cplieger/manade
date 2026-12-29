@@ -65,6 +65,16 @@ func (b *backend) Subscribe(ctx context.Context) (<-chan hostapi.Runner, error) 
 	return b.s.runners.subscribe(ctx), nil
 }
 
+func (b *backend) PullImage(profile string) error {
+	if err := b.up(); err != nil {
+		return err
+	}
+	if !b.s.images.Pull(profile) {
+		return hostapi.ErrUnknownProfile
+	}
+	return nil
+}
+
 func (b *backend) Probe(ctx context.Context) (hostapi.ProbeReport, error) {
 	if err := b.up(); err != nil {
 		return hostapi.ProbeReport{}, err

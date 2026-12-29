@@ -147,6 +147,19 @@ func (c *Client) DeliverSection(ctx context.Context, section *Section) (SectionA
 	return ans, err
 }
 
+// PullImage has the host look for a newer image of profile now, and answers at once. A
+// host whose version is older than 1.2 does not know the call.
+func (c *Client) PullImage(ctx context.Context, profile string) error {
+	ctx, cancel := context.WithTimeout(ctx, quickTimeout+clientSlack)
+	defer cancel()
+	resp, err := c.send(ctx, c.api, "pull image", http.MethodPost, "/images/pull", &imagePull{Profile: profile})
+	if err != nil {
+		return err
+	}
+	httpclient.DrainClose(resp.body)
+	return nil
+}
+
 // Events calls fn with each event of the host's events stream until ctx
 // ends, the host ends the stream (nil) or the link fails. A stream that
 // sends no frame for three heartbeats is a failed link, whatever comment

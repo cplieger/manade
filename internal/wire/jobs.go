@@ -50,9 +50,10 @@ type JobView struct {
 	Job        string `json:"job,omitempty"`
 	Workflow   string `json:"workflow,omitempty"`
 	Event      string `json:"event,omitempty"`
-	Profile    string `json:"profile"`
-	Host       string `json:"host,omitempty"`
-	Runner     string `json:"runner,omitempty"`
+	// Profile is its kind, left out beside no_profile.
+	Profile string `json:"profile,omitempty"`
+	Host    string `json:"host,omitempty"`
+	Runner  string `json:"runner,omitempty"`
 	// Waits is why it waits, left out for one that does not.
 	Waits *JobWait `json:"waits,omitempty"`
 	// ID is what the other calls name it by, left out until GitHub has given the job to
@@ -75,6 +76,9 @@ type JobWait struct {
 	Detail string `json:"detail,omitempty"`
 	// HeldBy is the other pool that has the place at GitHub, by the name GitHub gives it.
 	HeldBy string `json:"held_by,omitempty"`
+	// Labels are the words that it has after runs-on, beside no_profile. A job here has
+	// one, the name of its kind.
+	Labels []string `json:"labels,omitempty"`
 	// Hosts are the machines of its kind, each with its own reason, where that is what
 	// it waits for.
 	Hosts []HostWait `json:"hosts,omitempty"`
@@ -98,11 +102,13 @@ type HostWait struct {
 // WaitReason is what a job waits for, a code.
 type WaitReason string
 
-// Values are the reasons, nearest to running first.
+// Values are the reasons, nearest to running first. The last two are of a job that no kind
+// takes: the one it asks for may not serve its repository, or none has its words. A runner
+// that is not manade's can still take such a job.
 func (WaitReason) Values() []string {
 	return []string{
 		"starting", "awaiting_assignment", "unassignable", "scope_not_served", "profile_limit", "held_for_older",
-		"waiting_for_slot", "image_pulling", waitsForCheck, "host_not_ready", "no_host_serving", "too_large",
+		"waiting_for_slot", "image_pulling", waitsForCheck, "host_not_ready", "no_host_serving", "too_large", "profile_refuses", "no_profile",
 	}
 }
 

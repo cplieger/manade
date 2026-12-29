@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -79,11 +80,14 @@ func TestSweepListsQueuedJobsInsideStartedRuns(t *testing.T) {
 	if len(qs) != 1 || !qs[0].Complete {
 		t.Fatalf("sweep = %+v, want one complete read", qs)
 	}
-	if got := names(qs[0]); got != "test:small,docs:large" {
-		t.Errorf("jobs = %q, want the queued jobs whose only label is a profile's name", got)
+	if got := names(qs[0]); got != "test:small,lint:,docs:large" {
+		t.Errorf("jobs = %q, want the queued ones, with a profile where the only label is its name, and none of GitHub's own runners", got)
 	}
-	if j := qs[0].Jobs[0]; j.RunID != 7 || j.Created.IsZero() {
+	if j := qs[0].Jobs[0]; j.RunID != 7 || j.Created.IsZero() || j.Labels != nil {
 		t.Errorf("job = %+v, want run 7 with its created_at", j)
+	}
+	if j := qs[0].Jobs[1]; !slices.Equal(j.Labels, []string{"small", "gpu"}) {
+		t.Errorf("job = %+v, want the labels that no profile answers to", j)
 	}
 }
 
@@ -376,7 +380,7 @@ func TestSweepHoldsTheAccountsInstallation(t *testing.T) {
 }
 
 // A kept job without created_at would rank oldest in the one queue, so it
-// fails the scope's read; a job no profile takes needs none.
+// fails the scope's read; a job no profile takes ranks nowhere and is left out.
 func TestSweepRefusesAJobWithoutCreated(t *testing.T) {
 	for _, tc := range []struct {
 		name, job string
@@ -384,7 +388,7 @@ func TestSweepRefusesAJobWithoutCreated(t *testing.T) {
 	}{
 		{name: "absent", job: `{"name":"build","status":"queued","labels":["small"]}`},
 		{name: "null", job: `{"name":"build","status":"queued","labels":["small"],"created_at":null}`},
-		{name: "notKept", job: `{"name":"build","status":"queued","labels":["gpu"]}`, complete: true},
+		{name: "ofNoProfile", job: `{"name":"build","status":"queued","labels":["gpu"]}`, complete: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFake(t)
@@ -523,4 +527,21 @@ func TestSweepNamesEachScopesNextRead(t *testing.T) {
 			t.Errorf("read %+v, want a held read next due when the hold ends, %v", qs[0], until)
 		}
 	})
+}
+
+// A job that no profile takes does not have its run read at every sweep.
+func TestSweepReadsARunOfOtherJobsOncePerMinute(t *testing.T) {
+	f := newFake(t)
+	s, _, c := newTestSweep(t, f)
+	f.route(listIP, etagged(runs(1, 7)))
+	f.route(jobsPath(7), etagged(jobsPage(7, []string{"train", "queued", "gpu"})))
+	for range 3 {
+		if got := names(s.sweep(t.Context(), s.cfg, false)[0]); got != "train:" {
+			t.Errorf("jobs %q, want the one that no profile takes", got)
+		}
+		c.t = c.t.Add(10 * time.Second)
+	}
+	if n := len(f.seen(jobsPath(7))); n != 1 {
+		t.Errorf("%d reads in half a minute, want 1", n)
+	}
 }

@@ -193,6 +193,26 @@ func TestWhatSomebodyDeletedIsMadeAnew(t *testing.T) {
 	}
 }
 
+// The scale set that manade had before it took a runner group over goes, also while another
+// one has its name in there: it would draw jobs that nobody serves.
+func TestTheScaleSetOfAGroupThatWentGoes(t *testing.T) {
+	t.Parallel()
+	o := newOrg(t)
+	first := o.ensure()
+	o.sets.sets[first.ID].group = 1
+	o.api.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 5, Name: groupName, Visibility: "selected"})
+	o.sets.set(77, fakeSet{name: "small", labels: []string{"small"}, group: 5})
+	at := *o.at
+	at.Made = map[string]ScaleSet{"small": {ID: first.ID, Group: 5}}
+	_, taken, err := o.Ensure(t.Context(), o.cfg, &at, func(ScaleSet) error { return nil })
+	if err != nil || taken["small"] != (Taken{ID: 77, Name: "small"}) {
+		t.Errorf("taken %+v, %v; want number 77 told", taken, err)
+	}
+	if o.sets.sets[first.ID] != nil || o.sets.sets[77] == nil {
+		t.Errorf("at GitHub %+v, want the old one gone and the other left alone", o.sets.sets)
+	}
+}
+
 // manade takes nothing over by its name, and changes nothing there.
 func TestATakenNameIsLeftAlone(t *testing.T) {
 	t.Parallel()
@@ -231,6 +251,26 @@ func TestATakenNameIsLeftAlone(t *testing.T) {
 			t.Error("the scale set of somebody else was changed")
 		}
 	})
+}
+
+// GitHub never changes the labels of a scale set, so one that takes other jobs gives way to
+// one that takes the profile's.
+func TestAScaleSetWithOtherLabelsIsMadeAnew(t *testing.T) {
+	t.Parallel()
+	for name, labels := range map[string][]string{"another one": {"linux"}, "one more": {"small", "linux"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake(t)
+			cfg, key := load(t, false, []config.Scope{served("acme/app", "small")})
+			b := newBroker(t, f, "acme/app")
+			b.set(1, fakeSet{name: "small", labels: labels, group: 1, disableUpdate: true})
+			s, _, _ := newTestScaleSets(t, f, key, &clock{t: time.Now()})
+			sets, taken, err := s.Ensure(t.Context(), cfg, &Stand{Scope: scope(t, cfg, "acme/app"), Made: map[string]ScaleSet{"small": {ID: 1}}}, func(ScaleSet) error { return nil })
+			if err != nil || len(taken) != 0 || len(sets) != 1 || sets[0].ID == 1 || len(b.sets) != 1 || !slices.Equal(b.sets[sets[0].ID].labels, []string{"small"}) {
+				t.Errorf("Ensure = %+v, taken %+v, %v; at GitHub %+v; want one new one", sets, taken, err, b.sets)
+			}
+		})
+	}
 }
 
 // An organization's place is proven by the group's rights, its list and the scale

@@ -70,6 +70,23 @@ func TestARouteIsKeptOncePerScope(t *testing.T) {
 	}
 }
 
+func TestATakenNameIsRecordedWithWhoAsked(t *testing.T) {
+	s := newStore(t)
+	by := &Actor{Kind: "account", ID: "1", Name: "alice"}
+	want := []ScaleSet{{Scope: "org/7/small", Profile: "small", Group: 4, EnsuredAt: at}, {Scope: "repo/11", Profile: "small", ID: 9, EnsuredAt: at}}
+	if err := errors.Join(s.TakeOver(t.Context(), by, &want[0], "acme"), s.TakeOver(t.Context(), by, &want[1], "alice/app")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ScaleSets(t.Context()); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("scale sets = %+v, %v\nwant %+v", got, err, want)
+	}
+	for place, number := range map[string]string{"acme": "4", "alice/app": "9"} {
+		if n := count(t, s, `journal where action = 'name_taken_over' and actor_name = 'alice' and subject = '`+place+`' and facts ->> 'profile' = 'small' and facts ->> 'number' = '`+number+`'`); n != 1 {
+			t.Errorf("%d lines for %s with number %s, want one", n, place, number)
+		}
+	}
+}
+
 func TestAScaleSetIsDroppedWithItsJournalRow(t *testing.T) {
 	s := newStore(t)
 	first := []ScaleSet{{Scope: "repo/11", Profile: "small", ID: 1, EnsuredAt: at}, {Scope: "repo/11", Profile: "large", ID: 2, EnsuredAt: at}}

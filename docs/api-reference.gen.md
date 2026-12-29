@@ -63,6 +63,7 @@ Version\: `1.0`
   - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist)
   - [`POST /api/connections/{key}/read` connections.read](#post-apiconnectionskeyread-connectionsread)
   - [`POST /api/connections/{key}/take-account` connections.take\_account](#post-apiconnectionskeytake-account-connectionstake_account)
+  - [`POST /api/connections/take-over` connections.take\_over](#post-apiconnectionstake-over-connectionstake_over)
 - [Area `document`](#area-document)
   - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog)
   - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget)
@@ -95,6 +96,7 @@ Version\: `1.0`
   - [`DELETE /api/profiles/{name}` profiles.delete](#delete-apiprofilesname-profilesdelete)
   - [`GET /api/profiles/{name}` profiles.get](#get-apiprofilesname-profilesget)
   - [`GET /api/profiles` profiles.list](#get-apiprofiles-profileslist)
+  - [`POST /api/profiles/{name}/pull` profiles.pull](#post-apiprofilesnamepull-profilespull)
   - [`PUT /api/profiles/{name}` profiles.save](#put-apiprofilesname-profilessave)
 - [Area `repositories`](#area-repositories)
   - [`GET /api/repositories/{id}` repositories.get](#get-apirepositoriesid-repositoriesget)
@@ -102,6 +104,7 @@ Version\: `1.0`
   - [`PUT /api/repositories/{id}` repositories.save](#put-apirepositoriesid-repositoriessave)
   - [`POST /api/repositories/{id}/stop-now` repositories.stop\_now](#post-apirepositoriesidstop-now-repositoriesstop_now)
 - [Area `runs`](#area-runs)
+  - [`GET /api/runs/{id}/blocked` runs.blocked](#get-apirunsidblocked-runsblocked)
   - [`POST /api/runs/clear` runs.clear](#post-apirunsclear-runsclear)
   - [`GET /api/runs/{id}/diagnostics` runs.diagnostics](#get-apirunsiddiagnostics-runsdiagnostics)
   - [`GET /api/runs/{id}` runs.get](#get-apirunsid-runsget)
@@ -134,6 +137,7 @@ Version\: `1.0`
   - [Shape `Allow`](#shape-allow)
   - [Shape `AllowInput`](#shape-allowinput)
   - [Shape `AppRequest`](#shape-apprequest)
+  - [Shape `BlockedNames`](#shape-blockednames)
   - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
   - [Shape `CheckAnswer`](#shape-checkanswer)
@@ -271,9 +275,11 @@ Version\: `1.0`
   - [Shape `ProbeRequest`](#shape-proberequest)
   - [Shape `Profile`](#shape-profile)
   - [Shape `ProfileFault`](#shape-profilefault)
+  - [Shape `ProfileImage`](#shape-profileimage)
   - [Shape `ProfileInput`](#shape-profileinput)
   - [Shape `ProfileOffers`](#shape-profileoffers)
   - [Shape `ProfileOffers.profiles.delete`](#shape-profileoffersprofilesdelete)
+  - [Shape `ProfileOffers.profiles.pull`](#shape-profileoffersprofilespull)
   - [Shape `ProfileRequest`](#shape-profilerequest)
   - [Shape `ProfileState`](#shape-profilestate)
   - [Shape `ProfileView`](#shape-profileview)
@@ -332,6 +338,8 @@ Version\: `1.0`
   - [Shape `TOTPFinishRequest`](#shape-totpfinishrequest)
   - [Shape `TOTPView`](#shape-totpview)
   - [Shape `TakeAccount`](#shape-takeaccount)
+  - [Shape `TakeOver`](#shape-takeover)
+  - [Shape `TakenKind`](#shape-takenkind)
   - [Shape `TemporaryPasswordRequest`](#shape-temporarypasswordrequest)
   - [Shape `TemporaryPasswordResponse`](#shape-temporarypasswordresponse)
   - [Shape `TemporaryPasswordView`](#shape-temporarypasswordview)
@@ -2969,6 +2977,51 @@ Errors of connections.take\_account
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `POST /api/connections/take-over` connections.take\_over
+
+Work with a scale set that manade did not make
+
+Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name\_taken. manade changes it as if it were its own\: a runner group then lets in the repositories that manade serves and no others, a scale set that takes jobs by other words is made anew, and what no kind of job needs any more is deleted. The answer comes at once, and the condition is gone once manade works with it.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`TakeOver`](#shape-takeover)
+
+Parameters of connections.take\_over
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.take\_over
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | no body |
+
+Errors of connections.take\_over
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`name_not_taken`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Area `document`
 
 The API's own description\: its version, its OpenAPI document, its reference page and its API catalog.
@@ -3855,7 +3908,7 @@ Errors of jobs.list
 
 End a job
 
-Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.
+Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.
 
 Access\: an API key with scope `jobs`
 
@@ -4117,6 +4170,50 @@ Errors of profiles.list
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `POST /api/profiles/{name}/pull` profiles.pull
+
+Look for a newer image
+
+Has every machine that the kind of job runs on look for a newer image of it now. Each does so by itself too, as often as the settings of the pool say. The answer comes at once, and images in profiles.get says when each machine has looked. Jobs that run keep the image that they have.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of profiles.pull
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `32` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of profiles.pull
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`ProfileView`](#shape-profileview) |
+
+Errors of profiles.pull
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`profile_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`profile_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `PUT /api/profiles/{name}` profiles.save
 
 Save a kind of job
@@ -4350,6 +4447,44 @@ Errors of repositories.stop\_now
 ## Area `runs`
 
 The jobs that have ended, and what failed ones left.
+
+### `GET /api/runs/{id}/blocked` runs.blocked
+
+List the names that a job was kept from
+
+Answers the names that a job's machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine's network. The machine does not know which of its jobs asked for a name, so it can be that of another one that ran beside it. A job chooses the names, so it asks for the right logs.
+
+Access\: an API key with scope `logs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Parameters of runs.blocked
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of runs.blocked
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BlockedNames`](#shape-blockednames) |
+
+Errors of runs.blocked
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/runs/clear` runs.clear
 
@@ -5436,6 +5571,7 @@ Every error code
 | `job_out_of_reach` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the machine back, or cancel the workflow run at GitHub. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
+| `name_not_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Read status.get again\: it names what is in the way now, if anything is. |
 | `needs_ipv6` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Turn on IPv6 for the jobs of this machine first. |
 | `needs_open_host` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the right away, or open the network of each machine the kind of job names\: it would let a job take down the rules. |
 | `needs_setuid` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Add the capabilities SETUID and SETGID, or turn off privilege escalation. |
@@ -5449,6 +5585,7 @@ Every error code
 | `profile_in_use` | 409 | yes | no | | [`Envelope.profile_in_use`](#shape-envelopeprofile_in_use) | Give the repositories that use this kind of job another one first, and wait until the last jobs have ended. |
 | `profile_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Choose another name, or save the kind of job that has this one. |
 | `profile_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the kinds of job, and name one of them. |
+| `profile_not_up` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again once a machine that the kind of job names is connected. A machine looks for a newer image by itself when it comes back. |
 | `profile_refuses` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose a kind of job that serves this repository. |
 | `profile_unknown` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Add the kind of job first, or choose another. |
 | `protected_path` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose another folder\: this one is, holds or lies in one of the machine's own. |
@@ -5539,6 +5676,16 @@ Members of AppRequest
 | --- | --- | --- | --- |
 | `issuer` | string | yes | `1` to `128` bytes |
 | `private_key` | string | yes | `1` to `16384` bytes |
+
+### Shape `BlockedNames`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BlockedNames
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `names` | array of string or null | yes | |
 
 ### Shape `CapsDetail`
 
@@ -5693,7 +5840,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_check_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"no_connection"`, `"connection_unusable"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"runner_variable_not_set"`, `"settings_unreadable"`, `"store_end_unknown"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
+Type\: one of `"host_disconnected"`, `"host_check_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"no_connection"`, `"connection_unusable"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"settings_unreadable"`, `"store_end_unknown"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
 
 ### Shape `Connection`
 
@@ -6696,7 +6843,7 @@ Members of JobView
 | `id` | integer | no | `1` to `9007199254740991` |
 | `job` | string | no | |
 | `offers` | [`JobOffers`](#shape-joboffers) | no | |
-| `profile` | string | yes | |
+| `profile` | string | no | |
 | `queued_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `repository` | string | no | |
 | `runner` | string | no | |
@@ -6717,6 +6864,7 @@ Members of JobWait
 | `detail` | string | no | |
 | `held_by` | string | no | |
 | `hosts` | array of [`HostWait`](#shape-hostwait) | no | |
+| `labels` | array of string | no | |
 | `limit` | integer | no | `-2147483648` to `2147483647` |
 | `reason` | [`WaitReason`](#shape-waitreason) | yes | |
 | `runners` | integer | no | `-2147483648` to `2147483647` |
@@ -7321,6 +7469,24 @@ Members of ProfileFault
 | `code` | string | yes | |
 | `path` | string | yes | |
 
+### Shape `ProfileImage`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ProfileImage
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `checked_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `detail` | string | no | |
+| `digest` | string | no | |
+| `failed_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `failure` | string | no | |
+| `host` | string | yes | |
+| `image` | string | yes | |
+| `ready` | boolean | yes | |
+| `reason` | string | no | |
+
 ### Shape `ProfileInput`
 
 A member not listed here is refused.
@@ -7336,7 +7502,7 @@ Members of ProfileInput
 
 ### Shape `ProfileOffers`
 
-Type\: array of one of [`ProfileOffers.profiles.delete`](#shape-profileoffersprofilesdelete) by `call`
+Type\: array of one of [`ProfileOffers.profiles.pull`](#shape-profileoffersprofilespull), [`ProfileOffers.profiles.delete`](#shape-profileoffersprofilesdelete) by `call`
 
 ### Shape `ProfileOffers.profiles.delete`
 
@@ -7348,6 +7514,19 @@ Members of ProfileOffers.profiles.delete
 | --- | --- | --- | --- |
 | `blocked` | one of `"profile_not_found"`, `"profile_in_use"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"profiles.delete"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `ProfileOffers.profiles.pull`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ProfileOffers.profiles.pull
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"profile_not_found"`, `"profile_not_up"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"profiles.pull"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
 
@@ -7369,7 +7548,9 @@ Members of ProfileState
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `images` | array of [`ProfileImage`](#shape-profileimage) or null | yes | |
 | `leaving` | array of [`RepositoryName`](#shape-repositoryname) or null | yes | |
+| `pull_asked_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `ready_on` | array of string or null | yes | |
 | `serves` | array of [`RepositoryName`](#shape-repositoryname) or null | yes | |
 | `stopped` | array of [`ProfileFault`](#shape-profilefault) | no | |
@@ -7631,6 +7812,7 @@ Members of RunLeft
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `blocked` | integer | yes | `-2147483648` to `2147483647` |
 | `diagnostics_bytes` | integer | yes | `0` to `9007199254740991` |
 | `log_bytes` | integer | yes | `0` to `9007199254740991` |
 
@@ -8033,6 +8215,23 @@ Members of TakeAccount
 | --- | --- | --- | --- |
 | `account` | integer | yes | `1` to `9007199254740991` |
 
+### Shape `TakeOver`
+
+A member not listed here is refused.
+
+Members of TakeOver
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `kind` | [`TakenKind`](#shape-takenkind) | yes | |
+| `number` | integer | yes | `1` to `9007199254740991` |
+| `place` | string | yes | `12` to `64` bytes |
+| `profile` | string | yes | `1` to `32` bytes |
+
+### Shape `TakenKind`
+
+Type\: one of `"scale_set"`, `"runner_group"`
+
 ### Shape `TemporaryPasswordRequest`
 
 A member not listed here is refused.
@@ -8291,6 +8490,6 @@ Members of View\_Pool
 
 ### Shape `WaitReason`
 
-Type\: one of `"starting"`, `"awaiting_assignment"`, `"unassignable"`, `"scope_not_served"`, `"profile_limit"`, `"held_for_older"`, `"waiting_for_slot"`, `"image_pulling"`, `"proving"`, `"host_not_ready"`, `"no_host_serving"`, `"too_large"`
+Type\: one of `"starting"`, `"awaiting_assignment"`, `"unassignable"`, `"scope_not_served"`, `"profile_limit"`, `"held_for_older"`, `"waiting_for_slot"`, `"image_pulling"`, `"proving"`, `"host_not_ready"`, `"no_host_serving"`, `"too_large"`, `"profile_refuses"`, `"no_profile"`
 
 Generated by wiregen from the OpenAPI document of version `1.0`.

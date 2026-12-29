@@ -242,6 +242,74 @@ func canDo(o httpwire.Offer[httpwire.None]) bool {
 	return ok
 }
 
+// What has the name of a kind of job at GitHub is named, and somebody has manade work with
+// that one and no other.
+func TestATakenNameIsTakenOver(t *testing.T) {
+	a := newApp(t)
+	a.pool.now.Booted = true
+	a.pool.now.Scopes = []pool.ScopeStatus{
+		{Scope: "repo/5/12", Name: "alice/app", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", ID: 9, Name: "default"}}},
+		{Scope: "org/7/default", Name: "acme", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", ID: 4, Group: true}}},
+	}
+	named := func() (out []string) {
+		for _, c := range want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions {
+			if number, ok := c.Facts.Text("number"); ok {
+				kind, _ := c.Facts.Text("kind")
+				out = append(out, c.ID+" "+kind+" "+number)
+			}
+		}
+		return out
+	}
+	if got := named(); !slices.Equal(got, []string{"organization:7:default runner_group 4", "repository:12:default scale_set 9"}) {
+		t.Errorf("in the way %q", got)
+	}
+	const it = `{"place":"repository:12","profile":"default","kind":"scale_set","number":9}`
+	for _, no := range []string{
+		`{"place":"repository:12","profile":"default","kind":"scale_set","number":4}`, `{"place":"organization:12","profile":"default","kind":"scale_set","number":9}`,
+		`{"place":"repository:12","profile":"small","kind":"scale_set","number":9}`, `{"place":"repository:12","profile":"default","kind":"runner_group","number":9}`,
+	} {
+		refused(t, a.serve(a.request(t, http.MethodPost, "/connections/take-over", no)), http.StatusConflict, "name_not_taken")
+	}
+	refused(t, a.serve(a.by(t, a.newKey(t, "jobs", signin.RightJobs), http.MethodPost, "/connections/take-over", it)), http.StatusForbidden, "auth_right_required")
+	if w := a.serve(a.request(t, http.MethodPost, "/connections/take-over", it)); w.Code != http.StatusAccepted {
+		t.Errorf("%d %s, want it accepted", w.Code, w.Body)
+	}
+	if got := named(); !slices.Equal(got, []string{"organization:7:default runner_group 4"}) {
+		t.Errorf("in the way after it %q", got)
+	}
+	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (all): name_taken_over alice/app map[number:9 profile:default]"}) {
+		t.Errorf("the journal %q", got)
+	}
+}
+
+// The machines of a kind of job look for a newer image when somebody asks, and say what
+// they have.
+func TestAnImageIsLookedFor(t *testing.T) {
+	a := newApp(t)
+	p := a.profile(t, "default")
+	if len(p.State.Images) != 0 {
+		t.Errorf("images %+v with no machine", p.State.Images)
+	}
+	pull := func(string) *http.Request { return a.request(t, http.MethodPost, "/profiles/default/pull", "") }
+	if o, err := p.Offers.Read(); err != nil || canDo(o.Pull) {
+		t.Errorf("%+v, %v; want it blocked", o, err)
+	}
+	httpwiretest.Offers(t, a.api, p.Offers, pull)
+	refused(t, a.serve(pull("")), http.StatusConflict, "profile_not_up")
+	a.pool.now.Hosts = []pool.HostView{{
+		Host: "default", State: pool.HostReady, Checkable: true, Profiles: []string{"default"},
+		Status: &hostapi.Status{Profiles: []hostapi.ProfileStatus{{Name: "default", Image: "ghcr.io/x/y:1", Digest: "sha256:a", CheckedAt: ended, FailedAt: ended, Failure: "denied", Ready: true}}},
+	}}
+	p = want[wire.ProfileView](t, a.serve(pull("")), http.StatusAccepted)
+	if len(p.State.Images) != 1 || p.State.Images[0].Host != "default" || p.State.Images[0].Failure != "denied" || !p.State.PullAskedAt.Equal(ended) {
+		t.Errorf("%+v, want its image and when it was asked for", p.State)
+	}
+	if o, err := p.Offers.Read(); err != nil || !canDo(o.Pull) || !canDo(o.Delete) {
+		t.Errorf("%+v, %v; want it offered", o, err)
+	}
+	httpwiretest.Contract(t, a.api, []httpwiretest.Case{{Row: "profiles.pull", Request: pull("")}, {Row: "profiles.get", Request: a.request(t, http.MethodGet, "/profiles/default", "")}})
+}
+
 // A list that is at hand whole is read page by page, there and back, each row once, also
 // when another one comes or goes between two pages.
 func TestAListThatChangesBetweenTwoPages(t *testing.T) {

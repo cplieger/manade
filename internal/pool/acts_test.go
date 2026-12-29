@@ -213,6 +213,37 @@ func TestAHostIsCheckedWhenAsked(t *testing.T) {
 	}
 }
 
+// Each host that the profile runs on and that answers looks for a newer image.
+func TestAnImageIsLookedFor(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, poolConfig([]hostSpec{{name: "a", cpus: 8, mem: 32}, {name: "b", cpus: 8, mem: 32}, {name: "c", cpus: 8, mem: 32}},
+		[]profileSpec{{name: "small", hosts: []string{"a", "b"}, cpus: 2, mem: 4}, {name: "big", hosts: []string{"c"}, cpus: 2, mem: 4}}, app))
+	r.pass()
+	r.hosts[1].set(func(f *fakeHost) { f.down = true })
+	if n := r.reg.PullImage(t.Context(), "small"); n != 1 {
+		t.Errorf("%d hosts look, want the one that answers", n)
+	}
+	for i, want := range [][]string{{"small"}, nil, nil} {
+		r.hosts[i].set(func(f *fakeHost) {
+			if !slices.Equal(f.pulled, want) {
+				t.Errorf("host %d looked for %q, want %q", i, f.pulled, want)
+			}
+		})
+	}
+	if at := r.reg.Snapshot().Pulls["small"]; at != r.now {
+		t.Errorf("asked for at %v, want %v", at, r.now)
+	}
+	asked := r.now
+	r.now = r.now.Add(time.Minute)
+	r.hosts[0].set(func(f *fakeHost) { f.down = true })
+	if n := r.reg.PullImage(t.Context(), "small"); n != 0 || r.reg.Snapshot().Pulls["small"] != asked {
+		t.Errorf("%d hosts look, asked for at %v; want none, and the time of the last that some did", n, r.reg.Snapshot().Pulls["small"])
+	}
+	if n := r.reg.PullImage(t.Context(), "nobody"); n != 0 || len(r.reg.Snapshot().Pulls) != 1 {
+		t.Errorf("%d hosts look for the image of a profile that is not there", n)
+	}
+}
+
 // A check that somebody asks for while one runs is the next one.
 func TestAHostIsCheckedAnewWhileOneRuns(t *testing.T) {
 	t.Parallel()
@@ -246,7 +277,8 @@ func TestNoActBeforeTheFirstSettings(t *testing.T) {
 	t.Parallel()
 	r := NewRegistry(&Settings{}, &Deps{})
 	runs, _ := r.Stop("r1")
-	if runs || r.StopWaitedFor("default") != 0 || r.StopLeaving(app) != 0 || r.Check("default") {
+	over, err := r.TakeOver(app, &TakenName{Profile: "small", ID: 1}, nil)
+	if over || err != nil || r.PullImage(t.Context(), "small") != 0 || runs || r.StopWaitedFor("default") != 0 || r.StopLeaving(app) != 0 || r.Check("default") {
 		t.Error("something was done")
 	}
 }

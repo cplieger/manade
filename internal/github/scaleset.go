@@ -252,7 +252,7 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 	other := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool {
 		return set.ID != made.ID && urlform.EqualASCIIFold(set.Name, name)
 	})
-	if i := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool { return made.ID != 0 && set.ID == made.ID }); i >= 0 {
+	if i := slices.IndexFunc(all, func(set scaleset.RunnerScaleSet) bool { return made.ID != 0 && set.ID == made.ID && named(&set, name) }); i >= 0 {
 		var err error
 		if other >= 0 { // ours works as well under the name it has
 			want.Name = all[i].Name
@@ -262,11 +262,9 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 		}
 		return made, nil, err
 	}
-	if other >= 0 {
-		return ScaleSet{}, &Taken{ID: int64(all[other].ID), Name: all[other].Name}, nil
-	}
 	if made.ID != 0 {
-		// It can stand in another group, where it would draw jobs nobody serves.
+		// It can stand in another group, where it would draw jobs nobody serves, or have
+		// other labels, which GitHub never changes.
 		found, err := still(ctx, c, made.ID)
 		if found {
 			err = c.DeleteRunnerScaleSet(ctx, made.ID)
@@ -274,6 +272,9 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 		if err != nil {
 			return ScaleSet{}, nil, err
 		}
+	}
+	if other >= 0 {
+		return ScaleSet{}, &Taken{ID: int64(all[other].ID), Name: all[other].Name}, nil
 	}
 	ctx, cancel := making(ctx)
 	defer cancel()
@@ -285,11 +286,16 @@ func put(ctx context.Context, c *scaleset.Client, all []scaleset.RunnerScaleSet,
 	return made, nil, nil
 }
 
+// named reports that set takes the jobs for name and no others, as far as GitHub says.
+func named(set *scaleset.RunnerScaleSet, name string) bool {
+	return len(set.Labels) == 0 || len(set.Labels) == 1 && urlform.EqualASCIIFold(set.Labels[0].Name, name)
+}
+
 // Delete deletes ss, which manade made at scope, and then its runner group, where it
 // has one that no other scale set stands in. What is gone already counts as deleted.
 // A failure is counted as a scale set error.
 func (s *ScaleSets) Delete(ctx context.Context, scope *config.Scope, ss ScaleSet) error {
-	err := s.named(ctx, scope)
+	err := s.renamed(ctx, scope)
 	if err == nil {
 		if err = s.remove(ctx, scope, ss); err != nil {
 			err = failed("deleting scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
@@ -301,9 +307,9 @@ func (s *ScaleSets) Delete(ctx context.Context, scope *config.Scope, ss ScaleSet
 	return err
 }
 
-// named answers an error where scope's name can be another repository's or
+// renamed answers an error where scope's name can be another repository's or
 // organization's now, at which a scale set's number would be one of that.
-func (s *ScaleSets) named(ctx context.Context, scope *config.Scope) error {
+func (s *ScaleSets) renamed(ctx context.Context, scope *config.Scope) error {
 	if scope.Kind == config.ScopeOrg {
 		id, err := s.rest.organization(ctx, scope)
 		if err == nil && id != scope.Account {

@@ -32,6 +32,11 @@ type Pool interface {
 	StopWaitedFor(host string) int
 	StopLeaving(repository string) int
 	Check(host string) bool
+	// TakeOver has it work with a scale set or a runner group it did not make, false where
+	// that one is not in the way. PullImage has the hosts of a profile look for a newer
+	// image, and answers how many do.
+	TakeOver(scope string, name *pool.TakenName, record func(id int, group int64) error) (bool, error)
+	PullImage(ctx context.Context, profile string) int
 }
 
 func entryOwners() []*httpwire.Owner {

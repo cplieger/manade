@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
@@ -38,12 +39,13 @@ const (
 // inside it.
 var runStates = [...]string{"queued", "in_progress", "waiting"}
 
-// QueuedJob is a queued job whose only label is a profile's name. Name is
-// GitHub's text.
+// QueuedJob is a queued job whose only label is a profile's name, or with no Profile one
+// whose Labels no profile answers to. Name and Labels are GitHub's text.
 type QueuedJob struct {
 	Created time.Time
 	Name    string
 	Profile string
+	Labels  []string
 	// Repo is its repository's key.
 	Repo  string
 	RunID int64
@@ -273,13 +275,15 @@ func (s *Sweep) window(repo *config.Place, state string, total int) {
 	}
 }
 
-// jobs lists run id's queued jobs a profile can take. A run whose last read
-// showed none, and that need not be fresh, is read again only after
+// ofProfile reports a job that a profile can take.
+func ofProfile(j QueuedJob) bool { return j.Profile != "" }
+
+// jobs lists run id's queued jobs. A run whose last read showed none that a profile can take, and that need not be fresh, is read again only after
 // coldRead, because a started run's list changes with every step and each
 // read is billed.
 func (s *Sweep) jobs(ctx context.Context, repo *config.Place, id int64, fresh bool) ([]QueuedJob, error) {
 	key := memoKey{repo: repo.Key, run: id}
-	if m, ok := s.memo[key]; ok && (s.now().Before(m.next) || (!fresh && len(m.jobs) == 0 && s.now().Sub(m.read) < coldRead)) {
+	if m, ok := s.memo[key]; ok && (s.now().Before(m.next) || (!fresh && !slices.ContainsFunc(m.jobs, ofProfile) && s.now().Sub(m.read) < coldRead)) {
 		return m.jobs, nil
 	}
 	m := memo{read: s.now()}
@@ -295,9 +299,21 @@ func (s *Sweep) jobs(ctx context.Context, repo *config.Place, id int64, fresh bo
 
 var errNoCreated = errors.New("a queued job carries no created_at")
 
-// queued keeps a jobs page's queued jobs whose only label is a profile's. A
-// kept job without created_at fails the page: its zero time would rank it
-// oldest in the one queue.
+// githubsOwn are how the labels of GitHub's own runners begin.
+var githubsOwn = []string{"ubuntu-", "windows-", "macos-"}
+
+// others answers the labels of a job that no profile takes, nil for one of GitHub's own
+// runners.
+func others(labels []string) []string {
+	if len(labels) == 0 || len(labels) == 1 && slices.ContainsFunc(githubsOwn, func(own string) bool { return strings.HasPrefix(urlform.FoldHostASCII(labels[0]), own) }) {
+		return nil
+	}
+	return labels
+}
+
+// queued keeps a jobs page's queued jobs. One whose only label is a profile's
+// and that has no created_at fails the page: its zero time would rank it
+// oldest in the one queue. Of the others such a one is left out.
 func (s *Sweep) queued(id int64, body []byte, m *memo) error {
 	var page struct {
 		Jobs []struct {
@@ -311,14 +327,22 @@ func (s *Sweep) queued(id int64, body []byte, m *memo) error {
 		return err
 	}
 	for _, j := range page.Jobs {
-		if len(j.Labels) != 1 || j.Status != "queued" {
+		if j.Status != "queued" {
 			continue
 		}
-		if p, ok := s.profiles[urlform.FoldHostASCII(j.Labels[0])]; ok {
-			if j.Created.IsZero() {
-				return errNoCreated
-			}
+		p, known := "", false
+		if len(j.Labels) == 1 {
+			p, known = s.profiles[urlform.FoldHostASCII(j.Labels[0])]
+		}
+		switch {
+		case known && j.Created.IsZero():
+			return errNoCreated
+		case known:
 			m.jobs = append(m.jobs, QueuedJob{Created: j.Created, Name: j.Name, Profile: p, RunID: id})
+		default:
+			if l := others(j.Labels); l != nil && !j.Created.IsZero() {
+				m.jobs = append(m.jobs, QueuedJob{Created: j.Created, Name: j.Name, Labels: l, RunID: id})
+			}
 		}
 	}
 	return nil

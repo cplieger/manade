@@ -45,6 +45,10 @@ const (
 	jobHostNotReady       JobReason = "host_not_ready"
 	JobNoHostServing      JobReason = "no_host_serving"
 	jobTooLarge           JobReason = "too_large"
+	// The two of a job that no profile takes: none has its labels, or the one that has
+	// them may not serve its repository.
+	JobNoProfile      JobReason = "no_profile"
+	JobProfileRefuses JobReason = "profile_refuses"
 )
 
 // JobReasons is every JobReason, nearest running first; a tie for the
@@ -52,6 +56,7 @@ const (
 var JobReasons = []JobReason{
 	JobStarting, jobAwaitingAssignment, jobUnassignable, jobScopeNotServed, JobProfileLimit, jobHeldForOlder,
 	JobWaitingForSlot, jobImagePulling, jobProving, jobHostNotReady, JobNoHostServing, jobTooLarge,
+	JobProfileRefuses, JobNoProfile,
 }
 
 // The details beside a reason that names a cause of its own: a scope not
@@ -63,7 +68,7 @@ const (
 	DetailNotConnected       = "github_not_connected"
 	detailHeldByOtherPool    = "held_by_other_pool"
 	detailScaleSetLost       = "scale_set_lost"
-	detailNameTaken          = "name_taken"
+	DetailNameTaken          = "name_taken"
 	detailForeignJob         = "foreign_job"
 	detailPublic             = "public"
 	DetailVisibilityUnproved = "visibility_unproved"
@@ -88,7 +93,9 @@ type Waiting struct {
 	// other pool's owner beside held_by_other_pool.
 	Detail, HeldBy string
 	Hosts          []HostWait
-	RunID          int64
+	// Labels are the job's, beside JobNoProfile.
+	Labels []string
+	RunID  int64
 	// Runners and Limit are the profile's runners and slots and its
 	// max_runners, beside JobProfileLimit.
 	Runners, Limit int
@@ -140,7 +147,28 @@ func (g *generation) waiting(now time.Time, a *allocation) []Waiting {
 			out = append(out, w)
 		}
 	}
-	return append(out, g.unensured()...)
+	return slices.Concat(out, g.unensured(), g.unmatched())
+}
+
+// unmatched answers the queued jobs that no profile takes. A runner that is not ours can
+// still take one of them.
+func (g *generation) unmatched() (out []Waiting) {
+	for i := range g.cfg.Repos {
+		r := g.repos[g.cfg.Repos[i].Key]
+		for _, j := range r.jobs {
+			w := Waiting{Repo: r.cfg.Key, Profile: j.Profile, Created: j.Created, Name: j.Name, RunID: j.RunID, Labels: j.Labels}
+			switch {
+			case j.Profile == "":
+				w.Reason = JobNoProfile
+			case !r.cfg.Serves(j.Profile):
+				w.Reason = JobProfileRefuses
+			default:
+				continue
+			}
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // takenBack answers the queued jobs that GitHub has taken back since the last poll, each
@@ -336,7 +364,7 @@ func (g *generation) unensured() []Waiting {
 // unensuredDetail names why sc has no scale set of profile.
 func (sc *scope) unensuredDetail(profile string) string {
 	if _, taken := sc.taken[profile]; taken && sc.ensureErr == nil {
-		return detailNameTaken
+		return DetailNameTaken
 	}
 	return ensureDetail(sc.ensureErr)
 }

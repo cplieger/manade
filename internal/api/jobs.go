@@ -44,7 +44,7 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "jobs.stop", Method: http.MethodPost, Path: "/jobs/{id}/stop", Access: scoped(signin.RightJobs), Owners: owners, Status: http.StatusAccepted,
-			Summary: "End a job", Description: "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.",
+			Summary: "End a job", Description: "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.JobNotFound, codes.JobNotStarted, codes.JobOutOfReach},
 		},
 	}, []httpwire.Binding{
@@ -231,7 +231,7 @@ func repositoryOf(snap *pool.Snapshot, w *pool.Waiting) string {
 }
 
 func waitOf(w *pool.Waiting) *wire.JobWait {
-	out := &wire.JobWait{Reason: wire.WaitReason(w.Reason), Detail: w.Detail, HeldBy: w.HeldBy, Runners: count(w.Runners), Limit: count(w.Limit)}
+	out := &wire.JobWait{Reason: wire.WaitReason(w.Reason), Detail: w.Detail, HeldBy: w.HeldBy, Labels: w.Labels, Runners: count(w.Runners), Limit: count(w.Limit)}
 	for _, h := range w.Hosts {
 		out.Hosts = append(out.Hosts, wire.HostWait{Host: h.Host, Reason: wire.HostWaitReason(h.Reason), Detail: h.Detail, Runners: count(h.Runners), Limit: count(h.Limit)})
 	}

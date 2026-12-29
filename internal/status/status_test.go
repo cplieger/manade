@@ -124,7 +124,7 @@ func TestWhatIsWrong(t *testing.T) {
 		"rights that the App lacks": {func(f *Facts) {
 			f.Known.Accounts[0].Missing = []string{"administration:write", "actions_variables:write"}
 		}, "account_rights_missing:5:administration:write actions_variables:write"},
-		"a repository with no runner":    {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "name_taken"} }, "place_not_served:repository:12:name_taken"},
+		"a repository with no runner":    {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "public"} }, "place_not_served:repository:12:public"},
 		"an organization with no runner": {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: "ensure_failed"} }, "place_not_served:organization:7:small:ensure_failed"},
 		"a place that is not tried yet": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailVisibilityUnproved, Pending: true}
@@ -135,6 +135,15 @@ func TestWhatIsWrong(t *testing.T) {
 		"a place whose key is gone": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailNotConnected}
 		}, ""},
+		"jobs that no kind takes": {func(f *Facts) {
+			for _, w := range []pool.Waiting{{Reason: pool.JobNoProfile, Created: at.Add(-time.Hour)}, {Reason: pool.JobProfileRefuses, Created: at.Add(-11 * time.Minute)}, {Reason: pool.JobNoProfile, Created: at}, {Reason: pool.JobStarting, Created: at.Add(-time.Hour)}} {
+				w.Repo = "repo/5/12"
+				f.Pool.Waiting = append(f.Pool.Waiting, w)
+			}
+		}, "jobs_without_profile:12:2"},
+		"a name that is taken": {func(f *Facts) {
+			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: pool.DetailNameTaken, Taken: []pool.TakenName{{Profile: "small", ID: 9, Group: true}}}
+		}, "name_taken:organization:7:small:runner_group"},
 		"a variable that may not be set": {func(f *Facts) { f.Pool.Repos[0].Route.State = pool.RouteForbidden }, "runner_variable_not_set:12:forbidden"},
 		"a full store":                   {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 100, MaxBytes: 100, DiskBytes: 1 << 40} }, "store_limit_reached:manade:100"},
 		"a listener that is closed":      {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},

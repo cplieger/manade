@@ -52,6 +52,11 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Codes: unknown,
 		},
 		{
+			Name: "runs.blocked", Method: http.MethodGet, Path: one + "/blocked", Access: scoped(signin.RightLogs),
+			Summary: "List the names that a job was kept from", Description: "Answers the names that a job's machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine's network. The machine does not know which of its jobs asked for a name, so it can be that of another one that ran beside it. A job chooses the names, so it asks for the right logs.",
+			Params: params, Response: reflect.TypeFor[wire.BlockedNames](), Codes: unknown,
+		},
+		{
 			Name: "runs.clear", Method: http.MethodPost, Path: "/runs/clear", Access: scoped(signin.RightHistory),
 			Summary: "Delete finished jobs", Description: "Deletes the jobs that ended before a time, with what they left, and answers how many they were. They do not come back. A repeat deletes those that ended before that time and were not there yet.",
 			Request: reflect.TypeFor[wire.ClearRuns](), Response: reflect.TypeFor[wire.RunsCleared](),
@@ -82,12 +87,19 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			}
 			v := runView(&r)
 			if left != (store.Left{}) {
-				v.Left = &wire.RunLeft{Log: config.Amount(left.Log), Diagnostics: config.Amount(left.Diagnostics)}
+				v.Left = &wire.RunLeft{Log: config.Amount(left.Log), Diagnostics: config.Amount(left.Diagnostics), Blocked: count(left.Blocked)}
 			}
 			return v, nil
 		}),
 		httpwire.BindProducer("runs.log", evidence(o, "log.txt", func(b *store.Blob) []byte { return []byte(b.Log) })),
 		httpwire.BindProducer("runs.diagnostics", evidence(o, "diagnostics.tar", func(b *store.Blob) []byte { return b.Diag })),
+		httpwire.Bind("runs.blocked", func(ctx context.Context, c runCall) (wire.BlockedNames, error) {
+			left, found, err := o.Store.Evidence(ctx, uint64(c.Params.ID)) //nolint:gosec // G115: at least 1
+			if err != nil || !found || len(left.Blocked) == 0 {
+				return wire.BlockedNames{}, cmp.Or(err, error(errNoRun))
+			}
+			return wire.BlockedNames{Names: left.Blocked}, nil
+		}),
 		httpwire.Bind("runs.clear", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.ClearRuns, httpwire.None]) (wire.RunsCleared, error) {
 			n, err := o.Store.ClearRuns(ctx, actor(ctx), c.Body.Before)
 			return wire.RunsCleared{Runs: config.Amount(n)}, err

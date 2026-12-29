@@ -103,6 +103,13 @@ func (f *fakeBackend) Subscribe(ctx context.Context) (<-chan Runner, error) {
 	return out, nil
 }
 
+func (f *fakeBackend) PullImage(profile string) error {
+	if profile != "small" {
+		return ErrUnknownProfile
+	}
+	return f.err
+}
+
 func (f *fakeBackend) Probe(ctx context.Context) (ProbeReport, error) {
 	if f.probe != nil {
 		return f.probe(ctx)

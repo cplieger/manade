@@ -22,7 +22,7 @@ import (
 // work together whatever their Minors, so what came with a Minor is asked only
 // of a host that has it. TestTheVersionFitsTheDocument says when to raise
 // which; a new protection raises Major although no document shows it.
-var Version = httpwire.APIVersion{Major: 1, Minor: 1}
+var Version = httpwire.APIVersion{Major: 1, Minor: 2}
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -452,6 +452,12 @@ type ProfileStatus struct {
 	Failure  string `json:"failure,omitempty"`
 	Failures Count  `json:"failures"`
 	Ready    bool   `json:"ready"`
+}
+
+// imagePull is a POST /images/pull body.
+type imagePull struct {
+	// Profile is whose image to look for.
+	Profile string `json:"profile"`
 }
 
 // OwnAddressStatus is what the host knows of the machine's public IPv4

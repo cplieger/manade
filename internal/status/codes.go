@@ -34,8 +34,10 @@ const (
 	codeAccountNoKey         ConditionCode = "account_without_key"
 	codeQueueUnread          ConditionCode = "queue_unread"
 	codeAccountRightsMissing ConditionCode = "account_rights_missing"
+	codeNameTaken            ConditionCode = "name_taken"
 	codePlaceNotServed       ConditionCode = "place_not_served"
 	codeRunnerVariableNotSet ConditionCode = "runner_variable_not_set"
+	codeJobsUnmatched        ConditionCode = "jobs_without_profile"
 	codeSettingsUnreadable   ConditionCode = "settings_unreadable"
 	codeStoreEndUnknown      ConditionCode = sqlitestore.CondUnknown
 	codeStoreFull            ConditionCode = sqlitestore.CondFull
@@ -67,6 +69,8 @@ const (
 	factFields      = "field_count"
 	factRights      = "rights"
 	factState       = "state"
+	factKind        = "kind"
+	factNumber      = "number"
 	factReadAt      = "read_at"
 	factNotAfter    = "not_after_at"
 	factFingerprint = "root_fingerprint"
@@ -136,8 +140,13 @@ var Codes = slices.Concat(health.Codes{
 		text(factRights, "The rights as GitHub writes them, with a space between two.")),
 	code(codePlaceNotServed, subjectPlace, health.LevelProblem, "A repository or an organization gets no runner. The id is repository:<GitHub's number> or organization:<GitHub's number>:<kind of job>.",
 		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served.")),
+	code(codeNameTaken, subjectPlace, health.LevelProblem, "Something that manade did not make has the name of a kind of job at GitHub, so jobs of that kind wait there. The id is repository:<GitHub's number>:<kind of job> or organization:<GitHub's number>:<kind of job>. connections.take_over has manade work with it, if it is yours.",
+		health.FactSpec{Name: factKind, Kind: health.FactText, Values: []string{"scale_set", "runner_group"}, Meaning: "What it is."},
+		text(factNumber, "GitHub's number of it.")),
 	code(codeRunnerVariableNotSet, subjectRepository, health.LevelWarning, "The runner variable of a repository is not what it should be, so jobs that name no kind go to GitHub's runners or to none.",
 		health.FactSpec{Name: factState, Kind: health.FactText, Values: []string{"names_no_profile", "forbidden", "failed"}, Meaning: "Somebody has set it to a kind that the repository may not use, the key may not write it, or the writing failed."}),
+	code(codeJobsUnmatched, subjectRepository, health.LevelWarning, "Jobs of a repository have waited for more than ten minutes for a kind of job that there is not, or that may not serve it. jobs.list names them.",
+		reading(number(factWaiting, "How many jobs."))),
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
 	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),

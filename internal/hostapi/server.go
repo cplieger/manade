@@ -44,6 +44,9 @@ type Backend interface {
 	// closes the channel; it may close it early for a reader that lags. A
 	// host that is not up answers ErrWaitingForSection or ErrStarting.
 	Subscribe(ctx context.Context) (<-chan Runner, error)
+	// PullImage has the image of profile looked for now, and returns at once. It fails
+	// with ErrUnknownProfile.
+	PullImage(profile string) error
 	// Probe runs the egress probe, after any run in progress ends.
 	Probe(ctx context.Context) (ProbeReport, error)
 	// ProbeDeadline bounds a probe request: two runs of the current plan.
@@ -204,6 +207,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /runners/all", s.bounded(callBound, api))
 	mux.Handle("DELETE /runners/{name}", s.bounded(deleteBound, api))
 	mux.Handle("GET /runners/{name}/logs", s.bounded(callBound, api))
+	mux.Handle("POST /images/pull", s.bounded(quickTimeout, api))
 	mux.Handle("POST /section/deliver", s.bounded(callBound, api))
 	mux.Handle("POST /probe/run", s.probeBounded(api))
 	mux.Handle("/", api)
@@ -221,6 +225,12 @@ func (s *Server) bindings() []httpwire.Binding {
 		httpwire.BindProducer("runners.logs", s.logs),
 		httpwire.BindStream("events.stream", http.HandlerFunc(s.events)),
 		httpwire.Bind("probe.run", s.probe),
+		httpwire.Bind("images.pull", func(ctx context.Context, c httpwire.Call[none, none, imagePull, none]) (none, error) {
+			if err := s.backend.PullImage(c.Body.Profile); err != nil {
+				return none{}, s.refusal(ctx, err)
+			}
+			return none{}, nil
+		}),
 		httpwire.Bind("section.deliver", s.deliverSection),
 	}
 }

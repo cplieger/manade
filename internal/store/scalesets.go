@@ -56,13 +56,34 @@ func (s *Store) DropScaleSet(ctx context.Context, ss ScaleSet, at time.Time) err
 func (s *Store) RecordScaleSets(ctx context.Context, sets []ScaleSet) error {
 	return s.save(ctx, func(t tx) error {
 		for i := range sets {
-			ss := &sets[i]
-			if err := t.exec(`insert into scale_sets(scope, profile, github_id, runner_group, ensured_at) values(?, ?, ?, ?, ?)
-				on conflict(scope, profile) do update set github_id = excluded.github_id, runner_group = excluded.runner_group, ensured_at = excluded.ensured_at`,
-				ss.Scope, ss.Profile, ss.ID, ss.Group, ms(ss.EnsuredAt)); err != nil {
+			if err := putScaleSet(t, &sets[i]); err != nil {
 				return err
 			}
 		}
 		return nil
+	})
+}
+
+func putScaleSet(t tx, ss *ScaleSet) error {
+	return t.exec(`insert into scale_sets(scope, profile, github_id, runner_group, ensured_at) values(?, ?, ?, ?, ?)
+		on conflict(scope, profile) do update set github_id = excluded.github_id, runner_group = excluded.runner_group, ensured_at = excluded.ensured_at`,
+		ss.Scope, ss.Profile, ss.ID, ss.Group, ms(ss.EnsuredAt))
+}
+
+// TakeOver records ss, a scale set or a runner group of place that manade did not make, as
+// its own, with who asked for it.
+func (s *Store) TakeOver(ctx context.Context, by *Actor, ss *ScaleSet, place string) error {
+	number := int64(ss.ID)
+	if ss.Group != 0 {
+		number = ss.Group
+	}
+	return s.save(ctx, func(t tx) error {
+		if err := putScaleSet(t, ss); err != nil {
+			return err
+		}
+		return write(t, &JournalEntry{
+			At: ss.EnsuredAt, Actor: *by, Action: actionTakenOver, Subject: place, Outcome: outcomeDone,
+			Facts: map[string]string{"profile": ss.Profile, "number": strconv.FormatInt(number, 10)},
+		})
 	})
 }

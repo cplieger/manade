@@ -21,6 +21,7 @@ var wantRows = map[string][]errcode.Code{
 	"runners.logs":    {"waiting_for_section", "starting", "unknown_runner", "invalid_path", "bad_query"},
 	"events.stream":   {"waiting_for_section", "starting"},
 	"probe.run":       {"waiting_for_section", "starting", "probe_timeout", "probe_cancelled"},
+	"images.pull":     {"waiting_for_section", "starting", "unknown_profile", "invalid_body"},
 	"section.deliver": {"waiting_for_section", "starting", "applying", "section_refused", "invalid_body"},
 }
 

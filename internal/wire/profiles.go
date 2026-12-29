@@ -1,6 +1,8 @@
 package wire
 
 import (
+	"time"
+
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/config"
 )
@@ -51,6 +53,7 @@ type ProfileView struct {
 
 // ProfileOffers is what can be done with a kind of job.
 type ProfileOffers struct {
+	Pull   httpwire.Offer[httpwire.None] `offer:"profiles.pull"`
 	Delete httpwire.Offer[httpwire.None] `offer:"profiles.delete"`
 }
 
@@ -62,8 +65,31 @@ type ProfileState struct {
 	// jobs still do.
 	Serves  []RepositoryName `json:"serves"`
 	Leaving []RepositoryName `json:"leaving"`
+	// Images is its image on each machine that it runs on and that is connected.
+	Images []ProfileImage `json:"images"`
+	// PullAskedAt is when somebody asked for a newer image last. That has ended on a
+	// machine whose checked_at or failed_at is later.
+	PullAskedAt time.Time `json:"pull_asked_at,omitzero"`
 	// Stopped is why it runs nowhere until its settings are repaired.
 	Stopped []ProfileFault `json:"stopped,omitempty"`
+}
+
+// ProfileImage is the image of a kind of job on one machine.
+type ProfileImage struct {
+	// CheckedAt is when the machine last found it to be the newest, and FailedAt when a
+	// look for a newer one last failed, with a code for why in Failure.
+	CheckedAt time.Time `json:"checked_at,omitzero"`
+	FailedAt  time.Time `json:"failed_at,omitzero"`
+	Failure   string    `json:"failure,omitempty"`
+	Host      string    `json:"host"`
+	Image     string    `json:"image"`
+	// Digest is of the one that jobs get now, left out while there is none.
+	Digest string `json:"digest,omitempty"`
+	// Reason is a code for why the machine can start no job of the kind now, and Detail
+	// says it in the machine's own words, both left out where it can.
+	Reason string `json:"reason,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Ready  bool   `json:"ready"`
 }
 
 // RepositoryName is a repository by GitHub's number and by its name, which is left out

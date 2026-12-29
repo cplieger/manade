@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -85,14 +86,14 @@ func (c *caller) remove(t *testing.T, path, tag string) {
 
 func quoted(tag string) string { return `"` + tag + `"` }
 
-// Three real jobs of a private repository wait at GitHub, "closed", "open" and
-// "stopped", in the same workflow run as this test. manade takes them, on two
-// machines that joined over TLS, ends the third when it is asked to, and leaves no runner at GitHub and no
-// container behind. The jobs check for themselves what they reach. Then the
+// Three real jobs of a private repository wait at GitHub, "closed" and "open" in the
+// same workflow run as this test and "stopped" in one of its own, which the workflow
+// deletes afterwards. manade takes them, on two machines that joined over TLS, ends the
+// third when it is asked to, and leaves no runner at GitHub and no container behind. The jobs check for themselves what they reach. Then the
 // repository is served no more, and manade takes its scale sets and its variable
 // away at GitHub, and lets the machines go. All of it is asked for over the API.
 func TestARealJobRunsAndLeavesNothing(t *testing.T) {
-	gh := realGitHub{repo: need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), key: need(t, "MANADE_TEST_TOKEN")}
+	gh := realGitHub{repo: need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), toEnd: need(t, "RUN_TO_END"), key: need(t, "MANADE_TEST_TOKEN")}
 	before := gh.runners(t) // a key that has run out ends the test here, with its sentence
 	if gw := dockerRun(t, "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"); gw != realGateway {
 		t.Fatalf("Docker's bridge has the address %s, and the jobs try %s", gw, realGateway)
@@ -106,6 +107,8 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	drop := func() { gh.dropSets(t); gh.dropVariable(t) }
 	drop() // what a run that was cut off left
 	t.Cleanup(drop)
+	// As those of an earlier installation, the second one for other jobs.
+	there, others := gh.makeSet(t, "manade-closed", "manade-closed"), gh.makeSet(t, "manade-open", "something-else")
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
 	code := setupCode(t, dir)
@@ -125,6 +128,16 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
 
+	me.takesOver(t, gh.number(t), "manade-closed", there)
+	me.takesOver(t, gh.number(t), "manade-open", others)
+	now := map[string]int{}
+	for _, s := range gh.sets(t) {
+		now[s.Name] = s.ID
+	}
+	if now["manade-closed"] != there || now["manade-open"] == others || now["manade-open"] == 0 {
+		t.Errorf("the scale sets are %v, want %d kept and %d made anew", now, there, others)
+	}
+	me.looksForImages(t, "manade-closed")
 	me.ends(t, &gh, "stopped")
 	for name, runner := range gh.await(t, "closed", "open") {
 		if runner == "" || !strings.Contains(out.String(), runner) {
@@ -142,6 +155,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 			}
 		}
 		return strings.Join(left, ", ")
+	}
+	if names := me.blocked(t, "closed"); !slices.Contains(names, "registry.npmjs.org") {
+		t.Errorf("the job was kept from %q, want the package server it tried among them", names)
 	}
 	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions) > 0 {
 		t.Errorf("after the jobs %+v is wrong, want nothing", s.Conditions)
@@ -208,6 +224,65 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if code := stop(); code != 0 {
 		t.Errorf("the control plane ended with %d the second time, want 0", code)
 	}
+}
+
+// takesOver has manade work with the scale set number, which has the name of the kind of
+// job profile at repository repo, once manade says that it is in the way.
+func (c *caller) takesOver(t *testing.T, repo int64, profile string, number int) {
+	t.Helper()
+	place := "repository:" + strconv.FormatInt(repo, 10)
+	inTheWay := func() bool {
+		return slices.ContainsFunc(read[wire.StatusView](t, c.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions, func(w health.Condition) bool {
+			it, _ := w.Facts.Text("number")
+			return w.Code == "name_taken" && w.ID == place+":"+profile && it == strconv.Itoa(number)
+		})
+	}
+	wait := func(want bool, what string) {
+		t.Helper()
+		for deadline := time.Now().Add(3 * time.Minute); inTheWay() != want; time.Sleep(2 * time.Second) {
+			if time.Now().After(deadline) {
+				t.Fatal(what)
+			}
+		}
+	}
+	wait(true, "manade does not say that somebody else's scale set is in the way")
+	if a := c.call(t, http.MethodPost, "/api/connections/take-over", wire.TakeOver{Place: wire.PlaceName(place), Profile: wire.ProfileName(profile), Kind: "scale_set", Number: wire.GitHubID(number)}); a.status != http.StatusAccepted {
+		t.Fatalf("taking the scale set over: %d %s", a.status, a.body)
+	}
+	wait(false, "the scale set that was taken over is still in the way")
+}
+
+// looksForImages has the machine of profile look for a newer image, and waits until it
+// has.
+func (c *caller) looksForImages(t *testing.T, profile string) {
+	t.Helper()
+	path := "/api/profiles/" + profile
+	a := c.call(t, http.MethodPost, path+"/pull", nil)
+	for deadline := time.Now().Add(3 * time.Minute); a.status == http.StatusConflict && time.Now().Before(deadline); a = c.call(t, http.MethodPost, path+"/pull", nil) {
+		time.Sleep(2 * time.Second) // its machine has not joined yet
+	}
+	asked := read[wire.ProfileView](t, a, http.StatusAccepted).State.PullAskedAt
+	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(2 * time.Second) {
+		images := read[wire.ProfileView](t, c.call(t, http.MethodGet, path, nil), http.StatusOK).State.Images
+		if len(images) == 1 && images[0].CheckedAt.After(asked) && images[0].Digest != "" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("asked at %v the images are %+v", asked, images)
+		}
+	}
+}
+
+// blocked answers the names that the finished job name was kept from.
+func (c *caller) blocked(t *testing.T, name string) []string {
+	t.Helper()
+	for _, r := range read[httpwire.List[wire.RunView]](t, c.call(t, http.MethodGet, "/api/runs", nil), http.StatusOK).Items {
+		if r.Job == name {
+			return read[wire.BlockedNames](t, c.call(t, http.MethodGet, "/api/runs/"+strconv.FormatInt(int64(r.ID), 10)+"/blocked", nil), http.StatusOK).Names
+		}
+	}
+	t.Fatalf("the history does not have the job %s", name)
+	return nil
 }
 
 // ends ends the job name once it runs, and waits until GitHub and the history know it.
@@ -301,7 +376,7 @@ func realHost(t *testing.T, name, code string) string {
 
 // realGitHub reads the repository's workflow run and runners with the test's
 // key.
-type realGitHub struct{ repo, run, key string }
+type realGitHub struct{ repo, run, toEnd, key string }
 
 // dropSets deletes the scale sets the test's profiles have at the repository, since
 // manade takes none over that another run of it made.
@@ -315,6 +390,20 @@ func (g *realGitHub) dropSets(t *testing.T) {
 			t.Errorf("deleting the test's scale sets: %v", err)
 		}
 	}
+}
+
+// makeSet makes a scale set called name for the jobs that ask for label at the
+// repository, and answers its number.
+func (g *realGitHub) makeSet(t *testing.T, name, label string) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	c, _ := g.read(ctx, t)
+	s, err := c.CreateRunnerScaleSet(ctx, &scaleset.RunnerScaleSet{Name: name, RunnerGroupID: 1, Labels: []scaleset.Label{{Name: label, Type: "System"}}})
+	if err != nil {
+		t.Fatalf("making a scale set: %v", err)
+	}
+	return s.ID
 }
 
 // dropVariable deletes the repository's runner variable. One that is there before
@@ -422,7 +511,7 @@ func (g *realGitHub) conclusion(t *testing.T, name string) string {
 		var l struct {
 			Jobs []struct{ Name, Conclusion string } `json:"jobs"`
 		}
-		g.get(t, "/actions/runs/"+g.run+"/jobs?per_page=100", &l)
+		g.get(t, "/actions/runs/"+g.toEnd+"/jobs?per_page=100", &l)
 		for _, j := range l.Jobs {
 			if j.Name == name && j.Conclusion != "" {
 				return j.Conclusion

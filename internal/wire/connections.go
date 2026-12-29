@@ -108,3 +108,27 @@ type Reading struct {
 type TakeAccount struct {
 	Account GitHubID `json:"account"`
 }
+
+// PlaceName is a repository or an organization at GitHub, by its number:
+// repository:<number> or organization:<number>.
+type PlaceName string
+
+// Bytes bounds one.
+func (PlaceName) Bytes() (least, most int) { return 12, 64 }
+
+// TakenKind is what has a name at GitHub.
+type TakenKind string
+
+// Values are a scale set, and an organization's runner group.
+func (TakenKind) Values() []string { return []string{"scale_set", "runner_group"} }
+
+// TakeOver names a scale set or a runner group at GitHub that manade did not make, as the
+// condition name_taken of status.get does.
+type TakeOver struct {
+	Place   PlaceName   `json:"place"`
+	Profile ProfileName `json:"profile"`
+	// Kind and Number are together the thing: scale sets and runner groups are numbered
+	// apart.
+	Kind   TakenKind `json:"kind"`
+	Number GitHubID  `json:"number"`
+}
