@@ -690,7 +690,7 @@ func sameSpec(a, b *config.Profile) bool {
 func (sc *scope) carry(o *scope) {
 	sc.proof, sc.read, sc.failed, sc.above = o.proof, o.read, o.failed, o.above
 	sc.unregister, sc.public, sc.wanted = o.unregister, o.public, o.wanted
-	sc.unsure = sc.unsure || o.unsure
+	sc.unsure, sc.ensureErr = sc.unsure || o.unsure, o.ensureErr
 	sc.taken = maps.Clone(o.taken)
 	maps.DeleteFunc(sc.taken, func(profile string, _ github.Taken) bool { return !sc.cfg.Serves(profile) })
 	if o.cfg.Name != sc.cfg.Name || !slices.Equal(o.cfg.Repos, sc.cfg.Repos) {

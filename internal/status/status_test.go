@@ -198,6 +198,7 @@ func first(c health.Condition) string {
 func TestTheSeriesOfTheMetric(t *testing.T) {
 	t.Parallel()
 	f := well()
+	f.Pool.Scopes = append(f.Pool.Scopes, pool.ScopeStatus{Scope: "org/7/small", Serving: true})
 	w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
 	read := func() (all, on []string) {
 		t.Helper()
@@ -220,7 +221,7 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 		t.Errorf("%q are wrong, want nothing", on)
 	}
 	for _, want := range []string{
-		"host_disconnected nas", "profile_not_ready small", "connection_unusable home", "account_without_key 5", "queue_unread 12", "place_not_served repository:12",
+		"host_disconnected nas", "profile_not_ready small", "connection_unusable home", "account_without_key 5", "queue_unread 12", "place_not_served repository:12", "name_taken repository:12:small", "name_taken organization:7:small", "place_not_served organization:7:small",
 		"store_limit_reached manade", "no_connection ",
 	} {
 		if !slices.Contains(all, want) {
@@ -235,14 +236,21 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 			t.Errorf("no series of %s", c.Name)
 		}
 	}
+	if slices.Contains(all, "name_taken repository:12") {
+		t.Error("a series that can never be 1")
+	}
 	f.Pool.Hosts[0].State, f.Pool.Hosts[0].Status = pool.HostState(pool.HostDisconnected), nil
 	f.Pool.Scopes[0].Taken = []pool.TakenName{{Profile: "small", ID: 9}}
 	if _, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "profile_not_ready small"}) {
 		t.Errorf("%q are wrong", on)
 	}
 	w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("test: the file is gone") }
-	if _, on = read(); !slices.Equal(on, []string{"store_unreadable "}) {
-		t.Errorf("%q are wrong with a store that cannot be read", on)
+	before := all
+	if all, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "profile_not_ready small", "store_unreadable "}) || !slices.Equal(all, before) {
+		t.Errorf("%q are wrong with a store that cannot be read, want that and what was so before", on)
+	}
+	if first, _ := (&Watch{Read: w.Read}).All(t.Context()); len(first) != 1 || first[0].Code != string(codeStoreUnreadable) {
+		t.Errorf("%+v are wrong with a store that nobody has read yet", first)
 	}
 }
 

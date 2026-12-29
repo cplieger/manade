@@ -528,8 +528,14 @@ func TestATakenNameOutlivesASave(t *testing.T) {
 		t.Errorf("in the way after a save %+v, want %+v", got, other)
 	}
 	old, sc := r.p.scopes[app], &scope{cfg: &config.Scope{Key: app}}
+	if old.ensureErr == nil {
+		t.Error("the place counts as looked at, although GitHub did not answer")
+	}
 	if sc.carry(old); len(sc.taken) != 0 {
 		t.Errorf("in the way of a profile that serves it no more: %+v", sc.taken)
+	}
+	if sc.ensureErr != old.ensureErr {
+		t.Errorf("after a save GitHub's refusal is %v, want %v until it is asked again", sc.ensureErr, old.ensureErr)
 	}
 }
 
