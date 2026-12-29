@@ -168,8 +168,8 @@ func TestAKeyForGitHubFromConnectingToRemoving(t *testing.T) {
 	refused(t, a.serve(a.request(t, http.MethodDelete, "/forges/home?version=1", "")), http.StatusConflict, "connection_changed")
 	want[map[string]any](t, a.serve(a.request(t, http.MethodDelete, "/forges/home?version="+first.Version, "")), http.StatusOK)
 	refused(t, a.serve(a.request(t, http.MethodGet, "/connections/home", "")), http.StatusNotFound, "not_found")
-	if v := want[httpwire.List[wire.ConnectionView]](t, a.serve(a.request(t, http.MethodGet, "/connections", "")), http.StatusOK); v.Total != 1 || v.Items[0].Key != "work" {
-		t.Errorf("the list %+v, want work alone", v)
+	if v := want[httpwire.List[wire.ConnectionView]](t, a.serve(a.request(t, http.MethodGet, "/connections", "")), http.StatusOK); v.Total != 1 || v.Items[0].Key != "work" || len(v.Items[0].AlsoReaches) != 1 || v.Items[0].AlsoReaches[0].Connection != "" {
+		t.Errorf("the list %+v, want work alone, which reaches alice too, whom no key serves now", v)
 	}
 	if known, err := a.store.Accounts(t.Context()); err != nil || len(known) != 2 {
 		t.Errorf("accounts %+v, %v; want alice kept for another key of hers", known, err)

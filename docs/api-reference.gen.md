@@ -5037,8 +5037,9 @@ Members of ReachedAccount
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `connection` | string | yes | `1` to `256` bytes |
+| `connection` | string | no | `1` to `256` bytes |
 | `id` | integer | yes | `1` to `9007199254740991` |
+| `missing` | array of string | no | |
 | `name` | string | yes | |
 | `organization` | boolean | yes | |
 | `problem` | string | no | |

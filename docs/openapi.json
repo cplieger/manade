@@ -2340,6 +2340,12 @@
             "minimum": 1,
             "type": "integer"
           },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
@@ -2352,7 +2358,6 @@
         },
         "required": [
           "name",
-          "connection",
           "id",
           "organization"
         ],

@@ -1,4 +1,4 @@
-accounts: number, credential, name, organization, installation, read_at, missing, problem
+accounts: number, credential, name, organization, installation, read_at, taken, missing, problem
 ca: name, created_at, certificate, sealed_key = NULL
 credentials: key, name, kind, binding, sealed_text = NULL, problem
 early_exits: no rows

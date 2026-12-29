@@ -88,8 +88,11 @@ type ReachedAccount struct {
 	Name string `json:"name"`
 	// Problem is a code that says why the key cannot read it now, left out where it can.
 	Problem string `json:"problem,omitempty"`
-	// Connection is the key that serves it.
-	Connection   ConnectionKey `json:"connection"`
+	// Missing are the rights that the App lacks there, as for an account it serves.
+	Missing []string `json:"missing,omitempty"`
+	// Connection is the key that serves it, left out where that one was removed and the
+	// accounts are not read again yet.
+	Connection   ConnectionKey `json:"connection,omitempty"`
 	ID           GitHubID      `json:"id"`
 	Organization bool          `json:"organization"`
 }
