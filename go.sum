@@ -30,8 +30,8 @@ github.com/cplieger/go/httpcache/v2 v2.0.0-dev.2 h1:ETyq+/PwnEP5R8Bha+xYFwDqanK7
 github.com/cplieger/go/httpcache/v2 v2.0.0-dev.2/go.mod h1:1/x3Y+RrK2nJq6Mdn8zXyQi2mFFBjrLnQGgexft/hcw=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.44 h1:E8aLRJYjWo59ZoZTI+pfzcWVWeBkojxfAR/oAZpeMOo=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.44/go.mod h1:F9gAoDxrGKqYIv3YXarKkguQdpe4PHqwgOQNzaNbGhk=
-github.com/cplieger/go/httpserver/v3 v3.0.0-dev.86 h1:pHYMBdvmrK1TBw+s1mJrJdQNzeGV5U630NmkOkD/3Rw=
-github.com/cplieger/go/httpserver/v3 v3.0.0-dev.86/go.mod h1:rV6z/IYz1gR53bE5BRU3uhsYGr6JRrfxdbWbI5yRnW8=
+github.com/cplieger/go/httpserver/v3 v3.0.0-dev.88 h1:30G7jD74GUYaJF6Ha9aZxOu7hV5B1gYEqNpJQ4j/+2E=
+github.com/cplieger/go/httpserver/v3 v3.0.0-dev.88/go.mod h1:kTWgileeQvSr/AYalS4UjwfzSh33p9Fnh5B+bvQ31BY=
 github.com/cplieger/go/httpwire v1.0.0-dev.117 h1:t6Np3a6TOzQDZOsHjgzpkBcyxT4A8zRJzN9VxtjduaM=
 github.com/cplieger/go/httpwire v1.0.0-dev.117/go.mod h1:CfJKv6NlMJwGA0NKKZ03JRQGXBxOvkdlp31UMyuMnYo=
 github.com/cplieger/go/jsonx/v2 v2.0.0-dev.3 h1:W71ozSWSZijcjswAU49dWrY55FPBIOJNtiYnBPaBdn4=
