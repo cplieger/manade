@@ -235,3 +235,12 @@ func TestAListInPages(t *testing.T) {
 		t.Errorf("pages %q, the last from %d of %d; want ab, cd, e and back to cd", got, three.Offset, three.Total)
 	}
 }
+
+// The name that a key for GitHub has in the API stands in status.get and in the metrics,
+// so it is a plain one.
+func TestTheNameOfAKeyIsPlain(t *testing.T) {
+	a := newApp(t)
+	for _, key := range []string{"My key", "ghp/1", strings.Repeat("a", 129)} {
+		refused(t, a.serve(a.request(t, http.MethodPost, "/forges/check", `{"key":"`+key+`","token":"`+pasted+`","connection":{"name":"Home","keep":false}}`)), http.StatusUnprocessableEntity, "connection_invalid")
+	}
+}

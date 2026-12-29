@@ -41,10 +41,11 @@ func (a *app) atWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := github.ScaleSet{Scope: "repo/5/12", Name: "alice/app", Profile: "default"}
-	a.pool.now.Repos = []pool.RepoStatus{{Repo: "repo/5/12", Name: "alice/app"}}
+	a.pool.now.Repos = []pool.RepoStatus{{Repo: "repo/5/12", Name: "alice/app"}, {Repo: "repo/5/13", Name: "alice/web"}}
 	a.pool.now.Busy = []pool.BusyRunner{{Name: "r1"}}
 	a.pool.now.Waiting = []pool.Waiting{
 		{ScaleSet: set, Repo: "repo/5/12", Name: "deploy", RunID: 71, Created: ended.Add(2 * time.Minute), Reason: "scope_not_served", Detail: "held_by_other_pool", HeldBy: "other"},
+		{ScaleSet: github.ScaleSet{Scope: "repo/5/13", Name: "alice/web", Profile: "default"}, Assigned: true, Reason: "starting"},
 		{ScaleSet: set, Assigned: true, Reason: "waiting_for_slot", Hosts: []pool.HostWait{{Host: "default", Reason: "full", Runners: 4, Limit: 4}}},
 	}
 }
@@ -54,14 +55,11 @@ func (a *app) jobs(t *testing.T, query string) (out []string) {
 	l := want[httpwire.List[wire.JobView]](t, a.serve(a.request(t, http.MethodGet, "/jobs"+query, "")), http.StatusOK)
 	for i := range l.Items {
 		j := &l.Items[i]
-		if j.Repository != "alice/app" {
-			t.Errorf("%s is of %q", j.Job, j.Repository)
-		}
 		why := ""
 		if j.Waits != nil {
 			why = fmt.Sprint(" ", j.Waits.Reason, " ", j.Waits.HeldBy, len(j.Waits.Hosts))
 		}
-		out = append(out, fmt.Sprint(j.ID, " ", j.Job, " ", j.State, why))
+		out = append(out, fmt.Sprint(j.ID, " ", strings.TrimPrefix(j.Repository, "alice/"), "/", j.Job, " ", j.State, why))
 	}
 	return out
 }
@@ -70,17 +68,17 @@ func (a *app) jobs(t *testing.T, query string) (out []string) {
 func TestTheJobsThatRunOrWait(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
-	if got, want := a.jobs(t, ""), []string{"2 build running", "1 test running", "3 lint waiting waiting_for_slot 1", "0 deploy waiting scope_not_served other0"}; !slices.Equal(got, want) {
+	if got, want := a.jobs(t, ""), []string{"2 app/build running", "1 app/test running", "0 web/ waiting starting 0", "3 app/lint waiting waiting_for_slot 1", "0 app/deploy waiting scope_not_served other0"}; !slices.Equal(got, want) {
 		t.Errorf("%q\nwant %q", got, want)
 	}
-	if got := a.jobs(t, "?state=running&host=default"); !slices.Equal(got, []string{"1 test running"}) {
+	if got := a.jobs(t, "?state=running&host=default"); !slices.Equal(got, []string{"1 app/test running"}) {
 		t.Errorf("on one machine %q", got)
 	}
-	if got := a.jobs(t, "?repository=alice/web"); len(got) > 0 {
+	if got := a.jobs(t, "?repository=alice/web"); !slices.Equal(got, []string{"0 web/ waiting starting 0"}) {
 		t.Errorf("of another repository %q", got)
 	}
 	a.pool.now.Waiting = a.pool.now.Waiting[:1] // its runner has come since the store was read
-	if got := a.jobs(t, "?limit=1&state=waiting"); !slices.Equal(got, []string{"3 lint waiting starting 0"}) {
+	if got := a.jobs(t, "?limit=1&state=waiting"); !slices.Equal(got, []string{"3 app/lint waiting starting 0"}) {
 		t.Errorf("%q, want the job that has just got its runner", got)
 	}
 }
@@ -94,7 +92,8 @@ func TestAJobIsEnded(t *testing.T) {
 		return want[wire.JobView](t, a.serve(a.request(t, http.MethodGet, "/jobs/"+id, "")), http.StatusOK)
 	}
 	refused(t, a.serve(a.by(t, a.newKey(t, "looks", access.RightView), http.MethodPost, "/jobs/1/stop", "")), http.StatusForbidden, "auth_right_required")
-	for _, id := range []string{"2", "3"} {
+	for id, code := range map[string]string{"2": "job_out_of_reach", "3": "job_not_started"} {
+		refused(t, a.serve(a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "")), http.StatusConflict, code)
 		httpwiretest.Offers(t, a.api, get(id).Offers, func(string) *http.Request { return a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "") })
 	}
 	if o, err := get("1").Offers.Read(); err != nil || !canDo(o.Stop) {
@@ -207,7 +206,7 @@ func TestTheStatus(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
 	s := want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK)
-	if len(s.Conditions) != 1 || s.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 1, Waiting: 2}) {
+	if len(s.Conditions) != 1 || s.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 1, Waiting: 3}) {
 		t.Errorf("%+v, want that there is no key", s)
 	}
 	codes := want[health.Codes](t, a.serve(a.request(t, http.MethodGet, "/status/codes/all", "")), http.StatusOK)

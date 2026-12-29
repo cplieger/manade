@@ -148,7 +148,7 @@ func openJobs(ctx context.Context, o *Options) ([]job, error) {
 	for i := range snap.Waiting {
 		w := &snap.Waiting[i]
 		out = append(out, job{
-			QueuedAt: w.Created, State: wire.JobWaiting, Repository: nameOfPlace(&snap, w.Repo), Job: w.Name, Profile: w.Profile,
+			QueuedAt: w.Created, State: wire.JobWaiting, Repository: repositoryOf(&snap, w), Job: w.Name, Profile: w.Profile,
 			WorkflowRun: wire.RunID(w.RunID), Waits: waitOf(w),
 		})
 	}
@@ -183,8 +183,10 @@ func openRun(r *store.Run, snap *pool.Snapshot) job {
 	return j
 }
 
-// nameOfPlace is what people call the repository with key.
-func nameOfPlace(snap *pool.Snapshot, key string) string {
+// repositoryOf is what people call the repository of w. GitHub names none for a job that
+// it has just given to an organization's scale set.
+func repositoryOf(snap *pool.Snapshot, w *pool.Waiting) string {
+	key := cmp.Or(w.Repo, w.Scope)
 	i := slices.IndexFunc(snap.Repos, func(r pool.RepoStatus) bool { return r.Repo == key })
 	if i < 0 {
 		return ""
