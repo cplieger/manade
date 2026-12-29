@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -187,9 +188,16 @@ func first(c health.Condition) string {
 func TestSinceWhen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		f := well()
-		f.ListenerDown = true
-		w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
+		var down, closed atomic.Bool
+		down.Store(true)
+		w := &Watch{Read: func(context.Context) (*Facts, error) {
+			if closed.Load() {
+				return nil, errors.New("closed")
+			}
+			f := well()
+			f.ListenerDown = down.Load()
+			return f, nil
+		}}
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
 		go w.Run(ctx)
@@ -207,14 +215,14 @@ func TestSinceWhen(t *testing.T) {
 		if got := since(); !got.Equal(began) {
 			t.Errorf("since %v, want %v", got, began)
 		}
-		f.ListenerDown = false
+		down.Store(false)
 		time.Sleep(lookEvery)
 		synctest.Wait()
-		f.ListenerDown = true
+		down.Store(true)
 		if got := since(); !got.Equal(time.Now()) {
 			t.Errorf("since %v, want now", got)
 		}
-		w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("closed") }
+		closed.Store(true)
 		if _, err := w.Now(ctx); err == nil {
 			t.Error("a store that cannot be read says that all is well")
 		}
