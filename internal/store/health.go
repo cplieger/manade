@@ -79,8 +79,8 @@ func (s *Store) Space(ctx context.Context) (size, free int64, err error) {
 
 // The folders as Reach names them: DATA_DIR, and the one in it that holds the store.
 const (
-	FolderData  = "data"
-	FolderStore = "store"
+	folderData  = "data"
+	folderStore = "store"
 )
 
 // Reach answers for each folder who besides manade's own user can get at it, nil for
@@ -89,17 +89,17 @@ const (
 // does, so a look at them waits for nothing that the store does not wait for.
 func (s *Store) Reach() map[string]*filesafe.Reach {
 	unknown := &filesafe.Reach{Kind: filesafe.ReachUnproven}
-	out := map[string]*filesafe.Reach{FolderData: nil}
+	out := map[string]*filesafe.Reach{folderData: nil}
 	switch fi, err := os.Stat(s.dir); {
 	case err != nil:
-		out[FolderData] = unknown
+		out[folderData] = unknown
 	case fi.Mode()&0o002 != 0 && fi.Mode()&os.ModeSticky == 0:
-		out[FolderData] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits}
+		out[folderData] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits}
 	}
 	r, err := filesafe.CheckDataDir(filepath.Join(s.dir, Folder))
 	if err != nil {
 		r = unknown
 	}
-	out[FolderStore] = r
+	out[folderStore] = r
 	return out
 }
