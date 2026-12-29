@@ -38,7 +38,7 @@ func well() *Facts {
 			Serves:   []serving.Row{{Profile: "small", Account: 5, Repository: 12}},
 		},
 		Files: map[string]sqlitestore.State{"manade": {Bytes: 1, DiskBytes: 1 << 40}},
-		Reach: map[string]*filesafe.Reach{"data": nil, "store": nil, "backups": nil},
+		Reach: map[string]*filesafe.Reach{"data": nil, "store": nil},
 		Certs: &httpserver.CertFacts{},
 		Pool: pool.Snapshot{
 			At: at, Booted: true,
@@ -118,8 +118,8 @@ func TestWhatIsWrong(t *testing.T) {
 			f.Reach["store"] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits | filesafe.PrincipalGroupBits}
 		}, "data_reach_wide:store:folder:other"},
 		"a folder for everyone by a list": {func(f *Facts) {
-			f.Reach["backups"] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalEveryone}
-		}, "data_reach_wide:backups:folder:acl_everyone"},
+			f.Reach["store"] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalEveryone}
+		}, "data_reach_wide:store:folder:acl_everyone"},
 		"a folder that nobody can judge": {func(f *Facts) { f.Reach["store"] = &filesafe.Reach{Kind: filesafe.ReachUnproven} }, "data_reach_wide:store:folder:unproven"},
 		"a folder for a group": {func(f *Facts) {
 			f.Reach["store"] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalGroupBits}
@@ -252,7 +252,7 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	}
 	for _, want := range []string{
 		"host_disconnected nas", "profile_not_ready small", "connection_unusable home", "account_without_key 5", "queue_unread 12", "place_not_served repository:12", "name_taken repository:12:small", "name_taken organization:7:small", "place_not_served organization:7:small",
-		"store_limit_reached manade", "data_reach_wide store:folder", "data_reach_wide backups:folder", "no_connection ",
+		"store_limit_reached manade", "data_reach_wide store:folder", "data_reach_wide data:folder", "no_connection ",
 	} {
 		if !slices.Contains(all, want) {
 			t.Errorf("no series %q among %q", want, all)
