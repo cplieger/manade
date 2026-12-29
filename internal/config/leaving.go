@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/cplieger/go/errcode"
@@ -42,9 +43,12 @@ func gives(before, after *Settings, name string) (paths []string) {
 	if !ok || !still {
 		return nil
 	}
-	for _, host := range now.Hosts {
+	for _, host := range slices.Sorted(maps.Keys(after.Hosts)) {
 		h, had := before.Hosts[host]
-		if !had || !slices.Contains(was.Hosts, host) {
+		switch {
+		case !now.On(host), !had && slices.Contains(was.Hosts, every): // which had those to come
+			continue
+		case !had, !was.On(host):
 			paths = append(paths, ProfilePath(name)+".hosts")
 			continue
 		}

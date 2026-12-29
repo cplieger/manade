@@ -12,7 +12,6 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
-	"github.com/cplieger/manade/internal/settings"
 )
 
 func TestWhatAMachineDid(t *testing.T) {
@@ -96,15 +95,13 @@ func TestAScaleSetIsDroppedWithItsJournalRow(t *testing.T) {
 // serve saves settings that serve the repositories ids with the usual profile.
 func serve(t *testing.T, s *Store, ids ...int64) error {
 	t.Helper()
-	st, err := s.Settings(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	repos := map[string]config.Repository{}
-	for _, id := range ids {
-		repos[config.RepositoryKey(id)] = config.Repository{DefaultProfile: "default"}
-	}
-	return s.SaveSettings(t.Context(), &settings.Change{Who: "test", Repositories: &settings.Edit[map[string]config.Repository]{Tag: st.Tags["repositories"], Value: repos}})
+	return s.Edit(t.Context(), "test", func(set *config.Settings) error {
+		set.Repositories = map[string]config.Repository{}
+		for _, id := range ids {
+			set.Repositories[config.RepositoryKey(id)] = config.Repository{DefaultProfile: "default"}
+		}
+		return nil
+	})
 }
 
 func stateOf(r *serving.Row) string {
@@ -206,10 +203,9 @@ func TestARefusedSaveChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = s.SaveSettings(t.Context(), &settings.Change{
-		Who:          "test",
-		Repositories: &settings.Edit[map[string]config.Repository]{Tag: before.Settings.Tags["repositories"], Value: map[string]config.Repository{}},
-		History:      &settings.Edit[config.History]{Tag: before.Settings.Tags["history"], Value: config.History{Runs: 1, Evidence: 7}},
+	err = s.Edit(t.Context(), "test", func(set *config.Settings) error {
+		set.Repositories, set.History = nil, config.History{Runs: 1, Evidence: 7}
+		return nil
 	})
 	if bad, ok := errors.AsType[errcode.FieldErrors](err); !ok || len(bad) != 1 || bad[0].Path != "history.runs_days" {
 		t.Errorf("SaveSettings = %v, want history.runs_days refused", err)

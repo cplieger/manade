@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"time"
 
@@ -21,9 +22,15 @@ func serves(ctx context.Context, q sqlitestore.Queryer) ([]serving.Row, error) {
 }
 
 // Serve works out whose jobs the pool runs, by the settings and every repository
-// known.
+// known, and sees to it that each entry of the settings has a tag.
 func (s *Store) Serve(ctx context.Context) error {
-	return s.save(ctx, s.serveNow)
+	return s.save(ctx, func(t tx) error {
+		st, err := s.settings.Read(t.ctx, t)
+		if err != nil {
+			return err
+		}
+		return errors.Join(tagEntries(t, st.Settings, nil), s.serveNow(t))
+	})
 }
 
 func (s *Store) serveNow(t tx) error {

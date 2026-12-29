@@ -51,9 +51,6 @@ func (s *Sections) Part() sqlitestore.Part { return s.All.Part() }
 // State are the settings at one moment.
 type State struct {
 	Settings *config.Settings
-	// Tags are the sections' own, by name: an Edit carries the one it was read
-	// with.
-	Tags map[string]string
 	// Lost is what this version could not read of them: a field of another type,
 	// which has its default now.
 	Lost []config.Finding
@@ -63,7 +60,7 @@ type State struct {
 
 // Read answers the settings of q.
 func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, error) {
-	st := &State{Settings: &config.Settings{}, Tags: map[string]string{}, Revision: 1}
+	st := &State{Settings: &config.Settings{}, Revision: 1}
 	for _, one := range []func() error{
 		func() error { return read(ctx, q, s.Pool, &st.Settings.Pool, st) },
 		func() error { return read(ctx, q, s.Hosts, &st.Settings.Hosts, st) },
@@ -100,7 +97,7 @@ func read[T any](ctx context.Context, q sqlitestore.Queryer, sec *settings.Secti
 	if err != nil {
 		return err
 	}
-	*into, st.Tags[sec.Name] = got.Value, got.Tag
+	*into = got.Value
 	for _, f := range got.Invalid {
 		if f.Path == "body" && reflect.TypeFor[T]().Kind() == reflect.Map {
 			*into = *new(T) // nobody chose the usual host or profile
@@ -110,60 +107,63 @@ func read[T any](ctx context.Context, q sqlitestore.Queryer, sec *settings.Secti
 	return nil
 }
 
-// Edit is a section as somebody sends it, under the tag they read it with.
-type Edit[T any] struct {
-	Tag   string
-	Value T
-}
-
-// Change is one save. A section that is nil stays as it is.
-type Change struct {
-	Pool         *Edit[config.Pool]
-	Hosts        *Edit[map[string]config.Host]
-	Profiles     *Edit[map[string]config.Profile]
-	Repositories *Edit[map[string]config.Repository]
-	History      *Edit[config.History]
-	Installation *Edit[config.Installation]
-	Log          *Edit[config.Log]
-	// Who saves, and what tells two sendings of one save from two saves.
-	Who, Mark string
-}
-
-// Save sets the sections of c and answers the settings before and with them, and the
-// fields that differ. What the rules have against them is the caller's to ask.
-func (s *Sections) Save(ctx context.Context, tx *sqlitestore.Tx, c *Change) (before, after *State, changed []string, err error) {
+// Edit lets do change the settings and saves the sections that differ then. It answers
+// the settings before and after, and the fields that are new. What the rules have
+// against them is the caller's to ask. Where at names an entry, "hosts[nas]", that is
+// saved whole: what this version could not read of it counts as chosen from then on.
+func (s *Sections) Edit(ctx context.Context, tx *sqlitestore.Tx, who, at string, do func(*config.Settings) error) (before, after *State, changed []string, err error) {
 	if before, err = s.Read(ctx, tx); err != nil {
 		return nil, nil, nil, err
 	}
-	for _, one := range []func() error{
-		func() error { return set(ctx, tx, s.Pool, c.Pool, c, &changed) },
-		func() error { return set(ctx, tx, s.Hosts, c.Hosts, c, &changed) },
-		func() error { return set(ctx, tx, s.Profiles, c.Profiles, c, &changed) },
-		func() error { return set(ctx, tx, s.Repositories, c.Repositories, c, &changed) },
-		func() error { return set(ctx, tx, s.History, c.History, c, &changed) },
-		func() error { return set(ctx, tx, s.Installation, c.Installation, c, &changed) },
-		func() error { return set(ctx, tx, s.Log, c.Log, c, &changed) },
-	} {
-		if fault := one(); fault != nil {
-			return nil, nil, nil, fault
-		}
+	next, err := s.Read(ctx, tx) // of its own, for do to change
+	if err == nil {
+		err = do(next.Settings)
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	whole := ""
+	if slices.ContainsFunc(before.Lost, func(f config.Finding) bool { return at != "" && within(f.Path, at) }) {
+		whole, _, _ = strings.Cut(at, "[")
+	}
+	w := &writing{ctx: ctx, tx: tx, who: who, whole: whole}
+	was, now := before.Settings, next.Settings
+	put(w, s.Pool, &was.Pool, &now.Pool)
+	put(w, s.Hosts, &was.Hosts, &now.Hosts)
+	put(w, s.Profiles, &was.Profiles, &now.Profiles)
+	put(w, s.Repositories, &was.Repositories, &now.Repositories)
+	put(w, s.History, &was.History, &now.History)
+	put(w, s.Installation, &was.Installation, &now.Installation)
+	put(w, s.Log, &was.Log, &now.Log)
+	if w.err != nil {
+		return nil, nil, nil, w.err
 	}
 	after, err = s.Read(ctx, tx)
-	return before, after, changed, err
+	return before, after, w.changed, err
 }
 
-func set[T any](ctx context.Context, tx *sqlitestore.Tx, sec *settings.Section[T], e *Edit[T], c *Change, changed *[]string) error {
-	if e == nil {
-		return nil
+// writing is one save over the sections. Its first error ends it.
+type writing struct {
+	ctx context.Context
+	tx  *sqlitestore.Tx
+	err error
+	// whole is a section to write also where nothing of it is new.
+	who, whole string
+	changed    []string
+}
+
+func put[T any](w *writing, sec *settings.Section[T], was, now *T) {
+	if w.err != nil || sec.Name != w.whole && reflect.DeepEqual(was, now) {
+		return
 	}
-	got, err := sec.Set(ctx, tx, c.Who, settings.Input[T]{Tag: e.Tag, Mark: c.Mark, Value: e.Value})
-	if err != nil {
-		return err
+	at, err := sec.Get(w.ctx, w.tx)
+	if err == nil {
+		at, err = sec.Set(w.ctx, w.tx, w.who, settings.Input[T]{Tag: at.Tag, Value: *now})
 	}
-	for _, path := range got.Changed {
-		*changed = append(*changed, settings.Join(sec.Name, path))
+	w.err = err
+	for _, path := range at.Changed {
+		w.changed = append(w.changed, settings.Join(sec.Name, path))
 	}
-	return nil
 }
 
 // Refused is what found has against a save that changed the fields at changed. A

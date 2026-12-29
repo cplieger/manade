@@ -2,6 +2,7 @@ accounts: number, credential, name, organization, installation, read_at, missing
 ca: name, created_at, certificate, sealed_key = NULL
 credentials: key, name, kind, binding, sealed_text = NULL, problem
 early_exits: no rows
+entries: no rows
 host_events: no rows
 host_seen: no rows
 hosts: no rows

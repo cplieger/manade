@@ -139,10 +139,10 @@ type Profile struct {
 	// label a job asks for.
 	Name string `json:"-"`
 	// Access lists the repositories the profile may serve, each as
-	// github:<id>, or holds everyRepository alone.
+	// github:<id>, or holds every alone.
 	Access []string `json:"access"`
 	// Hosts lists the hosts that may serve the profile, in order of
-	// preference.
+	// preference, or holds every alone.
 	Hosts []string `json:"hosts"`
 	// Container is what one job gets, and the part of a profile a host applies.
 	Container `json:"container"`
@@ -152,11 +152,16 @@ type Profile struct {
 
 // Serves reports whether p may run the jobs of repository id.
 func (p *Profile) Serves(id int64) bool {
-	return slices.Contains(p.Access, everyRepository) || slices.Contains(p.Access, RepositoryKey(id))
+	return slices.Contains(p.Access, every) || slices.Contains(p.Access, RepositoryKey(id))
 }
 
-// everyRepository is the one entry of an access that names no repository.
-const everyRepository = "*"
+// On reports whether the host name may run the jobs of p.
+func (p *Profile) On(name string) bool {
+	return slices.Contains(p.Hosts, every) || slices.Contains(p.Hosts, name)
+}
+
+// every stands in a list for all there are, and for those to come.
+const every = "*"
 
 // Container is what one job runs in.
 type Container struct {
@@ -251,7 +256,7 @@ func Defaults() *Settings {
 		Log:     Log{Level: logInfo},
 		Hosts:   map[string]Host{name: {Accepting: true, Network: Network{DNS: slices.Clone(DefaultDNS)}}},
 		Profiles: map[string]Profile{name: {
-			Access: []string{everyRepository}, Hosts: []string{name},
+			Access: []string{every}, Hosts: []string{every},
 			Container: Container{
 				Image: "base", MilliCPUs: 2000, Memory: 4 << 30, PIDs: 4096,
 				MaxLifetime: MillisOf(DefaultMaxLifetime), IdleTimeout: MillisOf(10 * time.Minute),
@@ -280,7 +285,7 @@ type Config struct {
 
 // Config answers s for a pool that serves repos at scopes, without the hosts
 // and profiles whose names none may have. A profile lists hosts there are, each
-// once.
+// once, every one by name.
 func (s *Settings) Config(scopes []Scope, repos []Repo) *Config {
 	c := &Config{Scopes: scopes, Repos: repos, Pool: s.Pool, Installation: s.Installation, History: s.History}
 	for _, name := range slices.Sorted(maps.Keys(s.Hosts)) {
@@ -298,6 +303,9 @@ func (s *Settings) Config(scopes []Scope, repos []Repo) *Config {
 		p := s.Profiles[name]
 		p.Name = name
 		listed := p.Hosts
+		if slices.Contains(listed, every) {
+			listed = slices.Sorted(maps.Keys(s.Hosts))
+		}
 		p.Hosts = nil
 		for _, h := range listed {
 			if _, ok := c.Host(h); ok && !slices.Contains(p.Hosts, h) {

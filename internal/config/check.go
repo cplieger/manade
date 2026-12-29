@@ -132,7 +132,7 @@ const (
 	// codeRegistryUnreachable is an image on a registry the host cannot reach
 	// without the internet.
 	codeRegistryUnreachable errcode.Code = "registry_unreachable"
-	// codeStarAlone is a list of repositories that also names every one.
+	// codeStarAlone is a list of repositories or hosts that also names every one.
 	codeStarAlone errcode.Code = "star_alone"
 	// codeSubnetTaken is a job subnet that holds a resolver or an opened
 	// address, which the jobs could then not reach.
@@ -209,6 +209,9 @@ func HostPath(name string) string { return "hosts[" + name + "]" }
 // ProfilePath is the path of the profile named name.
 func ProfilePath(name string) string { return "profiles[" + name + "]" }
 
+// RepositoryPath is the path of the repository whose RepositoryKey is key.
+func RepositoryPath(key string) string { return "repositories[" + key + "]" }
+
 // The limits manade chose, which a later version may narrow.
 const (
 	maxBytes = jsonx.MaxSafeInteger
@@ -273,7 +276,7 @@ func (f *findings) repository(key string, s *Settings) {
 		f.refuse("repositories", errcode.FieldPattern)
 		return
 	}
-	at := "repositories[" + key + "].default_profile"
+	at := RepositoryPath(key) + ".default_profile"
 	name := s.Repositories[key].DefaultProfile
 	p, ok := s.Profiles[name]
 	switch {
@@ -281,7 +284,7 @@ func (f *findings) repository(key string, s *Settings) {
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
 		f.refuse(at, codeProfileUnknown, ProfilePath(name))
-	case !slices.Contains(p.Access, everyRepository) && !slices.Contains(p.Access, key):
+	case !slices.Contains(p.Access, every) && !slices.Contains(p.Access, key):
 		f.refuse(at, codeProfileRefuses, ProfilePath(name)+".access")
 	}
 }
@@ -335,6 +338,10 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 	if len(p.Hosts) == 0 {
 		f.refuse(at+".hosts", errcode.FieldRequired)
 	}
+	if slices.Contains(p.Hosts, every) {
+		f.onEvery(name, p, hosts)
+		return
+	}
 	for i, hn := range p.Hosts {
 		pl, ok := hosts[hn]
 		switch {
@@ -349,6 +356,26 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 	}
 }
 
+// onEvery judges a profile that every host may serve. Its jobs stay off a host they are
+// too large for, so that refuses them only where no host is large enough.
+func (f *findings) onEvery(name string, p *Profile, hosts map[string]*placement) {
+	at := ProfilePath(name)
+	if i := slices.Index(p.Hosts, every); len(p.Hosts) > 1 {
+		f.refuse(entry(at+".hosts", i), codeStarAlone, at+".hosts")
+	}
+	var small []Finding
+	fit := len(hosts) == 0
+	for _, hn := range slices.Sorted(maps.Keys(hosts)) {
+		var one findings
+		one.fits(&p.Container, at+".container", hosts[hn], at+".hosts")
+		small, fit = append(small, one.all...), fit || len(one.all) == 0
+		f.placed(name, &p.Container, at+".container", hosts[hn], at+".hosts")
+	}
+	if !fit {
+		f.all = append(f.all, small...)
+	}
+}
+
 // access judges whom a profile serves. A job with a grant, or on a host that
 // reaches more than the internet, reaches every other job there, so the
 // operator names whose jobs those are.
@@ -358,21 +385,21 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 		switch {
 		case slices.Index(p.Access, id) < i:
 			f.refuse(entry(at, i), errcode.FieldDuplicate, at)
-		case id == everyRepository && len(p.Access) > 1:
+		case id == every && len(p.Access) > 1:
 			f.stop(name, entry(at, i), codeStarAlone, at)
-		case id != everyRepository && !repositoryRe.MatchString(id):
+		case id != every && !repositoryRe.MatchString(id):
 			f.refuse(entry(at, i), errcode.FieldPattern, at)
 		}
 	}
-	if !slices.Contains(p.Access, everyRepository) {
+	if !slices.Contains(p.Access, every) {
 		return
 	}
 	var why []string
 	for _, g := range p.Grants() {
 		why = append(why, ProfilePath(name)+".container."+g)
 	}
-	for _, hn := range p.Hosts {
-		if pl := hosts[hn]; pl != nil && pl.net.elevated() {
+	for _, hn := range slices.Sorted(maps.Keys(hosts)) {
+		if pl := hosts[hn]; p.On(hn) && pl.net.elevated() {
 			why = append(why, ProfilePath(name)+".hosts", pl.at+".egress.open", pl.at+".egress.allow")
 		}
 	}

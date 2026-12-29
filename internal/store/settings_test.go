@@ -3,7 +3,6 @@ package store
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -14,20 +13,13 @@ import (
 	library "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
-	"github.com/cplieger/manade/internal/settings"
 )
 
 // change saves what edit makes of the settings as they are, and answers what a rule
 // refused.
-func change(t *testing.T, s *Store, edit func(now *settings.State, c *settings.Change)) (refused []string) {
+func change(t *testing.T, s *Store, edit func(set *config.Settings)) (refused []string) {
 	t.Helper()
-	now, err := s.Settings(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := &settings.Change{Who: "test"}
-	edit(now, c)
-	err = s.SaveSettings(t.Context(), c)
+	err := s.Edit(t.Context(), "test", func(set *config.Settings) error { edit(set); return nil })
 	bad, ok := errors.AsType[errcode.FieldErrors](err)
 	if err != nil && !ok {
 		t.Fatal(err)
@@ -36,10 +28,6 @@ func change(t *testing.T, s *Store, edit func(now *settings.State, c *settings.C
 		refused = append(refused, f.Path+": "+string(f.Code))
 	}
 	return refused
-}
-
-func edited[T any](now *settings.State, section string, v T) *settings.Edit[T] {
-	return &settings.Edit[T]{Tag: now.Tags[section], Value: v}
 }
 
 // stored writes value at path of a section's text, as another version saved it.
@@ -58,27 +46,27 @@ func TestARuleHoldsOverTheSections(t *testing.T) {
 	if err := serve(t, s, 11); err != nil {
 		t.Fatal(err)
 	}
-	renamed := func(now *settings.State, c *settings.Change) {
-		c.Profiles = edited(now, "profiles", map[string]config.Profile{"small": now.Settings.Profiles["default"]})
+	renamed := func(set *config.Settings) {
+		set.Profiles = map[string]config.Profile{"small": set.Profiles["default"]}
 	}
 	if bad := change(t, s, renamed); !reflect.DeepEqual(bad, []string{"profiles[default]: profile_in_use"}) {
 		t.Errorf("a repository's profile taken away: %q, want it refused where it is taken away", bad)
 	}
-	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
-		all := maps.Clone(now.Settings.Profiles)
-		all["large"] = all["default"]
-		c.Profiles = edited(now, "profiles", all)
+	if bad := change(t, s, func(set *config.Settings) {
+		p := set.Profiles["default"]
+		p.Hosts = []string{"default"}
+		set.Profiles["default"], set.Profiles["large"] = p, p
 	}); bad != nil {
 		t.Fatal(bad)
 	}
-	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
-		c.Hosts = edited(now, "hosts", map[string]config.Host{"nas": now.Settings.Hosts["default"]})
+	if bad := change(t, s, func(set *config.Settings) {
+		set.Hosts = map[string]config.Host{"nas": set.Hosts["default"]}
 	}); !reflect.DeepEqual(bad, []string{"hosts[default]: host_in_use"}) {
 		t.Errorf("a host taken away that two profiles list: %q, want it refused once, where it is taken away", bad)
 	}
-	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
-		renamed(now, c)
-		c.Repositories = edited(now, "repositories", map[string]config.Repository{config.RepositoryKey(11): {DefaultProfile: "small"}})
+	if bad := change(t, s, func(set *config.Settings) {
+		renamed(set)
+		set.Repositories = map[string]config.Repository{config.RepositoryKey(11): {DefaultProfile: "small"}}
 	}); bad != nil {
 		t.Errorf("both in one save: %q, want it saved", bad)
 	}
@@ -87,10 +75,8 @@ func TestARuleHoldsOverTheSections(t *testing.T) {
 // What a rule has against a stored field keeps nobody from saving another one.
 func TestAStoredFaultIsRefusedWhereItIsTouched(t *testing.T) {
 	s := newStore(t)
-	history := func(runs, evidence config.Days) func(*settings.State, *settings.Change) {
-		return func(now *settings.State, c *settings.Change) {
-			c.History = edited(now, "history", config.History{Runs: runs, Evidence: evidence})
-		}
+	history := func(runs, evidence config.Days) func(*config.Settings) {
+		return func(set *config.Settings) { set.History = config.History{Runs: runs, Evidence: evidence} }
 	}
 	if bad := change(t, s, history(30, 7)); bad != nil {
 		t.Fatal(bad)
@@ -99,11 +85,7 @@ func TestAStoredFaultIsRefusedWhereItIsTouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored(t, s, "repositories", `$."github:11".default_profile`, `"gone"`)
-	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
-		all := maps.Clone(now.Settings.Profiles)
-		all["small"] = all["default"]
-		c.Profiles = edited(now, "profiles", all)
-	}); bad != nil {
+	if bad := change(t, s, func(set *config.Settings) { set.Profiles["small"] = set.Profiles["default"] }); bad != nil {
 		t.Errorf("a new profile beside the one that is missing: %q, want it saved", bad)
 	}
 	stored(t, s, "history", "$.runs_days", "1")
@@ -119,14 +101,11 @@ func TestAStoredFaultIsRefusedWhereItIsTouched(t *testing.T) {
 // until somebody saves it again.
 func TestAFieldThisVersionCannotRead(t *testing.T) {
 	s := newStore(t)
-	again := func(now *settings.State, c *settings.Change) {
-		all := maps.Clone(now.Settings.Profiles)
-		p := all["default"]
+	if bad := change(t, s, func(set *config.Settings) {
+		p := set.Profiles["default"]
 		p.MilliCPUs = 1500
-		all["default"] = p
-		c.Profiles = edited(now, "profiles", all)
-	}
-	if bad := change(t, s, again); bad != nil {
+		set.Profiles["default"] = p
+	}); bad != nil {
 		t.Fatal(bad)
 	}
 	stored(t, s, "profiles", "$.default.max_runners", `"many"`)
@@ -134,10 +113,12 @@ func TestAFieldThisVersionCannotRead(t *testing.T) {
 	if err != nil || len(now.Lost) != 1 || now.Lost[0].Path != "profiles[default].max_runners" || now.Lost[0].Stops != "default" {
 		t.Fatalf("Lost = %+v, %v; want the field, which stops its profile", now, err)
 	}
-	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
-		c.Profiles = edited(now, "profiles", now.Settings.Profiles)
-	}); bad != nil {
-		t.Errorf("saved as it is shown: %q", bad)
+	at, err := s.Tags(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditEntry(t.Context(), &EntryEdit{Entry: "profiles[default]", Tag: at["profiles[default]"], Who: "test"}, func(*config.Settings) error { return nil }); err != nil {
+		t.Errorf("saved as it is shown: %v", err)
 	}
 	if again, err := s.Settings(t.Context()); err != nil || len(again.Lost) != 0 || again.Revision <= now.Revision {
 		t.Errorf("after a new save: %+v, %v; want nothing lost, and a new revision", again, err)
@@ -171,8 +152,8 @@ func TestAPublicRepositoryIsNotChosen(t *testing.T) {
 
 func TestAHostsPartIsNoLargerThanItTakes(t *testing.T) {
 	s := newStore(t)
-	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
-		all := maps.Clone(now.Settings.Profiles)
+	if bad := change(t, s, func(set *config.Settings) {
+		all := set.Profiles
 		p := all["default"]
 		for i := range 60 {
 			p.Mounts = append(p.Mounts, config.Mount{Source: strings.Repeat("s", 60), Target: fmt.Sprintf("/%s/%d", strings.Repeat("t", 200), i)})
@@ -181,7 +162,6 @@ func TestAHostsPartIsNoLargerThanItTakes(t *testing.T) {
 		for i := range 60 {
 			all[fmt.Sprintf("p%d", i)] = p
 		}
-		c.Profiles = edited(now, "profiles", all)
 	}); !reflect.DeepEqual(bad, []string{"profiles[p0]: part_too_large"}) {
 		t.Errorf("60 profiles of 60 folders: %q, want the first of them refused", bad)
 	}
@@ -191,8 +171,8 @@ func TestAHostsPartIsNoLargerThanItTakes(t *testing.T) {
 // has chosen.
 func TestASectionThatIsLostWhole(t *testing.T) {
 	s := newStore(t)
-	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
-		c.Profiles, c.Hosts = edited(now, "profiles", now.Settings.Profiles), edited(now, "hosts", now.Settings.Hosts)
+	if bad := change(t, s, func(set *config.Settings) {
+		set.Profiles["small"], set.Hosts["nas"] = set.Profiles["default"], set.Hosts["default"]
 	}); bad != nil {
 		t.Fatal(bad)
 	}
@@ -207,15 +187,11 @@ func TestASectionThatIsLostWhole(t *testing.T) {
 // A save that somebody else's or a rule refuses says nothing about the disk.
 func TestARefusedSaveIsNoFaultOfTheDisk(t *testing.T) {
 	s := newStore(t)
-	now, err := s.Settings(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
 	if err := serve(t, s, 11); err != nil {
 		t.Fatal(err)
 	}
-	stale := s.SaveSettings(t.Context(), &settings.Change{Who: "test", Repositories: edited(now, "repositories", map[string]config.Repository{})})
-	ruled := s.SaveSettings(t.Context(), &settings.Change{Who: "test", History: edited(now, "history", config.History{})})
+	stale := s.EditEntry(t.Context(), &EntryEdit{Entry: "repositories[github:11]", Tag: "old", Who: "test"}, func(*config.Settings) error { return nil })
+	ruled := s.Edit(t.Context(), "test", func(set *config.Settings) error { set.History = config.History{}; return nil })
 	if !errors.Is(stale, library.ErrStale) || ruled == nil || s.WriteFailures() != 0 {
 		t.Errorf("%v and %v count as %d failures, want none", stale, ruled, s.WriteFailures())
 	}
@@ -225,38 +201,34 @@ func TestARefusedSaveIsNoFaultOfTheDisk(t *testing.T) {
 // another profile or host.
 func TestARuleRestsOnEveryFieldThatBreaksIt(t *testing.T) {
 	s := newStore(t)
-	base := func(now *settings.State, c *settings.Change) {
-		h, p := now.Settings.Hosts["default"], now.Settings.Profiles["default"]
+	base := func(set *config.Settings) {
+		h, p := set.Hosts["default"], set.Profiles["default"]
 		open := h
 		open.Egress = config.Egress{Open: true, Internet: true}
 		open.DNS = append(slices.Clone(h.DNS), netip.MustParseAddr("2001:4860:4860::8888"))
-		c.Hosts = edited(now, "hosts", map[string]config.Host{"default": h, "nas": open})
-		p.Access = []string{"github:1"}
+		set.Hosts["nas"] = open
+		p.Access, p.Hosts = []string{"github:1"}, []string{"default"}
 		above, below := p, p
 		above.Mounts = []config.Mount{{Source: "/srv", Target: "/srv"}}
 		below.Mounts, below.Hosts = []config.Mount{{Source: "/srv/data", Target: "/data"}}, []string{"nas"}
-		c.Profiles = edited(now, "profiles", map[string]config.Profile{"above": above, "below": below})
+		set.Profiles = map[string]config.Profile{"above": above, "below": below}
 	}
 	if bad := change(t, s, base); bad != nil {
 		t.Fatal(bad)
 	}
 	for name, tc := range map[string]struct {
-		edit func(now *settings.State, c *settings.Change)
+		edit func(set *config.Settings)
 		want []string
 	}{
-		"a host with the job rules on again": {func(now *settings.State, c *settings.Change) {
-			all := maps.Clone(now.Settings.Hosts)
-			h := all["nas"]
+		"a host with the job rules on again": {func(set *config.Settings) {
+			h := set.Hosts["nas"]
 			h.Egress = config.Egress{Internet: true}
-			all["nas"] = h
-			c.Hosts = edited(now, "hosts", all)
+			set.Hosts["nas"] = h
 		}, []string{"hosts[nas].network.dns[2]: needs_ipv6"}},
-		"two profiles on one host": {func(now *settings.State, c *settings.Change) {
-			all := maps.Clone(now.Settings.Profiles)
-			p := all["below"]
+		"two profiles on one host": {func(set *config.Settings) {
+			p := set.Profiles["below"]
 			p.Hosts = []string{"nas", "default"}
-			all["below"] = p
-			c.Profiles = edited(now, "profiles", all)
+			set.Profiles["below"] = p
 		}, []string{"profiles[above].container.mounts[0].source: writable_above"}},
 	} {
 		if bad := change(t, s, tc.edit); !reflect.DeepEqual(bad, tc.want) {
@@ -268,9 +240,7 @@ func TestARuleRestsOnEveryFieldThatBreaksIt(t *testing.T) {
 // Nothing is deleted by a time nobody has chosen.
 func TestAHistoryThatCannotBeReadDeletesNothing(t *testing.T) {
 	s := newStore(t)
-	if bad := change(t, s, func(now *settings.State, c *settings.Change) {
-		c.History = edited(now, "history", config.History{Runs: 400, Evidence: 30})
-	}); bad != nil {
+	if bad := change(t, s, func(set *config.Settings) { set.History = config.History{Runs: 400, Evidence: 30} }); bad != nil {
 		t.Fatal(bad)
 	}
 	stored(t, s, "history", "$.runs_days", `"long"`)
@@ -286,26 +256,24 @@ func TestNothingIsGivenWhileARepositoryLeaves(t *testing.T) {
 	if err := errors.Join(serve(t, s, 11, 12), saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}}))); err != nil {
 		t.Fatal(err)
 	}
-	internet := func(on bool) func(*settings.State, *settings.Change) {
-		return func(now *settings.State, c *settings.Change) {
-			h := now.Settings.Hosts["default"]
+	internet := func(on bool) func(*config.Settings) {
+		return func(set *config.Settings) {
+			h := set.Hosts["default"]
 			h.Egress.Internet = on
-			c.Hosts = edited(now, "hosts", map[string]config.Host{"default": h})
+			set.Hosts["default"] = h
 		}
 	}
-	leave := func(now *settings.State, c *settings.Change) {
-		c.Repositories = edited(now, "repositories", map[string]config.Repository{config.RepositoryKey(12): {DefaultProfile: "default"}})
-	}
-	both := func(a, b func(*settings.State, *settings.Change)) func(*settings.State, *settings.Change) {
-		return func(now *settings.State, c *settings.Change) { a(now, c); b(now, c) }
+	leave := func(set *config.Settings) { delete(set.Repositories, config.RepositoryKey(11)) }
+	both := func(a, b func(*config.Settings)) func(*config.Settings) {
+		return func(set *config.Settings) { a(set); b(set) }
 	}
 	refused := []string{"hosts[default].network.egress: repository_leaving"}
-	renamed := func(now *settings.State, c *settings.Change) {
-		c.Profiles = edited(now, "profiles", map[string]config.Profile{"small": now.Settings.Profiles["default"]})
-		c.Repositories = edited(now, "repositories", map[string]config.Repository{config.RepositoryKey(12): {DefaultProfile: "small"}})
+	renamed := func(set *config.Settings) {
+		set.Profiles = map[string]config.Profile{"small": set.Profiles["default"]}
+		set.Repositories = map[string]config.Repository{config.RepositoryKey(12): {DefaultProfile: "small"}}
 	}
 	for i, step := range []struct {
-		do   func(*settings.State, *settings.Change)
+		do   func(*config.Settings)
 		want []string
 	}{
 		{both(leave, internet(true)), refused},
