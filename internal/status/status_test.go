@@ -222,6 +222,24 @@ func TestWhatIsWrong(t *testing.T) {
 	}
 }
 
+// An old runner is worth a word two weeks after the first newer one came out, and GitHub
+// stops 63 days after that.
+func TestWhenGitHubSendsAnOldRunnerNothingMore(t *testing.T) {
+	t.Parallel()
+	f, out := well(), time.Now().UTC().Truncate(time.Second).Add(-20*24*time.Hour)
+	f.Pool.Hosts[0].Status.Profiles[0].Runner = "2.338.2"
+	f.Runners = func(string) (string, time.Time) { return "2.339.1", out }
+	got, err := (&Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}).Now(t.Context())
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	ends, _ := got[0].Facts.Instant("not_after_at")
+	newest, _ := got[0].Facts.Text("newest_runner")
+	if !got[0].Since.Equal(out.AddDate(0, 0, 14)) || !ends.Equal(out.AddDate(0, 0, 63)) || newest != "2.339.1" {
+		t.Errorf("since %v, until %v, newest %s; the newer one came out at %v", got[0].Since, ends, newest, out)
+	}
+}
+
 // first is the first fact that c's code declares, or who can get at a folder.
 func first(c health.Condition) string {
 	if s, ok := c.Facts.Text("grant"); ok {

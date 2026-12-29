@@ -14,8 +14,9 @@ import (
 
 const (
 	// readReleasesEvery is how often GitHub's releases of its runner are read, and
-	// readReleasesRetry how soon where that failed.
-	readReleasesEvery, readReleasesRetry = 6 * time.Hour, time.Hour
+	// readReleasesRetry how soon where that failed: an address that others use too gets
+	// its next 60 requests at some moment within the hour.
+	readReleasesEvery, readReleasesRetry = 6 * time.Hour, 10 * time.Minute
 	readReleasesWait                     = time.Minute
 )
 
@@ -106,12 +107,16 @@ func (r *Releases) Run(ctx context.Context) {
 		return
 	case <-r.asked:
 	}
-	for {
+	for failed := false; ; {
 		next := readReleasesEvery
-		if err := r.read(ctx); err != nil && ctx.Err() == nil {
+		err := r.read(ctx)
+		if err != nil {
 			next = readReleasesRetry
-			r.log.Warn("GitHub's list of runner versions could not be read, so it is read again in an hour", "error", err)
 		}
+		if err != nil && !failed && ctx.Err() == nil {
+			r.log.Warn("GitHub's list of runner versions could not be read, so it is read again every ten minutes until it can", "error", err)
+		}
+		failed = err != nil
 		t := time.NewTimer(next)
 		select {
 		case <-ctx.Done():
