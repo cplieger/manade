@@ -109,7 +109,7 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="host_stopped", id="nas", job="manade", instance="manade:7465"}'
         values: 1x100
-      - series: 'manade_condition{code="name_taken", id="repository:12", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="name_taken", id="repository:12:small", job="manade", instance="manade:7465"}'
         values: 1x100
       - series: 'manade_condition{code="no_connection", job="manade", instance="manade:7465"}'
         values: 1x100
@@ -118,8 +118,6 @@ tests:
       - series: 'manade_condition{code="profile_not_ready", id="small", job="manade", instance="manade:7465"}'
         values: 1x100
       - series: 'manade_condition{code="profile_stopped", id="small", job="manade", instance="manade:7465"}'
-        values: 1x100
-      - series: 'manade_condition{code="queue_unread", id="12", job="manade", instance="manade:7465"}'
         values: 1x100
       - series: 'manade_condition{code="settings_unreadable", job="manade", instance="manade:7465"}'
         values: 1x100
@@ -155,7 +153,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: account_without_key
@@ -167,7 +166,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: connection_unusable
@@ -179,7 +179,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: host_certificate_not_renewed
@@ -191,7 +192,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: host_check_failed
@@ -203,7 +205,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: host_disconnected
@@ -215,7 +218,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: host_list_empty
@@ -226,7 +230,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: host_listener_down
@@ -237,7 +242,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: host_room_too_large
@@ -249,7 +255,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: host_settings_not_applied
@@ -261,7 +268,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: host_stopped
@@ -273,19 +281,21 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: name_taken
-              id: repository:12
+              id: repository:12:small
               job: manade
               instance: manade:7465
             exp_annotations:
-              summary: "manade: name_taken repository:12"
+              summary: "manade: name_taken repository:12:small"
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: no_connection
@@ -296,7 +306,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: place_not_served
@@ -308,7 +319,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: profile_not_ready
@@ -320,7 +332,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: profile_stopped
@@ -332,19 +345,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
-          - exp_labels:
-              severity: critical
-              code: queue_unread
-              id: 12
-              job: manade
-              instance: manade:7465
-            exp_annotations:
-              summary: "manade: queue_unread 12"
-              description: >
-                Jobs run nowhere, or manade cannot repair something by itself,
-                until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: settings_unreadable
@@ -355,7 +357,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: store_end_unknown
@@ -367,7 +370,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: store_limit_reached
@@ -379,7 +383,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: store_unreadable
@@ -390,7 +395,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: tls_reissue_failed
@@ -401,7 +407,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: trusted_proxies_refused
@@ -413,7 +420,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
           - exp_labels:
               severity: critical
               code: trusted_proxies_unverifiable
@@ -424,7 +432,8 @@ tests:
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code
-                means and what to do, and GET /api/status has the details.
+                means and what to do, and GET /api/status or the log has the
+                details.
 
   - name: ManadeWarning for each code
     interval: 1m
@@ -629,6 +638,8 @@ tests:
               severity: critical
               scope: acme/app
               profile: small
+              job: manade
+              instance: manade:7465
             exp_annotations:
               summary: "manade cannot start small runners for acme/app"
               description: >
@@ -657,8 +668,9 @@ tests:
             exp_annotations:
               summary: "No runner took jobs of acme/app for small"
               description: >
-                GitHub gave manade jobs that have waited 15 minutes for a
-                runner. Starts fail, or no machine has room.
+                For 15 minutes there was always a job that GitHub gave manade
+                and that had no runner. Starts fail, or no machine has room
+                for this kind.
 
   - name: ManadeQueueBackedUp
     interval: 1m
@@ -679,9 +691,9 @@ tests:
             exp_annotations:
               summary: "The oldest job has waited for a place for over 30 minutes"
               description: >
-                Every machine is full and jobs wait their turn. Give the
-                machines more room or the kinds of job less, add a machine, or
-                look for jobs that hang.
+                GET /api/jobs says what each job waits for. Most often the
+                machines are full: give them more room or the kinds of job
+                less, add a machine, or look for jobs that hang.
 
   - name: ManadeRunnerOOMKilled
     interval: 1m
@@ -722,8 +734,14 @@ tests:
         values: 60x30
       - series: 'manade_reconcile_deadline_timestamp_seconds{host="pi", job="manade", instance="manade:7465"}'
         values: 60+60x30
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="gone", job="manade", instance="manade:7465"}'
+        values: 0x30
+      - series: 'manade_host_connected{host="gone", job="manade", instance="manade:7465"}'
+        values: 0x30
       - series: 'manade_reconcile_deadline_timestamp_seconds{host="new", job="manade", instance="manade:7465"}'
         values: 0x30
+      - series: 'manade_host_connected{host="new", job="manade", instance="manade:7465"}'
+        values: 0x8 1x20
     alert_rule_test:
       - eval_time: 6m
         alertname: ManadeReconcileStalled
@@ -738,6 +756,31 @@ tests:
               instance: manade:7465
             exp_annotations:
               summary: "manade has not looked after machine nas for minutes"
+              description: >
+                The loop that removes ended runners of this machine and frees
+                their room did not end in time. While it stands still, ended
+                runners keep their room and fewer jobs start.
+      - eval_time: 15m
+        alertname: ManadeReconcileStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: nas
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "manade has not looked after machine nas for minutes"
+              description: >
+                The loop that removes ended runners of this machine and frees
+                their room did not end in time. While it stands still, ended
+                runners keep their room and fewer jobs start.
+          - exp_labels:
+              severity: warning
+              host: new
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "manade has not looked after machine new for minutes"
               description: >
                 The loop that removes ended runners of this machine and frees
                 their room did not end in time. While it stands still, ended
@@ -781,12 +824,15 @@ tests:
       - series: 'manade_host_image_check_deadline_timestamp_seconds{host="nas", profile="small", job="manade", instance="manade:7465"}'
         values: 60x3000
       - series: 'manade_host_image_check_deadline_timestamp_seconds{host="pi", profile="small", job="manade", instance="manade:7465"}'
-        values: 0x3000
+        values: 0x45 6000000x2955
     alert_rule_test:
-      - eval_time: 2880m
+      - eval_time: 45m
         alertname: ManadeImageStale
         exp_alerts: []
-      - eval_time: 2900m
+      - eval_time: 2881m
+        alertname: ManadeImageStale
+        exp_alerts: []
+      - eval_time: 2950m
         alertname: ManadeImageStale
         exp_alerts:
           - exp_labels:
@@ -796,8 +842,138 @@ tests:
               job: manade
               instance: manade:7465
             exp_annotations:
-              summary: "nas has not checked the small image for days"
+              summary: "nas cannot check the small image"
               description: >
                 The machine could not look for a newer image of this kind for
-                two days. Its jobs run with an old one, and GitHub sends none
-                to a runner that is too old. Check the registry.
+                two days, or never could. Its jobs run with an old one or not
+                at all, and GitHub sends none to an old runner. Check the
+                registry.
+
+  - name: ManadeImageStale of an image that was never there
+    interval: 1m
+    input_series:
+      - series: 'manade_host_image_check_deadline_timestamp_seconds{host="nas", profile="small", job="manade", instance="manade:7465"}'
+        values: 0x90
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: ManadeImageStale
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: ManadeImageStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: nas
+              profile: small
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "nas cannot check the small image"
+              description: >
+                The machine could not look for a newer image of this kind for
+                two days, or never could. Its jobs run with an old one or not
+                at all, and GitHub sends none to an old runner. Check the
+                registry.
+
+  - name: ManadePollStalled where manade serves
+    interval: 1m
+    input_series:
+      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/app", profile="small", job="manade", instance="manade:7465"}'
+        values: 0x30
+      - series: 'manade_scope_serving{scope="acme/app", job="manade", instance="manade:7465"}'
+        values: 1x30
+      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/web", profile="small", job="manade", instance="manade:7465"}'
+        values: 0x30
+      - series: 'manade_scope_serving{scope="acme/web", job="manade", instance="manade:7465"}'
+        values: 0x30
+      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/api", profile="small", job="manade", instance="manade:7465"}'
+        values: 0+60x30
+      - series: 'manade_scope_serving{scope="acme/api", job="manade", instance="manade:7465"}'
+        values: 1x30
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ManadePollStalled
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ManadePollStalled
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              scope: acme/app
+              profile: small
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "manade does not ask GitHub for small jobs of acme/app"
+              description: >
+                manade serves this repository or organization, and its last
+                good question to GitHub is over 5 minutes old, so it gets no
+                new jobs. GitHub does not answer, or manade hangs. The log
+                names a failure.
+
+  - name: ManadeQueueReadsStale after its time, and never read at all
+    interval: 1m
+    input_series:
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/app", job="manade", instance="manade:7465"}'
+        values: 60x30
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/web", job="manade", instance="manade:7465"}'
+        values: 0x30
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/api", job="manade", instance="manade:7465"}'
+        values: 60+60x30
+      - series: 'manade_booting{job="manade", instance="manade:7465"}'
+        values: 0x30
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ManadeQueueReadsStale
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: ManadeQueueReadsStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              scope: acme/web
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "manade cannot read the waiting jobs of acme/web"
+              description: >
+                The waiting jobs of this repository could not be read in time,
+                so manade starts nothing new for it. The usual causes are a
+                missing right of the key, a rate limit or an outage of GitHub.
+      - eval_time: 18m
+        alertname: ManadeQueueReadsStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              scope: acme/app
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "manade cannot read the waiting jobs of acme/app"
+              description: >
+                The waiting jobs of this repository could not be read in time,
+                so manade starts nothing new for it. The usual causes are a
+                missing right of the key, a rate limit or an outage of GitHub.
+          - exp_labels:
+              severity: critical
+              scope: acme/web
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "manade cannot read the waiting jobs of acme/web"
+              description: >
+                The waiting jobs of this repository could not be read in time,
+                so manade starts nothing new for it. The usual causes are a
+                missing right of the key, a rate limit or an outage of GitHub.
+
+  - name: ManadeQueueReadsStale not while manade starts
+    interval: 1m
+    input_series:
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/app", job="manade", instance="manade:7465"}'
+        values: 0x30
+      - series: 'manade_booting{job="manade", instance="manade:7465"}'
+        values: 1x15 0x15
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ManadeQueueReadsStale
+        exp_alerts: []

@@ -14,9 +14,10 @@ import (
 	"github.com/cplieger/manade/internal/status"
 )
 
-// notAlerted are the codes that no rule wakes anybody for.
+// notAlerted are the codes that no rule reads.
 var notAlerted = map[string]string{
 	"host_waits_for_jobs": "it ends by itself with the jobs that it waits for",
+	"queue_unread":        "ManadeQueueReadsStale reads the time by which it had to be read, which also passes while the loop hangs",
 }
 
 // Every series and code that a rule reads is on the page, every code has a rule, and each
@@ -50,6 +51,7 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 		Released: map[string]string{
 			"ManadeDown": "", "ManadeBootStalled": "", "ManadeProblem": "", "ManadeWarning": "", "ManadeRunnerStartsFailing": "", "ManadeAssignedNotStarted": "",
 			"ManadeQueueBackedUp": "", "ManadeRunnerOOMKilled": "", "ManadeReconcileStalled": "", "ManadeHousekeepingStalled": "", "ManadeImageStale": "",
+			"ManadePollStalled": "", "ManadeQueueReadsStale": "", "ManadeScopeNotServing": "ManadeProblem",
 		},
 	})
 }
@@ -64,9 +66,10 @@ func TestTheAlertRulesTellProblemsFromWarnings(t *testing.T) {
 		}
 		_, list, _ := strings.Cut(rules[i].Expr, `code=~"`)
 		list, _, _ = strings.Cut(list, `"`)
+		codes := strings.Split(list, "|")
 		for _, c := range status.Codes {
 			want := c.Level == level && notAlerted[c.Name] == ""
-			if got := slices.Contains(strings.Split(list, "|"), c.Name); got != want {
+			if got := slices.Contains(codes, c.Name); got != want {
 				t.Errorf("%s has %s: %v, want %v", alert, c.Name, got, want)
 			}
 		}

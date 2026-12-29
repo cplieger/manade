@@ -32,7 +32,7 @@ groups:
             store that does not open.
 
       - alert: ManadeProblem
-        expr: manade_condition{code=~"account_unreadable|account_without_key|connection_unusable|host_certificate_not_renewed|host_check_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|queue_unread|settings_unreadable|store_end_unknown|store_limit_reached|store_unreadable|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
+        expr: manade_condition{code=~"account_unreadable|account_without_key|connection_unusable|host_certificate_not_renewed|host_check_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_unreadable|store_end_unknown|store_limit_reached|store_unreadable|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
         for: 10m
         labels:
           severity: critical
@@ -41,7 +41,7 @@ groups:
           description: >
             Jobs run nowhere, or manade cannot repair something by itself,
             until somebody acts. docs/monitoring.md says what the code means
-            and what to do, and GET /api/status has the details.
+            and what to do, and GET /api/status or the log has the details.
 
       - alert: ManadeWarning
         expr: manade_condition{code=~"account_rights_missing|host_list_refused|host_setting_refused|jobs_without_profile|runner_variable_not_set|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
@@ -55,11 +55,39 @@ groups:
             docs/monitoring.md says what the code means and what to do, and
             GET /api/status has the details.
 
+      - alert: ManadePollStalled
+        expr: >
+          time() - manade_poll_last_success_timestamp_seconds > 300
+          and on (job, instance, scope) manade_scope_serving == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "manade does not ask GitHub for {{ $labels.profile }} jobs of {{ $labels.scope }}"
+          description: >
+            manade serves this repository or organization, and its last good
+            question to GitHub is over 5 minutes old, so it gets no new jobs.
+            GitHub does not answer, or manade hangs. The log names a failure.
+
+      - alert: ManadeQueueReadsStale
+        expr: >
+          (time() - manade_queue_read_deadline_timestamp_seconds > 300 or manade_queue_read_deadline_timestamp_seconds == 0)
+          unless on (job, instance) last_over_time(manade_booting[10m]) == 1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "manade cannot read the waiting jobs of {{ $labels.scope }}"
+          description: >
+            The waiting jobs of this repository could not be read in time, so
+            manade starts nothing new for it. The usual causes are a missing
+            right of the key, a rate limit or an outage of GitHub.
+
       - alert: ManadeRunnerStartsFailing
         expr: >
-          sum by (scope, profile) (increase(manade_runner_starts_total{result="error"}[15m])) > 0
-          unless on (scope, profile)
-          sum by (scope, profile) (increase(manade_runner_starts_total{result="ok"}[15m])) > 0
+          sum by (job, instance, scope, profile) (increase(manade_runner_starts_total{result="error"}[15m])) > 0
+          unless on (job, instance, scope, profile)
+          sum by (job, instance, scope, profile) (increase(manade_runner_starts_total{result="ok"}[15m])) > 0
         for: 0m
         labels:
           severity: critical
@@ -78,8 +106,9 @@ groups:
         annotations:
           summary: "No runner took jobs of {{ $labels.scope }} for {{ $labels.profile }}"
           description: >
-            GitHub gave manade jobs that have waited 15 minutes for a runner.
-            Starts fail, or no machine has room.
+            For 15 minutes there was always a job that GitHub gave manade and
+            that had no runner. Starts fail, or no machine has room for this
+            kind.
 
       - alert: ManadeQueueBackedUp
         expr: manade_queue_head_wait_seconds > 1800
@@ -89,9 +118,9 @@ groups:
         annotations:
           summary: "The oldest job has waited for a place for over 30 minutes"
           description: >
-            Every machine is full and jobs wait their turn. Give the machines
-            more room or the kinds of job less, add a machine, or look for
-            jobs that hang.
+            GET /api/jobs says what each job waits for. Most often the
+            machines are full: give them more room or the kinds of job less,
+            add a machine, or look for jobs that hang.
 
       - alert: ManadeRunnerOOMKilled
         expr: increase(manade_runner_exits_total{reason="oom"}[1h]) > 0
@@ -107,8 +136,8 @@ groups:
 
       - alert: ManadeReconcileStalled
         expr: >
-          time() - manade_reconcile_deadline_timestamp_seconds > 300
-          and manade_reconcile_deadline_timestamp_seconds > 0
+          (time() - manade_reconcile_deadline_timestamp_seconds > 300 and manade_reconcile_deadline_timestamp_seconds > 0)
+          or (manade_reconcile_deadline_timestamp_seconds == 0 and on (job, instance, host) manade_host_connected == 1)
         for: 5m
         labels:
           severity: warning
@@ -135,13 +164,13 @@ groups:
       - alert: ManadeImageStale
         expr: >
           time() - manade_host_image_check_deadline_timestamp_seconds > 172800
-          and manade_host_image_check_deadline_timestamp_seconds > 0
-        for: 15m
+          or manade_host_image_check_deadline_timestamp_seconds == 0
+        for: 1h
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.host }} has not checked the {{ $labels.profile }} image for days"
+          summary: "{{ $labels.host }} cannot check the {{ $labels.profile }} image"
           description: >
             The machine could not look for a newer image of this kind for two
-            days. Its jobs run with an old one, and GitHub sends none to a
-            runner that is too old. Check the registry.
+            days, or never could. Its jobs run with an old one or not at all,
+            and GitHub sends none to an old runner. Check the registry.
