@@ -2794,7 +2794,7 @@ Errors of connections.read
 
 Serve an account with this key
 
-Gives the key an account that it reaches too and another key serves. The other key keeps its other accounts. A repeat changes nothing.
+Gives the key an account that another key serves, once GitHub has answered that the key reaches it, with the repositories that it reaches there. The other key keeps its other accounts. Where the key serves the account already it stays so. A call that is sent again after somebody gave the account to another key takes it back.
 
 Access\: an API key with scope `connections`
 
@@ -3864,7 +3864,7 @@ Every error code
 | --- | --- | --- | --- | --- | --- | --- |
 | `access_all_elevated` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Name the repositories one by one\: a kind of job with more than the usual rights serves nobody else. |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| `account_not_reached` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Have the key read what it reaches, and choose an account that it then lists. |
+| `account_not_reached` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Read the key again\: its problem says why GitHub refuses it, and also\_reaches lists the accounts it can take. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_not_private` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give an address of a private network. |
 | `auth_assertion_failed` | 401 | no | no | | [the error envelope](#the-error-envelope) | The passkey could not be verified. |
@@ -4145,6 +4145,7 @@ Members of ConnectionAccount
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `id` | integer | yes | `1` to `9007199254740991` |
+| `missing` | array of string | no | |
 | `name` | string | yes | |
 | `organization` | boolean | yes | |
 | `problem` | string | no | |

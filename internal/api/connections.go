@@ -29,6 +29,9 @@ type GitHub interface {
 	Connector() *forgewire.Connector
 	SaveConnection(ctx context.Context, s *forgewire.Saving, name string) error
 	RemoveConnection(ctx context.Context, r *forgewire.Removing) error
+	// TakeAccount has the key named key serve account number in the place of another one,
+	// and reports whether GitHub lets it reach the account now.
+	TakeAccount(ctx context.Context, key string, number int64) (ok bool, err error)
 	// ReadAgain has what the key named key reaches read soon, and Reading answers when
 	// somebody asked for that last, and when it ended, zero while it goes on.
 	ReadAgain(key string)
@@ -86,7 +89,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "connections.take_account", Method: http.MethodPost, Path: "/connections/{key}/take-account", Access: scoped(access.RightConnections), Owners: owners,
-			Summary: "Serve an account with this key", Description: "Gives the key an account that it reaches too and another key serves. The other key keeps its other accounts. A repeat changes nothing.",
+			Summary: "Serve an account with this key", Description: "Gives the key an account that another key serves, once GitHub has answered that the key reaches it, with the repositories that it reaches there. The other key keeps its other accounts. Where the key serves the account already it stays so. A call that is sent again after somebody gave the account to another key takes it back.",
 			Params: params, Request: reflect.TypeFor[wire.TakeAccount](), Response: view, Codes: []errcode.Code{httpwire.CodeNotFound, codes.AccountNotReached},
 		},
 	}, []httpwire.Binding{
@@ -111,14 +114,13 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if v, err := viewOf(ctx, o, c.Params.Key); err != nil {
 				return v, err
 			}
-			ok, err := o.Store.TakeAccount(ctx, string(c.Params.Key), int64(c.Body.Account))
+			ok, err := o.GitHub.TakeAccount(ctx, string(c.Params.Key), int64(c.Body.Account))
 			if err != nil {
 				return wire.ConnectionView{}, err
 			}
 			if !ok {
 				return wire.ConnectionView{}, &httpwire.Error{Code: codes.AccountNotReached}
 			}
-			o.GitHub.ReadAgain(string(c.Params.Key))
 			return viewOf(ctx, o, c.Params.Key)
 		}),
 	}
@@ -161,7 +163,7 @@ func view(c *store.Credential, known *store.Connections, serves map[int64]string
 	}
 	for i := range known.Accounts {
 		if a := &known.Accounts[i]; a.Credential == c.Key {
-			v.Accounts = append(v.Accounts, wire.ConnectionAccount{ID: wire.GitHubID(a.ID), Name: a.Name, Organization: a.Organization, Problem: a.Problem, ReadAt: a.ReadAt})
+			v.Accounts = append(v.Accounts, wire.ConnectionAccount{ID: wire.GitHubID(a.ID), Name: a.Name, Organization: a.Organization, Missing: a.Missing, Problem: a.Problem, ReadAt: a.ReadAt})
 		}
 	}
 	for i := range known.Also {

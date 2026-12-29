@@ -74,7 +74,11 @@ type ConnectionAccount struct {
 	ReadAt time.Time `json:"read_at,omitzero"`
 	Name   string    `json:"name"`
 	// Problem is a code that says why it cannot be read now, left out where it can.
-	Problem      string   `json:"problem,omitempty"`
+	Problem string `json:"problem,omitempty"`
+	// Missing are the rights that the App lacks there, as GitHub writes them, such as
+	// administration:write, left out where it has all and for a token. Without
+	// actions_variables:write no repository there can have its variable kept.
+	Missing      []string `json:"missing,omitempty"`
 	ID           GitHubID `json:"id"`
 	Organization bool     `json:"organization"`
 }

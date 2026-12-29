@@ -69,17 +69,25 @@ func (g *gitHub) Connection() forgeapi.Connection { return g.conn }
 func (g *gitHub) Connector() *forgewire.Connector { return g.connector }
 
 func (g *gitHub) ReadAgain(key string) {
-	_, opts := g.fake.Connection()
-	r := accounts.NewReader(&accounts.Options{Store: g.store, Custody: g.custody, Log: slog.New(slog.DiscardHandler), Connection: g.conn, Options: append(opts, forgeapi.WithRetries(0))})
-	c, found, err := g.store.Credential(g.t.Context(), key)
-	if err != nil || !found {
-		g.t.Errorf("to read %q: %v, %v", key, found, err)
-		return
-	}
-	if err := r.Read(g.t.Context(), &c); err != nil {
+	r, c := g.reader(key)
+	if err := r.Read(g.t.Context(), c); err != nil {
 		g.t.Error(err)
 	}
 	g.asked[key] = time.Now()
+}
+
+func (g *gitHub) TakeAccount(ctx context.Context, key string, number int64) (bool, error) {
+	r, c := g.reader(key)
+	return r.Take(ctx, c, number)
+}
+
+func (g *gitHub) reader(key string) (*accounts.Reader, *store.Credential) {
+	_, opts := g.fake.Connection()
+	c, found, err := g.store.Credential(g.t.Context(), key)
+	if err != nil || !found {
+		g.t.Errorf("to read %q: %v, %v", key, found, err)
+	}
+	return accounts.NewReader(&accounts.Options{Store: g.store, Custody: g.custody, Log: slog.New(slog.DiscardHandler), Connection: g.conn, Options: append(opts, forgeapi.WithRetries(0))}), &c
 }
 
 func (g *gitHub) Reading(key string) (asked, ended time.Time) { return g.asked[key], g.asked[key] }

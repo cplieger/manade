@@ -54,7 +54,7 @@ const (
 
 // The product API's codes.
 const (
-	// AccountNotReached is an account at GitHub that a key's last reading did not reach.
+	// AccountNotReached is an account at GitHub that a key does not reach.
 	AccountNotReached errcode.Code = "account_not_reached"
 )
 
@@ -66,7 +66,7 @@ const rejoin = "Give the host a new join token."
 // The six codes without NoEffect answer a failed enrolment, which counts
 // against its sender (internal/enrol).
 var own = map[errcode.Code]httpwire.Spec{
-	AccountNotReached:   {Status: http.StatusConflict, Remediation: "Have the key read what it reaches, and choose an account that it then lists.", NoEffect: true},
+	AccountNotReached:   {Status: http.StatusConflict, Remediation: "Read the key again: its problem says why GitHub refuses it, and also_reaches lists the accounts it can take.", NoEffect: true},
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Update the host or the control plane, whichever is behind.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},
 	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join token was made for."},

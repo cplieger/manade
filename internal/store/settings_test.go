@@ -147,7 +147,7 @@ func TestAFieldThisVersionCannotRead(t *testing.T) {
 // A repository that is public is refused where somebody chooses it. One that was
 // chosen before keeps nobody from saving, and the pool leaves it out.
 func TestAPublicRepositoryIsNotChosen(t *testing.T) {
-	s := newStore(t)
+	s := newStoreWithKey(t)
 	read := func(private bool) {
 		t.Helper()
 		if err := saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: private}})); err != nil {
@@ -282,7 +282,7 @@ func TestAHistoryThatCannotBeReadDeletesNothing(t *testing.T) {
 // While a repository leaves, nothing is given to its last jobs, by the save that
 // takes it away neither, and its profile stays.
 func TestNothingIsGivenWhileARepositoryLeaves(t *testing.T) {
-	s := newStore(t)
+	s := newStoreWithKey(t)
 	if err := errors.Join(serve(t, s, 11, 12), saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}}))); err != nil {
 		t.Fatal(err)
 	}

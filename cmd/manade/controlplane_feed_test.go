@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/obs"
@@ -100,6 +102,14 @@ func serveIn(t *testing.T, st *store.Store, ids ...int64) {
 		err = st.SaveSettings(t.Context(), changeTo(now, ids...))
 	}
 	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// keyIn puts a key with no text into st, for readings that a test makes up.
+func keyIn(t *testing.T, st *store.Store) {
+	t.Helper()
+	if err := st.PutCredential(t.Context(), &store.Credential{Key: "key", Name: "key", Kind: store.CredentialToken, Binding: 7}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -312,9 +322,10 @@ func TestASaveWaitsForWhatAReadingHandedOver(t *testing.T) {
 // its turn.
 func TestWhomThePoolServesOutlastsARestart(t *testing.T) {
 	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())
+	keyIn(t, st)
 	reading := func(private bool) {
 		t.Helper()
-		if _, err := st.SaveReading(t.Context(), &store.Account{ID: 1, Name: "acme", Credential: "key", ReadAt: time.Now()},
+		if _, err := st.SaveReading(t.Context(), &store.Account{ID: 1, Name: "acme", Credential: "key", Binding: 7, ReadAt: time.Now()},
 			[]serving.Repository{{ID: 11, Account: 1, Name: "app", Private: private}}); err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +359,8 @@ func TestWhomThePoolServesOutlastsARestart(t *testing.T) {
 // given something else does not count, and a save that fails is made again.
 func TestARepositoryThatLeavesIsWrittenOff(t *testing.T) {
 	st := openStore(t)
-	if _, err := st.SaveReading(t.Context(), &store.Account{ID: 1, Name: "acme", Credential: "key", ReadAt: time.Now()},
+	keyIn(t, st)
+	if _, err := st.SaveReading(t.Context(), &store.Account{ID: 1, Name: "acme", Credential: "key", Binding: 7, ReadAt: time.Now()},
 		[]serving.Repository{{ID: 11, Account: 1, Name: "app", Private: true}}); err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +433,11 @@ func TestAnAccountWithoutTheAppHasNoSide(t *testing.T) {
 		if err != nil || len(known) != 1 {
 			t.Fatalf("accounts %+v, %v", known, err)
 		}
-		known[0].Problem = problem
+		key, _, err := st.Credential(t.Context(), "key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		known[0].Problem, known[0].Binding = problem, key.Binding
 		if _, err := st.NoteAccount(t.Context(), &known[0]); err != nil {
 			t.Fatal(err)
 		}
@@ -455,5 +471,74 @@ func TestAReadingSomebodyAskedForEnds(t *testing.T) {
 	}
 	if len(a.again) != 1 {
 		t.Error("nothing was told to read")
+	}
+}
+
+// A reading has ended once what it found is saved, and not where the store failed.
+func TestAReadingThatIsNotSavedHasNotEnded(t *testing.T) {
+	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())
+	connectTo(t, fakeAt(t, "app"))
+	saveToken(t, st, secrets, "key", "text")
+	a, _ := feedOver(t, st, secrets)
+	do := func(sql string) {
+		t.Helper()
+		if err := st.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, sql)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.ReadAgain("key")
+	do(`create trigger refuse before insert on accounts begin select raise(abort, 'test'); end`)
+	if err := a.read(t.Context()); err == nil {
+		t.Fatal("a reading that the store refused = nil, want an error")
+	}
+	if asked, ended := a.Reading("key"); asked.IsZero() || !ended.IsZero() {
+		t.Errorf("asked at %v and ended at %v, want it going on", asked, ended)
+	}
+	do(`drop trigger refuse`)
+	if err := a.read(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ended := a.Reading("key"); ended.IsZero() {
+		t.Error("the reading that was saved has not ended")
+	}
+	key, _, err := st.Credential(t.Context(), "key")
+	if err == nil {
+		err = a.RemoveConnection(t.Context(), &forgewire.Removing{Key: "key", Expected: key.Binding})
+	}
+	if asked, _ := a.Reading("key"); err != nil || !asked.IsZero() {
+		t.Errorf("a key that is gone was asked for at %v, %v; want no reading of it", asked, err)
+	}
+}
+
+// Somebody gives an account to a second key: the pool serves it under that one, and
+// goes on with the first where GitHub refuses the second.
+func TestAnAccountIsServedUnderTheKeyThatTookIt(t *testing.T) {
+	st, secrets, gh := openStore(t), settings.NewSecrets(sealed.NewEphemeral()), fakeAt(t, "app")
+	connectTo(t, gh)
+	saveToken(t, st, secrets, "key", "text")
+	serveIn(t, st, 11)
+	a, given := feedOver(t, st, secrets)
+	if err := a.read(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	first := (*given)[len(*given)-1].Sides[aliceOwner.ForgeID]
+	saveToken(t, st, secrets, "second", "other")
+	if ok, err := a.TakeAccount(t.Context(), "nobody", aliceOwner.ForgeID); ok || err != nil {
+		t.Errorf("a key that is not there takes it: %v, %v", ok, err)
+	}
+	if ok, err := a.TakeAccount(t.Context(), "second", aliceOwner.ForgeID); !ok || err != nil {
+		t.Fatalf("TakeAccount = %v, %v; want it taken", ok, err)
+	}
+	if len(a.again) != 1 {
+		t.Error("nothing was told to give it to the pool")
+	}
+	if err := a.read(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if side := (*given)[len(*given)-1].Sides[aliceOwner.ForgeID]; first == nil || side == nil || side == first {
+		t.Errorf("served under %p, before that under %p; want another key's", side, first)
 	}
 }

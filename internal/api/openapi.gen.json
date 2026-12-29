@@ -346,6 +346,12 @@
             "minimum": 1,
             "type": "integer"
           },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
@@ -20336,7 +20342,7 @@
     },
     "/api/connections/{key}/take-account": {
       "post": {
-        "description": "Gives the key an account that it reaches too and another key serves. The other key keeps its other accounts. A repeat changes nothing.",
+        "description": "Gives the key an account that another key serves, once GitHub has answered that the key reaches it, with the repositories that it reaches there. The other key keeps its other accounts. Where the key serves the account already it stays so. A call that is sent again after somebody gave the account to another key takes it back.",
         "operationId": "connections.take_account",
         "parameters": [
           {
@@ -30104,7 +30110,7 @@
     },
     "account_not_reached": {
       "no_effect": true,
-      "remediation": "Have the key read what it reaches, and choose an account that it then lists.",
+      "remediation": "Read the key again: its problem says why GitHub refuses it, and also_reaches lists the accounts it can take.",
       "status": 409
     },
     "accounts_unavailable": {

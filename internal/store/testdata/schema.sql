@@ -5,6 +5,7 @@ CREATE TABLE accounts(
 	organization integer not null check(organization in (0, 1)),
 	installation integer not null,
 	read_at integer, -- when its last whole reading began
+	missing text not null, -- the rights its App lacks there, with a space between
 	problem text not null
 ) strict;
 CREATE TABLE ca(

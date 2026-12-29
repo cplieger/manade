@@ -91,10 +91,10 @@ func full(t *testing.T, s *Store) {
 	if err := errors.Join(
 		serve(t, s, 11, 12),
 		s.PutCredential(t.Context(), &Credential{Key: "key", Name: "my App", Kind: CredentialApp, Binding: 1, Sealed: "sealed", Problem: "p"}),
-		saved(s.SaveReading(t.Context(), &Account{ID: 1, Name: "alice", Credential: "key", Installation: 5, ReadAt: at}, []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}})),
+		saved(s.SaveReading(t.Context(), &Account{ID: 1, Name: "alice", Credential: "key", Binding: 1, Installation: 5, Missing: []string{"actions:read"}, ReadAt: at}, []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}})),
 		serve(t, s, 11), // the other one leaves
 		s.Settle(t.Context(), []serving.Out{{Profile: "default", Repository: 12, Account: 1}}, nil, at),
-		s.SetReached(t.Context(), "key", []Account{{ID: 3, Name: "acme", Organization: true, Installation: 6}}),
+		s.NoteReached(t.Context(), "key", 1, "p", []Account{{ID: 3, Name: "acme", Organization: true, Installation: 6}}),
 		s.RecordRoute(t.Context(), &Route{Repo: "repo/11", Variable: "MANADE_RUNNER", Value: "small", WrittenAt: at}),
 		s.RecordScaleSets(t.Context(), []ScaleSet{{Scope: "repo/11", Profile: "small", ID: 3, EnsuredAt: at}}),
 	); err != nil {

@@ -6,7 +6,8 @@ require (
 	github.com/actions/scaleset v0.5.0
 	github.com/cplieger/access v1.0.0-dev.69
 	github.com/cplieger/access/accessdb v1.0.0-dev.1
-	github.com/cplieger/access/accesswire v1.0.0-dev.4
+	github.com/cplieger/access/accesswire v1.0.0-dev.5
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.4
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.131
 	github.com/cplieger/go/apptest v1.0.0-dev.29
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.17
@@ -39,7 +40,6 @@ require (
 require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
-	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.4 // indirect
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.3 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.25 // indirect

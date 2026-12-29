@@ -342,6 +342,82 @@ func TestASecondKeyIsToldThatTheAccountsHaveOne(t *testing.T) {
 	}
 }
 
+// A key takes an account with what GitHub says now, and not where GitHub refuses it.
+func TestAnAccountGoesToTheKeyThatReachesItNow(t *testing.T) {
+	r := newRig(t)
+	r.github(usual(), aliceOwner, acmeOwner)
+	r.saveApp()
+	r.read()
+	r.saveToken()
+	r.read()
+	token, _, err := r.st.Credential(t.Context(), "token-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	take := func(when string, number int64, want bool, keyOfAcme string) {
+		t.Helper()
+		if ok, err := r.reader.Take(t.Context(), &token, number); ok != want || err != nil {
+			t.Errorf("%s: %v, %v; want %v", when, ok, err, want)
+		}
+		if known, err := r.st.Accounts(t.Context()); err != nil || len(known) != 2 || known[0].Name != "acme" || known[0].Credential != keyOfAcme || known[1].Credential != "app-key" {
+			t.Errorf("%s: accounts %+v, %v; want acme with %s", when, known, err, keyOfAcme)
+		}
+	}
+	take("an account it does not reach", 77, false, "app-key")
+	r.gh.Answer("GET /user/repos", http.StatusUnauthorized, nil, `{"message":"Bad credentials"}`)
+	take("the key is refused", acme, false, "app-key")
+	r.github(append(usual(), private(22, "new", acmeOwner)), aliceOwner, acmeOwner)
+	take("it works again", acme, true, "token-key")
+	r.want("taken", map[string]string{"alice": "", "acme": ""}, []string{"alice/app", "alice/web*", "acme/api", "acme/new"}, app)
+	if got := r.problem("token-key"); got != "" {
+		t.Errorf("the token says %q, want nothing", got)
+	}
+	r.read()
+	c, err := r.st.Connections(t.Context())
+	if err != nil || len(c.Also) != 2 || c.Also[0].Credential != "app-key" || c.Also[0].ID != acme || c.Also[1].Credential != "token-key" || c.Also[1].ID != alice {
+		t.Errorf("reached too: %+v, %v; want acme by the App and alice by the token", c.Also, err)
+	}
+}
+
+// What GitHub answered for a text that was taken away meanwhile is not saved.
+func TestAReadingWhoseKeyGoesSavesNothing(t *testing.T) {
+	r := newRig(t)
+	r.saveToken()
+	key, _, err := r.st.Credential(t.Context(), "token-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := r.reader.reach(t.Context(), &key)
+	if err != nil || len(found) != 2 {
+		t.Fatalf("reached %+v, %v; want alice and acme", found, err)
+	}
+	if err := drop(t.Context(), r.st, "token-key"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.reader.save(t.Context(), &key, found); err != nil {
+		t.Fatal(err)
+	}
+	r.want("the key gone", map[string]string{}, nil)
+}
+
+// The rights that an App lacks stand at each account, by what manade does there.
+func TestAnAccountNamesTheRightsItsAppLacks(t *testing.T) {
+	r := newRig(t)
+	r.github(usual())
+	for owner, held := range map[*forgeapi.Owner]map[string]string{
+		&aliceOwner: {"administration": "write", "actions": "read", "actions_variables": "write"},
+		&acmeOwner:  {"administration": "write", "actions": "read"},
+	} {
+		r.gh.Apps.AddInstallation(&githubtest.Installation{ID: 100 + owner.ForgeID, Account: *owner, Permissions: held})
+	}
+	r.saveApp()
+	r.read()
+	known, err := r.st.Accounts(t.Context())
+	if err != nil || len(known) != 2 || !slices.Equal(known[0].Missing, []string{"organization_self_hosted_runners:write", "actions_variables:write"}) || len(known[1].Missing) != 0 {
+		t.Errorf("accounts %+v, %v; want acme without its runners and variables, and alice with all", known, err)
+	}
+}
+
 // What was read before stays while GitHub cannot be asked, and the reason stands
 // beside it.
 func TestAReadingThatFailsChangesNothing(t *testing.T) {

@@ -34,6 +34,9 @@ const (
 	// saveWait bounds the wait of a save for the pool to run by it, which can be
 	// as long as the calls its hosts are answering.
 	saveWait = 10 * time.Second
+	// takeWait bounds what a call waits for GitHub to show that a key reaches an
+	// account.
+	takeWait = 40 * time.Second
 )
 
 // feed keeps the pool in step with the settings and with GitHub: it reads what each
@@ -235,8 +238,9 @@ func (a *feed) read(ctx context.Context) error {
 	err = errors.Join(err, fault)
 	for i := range keys {
 		began := time.Now()
-		fault = a.reader.Read(ctx, &keys[i])
-		a.noteReading(keys[i].Key, began)
+		if fault = a.reader.Read(ctx, &keys[i]); fault == nil {
+			a.noteReading(keys[i].Key, began)
+		}
 		_, late := a.publish(ctx)
 		err = errors.Join(err, fault, late)
 	}
@@ -268,8 +272,25 @@ func (a *feed) RemoveConnection(ctx context.Context, r *forgewire.Removing) erro
 	if err := a.keeper.RemoveConnection(ctx, r); err != nil {
 		return err
 	}
+	a.endedMu.Lock()
+	delete(a.readings, r.Key)
+	a.endedMu.Unlock()
 	a.signal() // the next reading publishes first
 	return nil
+}
+
+// TakeAccount has the key named key serve account number in the place of another one,
+// and reports whether it reaches the account now.
+func (a *feed) TakeAccount(ctx context.Context, key string, number int64) (ok bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, takeWait)
+	defer cancel()
+	c, found, err := a.store.Credential(ctx, key)
+	if err != nil || !found {
+		return false, err
+	}
+	ok, err = a.reader.Take(ctx, &c, number)
+	a.ReadAgain(key) // which gives the pool what changed first
+	return ok, err
 }
 
 // ReadAgain has what key reaches read now.

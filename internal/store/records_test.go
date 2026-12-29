@@ -120,7 +120,7 @@ func stateOf(r *serving.Row) string {
 // What the pool has read moves a row on by one state, and one that came back since
 // stays.
 func TestARepositoryLeavesInSteps(t *testing.T) {
-	s := newStore(t)
+	s := newStoreWithKey(t)
 	if err := errors.Join(serve(t, s, 11, 12), saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}}))); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestARepositoryLeavesInSteps(t *testing.T) {
 // Whom the pool serves follows from the settings and the readings, and is saved with
 // whichever of them changed.
 func TestWhomThePoolServesIsSavedWithItsGrounds(t *testing.T) {
-	s := newStore(t)
+	s := newStoreWithKey(t)
 	read := func(private bool) func() error {
 		return func() error {
 			return saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: private}, {ID: 12, Name: "web", Private: true}}))
@@ -198,7 +198,7 @@ func TestWhomThePoolServesIsSavedWithItsGrounds(t *testing.T) {
 
 // A save that a rule refuses leaves everything as it was, what follows from it too.
 func TestARefusedSaveChangesNothing(t *testing.T) {
-	s := newStore(t)
+	s := newStoreWithKey(t)
 	if err := errors.Join(serve(t, s, 11), saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}}))); err != nil {
 		t.Fatal(err)
 	}
@@ -230,13 +230,23 @@ func saved(own bool, err error) error {
 }
 
 func reading(id int64, name string, began time.Time) *Account {
-	return &Account{ID: id, Name: name, Credential: "key", ReadAt: began}
+	return &Account{ID: id, Name: name, Credential: "key", Binding: 7, ReadAt: began}
+}
+
+// newStoreWithKey is a store with the key that reading reads with.
+func newStoreWithKey(t *testing.T) *Store {
+	t.Helper()
+	s := newStore(t)
+	if err := s.PutCredential(t.Context(), &Credential{Key: "key", Name: "key", Kind: CredentialToken, Binding: 7, Sealed: "sealed"}); err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 // The last reading of an account stands for it, and a repository that moved is the
 // account's that was read last.
 func TestAReadingTakesThePlaceOfTheOneBefore(t *testing.T) {
-	s := newStore(t)
+	s := newStoreWithKey(t)
 	for i, step := range []struct {
 		account int64
 		repos   []serving.Repository
@@ -287,11 +297,103 @@ func TestAnAccountKeepsItsKey(t *testing.T) {
 	check("the first gone", "second", 0, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil)))
 }
 
+// What GitHub answers after a key has another text, or is gone, is not saved.
+func TestAReadingThatEndsAfterItsKeyIsDropped(t *testing.T) {
+	app := []serving.Repository{{ID: 11, Name: "app", Private: true}}
+	for name, change := range map[string]func(s *Store) error{
+		"another text": func(s *Store) error {
+			return saved(s.SaveConnection(t.Context(), &Credential{Key: "key", Name: "key", Kind: CredentialToken, Binding: 8, Sealed: "other"}, 7))
+		},
+		"gone": func(s *Store) error { return saved(s.RemoveConnection(t.Context(), "key", 7)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStoreWithKey(t)
+			other := reading(2, "acme", at)
+			if err := errors.Join(serve(t, s, 11), saved(s.SaveReading(t.Context(), reading(1, "alice", at), app)), s.NoteReached(t.Context(), "key", 7, "", []Account{*other}), change(s)); err != nil {
+				t.Fatal(err)
+			}
+			before, err := s.GitHub(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			late := reading(1, "alice", at.Add(time.Hour))
+			late.Problem = "not_installed"
+			_, noted := s.NoteAccount(t.Context(), late)
+			_, read := s.SaveReading(t.Context(), late, nil)
+			took, take := s.TakeAccount(t.Context(), other, nil)
+			if err := errors.Join(noted, read, take, s.NoteCredential(t.Context(), "key", 7, "revoked"), s.NoteReached(t.Context(), "key", 7, "revoked", []Account{*other})); err != nil || took {
+				t.Errorf("the late saves: %v, the account taken: %v; want them left out", err, took)
+			}
+			if after, err := s.GitHub(t.Context()); err != nil || !reflect.DeepEqual(after, before) {
+				t.Errorf("after the late saves %+v, %v\nwant %+v", after, err, before)
+			}
+			if c, err := s.Connections(t.Context()); err != nil || len(c.Also) != 0 {
+				t.Errorf("it still reaches %+v, %v", c.Also, err)
+			}
+		})
+	}
+}
+
+// An account goes to another key together with what that one reaches there, and the key
+// before reaches it too only where it still worked.
+func TestAnAccountGoesToAnotherKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		key, account string
+		also         bool
+	}{
+		"both work":                       {"", "", true},
+		"the key before does not":         {"revoked", "", false},
+		"the key before is not there any": {"", "not_installed", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStoreWithKey(t)
+			taken := reading(1, "alice", at.Add(time.Hour))
+			taken.Credential, taken.Binding, taken.Installation = "second", 9, 5
+			noted := reading(1, "alice", at)
+			noted.Problem = tc.account
+			if err := errors.Join(
+				serve(t, s, 11, 12),
+				s.PutCredential(t.Context(), &Credential{Key: "second", Name: "second", Kind: CredentialApp, Binding: 9, Sealed: "sealed"}),
+				saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}, {ID: 12, Name: "web", Private: true}})),
+				saved(s.NoteAccount(t.Context(), noted)),
+				s.NoteCredential(t.Context(), "key", 7, tc.key),
+				s.NoteReached(t.Context(), "second", 9, "accounts_have_a_key", []Account{*taken}),
+			); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 { // the second time it has it
+				if err := saved(s.TakeAccount(t.Context(), taken, []serving.Repository{{ID: 11, Name: "app", Private: true}})); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(when string) {
+				t.Helper()
+				c, err := s.Connections(t.Context())
+				if err != nil || len(c.Accounts) != 1 || c.Accounts[0].Credential != "second" || c.Accounts[0].Installation != 5 || c.Accounts[0].Problem != "" || c.Credentials[1].Problem != "" {
+					t.Fatalf("%s: %+v, %v; want the account with the second key and no problem", when, c, err)
+				}
+				if also := len(c.Also) == 1 && c.Also[0].Credential == "key"; also != tc.also || len(c.Also) > 1 {
+					t.Errorf("%s: reached too: %+v; want the key before there: %v", when, c.Also, tc.also)
+				}
+			}
+			check("taken")
+			if err := s.NoteReached(t.Context(), "second", 9, "", []Account{*taken}); err != nil {
+				t.Fatal(err)
+			}
+			check("after a reading of its key from before")
+			known, err := s.GitHub(t.Context())
+			if err != nil || len(known.Repositories) != 1 || len(known.Serves) != 2 || stateOf(&known.Serves[0]) != "serves" || stateOf(&known.Serves[1]) == "serves" {
+				t.Errorf("repositories %+v, served %+v, %v; want those of the second key alone", known.Repositories, known.Serves, err)
+			}
+		})
+	}
+}
+
 // A removed key leaves what it reached, for a new one of the same accounts.
 func TestAKeyAndWhatItReached(t *testing.T) {
 	s := newStore(t)
 	key := Credential{Key: "key", Name: "my App", Kind: CredentialApp, Binding: 7, Sealed: "sealed"}
-	if err := errors.Join(s.PutCredential(t.Context(), &key), saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil)), s.NoteCredential(t.Context(), "key", "reconnect")); err != nil {
+	if err := errors.Join(s.PutCredential(t.Context(), &key), saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil)), s.NoteCredential(t.Context(), "key", 7, "reconnect")); err != nil {
 		t.Fatal(err)
 	}
 	key.Problem = "reconnect"
@@ -305,11 +407,12 @@ func TestAKeyAndWhatItReached(t *testing.T) {
 		t.Errorf("a text for another binding = %v, %v; want it refused", ok, err)
 	}
 	a := reading(1, "alice", at)
-	a.Problem, a.Installation = "not_installed", 5
+	a.Problem, a.Installation, a.Missing = "not_installed", 5, []string{"actions:read", "administration:write"}
 	if err := errors.Join(saved(s.NoteAccount(t.Context(), a)), saved(s.RemoveConnection(t.Context(), "key", key.Binding))); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Accounts(t.Context()); err != nil || !slices.Equal(got, []Account{*a}) {
+	a.Binding = 0 // which is the reading's
+	if got, err := s.Accounts(t.Context()); err != nil || !reflect.DeepEqual(got, []Account{*a}) {
 		t.Errorf("accounts %+v, %v\nwant %+v", got, err, *a)
 	}
 	if _, found, err := s.Credential(t.Context(), "key"); found || err != nil {

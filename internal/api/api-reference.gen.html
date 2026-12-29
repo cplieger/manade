@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="8695aab721651ff8">
+<meta name="document-digest" content="9a22daea70374147">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -3281,7 +3281,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opConnectionsTakeAccount"><code>POST /api/connections/{key}/take-account</code> connections.take_account</h3>
 <p>Serve an account with this key</p>
-<p>Gives the key an account that it reaches too and another key serves. The other key keeps its other accounts. A repeat changes nothing.</p>
+<p>Gives the key an account that another key serves, once GitHub has answered that the key reaches it, with the repositories that it reaches there. The other key keeps its other accounts. Where the key serves the account already it stays so. A call that is sent again after somebody gave the account to another key takes it back.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -4527,7 +4527,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>access_all_elevated</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name the repositories one by one: a kind of job with more than the usual rights serves nobody else.</td></tr>
 <tr><td><code>account_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
-<tr><td><code>account_not_reached</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Have the key read what it reaches, and choose an account that it then lists.</td></tr>
+<tr><td><code>account_not_reached</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the key again: its problem says why GitHub refuses it, and also_reaches lists the accounts it can take.</td></tr>
 <tr><td><code>accounts_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The service is unavailable. Try again shortly.</td></tr>
 <tr><td><code>address_not_private</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give an address of a private network.</td></tr>
 <tr><td><code>auth_assertion_failed</code></td><td>401</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The passkey could not be verified.</td></tr>
@@ -4823,6 +4823,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>missing</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>organization</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>problem</code></td><td>string</td><td>no</td><td></td></tr>
