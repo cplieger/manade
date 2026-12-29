@@ -44,7 +44,7 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "jobs.stop", Method: http.MethodPost, Path: "/jobs/{id}/stop", Access: scoped(signin.RightJobs), Owners: owners, Status: http.StatusAccepted,
-			Summary: "End a job", Description: "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.",
+			Summary: "End a job", Description: "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.JobNotFound, codes.JobNotStarted, codes.JobOutOfReach},
 		},
 	}, []httpwire.Binding{

@@ -270,7 +270,10 @@ func (p *poolNow) Check(host string) bool {
 	return h.Checkable
 }
 
-func (p *poolNow) TakeOver(_ context.Context, scope, profile string, number int64) (bool, error) {
+func (p *poolNow) TakeOver(scope, profile string, number int64, record func(id int, group int64) error) (bool, error) {
+	if err := record(int(number), 0); err != nil {
+		return false, err
+	}
 	i := slices.IndexFunc(p.now.Scopes, func(s pool.ScopeStatus) bool { return s.Scope == scope })
 	n := len(p.now.Scopes[i].Taken)
 	p.now.Scopes[i].Taken = slices.DeleteFunc(p.now.Scopes[i].Taken, func(t pool.TakenName) bool { return t.Profile == profile && t.ID == number })

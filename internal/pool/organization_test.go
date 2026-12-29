@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -432,12 +433,34 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 				scope, profile string
 				number         int64
 			}{{tc.scope, "small", 8}, {tc.scope, "small", 0}, {tc.scope, "big", 9}, {tc.scope, "big", 0}, {"nobody", "small", 9}} {
-				if ok, err := r.reg.TakeOver(t.Context(), no.scope, no.profile, no.number); ok || err != nil {
+				if ok, err := r.reg.TakeOver(no.scope, no.profile, no.number, nil); ok || err != nil {
 					t.Errorf("%+v is taken over, %v", no, err)
 				}
 			}
-			if ok, err := r.reg.TakeOver(t.Context(), tc.scope, "small", 9); !ok || err != nil {
-				t.Fatalf("not taken over: %v", err)
+			select {
+			case <-r.p.reensure: // what the start left
+			default:
+			}
+			full, kept := errors.New("test: the disk is full"), 0
+			if ok, err := r.reg.TakeOver(tc.scope, "small", 9, func(int, int64) error { return full }); ok || !errors.Is(err, full) {
+				t.Errorf("taken over %v, %v; want the store's error", ok, err)
+			}
+			if made, known := r.reg.made(tc.scope); !known || made["small"].ID == 9 || made["small"].Group == 9 || len(r.p.reensure) != 0 {
+				t.Errorf("made %+v, known %v, although the store did not take it", made, known)
+			}
+			for range 2 {
+				if ok, err := r.reg.TakeOver(tc.scope, "small", 9, func(id int, group int64) error {
+					kept++
+					if tc.other.Group != (group == 9) || tc.other.Group == (id == 9) {
+						t.Errorf("scale set %d in group %d is kept", id, group)
+					}
+					return nil
+				}); !ok || err != nil {
+					t.Fatalf("not taken over: %v", err)
+				}
+			}
+			if kept != 1 {
+				t.Errorf("kept %d times, want once", kept)
 			}
 			if len(r.p.reensure) != 1 {
 				t.Error("the place is not looked at again at once")

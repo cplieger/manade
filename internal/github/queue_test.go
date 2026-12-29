@@ -380,7 +380,7 @@ func TestSweepHoldsTheAccountsInstallation(t *testing.T) {
 }
 
 // A kept job without created_at would rank oldest in the one queue, so it
-// fails the scope's read; a job no profile takes ranks nowhere and needs none.
+// fails the scope's read; a job no profile takes ranks nowhere and is left out.
 func TestSweepRefusesAJobWithoutCreated(t *testing.T) {
 	for _, tc := range []struct {
 		name, job string
@@ -395,8 +395,8 @@ func TestSweepRefusesAJobWithoutCreated(t *testing.T) {
 			s, _, _ := newTestSweep(t, f)
 			f.route(listQ, etagged(runs(1, 3)))
 			f.route(jobsPath(3), jsonOK(`{"total_count":1,"jobs":[`+tc.job+`]}`))
-			if q := s.sweep(t.Context(), s.cfg, false)[0]; q.Complete != tc.complete || slices.ContainsFunc(q.Jobs, ofProfile) {
-				t.Errorf("sweep = %+v, want complete %v with no job that ranks", q, tc.complete)
+			if q := s.sweep(t.Context(), s.cfg, false)[0]; q.Complete != tc.complete || len(q.Jobs) != 0 {
+				t.Errorf("sweep = %+v, want complete %v with no job", q, tc.complete)
 			}
 		})
 	}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="d9f1e3cac28827c5">
+<meta name="document-digest" content="167c38ca57f85e87">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -3496,7 +3496,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opConnectionsTakeOver"><code>POST /api/connections/take-over</code> connections.take_over</h3>
 <p>Work with a scale set that manade did not make</p>
-<p>Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name_taken. manade changes it as if it were its own: a runner group then lets in the repositories that manade serves and no others. The answer comes at once, and the condition is gone once manade works with it.</p>
+<p>Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name_taken. manade changes it as if it were its own: a runner group then lets in the repositories that manade serves and no others, a scale set that takes jobs by other words is made anew, and what no kind of job needs any more is deleted. The answer comes at once, and the condition is gone once manade works with it.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -4588,7 +4588,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opJobsStop"><code>POST /api/jobs/{id}/stop</code> jobs.stop</h3>
 <p>End a job</p>
-<p>Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.</p>
+<p>Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>jobs</code></dd>
@@ -5228,7 +5228,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The jobs that have ended, and what failed ones left.</p>
 <h3 id="opRunsBlocked"><code>GET /api/runs/{id}/blocked</code> runs.blocked</h3>
 <p>List the names that a job was kept from</p>
-<p>Answers the names that a job&#39;s machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine&#39;s network. A job chooses the names, so it asks for the right logs.</p>
+<p>Answers the names that a job&#39;s machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine&#39;s network. The machine does not know which of its jobs asked for a name, so it can be that of another one that ran beside it. A job chooses the names, so it asks for the right logs.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>logs</code></dd>

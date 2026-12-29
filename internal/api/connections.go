@@ -101,7 +101,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "connections.take_over", Method: http.MethodPost, Path: "/connections/take-over", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusAccepted,
-			Summary: "Work with a scale set that manade did not make", Description: "Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name_taken. manade changes it as if it were its own: a runner group then lets in the repositories that manade serves and no others. The answer comes at once, and the condition is gone once manade works with it.",
+			Summary: "Work with a scale set that manade did not make", Description: "Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name_taken. manade changes it as if it were its own: a runner group then lets in the repositories that manade serves and no others, a scale set that takes jobs by other words is made anew, and what no kind of job needs any more is deleted. The answer comes at once, and the condition is gone once manade works with it.",
 			Request: reflect.TypeFor[wire.TakeOver](), Codes: []errcode.Code{httpwire.CodeInvalidBody, codes.NameNotTaken},
 		},
 	}, []httpwire.Binding{
@@ -141,7 +141,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	}
 }
 
-// takeOver has the pool work with what t names, once the journal says who asked for it.
+// takeOver has the pool work with what t names, and the journal say who asked for it.
 func takeOver(ctx context.Context, o *Options, t *wire.TakeOver) error {
 	snap := o.Pool.Snapshot()
 	for i := range snap.Scopes {
@@ -151,10 +151,10 @@ func takeOver(ctx context.Context, o *Options, t *wire.TakeOver) error {
 		}) {
 			continue
 		}
-		if err := o.Store.Note(ctx, actor(ctx), store.ActTakenOver, sc.Name, map[string]string{"profile": string(t.Profile), "number": strconv.FormatInt(int64(t.Number), 10)}); err != nil {
-			return err
-		}
-		if ok, err := o.Pool.TakeOver(ctx, sc.Scope, string(t.Profile), int64(t.Number)); err != nil || ok {
+		ok, err := o.Pool.TakeOver(sc.Scope, string(t.Profile), int64(t.Number), func(id int, group int64) error {
+			return o.Store.TakeOver(ctx, actor(ctx), &store.ScaleSet{EnsuredAt: time.Now(), Scope: sc.Scope, Profile: string(t.Profile), ID: id, Group: group}, sc.Name)
+		})
+		if err != nil || ok {
 			return err
 		}
 	}

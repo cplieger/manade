@@ -107,7 +107,8 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	drop := func() { gh.dropSets(t); gh.dropVariable(t) }
 	drop() // what a run that was cut off left
 	t.Cleanup(drop)
-	there := gh.makeSet(t, "manade-closed") // as one of an earlier installation
+	// As those of an earlier installation, the second one for other jobs.
+	there, others := gh.makeSet(t, "manade-closed", "manade-closed"), gh.makeSet(t, "manade-open", "something-else")
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
 	code := setupCode(t, dir)
@@ -128,6 +129,14 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
 
 	me.takesOver(t, gh.number(t), "manade-closed", there)
+	me.takesOver(t, gh.number(t), "manade-open", others)
+	now := map[string]int{}
+	for _, s := range gh.sets(t) {
+		now[s.Name] = s.ID
+	}
+	if now["manade-closed"] != there || now["manade-open"] == others || now["manade-open"] == 0 {
+		t.Errorf("the scale sets are %v, want %d kept and %d made anew", now, there, others)
+	}
 	me.looksForImages(t, "manade-closed")
 	me.ends(t, &gh, "stopped")
 	for name, runner := range gh.await(t, "closed", "open") {
@@ -383,13 +392,14 @@ func (g *realGitHub) dropSets(t *testing.T) {
 	}
 }
 
-// makeSet makes a scale set called name at the repository, and answers its number.
-func (g *realGitHub) makeSet(t *testing.T, name string) int {
+// makeSet makes a scale set called name for the jobs that ask for label at the
+// repository, and answers its number.
+func (g *realGitHub) makeSet(t *testing.T, name, label string) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	c, _ := g.read(ctx, t)
-	s, err := c.CreateRunnerScaleSet(ctx, &scaleset.RunnerScaleSet{Name: name, RunnerGroupID: 1, Labels: []scaleset.Label{{Name: name, Type: "System"}}})
+	s, err := c.CreateRunnerScaleSet(ctx, &scaleset.RunnerScaleSet{Name: name, RunnerGroupID: 1, Labels: []scaleset.Label{{Name: label, Type: "System"}}})
 	if err != nil {
 		t.Fatalf("making a scale set: %v", err)
 	}

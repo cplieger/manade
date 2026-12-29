@@ -313,7 +313,7 @@ func others(labels []string) []string {
 
 // queued keeps a jobs page's queued jobs. One whose only label is a profile's
 // and that has no created_at fails the page: its zero time would rank it
-// oldest in the one queue.
+// oldest in the one queue. Of the others such a one is left out.
 func (s *Sweep) queued(id int64, body []byte, m *memo) error {
 	var page struct {
 		Jobs []struct {
@@ -340,7 +340,7 @@ func (s *Sweep) queued(id int64, body []byte, m *memo) error {
 		case known:
 			m.jobs = append(m.jobs, QueuedJob{Created: j.Created, Name: j.Name, Profile: p, RunID: id})
 		default:
-			if l := others(j.Labels); l != nil {
+			if l := others(j.Labels); l != nil && !j.Created.IsZero() {
 				m.jobs = append(m.jobs, QueuedJob{Created: j.Created, Name: j.Name, Labels: l, RunID: id})
 			}
 		}

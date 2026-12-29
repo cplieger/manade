@@ -2980,7 +2980,7 @@ Errors of connections.take\_account
 
 Work with a scale set that manade did not make
 
-Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name\_taken. manade changes it as if it were its own\: a runner group then lets in the repositories that manade serves and no others. The answer comes at once, and the condition is gone once manade works with it.
+Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name\_taken. manade changes it as if it were its own\: a runner group then lets in the repositories that manade serves and no others, a scale set that takes jobs by other words is made anew, and what no kind of job needs any more is deleted. The answer comes at once, and the condition is gone once manade works with it.
 
 Access\: an API key with scope `connections`
 
@@ -3907,7 +3907,7 @@ Errors of jobs.list
 
 End a job
 
-Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.
+Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. manade does not end a job that has no runner yet, so cancel that one at GitHub.
 
 Access\: an API key with scope `jobs`
 
@@ -4451,7 +4451,7 @@ The jobs that have ended, and what failed ones left.
 
 List the names that a job was kept from
 
-Answers the names that a job's machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine's network. A job chooses the names, so it asks for the right logs.
+Answers the names that a job's machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine's network. The machine does not know which of its jobs asked for a name, so it can be that of another one that ran beside it. A job chooses the names, so it asks for the right logs.
 
 Access\: an API key with scope `logs`
 

@@ -158,9 +158,9 @@ func counted(jobs []working, match func(*working) bool) (all, fresh int) {
 }
 
 // TakeOver has the pool work from now on with the scale set or runner group number, which
-// has the name of profile's at scope and which manade did not make. It reports false
-// where another one has the name now, or none.
-func (r *Registry) TakeOver(ctx context.Context, scope, profile string, number int64) (bool, error) {
+// has the name of profile's at scope and which manade did not make, once record has kept
+// its number. It reports false where another one has the name now, or none.
+func (r *Registry) TakeOver(scope, profile string, number int64, record func(id int, group int64) error) (bool, error) {
 	var other github.Taken
 	var name string
 	r.act(func(g *generation) {
@@ -175,19 +175,35 @@ func (r *Registry) TakeOver(ctx context.Context, scope, profile string, number i
 	if !known {
 		return false, errUnknown
 	}
-	ss := made[profile]
+	had := made[profile]
+	ss := had
 	ss.Scope, ss.Name, ss.Profile = scope, name, profile
 	if other.Group {
 		ss.ID, ss.Group = 0, number // a scale set of before stood in another group
 	} else {
 		ss.ID = int(number)
 	}
-	if err := r.record(ctx, []github.ScaleSet{ss}); err != nil {
+	if had.ID == ss.ID && had.Group == ss.Group {
+		return true, nil // asked for before, and the place was not looked at since
+	}
+	// Not by r.record, which tries again what the store did not take: whoever asked was
+	// told that nothing came of it.
+	r.rmu.Lock()
+	err := record(ss.ID, ss.Group)
+	if err == nil {
+		r.recorded[keyOf(ss)] = ss
+	}
+	r.rmu.Unlock()
+	if err != nil {
 		return false, err
 	}
 	r.act(func(g *generation) { wake(g.reensure) })
 	return true, nil
 }
+
+// askWithin is how long a host may take to say that it looks for an image: whoever asked
+// waits for all of them.
+const askWithin = 5 * time.Second
 
 // PullImage has each host that profile runs on look for a newer image of it now, and
 // answers how many do. One that does not answer looks for it by itself once it is back.
@@ -207,6 +223,8 @@ func (r *Registry) PullImage(ctx context.Context, profile string) int {
 		r.pulls[profile] = r.now()
 		r.rmu.Unlock()
 	}
+	ctx, cancel := context.WithTimeout(ctx, askWithin)
+	defer cancel()
 	asked := make(chan bool, len(on))
 	for _, i := range on {
 		go func() {

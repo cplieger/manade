@@ -372,7 +372,10 @@ func (*fakeHost) Logs(_ context.Context, name string, tail int) ([]byte, error) 
 	return fmt.Appendf(nil, "the last %d lines of %s", tail, name), nil
 }
 
-func (f *fakeHost) PullImage(_ context.Context, profile string) error {
+func (f *fakeHost) PullImage(ctx context.Context, profile string) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("test: whoever asked would wait as long as the host does")
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.down {

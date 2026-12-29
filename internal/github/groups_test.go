@@ -233,6 +233,26 @@ func TestATakenNameIsLeftAlone(t *testing.T) {
 	})
 }
 
+// GitHub never changes the labels of a scale set, so one that takes other jobs gives way to
+// one that takes the profile's.
+func TestAScaleSetWithOtherLabelsIsMadeAnew(t *testing.T) {
+	t.Parallel()
+	for name, labels := range map[string][]string{"another one": {"linux"}, "one more": {"small", "linux"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake(t)
+			cfg, key := load(t, false, []config.Scope{served("acme/app", "small")})
+			b := newBroker(t, f, "acme/app")
+			b.set(1, fakeSet{name: "small", labels: labels, group: 1, disableUpdate: true})
+			s, _, _ := newTestScaleSets(t, f, key, &clock{t: time.Now()})
+			sets, taken, err := s.Ensure(t.Context(), cfg, &Stand{Scope: scope(t, cfg, "acme/app"), Made: map[string]ScaleSet{"small": {ID: 1}}}, func(ScaleSet) error { return nil })
+			if err != nil || len(taken) != 0 || len(sets) != 1 || sets[0].ID == 1 || len(b.sets) != 1 || !slices.Equal(b.sets[sets[0].ID].labels, []string{"small"}) {
+				t.Errorf("Ensure = %+v, taken %+v, %v; at GitHub %+v; want one new one", sets, taken, err, b.sets)
+			}
+		})
+	}
+}
+
 // An organization's place is proven by the group's rights, its list and the scale
 // set in it.
 func TestAnOrganizationsPlaceIsProven(t *testing.T) {

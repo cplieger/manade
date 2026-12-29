@@ -271,7 +271,7 @@ func TestNoActBeforeTheFirstSettings(t *testing.T) {
 	t.Parallel()
 	r := NewRegistry(&Settings{}, &Deps{})
 	runs, _ := r.Stop("r1")
-	over, err := r.TakeOver(t.Context(), app, "small", 1)
+	over, err := r.TakeOver(app, "small", 1, nil)
 	if over || err != nil || r.PullImage(t.Context(), "small") != 0 || runs || r.StopWaitedFor("default") != 0 || r.StopLeaving(app) != 0 || r.Check("default") {
 		t.Error("something was done")
 	}
