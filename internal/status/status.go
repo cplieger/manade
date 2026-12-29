@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
@@ -26,6 +27,8 @@ type Facts struct {
 	Known *store.Overview
 	// Files is how each file of the store is, by its name.
 	Files map[string]sqlitestore.State
+	// Reach is who besides manade's own user can get at each folder that holds data.
+	Reach map[string]*filesafe.Reach
 	// Certs is nil where the API has none.
 	Certs *httpserver.CertFacts
 	Pool  pool.Snapshot
@@ -121,6 +124,9 @@ func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 // things are the ids of what the settings name and the keys reach, by what a code is about.
 func (f *Facts) things() map[string][]string {
 	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: slices.Collect(maps.Keys(f.Files))}
+	for name := range f.Reach {
+		out[codeDataReach.Subject] = append(out[codeDataReach.Subject], folderID(name))
+	}
 	out[subjectHost], out[subjectProfile] = slices.Collect(maps.Keys(set.Hosts)), slices.Collect(maps.Keys(set.Profiles))
 	for i := range f.Known.Credentials {
 		out[subjectConnection] = append(out[subjectConnection], f.Known.Credentials[i].Key)
@@ -200,6 +206,7 @@ func derive(f *Facts) conditions {
 	cs.gitHub(f.Known)
 	cs.settings(f.Known, stopped)
 	cs.files(f.Files)
+	cs.folders(f.Reach)
 	if f.Certs != nil {
 		cs.certs(f.Certs)
 	}
@@ -208,6 +215,28 @@ func derive(f *Facts) conditions {
 	}
 	return cs
 }
+
+// folders adds those that every user of the server can get at, or where nobody can tell. A
+// group or a user that somebody has named is their choice.
+func (cs *conditions) folders(reach map[string]*filesafe.Reach) {
+	for name, r := range reach {
+		if !r.Anyone() {
+			continue
+		}
+		grant := health.Text("other")
+		switch {
+		case r.Kind == filesafe.ReachUnproven:
+			grant = "unproven"
+		case r.Principals&filesafe.PrincipalEveryone != 0:
+			grant = "acl_everyone"
+		}
+		c := cs.add(ConditionCode(codeDataReach.Name), folderID(name), time.Time{})
+		c.SetText("path_kind", "folder")
+		c.SetText("grant", grant)
+	}
+}
+
+func folderID(name string) string { return name + ":folder" }
 
 func (cs *conditions) hosts(f *Facts) {
 	for i := range f.Pool.Hosts {

@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -72,4 +75,31 @@ func (s *Store) Files(ctx context.Context) (map[string]sqlitestore.State, error)
 func (s *Store) Space(ctx context.Context) (size, free int64, err error) {
 	st, err := s.db.State(ctx)
 	return st.Bytes, st.DiskBytes, err
+}
+
+// The folders as Reach names them: DATA_DIR, and the one in it that holds the store.
+const (
+	folderData  = "data"
+	folderStore = "store"
+)
+
+// Reach answers for each folder who besides manade's own user can get at it, nil for
+// nobody. DATA_DIR may be read by others, since the store's folder may not, but whoever
+// writes in it can put another folder in the place of that one. Both lie where the store
+// does, so a look at them waits for nothing that the store does not wait for.
+func (s *Store) Reach() map[string]*filesafe.Reach {
+	unknown := &filesafe.Reach{Kind: filesafe.ReachUnproven}
+	out := map[string]*filesafe.Reach{folderData: nil}
+	switch fi, err := os.Stat(s.dir); {
+	case err != nil:
+		out[folderData] = unknown
+	case fi.Mode()&0o002 != 0 && fi.Mode()&os.ModeSticky == 0:
+		out[folderData] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits}
+	}
+	r, err := filesafe.CheckDataDir(filepath.Join(s.dir, Folder))
+	if err != nil {
+		r = unknown
+	}
+	out[folderStore] = r
+	return out
 }

@@ -440,6 +440,8 @@ tests:
     input_series:
       - series: 'manade_condition{code="account_rights_missing", id="5", job="manade", instance="manade:7465"}'
         values: 1x100
+      - series: 'manade_condition{code="data_reach_wide", id="store:folder", job="manade", instance="manade:7465"}'
+        values: 1x100
       - series: 'manade_condition{code="host_list_refused", id="host:1", job="manade", instance="manade:7465"}'
         values: 1x100
       - series: 'manade_condition{code="host_setting_refused", id="host:1", job="manade", instance="manade:7465"}'
@@ -479,6 +481,18 @@ tests:
               instance: manade:7465
             exp_annotations:
               summary: "manade: account_rights_missing 5"
+              description: >
+                Something is not as it should be, and other jobs still run.
+                docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              code: data_reach_wide
+              id: store:folder
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "manade: data_reach_wide store:folder"
               description: >
                 Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,

@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
@@ -37,6 +38,7 @@ func well() *Facts {
 			Serves:   []serving.Row{{Profile: "small", Account: 5, Repository: 12}},
 		},
 		Files: map[string]sqlitestore.State{"manade": {Bytes: 1, DiskBytes: 1 << 40}},
+		Reach: map[string]*filesafe.Reach{"data": nil, "store": nil},
 		Certs: &httpserver.CertFacts{},
 		Pool: pool.Snapshot{
 			At: at, Booted: true,
@@ -112,6 +114,16 @@ func TestWhatIsWrong(t *testing.T) {
 		"settings that failed": {func(f *Facts) {
 			host(f).Status.Section = hostapi.SectionStatus{State: hostapi.SectionEgressFailed, FailedAt: at}
 		}, "host_settings_not_applied:nas:egress_change_failed"},
+		"a folder for all": {func(f *Facts) {
+			f.Reach["store"] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits | filesafe.PrincipalGroupBits}
+		}, "data_reach_wide:store:folder:other"},
+		"a folder for everyone by a list": {func(f *Facts) {
+			f.Reach["store"] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalEveryone}
+		}, "data_reach_wide:store:folder:acl_everyone"},
+		"a folder that nobody can judge": {func(f *Facts) { f.Reach["store"] = &filesafe.Reach{Kind: filesafe.ReachUnproven} }, "data_reach_wide:store:folder:unproven"},
+		"a folder for a group": {func(f *Facts) {
+			f.Reach["store"] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalGroupBits}
+		}, ""},
 		"a change that waits": {func(f *Facts) { host(f).WaitedFor = 2 }, "host_waits_for_jobs:nas:2"},
 		"a certificate not renewed": {func(f *Facts) {
 			host(f).Status.Link = hostapi.LinkStatus{CertificateNotAfter: at, RenewalFailure: &hostapi.LinkFailure{At: at}}
@@ -191,8 +203,11 @@ func TestWhatIsWrong(t *testing.T) {
 	}
 }
 
-// first is the first fact that c's code declares.
+// first is the first fact that c's code declares, or who can get at a folder.
 func first(c health.Condition) string {
+	if s, ok := c.Facts.Text("grant"); ok {
+		return s
+	}
 	i := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == c.Code })
 	if len(Codes[i].Facts) == 0 {
 		return ""
@@ -237,7 +252,7 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	}
 	for _, want := range []string{
 		"host_disconnected nas", "profile_not_ready small", "connection_unusable home", "account_without_key 5", "queue_unread 12", "place_not_served repository:12", "name_taken repository:12:small", "name_taken organization:7:small", "place_not_served organization:7:small",
-		"store_limit_reached manade", "no_connection ",
+		"store_limit_reached manade", "data_reach_wide store:folder", "data_reach_wide data:folder", "no_connection ",
 	} {
 		if !slices.Contains(all, want) {
 			t.Errorf("no series %q among %q", want, all)
@@ -258,6 +273,14 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	f.Pool.Scopes[0].Taken = []pool.TakenName{{Profile: "small", ID: 9}}
 	if _, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small"}) {
 		t.Errorf("%q are wrong", on)
+	}
+	f.Reach["data"] = &filesafe.Reach{Kind: filesafe.ReachUnproven}
+	if _, on = read(); !slices.Contains(on, "data_reach_wide data:folder") {
+		t.Errorf("%q are wrong with a folder that nobody can judge", on)
+	}
+	f.Reach["data"] = nil
+	if all, on = read(); slices.Contains(on, "data_reach_wide data:folder") || !slices.Contains(all, "data_reach_wide data:folder") {
+		t.Errorf("%q are wrong with a folder that is private again", on)
 	}
 	w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("test: the file is gone") }
 	before := all

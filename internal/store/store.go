@@ -45,6 +45,8 @@ type Options struct {
 
 // Store is the open database.
 type Store struct {
+	// dir is DATA_DIR.
+	dir string
 	set *sqlitestore.Set
 	db  *sqlitestore.DB
 	// people is nil, and why in noPeople, where only their file does not open: the
@@ -82,7 +84,7 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(err, set.Close(ctx))
 	}
-	s := &Store{set: set, db: db, settings: sections}
+	s := &Store{set: set, db: db, settings: sections, dir: dataDir}
 	s.people, s.noPeople = set.DB(accountsFile)
 	return s, nil
 }
