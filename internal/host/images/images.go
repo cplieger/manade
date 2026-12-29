@@ -433,7 +433,7 @@ func (r *ref) dueAt(refresh time.Duration) time.Time {
 		return time.Time{}
 	case r.refused != nil:
 		return r.resolved.Add(refresh)
-	case slices.ContainsFunc(r.profiles, func(p *profile) bool { return p.id == "" }):
+	case r.wait > 0 || slices.ContainsFunc(r.profiles, func(p *profile) bool { return p.id == "" }): // it failed, or was never there
 		return r.retry
 	}
 	return r.checked.Add(refresh)

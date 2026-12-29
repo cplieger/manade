@@ -48,6 +48,24 @@ func TestASnapshotCarriesWhatTheReadSeriesRead(t *testing.T) {
 			t.Errorf("repository %+v, want the whole read's end and next, kept through a partial read", repo)
 		}
 	})
+	t.Run("whether jobs should come", func(t *testing.T) {
+		served := func() (set, repo bool) {
+			snap := r.reg.Snapshot()
+			return snap.Sets[0].Served, snap.Repos[0].Served
+		}
+		if set, repo := served(); !set || !repo {
+			t.Errorf("served %v and %v, want both", set, repo)
+		}
+		r.p.mu.Lock()
+		r.p.scopes[app].proof = time.Time{}
+		r.p.mu.Unlock()
+		if set, repo := served(); set || repo {
+			t.Errorf("served %v and %v where nobody knows whether it is private", set, repo)
+		}
+		r.p.mu.Lock()
+		r.p.scopes[app].proof = r.now
+		r.p.mu.Unlock()
+	})
 	t.Run("a scale set's last good poll", func(t *testing.T) {
 		r.poll(r.small(), github.Stats{})
 		if sets := r.reg.Snapshot().Sets; len(sets) != 1 || !sets[0].Polled.Equal(r.now) {

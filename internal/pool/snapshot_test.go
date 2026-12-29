@@ -37,7 +37,7 @@ func TestSnapshot(t *testing.T) {
 		if len(snap.Sets) != 1 {
 			t.Fatalf("sets %+v, want small in acme/app only", snap.Sets)
 		}
-		want := SetCounts{ScaleSet: r.small().ss, AssignedUnstarted: 1, Queued: 1}
+		want := SetCounts{ScaleSet: r.small().ss, AssignedUnstarted: 1, Queued: 1, Served: true}
 		if snap.Sets[0] != want {
 			t.Errorf("set %+v, want %+v", snap.Sets[0], want)
 		}

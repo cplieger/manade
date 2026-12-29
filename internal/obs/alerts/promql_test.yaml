@@ -480,7 +480,7 @@ tests:
             exp_annotations:
               summary: "manade: account_rights_missing 5"
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -492,7 +492,7 @@ tests:
             exp_annotations:
               summary: "manade: host_list_refused host:1"
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -504,7 +504,7 @@ tests:
             exp_annotations:
               summary: "manade: host_setting_refused host:1"
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -516,7 +516,7 @@ tests:
             exp_annotations:
               summary: "manade: jobs_without_profile 12"
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -528,7 +528,7 @@ tests:
             exp_annotations:
               summary: "manade: runner_variable_not_set 12"
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -540,7 +540,7 @@ tests:
             exp_annotations:
               summary: "manade: store_disk_low manade"
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -552,7 +552,7 @@ tests:
             exp_annotations:
               summary: "manade: store_limit_near manade"
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -564,7 +564,7 @@ tests:
             exp_annotations:
               summary: "manade: store_log_long manade"
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -575,7 +575,7 @@ tests:
             exp_annotations:
               summary: "manade: tls_candidate_root_invalid "
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -586,7 +586,7 @@ tests:
             exp_annotations:
               summary: "manade: tls_leaf_file_unwritten "
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
           - exp_labels:
@@ -597,7 +597,7 @@ tests:
             exp_annotations:
               summary: "manade: tls_root_expiring "
               description: >
-                Something is not as it should be, and jobs still run.
+                Something is not as it should be, and other jobs still run.
                 docs/monitoring.md says what the code means and what to do,
                 and GET /api/status has the details.
 
@@ -623,35 +623,44 @@ tests:
         values: 0x5 1x20
       - series: 'manade_runner_starts_total{host="nas", scope="acme/app", profile="small", result="ok", job="manade", instance="manade:7465"}'
         values: 0x25
+      - series: 'manade_runner_starts_total{host="pi", scope="acme/app", profile="small", result="ok", job="manade", instance="manade:7465"}'
+        values: 0+1x25
       - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="error", job="manade", instance="manade:7465"}'
         values: 0x5 1x20
       - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="ok", job="manade", instance="manade:7465"}'
         values: 0x7 1x18
     alert_rule_test:
-      - eval_time: 4m
+      - eval_time: 9m
         alertname: ManadeRunnerStartsFailing
         exp_alerts: []
-      - eval_time: 10m
+      - eval_time: 12m
         alertname: ManadeRunnerStartsFailing
         exp_alerts:
           - exp_labels:
               severity: critical
+              host: nas
               scope: acme/app
               profile: small
               job: manade
               instance: manade:7465
             exp_annotations:
-              summary: "manade cannot start small runners for acme/app"
+              summary: "nas cannot start small runners for acme/app"
               description: >
-                Every start of a runner of this kind failed in the last 15
-                minutes, so its jobs wait. The machine refused the image or
-                the container, or GitHub refused the runner.
+                Every start of a runner of this kind on this machine failed
+                for minutes. The machine refused the image or the container,
+                or GitHub refused the runner. The log says which.
 
   - name: ManadeAssignedNotStarted
     interval: 1m
     input_series:
       - series: 'manade_jobs_assigned_unstarted{scope="acme/app", profile="small", job="manade", instance="manade:7465"}'
         values: 2x30
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="completed", job="manade", instance="manade:7465"}'
+        values: 5x30
+      - series: 'manade_jobs_assigned_unstarted{scope="acme/busy", profile="small", job="manade", instance="manade:7465"}'
+        values: 1x30
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/busy", profile="small", reason="completed", job="manade", instance="manade:7465"}'
+        values: 0+1x30
     alert_rule_test:
       - eval_time: 14m
         alertname: ManadeAssignedNotStarted
@@ -668,9 +677,9 @@ tests:
             exp_annotations:
               summary: "No runner took jobs of acme/app for small"
               description: >
-                For 15 minutes there was always a job that GitHub gave manade
-                and that had no runner. Starts fail, or no machine has room
-                for this kind.
+                For 15 minutes a job that GitHub gave manade had no runner,
+                and no other one of this kind ended there. Starts fail, or no
+                machine has room for this kind.
 
   - name: ManadeQueueBackedUp
     interval: 1m
@@ -760,7 +769,7 @@ tests:
                 The loop that removes ended runners of this machine and frees
                 their room did not end in time. While it stands still, ended
                 runners keep their room and fewer jobs start.
-      - eval_time: 15m
+      - eval_time: 18m
         alertname: ManadeReconcileStalled
         exp_alerts:
           - exp_labels:
@@ -826,9 +835,6 @@ tests:
       - series: 'manade_host_image_check_deadline_timestamp_seconds{host="pi", profile="small", job="manade", instance="manade:7465"}'
         values: 0x45 6000000x2955
     alert_rule_test:
-      - eval_time: 45m
-        alertname: ManadeImageStale
-        exp_alerts: []
       - eval_time: 2881m
         alertname: ManadeImageStale
         exp_alerts: []
@@ -844,52 +850,18 @@ tests:
             exp_annotations:
               summary: "nas cannot check the small image"
               description: >
-                The machine could not look for a newer image of this kind for
-                two days, or never could. Its jobs run with an old one or not
-                at all, and GitHub sends none to an old runner. Check the
-                registry.
+                The machine had no good look at this image for two days, or
+                none yet. Jobs run with an old one, or none run. The registry
+                does not answer, or the image is none for manade: GET
+                /api/profiles says which.
 
-  - name: ManadeImageStale of an image that was never there
-    interval: 1m
-    input_series:
-      - series: 'manade_host_image_check_deadline_timestamp_seconds{host="nas", profile="small", job="manade", instance="manade:7465"}'
-        values: 0x90
-    alert_rule_test:
-      - eval_time: 59m
-        alertname: ManadeImageStale
-        exp_alerts: []
-      - eval_time: 61m
-        alertname: ManadeImageStale
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              host: nas
-              profile: small
-              job: manade
-              instance: manade:7465
-            exp_annotations:
-              summary: "nas cannot check the small image"
-              description: >
-                The machine could not look for a newer image of this kind for
-                two days, or never could. Its jobs run with an old one or not
-                at all, and GitHub sends none to an old runner. Check the
-                registry.
-
-  - name: ManadePollStalled where manade serves
+  - name: ManadePollStalled
     interval: 1m
     input_series:
       - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/app", profile="small", job="manade", instance="manade:7465"}'
         values: 0x30
-      - series: 'manade_scope_serving{scope="acme/app", job="manade", instance="manade:7465"}'
-        values: 1x30
-      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/web", profile="small", job="manade", instance="manade:7465"}'
-        values: 0x30
-      - series: 'manade_scope_serving{scope="acme/web", job="manade", instance="manade:7465"}'
-        values: 0x30
       - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/api", profile="small", job="manade", instance="manade:7465"}'
         values: 0+60x30
-      - series: 'manade_scope_serving{scope="acme/api", job="manade", instance="manade:7465"}'
-        values: 1x30
     alert_rule_test:
       - eval_time: 10m
         alertname: ManadePollStalled
@@ -923,10 +895,10 @@ tests:
       - series: 'manade_booting{job="manade", instance="manade:7465"}'
         values: 0x30
     alert_rule_test:
-      - eval_time: 9m
+      - eval_time: 14m
         alertname: ManadeQueueReadsStale
         exp_alerts: []
-      - eval_time: 11m
+      - eval_time: 16m
         alertname: ManadeQueueReadsStale
         exp_alerts:
           - exp_labels:

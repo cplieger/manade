@@ -92,6 +92,30 @@ func TestFailedPullBacksOff(t *testing.T) {
 	})
 }
 
+// A cached image that nobody could ask the registry for since the start is asked for again
+// soon, and not only at the next refresh.
+func TestACachedImageIsAskedForUntilAGoodLook(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hs := newHarness(t, internetHost(), profileOf("small", "base"))
+		hs.d.serve(baseRef, shipped("sha256:a1", "base", digest(1)))
+		_ = hs.d.PullImage(t.Context(), baseRef, "")
+		hs.d.digestErr[baseRef] = errors.New("away")
+		hs.start()
+		defer hs.stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if s := hs.status(t, "small"); !s.Ready || !s.CheckedAt.IsZero() || hs.d.digestCalls() < 2 {
+			t.Errorf("status = %+v after %d asks, want ready by the cached one and asked for again", s, hs.d.digestCalls())
+		}
+		delete(hs.d.digestErr, baseRef)
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if s := hs.status(t, "small"); s.CheckedAt.IsZero() {
+			t.Errorf("status = %+v, want a good look once the registry answers", s)
+		}
+	})
+}
+
 // A create refused because the daemon lost the image takes it out of
 // service, and the tag is pulled and checked again at once.
 func TestMissingImagePulledAgain(t *testing.T) {

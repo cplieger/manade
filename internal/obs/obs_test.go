@@ -274,7 +274,7 @@ func fixture() pool.Snapshot {
 	nasSeen := &hostapi.Status{Version: "v1.0.0-old", Rules: hostapi.RulesStatus{Restored: 1}, OOM: hostapi.OOMStatus{Kills: &kills}}
 	return pool.Snapshot{
 		At: at, HeadSince: at.Add(-90 * time.Second), Booted: true, Profiles: []string{"small", "large"},
-		Repos: []pool.RepoStatus{{Repo: "repo/11", Name: "acme/app", ReadAt: at.Add(-5 * time.Second), ReadDue: at.Add(5 * time.Second)}},
+		Repos: []pool.RepoStatus{{Repo: "repo/11", Name: "acme/app", ReadAt: at.Add(-5 * time.Second), ReadDue: at.Add(5 * time.Second), Served: true}, {Repo: "repo/12", Name: "acme/web"}},
 		Scopes: []pool.ScopeStatus{
 			{Scope: "repo/11", Name: "acme/app", Serving: true},
 			{Scope: "org/1/large", Name: "acme", Serving: true},
@@ -282,7 +282,7 @@ func fixture() pool.Snapshot {
 			{Scope: "org/1/tiny", Name: "acme", Serving: true},
 		},
 		Sets: []pool.SetCounts{
-			{ScaleSet: small, AssignedUnstarted: 1, Queued: 2, Polled: at.Add(-3 * time.Second)},
+			{ScaleSet: small, AssignedUnstarted: 1, Queued: 2, Polled: at.Add(-3 * time.Second), Served: true},
 			{Scope: "repo/11", Name: "acme/app", Profile: "large", Queued: 1},
 		},
 		Orphaned: []pool.Orphan{{Scope: "repo/12", Name: "acme/old", Profile: "tiny", ID: 9}},
@@ -338,6 +338,7 @@ func TestReadSeriesComeFromTheSnapshot(t *testing.T) {
 		wantAbsent(t, fams, "manade_poll_last_success_timestamp_seconds", "acme/app", "large")
 		wantValue(t, fams, unix(at.Add(-5*time.Second)), "manade_queue_read_last_success_timestamp_seconds", "acme/app")
 		wantValue(t, fams, unix(at.Add(5*time.Second)), "manade_queue_read_deadline_timestamp_seconds", "acme/app")
+		wantAbsent(t, fams, "manade_queue_read_deadline_timestamp_seconds", "acme/web")
 		wantAbsent(t, fams, "manade_queue_read_last_success_timestamp_seconds", "acme")
 		wantValue(t, fams, 0, "manade_scale_sets_orphaned", "acme/app")
 		wantValue(t, fams, 1, "manade_scale_sets_orphaned", "acme/old")

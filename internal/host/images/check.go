@@ -57,7 +57,7 @@ func (m *Manager) check(ctx context.Context, r *ref) {
 			p.fail(now, class)
 		}
 	}
-	if slices.ContainsFunc(r.profiles, func(p *profile) bool { return p.id == "" }) && r.refused == nil {
+	if slices.ContainsFunc(r.profiles, func(p *profile) bool { return p.id == "" || p.checkedAt.IsZero() }) && r.refused == nil {
 		r.wait = min(max(2*r.wait, retryFirst), retryMax)
 		r.retry = now.Add(r.wait)
 	} else {

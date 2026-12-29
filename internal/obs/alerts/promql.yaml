@@ -51,14 +51,12 @@ groups:
         annotations:
           summary: "manade: {{ $labels.code }} {{ $labels.id }}"
           description: >
-            Something is not as it should be, and jobs still run.
+            Something is not as it should be, and other jobs still run.
             docs/monitoring.md says what the code means and what to do, and
             GET /api/status has the details.
 
       - alert: ManadePollStalled
-        expr: >
-          time() - manade_poll_last_success_timestamp_seconds > 300
-          and on (job, instance, scope) manade_scope_serving == 1
+        expr: time() - manade_poll_last_success_timestamp_seconds > 300
         for: 5m
         labels:
           severity: critical
@@ -71,7 +69,7 @@ groups:
 
       - alert: ManadeQueueReadsStale
         expr: >
-          (time() - manade_queue_read_deadline_timestamp_seconds > 300 or manade_queue_read_deadline_timestamp_seconds == 0)
+          time() - manade_queue_read_deadline_timestamp_seconds > 300
           unless on (job, instance) last_over_time(manade_booting[10m]) == 1
         for: 10m
         labels:
@@ -85,30 +83,33 @@ groups:
 
       - alert: ManadeRunnerStartsFailing
         expr: >
-          sum by (job, instance, scope, profile) (increase(manade_runner_starts_total{result="error"}[15m])) > 0
-          unless on (job, instance, scope, profile)
-          sum by (job, instance, scope, profile) (increase(manade_runner_starts_total{result="ok"}[15m])) > 0
-        for: 0m
+          sum by (job, instance, host, scope, profile) (increase(manade_runner_starts_total{result="error"}[15m])) > 0
+          unless on (job, instance, host, scope, profile)
+          sum by (job, instance, host, scope, profile) (increase(manade_runner_starts_total{result="ok"}[15m])) > 0
+        for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "manade cannot start {{ $labels.profile }} runners for {{ $labels.scope }}"
+          summary: "{{ $labels.host }} cannot start {{ $labels.profile }} runners for {{ $labels.scope }}"
           description: >
-            Every start of a runner of this kind failed in the last 15
-            minutes, so its jobs wait. The machine refused the image or the
-            container, or GitHub refused the runner.
+            Every start of a runner of this kind on this machine failed for
+            minutes. The machine refused the image or the container, or GitHub
+            refused the runner. The log says which.
 
       - alert: ManadeAssignedNotStarted
-        expr: manade_jobs_assigned_unstarted > 0
+        expr: >
+          manade_jobs_assigned_unstarted > 0
+          unless on (job, instance, scope, profile)
+          sum by (job, instance, scope, profile) (increase(manade_runner_exits_total{reason="completed"}[15m])) > 0
         for: 15m
         labels:
           severity: critical
         annotations:
           summary: "No runner took jobs of {{ $labels.scope }} for {{ $labels.profile }}"
           description: >
-            For 15 minutes there was always a job that GitHub gave manade and
-            that had no runner. Starts fail, or no machine has room for this
-            kind.
+            For 15 minutes a job that GitHub gave manade had no runner, and no
+            other one of this kind ended there. Starts fail, or no machine has
+            room for this kind.
 
       - alert: ManadeQueueBackedUp
         expr: manade_queue_head_wait_seconds > 1800
@@ -136,8 +137,8 @@ groups:
 
       - alert: ManadeReconcileStalled
         expr: >
-          (time() - manade_reconcile_deadline_timestamp_seconds > 300 and manade_reconcile_deadline_timestamp_seconds > 0)
-          or (manade_reconcile_deadline_timestamp_seconds == 0 and on (job, instance, host) manade_host_connected == 1)
+          time() - manade_reconcile_deadline_timestamp_seconds > 300
+          and on (job, instance, host) (manade_reconcile_deadline_timestamp_seconds > 0 or manade_host_connected == 1)
         for: 5m
         labels:
           severity: warning
@@ -162,15 +163,14 @@ groups:
             time, so the store grows. The log says why.
 
       - alert: ManadeImageStale
-        expr: >
-          time() - manade_host_image_check_deadline_timestamp_seconds > 172800
-          or manade_host_image_check_deadline_timestamp_seconds == 0
+        expr: time() - manade_host_image_check_deadline_timestamp_seconds > 172800
         for: 1h
         labels:
           severity: warning
         annotations:
           summary: "{{ $labels.host }} cannot check the {{ $labels.profile }} image"
           description: >
-            The machine could not look for a newer image of this kind for two
-            days, or never could. Its jobs run with an old one or not at all,
-            and GitHub sends none to an old runner. Check the registry.
+            The machine had no good look at this image for two days, or none
+            yet. Jobs run with an old one, or none run. The registry does not
+            answer, or the image is none for manade: GET /api/profiles says
+            which.

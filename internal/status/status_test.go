@@ -77,15 +77,30 @@ func TestWhatIsWrong(t *testing.T) {
 		want string
 	}{
 		"nothing":                     {func(*Facts) {}, ""},
-		"a machine is gone":           {off, "host_disconnected:nas:" + noneReady},
-		"a paused machine is off":     {func(f *Facts) { off(f); host(f).Accepting = false }, "" + noneReady},
+		"a machine is gone":           {off, "host_disconnected:nas:"},
+		"a paused machine is off":     {func(f *Facts) { off(f); host(f).Accepting = false }, ""},
 		"a machine that is to come":   {func(f *Facts) { off(f); clear(f.Known.Pins); f.Known.Joins["nas"] = at }, "" + noneReady},
-		"a machine that is made anew": {func(f *Facts) { off(f); f.Known.Joins["nas"] = at }, "host_disconnected:nas:" + noneReady},
+		"a machine that is made anew": {func(f *Facts) { off(f); f.Known.Joins["nas"] = at }, "host_disconnected:nas:"},
 		"before the pool has tried":   {func(f *Facts) { off(f); f.Pool.Booted, f.Pool.Scopes[0].Serving = false, false }, ""},
 		"a check that did not pass": {func(f *Facts) {
 			h := host(f)
 			h.State, h.Detail, h.ProbeFailed, h.Serving = pool.HostState(pool.HostUnproved), "check_not_passed", true, false
-		}, "host_check_failed:nas:check_not_passed" + noneReady},
+		}, "host_check_failed:nas:check_not_passed"},
+		"a paused machine beside one without the image": {func(f *Facts) {
+			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
+			f.Pool.Hosts[1].Host = "pi"
+			f.Pool.Hosts[1].Status = &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Reason: "pulling"}}}
+			f.Known.Pins["pi"] = store.Pin{}
+			off(f)
+			host(f).Accepting = false
+		}, " profile_not_ready:small:pulling"},
+		"a machine with a warning beside one without the image": {func(f *Facts) {
+			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
+			f.Pool.Hosts[1].Host = "pi"
+			f.Pool.Hosts[1].Status = &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Reason: "pulling"}}}
+			f.Known.Pins["pi"] = store.Pin{}
+			host(f).WaitedFor = 2
+		}, "host_waits_for_jobs:nas:2"},
 		"a check that has not run": {func(f *Facts) { h := host(f); h.State, h.Serving = pool.HostState(pool.HostUnproved), false }, "" + noneReady},
 		"too much room": {func(f *Facts) {
 			h := host(f)
@@ -241,12 +256,12 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	}
 	f.Pool.Hosts[0].State, f.Pool.Hosts[0].Status = pool.HostState(pool.HostDisconnected), nil
 	f.Pool.Scopes[0].Taken = []pool.TakenName{{Profile: "small", ID: 9}}
-	if _, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "profile_not_ready small"}) {
+	if _, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small"}) {
 		t.Errorf("%q are wrong", on)
 	}
 	w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("test: the file is gone") }
 	before := all
-	if all, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "profile_not_ready small", "store_unreadable "}) || !slices.Equal(all, before) {
+	if all, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "store_unreadable "}) || !slices.Equal(all, before) {
 		t.Errorf("%q are wrong with a store that cannot be read, want that and what was so before", on)
 	}
 	if first, _ := (&Watch{Read: w.Read}).All(t.Context()); len(first) != 1 || first[0].Code != string(codeStoreUnreadable) {
