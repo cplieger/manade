@@ -513,6 +513,33 @@ func TestAReadingThatIsNotSavedHasNotEnded(t *testing.T) {
 	}
 }
 
+// A key that gets another text while the one before it is read is read with that one.
+func TestAKeyIsReadWithTheTextItHasNow(t *testing.T) {
+	st, secrets, gh := openStore(t), settings.NewSecrets(sealed.NewEphemeral()), fakeAt(t, "app")
+	connectTo(t, gh)
+	saveToken(t, st, secrets, "a", "text")
+	saveToken(t, st, secrets, "b", "old")
+	a, _ := feedOver(t, st, secrets)
+	apply := a.apply
+	a.apply = func(s *pool.Settings) <-chan struct{} { // the first key was read
+		if a.apply = apply; len(s.Sides) > 0 {
+			saveToken(t, st, secrets, "b", "new")
+			a.ReadAgain("b")
+		}
+		return apply(s)
+	}
+	if _, err := a.first(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.read(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := st.Credential(t.Context(), "b")
+	if _, ended := a.Reading("b"); err != nil || ended.IsZero() || c.Problem != "accounts_have_a_key" {
+		t.Errorf("the key %+v, its reading ended at %v, %v; want its new text read", c, ended, err)
+	}
+}
+
 // Somebody gives an account to a second key: the pool serves it under that one, and
 // goes on with the first where GitHub refuses the second.
 func TestAnAccountIsServedUnderTheKeyThatTookIt(t *testing.T) {
@@ -526,11 +553,11 @@ func TestAnAccountIsServedUnderTheKeyThatTookIt(t *testing.T) {
 	}
 	first := (*given)[len(*given)-1].Sides[aliceOwner.ForgeID]
 	saveToken(t, st, secrets, "second", "other")
-	if ok, err := a.TakeAccount(t.Context(), "nobody", aliceOwner.ForgeID); ok || err != nil {
+	if ok, _, err := a.TakeAccount(t.Context(), "nobody", aliceOwner.ForgeID); ok || err != nil {
 		t.Errorf("a key that is not there takes it: %v, %v", ok, err)
 	}
-	if ok, err := a.TakeAccount(t.Context(), "second", aliceOwner.ForgeID); !ok || err != nil {
-		t.Fatalf("TakeAccount = %v, %v; want it taken", ok, err)
+	if ok, why, err := a.TakeAccount(t.Context(), "second", aliceOwner.ForgeID); !ok || err != nil {
+		t.Fatalf("TakeAccount = %v, %q, %v; want it taken", ok, why, err)
 	}
 	if len(a.again) != 1 {
 		t.Error("nothing was told to give it to the pool")

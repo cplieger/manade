@@ -30,8 +30,8 @@ type GitHub interface {
 	SaveConnection(ctx context.Context, s *forgewire.Saving, name string) error
 	RemoveConnection(ctx context.Context, r *forgewire.Removing) error
 	// TakeAccount has the key named key serve account number in the place of another one,
-	// and reports whether GitHub lets it reach the account now.
-	TakeAccount(ctx context.Context, key string, number int64) (ok bool, err error)
+	// and reports whether GitHub lets it reach the account now, or the problem.
+	TakeAccount(ctx context.Context, key string, number int64) (ok bool, problem string, err error)
 	// ReadAgain has what the key named key reaches read soon, and Reading answers when
 	// somebody asked for that last, and when it ended, zero while it goes on.
 	ReadAgain(key string)
@@ -55,7 +55,7 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 		},
 		Save: func(ctx context.Context, s *forgewire.Saving, c *wire.Connection) error {
 			err := o.GitHub.SaveConnection(ctx, s, string(c.Name))
-			if err == nil && s.Stored != nil {
+			if err == nil { // also after a new name: this can be the repeat of a new text
 				o.GitHub.ReadAgain(s.Key)
 			}
 			return err
@@ -114,12 +114,12 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if v, err := viewOf(ctx, o, c.Params.Key); err != nil {
 				return v, err
 			}
-			ok, err := o.GitHub.TakeAccount(ctx, string(c.Params.Key), int64(c.Body.Account))
+			ok, problem, err := o.GitHub.TakeAccount(ctx, string(c.Params.Key), int64(c.Body.Account))
 			if err != nil {
 				return wire.ConnectionView{}, err
 			}
 			if !ok {
-				return wire.ConnectionView{}, &httpwire.Error{Code: codes.AccountNotReached}
+				return wire.ConnectionView{}, &httpwire.Error{Code: codes.AccountNotReached, Detail: wire.NotReached{Problem: problem}}
 			}
 			return viewOf(ctx, o, c.Params.Key)
 		}),
@@ -168,7 +168,7 @@ func view(c *store.Credential, known *store.Connections, serves map[int64]string
 	}
 	for i := range known.Also {
 		if a := &known.Also[i]; a.Credential == c.Key {
-			v.AlsoReaches = append(v.AlsoReaches, wire.ReachedAccount{ID: wire.GitHubID(a.ID), Name: a.Name, Organization: a.Organization, Connection: wire.ConnectionKey(serves[a.ID])})
+			v.AlsoReaches = append(v.AlsoReaches, wire.ReachedAccount{ID: wire.GitHubID(a.ID), Name: a.Name, Organization: a.Organization, Problem: a.Problem, Connection: wire.ConnectionKey(serves[a.ID])})
 		}
 	}
 	return v

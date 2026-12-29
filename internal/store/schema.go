@@ -32,7 +32,7 @@ create table credentials(
 
 create table accounts(
 	number integer primary key, -- GitHub's
-	credential text not null, -- of credentials, also of one that is gone
+	credential text not null, -- of credentials, '' where that one is gone
 	name text not null,
 	organization integer not null check(organization in (0, 1)),
 	installation integer not null,
@@ -53,7 +53,7 @@ create table reached( -- the accounts a key reaches too, though another serves t
 	account integer not null,
 	name text not null,
 	organization integer not null check(organization in (0, 1)),
-	installation integer not null,
+	problem text not null,
 	primary key(credential, account)
 ) strict, without rowid;
 

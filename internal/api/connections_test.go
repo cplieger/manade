@@ -76,7 +76,7 @@ func (g *gitHub) ReadAgain(key string) {
 	g.asked[key] = time.Now()
 }
 
-func (g *gitHub) TakeAccount(ctx context.Context, key string, number int64) (bool, error) {
+func (g *gitHub) TakeAccount(ctx context.Context, key string, number int64) (bool, string, error) {
 	r, c := g.reader(key)
 	return r.Take(ctx, c, number)
 }

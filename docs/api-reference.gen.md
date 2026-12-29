@@ -114,6 +114,7 @@ Version\: `1.0`
   - [Shape `EnrolmentOutcome`](#shape-enrolmentoutcome)
   - [Shape `Envelope`](#shape-envelope)
   - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
+  - [Shape `Envelope.account_not_reached`](#shape-envelopeaccount_not_reached)
   - [Shape `Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed)
   - [Shape `Envelope.connection_changed`](#shape-envelopeconnection_changed)
   - [Shape `Envelope.connection_invalid`](#shape-envelopeconnection_invalid)
@@ -156,6 +157,7 @@ Version\: `1.0`
   - [Shape `NewKeyRequest`](#shape-newkeyrequest)
   - [Shape `NewUserRequest`](#shape-newuserrequest)
   - [Shape `NoSecrets`](#shape-nosecrets)
+  - [Shape `NotReached`](#shape-notreached)
   - [Shape `Owner`](#shape-owner)
   - [Shape `OwnerKind`](#shape-ownerkind)
   - [Shape `OwnerRequest`](#shape-ownerrequest)
@@ -3864,7 +3866,7 @@ Every error code
 | --- | --- | --- | --- | --- | --- | --- |
 | `access_all_elevated` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Name the repositories one by one\: a kind of job with more than the usual rights serves nobody else. |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| `account_not_reached` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Read the key again\: its problem says why GitHub refuses it, and also\_reaches lists the accounts it can take. |
+| `account_not_reached` | 409 | yes | no | | [`Envelope.account_not_reached`](#shape-envelopeaccount_not_reached) | Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also\_reaches. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_not_private` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give an address of a private network. |
 | `auth_assertion_failed` | 401 | no | no | | [the error envelope](#the-error-envelope) | The passkey could not be verified. |
@@ -4266,6 +4268,24 @@ Members of Envelope.account\_mismatch
 | --- | --- | --- | --- |
 | `code` | `"account_mismatch"` | yes | |
 | `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.account_not_reached`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.account\_not\_reached
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"account_not_reached"` | yes | |
+| `detail` | [`NotReached`](#shape-notreached) | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
 | `reason` | string | no | |
@@ -4855,6 +4875,16 @@ Members of NewUserRequest
 
 A member not listed here is refused.
 
+### Shape `NotReached`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of NotReached
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `problem` | string | no | |
+
 ### Shape `Owner`
 
 An answer may carry members not listed here; a client ignores them.
@@ -5011,6 +5041,7 @@ Members of ReachedAccount
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `name` | string | yes | |
 | `organization` | boolean | yes | |
+| `problem` | string | no | |
 
 ### Shape `Reading`
 
