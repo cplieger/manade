@@ -44,6 +44,7 @@ type Run struct {
 	// queued, empty when the pool saw it waiting under none.
 	WaitReason string
 	WaitMS     int64
+	// DurationMS is 0 while nobody knows how long it ran.
 	DurationMS int64
 	RunID      int64
 	ID         uint64

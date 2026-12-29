@@ -73,13 +73,14 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 			{Name: "status", Description: "What is wrong now, and what manade does."},
 			{Name: "jobs", Description: "The jobs that run or wait, why they wait, and ending one."},
 			{Name: "runs", Description: "The jobs that have ended, and what failed ones left."},
+			{Name: "stats", Description: "The finished jobs counted: by day for charts, and by job."},
 			{Name: "journal", Description: "Who did what to manade, and what it did by itself."},
 			{Name: "connections", Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
 		},
 		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
 	var bindings []httpwire.Binding
-	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, jobs, runs, state} {
+	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, jobs, runs, counted, state} {
 		rows, own := part(o)
 		t.Endpoints, bindings = append(t.Endpoints, rows...), append(bindings, own...)
 	}

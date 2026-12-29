@@ -127,6 +127,9 @@ Version\: `1.0`
   - [`PUT /api/settings/pool` settings.pool.save](#put-apisettingspool-settingspoolsave)
   - [`POST /api/settings/pool/check` settings.pool.save.check](#post-apisettingspoolcheck-settingspoolsavecheck)
   - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
+- [Area `stats`](#area-stats)
+  - [`GET /api/stats/days` stats.days](#get-apistatsdays-statsdays)
+  - [`GET /api/stats/jobs` stats.jobs](#get-apistatsjobs-statsjobs)
 - [Area `status`](#area-status)
   - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall)
   - [`GET /api/status` status.get](#get-apistatus-statusget)
@@ -137,6 +140,7 @@ Version\: `1.0`
   - [Shape `Allow`](#shape-allow)
   - [Shape `AllowInput`](#shape-allowinput)
   - [Shape `AppRequest`](#shape-apprequest)
+  - [Shape `BinsFrame`](#shape-binsframe)
   - [Shape `BlockedNames`](#shape-blockednames)
   - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
@@ -159,6 +163,7 @@ Version\: `1.0`
   - [Shape `ContainerInput`](#shape-containerinput)
   - [Shape `CredentialSetResponse`](#shape-credentialsetresponse)
   - [Shape `CurrentSessionView`](#shape-currentsessionview)
+  - [Shape `DayStats`](#shape-daystats)
   - [Shape `Doer`](#shape-doer)
   - [Shape `DoerKind`](#shape-doerkind)
   - [Shape `DraftRequest_Connection`](#shape-draftrequest_connection)
@@ -195,6 +200,11 @@ Version\: `1.0`
   - [Shape `FactorRemovalRequest`](#shape-factorremovalrequest)
   - [Shape `Facts`](#shape-facts)
   - [Shape `Fault`](#shape-fault)
+  - [Shape `FrameAxis`](#shape-frameaxis)
+  - [Shape `FrameNote`](#shape-framenote)
+  - [Shape `FrameRef`](#shape-frameref)
+  - [Shape `FrameSeries`](#shape-frameseries)
+  - [Shape `FrameType`](#shape-frametype)
   - [Shape `History`](#shape-history)
   - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `HostAdded`](#shape-hostadded)
@@ -224,6 +234,8 @@ Version\: `1.0`
   - [Shape `JobOffers`](#shape-joboffers)
   - [Shape `JobOffers.jobs.stop`](#shape-joboffersjobsstop)
   - [Shape `JobState`](#shape-jobstate)
+  - [Shape `JobStats`](#shape-jobstats)
+  - [Shape `JobUsage`](#shape-jobusage)
   - [Shape `JobView`](#shape-jobview)
   - [Shape `JobWait`](#shape-jobwait)
   - [Shape `JoinCode`](#shape-joincode)
@@ -235,6 +247,7 @@ Version\: `1.0`
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
   - [Shape `List_HostView`](#shape-list_hostview)
+  - [Shape `List_JobStats`](#shape-list_jobstats)
   - [Shape `List_JobView`](#shape-list_jobview)
   - [Shape `List_JournalLine`](#shape-list_journalline)
   - [Shape `List_ProfileView`](#shape-list_profileview)
@@ -286,6 +299,8 @@ Version\: `1.0`
   - [Shape `Protocol`](#shape-protocol)
   - [Shape `RangeUnit`](#shape-rangeunit)
   - [Shape `ReachedAccount`](#shape-reachedaccount)
+  - [Shape `Read`](#shape-read)
+  - [Shape `ReadState`](#shape-readstate)
   - [Shape `Reading`](#shape-reading)
   - [Shape `RecoveryCodeIssuedResponse`](#shape-recoverycodeissuedresponse)
   - [Shape `RecoveryCodeResponse`](#shape-recoverycoderesponse)
@@ -324,11 +339,13 @@ Version\: `1.0`
   - [Shape `SectionState`](#shape-sectionstate)
   - [Shape `Sections`](#shape-sections)
   - [Shape `SecurityLogView`](#shape-securitylogview)
+  - [Shape `SeriesFrame`](#shape-seriesframe)
   - [Shape `SessionView`](#shape-sessionview)
   - [Shape `SetPasswordRequest`](#shape-setpasswordrequest)
   - [Shape `SetupPasswordRequest`](#shape-setuppasswordrequest)
   - [Shape `SignInOutcome`](#shape-signinoutcome)
   - [Shape `SignedInResponse`](#shape-signedinresponse)
+  - [Shape `SplitBy`](#shape-splitby)
   - [Shape `StateResponse`](#shape-stateresponse)
   - [Shape `StatusView`](#shape-statusview)
   - [Shape `StepUpCodeRequest`](#shape-stepupcoderequest)
@@ -344,6 +361,7 @@ Version\: `1.0`
   - [Shape `TemporaryPasswordResponse`](#shape-temporarypasswordresponse)
   - [Shape `TemporaryPasswordView`](#shape-temporarypasswordview)
   - [Shape `TicketRequest`](#shape-ticketrequest)
+  - [Shape `Times`](#shape-times)
   - [Shape `Tmpfs`](#shape-tmpfs)
   - [Shape `TmpfsInput`](#shape-tmpfsinput)
   - [Shape `TokenKind`](#shape-tokenkind)
@@ -5413,6 +5431,97 @@ Errors of settings.sections
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `stats`
+
+The finished jobs counted\: by day for charts, and by job.
+
+### `GET /api/stats/days` stats.days
+
+Count the finished jobs day by day
+
+Answers four charts of the last days\: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The last day is today, which is not over yet. The history keeps a job as long as the settings say, so an older day is empty.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of stats.days
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `days` | query | no | integer | `1` to `3650` | |
+| `zone` | query | no | string | `1` to `256` bytes | |
+| `repository` | query | no | string | `1` to `256` bytes | |
+| `profile` | query | no | string | `1` to `256` bytes | |
+| `host` | query | no | string | `1` to `256` bytes | |
+| `by` | query | no | [`SplitBy`](#shape-splitby) | | |
+
+Answers of stats.days
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`DayStats`](#shape-daystats) |
+
+Errors of stats.days
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/stats/jobs` stats.jobs
+
+Count the finished jobs of each job
+
+Answers each job of a workflow, the one that took the most time first\: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the highest of a look every second, and processors an average of each run, which says nothing on a short rush. A repository that was renamed is two. The order is that of the moment, so a job can change its place between two pages.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of stats.jobs
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `days` | query | no | integer | `1` to `3650` | |
+| `zone` | query | no | string | `1` to `256` bytes | |
+| `repository` | query | no | string | `1` to `256` bytes | |
+| `profile` | query | no | string | `1` to `256` bytes | |
+| `host` | query | no | string | `1` to `256` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of stats.jobs
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_JobStats`](#shape-list_jobstats) |
+
+Errors of stats.jobs
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Area `status`
 
 What is wrong now, and what manade does.
@@ -5611,6 +5720,7 @@ Every error code
 | `upload_over_cap` | 413 | no | no | | [the error envelope](#the-error-envelope) | The body went over its cap while the request ran, so part of it may have taken effect. Read the result, then send a smaller body. |
 | `wire_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Reload the page, or update the program\: it was built for a version of the API this server does not have. |
 | `writable_above` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Let the jobs only read the upper folder, or take the other one out. |
+| `zone_unknown` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Name the zone as the IANA list does, such as Europe/Paris, or leave it out for UTC. |
 
 ## Shapes
 
@@ -5676,6 +5786,28 @@ Members of AppRequest
 | --- | --- | --- | --- |
 | `issuer` | string | yes | `1` to `128` bytes |
 | `private_key` | string | yes | `1` to `16384` bytes |
+
+### Shape `BinsFrame`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BinsFrame
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `axis` | [`FrameAxis`](#shape-frameaxis) | yes | |
+| `domain` | array of number | no | |
+| `name` | string | yes | |
+| `notes` | array of [`FrameNote`](#shape-framenote) | no | |
+| `open` | boolean | no | |
+| `read` | [`Read`](#shape-read) | no | |
+| `refs` | array of [`FrameRef`](#shape-frameref) | no | |
+| `resets` | array of integer | no | |
+| `series` | array of [`FrameSeries`](#shape-frameseries) or null | yes | |
+| `type` | `"bins"` | yes | |
+| `unit` | string | yes | |
+| `x1` | array of number or null | yes | |
+| `x2` | array of number or null | yes | |
 
 ### Shape `BlockedNames`
 
@@ -5968,6 +6100,19 @@ Members of CurrentSessionView
 | `method` | string | yes | |
 | `step_up_time` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `trusted_device` | boolean | yes | |
+
+### Shape `DayStats`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of DayStats
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `jobs` | [`BinsFrame`](#shape-binsframe) | yes | |
+| `ran` | [`SeriesFrame`](#shape-seriesframe) | yes | |
+| `runner_time` | [`BinsFrame`](#shape-binsframe) | yes | |
+| `waited` | [`SeriesFrame`](#shape-seriesframe) | yes | |
 
 ### Shape `Doer`
 
@@ -6502,6 +6647,47 @@ Members of Fault
 | `path` | string | yes | |
 | `range` | [`EnvelopeRange`](#shape-enveloperange) | no | |
 
+### Shape `FrameAxis`
+
+Type\: one of `"time"`, `"value"`
+
+### Shape `FrameNote`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FrameNote
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | number | yes | |
+| `key` | string | yes | |
+
+### Shape `FrameRef`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FrameRef
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `key` | string | yes | |
+| `value` | number | yes | |
+
+### Shape `FrameSeries`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FrameSeries
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `key` | string | yes | |
+| `values` | array of number or null or null | yes | |
+
+### Shape `FrameType`
+
+Type\: one of `"series"`, `"bins"`, `"categories"`, `"boxes"`, `"points"`, `"grid"`, `"calendar"`, `"tree"`, `"flow"`, `"events"`, `"states"`, `"value"`
+
 ### Shape `History`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6830,6 +7016,41 @@ Members of JobOffers.jobs.stop
 
 Type\: one of `"waiting"`, `"running"`, `"ending"`
 
+### Shape `JobStats`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobStats
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `failed` | integer | yes | `-2147483648` to `2147483647` |
+| `job` | string | yes | |
+| `out_of_memory` | integer | yes | `-2147483648` to `2147483647` |
+| `profile` | string | yes | |
+| `ran` | [`Times`](#shape-times) | no | |
+| `repository` | string | yes | |
+| `runner_time_ms` | integer | yes | `0` to `31536000000` |
+| `runs` | integer | yes | `-2147483648` to `2147483647` |
+| `used` | [`JobUsage`](#shape-jobusage) | no | |
+| `waited` | [`Times`](#shape-times) | no | |
+| `workflow` | string | no | |
+
+### Shape `JobUsage`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobUsage
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `measured` | integer | yes | `-2147483648` to `2147483647` |
+| `most_memory_bytes` | integer | no | `0` to `9007199254740991` |
+| `of_memory_bytes` | integer | no | `0` to `9007199254740991` |
+| `of_milli_cpus` | integer | no | `0` to `9007199254740991` |
+| `p95_memory_bytes` | integer | no | `0` to `9007199254740991` |
+| `p95_milli_cpus` | integer | no | `0` to `9007199254740991` |
+
 ### Shape `JobView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6984,6 +7205,20 @@ Members of List\_HostView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`HostView`](#shape-hostview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_JobStats`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_JobStats
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`JobStats`](#shape-jobstats) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -7594,6 +7829,22 @@ Members of ReachedAccount
 | `organization` | boolean | yes | |
 | `problem` | string | no | |
 
+### Shape `Read`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Read
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `as_of` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `reason` | string | no | |
+| `state` | [`ReadState`](#shape-readstate) | yes | |
+
+### Shape `ReadState`
+
+Type\: one of `"complete"`, `"partial"`, `"blind"`, `"unread"`, `"unsupported"`, `"excluded"`
+
 ### Shape `Reading`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8038,6 +8289,26 @@ Members of SecurityLogView
 | `classes` | array of [`LogClassView`](#shape-logclassview) or null | yes | |
 | `entries` | array of [`LogEntryView`](#shape-logentryview) or null | yes | |
 
+### Shape `SeriesFrame`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SeriesFrame
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `domain` | array of number | no | |
+| `name` | string | yes | |
+| `notes` | array of [`FrameNote`](#shape-framenote) | no | |
+| `open` | boolean | no | |
+| `read` | [`Read`](#shape-read) | no | |
+| `refs` | array of [`FrameRef`](#shape-frameref) | no | |
+| `resets` | array of integer | no | |
+| `series` | array of [`FrameSeries`](#shape-frameseries) or null | yes | |
+| `type` | `"series"` | yes | |
+| `unit` | string | yes | |
+| `x` | array of number or null | yes | |
+
 ### Shape `SessionView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8106,6 +8377,10 @@ Members of SignedInResponse
 | --- | --- | --- | --- |
 | `session_id` | string | yes | |
 | `user` | [`AccountView`](#shape-accountview) | yes | |
+
+### Shape `SplitBy`
+
+Type\: one of `"result"`, `"repository"`, `"profile"`, `"host"`
 
 ### Shape `StateResponse`
 
@@ -8272,6 +8547,17 @@ Members of TicketRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `ticket` | string | yes | |
+
+### Shape `Times`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Times
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `p50_ms` | integer | yes | `0` to `31536000000` |
+| `p95_ms` | integer | yes | `0` to `31536000000` |
 
 ### Shape `Tmpfs`
 

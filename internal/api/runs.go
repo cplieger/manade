@@ -197,11 +197,14 @@ func marker(at store.Place) []byte {
 	return binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint64(nil, uint64(at.At.UnixMilli())), uint64(at.ID)) //nolint:gosec // G115: read back by listed
 }
 
+// resultOf is GitHub's verdict on r, unknown where it gave none.
+func resultOf(r *store.Run) wire.RunResult { return wire.RunResult(cmp.Or(r.Result, "unknown")) }
+
 func runView(r *store.Run) wire.RunView {
 	v := wire.RunView{
 		ID: wire.RunID(r.ID), WorkflowRun: wire.RunID(r.RunID), QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, EndedAt: r.EndedAt, //nolint:gosec // G115: GitHub counts them from 1
 		Repository: r.Repository, Workflow: r.WorkflowRef, Event: r.Event, Job: r.Job, Profile: r.Profile, Host: r.Host, Runner: r.Runner,
-		Result: wire.RunResult(cmp.Or(r.Result, "unknown")), ResultText: r.ResultText, Exit: r.Exit, WaitReason: r.WaitReason,
+		Result: resultOf(r), ResultText: r.ResultText, Exit: r.Exit, WaitReason: r.WaitReason,
 		Waited: config.Millis(r.WaitMS), Ran: config.Millis(r.DurationMS),
 	}
 	if r.ExitCode != nil {

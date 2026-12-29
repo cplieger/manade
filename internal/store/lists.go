@@ -218,3 +218,26 @@ func (s *Store) clearSome(ctx context.Context, c *clearing) (more bool, err erro
 	*c = next
 	return more, nil
 }
+
+// eachRun has the bound once more as the index runs_age has it.
+const eachRun = `select ` + runColumns + finished + ` and coalesce(ended_at, seen_at) >= coalesce(?5, 0)`
+
+// EachRun calls fn with each finished run that q asks for, in no order. The run is fn's
+// until it returns.
+func (s *Store) EachRun(ctx context.Context, q *RunsQuery, fn func(*Run)) error {
+	return s.read(ctx, func(t tx) error {
+		rows, err := t.QueryContext(t.ctx, eachRun, q.Repository, q.Profile, q.Host, q.Result, ms(q.From), ms(q.To))
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			r, err := scanRun(rows)
+			if err != nil {
+				return err
+			}
+			fn(&r)
+		}
+		return rows.Err()
+	})
+}

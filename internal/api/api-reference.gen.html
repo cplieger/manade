@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="f8881f572a5821bf">
+<meta name="document-digest" content="4653e6d16d494a69">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -227,6 +227,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</a></li>
 </ul>
 </li>
+<li><a href="#areaStats">Area <code>stats</code></a>
+<ul>
+<li><a href="#opStatsDays"><code>GET /api/stats/days</code> stats.days</a></li>
+<li><a href="#opStatsJobs"><code>GET /api/stats/jobs</code> stats.jobs</a></li>
+</ul>
+</li>
 <li><a href="#areaStatus">Area <code>status</code></a>
 <ul>
 <li><a href="#opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</a></li>
@@ -241,6 +247,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeAllow">Shape <code>Allow</code></a></li>
 <li><a href="#shapeAllowInput">Shape <code>AllowInput</code></a></li>
 <li><a href="#shapeAppRequest">Shape <code>AppRequest</code></a></li>
+<li><a href="#shapeBinsFrame">Shape <code>BinsFrame</code></a></li>
 <li><a href="#shapeBlockedNames">Shape <code>BlockedNames</code></a></li>
 <li><a href="#shapeCapsDetail">Shape <code>CapsDetail</code></a></li>
 <li><a href="#shapeChange">Shape <code>Change</code></a></li>
@@ -263,6 +270,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeContainerInput">Shape <code>ContainerInput</code></a></li>
 <li><a href="#shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></a></li>
 <li><a href="#shapeCurrentSessionView">Shape <code>CurrentSessionView</code></a></li>
+<li><a href="#shapeDayStats">Shape <code>DayStats</code></a></li>
 <li><a href="#shapeDoer">Shape <code>Doer</code></a></li>
 <li><a href="#shapeDoerKind">Shape <code>DoerKind</code></a></li>
 <li><a href="#shapeDraftRequestConnection">Shape <code>DraftRequest_Connection</code></a></li>
@@ -299,6 +307,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeFactorRemovalRequest">Shape <code>FactorRemovalRequest</code></a></li>
 <li><a href="#shapeFacts">Shape <code>Facts</code></a></li>
 <li><a href="#shapeFault">Shape <code>Fault</code></a></li>
+<li><a href="#shapeFrameAxis">Shape <code>FrameAxis</code></a></li>
+<li><a href="#shapeFrameNote">Shape <code>FrameNote</code></a></li>
+<li><a href="#shapeFrameRef">Shape <code>FrameRef</code></a></li>
+<li><a href="#shapeFrameSeries">Shape <code>FrameSeries</code></a></li>
+<li><a href="#shapeFrameType">Shape <code>FrameType</code></a></li>
 <li><a href="#shapeHistory">Shape <code>History</code></a></li>
 <li><a href="#shapeHistoryInput">Shape <code>HistoryInput</code></a></li>
 <li><a href="#shapeHostAdded">Shape <code>HostAdded</code></a></li>
@@ -328,6 +341,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeJobOffers">Shape <code>JobOffers</code></a></li>
 <li><a href="#shapeJobOffersJobsStop">Shape <code>JobOffers.jobs.stop</code></a></li>
 <li><a href="#shapeJobState">Shape <code>JobState</code></a></li>
+<li><a href="#shapeJobStats">Shape <code>JobStats</code></a></li>
+<li><a href="#shapeJobUsage">Shape <code>JobUsage</code></a></li>
 <li><a href="#shapeJobView">Shape <code>JobView</code></a></li>
 <li><a href="#shapeJobWait">Shape <code>JobWait</code></a></li>
 <li><a href="#shapeJoinCode">Shape <code>JoinCode</code></a></li>
@@ -339,6 +354,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListChange">Shape <code>List_Change</code></a></li>
 <li><a href="#shapeListConnectionView">Shape <code>List_ConnectionView</code></a></li>
 <li><a href="#shapeListHostView">Shape <code>List_HostView</code></a></li>
+<li><a href="#shapeListJobStats">Shape <code>List_JobStats</code></a></li>
 <li><a href="#shapeListJobView">Shape <code>List_JobView</code></a></li>
 <li><a href="#shapeListJournalLine">Shape <code>List_JournalLine</code></a></li>
 <li><a href="#shapeListProfileView">Shape <code>List_ProfileView</code></a></li>
@@ -390,6 +406,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeProtocol">Shape <code>Protocol</code></a></li>
 <li><a href="#shapeRangeUnit">Shape <code>RangeUnit</code></a></li>
 <li><a href="#shapeReachedAccount">Shape <code>ReachedAccount</code></a></li>
+<li><a href="#shapeRead">Shape <code>Read</code></a></li>
+<li><a href="#shapeReadState">Shape <code>ReadState</code></a></li>
 <li><a href="#shapeReading">Shape <code>Reading</code></a></li>
 <li><a href="#shapeRecoveryCodeIssuedResponse">Shape <code>RecoveryCodeIssuedResponse</code></a></li>
 <li><a href="#shapeRecoveryCodeResponse">Shape <code>RecoveryCodeResponse</code></a></li>
@@ -428,11 +446,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSectionState">Shape <code>SectionState</code></a></li>
 <li><a href="#shapeSections">Shape <code>Sections</code></a></li>
 <li><a href="#shapeSecurityLogView">Shape <code>SecurityLogView</code></a></li>
+<li><a href="#shapeSeriesFrame">Shape <code>SeriesFrame</code></a></li>
 <li><a href="#shapeSessionView">Shape <code>SessionView</code></a></li>
 <li><a href="#shapeSetPasswordRequest">Shape <code>SetPasswordRequest</code></a></li>
 <li><a href="#shapeSetupPasswordRequest">Shape <code>SetupPasswordRequest</code></a></li>
 <li><a href="#shapeSignInOutcome">Shape <code>SignInOutcome</code></a></li>
 <li><a href="#shapeSignedInResponse">Shape <code>SignedInResponse</code></a></li>
+<li><a href="#shapeSplitBy">Shape <code>SplitBy</code></a></li>
 <li><a href="#shapeStateResponse">Shape <code>StateResponse</code></a></li>
 <li><a href="#shapeStatusView">Shape <code>StatusView</code></a></li>
 <li><a href="#shapeStepUpCodeRequest">Shape <code>StepUpCodeRequest</code></a></li>
@@ -448,6 +468,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTemporaryPasswordResponse">Shape <code>TemporaryPasswordResponse</code></a></li>
 <li><a href="#shapeTemporaryPasswordView">Shape <code>TemporaryPasswordView</code></a></li>
 <li><a href="#shapeTicketRequest">Shape <code>TicketRequest</code></a></li>
+<li><a href="#shapeTimes">Shape <code>Times</code></a></li>
 <li><a href="#shapeTmpfs">Shape <code>Tmpfs</code></a></li>
 <li><a href="#shapeTmpfsInput">Shape <code>TmpfsInput</code></a></li>
 <li><a href="#shapeTokenKind">Shape <code>TokenKind</code></a></li>
@@ -6351,6 +6372,113 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaStats">
+<h2 id="areaStats">Area <code>stats</code></h2>
+<p>The finished jobs counted: by day for charts, and by job.</p>
+<h3 id="opStatsDays"><code>GET /api/stats/days</code> stats.days</h3>
+<p>Count the finished jobs day by day</p>
+<p>Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The last day is today, which is not over yet. The history keeps a job as long as the settings say, so an older day is empty.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of stats.days</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>3650</code></td><td></td></tr>
+<tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>by</code></td><td>query</td><td>no</td><td><a href="#shapeSplitBy"><code>SplitBy</code></a></td><td></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of stats.days</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeDayStats"><code>DayStats</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of stats.days</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>zone_unknown</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opStatsJobs"><code>GET /api/stats/jobs</code> stats.jobs</h3>
+<p>Count the finished jobs of each job</p>
+<p>Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the highest of a look every second, and processors an average of each run, which says nothing on a short rush. A repository that was renamed is two. The order is that of the moment, so a job can change its place between two pages.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of stats.jobs</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>3650</code></td><td></td></tr>
+<tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of stats.jobs</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListJobStats"><code>List_JobStats</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of stats.jobs</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>zone_unknown</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaStatus">
 <h2 id="areaStatus">Area <code>status</code></h2>
 <p>What is wrong now, and what manade does.</p>
@@ -6561,6 +6689,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upload_over_cap</code></td><td>413</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The body went over its cap while the request ran, so part of it may have taken effect. Read the result, then send a smaller body.</td></tr>
 <tr><td><code>wire_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the page, or update the program: it was built for a version of the API this server does not have.</td></tr>
 <tr><td><code>writable_above</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Let the jobs only read the upper folder, or take the other one out.</td></tr>
+<tr><td><code>zone_unknown</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name the zone as the IANA list does, such as Europe/Paris, or leave it out for UTC.</td></tr>
 </tbody>
 </table>
 </section>
@@ -6632,6 +6761,29 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>issuer</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>128</code> bytes</td></tr>
 <tr><td><code>private_key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>16384</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeBinsFrame">Shape <code>BinsFrame</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BinsFrame</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>axis</code></td><td><a href="#shapeFrameAxis"><code>FrameAxis</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>domain</code></td><td>array of number</td><td>no</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>notes</code></td><td>array of <a href="#shapeFrameNote"><code>FrameNote</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>open</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>read</code></td><td><a href="#shapeRead"><code>Read</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>refs</code></td><td>array of <a href="#shapeFrameRef"><code>FrameRef</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>resets</code></td><td>array of integer</td><td>no</td><td></td></tr>
+<tr><td><code>series</code></td><td>array of <a href="#shapeFrameSeries"><code>FrameSeries</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>type</code></td><td><code>&#34;bins&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>unit</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>x1</code></td><td>array of number or null</td><td>yes</td><td></td></tr>
+<tr><td><code>x2</code></td><td>array of number or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeBlockedNames">Shape <code>BlockedNames</code></h3>
@@ -6940,6 +7092,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>method</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>step_up_time</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>trusted_device</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeDayStats">Shape <code>DayStats</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of DayStats</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>jobs</code></td><td><a href="#shapeBinsFrame"><code>BinsFrame</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>ran</code></td><td><a href="#shapeSeriesFrame"><code>SeriesFrame</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>runner_time</code></td><td><a href="#shapeBinsFrame"><code>BinsFrame</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>waited</code></td><td><a href="#shapeSeriesFrame"><code>SeriesFrame</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeDoer">Shape <code>Doer</code></h3>
@@ -7499,6 +7665,46 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>range</code></td><td><a href="#shapeEnvelopeRange"><code>EnvelopeRange</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeFrameAxis">Shape <code>FrameAxis</code></h3>
+<p>Type: one of <code>&#34;time&#34;</code>, <code>&#34;value&#34;</code></p>
+<h3 id="shapeFrameNote">Shape <code>FrameNote</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of FrameNote</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>at</code></td><td>number</td><td>yes</td><td></td></tr>
+<tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeFrameRef">Shape <code>FrameRef</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of FrameRef</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>value</code></td><td>number</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeFrameSeries">Shape <code>FrameSeries</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of FrameSeries</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>values</code></td><td>array of number or null or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeFrameType">Shape <code>FrameType</code></h3>
+<p>Type: one of <code>&#34;series&#34;</code>, <code>&#34;bins&#34;</code>, <code>&#34;categories&#34;</code>, <code>&#34;boxes&#34;</code>, <code>&#34;points&#34;</code>, <code>&#34;grid&#34;</code>, <code>&#34;calendar&#34;</code>, <code>&#34;tree&#34;</code>, <code>&#34;flow&#34;</code>, <code>&#34;events&#34;</code>, <code>&#34;states&#34;</code>, <code>&#34;value&#34;</code></p>
 <h3 id="shapeHistory">Shape <code>History</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -7841,6 +8047,43 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeJobState">Shape <code>JobState</code></h3>
 <p>Type: one of <code>&#34;waiting&#34;</code>, <code>&#34;running&#34;</code>, <code>&#34;ending&#34;</code></p>
+<h3 id="shapeJobStats">Shape <code>JobStats</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JobStats</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>failed</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>job</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>out_of_memory</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>profile</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>ran</code></td><td><a href="#shapeTimes"><code>Times</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>repository</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>runner_time_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>31536000000</code></td></tr>
+<tr><td><code>runs</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>used</code></td><td><a href="#shapeJobUsage"><code>JobUsage</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>waited</code></td><td><a href="#shapeTimes"><code>Times</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>workflow</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeJobUsage">Shape <code>JobUsage</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JobUsage</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>measured</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>most_memory_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>of_memory_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>of_milli_cpus</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>p95_memory_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>p95_milli_cpus</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeJobView">Shape <code>JobView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -8002,6 +8245,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeHostView"><code>HostView</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListJobStats">Shape <code>List_JobStats</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_JobStats</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeJobStats"><code>JobStats</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -8646,6 +8904,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>problem</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeRead">Shape <code>Read</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Read</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>as_of</code></td><td>string or null</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>state</code></td><td><a href="#shapeReadState"><code>ReadState</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeReadState">Shape <code>ReadState</code></h3>
+<p>Type: one of <code>&#34;complete&#34;</code>, <code>&#34;partial&#34;</code>, <code>&#34;blind&#34;</code>, <code>&#34;unread&#34;</code>, <code>&#34;unsupported&#34;</code>, <code>&#34;excluded&#34;</code></p>
 <h3 id="shapeReading">Shape <code>Reading</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -9119,6 +9392,27 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>entries</code></td><td>array of <a href="#shapeLogEntryView"><code>LogEntryView</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSeriesFrame">Shape <code>SeriesFrame</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SeriesFrame</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>domain</code></td><td>array of number</td><td>no</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>notes</code></td><td>array of <a href="#shapeFrameNote"><code>FrameNote</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>open</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>read</code></td><td><a href="#shapeRead"><code>Read</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>refs</code></td><td>array of <a href="#shapeFrameRef"><code>FrameRef</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>resets</code></td><td>array of integer</td><td>no</td><td></td></tr>
+<tr><td><code>series</code></td><td>array of <a href="#shapeFrameSeries"><code>FrameSeries</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>type</code></td><td><code>&#34;series&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>unit</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>x</code></td><td>array of number or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSessionView">Shape <code>SessionView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -9193,6 +9487,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>user</code></td><td><a href="#shapeAccountView"><code>AccountView</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSplitBy">Shape <code>SplitBy</code></h3>
+<p>Type: one of <code>&#34;result&#34;</code>, <code>&#34;repository&#34;</code>, <code>&#34;profile&#34;</code>, <code>&#34;host&#34;</code></p>
 <h3 id="shapeStateResponse">Shape <code>StateResponse</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -9366,6 +9662,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>ticket</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTimes">Shape <code>Times</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Times</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>p50_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>31536000000</code></td></tr>
+<tr><td><code>p95_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>31536000000</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeTmpfs">Shape <code>Tmpfs</code></h3>

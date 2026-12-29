@@ -10,8 +10,10 @@ import (
 
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
@@ -70,6 +72,7 @@ func Admin() (*wiregen.Registry, error) {
 var productEnums = []wiregen.EnumRef{
 	wiregen.StringEnum[config.LogLevel](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wire.ConnectionKind](), wiregen.StringEnum[wire.TakenKind](), wiregen.StringEnum[wire.HostCondition](), wiregen.StringEnum[wire.VariableState](), wiregen.StringEnum[wire.RunResult](), wiregen.StringEnum[wire.DoerKind](), wiregen.StringEnum[wire.JobState](), wiregen.StringEnum[wire.WaitReason](), wiregen.StringEnum[wire.HostWaitReason](), wiregen.StringEnum[status.ConditionCode](), wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](), wiregen.StringEnum[config.Protocol](),
 	wiregen.StringEnum[forgewire.Support](), wiregen.StringEnum[forgewire.TokenKind](), wiregen.StringEnum[forgewire.EvidenceSource](), wiregen.StringEnum[forgewire.OwnerKind](),
+	wiregen.StringEnum[wire.SplitBy](), wiregen.StringEnum[chartdata.FrameType](), wiregen.StringEnum[chartdata.FrameAxis](), wiregen.StringEnum[measure.ReadState](),
 }
 
 // Product answers the registry of the product API's derived table. The table is made

@@ -76,17 +76,28 @@ func job(h *store.HistoryTx, m *jobMsg) error {
 func times(r *store.Run, e *github.Event, at time.Time) {
 	if r.StartedAt.IsZero() && r.Runner != "" && !e.RunnerAssigned.IsZero() {
 		r.StartedAt = e.RunnerAssigned
-		if !r.QueuedAt.IsZero() {
-			r.WaitMS = max(0, r.StartedAt.Sub(r.QueuedAt).Milliseconds())
-		}
+	}
+	if !r.StartedAt.IsZero() && !r.QueuedAt.IsZero() { // which can be known later
+		r.WaitMS = max(0, r.StartedAt.Sub(r.QueuedAt).Milliseconds())
 	}
 	if e.Kind == github.Completed && r.Result == "" {
 		r.Result, r.ResultText = result(e.Result)
 		r.FinishedAt = cmp.Or(e.Finished, at)
 		end(r, r.FinishedAt)
 	}
-	if !r.StartedAt.IsZero() && !r.FinishedAt.IsZero() {
-		r.DurationMS = max(0, r.FinishedAt.Sub(r.StartedAt).Milliseconds())
+	took(r)
+}
+
+// took is how long r ran, until its job finished or its runner was gone, whichever came
+// first: GitHub calls a job whose runner went only finished once it has missed it. When a
+// lost runner went nobody knows.
+func took(r *store.Run) {
+	until := r.FinishedAt
+	if x := r.ExitedAt; !x.IsZero() && r.Exit != string(pool.ExitLost) && (until.IsZero() || x.Before(until)) {
+		until = x
+	}
+	if !r.StartedAt.IsZero() && !until.IsZero() {
+		r.DurationMS = max(0, until.Sub(r.StartedAt).Milliseconds())
 	}
 }
 
@@ -147,6 +158,7 @@ func exit(h *store.HistoryTx, r *store.Run, x *store.Exit) error {
 		r.Host = x.Host
 	}
 	end(r, x.At)
+	took(r)
 	if x.Log == "" && x.Diag == nil && len(x.Blocked) == 0 {
 		return nil
 	}
