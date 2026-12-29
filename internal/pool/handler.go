@@ -71,11 +71,11 @@ func (g *generation) polled(ss github.ScaleSet, poll *github.Poll) {
 	g.watch(g.now())
 	s.polled = poll.Ended
 	g.l.polled(b, poll)
-	if poll.Stats != nil && poll.Stats.Assigned == 0 {
-		defer clear(s.queued)
-	}
 	for i := range poll.Events {
 		g.job(b, s, &poll.Events[i])
+	}
+	if poll.Stats != nil && poll.Stats.Assigned == 0 {
+		clear(s.queued)
 	}
 	g.mu.Unlock()
 	g.poke()
