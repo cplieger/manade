@@ -52,8 +52,8 @@ github.com/cplieger/go/proxyrule v1.0.0-dev.3 h1:OwgbZ88/Jwmmg23hmCqdUg/6kmNpHn+
 github.com/cplieger/go/proxyrule v1.0.0-dev.3/go.mod h1:1oAjJsGy8WBdXOZSqhn0u80PdcJaKTomwwc9P4fih1A=
 github.com/cplieger/go/scheduler/v3 v3.0.0-dev.33 h1:bPC5f37P83aESGqqiZsJylX4PbwIjVvj3Gi8Bbg7SVY=
 github.com/cplieger/go/scheduler/v3 v3.0.0-dev.33/go.mod h1:RQh6DtzrAflldj3h1ucUqDEye5q8BSd8MBuWXxwnQZ4=
-github.com/cplieger/go/sealed/v2 v2.0.0-dev.21 h1:VJMHps+eaCEQnyVxbouk+RsijUXjHzq9i9qQLxfq7oc=
-github.com/cplieger/go/sealed/v2 v2.0.0-dev.21/go.mod h1:hZhwz8gPxliBRoTKmIhOv6VDD6e6X2tFEViEIqi3Ios=
+github.com/cplieger/go/sealed/v2 v2.0.0-dev.22 h1:J0TfDGN9JJ8aX3pdPLXKn8c4QG2JHHX8aTvSbZ0JuVA=
+github.com/cplieger/go/sealed/v2 v2.0.0-dev.22/go.mod h1:187M+dfXLy6lPcTqsV2vwolosHPJMlXEjq1K0wa3XBM=
 github.com/cplieger/go/slogx v1.2.0-dev.8 h1:yD0oye2EVMZpjTUQDBfQLZD1TWN8TjQhm4o0uOy5CYE=
 github.com/cplieger/go/slogx v1.2.0-dev.8/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/sqlitestore v1.0.0-dev.11 h1:0mnOqW65dtEpps+ftJcKGxaaDdK+3rx6d+oFlgaFz54=
