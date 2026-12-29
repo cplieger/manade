@@ -233,7 +233,7 @@ func drop(ctx context.Context, st *store.Store, key string) error {
 	if err != nil {
 		return err
 	}
-	_, err = st.RemoveConnection(ctx, key, c.Binding)
+	_, err = st.RemoveConnection(ctx, &store.Actor{}, key, c.Binding)
 	return err
 }
 
@@ -358,7 +358,7 @@ func TestAnAccountGoesToTheKeyThatReachesItNow(t *testing.T) {
 	}
 	take := func(when string, number int64, want bool, problem, keyOfAcme string) {
 		t.Helper()
-		if ok, why, err := r.reader.Take(t.Context(), &token, number); ok != want || (why != "") != (problem != "") || err != nil {
+		if ok, why, err := r.reader.Take(t.Context(), &store.Actor{}, &token, number); ok != want || (why != "") != (problem != "") || err != nil {
 			t.Errorf("%s: %v, %q, %v; want %v, %q", when, ok, why, err, want, problem)
 		}
 		if known, err := r.st.Accounts(t.Context()); err != nil || len(known) != 2 || known[0].Name != "acme" || known[0].Credential != keyOfAcme || known[1].Credential != "app-key" {
@@ -427,7 +427,7 @@ func TestAHandoverBesideAReadingStays(t *testing.T) {
 		t.Fatalf("reached %+v, %v; want alice", found, err)
 	}
 	r.github(usual(), aliceOwner, acmeOwner)
-	if ok, why, err := r.reader.Take(t.Context(), &key, acme); !ok || err != nil {
+	if ok, why, err := r.reader.Take(t.Context(), &store.Actor{}, &key, acme); !ok || err != nil {
 		t.Fatalf("Take = %v, %q, %v; want acme taken", ok, why, err)
 	}
 	if _, err := r.reader.save(t.Context(), &key, found, began); err != nil {
@@ -457,7 +457,7 @@ func TestAnAccountThatAKeyMayNotReadYet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, why, err := r.reader.Take(t.Context(), &key, acme); ok || why == "" || err != nil {
+	if ok, why, err := r.reader.Take(t.Context(), &store.Actor{}, &key, acme); ok || why == "" || err != nil {
 		t.Errorf("Take = %v, %q, %v; want it refused with the reason", ok, why, err)
 	}
 }

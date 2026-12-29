@@ -165,7 +165,7 @@ func (e *EnrolTx) PutPin(p *Pin) error {
 
 // JournalJoinTokenCreated journals j, made by by.
 func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {
-	return write(e.t, &entry{
+	return write(e.t, &JournalEntry{
 		At: j.CreatedAt, Actor: by, Action: actionJoinTokenCreated, Subject: j.Name, Outcome: outcomeDone,
 		Facts: map[string]string{"expires_at": j.ExpiresAt.UTC().Format(time.RFC3339)},
 	})
@@ -174,7 +174,7 @@ func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {
 // JournalEnrolled journals the /enrol that used j; rejoin is a host that
 // was already enrolled.
 func (e *EnrolTx) JournalEnrolled(j *Join, rejoin bool) error {
-	return write(e.t, &entry{
+	return write(e.t, &JournalEntry{
 		At: j.UsedAt, Actor: Actor{Kind: actorHost, ID: j.Name}, Action: actionHostEnrolled, Subject: j.Name, Outcome: outcomeDone,
 		Facts: map[string]string{"rejoin": strconv.FormatBool(rejoin)},
 	})

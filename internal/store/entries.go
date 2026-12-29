@@ -28,7 +28,7 @@ type EntryEdit struct {
 	// Tag is the one the entry was read with, "" for one that is new. Attempt is equal
 	// for two sendings of one save and for nothing else.
 	Tag, Attempt string
-	Who          string
+	By           Actor
 	// With is saved in the same step, nil for nothing.
 	With func(*EnrolTx) error
 }
@@ -56,7 +56,7 @@ func (s *Store) EditEntry(ctx context.Context, e *EntryEdit, do func(*config.Set
 				return library.ErrStale
 			}
 		}
-		if err := s.edit(t, e.Who, string(e.Entry), do); err != nil {
+		if err := s.edit(t, &e.By, string(e.Entry), do); err != nil {
 			return err
 		}
 		if e.With != nil {

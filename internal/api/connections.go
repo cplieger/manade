@@ -27,11 +27,11 @@ type GitHub interface {
 	Connection() forgeapi.Connection
 	// Connector checks a key and saves it.
 	Connector() *forgewire.Connector
-	SaveConnection(ctx context.Context, s *forgewire.Saving, name string) error
-	RemoveConnection(ctx context.Context, r *forgewire.Removing) error
+	SaveConnection(ctx context.Context, by *store.Actor, s *forgewire.Saving, name string) error
+	RemoveConnection(ctx context.Context, by *store.Actor, r *forgewire.Removing) error
 	// TakeAccount has the key named key serve account number in the place of another one,
 	// and reports whether GitHub lets it reach the account now, or the problem.
-	TakeAccount(ctx context.Context, key string, number int64) (ok bool, problem string, err error)
+	TakeAccount(ctx context.Context, by *store.Actor, key string, number int64) (ok bool, problem string, err error)
 	// ReadAgain has what the key named key reaches read soon, and Reading answers when
 	// somebody asked for that last, and when it ended, zero while it goes on.
 	ReadAgain(key string)
@@ -54,7 +54,7 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 			return &forgewire.Draft{Connection: o.GitHub.Connection(), Keep: forgewire.Keep{Credential: c.Keep}}, nil
 		},
 		Save: func(ctx context.Context, s *forgewire.Saving, c *wire.Connection) error {
-			err := o.GitHub.SaveConnection(ctx, s, string(c.Name))
+			err := o.GitHub.SaveConnection(ctx, actor(ctx), s, string(c.Name))
 			if err == nil { // also after a new name: this can be the repeat of a new text
 				o.GitHub.ReadAgain(s.Key)
 			}
@@ -62,7 +62,7 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 		},
 		Remove: func(ctx context.Context, r *forgewire.Removing) error {
 			r.Connection = o.GitHub.Connection()
-			return o.GitHub.RemoveConnection(ctx, r)
+			return o.GitHub.RemoveConnection(ctx, actor(ctx), r)
 		},
 	})
 }
@@ -114,7 +114,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if v, err := viewOf(ctx, o, c.Params.Key); err != nil {
 				return v, err
 			}
-			ok, problem, err := o.GitHub.TakeAccount(ctx, string(c.Params.Key), int64(c.Body.Account))
+			ok, problem, err := o.GitHub.TakeAccount(ctx, actor(ctx), string(c.Params.Key), int64(c.Body.Account))
 			if err != nil {
 				return wire.ConnectionView{}, err
 			}

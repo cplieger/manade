@@ -193,7 +193,7 @@ func joinCode(ctx context.Context, o *Options, name string, save func(context.Co
 	if err != nil {
 		return wire.JoinCode{}, err
 	}
-	t, err := o.Joining.CreateToken(ctx, &enrol.TokenRequest{By: actor(ctx), Name: name, Address: now.Settings.Installation.HostAddress, Save: save})
+	t, err := o.Joining.CreateToken(ctx, &enrol.TokenRequest{By: *actor(ctx), Name: name, Address: now.Settings.Installation.HostAddress, Save: save})
 	return wire.JoinCode{EndsAt: t.ExpiresAt, Code: t.Token}, err
 }
 

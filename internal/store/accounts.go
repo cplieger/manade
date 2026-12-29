@@ -103,17 +103,18 @@ func (s *Store) ResealCredential(ctx context.Context, key string, binding int64,
 // SaveConnection saves the key c in the place of the one with its name in the store,
 // which has to have the binding expected, 0 for none, and reports whether it had. One
 // without a text keeps the saved one.
-func (s *Store) SaveConnection(ctx context.Context, c *Credential, expected int64) (ok bool, err error) {
+func (s *Store) SaveConnection(ctx context.Context, by *Actor, c *Credential, expected int64) (ok bool, err error) {
 	err = s.save(ctx, func(t tx) error {
 		now, _, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, c.Key)
 		if ok = fault == nil && now.Binding == expected; !ok {
 			return fault
 		}
+		line := journalConnection(t, by, actionConnectionSaved, c.Key, c.Name)
 		if c.Sealed == "" {
-			return t.exec(`update credentials set name = ? where key = ?`, c.Name, c.Key)
+			return errors.Join(line, t.exec(`update credentials set name = ? where key = ?`, c.Name, c.Key))
 		}
 		// What another text reached says nothing of this one.
-		return errors.Join(putCredential(t, c), t.exec(`delete from reached where credential = ?`, c.Key))
+		return errors.Join(line, putCredential(t, c), t.exec(`delete from reached where credential = ?`, c.Key))
 	})
 	return ok && err == nil, err
 }
@@ -121,7 +122,7 @@ func (s *Store) SaveConnection(ctx context.Context, c *Credential, expected int6
 // RemoveConnection removes the key named key, which has to have the binding expected,
 // and reports whether it had or was gone already. The accounts it served stay with no
 // key, for the next that reaches them to go on with.
-func (s *Store) RemoveConnection(ctx context.Context, key string, expected int64) (ok bool, err error) {
+func (s *Store) RemoveConnection(ctx context.Context, by *Actor, key string, expected int64) (ok bool, err error) {
 	err = s.save(ctx, func(t tx) error {
 		now, found, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, key)
 		if ok = fault == nil && (!found || now.Binding == expected); !ok || !found {
@@ -131,6 +132,7 @@ func (s *Store) RemoveConnection(ctx context.Context, key string, expected int64
 			t.exec(`update accounts set credential = '' where credential = ?`, key),
 			t.exec(`delete from reached where credential = ?`, key),
 			t.exec(`delete from credentials where key = ?`, key),
+			journalConnection(t, by, actionConnectionRemoved, key, now.Name),
 		)
 	})
 	return ok && err == nil, err
@@ -138,6 +140,12 @@ func (s *Store) RemoveConnection(ctx context.Context, key string, expected int64
 
 // ProblemOthers is a key all of whose accounts have another key.
 const ProblemOthers = "accounts_have_a_key"
+
+// journalConnection writes the line of an act on the key named key: name is what people
+// call the key, or the account it took.
+func journalConnection(t tx, by *Actor, action, key, name string) error {
+	return write(t, &JournalEntry{At: now(), Actor: *by, Action: action, Subject: key, Outcome: outcomeDone, Facts: map[string]string{"name": name}})
+}
 
 // NoteCredential records why the key named key cannot be read, where it still has
 // binding.
@@ -363,7 +371,7 @@ func (s *Store) saveReading(t tx, a *Account, repos []serving.Repository) error 
 // TakeAccount is SaveReading for an account that another key may serve: a's key serves
 // it from now on, and the other one, where it still works, reaches it too. It reports
 // false where a's key has another text or is gone.
-func (s *Store) TakeAccount(ctx context.Context, a *Account, repos []serving.Repository) (ok bool, err error) {
+func (s *Store) TakeAccount(ctx context.Context, by *Actor, a *Account, repos []serving.Repository) (ok bool, err error) {
 	err = s.save(ctx, func(t tx) (err error) {
 		if ok, err = has(t, a.Credential, a.Binding); err != nil || !ok {
 			return err
@@ -380,6 +388,7 @@ func (s *Store) TakeAccount(ctx context.Context, a *Account, repos []serving.Rep
 			s.saveReading(t, a, repos),
 			t.exec(`update accounts set taken = ? where number = ?`, n+1, a.ID),
 			t.exec(`update credentials set problem = '' where key = ?`, a.Credential),
+			journalConnection(t, by, actionAccountTaken, a.Credential, a.Name),
 		)
 	})
 	return ok && err == nil, err

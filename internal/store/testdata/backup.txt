@@ -7,7 +7,7 @@ host_events: no rows
 host_seen: no rows
 hosts: no rows
 joins: no rows
-journal: id, done_at, actor_kind, actor_id, action, subject, outcome, facts
+journal: id, done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts
 probes: no rows
 reached: no rows
 repositories: number, account, name, private

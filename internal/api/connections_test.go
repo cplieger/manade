@@ -76,9 +76,9 @@ func (g *gitHub) ReadAgain(key string) {
 	g.asked[key] = time.Now()
 }
 
-func (g *gitHub) TakeAccount(ctx context.Context, key string, number int64) (bool, string, error) {
+func (g *gitHub) TakeAccount(ctx context.Context, by *store.Actor, key string, number int64) (bool, string, error) {
 	r, c := g.reader(key)
-	return r.Take(ctx, c, number)
+	return r.Take(ctx, by, c, number)
 }
 
 func (g *gitHub) reader(key string) (*accounts.Reader, *store.Credential) {
@@ -213,7 +213,7 @@ func TestEveryAnswerAboutAKeyHasItsShape(t *testing.T) {
 func TestAListInPages(t *testing.T) {
 	a := newApp(t)
 	for _, key := range []string{"a", "b", "c", "d", "e"} {
-		if ok, err := a.store.SaveConnection(t.Context(), &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: 5, Sealed: "sealed"}, 0); !ok || err != nil {
+		if ok, err := a.store.SaveConnection(t.Context(), &store.Actor{}, &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: 5, Sealed: "sealed"}, 0); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
 	}

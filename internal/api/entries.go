@@ -37,7 +37,7 @@ func saves(more ...errcode.Code) []errcode.Code {
 
 // saveEntry saves what do makes of the settings, and has the pool run by them.
 func saveEntry(ctx context.Context, o *Options, e *store.EntryEdit, do func(*config.Settings) error) error {
-	e.Who, e.Attempt = who(ctx), httpwire.Attempt(ctx)
+	e.By, e.Attempt = *actor(ctx), httpwire.Attempt(ctx)
 	if err := o.Store.EditEntry(ctx, e, do); err != nil {
 		return refused(err, e.Entry)
 	}

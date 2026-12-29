@@ -114,7 +114,7 @@ func TestRetain(t *testing.T) {
 			if err := h.PutHostEvent(&HostEvent{Host: "nas", At: old, Kind: HostEventState}); err != nil {
 				return err
 			}
-			if err := write(h.t, &entry{At: young, Action: "a"}); err != nil {
+			if err := write(h.t, &JournalEntry{At: young, Action: "a"}); err != nil {
 				return err
 			}
 		}
@@ -126,7 +126,7 @@ func TestRetain(t *testing.T) {
 			h.PutHostEvent(&HostEvent{Host: "nas", At: young, Kind: HostEventState}),
 			h.PutProbe(&Probe{Host: "nas", At: old}), h.PutProbe(&Probe{Host: "nas", At: young}),
 			h.PutHostSeen("nas", &HostSeen{}), h.PutHostSeen("gone", &HostSeen{}),
-			write(h.t, &entry{At: old, Action: "old"}),
+			write(h.t, &JournalEntry{At: old, Action: "old"}),
 		)
 	})
 	if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {

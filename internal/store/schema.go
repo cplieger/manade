@@ -98,6 +98,7 @@ create table journal(
 	done_at integer not null,
 	actor_kind text not null,
 	actor_id text not null,
+	actor_name text not null,
 	action text not null,
 	subject text not null,
 	outcome text not null,

@@ -11,7 +11,7 @@ import (
 // pauses is a save that changes host name of the settings, under tag.
 func pauses(t *testing.T, s *Store, tag, attempt string, accepting bool) error {
 	t.Helper()
-	return s.EditEntry(t.Context(), &EntryEdit{Entry: "hosts[nas]", Tag: tag, Attempt: attempt, Who: "test"}, func(set *config.Settings) error {
+	return s.EditEntry(t.Context(), &EntryEdit{Entry: "hosts[nas]", Tag: tag, Attempt: attempt, By: Actor{Name: "test"}}, func(set *config.Settings) error {
 		h := set.Hosts["nas"]
 		h.Accepting = accepting
 		set.Hosts["nas"] = h
@@ -51,7 +51,7 @@ func TestAnEntryIsSavedUnderItsTag(t *testing.T) {
 	}
 	add := func(name string) {
 		t.Helper()
-		if err := s.EditEntry(t.Context(), &EntryEdit{Entry: Entry(config.HostPath(name)), Who: "test"}, func(set *config.Settings) error {
+		if err := s.EditEntry(t.Context(), &EntryEdit{Entry: Entry(config.HostPath(name)), By: Actor{Name: "test"}}, func(set *config.Settings) error {
 			set.Hosts[name] = set.Hosts["default"]
 			return nil
 		}); err != nil {
@@ -135,7 +135,7 @@ func TestATagIsOfOneHostAlone(t *testing.T) {
 func TestWhatIsSavedBesideAnEntry(t *testing.T) {
 	s := newStore(t)
 	refused := errors.New("refused")
-	edit := &EntryEdit{Entry: "hosts[nas]", Who: "test", With: func(e *EnrolTx) error {
+	edit := &EntryEdit{Entry: "hosts[nas]", By: Actor{Name: "test"}, With: func(e *EnrolTx) error {
 		return errors.Join(e.PutPin(&Pin{Name: "nas", EnrolledAt: at}), refused)
 	}}
 	add := func(set *config.Settings) error { set.Hosts["nas"] = set.Hosts["default"]; return nil }

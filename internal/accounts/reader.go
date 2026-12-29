@@ -146,9 +146,9 @@ func (r *Reader) saveAccount(ctx context.Context, f *reached) (own bool, err err
 }
 
 // Take has key serve account number, with the repositories that it reaches there now,
-// in the place of the key that served it. It reports whether key reaches the account,
+// in the place of the key that served it, as by asks for. It reports whether key reaches the account,
 // with the problem where GitHub does not let it say so.
-func (r *Reader) Take(ctx context.Context, key *store.Credential, number int64) (ok bool, problem string, err error) {
+func (r *Reader) Take(ctx context.Context, by *store.Actor, key *store.Credential, number int64) (ok bool, problem string, err error) {
 	began, err := r.begin(ctx)
 	if err != nil {
 		return false, "", err
@@ -168,7 +168,7 @@ func (r *Reader) Take(ctx context.Context, key *store.Credential, number int64) 
 	case found[i].Problem != "":
 		return false, found[i].Problem, nil
 	}
-	ok, err = r.store.TakeAccount(ctx, &found[i].Account, repos)
+	ok, err = r.store.TakeAccount(ctx, by, &found[i].Account, repos)
 	return ok, "", err
 }
 

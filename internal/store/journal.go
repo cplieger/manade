@@ -2,11 +2,13 @@ package store
 
 import "time"
 
-// entry is one journal row: a change to this file's state, an
+// JournalEntry is one journal row: a change to this file's state, an
 // operator's or the pool's own, written in that change's transaction.
 // Action and Outcome are codes and Facts their values, which the client
 // words; a row holds no sentence.
-type entry struct {
+type JournalEntry struct {
+	// ID is 0 until it is saved.
+	ID      int64
 	At      time.Time
 	Facts   map[string]string
 	Actor   Actor
@@ -16,11 +18,8 @@ type entry struct {
 }
 
 // Actor is who made a change: the pool, a host, or a session or key by its
-// ID.
-type Actor struct {
-	Kind string
-	ID   string
-}
+// ID, with the name that people know them by.
+type Actor struct{ Kind, ID, Name string }
 
 // ActorAdminSocket is a change asked for on the admin socket, which names
 // no principal.
@@ -52,6 +51,15 @@ const (
 	// actionHostEnrolled is an /enrol answered: subject the host's name,
 	// fact rejoin.
 	actionHostEnrolled = "host_enrolled"
+	// actionRunsCleared is finished runs somebody deleted: facts before and runs.
+	actionRunsCleared = "runs_cleared"
+	// actionSettingsSaved is a save of the settings: subject the section or the entry,
+	// fact change the number of its line in the history of the settings.
+	actionSettingsSaved = "settings_saved"
+	// The acts on a key for GitHub: subject its key, facts name and account.
+	actionConnectionSaved   = "connection_saved"
+	actionConnectionRemoved = "connection_removed"
+	actionAccountTaken      = "account_taken"
 )
 
 // The journal's outcomes.
@@ -60,11 +68,11 @@ const (
 )
 
 // write appends e to the journal in t's save.
-func write(t tx, e *entry) error {
+func write(t tx, e *JournalEntry) error {
 	facts, err := text(e.Facts)
 	if err != nil {
 		return err
 	}
-	return t.exec(`insert into journal(done_at, actor_kind, actor_id, action, subject, outcome, facts) values(?, ?, ?, ?, ?, ?, ?)`,
-		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Action, e.Subject, e.Outcome, facts)
+	return t.exec(`insert into journal(done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts) values(?, ?, ?, ?, ?, ?, ?, ?)`,
+		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Actor.Name, e.Action, e.Subject, e.Outcome, facts)
 }

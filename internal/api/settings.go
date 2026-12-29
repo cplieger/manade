@@ -68,7 +68,7 @@ func section[T any](st *store.Store, sec *settings.Section[T], at func(*config.S
 		for i, path := range now.Changed {
 			changed[i] = settings.Join(sec.Name, path)
 		}
-		return st.Follow(ctx, tx, changed)
+		return st.Follow(ctx, tx, actor(ctx), changed)
 	}
 	return &row
 }
