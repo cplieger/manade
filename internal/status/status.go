@@ -167,10 +167,29 @@ func (f *Facts) behind() bool {
 
 // byPool answers what is wrong by how the pool works by the settings.
 func byPool(f *Facts) conditions {
-	cs := conditions{}
-	cs.profiles(f, Stopped(f.Known))
+	cs, stopped := conditions{}, Stopped(f.Known)
+	cs.profiles(f, stopped, f.excused(stopped))
 	cs.places(&f.Pool)
 	return cs
+}
+
+// excused are the machines that take no job for a reason that somebody knows: they are
+// paused, or a condition of their own says it.
+func (f *Facts) excused(stopped map[string][]config.Finding) map[string]bool {
+	cs, out := conditions{}, map[string]bool{}
+	cs.hosts(f)
+	cs.settings(f.Known, stopped)
+	for i := range cs {
+		if at := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == cs[i].Code }); Codes[at].Subject == subjectHost {
+			out[cs[i].ID] = true
+		}
+	}
+	for i := range f.Pool.Hosts {
+		if h := &f.Pool.Hosts[i]; !h.Accepting {
+			out[h.Host] = true
+		}
+	}
+	return out
 }
 
 // derive answers what else is wrong by f. A condition whose beginning f does not know has
@@ -288,43 +307,54 @@ func Stopped(o *store.Overview) map[string][]config.Finding {
 }
 
 // profiles adds the kinds of job that a repository uses and no host can start.
-func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding) {
+func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding, excused map[string]bool) {
 	for name := range f.Known.Settings.Settings.Profiles {
 		used := slices.ContainsFunc(f.Known.Serves, func(r serving.Row) bool { return r.Profile == name && r.Leaving.IsZero() })
 		if len(stopped[name]) > 0 || !used {
 			continue
 		}
-		if why := unready(&f.Pool, name); why != "" {
+		if why := unready(&f.Pool, name, excused); why != "" {
 			cs.add(codeProfileNotReady, name, time.Time{}).SetText(factReason, health.Text(why))
 		}
 	}
 }
 
-// unready is why no host can start a job of the profile name, empty where one can.
-func unready(snap *pool.Snapshot, name string) string {
+// unready is why no host can start a job of the profile name, empty where one can, or
+// where all that could are excused.
+func unready(snap *pool.Snapshot, name string, excused map[string]bool) string {
 	why := reasonNoHost
 	for i := range snap.Hosts {
 		h := &snap.Hosts[i]
 		if !slices.Contains(h.Profiles, name) {
 			continue
 		}
-		if !h.Serving || h.Status == nil {
-			if why == reasonNoHost {
-				why = reasonNoHostReady
-			}
-			continue
-		}
-		at := slices.IndexFunc(h.Status.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == name })
-		switch {
-		case at < 0: // it has the settings with this one not yet
-			why = reasonNoHostReady
-		case h.Status.Profiles[at].Ready:
+		reason := unreadyOn(h, name)
+		if reason == "" {
 			return ""
-		case why == reasonNoHost || why == reasonNoHostReady:
-			why = cmp.Or(string(h.Status.Profiles[at].Reason), why)
+		}
+		if excused[h.Host] {
+			reason = ""
+		}
+		if why == reasonNoHost || why == "" || why == reasonNoHostReady && reason != "" {
+			why = reason
 		}
 	}
 	return why
+}
+
+// unreadyOn is why h can start no job of the profile name, empty where it can.
+func unreadyOn(h *pool.HostView, name string) string {
+	if !h.Serving || h.Status == nil {
+		return reasonNoHostReady
+	}
+	at := slices.IndexFunc(h.Status.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == name })
+	switch {
+	case at < 0: // it has the settings with this one not yet
+		return reasonNoHostReady
+	case h.Status.Profiles[at].Ready:
+		return ""
+	}
+	return cmp.Or(string(h.Status.Profiles[at].Reason), reasonNoHostReady)
 }
 
 // places adds the repositories and organizations that get no runner. A key that is gone

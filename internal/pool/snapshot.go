@@ -50,6 +50,8 @@ type SetCounts struct {
 	Polled time.Time
 	github.ScaleSet
 	AssignedUnstarted, Queued int
+	// Served says that jobs of it should come and start.
+	Served bool
 }
 
 // Orphan is a recorded scale set the settings would not ensure, with the
@@ -83,6 +85,8 @@ type RepoStatus struct {
 	Route           RouteStatus
 	// UnreadSince is when the reads of its queue began to fail, zero while they do not.
 	UnreadSince time.Time
+	// Served says that some of its jobs should come and start.
+	Served bool
 }
 
 // TakenName is the scale set or runner group that has a profile's name.
@@ -179,7 +183,7 @@ func (g *generation) snapshot() Snapshot {
 	snap.Waiting = append(g.waiting(now, &a), g.takenBack()...)
 	for _, b := range g.l.books {
 		st := b.asg.stats
-		snap.Sets = append(snap.Sets, SetCounts{ScaleSet: b.ss, AssignedUnstarted: max(0, st.Assigned-st.Running), Queued: len(b.asg.waiting(b.jobs)), Polled: g.sets[b].polled})
+		snap.Sets = append(snap.Sets, SetCounts{ScaleSet: b.ss, AssignedUnstarted: max(0, st.Assigned-st.Running), Queued: len(b.asg.waiting(b.jobs)), Polled: g.sets[b].polled, Served: g.expects(b)})
 	}
 	jobs := g.atWork()
 	for i := range jobs {
@@ -241,11 +245,15 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 	return v
 }
 
+// expects says that jobs of b should come and start; g.mu is held.
+func (g *generation) expects(b *book) bool { return b.serve && g.sets[b].scope.private() }
+
 func (g *generation) repoStatuses() []RepoStatus {
 	out := make([]RepoStatus, 0, len(g.cfg.Repos))
 	for i := range g.cfg.Repos {
 		r := g.repos[g.cfg.Repos[i].Key]
 		st := RepoStatus{Repo: r.cfg.Key, Name: r.cfg.Name, ReadAt: r.readAt, ReadDue: r.readDue, UnreadSince: r.unread}
+		st.Served = slices.ContainsFunc(g.l.books, func(b *book) bool { return g.expects(b) && slices.Contains(r.scopes, g.sets[b].scope) })
 		if r.cfg.WriteVariable {
 			st.Route = r.route
 			if st.Route.State == "" {

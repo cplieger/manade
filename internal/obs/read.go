@@ -58,11 +58,11 @@ func newDescs() descs {
 		headWait:     gauge("queue_head_wait_seconds", "How long the oldest claim on the queue has waited, 0 with none.", measure.UnitSeconds),
 		scopeServing: gauge("scope_serving", "1 while the scope is served, every profile of an organization.", measure.UnitNone, labelScope),
 		pollLast: gauge("poll_last_success_timestamp_seconds",
-			"When the scale set's last good poll ended, 0 before the first.", measure.UnitSeconds, labelScope, labelProfile),
+			"When the last good poll of a scale set that is served ended, 0 before the first.", measure.UnitSeconds, labelScope, labelProfile),
 		queueRead: gauge("queue_read_last_success_timestamp_seconds",
 			"When the last whole read of the repository scope's queued jobs ended, 0 before the first.", measure.UnitSeconds, labelScope),
 		queueDue: gauge("queue_read_deadline_timestamp_seconds",
-			"When the repository scope's next whole read of its queued jobs is due, 0 before the first.", measure.UnitSeconds, labelScope),
+			"When the next whole read of the queued jobs of a repository that is served is due, 0 before the first.", measure.UnitSeconds, labelScope),
 		orphaned: gauge("scale_sets_orphaned",
 			"Scale sets the pool recorded that the current settings would not ensure.", measure.UnitCount, labelScope),
 		queued: gauge("jobs_queued", "Queued jobs the last whole read listed.", measure.UnitCount, labelScope, labelProfile),
@@ -190,7 +190,9 @@ func (m *Metrics) emitScopes(e *measure.Emitter, s *pool.Snapshot) {
 	}
 	for _, r := range s.Repos {
 		e.Emit(d.queueRead, unixSeconds(r.ReadAt), r.Name)
-		e.Emit(d.queueDue, unixSeconds(r.ReadDue), r.Name)
+		if r.Served { // else it has a condition that says why nobody reads it
+			e.Emit(d.queueDue, unixSeconds(r.ReadDue), r.Name)
+		}
 	}
 	for name, all := range serving {
 		e.Emit(d.scopeServing, b2f(all), name)
@@ -209,6 +211,8 @@ func (m *Metrics) emitQueue(e *measure.Emitter, s *pool.Snapshot) {
 		e.Emit(d.queued, float64(set.Queued), set.Name, set.Profile)
 		if set.ID != 0 {
 			e.Emit(d.unstarted, float64(set.AssignedUnstarted), set.Name, set.Profile)
+		}
+		if set.Served {
 			e.Emit(d.pollLast, unixSeconds(set.Polled), set.Name, set.Profile)
 		}
 	}
