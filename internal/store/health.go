@@ -77,22 +77,39 @@ func (s *Store) Space(ctx context.Context) (size, free int64, err error) {
 	return st.Bytes, st.DiskBytes, err
 }
 
-// The folders that hold what manade keeps, as Reach names them.
+// The folders as Reach names them: DATA_DIR, and those in it that hold what manade keeps.
 const (
+	FolderData    = "data"
 	FolderStore   = "store"
 	FolderBackups = "backups"
 )
 
-// Reach answers for each folder that holds what manade keeps who besides its own user can
-// get at it, nil for nobody. A folder that is not there has none.
+// Reach answers for each folder who besides manade's own user can get at it, nil for
+// nobody. DATA_DIR may be read by others, since the two in it may not, but whoever writes
+// in it or above it can put folders of their own in the place of these.
 func (s *Store) Reach() map[string]*filesafe.Reach {
-	out := map[string]*filesafe.Reach{}
+	out := map[string]*filesafe.Reach{FolderData: writers(s.dir)}
 	for name, folder := range map[string]string{FolderStore: Folder, FolderBackups: backups} {
 		r, err := filesafe.CheckDataDir(filepath.Join(s.dir, folder))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) { // one that is not there has nobody
 			r = &filesafe.Reach{Kind: filesafe.ReachUnproven}
 		}
 		out[name] = r
 	}
 	return out
+}
+
+func writers(dir string) *filesafe.Reach {
+	err := filesafe.Trust{}.CheckCustody(dir, false)
+	if err == nil {
+		return nil
+	}
+	e, ok := errors.AsType[*filesafe.CustodyError](err)
+	switch {
+	case !ok || e.Principal == 0:
+		return &filesafe.Reach{Kind: filesafe.ReachUnproven}
+	case e.Mode&0o002 != 0: // it names the first that it finds, such as the group
+		return &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits}
+	}
+	return &filesafe.Reach{Kind: filesafe.ReachDir, Principals: e.Principal}
 }

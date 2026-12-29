@@ -38,7 +38,7 @@ func well() *Facts {
 			Serves:   []serving.Row{{Profile: "small", Account: 5, Repository: 12}},
 		},
 		Files: map[string]sqlitestore.State{"manade": {Bytes: 1, DiskBytes: 1 << 40}},
-		Reach: map[string]*filesafe.Reach{"store": nil, "backups": nil},
+		Reach: map[string]*filesafe.Reach{"data": nil, "store": nil, "backups": nil},
 		Certs: &httpserver.CertFacts{},
 		Pool: pool.Snapshot{
 			At: at, Booted: true,
@@ -273,6 +273,14 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	f.Pool.Scopes[0].Taken = []pool.TakenName{{Profile: "small", ID: 9}}
 	if _, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small"}) {
 		t.Errorf("%q are wrong", on)
+	}
+	f.Reach["data"] = &filesafe.Reach{Kind: filesafe.ReachUnproven}
+	if _, on = read(); !slices.Contains(on, "data_reach_wide data:folder") {
+		t.Errorf("%q are wrong with a folder that nobody can judge", on)
+	}
+	f.Reach["data"] = nil
+	if all, on = read(); slices.Contains(on, "data_reach_wide data:folder") || !slices.Contains(all, "data_reach_wide data:folder") {
+		t.Errorf("%q are wrong with a folder that is private again", on)
 	}
 	w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("test: the file is gone") }
 	before := all
