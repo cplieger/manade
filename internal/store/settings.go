@@ -70,7 +70,7 @@ func (s *Store) follow(t tx, after *config.Settings, changed []string) error {
 			return err
 		}
 	}
-	return errors.Join(tagEntries(t, after, changed), s.serveNow(t))
+	return s.serveNow(t, changed...)
 }
 
 // codeRepositoryPublic is a repository whose jobs anybody could have run here.
@@ -92,7 +92,7 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 	if err != nil {
 		return nil, err
 	}
-	large, err := settings.TooLarge(after)
+	large, err := tooLarge(after)
 	if err != nil {
 		return nil, err
 	}
@@ -103,23 +103,30 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 			leaving = append(leaving, r.Profile)
 		}
 	}
-	found := config.Check(after, nil)
-	for _, f := range large {
-		on := []string{f.Path}
-		for name, p := range after.Profiles {
-			if slices.ContainsFunc(slices.Collect(maps.Keys(after.Hosts)), func(h string) bool { return config.HostPath(h) == f.Path && p.On(h) }) {
-				on = append(on, config.ProfilePath(name))
-			}
-		}
-		slices.Sort(on)
-		found = append(found, config.Finding{Field: f, RestsOn: on})
-	}
+	found := append(config.Check(after, nil), large...)
 	for _, bad := range []errcode.FieldErrors{public(before, after, known), config.WhileLeaving(before, after, leaving, used)} {
 		for _, f := range bad {
 			found = append(found, config.Finding{Field: f, RestsOn: []string{f.Path}})
 		}
 	}
 	return found, nil
+}
+
+// tooLarge refuses the hosts of set that have more than a host takes, for each profile
+// that they run too.
+func tooLarge(set *config.Settings) (found []config.Finding, err error) {
+	bad, err := settings.TooLarge(set)
+	for _, f := range bad {
+		on := []string{f.Path}
+		for name, p := range set.Profiles {
+			if slices.ContainsFunc(slices.Collect(maps.Keys(set.Hosts)), func(h string) bool { return config.HostPath(h) == f.Path && p.On(h) }) {
+				on = append(on, config.ProfilePath(name))
+			}
+		}
+		slices.Sort(on)
+		found = append(found, config.Finding{Field: f, RestsOn: on})
+	}
+	return found, err
 }
 
 // public refuses the repositories of known that are public and that set chooses anew.

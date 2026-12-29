@@ -22,27 +22,23 @@ func serves(ctx context.Context, q sqlitestore.Queryer) ([]serving.Row, error) {
 }
 
 // Serve works out whose jobs the pool runs, by the settings and every repository
-// known, and sees to it that each entry of the settings has a tag.
+// known, and sees to it that each entry has a tag.
 func (s *Store) Serve(ctx context.Context) error {
-	return s.save(ctx, func(t tx) error {
-		st, err := s.settings.Read(t.ctx, t)
-		if err != nil {
-			return err
-		}
-		return errors.Join(tagEntries(t, st.Settings, nil), s.serveNow(t))
-	})
+	return s.save(ctx, func(t tx) error { return s.serveNow(t) })
 }
 
-func (s *Store) serveNow(t tx) error {
+// serveNow is Serve inside the save of what changed: the fields of the settings at
+// changed, or a reading.
+func (s *Store) serveNow(t tx, changed ...string) error {
 	st, err := s.settings.Read(t.ctx, t)
 	if err != nil {
 		return err
 	}
 	known, err := repositories(t.ctx, t)
-	if err == nil {
-		err = s.serve(t, st.Settings, known)
+	if err != nil {
+		return err
 	}
-	return err
+	return errors.Join(tagEntries(t, st.Settings, known, changed), s.serve(t, st.Settings, known))
 }
 
 // serve is Serve by set and the repositories known, inside the save of what changed.

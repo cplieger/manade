@@ -41,7 +41,7 @@ create table accounts(
 	problem text not null
 ) strict;
 
-create table entries( -- the hosts, profiles and repositories of the settings
+create table entries( -- the hosts, profiles and repositories
 	path text not null primary key,
 	tag text not null, -- new with each save
 	was text not null, -- the tag that the last save started from, and its mark

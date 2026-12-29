@@ -34,7 +34,7 @@ CREATE TABLE early_exits(
 	log text not null,
 	archive blob
 ) strict;
-CREATE TABLE entries( -- the hosts, profiles and repositories of the settings
+CREATE TABLE entries( -- the hosts, profiles and repositories
 	path text not null primary key,
 	tag text not null, -- new with each save
 	was text not null, -- the tag that the last save started from, and its mark

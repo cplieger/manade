@@ -51,9 +51,9 @@ func (noRecord) EnrolmentRefused(enrol.Reason) {}
 
 const usualNetwork = `"network":{"subnet":"","dns":["1.1.1.1"],"egress":{"internet":false,"ipv6":false,"open":false,"allow":[],"block6":[]}}`
 
-func (a *app) host(t *testing.T, name string) wire.Host {
+func (a *app) host(t *testing.T, name string) wire.HostView {
 	t.Helper()
-	return want[wire.Host](t, a.serve(a.request(t, http.MethodGet, "/hosts/"+name, "")), http.StatusOK)
+	return want[wire.HostView](t, a.serve(a.request(t, http.MethodGet, "/hosts/"+name, "")), http.StatusOK)
 }
 
 // tagged is the request with the tag that it needs.
@@ -77,7 +77,7 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 		t.Error("a machine of before was not let go when the name was given anew")
 	}
 
-	saved := want[wire.Host](t, a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", added.Host.Tag, `{"value":{"room":{"milli_cpus":4000,"memory_bytes":8589934592,"disk_bytes":0,"max_runners":2},`+usualNetwork+`}}`)), http.StatusOK)
+	saved := want[wire.HostView](t, a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", added.Host.Tag, `{"value":{"room":{"milli_cpus":4000,"memory_bytes":8589934592,"disk_bytes":0,"max_runners":2},`+usualNetwork+`}}`)), http.StatusOK)
 	if saved.Value.Room == nil || saved.Value.Room.MilliCPUs != 4000 || len(saved.Value.Network.DNS) != 1 || saved.Tag == added.Host.Tag || !saved.Accepting {
 		t.Errorf("saved %+v, want the room and one resolver, under a new tag", saved)
 	}
@@ -88,7 +88,7 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 	}
 
 	for _, act := range []string{"pause", "pause", "resume"} {
-		if h := want[wire.Host](t, a.serve(a.request(t, http.MethodPost, "/hosts/nas/"+act, "")), http.StatusOK); h.Accepting != (act == "resume") || h.Value.Room == nil {
+		if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/nas/"+act, "")), http.StatusOK); h.Accepting != (act == "resume") || h.Value.Room == nil {
 			t.Errorf("after %s %+v, want the machine otherwise as it was", act, h)
 		}
 	}
@@ -115,7 +115,7 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 	// Who sends it once more after a lost answer takes this for done.
 	refused(t, a.serve(a.tagged(t, http.MethodDelete, "/hosts/nas", tag, "")), http.StatusNotFound, "host_not_found")
 	refused(t, a.serve(a.request(t, http.MethodGet, "/hosts/nas", "")), http.StatusNotFound, "host_not_found")
-	if l := want[httpwire.List[wire.Host]](t, a.serve(a.request(t, http.MethodGet, "/hosts", "")), http.StatusOK); l.Total != 1 || l.Items[0].Name != "default" {
+	if l := want[httpwire.List[wire.HostView]](t, a.serve(a.request(t, http.MethodGet, "/hosts", "")), http.StatusOK); l.Total != 1 || l.Items[0].Name != "default" {
 		t.Errorf("the list %+v, want default alone", l)
 	}
 }

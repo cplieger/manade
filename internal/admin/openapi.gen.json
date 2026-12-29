@@ -160,7 +160,7 @@
   "paths": {
     "/hosts/issue-token": {
       "post": {
-        "description": "Answers a join token for the named host, shown only in this answer. While an earlier token for the name is neither used, cancelled nor expired, a new one is refused with host_name_in_use. The request is authenticated by the admin socket's peer check.",
+        "description": "Answers a join token for the named host, shown only in this answer. It ends an earlier one that nobody has used. A host that has the name keeps it until the new one comes. The request is authenticated by the admin socket's peer check.",
         "operationId": "hosts.issue_token",
         "parameters": [
           {
@@ -335,7 +335,6 @@
                     "code": {
                       "enum": [
                         "host_address_unusable",
-                        "host_name_in_use",
                         "host_listener_down",
                         "wire_mismatch"
                       ]
@@ -350,7 +349,6 @@
             "description": "Conflict",
             "x-error-codes": [
               "host_address_unusable",
-              "host_name_in_use",
               "host_listener_down",
               "wire_mismatch"
             ]
@@ -548,11 +546,6 @@
     "host_listener_down": {
       "no_effect": true,
       "remediation": "Bring the host listener up as the message says, then ask for the join token again.",
-      "status": 409
-    },
-    "host_name_in_use": {
-      "no_effect": true,
-      "remediation": "Give this host another name, or remove the host or the join that holds the name.",
       "status": 409
     },
     "host_not_allowed": {

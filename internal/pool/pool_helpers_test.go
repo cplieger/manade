@@ -380,11 +380,11 @@ func (m *smodel) reconfigure(in *bytesIn) {
 		cpus, mem := int64(1<<40), int64(1<<40)
 		for _, name := range pr.Hosts {
 			h, _ := cfg.Host(name)
-			cpus, mem = min(cpus, h.Room.MilliCPUs/1000), min(mem, h.Room.Memory/gib)
+			cpus, mem = min(cpus, int64(h.Room.MilliCPUs)/1000), min(mem, int64(h.Room.Memory)/gib)
 		}
-		pr.MilliCPUs, pr.Memory = (1+int64(in.n(int(cpus))))*1000, (1+int64(in.n(int(mem))))*gib
+		pr.MilliCPUs, pr.Memory = config.Amount(1+in.n(int(cpus)))*1000, config.Amount(1+in.n(int(mem)))*gib
 	case 1:
-		cfg.Profiles[in.n(len(cfg.Profiles))].MaxRunners = []int{0, 0, 1, 3}[in.n(4)]
+		cfg.Profiles[in.n(len(cfg.Profiles))].MaxRunners = []config.Count{0, 0, 1, 3}[in.n(4)]
 	case 2:
 		pr := &cfg.Profiles[in.n(len(cfg.Profiles))]
 		var fit []string
@@ -403,11 +403,11 @@ func (m *smodel) reconfigure(in *bytesIn) {
 		cpus, mem := int64(1), int64(1)
 		for i := range cfg.Profiles {
 			if pr := &cfg.Profiles[i]; slices.Contains(pr.Hosts, h.Name) {
-				cpus, mem = max(cpus, pr.MilliCPUs/1000), max(mem, pr.Memory/gib)
+				cpus, mem = max(cpus, int64(pr.MilliCPUs)/1000), max(mem, int64(pr.Memory)/gib)
 			}
 		}
-		h.Room.MilliCPUs, h.Room.Memory = (cpus+int64(in.n(8)))*1000, (mem+int64(in.n(16)))*gib
-		h.Room.MaxRunners = []int{0, 0, 2, 4}[in.n(4)]
+		h.Room.MilliCPUs, h.Room.Memory = config.Amount(cpus+int64(in.n(8)))*1000, config.Amount(mem+int64(in.n(16)))*gib
+		h.Room.MaxRunners = []config.Count{0, 0, 2, 4}[in.n(4)]
 	case 4:
 		cfg.Pool.HeadReserve = config.MillisOf(time.Duration(in.n(4)) * time.Minute)
 	case 5:
@@ -528,7 +528,7 @@ func (m *smodel) stuck() map[*sset]string {
 				live++
 			}
 		}
-		if pr.MaxRunners > 0 && live >= pr.MaxRunners {
+		if pr.MaxRunners > 0 && live >= int(pr.MaxRunners) {
 			continue
 		}
 		for _, hi := range m.r.p.l.profiles[p].hosts {

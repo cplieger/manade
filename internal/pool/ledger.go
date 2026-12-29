@@ -111,9 +111,9 @@ func newLedger(cfg *config.Config) *ledger {
 	hostAt := map[string]int{}
 	for i := range cfg.Hosts {
 		c := cfg.Hosts[i].Budget() // a number below 0 holds no job
-		hb := hostBook{budget: res{c.MilliCPUs, c.Memory, unbounded, unbounded}, ready: make([]bool, len(cfg.Profiles)), reported: cfg.Hosts[i].Room == nil}
+		hb := hostBook{budget: res{int64(c.MilliCPUs), int64(c.Memory), unbounded, unbounded}, ready: make([]bool, len(cfg.Profiles)), reported: cfg.Hosts[i].Room == nil}
 		if c.Disk != 0 {
-			hb.budget.disk, hb.disk = c.Disk, true
+			hb.budget.disk, hb.disk = int64(c.Disk), true
 		}
 		if c.MaxRunners != 0 {
 			hb.budget.runners = int64(c.MaxRunners)
@@ -123,7 +123,7 @@ func newLedger(cfg *config.Config) *ledger {
 	}
 	for i := range cfg.Profiles {
 		pr := &cfg.Profiles[i]
-		pb := profileBook{slot: res{cpu: pr.MilliCPUs, mem: pr.Memory, disk: pr.Disk, runners: 1}, max: pr.MaxRunners}
+		pb := profileBook{slot: res{cpu: int64(pr.MilliCPUs), mem: int64(pr.Memory), disk: int64(pr.Disk), runners: 1}, max: int(pr.MaxRunners)}
 		for _, name := range pr.Hosts {
 			pb.hosts = append(pb.hosts, hostAt[name])
 		}

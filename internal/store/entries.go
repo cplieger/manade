@@ -12,14 +12,15 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	library "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/serving"
 )
 
-// Entry names one host, profile or repository of the settings: the path of its entry,
+// Entry names one host, profile or repository: the path of its entry in the settings,
 // "hosts[nas]", as config.HostPath and its like write it. Each is saved by itself, under a tag of its own.
 type Entry string
 
-// ErrNoEntry says that there is no such host, profile or repository in the settings.
-var ErrNoEntry = errors.New("store: the settings have no such entry")
+// ErrNoEntry says that there is no such host, profile or repository.
+var ErrNoEntry = errors.New("store: there is no such entry")
 
 // EntryEdit is one save of an entry.
 type EntryEdit struct {
@@ -66,6 +67,11 @@ func (s *Store) EditEntry(ctx context.Context, e *EntryEdit, do func(*config.Set
 		// A save that changes nothing gives a new tag too.
 		return t.exec(`update entries set tag = ?, was = ?, mark = ? where path = ?`, rand.Text(), e.Tag, e.Attempt, e.Entry)
 	})
+}
+
+func in[T any](all map[string]T, key string) bool {
+	_, ok := all[key]
+	return ok
 }
 
 // tagRow is an entry's tag, the one before, and the mark of the save between them.
@@ -115,10 +121,11 @@ func tags(t tx) (map[Entry]string, error) {
 	return out, err
 }
 
-// tagEntries gives a new tag to each entry of set that has none or of which one of the
-// fields at changed is new, and takes those of the entries that are gone. The tags are
-// drawn, so none comes twice, also not after a restore, which brings none back.
-func tagEntries(t tx, set *config.Settings, changed []string) error {
+// tagEntries gives a new tag to each entry of set and each repository of known that has
+// none, or of which one of the fields at changed is new, and takes those of what is
+// gone. The tags are drawn, so none comes twice, also not after a restore, which brings
+// none back.
+func tagEntries(t tx, set *config.Settings, known []serving.Repository, changed []string) error {
 	have, err := tags(t)
 	if err != nil {
 		return err
@@ -132,6 +139,11 @@ func tagEntries(t tx, set *config.Settings, changed []string) error {
 	}
 	for key := range set.Repositories {
 		all = append(all, Entry(config.RepositoryPath(key)))
+	}
+	for i := range known { // one that nobody has chosen is an entry too
+		if key := config.RepositoryKey(known[i].ID); !in(set.Repositories, key) {
+			all = append(all, Entry(config.RepositoryPath(key)))
+		}
 	}
 	for _, e := range all {
 		_, had := have[e]

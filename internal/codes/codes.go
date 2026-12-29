@@ -60,6 +60,8 @@ const (
 	// kind of job to take away that repositories have.
 	HostInUse    errcode.Code = "host_in_use"
 	ProfileInUse errcode.Code = "profile_in_use"
+	// ProfileNameInUse is a kind of job to add under a name that one has.
+	ProfileNameInUse errcode.Code = "profile_name_in_use"
 	// The settings have no machine, kind of job or repository of this name.
 	HostNotFound       errcode.Code = "host_not_found"
 	ProfileNotFound    errcode.Code = "profile_not_found"
@@ -87,6 +89,7 @@ const rejoin = "Give the host a new join token."
 // against its sender (internal/enrol).
 var own = map[errcode.Code]httpwire.Spec{
 	AccountNotReached:   {Status: http.StatusConflict, Detail: reflect.TypeFor[NotReached](), Remediation: "Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.", NoEffect: true},
+	ProfileNameInUse:    {Status: http.StatusConflict, Remediation: "Choose another name, or save the kind of job that has this one.", NoEffect: true},
 	HostNotFound:        {Status: http.StatusNotFound, Remediation: "List the machines, and name one of them.", NoEffect: true},
 	ProfileNotFound:     {Status: http.StatusNotFound, Remediation: "List the kinds of job, and name one of them.", NoEffect: true},
 	RepositoryNotFound:  {Status: http.StatusNotFound, Remediation: "List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.", NoEffect: true},

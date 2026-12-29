@@ -62,12 +62,14 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 		Prefix: prefix, Catalog: codes.Catalog, Schemes: guard.Schemes(),
 		Areas: []httpwire.Area{
 			{Name: "hosts", Description: "The machines that run the jobs, and the codes that they join with."},
+			{Name: "profiles", Description: "The kinds of job: what a job runs in, how much it gets, where it may run and for whom."},
+			{Name: "repositories", Description: "The repositories at GitHub whose jobs manade runs or could run."},
 			{Name: "connections", Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
 		},
 		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
 	var bindings []httpwire.Binding
-	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, connections} {
+	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections} {
 		rows, own := part(o)
 		t.Endpoints, bindings = append(t.Endpoints, rows...), append(bindings, own...)
 	}

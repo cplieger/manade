@@ -557,18 +557,7 @@ func (g *generation) takeOver(old *generation) {
 		}
 	}
 	g.takeRemovals(old)
-	at := make([]int, len(old.hosts))
-	for j, oh := range old.hosts {
-		at[j] = slices.IndexFunc(g.hosts, func(h *host) bool { return h.cfg.Name == oh.cfg.Name })
-		if at[j] >= 0 {
-			g.hosts[at[j]].carry(oh)
-			continue
-		}
-		g.d.Links.LetGo(oh.cfg.Name)
-		if oh.noted != "" {
-			g.d.Hosts.State(oh.cfg.Name, g.now(), "", DetailHostRemoved)
-		}
-	}
+	at := g.takeHosts(old)
 	for _, ob := range old.l.books {
 		g.takeBook(old, ob, at)
 	}
@@ -581,6 +570,24 @@ func (g *generation) takeOver(old *generation) {
 		}
 	}
 	g.gate()
+}
+
+// takeHosts carries the state of each host of old that g has too and lets go of the
+// others. It answers where in g each is, -1 for one that is not; both locks are held.
+func (g *generation) takeHosts(old *generation) []int {
+	at := make([]int, len(old.hosts))
+	for j, oh := range old.hosts {
+		at[j] = slices.IndexFunc(g.hosts, func(h *host) bool { return h.cfg.Name == oh.cfg.Name })
+		if at[j] >= 0 {
+			g.hosts[at[j]].carry(oh)
+			continue
+		}
+		g.d.Links.LetGo(oh.cfg.Name)
+		if oh.noted != "" {
+			g.d.Hosts.State(oh.cfg.Name, g.now(), "", DetailHostRemoved)
+		}
+	}
+	return at
 }
 
 // takeRemovals carries the registration removals old owed: into the scope

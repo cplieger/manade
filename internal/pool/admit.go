@@ -25,18 +25,18 @@ func admit(h *config.Host, st *hostapi.Status) error {
 	refuse := func(format string, args ...any) {
 		why = append(why, fmt.Errorf("%w: %s", errCapacity, fmt.Sprintf(format, args...)))
 	}
-	if c.MilliCPUs > int64(st.Limits.MilliCPUs) {
-		refuse("%s.milli_cpus %s is more than the host's CPU limit %s", at, cpus(c.MilliCPUs), cpus(int64(st.Limits.MilliCPUs)))
+	if int64(c.MilliCPUs) > int64(st.Limits.MilliCPUs) {
+		refuse("%s.milli_cpus %s is more than the host's CPU limit %s", at, cpus(int64(c.MilliCPUs)), cpus(int64(st.Limits.MilliCPUs)))
 	}
 	switch m := &st.Memory; {
 	case m.Limit == 0:
 		refuse("%s.memory_bytes: the host's container has no memory limit, which admits no job memory; give it %s.memory_bytes plus its reserve of %d bytes",
 			at, at, m.Reserve)
-	case c.Memory > int64(m.Admissible):
+	case int64(c.Memory) > int64(m.Admissible):
 		refuse("%s.memory_bytes %d bytes is more than the %d bytes jobs may use: the host's memory limit of %d bytes less its reserve of %d bytes",
 			at, c.Memory, m.Admissible, m.Limit, m.Reserve)
 	}
-	if c.Disk > 0 && c.Disk > int64(st.Data.Size) {
+	if c.Disk > 0 && int64(c.Disk) > int64(st.Data.Size) {
 		refuse("%s.disk_bytes %d bytes is more than the host's data volume holds (%d bytes)", at, c.Disk, st.Data.Size)
 	}
 	return errors.Join(why...)

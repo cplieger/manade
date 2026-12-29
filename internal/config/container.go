@@ -78,6 +78,15 @@ func (c *Container) Entrypoint() []string {
 // of the elevated-access table.
 func (c *Container) Grants() []string { return c.beyond(&Container{}) }
 
+// AsMachine reports a container whose jobs are as good as the machine they run on: with
+// all of its rights, its Docker, a folder of it, or a capability that a host with job
+// rules refuses.
+func (c *Container) AsMachine() bool {
+	return c.Privileged || c.DockerSocket || c.unconfined() || slices.ContainsFunc(c.Mounts, func(m Mount) bool { return m.Bind() })
+}
+
+func (c *Container) unconfined() bool { return !subset(c.Capabilities, confinedCapabilities) }
+
 // container judges what holds for profile's container c at path at wherever it
 // runs.
 func (f *findings) container(profile string, c *Container, at string) {
@@ -98,8 +107,8 @@ func (f *findings) container(profile string, c *Container, at string) {
 	f.limit(profile, at+".pids", c.PIDs, 1, maxPIDs)
 	f.limit(profile, at+".disk_bytes", c.Disk, 0, maxBytes)
 	f.limit(profile, at+".shm_bytes", c.ShmSize, 0, maxBytes)
-	f.limit(profile, at+".max_lifetime_ms", int64(c.MaxLifetime), 1, maxLifetime.Milliseconds())
-	f.limit(profile, at+".idle_timeout_ms", int64(c.IdleTimeout), 1, maxLifetime.Milliseconds())
+	f.limit(profile, at+".max_lifetime_ms", Amount(c.MaxLifetime), 1, maxLifetime.Milliseconds())
+	f.limit(profile, at+".idle_timeout_ms", Amount(c.IdleTimeout), 1, maxLifetime.Milliseconds())
 	for i, name := range c.Capabilities {
 		switch p := entry(at+".capabilities", i); {
 		case !slices.Contains(linuxCapabilities, name):
@@ -177,11 +186,10 @@ func (f *findings) placed(profile string, c *Container, in string, pl *placement
 	if pl.net.Egress.Open {
 		return
 	}
-	beyond := slices.ContainsFunc(c.Capabilities, func(name string) bool { return !slices.Contains(confinedCapabilities, name) })
 	for _, x := range []struct {
 		field string
 		on    bool
-	}{{"privileged", c.Privileged}, {"docker_socket", c.DockerSocket}, {"capabilities", beyond}} {
+	}{{"privileged", c.Privileged}, {"docker_socket", c.DockerSocket}, {"capabilities", c.unconfined()}} {
 		if x.on {
 			f.stop(profile, in+"."+x.field, codeNeedsOpenHost, hosts, open)
 		}

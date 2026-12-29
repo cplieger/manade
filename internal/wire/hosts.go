@@ -47,8 +47,8 @@ type SaveHost struct {
 	Value HostSettings `json:"value"`
 }
 
-// Host is a machine: its settings, and how it is.
-type Host struct {
+// HostView is a machine: its settings, and how it is.
+type HostView struct {
 	State HostState `json:"state"`
 	Name  HostName  `json:"name"`
 	// Tag is for the next save, or for taking it away.
@@ -108,15 +108,15 @@ type HostRefusal struct {
 
 // Resources are a share of a machine. Disk is 0 where nobody counts it.
 type Resources struct {
-	MilliCPUs int64 `json:"milli_cpus"`
-	Memory    int64 `json:"memory_bytes"`
-	Disk      int64 `json:"disk_bytes"`
+	MilliCPUs config.Amount `json:"milli_cpus"`
+	Memory    config.Amount `json:"memory_bytes"`
+	Disk      config.Amount `json:"disk_bytes"`
 }
 
 // HostAdded is a new machine, with its join code where one was asked for.
 type HostAdded struct {
 	Join *JoinCode `json:"join,omitempty"`
-	Host Host      `json:"host"`
+	Host HostView  `json:"host"`
 }
 
 // JoinCode lets one machine join, once.

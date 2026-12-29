@@ -165,8 +165,8 @@ func (h *Host) Runner(p *config.Profile, r *Runner) (*docker.CreateRequest, erro
 func (h *Host) limits(p *config.Profile) *docker.HostConfig {
 	initOn := true
 	hc := &docker.HostConfig{
-		Memory:      p.Memory,
-		ShmSize:     p.ShmSize,
+		Memory:      int64(p.Memory),
+		ShmSize:     int64(p.ShmSize),
 		Init:        &initOn,
 		Runtime:     "runc", // the host image ships no other
 		Privileged:  p.Privileged,
@@ -175,17 +175,17 @@ func (h *Host) limits(p *config.Profile) *docker.HostConfig {
 		NetworkMode: h.plat.Network,
 		LogConfig:   docker.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "10m", "max-file": "3"}},
 	}
-	hc.NanoCPUs = p.MilliCPUs * 1_000_000
-	hc.MemorySwap = h.memorySwap(p.Memory + p.Swap)
+	hc.NanoCPUs = int64(p.MilliCPUs) * 1_000_000
+	hc.MemorySwap = h.memorySwap(int64(p.Memory + p.Swap))
 	if h.plat.PIDs {
-		pids := p.PIDs
+		pids := int64(p.PIDs)
 		hc.PidsLimit = &pids
 	}
 	if !p.AllowPrivilegeEscalation {
 		hc.SecurityOpt = []string{"no-new-privileges:true"}
 	}
 	if p.Disk > 0 {
-		hc.StorageOpt = map[string]string{"size": strconv.FormatInt(p.Disk, 10)}
+		hc.StorageOpt = map[string]string{"size": strconv.FormatInt(int64(p.Disk), 10)}
 	}
 	for _, t := range p.Tmpfs {
 		if hc.Tmpfs == nil {
@@ -193,7 +193,7 @@ func (h *Host) limits(p *config.Profile) *docker.HostConfig {
 		}
 		// Docker mounts a tmpfs noexec by default, which would stop a job
 		// running what it builds there, such as go test's binaries.
-		hc.Tmpfs[t.Path] = "size=" + strconv.FormatInt(t.Size, 10) + ",exec"
+		hc.Tmpfs[t.Path] = "size=" + strconv.FormatInt(int64(t.Size), 10) + ",exec"
 	}
 	return hc
 }

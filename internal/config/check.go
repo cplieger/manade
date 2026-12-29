@@ -168,6 +168,9 @@ func IsPoolName(name string) bool { return poolNameRe.MatchString(name) }
 // IsHostName reports whether name may be a host's.
 func IsHostName(name string) bool { return hostNameRe.MatchString(name) }
 
+// IsProfileName reports whether name may be a profile's.
+func IsProfileName(name string) bool { return profileNameRe.MatchString(name) }
+
 // findings collects what the rules find.
 type findings struct{ all []Finding }
 
@@ -184,8 +187,8 @@ func (f *findings) stop(profile, path string, code errcode.Code, also ...string)
 }
 
 // within refuses v outside lo to hi.
-func (f *findings) within(path string, v, lo, hi int64) {
-	if v < lo || v > hi {
+func (f *findings) within[T ~int | ~int64](path string, value T, lo, hi int64) {
+	if v := int64(value); v < lo || v > hi {
 		f.refuse(path, errcode.FieldRange)
 		f.all[len(f.all)-1].Range = &errcode.Range{Min: &lo, Max: &hi, Of: errcode.RangeValue}
 	}
@@ -193,9 +196,9 @@ func (f *findings) within(path string, v, lo, hi int64) {
 
 // limit is within for a limit of profile's container, which a v below lo would
 // lift, since Docker reads 0 and less as none, and one past every size could.
-func (f *findings) limit(profile, path string, v, lo, hi int64) {
+func (f *findings) limit(profile, path string, v Amount, lo, hi int64) {
 	f.within(path, v, lo, hi)
-	if v < lo || v > maxBytes {
+	if v := int64(v); v < lo || v > maxBytes {
 		f.all[len(f.all)-1].Stops = profile
 	}
 }
@@ -296,13 +299,13 @@ func (f *findings) pool(s *Settings) {
 	if v := s.Pool.RunnerVariable; !variableRe.MatchString(v) || strings.HasPrefix(urlform.FoldHostASCII(v), "github_") {
 		f.refuse("pool.runner_variable", errcode.FieldPattern)
 	}
-	f.within("pool.head_reserve_ms", int64(s.Pool.HeadReserve), 1, maxReserve.Milliseconds())
-	f.within("pool.image_refresh_ms", int64(s.Pool.ImageRefresh), minRefresh.Milliseconds(), maxRefresh.Milliseconds())
+	f.within("pool.head_reserve_ms", s.Pool.HeadReserve, 1, maxReserve.Milliseconds())
+	f.within("pool.image_refresh_ms", s.Pool.ImageRefresh, minRefresh.Milliseconds(), maxRefresh.Milliseconds())
 	if !slices.Contains(s.Log.Level.Values(), string(s.Log.Level)) {
 		f.refuse("log.level", errcode.FieldEnum)
 	}
-	f.within("history.runs_days", int64(s.History.Runs), 7, 400)
-	f.within("history.evidence_days", int64(s.History.Evidence), 1, 30)
+	f.within("history.runs_days", s.History.Runs, 7, 400)
+	f.within("history.evidence_days", s.History.Evidence, 1, 30)
 	if a := s.Installation.HostAddress; a != "" && CheckDialAddress(a) != nil {
 		f.refuse(hostAddress, errcode.FieldPattern)
 	}
@@ -315,7 +318,7 @@ func (f *findings) room(r *Room, at string) {
 	f.within(at+".milli_cpus", r.MilliCPUs, 1, maxCPUs)
 	f.within(at+".memory_bytes", r.Memory, 1, maxBytes)
 	f.within(at+".disk_bytes", r.Disk, 0, maxBytes)
-	f.within(at+".max_runners", int64(r.MaxRunners), 0, maxRunners)
+	f.within(at+".max_runners", r.MaxRunners, 0, maxRunners)
 }
 
 // placement is a host as the rules place containers on it.
@@ -331,7 +334,7 @@ type placement struct {
 
 func (f *findings) profile(name string, p *Profile, hosts map[string]*placement) {
 	at := ProfilePath(name)
-	f.within(at+".max_runners", int64(p.MaxRunners), 0, maxRunners)
+	f.within(at+".max_runners", p.MaxRunners, 0, maxRunners)
 	in := at + ".container"
 	f.container(name, &p.Container, in)
 	f.access(name, p, hosts)
@@ -363,7 +366,7 @@ func (f *findings) onEvery(name string, p *Profile, hosts map[string]*placement)
 	if i := slices.Index(p.Hosts, every); len(p.Hosts) > 1 {
 		f.refuse(entry(at+".hosts", i), codeStarAlone, at+".hosts")
 	}
-	var small []Finding
+	small := make([]Finding, 0, len(hosts))
 	fit := len(hosts) == 0
 	for _, hn := range slices.Sorted(maps.Keys(hosts)) {
 		var one findings
@@ -420,7 +423,7 @@ func (f *findings) fits(c *Container, in string, pl *placement, hosts string) {
 	}
 	for _, x := range []struct {
 		field      string
-		need, room int64
+		need, room Amount
 	}{{"milli_cpus", c.MilliCPUs, r.MilliCPUs}, {"memory_bytes", c.Memory, r.Memory}, {"disk_bytes", c.Disk, r.Disk}} {
 		if x.room > 0 && x.need > x.room {
 			f.refuse(in+"."+x.field, codeOverRoom, hosts, pl.roomAt+"."+x.field)

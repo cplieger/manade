@@ -72,6 +72,25 @@ Version\: `1.0`
   - [`POST /api/forges/check` forge.check](#post-apiforgescheck-forgecheck)
   - [`POST /api/forges/connect` forge.connect](#post-apiforgesconnect-forgeconnect)
   - [`DELETE /api/forges/{key}` forge.delete](#delete-apiforgeskey-forgedelete)
+- [Area `hosts`](#area-hosts)
+  - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate)
+  - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete)
+  - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget)
+  - [`POST /api/hosts/{name}/join` hosts.join](#post-apihostsnamejoin-hostsjoin)
+  - [`GET /api/hosts` hosts.list](#get-apihosts-hostslist)
+  - [`POST /api/hosts/{name}/pause` hosts.pause](#post-apihostsnamepause-hostspause)
+  - [`POST /api/hosts/{name}/resume` hosts.resume](#post-apihostsnameresume-hostsresume)
+  - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave)
+- [Area `profiles`](#area-profiles)
+  - [`POST /api/profiles` profiles.create](#post-apiprofiles-profilescreate)
+  - [`DELETE /api/profiles/{name}` profiles.delete](#delete-apiprofilesname-profilesdelete)
+  - [`GET /api/profiles/{name}` profiles.get](#get-apiprofilesname-profilesget)
+  - [`GET /api/profiles` profiles.list](#get-apiprofiles-profileslist)
+  - [`PUT /api/profiles/{name}` profiles.save](#put-apiprofilesname-profilessave)
+- [Area `repositories`](#area-repositories)
+  - [`GET /api/repositories/{id}` repositories.get](#get-apirepositoriesid-repositoriesget)
+  - [`GET /api/repositories` repositories.list](#get-apirepositories-repositorieslist)
+  - [`PUT /api/repositories/{id}` repositories.save](#put-apirepositoriesid-repositoriessave)
 - [Area `settings`](#area-settings)
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
   - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport)
@@ -93,6 +112,8 @@ Version\: `1.0`
 - [Shapes](#shapes)
   - [Shape `AccountDetail`](#shape-accountdetail)
   - [Shape `AccountView`](#shape-accountview)
+  - [Shape `Allow`](#shape-allow)
+  - [Shape `AllowInput`](#shape-allowinput)
   - [Shape `AppRequest`](#shape-apprequest)
   - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
@@ -107,9 +128,13 @@ Version\: `1.0`
   - [Shape `ConnectionAccount`](#shape-connectionaccount)
   - [Shape `ConnectionKind`](#shape-connectionkind)
   - [Shape `ConnectionView`](#shape-connectionview)
+  - [Shape `Container`](#shape-container)
+  - [Shape `ContainerInput`](#shape-containerinput)
   - [Shape `CredentialSetResponse`](#shape-credentialsetresponse)
   - [Shape `CurrentSessionView`](#shape-currentsessionview)
   - [Shape `DraftRequest_Connection`](#shape-draftrequest_connection)
+  - [Shape `Egress`](#shape-egress)
+  - [Shape `EgressInput`](#shape-egressinput)
   - [Shape `EnrolledResponse`](#shape-enrolledresponse)
   - [Shape `EnrolmentOutcome`](#shape-enrolmentoutcome)
   - [Shape `Envelope`](#shape-envelope)
@@ -124,6 +149,12 @@ Version\: `1.0`
   - [Shape `Envelope.forge_device_pending`](#shape-envelopeforge_device_pending)
   - [Shape `Envelope.forge_refused`](#shape-envelopeforge_refused)
   - [Shape `Envelope.grant_consumed`](#shape-envelopegrant_consumed)
+  - [Shape `Envelope.host_address_unusable`](#shape-envelopehost_address_unusable)
+  - [Shape `Envelope.host_in_use`](#shape-envelopehost_in_use)
+  - [Shape `Envelope.host_listener_down`](#shape-envelopehost_listener_down)
+  - [Shape `Envelope.host_name_in_use`](#shape-envelopehost_name_in_use)
+  - [Shape `Envelope.profile_in_use`](#shape-envelopeprofile_in_use)
+  - [Shape `Envelope.profile_name_in_use`](#shape-envelopeprofile_name_in_use)
   - [Shape `Envelope.reconnect_required`](#shape-envelopereconnect_required)
   - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
@@ -134,15 +165,28 @@ Version\: `1.0`
   - [Shape `Fault`](#shape-fault)
   - [Shape `History`](#shape-history)
   - [Shape `HistoryInput`](#shape-historyinput)
+  - [Shape `HostAdded`](#shape-hostadded)
+  - [Shape `HostCondition`](#shape-hostcondition)
+  - [Shape `HostRefusal`](#shape-hostrefusal)
+  - [Shape `HostSettings`](#shape-hostsettings)
+  - [Shape `HostSettingsInput`](#shape-hostsettingsinput)
+  - [Shape `HostState`](#shape-hoststate)
+  - [Shape `HostView`](#shape-hostview)
   - [Shape `Imported`](#shape-imported)
+  - [Shape `InUse`](#shape-inuse)
   - [Shape `Installation`](#shape-installation)
   - [Shape `InstallationInput`](#shape-installationinput)
   - [Shape `InviteAcceptRequest`](#shape-inviteacceptrequest)
   - [Shape `InviteRequest`](#shape-inviterequest)
+  - [Shape `JoinCode`](#shape-joincode)
   - [Shape `KeyCreatedResponse`](#shape-keycreatedresponse)
   - [Shape `KeyView`](#shape-keyview)
+  - [Shape `Leaving`](#shape-leaving)
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
+  - [Shape `List_HostView`](#shape-list_hostview)
+  - [Shape `List_ProfileView`](#shape-list_profileview)
+  - [Shape `List_RepositoryView`](#shape-list_repositoryview)
   - [Shape `Log`](#shape-log)
   - [Shape `LogActorView`](#shape-logactorview)
   - [Shape `LogClassView`](#shape-logclassview)
@@ -153,8 +197,14 @@ Version\: `1.0`
   - [Shape `MeResponse`](#shape-meresponse)
   - [Shape `MethodLockView`](#shape-methodlockview)
   - [Shape `MethodsView`](#shape-methodsview)
+  - [Shape `Mount`](#shape-mount)
+  - [Shape `MountInput`](#shape-mountinput)
   - [Shape `NameRequest`](#shape-namerequest)
+  - [Shape `Network`](#shape-network)
+  - [Shape `NetworkInput`](#shape-networkinput)
+  - [Shape `NewHost`](#shape-newhost)
   - [Shape `NewKeyRequest`](#shape-newkeyrequest)
+  - [Shape `NewProfile`](#shape-newprofile)
   - [Shape `NewUserRequest`](#shape-newuserrequest)
   - [Shape `NoSecrets`](#shape-nosecrets)
   - [Shape `NotReached`](#shape-notreached)
@@ -170,7 +220,13 @@ Version\: `1.0`
   - [Shape `Pool`](#shape-pool)
   - [Shape `PoolInput`](#shape-poolinput)
   - [Shape `ProbeRequest`](#shape-proberequest)
+  - [Shape `Profile`](#shape-profile)
+  - [Shape `ProfileFault`](#shape-profilefault)
+  - [Shape `ProfileInput`](#shape-profileinput)
   - [Shape `ProfileRequest`](#shape-profilerequest)
+  - [Shape `ProfileState`](#shape-profilestate)
+  - [Shape `ProfileView`](#shape-profileview)
+  - [Shape `Protocol`](#shape-protocol)
   - [Shape `RangeUnit`](#shape-rangeunit)
   - [Shape `ReachedAccount`](#shape-reachedaccount)
   - [Shape `Reading`](#shape-reading)
@@ -179,8 +235,19 @@ Version\: `1.0`
   - [Shape `RegisterPasswordRequest`](#shape-registerpasswordrequest)
   - [Shape `RegistrationOutcome`](#shape-registrationoutcome)
   - [Shape `RemoveResult`](#shape-removeresult)
+  - [Shape `RepositoryName`](#shape-repositoryname)
+  - [Shape `RepositorySettings`](#shape-repositorysettings)
+  - [Shape `RepositorySettingsInput`](#shape-repositorysettingsinput)
+  - [Shape `RepositoryState`](#shape-repositorystate)
+  - [Shape `RepositoryView`](#shape-repositoryview)
+  - [Shape `Resources`](#shape-resources)
   - [Shape `Right`](#shape-right)
   - [Shape `RightView`](#shape-rightview)
+  - [Shape `Room`](#shape-room)
+  - [Shape `RoomInput`](#shape-roominput)
+  - [Shape `SaveHost`](#shape-savehost)
+  - [Shape `SaveProfile`](#shape-saveprofile)
+  - [Shape `SaveRepository`](#shape-saverepository)
   - [Shape `SaveRequest_Connection`](#shape-saverequest_connection)
   - [Shape `SaveResult`](#shape-saveresult)
   - [Shape `Save_History_NoSecrets`](#shape-save_history_nosecrets)
@@ -210,6 +277,8 @@ Version\: `1.0`
   - [Shape `TemporaryPasswordResponse`](#shape-temporarypasswordresponse)
   - [Shape `TemporaryPasswordView`](#shape-temporarypasswordview)
   - [Shape `TicketRequest`](#shape-ticketrequest)
+  - [Shape `Tmpfs`](#shape-tmpfs)
+  - [Shape `TmpfsInput`](#shape-tmpfsinput)
   - [Shape `TokenKind`](#shape-tokenkind)
   - [Shape `TokenResponse`](#shape-tokenresponse)
   - [Shape `TokenResult`](#shape-tokenresult)
@@ -218,6 +287,8 @@ Version\: `1.0`
   - [Shape `UserMethodsView`](#shape-usermethodsview)
   - [Shape `UserUpdateRequest`](#shape-userupdaterequest)
   - [Shape `UserView`](#shape-userview)
+  - [Shape `Variable`](#shape-variable)
+  - [Shape `VariableState`](#shape-variablestate)
   - [Shape `VersionAnswer`](#shape-versionanswer)
   - [Shape `View_History`](#shape-view_history)
   - [Shape `View_Installation`](#shape-view_installation)
@@ -3137,6 +3208,733 @@ Errors of forge.delete
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`accounts_unavailable`](#errors) |
 
+## Area `hosts`
+
+The machines that run the jobs, and the codes that they join with.
+
+### `POST /api/hosts` hosts.create
+
+Add a machine
+
+Adds a machine by name, with the settings given or the usual ones. With join it answers a join code too, which another computer joins with once, within a day; the code is shown in this answer alone. After a lost answer the machine is there, and hosts.join gives a new code. A name that is taken is refused\: a machine that is replaced keeps its entry and gets a new code by hosts.join.
+
+Access\: an API key with scope `machines`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+
+Shown once\: the answer carries a secret shown once, which no later call answers again
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`NewHost`](#shape-newhost)
+
+Parameters of hosts.create
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.create
+
+| Status | Answer |
+| --- | --- |
+| 201 Created | JSON [`HostAdded`](#shape-hostadded) |
+
+Errors of hosts.create
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`host_address_unusable`](#errors), [`host_listener_down`](#errors), [`host_name_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `DELETE /api/hosts/{name}` hosts.delete
+
+Take a machine away
+
+Takes a machine out of the settings, with its key and its join code, so it cannot come back without a new code. It gets no new job. Those that run there end by themselves, and the machine is let go after the last one. It is refused while a kind of job names the machine.
+
+Access\: an API key with scope `machines`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `host_not_found` then means done
+
+Parameters of hosts.delete
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.delete
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of hosts.delete
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}` hosts.get
+
+Read a machine
+
+Answers one machine as hosts.list does.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+
+Answers of hosts.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HostView`](#shape-hostview) |
+
+Errors of hosts.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/hosts/{name}/join` hosts.join
+
+Make a join code for a machine
+
+Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go.
+
+Access\: an API key with scope `machines`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+
+Shown once\: the answer carries a secret shown once, which no later call answers again
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of hosts.join
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.join
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`JoinCode`](#shape-joincode) |
+
+Errors of hosts.join
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_address_unusable`](#errors), [`host_listener_down`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts` hosts.list
+
+List the machines
+
+Answers each machine by name\: its settings, whether it takes jobs and why not, and what its jobs have of it.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of hosts.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_HostView`](#shape-list_hostview) |
+
+Errors of hosts.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/hosts/{name}/pause` hosts.pause
+
+Pause a machine
+
+Has a machine take no new job. Those that run there go on. A repeat changes nothing.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of hosts.pause
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.pause
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HostView`](#shape-hostview) |
+
+Errors of hosts.pause
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/hosts/{name}/resume` hosts.resume
+
+Have a machine take jobs again
+
+Ends a pause. A repeat changes nothing.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of hosts.resume
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.resume
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HostView`](#shape-hostview) |
+
+Errors of hosts.resume
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/hosts/{name}` hosts.save
+
+Save a machine's settings
+
+Saves the settings of a machine whole, under the tag they were read with. A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.
+
+Access\: an API key with scope `machines`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Request body\: JSON [`SaveHost`](#shape-savehost)
+
+Parameters of hosts.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HostView`](#shape-hostview) |
+
+Errors of hosts.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+## Area `profiles`
+
+The kinds of job\: what a job runs in, how much it gets, where it may run and for whom.
+
+### `POST /api/profiles` profiles.create
+
+Add a kind of job
+
+Adds a kind of job by name, with the settings given or the usual ones. A name that is taken is refused, so a call that is sent again adds none. A kind whose jobs are as good as the machine needs the right commands too\: one with all of its rights, its Docker, a folder of it, or a capability that no closed machine gives.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`NewProfile`](#shape-newprofile)
+
+Parameters of profiles.create
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of profiles.create
+
+| Status | Answer |
+| --- | --- |
+| 201 Created | JSON [`ProfileView`](#shape-profileview) |
+
+Errors of profiles.create
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`profile_name_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `DELETE /api/profiles/{name}` profiles.delete
+
+Take a kind of job away
+
+Takes a kind of job out of the settings, and its scale sets away at GitHub. It is refused while a repository uses it or leaves it\: give it no repository first, and wait until the last jobs have ended.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `profile_not_found` then means done
+
+Parameters of profiles.delete
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `32` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of profiles.delete
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of profiles.delete
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`profile_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/profiles/{name}` profiles.get
+
+Read a kind of job
+
+Answers one kind of job as profiles.list does.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of profiles.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `32` bytes | |
+
+Answers of profiles.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ProfileView`](#shape-profileview) |
+
+Errors of profiles.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`profile_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/profiles` profiles.list
+
+List the kinds of job
+
+Answers each kind of job by name\: its settings, the machines that can start one now, and the repositories that use it.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of profiles.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of profiles.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_ProfileView`](#shape-list_profileview) |
+
+Errors of profiles.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/profiles/{name}` profiles.save
+
+Save a kind of job
+
+Saves the settings of a kind of job whole, under the tag they were read with. Jobs that run keep what they were started with. A kind whose jobs are as good as the machine needs the right commands too\: one with all of its rights, its Docker, a folder of it, or a capability that no closed machine gives.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Request body\: JSON [`SaveProfile`](#shape-saveprofile)
+
+Parameters of profiles.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `32` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of profiles.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ProfileView`](#shape-profileview) |
+
+Errors of profiles.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`profile_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+## Area `repositories`
+
+The repositories at GitHub whose jobs manade runs or could run.
+
+### `GET /api/repositories/{id}` repositories.get
+
+Read a repository
+
+Answers one repository, by GitHub's number of it, as repositories.list does.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of repositories.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of repositories.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`RepositoryView`](#shape-repositoryview) |
+
+Errors of repositories.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`repository_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/repositories` repositories.list
+
+List the repositories
+
+Answers each repository by name\: every one that a key for GitHub reaches, and those that are served or still leaving though none reaches them any more. Each says whether manade runs its jobs, with which kinds of job, and what stands in the way.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of repositories.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of repositories.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_RepositoryView`](#shape-list_repositoryview) |
+
+Errors of repositories.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/repositories/{id}` repositories.save
+
+Save a repository
+
+Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Request body\: JSON [`SaveRepository`](#shape-saverepository)
+
+Parameters of repositories.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of repositories.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`RepositoryView`](#shape-repositoryview) |
+
+Errors of repositories.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`repository_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Area `settings`
 
 The settings of the app\: each section by itself, their history, and all of them as one file.
@@ -3397,11 +4195,11 @@ Errors of settings.import
 | 403 Forbidden | [`right_missing`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`host_in_use`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`profile_in_use`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -3485,11 +4283,11 @@ Errors of settings.installation.save
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`host_in_use`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`profile_in_use`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -3535,11 +4333,11 @@ Errors of settings.installation.save.check
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`host_in_use`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`profile_in_use`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -3925,10 +4723,14 @@ Every error code
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
 | `grant_consumed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection\: an earlier request saved this sign-in. |
 | `holds_control_plane` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open a smaller range that leaves out manade's own address. |
+| `host_address_unusable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Set installation.host\_address as the message says, then ask for the join token again. |
 | `host_blocks` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the address out\: the machine's own start file blocks it. |
 | `host_forbids` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Allow it in the machine's own start file first. |
-| `host_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the machine out of the kinds of job that name it first. |
+| `host_in_use` | 409 | yes | no | | [`Envelope.host_in_use`](#shape-envelopehost_in_use) | Take the machine out of the kinds of job that name it first, or let them run on every machine. |
+| `host_listener_down` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the host listener up as the message says, then ask for the join token again. |
+| `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or take away the host that has the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| `host_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the machines, and name one of them. |
 | `host_unknown` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Add the machine first, or take it out of the list. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
 | `idempotency_key_unsupported` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
@@ -3951,7 +4753,9 @@ Every error code
 | `over_room` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the job smaller, or give the machine more room. |
 | `part_too_large` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take some of the kinds of job or addresses away from this machine\: it has more than it can take in one piece. |
 | `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs a person's signed-in session. |
-| `profile_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give the repositories that use this kind of job another one first, and wait until the last jobs have ended. |
+| `profile_in_use` | 409 | yes | no | | [`Envelope.profile_in_use`](#shape-envelopeprofile_in_use) | Give the repositories that use this kind of job another one first, and wait until the last jobs have ended. |
+| `profile_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Choose another name, or save the kind of job that has this one. |
+| `profile_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the kinds of job, and name one of them. |
 | `profile_refuses` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose a kind of job that serves this repository. |
 | `profile_unknown` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Add the kind of job first, or choose another. |
 | `protected_path` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Choose another folder\: this one is, holds or lies in one of the machine's own. |
@@ -3959,13 +4763,14 @@ Every error code
 | `reconnect_required` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Connect the forge account again\: its saved credential can no longer be used. |
 | `registry_unreachable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Allow the internet on this machine, or take an image it can reach. |
 | `repository_leaving` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Wait until the last jobs of the repository that leaves have ended, or stop them. |
+| `repository_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `repository_public` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the repository private at GitHub first\: anybody can start a job in a public one. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
 | `settings_file_foreign` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose a file of settings that this app has written in the version it has now. |
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
-| `star_alone` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Keep the star alone, or name the repositories without it. |
+| `star_alone` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Keep the star alone, or name the repositories or machines without it. |
 | `store_damaged` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot read its data. Restore a backup, then send the request again. |
 | `store_failed` | 503 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Nothing was written\: the app is stopping or its store failed; send the request again once it runs. |
 | `store_full` | 507 | yes | no | | [the error envelope](#the-error-envelope) | The disk with the server's data is full. Free some space on it, then send the request again. |
@@ -4005,6 +4810,30 @@ Members of AccountView
 | `owner` | boolean | yes | |
 | `rights` | array of [`RightView`](#shape-rightview) or null | yes | |
 | `username` | string | yes | |
+
+### Shape `Allow`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Allow
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `ports` | array of string or null | yes | |
+| `protocol` | [`Protocol`](#shape-protocol) | yes | |
+| `to` | string | yes | |
+
+### Shape `AllowInput`
+
+A member not listed here is refused.
+
+Members of AllowInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `ports` | array of string or null | yes | |
+| `protocol` | [`Protocol`](#shape-protocol) | yes | |
+| `to` | string | yes | |
 
 ### Shape `AppRequest`
 
@@ -4174,6 +5003,60 @@ Members of ConnectionView
 | `reading` | [`Reading`](#shape-reading) | no | |
 | `version` | string | yes | |
 
+### Shape `Container`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Container
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `allow_privilege_escalation` | boolean | yes | |
+| `allow_root` | boolean | yes | |
+| `capabilities` | array of string or null | yes | |
+| `command` | array of string or null | yes | |
+| `disk_bytes` | integer | yes | `0` to `9007199254740991` |
+| `docker_socket` | boolean | yes | |
+| `idle_timeout_ms` | integer | yes | `0` to `31536000000` |
+| `image` | string | yes | |
+| `max_lifetime_ms` | integer | yes | `0` to `31536000000` |
+| `memory_bytes` | integer | yes | `0` to `9007199254740991` |
+| `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+| `mounts` | array of [`Mount`](#shape-mount) or null | yes | |
+| `pids` | integer | yes | `0` to `9007199254740991` |
+| `privileged` | boolean | yes | |
+| `shm_bytes` | integer | yes | `0` to `9007199254740991` |
+| `swap_bytes` | integer | yes | `0` to `9007199254740991` |
+| `tmpfs` | array of [`Tmpfs`](#shape-tmpfs) or null | yes | |
+| `user` | string | yes | |
+
+### Shape `ContainerInput`
+
+A member not listed here is refused.
+
+Members of ContainerInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `allow_privilege_escalation` | boolean | yes | |
+| `allow_root` | boolean | yes | |
+| `capabilities` | array of string or null | yes | |
+| `command` | array of string or null | yes | |
+| `disk_bytes` | integer | yes | `0` to `9007199254740991` |
+| `docker_socket` | boolean | yes | |
+| `idle_timeout_ms` | integer | yes | `0` to `31536000000` |
+| `image` | string | yes | |
+| `max_lifetime_ms` | integer | yes | `0` to `31536000000` |
+| `memory_bytes` | integer | yes | `0` to `9007199254740991` |
+| `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+| `mounts` | array of [`MountInput`](#shape-mountinput) or null | yes | |
+| `pids` | integer | yes | `0` to `9007199254740991` |
+| `privileged` | boolean | yes | |
+| `shm_bytes` | integer | yes | `0` to `9007199254740991` |
+| `swap_bytes` | integer | yes | `0` to `9007199254740991` |
+| `tmpfs` | array of [`TmpfsInput`](#shape-tmpfsinput) or null | yes | |
+| `user` | string | yes | |
+
 ### Shape `CredentialSetResponse`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4214,6 +5097,34 @@ Members of DraftRequest\_Connection
 | `key` | string | yes | `1` to `256` bytes |
 | `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
 | `token` | string | no | `1` to `8192` bytes |
+
+### Shape `Egress`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Egress
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `allow` | array of [`Allow`](#shape-allow) or null | yes | |
+| `block6` | array of string or null | yes | |
+| `internet` | boolean | yes | |
+| `ipv6` | boolean | yes | |
+| `open` | boolean | yes | |
+
+### Shape `EgressInput`
+
+A member not listed here is refused.
+
+Members of EgressInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `allow` | array of [`AllowInput`](#shape-allowinput) or null | yes | |
+| `block6` | array of string or null | yes | |
+| `internet` | boolean | yes | |
+| `ipv6` | boolean | yes | |
+| `open` | boolean | yes | |
 
 ### Shape `EnrolledResponse`
 
@@ -4456,6 +5367,114 @@ Members of Envelope.grant\_consumed
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.host_address_unusable`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.host\_address\_unusable
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"host_address_unusable"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.host_in_use`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.host\_in\_use
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"host_in_use"` | yes | |
+| `detail` | [`InUse`](#shape-inuse) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.host_listener_down`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.host\_listener\_down
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"host_listener_down"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.host_name_in_use`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.host\_name\_in\_use
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"host_name_in_use"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.profile_in_use`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.profile\_in\_use
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"profile_in_use"` | yes | |
+| `detail` | [`InUse`](#shape-inuse) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.profile_name_in_use`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.profile\_name\_in\_use
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"profile_name_in_use"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.reconnect_required`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4581,6 +5600,93 @@ Members of HistoryInput
 | `evidence_days` | integer | yes | `0` to `3650` |
 | `runs_days` | integer | yes | `0` to `3650` |
 
+### Shape `HostAdded`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostAdded
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `host` | [`HostView`](#shape-hostview) | yes | |
+| `join` | [`JoinCode`](#shape-joincode) | no | |
+
+### Shape `HostCondition`
+
+Type\: one of `"ready"`, `"disconnected"`, `"draining"`, `"settings_not_applied"`, `"proving"`, `"unproved"`, `"not_ready"`
+
+### Shape `HostRefusal`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostRefusal
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `path` | string | yes | |
+| `reason` | string | yes | |
+
+### Shape `HostSettings`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostSettings
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `network` | [`Network`](#shape-network) | yes | |
+| `room` | [`Room`](#shape-room) | no | |
+
+### Shape `HostSettingsInput`
+
+A member not listed here is refused.
+
+Members of HostSettingsInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `network` | [`NetworkInput`](#shape-networkinput) | yes | |
+| `room` | [`RoomInput`](#shape-roominput) | no | |
+
+### Shape `HostState`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostState
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `capacity` | [`Resources`](#shape-resources) | no | |
+| `checking_until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `connected` | boolean | yes | |
+| `detail` | string | no | |
+| `is` | [`HostCondition`](#shape-hostcondition) | yes | |
+| `jobs` | integer | yes | `-2147483648` to `2147483647` |
+| `join_ends_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `joined_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `profiles` | array of string or null | yes | |
+| `proved_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `refused` | array of [`HostRefusal`](#shape-hostrefusal) | no | |
+| `reserved` | [`Resources`](#shape-resources) | yes | |
+| `version` | string | no | |
+| `waiting` | integer | yes | `-2147483648` to `2147483647` |
+
+### Shape `HostView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `accepting` | boolean | yes | |
+| `invalid` | array of string | no | |
+| `name` | string | yes | `1` to `63` bytes |
+| `running` | boolean | yes | |
+| `state` | [`HostState`](#shape-hoststate) | yes | |
+| `tag` | string | yes | |
+| `value` | [`HostSettings`](#shape-hostsettings) | yes | |
+
 ### Shape `Imported`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4595,6 +5701,16 @@ Members of Imported
 | `secrets_missing` | array of string or null | yes | |
 | `sections` | array of string or null | yes | |
 | `unknown` | map of string to integer or null | yes | |
+
+### Shape `InUse`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of InUse
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `by` | array of string or null | yes | |
 
 ### Shape `Installation`
 
@@ -4639,6 +5755,17 @@ Members of InviteRequest
 | `rights` | array of string or null | yes | |
 | `username` | string | yes | |
 
+### Shape `JoinCode`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JoinCode
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | |
+| `ends_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `KeyCreatedResponse`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4672,6 +5799,19 @@ Members of KeyView
 | `user_id` | integer | yes | `1` to `9007199254740991` |
 | `username` | string | no | |
 
+### Shape `Leaving`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Leaving
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `ended` | boolean | yes | |
+| `jobs` | integer | yes | `-2147483648` to `2147483647` |
+| `profile` | string | yes | |
+| `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `List_Change`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4695,6 +5835,48 @@ Members of List\_ConnectionView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`ConnectionView`](#shape-connectionview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_HostView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_HostView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`HostView`](#shape-hostview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_ProfileView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_ProfileView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`ProfileView`](#shape-profileview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_RepositoryView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_RepositoryView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`RepositoryView`](#shape-repositoryview) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -4838,6 +6020,30 @@ Members of MethodsView
 | `step_up` | array of string or null | yes | |
 | `totp` | [`TOTPView`](#shape-totpview) | yes | |
 
+### Shape `Mount`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Mount
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `read_only` | boolean | yes | |
+| `source` | string | yes | |
+| `target` | string | yes | |
+
+### Shape `MountInput`
+
+A member not listed here is refused.
+
+Members of MountInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `read_only` | boolean | yes | |
+| `source` | string | yes | |
+| `target` | string | yes | |
+
 ### Shape `NameRequest`
 
 A member not listed here is refused.
@@ -4847,6 +6053,42 @@ Members of NameRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `name` | string | yes | |
+
+### Shape `Network`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Network
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `dns` | array of string or null | yes | |
+| `egress` | [`Egress`](#shape-egress) | yes | |
+| `subnet` | string | yes | |
+
+### Shape `NetworkInput`
+
+A member not listed here is refused.
+
+Members of NetworkInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `dns` | array of string or null | yes | |
+| `egress` | [`EgressInput`](#shape-egressinput) | yes | |
+| `subnet` | string | yes | |
+
+### Shape `NewHost`
+
+A member not listed here is refused.
+
+Members of NewHost
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `join` | boolean | yes | |
+| `name` | string | yes | `1` to `63` bytes |
+| `value` | [`HostSettingsInput`](#shape-hostsettingsinput) | no | |
 
 ### Shape `NewKeyRequest`
 
@@ -4859,6 +6101,17 @@ Members of NewKeyRequest
 | `expires_in_days` | integer | no | `0` to `9007199254740991` |
 | `label` | string | yes | |
 | `rights` | array of string or null | yes | |
+
+### Shape `NewProfile`
+
+A member not listed here is refused.
+
+Members of NewProfile
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `name` | string | yes | `1` to `32` bytes |
+| `value` | [`ProfileInput`](#shape-profileinput) | no | |
 
 ### Shape `NewUserRequest`
 
@@ -5015,6 +6268,43 @@ Members of ProbeRequest
 | `needs` | array of string or null | no | `0` to `32` items |
 | `owner` | string | yes | `1` to `255` bytes |
 
+### Shape `Profile`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Profile
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `access` | array of string or null | yes | |
+| `container` | [`Container`](#shape-container) | yes | |
+| `hosts` | array of string or null | yes | |
+| `max_runners` | integer | yes | `0` to `2147483647` |
+
+### Shape `ProfileFault`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ProfileFault
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | |
+| `path` | string | yes | |
+
+### Shape `ProfileInput`
+
+A member not listed here is refused.
+
+Members of ProfileInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `access` | array of string or null | yes | |
+| `container` | [`ContainerInput`](#shape-containerinput) | yes | |
+| `hosts` | array of string or null | yes | |
+| `max_runners` | integer | yes | `0` to `2147483647` |
+
 ### Shape `ProfileRequest`
 
 A member not listed here is refused.
@@ -5024,6 +6314,38 @@ Members of ProfileRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `display_name` | string | yes | |
+
+### Shape `ProfileState`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ProfileState
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `leaving` | array of [`RepositoryName`](#shape-repositoryname) or null | yes | |
+| `ready_on` | array of string or null | yes | |
+| `serves` | array of [`RepositoryName`](#shape-repositoryname) or null | yes | |
+| `stopped` | array of [`ProfileFault`](#shape-profilefault) | no | |
+
+### Shape `ProfileView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ProfileView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `invalid` | array of string | no | |
+| `name` | string | yes | `1` to `32` bytes |
+| `running` | boolean | yes | |
+| `state` | [`ProfileState`](#shape-profilestate) | yes | |
+| `tag` | string | yes | |
+| `value` | [`Profile`](#shape-profile) | yes | |
+
+### Shape `Protocol`
+
+Type\: one of `"tcp"`, `"udp"`, `"both"`
 
 ### Shape `RangeUnit`
 
@@ -5107,6 +6429,84 @@ Members of RemoveResult
 | --- | --- | --- | --- |
 | `revoked` | boolean | yes | |
 
+### Shape `RepositoryName`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RepositoryName
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `name` | string | no | |
+
+### Shape `RepositorySettings`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RepositorySettings
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `default_profile` | string | yes | |
+| `served` | boolean | yes | |
+| `write_variable` | boolean | yes | |
+
+### Shape `RepositorySettingsInput`
+
+A member not listed here is refused.
+
+Members of RepositorySettingsInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `default_profile` | string | yes | |
+| `served` | boolean | yes | |
+| `write_variable` | boolean | yes | |
+
+### Shape `RepositoryState`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RepositoryState
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `leaving` | array of [`Leaving`](#shape-leaving) or null | yes | |
+| `profiles` | array of string or null | yes | |
+| `read_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `variable` | [`Variable`](#shape-variable) | no | |
+
+### Shape `RepositoryView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RepositoryView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `invalid` | array of string | no | |
+| `name` | string | no | |
+| `private` | boolean | yes | |
+| `reached` | boolean | yes | |
+| `running` | boolean | yes | |
+| `state` | [`RepositoryState`](#shape-repositorystate) | yes | |
+| `tag` | string | yes | |
+| `value` | [`RepositorySettings`](#shape-repositorysettings) | yes | |
+
+### Shape `Resources`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Resources
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `disk_bytes` | integer | yes | `0` to `9007199254740991` |
+| `memory_bytes` | integer | yes | `0` to `9007199254740991` |
+| `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+
 ### Shape `Right`
 
 An answer may carry members not listed here; a client ignores them.
@@ -5130,6 +6530,62 @@ Members of RightView
 | --- | --- | --- | --- |
 | `counts` | boolean | yes | |
 | `name` | string | yes | |
+
+### Shape `Room`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Room
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `disk_bytes` | integer | yes | `0` to `9007199254740991` |
+| `max_runners` | integer | yes | `0` to `2147483647` |
+| `memory_bytes` | integer | yes | `0` to `9007199254740991` |
+| `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `RoomInput`
+
+A member not listed here is refused.
+
+Members of RoomInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `disk_bytes` | integer | yes | `0` to `9007199254740991` |
+| `max_runners` | integer | yes | `0` to `2147483647` |
+| `memory_bytes` | integer | yes | `0` to `9007199254740991` |
+| `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `SaveHost`
+
+A member not listed here is refused.
+
+Members of SaveHost
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `value` | [`HostSettingsInput`](#shape-hostsettingsinput) | yes | |
+
+### Shape `SaveProfile`
+
+A member not listed here is refused.
+
+Members of SaveProfile
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `value` | [`ProfileInput`](#shape-profileinput) | yes | |
+
+### Shape `SaveRepository`
+
+A member not listed here is refused.
+
+Members of SaveRepository
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `value` | [`RepositorySettingsInput`](#shape-repositorysettingsinput) | yes | |
 
 ### Shape `SaveRequest_Connection`
 
@@ -5472,6 +6928,28 @@ Members of TicketRequest
 | --- | --- | --- | --- |
 | `ticket` | string | yes | |
 
+### Shape `Tmpfs`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Tmpfs
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `path` | string | yes | |
+| `size_bytes` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `TmpfsInput`
+
+A member not listed here is refused.
+
+Members of TmpfsInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `path` | string | yes | |
+| `size_bytes` | integer | yes | `0` to `9007199254740991` |
+
 ### Shape `TokenKind`
 
 Type\: one of `"unknown"`, `"classic"`, `"fine_grained"`, `"oauth"`, `"app_user"`, `"app_installation"`, `"app"`, or a value a later version adds
@@ -5577,6 +7055,22 @@ Members of UserView
 | `self` | boolean | no | |
 | `updated_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `username` | string | yes | |
+
+### Shape `Variable`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Variable
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `name` | string | yes | |
+| `state` | [`VariableState`](#shape-variablestate) | yes | |
+| `value` | string | no | |
+
+### Shape `VariableState`
+
+Type\: one of `"pending"`, `"set"`, `"hand_set"`, `"names_no_profile"`, `"forbidden"`, `"failed"`
 
 ### Shape `VersionAnswer`
 
