@@ -67,13 +67,21 @@ func (w *Watch) Run(ctx context.Context) {
 
 // Now answers what is wrong, by code and id.
 func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
-	all, _, err := w.All(ctx)
+	all, _, err := w.look(ctx)
 	return all, err
 }
 
-// All answers the same, and the ids of all things by what a code is about, so that the
-// metric has a series for each of them.
-func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[string][]string, err error) {
+// All answers the same for the metric, with the ids of all things by what a code is about,
+// so that each has a series.
+func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[string][]string) {
+	wrong, f, err := w.look(ctx)
+	if err != nil {
+		return []health.Condition{{Code: string(codeStoreUnreadable), Level: health.LevelProblem}}, nil
+	}
+	return wrong, f.things()
+}
+
+func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 	w.mu.Lock() // also while it reads: an older look must not end after a newer one
 	defer w.mu.Unlock()
 	f, err := w.Read(ctx)
@@ -99,7 +107,7 @@ func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[s
 		c.Since = c.Since.UTC().Truncate(time.Second)
 	}
 	w.began = began
-	return all, f.things(), nil
+	return all, f, nil
 }
 
 // things are the ids of what the settings name and the keys reach, by what a code is about.

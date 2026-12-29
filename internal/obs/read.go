@@ -161,10 +161,8 @@ func (m *Metrics) collect(ctx context.Context, e *measure.Emitter) error {
 		return nil
 	}
 	m.emitStore(e, src)
-	if wrong, things, err := src.Conditions(ctx); m.readOK(&m.conditionsFailing, "Reading what is wrong failed, so its series are absent until a read succeeds", err) {
-		for _, c := range status.Codes.Series(wrong, things) {
-			e.Emit(d.condition, b2f(c.Active), c.Code, c.ID)
-		}
+	for _, c := range status.Codes.Series(src.Conditions(ctx)) {
+		e.Emit(d.condition, b2f(c.Active), c.Code, c.ID)
 	}
 	s := src.Pool()
 	e.Emit(d.booting, b2f(!s.Booted))
@@ -333,7 +331,7 @@ func (m *Metrics) emitStatus(e *measure.Emitter, v *pool.HostView) {
 // failing read leaves its series off the page, warned once while it fails.
 func (m *Metrics) emitStore(e *measure.Emitter, src *Sources) {
 	d := &m.d
-	if size, free, err := src.Store.Space(context.Background()); m.readOK(&m.spaceFailing, "Reading the store's size and free space failed, so both series are absent until a read succeeds", err) {
+	if size, free, err := src.Store.Space(context.Background()); m.readOK(&m.spaceFailing, err) {
 		e.Emit(d.storeSize, float64(size))
 		e.Emit(d.storeFree, float64(free))
 	}
@@ -341,11 +339,11 @@ func (m *Metrics) emitStore(e *measure.Emitter, src *Sources) {
 	e.Emit(d.housekeepingDue, unixSeconds(src.Housekeeping()))
 }
 
-// readOK reports err nil, and logs warning once when the read starts failing.
-func (m *Metrics) readOK(failing *atomic.Bool, warning string, err error) bool {
+// readOK reports err nil, warning once when the read starts failing.
+func (m *Metrics) readOK(failing *atomic.Bool, err error) bool {
 	if err != nil {
 		if !failing.Swap(true) {
-			m.log.Warn(warning, "error", err)
+			m.log.Warn("Reading the store's size and free space failed, so both series are absent until a read succeeds", "error", err)
 		}
 		return false
 	}

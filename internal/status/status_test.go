@@ -201,10 +201,7 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
 	read := func() (all, on []string) {
 		t.Helper()
-		wrong, things, err := w.All(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
+		wrong, things := w.All(t.Context())
 		for _, c := range Codes.Series(wrong, things) {
 			all = append(all, c.Code+" "+c.ID)
 			if c.Active {
@@ -237,6 +234,10 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	f.Pool.Scopes[0].Taken = []pool.TakenName{{Profile: "small", ID: 9}}
 	if _, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "profile_not_ready small"}) {
 		t.Errorf("%q are wrong", on)
+	}
+	w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("test: the file is gone") }
+	if _, on = read(); !slices.Equal(on, []string{"store_unreadable "}) {
+		t.Errorf("%q are wrong with a store that cannot be read", on)
 	}
 }
 

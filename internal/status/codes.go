@@ -39,6 +39,7 @@ const (
 	codeRunnerVariableNotSet ConditionCode = "runner_variable_not_set"
 	codeJobsUnmatched        ConditionCode = "jobs_without_profile"
 	codeSettingsUnreadable   ConditionCode = "settings_unreadable"
+	codeStoreUnreadable      ConditionCode = "store_unreadable"
 	codeStoreEndUnknown      ConditionCode = sqlitestore.CondUnknown
 	codeStoreFull            ConditionCode = sqlitestore.CondFull
 	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
@@ -149,6 +150,7 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factWaiting, "How many jobs."))),
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
+	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
 	urgent(code(codeStoreFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.",
 		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit."))),

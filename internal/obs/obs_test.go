@@ -127,7 +127,7 @@ func (f *fakeStore) Space(context.Context) (size, free int64, err error) {
 }
 func (f *fakeStore) WriteFailures() uint64 { return f.failures }
 
-func nothing(context.Context) ([]health.Condition, map[string][]string, error) { return nil, nil, nil }
+func nothing(context.Context) ([]health.Condition, map[string][]string) { return nil, nil }
 
 // newMetrics answers Metrics over a snapshot the test sets, an empty
 // store and no housekeeper run.
@@ -652,23 +652,18 @@ func TestStoreAndHousekeepingSeries(t *testing.T) {
 	wantValue(t, fams, 2, "manade_store_write_failures_total")
 }
 
-// What is wrong has a series for each code and thing, and none while nobody can say.
+// What is wrong has a series for each code and thing.
 func TestTheConditionsAreASeries(t *testing.T) {
-	var failed error
 	m := newMetricsOver(t, &Sources{
 		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: &fakeStore{}, Housekeeping: func() time.Time { return time.Time{} },
-		Conditions: func(context.Context) ([]health.Condition, map[string][]string, error) {
-			return []health.Condition{{Code: "host_disconnected", ID: "nas"}}, map[string][]string{"host": {"nas", "pi"}}, failed
+		Conditions: func(context.Context) ([]health.Condition, map[string][]string) {
+			return []health.Condition{{Code: "host_disconnected", ID: "nas"}}, map[string][]string{"host": {"nas", "pi"}}
 		},
 	})
 	fams := gather(t, m)
 	wantValue(t, fams, 1, "manade_condition", "host_disconnected", "nas")
 	wantValue(t, fams, 0, "manade_condition", "host_disconnected", "pi")
 	wantValue(t, fams, 0, "manade_condition", "no_connection", "")
-	failed = errors.New("test: the file is gone")
-	fams = gather(t, m)
-	wantAbsent(t, fams, "manade_condition")
-	wantValue(t, fams, 1, "manade_booting")
 }
 
 func TestHousekeepingDeadlineIsZeroBeforeItsRun(t *testing.T) {

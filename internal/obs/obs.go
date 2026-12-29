@@ -76,9 +76,8 @@ type Metrics struct {
 	src atomic.Pointer[Sources]
 	log *slog.Logger
 	mu  sync.Mutex
-	// spaceFailing and conditionsFailing hold a failing read of the store's space and of
-	// the conditions, each warned once.
-	spaceFailing, conditionsFailing atomic.Bool
+	// spaceFailing holds a failing read of the store's space, warned once.
+	spaceFailing atomic.Bool
 }
 
 // Sources are what the read series read at each scrape; every field is
@@ -90,7 +89,7 @@ type Sources struct {
 	Store Store
 	// Conditions answers what is wrong, and the ids of all things by what a code of
 	// status.Codes is about.
-	Conditions func(context.Context) ([]health.Condition, map[string][]string, error)
+	Conditions func(context.Context) ([]health.Condition, map[string][]string)
 	// Housekeeping answers when the housekeeper's next finished run is
 	// due, zero before it runs.
 	Housekeeping func() time.Time

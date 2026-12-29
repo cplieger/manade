@@ -591,6 +591,7 @@
           "runner_variable_not_set",
           "jobs_without_profile",
           "settings_unreadable",
+          "store_unreadable",
           "store_end_unknown",
           "store_limit_reached",
           "store_limit_near",
