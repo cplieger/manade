@@ -328,14 +328,9 @@ func unready(snap *pool.Snapshot, name string, excused map[string]bool) string {
 		if !slices.Contains(h.Profiles, name) {
 			continue
 		}
-		reason := reasonNoHostReady // also for one that has the settings with this one not yet
-		if h.Serving && h.Status != nil {
-			if at := slices.IndexFunc(h.Status.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == name }); at >= 0 {
-				if h.Status.Profiles[at].Ready {
-					return ""
-				}
-				reason = cmp.Or(string(h.Status.Profiles[at].Reason), reason)
-			}
+		reason := unreadyOn(h, name)
+		if reason == "" {
+			return ""
 		}
 		if excused[h.Host] {
 			reason = ""
@@ -345,6 +340,21 @@ func unready(snap *pool.Snapshot, name string, excused map[string]bool) string {
 		}
 	}
 	return why
+}
+
+// unreadyOn is why h can start no job of the profile name, empty where it can.
+func unreadyOn(h *pool.HostView, name string) string {
+	if !h.Serving || h.Status == nil {
+		return reasonNoHostReady
+	}
+	at := slices.IndexFunc(h.Status.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == name })
+	switch {
+	case at < 0: // it has the settings with this one not yet
+		return reasonNoHostReady
+	case h.Status.Profiles[at].Ready:
+		return ""
+	}
+	return cmp.Or(string(h.Status.Profiles[at].Reason), reasonNoHostReady)
 }
 
 // places adds the repositories and organizations that get no runner. A key that is gone
