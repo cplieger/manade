@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
@@ -54,6 +55,11 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Request: reflect.TypeFor[wire.SaveProfile](), Response: view, Codes: saves(codes.ProfileNotFound, settingsapi.CodeRightMissing),
 		},
 		{
+			Name: "profiles.pull", Method: http.MethodPost, Path: one + "/pull", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
+			Summary: "Look for a newer image", Description: "Has every machine that the kind of job runs on look for a newer image of it now. Each does so by itself too, as often as the settings of the pool say. The answer comes at once, and images in profiles.get says when each machine has looked. Jobs that run keep the image that they have.",
+			Params: params, Response: view, Codes: []errcode.Code{codes.ProfileNotFound, codes.ProfileNotUp},
+		},
+		{
 			Name: "profiles.delete", Method: http.MethodDelete, Path: one, Access: scoped(access.RightSettings), IfMatch: true, Gone: codes.ProfileNotFound,
 			Summary: "Take a kind of job away", Description: "Takes a kind of job out of the settings, and its scale sets away at GitHub. It is refused while a repository uses it or leaves it: give it no repository first, and wait until the last jobs have ended.",
 			Params: params, Codes: []errcode.Code{codes.ProfileNotFound, codes.ProfileInUse},
@@ -88,6 +94,19 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 				return wire.ProfileView{}, err
 			}
 			return profileView(ctx, o, c.Params.Name)
+		}),
+		httpwire.Bind("profiles.pull", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {
+			p, err := profileAt(ctx, o, c.Params.Name)
+			if err != nil {
+				return wire.ProfileView{}, err
+			}
+			if err := p.pullable(); err != nil {
+				return wire.ProfileView{}, err
+			}
+			if o.Pool.PullImage(ctx, string(p.Name)) == 0 {
+				return wire.ProfileView{}, errProfileNotUp
+			}
+			return profileView(ctx, o, p.Name)
 		}),
 		httpwire.Bind("profiles.delete", func(ctx context.Context, c profileCall) (httpwire.None, error) {
 			return httpwire.None{}, removeProfile(ctx, o, string(c.Params.Name), c.IfMatch)
@@ -165,8 +184,18 @@ func (p *profile) offer(ctx context.Context) (err error) {
 	if len(p.by) > 0 {
 		used = inUse(p.by)
 	}
-	p.Offers, err = httpwire.OffersOf(ctx, wire.ProfileOffers{Delete: offerOf(used)})
+	p.Offers, err = httpwire.OffersOf(ctx, wire.ProfileOffers{Pull: offerOf(p.pullable()), Delete: offerOf(used)})
 	return err
+}
+
+var errProfileNotUp = &httpwire.Error{Code: codes.ProfileNotUp, Message: "no machine that this kind of job runs on is connected"}
+
+// pullable is the rule of profiles.pull.
+func (p *profile) pullable() error {
+	if len(p.State.Images) == 0 {
+		return errProfileNotUp
+	}
+	return nil
 }
 
 // users are the repositories that use the kind of job name, leave it, or have it as
@@ -202,16 +231,42 @@ func namesOf(o *store.Overview) map[int64]string {
 }
 
 func profileView(ctx context.Context, o *Options, name wire.ProfileName) (wire.ProfileView, error) {
+	p, err := profileAt(ctx, o, name)
+	if err == nil {
+		err = p.offer(ctx)
+	}
+	return p.ProfileView, err
+}
+
+func profileAt(ctx context.Context, o *Options, name wire.ProfileName) (*profile, error) {
 	all, err := profileViews(ctx, o)
 	if err != nil {
-		return wire.ProfileView{}, err
+		return &profile{}, err
 	}
 	i := slices.IndexFunc(all, func(p profile) bool { return p.Name == name })
 	if i < 0 {
-		return wire.ProfileView{}, missing(profileEntry(string(name)))
+		return &profile{}, missing(profileEntry(string(name)))
 	}
-	err = all[i].offer(ctx)
-	return all[i].ProfileView, err
+	return &all[i], nil
+}
+
+// imagesOf is the image of the kind name on each connected machine that it runs on.
+func imagesOf(snap *pool.Snapshot, name string) []wire.ProfileImage {
+	out := []wire.ProfileImage{}
+	for i := range snap.Hosts {
+		h := &snap.Hosts[i]
+		if h.Status == nil || !h.Checkable {
+			continue
+		}
+		for _, p := range h.Status.Profiles {
+			if p.Name == name {
+				out = append(out, wire.ProfileImage{
+					CheckedAt: p.CheckedAt, FailedAt: p.FailedAt, Failure: p.Failure, Host: h.Host, Image: p.Image, Digest: p.Digest, Reason: string(p.Reason), Detail: p.Detail, Ready: p.Ready,
+				})
+			}
+		}
+	}
+	return out
 }
 
 func profileViews(ctx context.Context, o *Options) ([]profile, error) {
@@ -226,7 +281,7 @@ func profileViews(ctx context.Context, o *Options) ([]profile, error) {
 		at := profileEntry(name)
 		v := wire.ProfileView{
 			Name: wire.ProfileName(name), Tag: known.Tags[at], Value: set.Profiles[name], Invalid: unread(&known, at), Running: snap.Revision == known.Settings.Revision,
-			State: wire.ProfileState{ReadyOn: readyOn(&snap, name), Serves: []wire.RepositoryName{}, Leaving: []wire.RepositoryName{}, Stopped: stopped[name]},
+			State: wire.ProfileState{ReadyOn: readyOn(&snap, name), Images: imagesOf(&snap, name), PullAskedAt: snap.Pulls[name], Serves: []wire.RepositoryName{}, Leaving: []wire.RepositoryName{}, Stopped: stopped[name]},
 		}
 		for _, r := range known.Serves {
 			ref := wire.RepositoryName{ID: wire.GitHubID(r.Repository), Name: names[r.Repository]}

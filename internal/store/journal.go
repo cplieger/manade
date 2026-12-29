@@ -76,6 +76,10 @@ const (
 	// ActJobsStopped is all jobs that a machine's change waited for, or those of a
 	// repository on the profiles that it leaves: subject the entry of the settings.
 	ActJobsStopped = "jobs_stopped"
+	// ActTakenOver is a scale set or a runner group at GitHub that manade did not make and
+	// works with from then on: subject the repository or organization, facts profile and
+	// number.
+	ActTakenOver = "name_taken_over"
 )
 
 // The journal's outcomes.

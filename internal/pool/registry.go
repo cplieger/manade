@@ -23,6 +23,7 @@ type HostAPI interface {
 	Runners(ctx context.Context) (hostapi.RunnerList, error)
 	DeleteRunner(ctx context.Context, name string, diag bool) ([]byte, error)
 	Logs(ctx context.Context, name string, tail int) ([]byte, error)
+	PullImage(ctx context.Context, profile string) error
 	Probe(ctx context.Context, deadline time.Duration) (hostapi.ProbeReport, error)
 	Events(ctx context.Context, fn func(*hostapi.Event)) error
 }
@@ -150,6 +151,8 @@ type Registry struct {
 	// attempts holds, by repository, the last write of its variable that went
 	// out.
 	attempts map[string]Route
+	// pulls is when somebody asked for a newer image of each profile last; rmu guards it.
+	pulls map[string]time.Time
 	// undeleted holds the recorded scale sets whose last deletion failed.
 	undeleted map[setKey]bool
 	// listed holds each host whose runners were listed in this process, which began
@@ -219,7 +222,7 @@ func (s *Settings) with(hosts []config.Host, identity map[string]string) *Settin
 // NewRegistry builds the pool for its first settings revision. It calls
 // nothing until Run.
 func NewRegistry(s *Settings, d *Deps) *Registry {
-	r := &Registry{d: *d, sessions: map[setKey]*session{}, closing: map[setKey]<-chan struct{}{}, unrecorded: map[setKey]github.ScaleSet{}, undeleted: map[setKey]bool{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
+	r := &Registry{d: *d, sessions: map[setKey]*session{}, closing: map[setKey]<-chan struct{}{}, unrecorded: map[setKey]github.ScaleSet{}, undeleted: map[setKey]bool{}, pulls: map[string]time.Time{}, unsaved: map[string]Route{}, attempts: map[string]Route{}, listed: map[string]bool{}, changed: make(chan struct{}, 1), syncing: make(chan struct{}, 1), now: time.Now}
 	r.d.Log = cmp.Or(r.d.Log, slog.Default())
 	r.pending = s
 	return r

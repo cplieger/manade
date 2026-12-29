@@ -266,10 +266,10 @@ func TestATakenNameStopsItsProfileAlone(t *testing.T) {
 	r.restart()
 	r.listed(app, "small", 1)
 	snap := r.reg.Snapshot()
-	if got := scopeStatus(t, &snap, app); got.Detail != detailNameTaken || r.small() != nil || r.book(app, "big") == nil {
+	if got := scopeStatus(t, &snap, app); got.Detail != DetailNameTaken || r.small() != nil || r.book(app, "big") == nil {
 		t.Errorf("status %+v, small %+v, big %+v; want small alone held back by the name", got, r.small(), r.book(app, "big"))
 	}
-	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != detailNameTaken {
+	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != DetailNameTaken {
 		t.Errorf("the waiting job %+v, want the taken name as its reason", w)
 	}
 	taken(false)
@@ -399,5 +399,50 @@ func TestARepairOutlivesItsGeneration(t *testing.T) {
 	r.pass()
 	if got := r.list(); !slices.Equal(got, []int64{11, 12}) {
 		t.Errorf("the group's list is %v, want it put right", got)
+	}
+}
+
+// Somebody has the pool work with what has the name, by its number, and nothing else.
+func TestATakenNameIsTakenOver(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		other github.Taken
+		scope string
+	}{
+		"a scale set":    {github.Taken{ID: 9, Name: "small"}, app},
+		"a runner group": {github.Taken{ID: 9, Name: "manade-small", Group: true}, "orga/small"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := quietRig(t, oneHost())
+			if tc.other.Group {
+				r = quietRig(t, numbered())
+			}
+			r.gh.set(func(g *fakeGitHub) { g.names[setKey{tc.scope, "small"}] = tc.other })
+			r.restart()
+			taken := func() []TakenName {
+				snap := r.reg.Snapshot()
+				return scopeStatus(t, &snap, tc.scope).Taken
+			}
+			if got := taken(); len(got) != 1 || got[0].Taken != tc.other || got[0].Profile != "small" {
+				t.Fatalf("in the way %+v, want %+v", got, tc.other)
+			}
+			for _, no := range []struct {
+				scope, profile string
+				number         int64
+			}{{tc.scope, "small", 8}, {tc.scope, "small", 0}, {tc.scope, "big", 9}, {"nobody", "small", 9}} {
+				if ok, err := r.reg.TakeOver(t.Context(), no.scope, no.profile, no.number); ok || err != nil {
+					t.Errorf("%+v is taken over, %v", no, err)
+				}
+			}
+			if ok, err := r.reg.TakeOver(t.Context(), tc.scope, "small", 9); !ok || err != nil {
+				t.Fatalf("not taken over: %v", err)
+			}
+			r.pass()
+			made, _ := r.reg.made(tc.scope)
+			if got := taken(); len(got) != 0 || made["small"].ID != 9 && made["small"].Group != 9 {
+				t.Errorf("in the way %+v and made %+v; want number 9 as the pool's own", got, made)
+			}
+		})
 	}
 }

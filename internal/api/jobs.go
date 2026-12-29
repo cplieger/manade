@@ -193,7 +193,7 @@ func nameOfPlace(snap *pool.Snapshot, key string) string {
 }
 
 func waitOf(w *pool.Waiting) *wire.JobWait {
-	out := &wire.JobWait{Reason: wire.WaitReason(w.Reason), Detail: w.Detail, HeldBy: w.HeldBy, Runners: count(w.Runners), Limit: count(w.Limit)}
+	out := &wire.JobWait{Reason: wire.WaitReason(w.Reason), Detail: w.Detail, HeldBy: w.HeldBy, Labels: w.Labels, Runners: count(w.Runners), Limit: count(w.Limit)}
 	for _, h := range w.Hosts {
 		out.Hosts = append(out.Hosts, wire.HostWait{Host: h.Host, Reason: wire.HostWaitReason(h.Reason), Detail: h.Detail, Runners: count(h.Runners), Limit: count(h.Limit)})
 	}

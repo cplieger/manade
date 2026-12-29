@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +32,8 @@ type Snapshot struct {
 	Scopes []ScopeStatus
 	// Repos is every repository's row, in settings order.
 	Repos []RepoStatus
+	// Pulls is when somebody asked for a newer image of a profile last, by profile.
+	Pulls map[string]time.Time
 	// Busy is each runner with a job, sorted by name.
 	Busy []BusyRunner
 	// Revision is the settings revision the generation serves.
@@ -64,7 +67,9 @@ type ScopeStatus struct {
 	Scope, Name string
 	Detail      string
 	Held        []HeldSet
-	Serving     bool
+	// Taken are the profiles whose name something manade did not make has there.
+	Taken   []TakenName
+	Serving bool
 }
 
 // RepoStatus is one repository of the settings: ReadAt is when the last whole
@@ -74,6 +79,12 @@ type RepoStatus struct {
 	ReadAt, ReadDue time.Time
 	Repo, Name      string
 	Route           RouteStatus
+}
+
+// TakenName is the scale set or runner group that has a profile's name.
+type TakenName struct {
+	Profile string
+	github.Taken
 }
 
 // HeldSet is a profile's scale set whose session another pool holds.
@@ -143,12 +154,15 @@ func (g *generation) snapshot() Snapshot {
 	// orphaned waits on a record write's store I/O, so it is read before
 	// g.mu is taken: holding g.mu there stalls the passes and Health.
 	orph := g.reg.orphaned(g.cfg)
+	g.reg.rmu.Lock()
+	pulls := maps.Clone(g.reg.pulls)
+	g.reg.rmu.Unlock()
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
 	snap := Snapshot{
 		At: now, Revision: g.rev, Booted: !g.booting, Stops: g.stops(), Orphaned: g.orphans(orph),
-		Scopes: g.scopeStatuses(), Repos: g.repoStatuses(),
+		Scopes: g.scopeStatuses(), Repos: g.repoStatuses(), Pulls: pulls,
 	}
 	for i := range g.cfg.Profiles {
 		snap.Profiles = append(snap.Profiles, g.cfg.Profiles[i].Name)
@@ -244,6 +258,9 @@ func (g *generation) scopeStatuses() []ScopeStatus {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
 		st := ScopeStatus{Scope: sc.cfg.Key, Name: sc.cfg.Name, Detail: g.scopeDetail(sc)}
 		st.Serving = st.Detail == ""
+		for _, profile := range slices.Sorted(maps.Keys(sc.taken)) {
+			st.Taken = append(st.Taken, TakenName{Profile: profile, Taken: sc.taken[profile]})
+		}
 		for _, b := range g.l.books {
 			if s := g.sets[b]; s.scope == sc && s.held {
 				st.Held = append(st.Held, HeldSet{Profile: b.ss.Profile, Owner: s.holder})

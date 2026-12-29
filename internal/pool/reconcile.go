@@ -53,6 +53,8 @@ func (disconnected) DeleteRunner(context.Context, string, bool) ([]byte, error) 
 
 func (disconnected) Logs(context.Context, string, int) ([]byte, error) { return nil, errDisconnected }
 
+func (disconnected) PullImage(context.Context, string) error { return errDisconnected }
+
 func (disconnected) Probe(context.Context, time.Duration) (hostapi.ProbeReport, error) {
 	return hostapi.ProbeReport{}, errDisconnected
 }

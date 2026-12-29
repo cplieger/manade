@@ -83,6 +83,7 @@ func Table() *httpwire.Table {
 			{Name: "runners", Description: "The runners the host holds: their containers, records, logs and diagnostics."},
 			{Name: "events", Description: "The stream of runner changes the host sends while its link is open."},
 			{Name: "probe", Description: "The egress probe, which checks what the host's jobs can reach."},
+			{Name: "images", Description: "The images of the profiles."},
 			{Name: "section", Description: "The host's section of the control plane's settings, which the host checks, writes and applies."},
 		},
 		Endpoints: []httpwire.Endpoint{
@@ -132,6 +133,11 @@ func Table() *httpwire.Table {
 				Name: "probe.run", Method: http.MethodPost, Path: "/probe/run", Access: channel,
 				Summary: "Run the egress probe", Description: "Runs the egress probe after any run in progress ends." + byListener,
 				Response: reflect.TypeFor[ProbeReport](), Codes: withUp(codes.ProbeTimeout, codes.ProbeCancelled),
+			},
+			{
+				Name: "images.pull", Method: http.MethodPost, Path: "/images/pull", Access: channel, MaxBody: requestLimit,
+				Summary: "Look for a newer image", Description: "Has the host ask the registry for the profile's image now, and pull one that is newer. It answers at once, and the profile's status says when the check has ended." + byListener,
+				Request: reflect.TypeFor[ImagePull](), Codes: withUp(codes.UnknownProfile, httpwire.CodeInvalidBody),
 			},
 			{
 				Name: "section.deliver", Method: http.MethodPost, Path: "/section/deliver", Access: channel,

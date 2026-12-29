@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -79,11 +80,14 @@ func TestSweepListsQueuedJobsInsideStartedRuns(t *testing.T) {
 	if len(qs) != 1 || !qs[0].Complete {
 		t.Fatalf("sweep = %+v, want one complete read", qs)
 	}
-	if got := names(qs[0]); got != "test:small,docs:large" {
-		t.Errorf("jobs = %q, want the queued jobs whose only label is a profile's name", got)
+	if got := names(qs[0]); got != "test:small,lint:,docs:large" {
+		t.Errorf("jobs = %q, want the queued ones, with a profile where the only label is its name, and none of GitHub's own runners", got)
 	}
-	if j := qs[0].Jobs[0]; j.RunID != 7 || j.Created.IsZero() {
+	if j := qs[0].Jobs[0]; j.RunID != 7 || j.Created.IsZero() || j.Labels != nil {
 		t.Errorf("job = %+v, want run 7 with its created_at", j)
+	}
+	if j := qs[0].Jobs[1]; !slices.Equal(j.Labels, []string{"small", "gpu"}) {
+		t.Errorf("job = %+v, want the labels that no profile answers to", j)
 	}
 }
 

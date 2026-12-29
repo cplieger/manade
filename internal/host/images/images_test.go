@@ -515,3 +515,25 @@ func TestStartAnswersTheImagesAgent(t *testing.T) {
 		}
 	})
 }
+
+// An image is looked for when somebody asks, also while a failed pull waits for its next
+// turn.
+func TestPullAsksAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hs := newHarness(t, internetHost(), profileOf("small", "base"))
+		hs.d.pullErr[baseRef] = errors.New("denied")
+		hs.start()
+		defer hs.stop()
+		time.Sleep(20 * time.Minute) // the next one comes after five minutes
+		synctest.Wait()
+		before := len(hs.d.pullsOf(baseRef))
+		time.Sleep(time.Second)
+		if !hs.m.Pull("small") || hs.m.Pull("nobody") {
+			t.Error("want the profile that is there asked for, and no other")
+		}
+		synctest.Wait()
+		if n := len(hs.d.pullsOf(baseRef)); n != before+1 {
+			t.Errorf("%d pulls after it was asked for, want 1", n-before)
+		}
+	})
+}

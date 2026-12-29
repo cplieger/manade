@@ -165,6 +165,7 @@ type fakeHost struct {
 	policy, narrowed string
 	state            hostapi.SectionState
 	deleted          []string
+	pulled           []string
 	probes           int
 	streams          int
 	timeouts         int
@@ -369,6 +370,16 @@ func (f *fakeHost) DeleteRunner(_ context.Context, name string, diag bool) ([]by
 
 func (*fakeHost) Logs(_ context.Context, name string, tail int) ([]byte, error) {
 	return fmt.Appendf(nil, "the last %d lines of %s", tail, name), nil
+}
+
+func (f *fakeHost) PullImage(_ context.Context, profile string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return errLink
+	}
+	f.pulled = append(f.pulled, profile)
+	return nil
 }
 
 func (f *fakeHost) Probe(ctx context.Context, _ time.Duration) (hostapi.ProbeReport, error) {
@@ -641,8 +652,11 @@ func (g *fakeGitHub) Ensure(ctx context.Context, _ *config.Config, at *github.St
 				id = v
 			}
 			if other, ok := g.names[setKey{sc.Key, pr.Name}]; ok {
-				taken[pr.Name] = other
-				continue
+				if ours := at.Made[pr.Name]; int64(ours.ID) != other.ID && ours.Group != other.ID {
+					taken[pr.Name] = other
+					continue
+				}
+				id = int(other.ID)
 			}
 			ss := github.ScaleSet{Scope: sc.Key, Name: sc.Name, Profile: pr.Name, ID: id}
 			if sc.Kind == config.ScopeOrg {

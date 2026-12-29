@@ -164,7 +164,7 @@ func (g *generation) scopeDetail(sc *scope) string {
 	case sc.ensureErr != nil:
 		return ensureDetail(sc.ensureErr)
 	case len(sc.taken) > 0:
-		return detailNameTaken
+		return DetailNameTaken
 	case anySet(func(s *set) bool { return s.lost }):
 		return detailScaleSetLost
 	case anySet(func(s *set) bool { return s.held }):

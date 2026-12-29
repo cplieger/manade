@@ -73,6 +73,10 @@ const (
 	JobNotFound   errcode.Code = "job_not_found"
 	JobNotStarted errcode.Code = "job_not_started"
 	JobOutOfReach errcode.Code = "job_out_of_reach"
+	// NameNotTaken is a take-over of what is not in the way.
+	NameNotTaken errcode.Code = "name_not_taken"
+	// ProfileNotUp is a kind of job that runs on no machine that is connected.
+	ProfileNotUp errcode.Code = "profile_not_up"
 	// HostNotUp is a machine that is not connected, or that is still starting.
 	HostNotUp errcode.Code = "host_not_up"
 )
@@ -106,6 +110,8 @@ var own = map[errcode.Code]httpwire.Spec{
 	JobNotFound:         {Status: http.StatusNotFound, Remediation: "List the jobs that run or wait, or read the finished job of this number.", NoEffect: true},
 	JobNotStarted:       {Status: http.StatusConflict, Remediation: "Cancel its workflow run at GitHub, or try again once the job runs.", NoEffect: true},
 	JobOutOfReach:       {Status: http.StatusConflict, Remediation: "Bring the machine back, or cancel the workflow run at GitHub.", NoEffect: true},
+	NameNotTaken:        {Status: http.StatusConflict, Remediation: "Read status.get again: it names what is in the way now, if anything is.", NoEffect: true},
+	ProfileNotUp:        {Status: http.StatusConflict, Remediation: "Try again once a machine that the kind of job names is connected. A machine looks for a newer image by itself when it comes back.", NoEffect: true},
 	HostNotUp:           {Status: http.StatusConflict, Remediation: "Try again once the machine is connected and has its settings.", NoEffect: true},
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Update the host or the control plane, whichever is behind.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},

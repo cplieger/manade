@@ -18,6 +18,8 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
 )
@@ -96,7 +98,15 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Summary: "Serve an account with this key", Description: "Gives the key an account that another key serves, once GitHub has answered that the key reaches it, with the repositories that it reaches there. The other key keeps its other accounts. Where the key serves the account already it stays so. A call that is sent again after somebody gave the account to another key takes it back.",
 			Params: params, Request: reflect.TypeFor[wire.TakeAccount](), Response: view, Codes: []errcode.Code{httpwire.CodeNotFound, codes.AccountNotReached},
 		},
+		{
+			Name: "connections.take_over", Method: http.MethodPost, Path: "/connections/take-over", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusAccepted,
+			Summary: "Work with a scale set that manade did not make", Description: "Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name_taken. manade changes it as if it were its own: a runner group then lets in the repositories that manade serves and no others. The answer comes at once, and the condition is gone once manade works with it.",
+			Request: reflect.TypeFor[wire.TakeOver](), Codes: []errcode.Code{httpwire.CodeInvalidBody, codes.NameNotTaken},
+		},
 	}, []httpwire.Binding{
+		httpwire.Bind("connections.take_over", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.TakeOver, httpwire.None]) (httpwire.None, error) {
+			return httpwire.None{}, takeOver(ctx, o, &c.Body)
+		}),
 		httpwire.Bind("connections.list", func(ctx context.Context, c httpwire.Call[httpwire.None, wire.ConnectionsQuery, httpwire.None, httpwire.None]) (httpwire.List[wire.ConnectionView], error) {
 			all, err := views(ctx, o)
 			if err != nil {
@@ -128,6 +138,26 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			return viewOf(ctx, o, c.Params.Key)
 		}),
 	}
+}
+
+// takeOver has the pool work with what t names, once the journal says who asked for it.
+func takeOver(ctx context.Context, o *Options, t *wire.TakeOver) error {
+	snap := o.Pool.Snapshot()
+	for i := range snap.Scopes {
+		sc := &snap.Scopes[i]
+		if status.PlaceOf(sc.Scope) != string(t.Place) || !slices.ContainsFunc(sc.Taken, func(n pool.TakenName) bool {
+			return n.Profile == string(t.Profile) && n.ID == int64(t.Number)
+		}) {
+			continue
+		}
+		if err := o.Store.Note(ctx, actor(ctx), store.ActTakenOver, sc.Name, map[string]string{"profile": string(t.Profile), "number": strconv.FormatInt(int64(t.Number), 10)}); err != nil {
+			return err
+		}
+		if ok, err := o.Pool.TakeOver(ctx, sc.Scope, string(t.Profile), int64(t.Number)); err != nil || ok {
+			return err
+		}
+	}
+	return &httpwire.Error{Code: codes.NameNotTaken, Message: "nothing of this number is in the way there"}
 }
 
 func viewOf(ctx context.Context, o *Options, key wire.ConnectionKey) (wire.ConnectionView, error) {

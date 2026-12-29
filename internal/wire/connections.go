@@ -108,3 +108,18 @@ type Reading struct {
 type TakeAccount struct {
 	Account GitHubID `json:"account"`
 }
+
+// PlaceName is a repository or an organization at GitHub, by its number:
+// repository:<number> or organization:<number>.
+type PlaceName string
+
+// Bytes bounds one.
+func (PlaceName) Bytes() (least, most int) { return 12, 64 }
+
+// TakeOver names a scale set or a runner group at GitHub that manade did not make, as the
+// condition name_taken of status.get does.
+type TakeOver struct {
+	Place   PlaceName   `json:"place"`
+	Profile ProfileName `json:"profile"`
+	Number  GitHubID    `json:"number"`
+}

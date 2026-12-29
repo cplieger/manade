@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -142,5 +143,30 @@ func TestAHostIsCheckedWhenAsked(t *testing.T) {
 	r.pass()
 	if r.reg.Check("default") {
 		t.Error("a host with no settings was checked")
+	}
+}
+
+// Each host that the profile runs on and that answers looks for a newer image.
+func TestAnImageIsLookedFor(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, poolConfig([]hostSpec{{name: "a", cpus: 8, mem: 32}, {name: "b", cpus: 8, mem: 32}, {name: "c", cpus: 8, mem: 32}},
+		[]profileSpec{{name: "small", hosts: []string{"a", "b"}, cpus: 2, mem: 4}, {name: "big", hosts: []string{"c"}, cpus: 2, mem: 4}}, app))
+	r.pass()
+	r.hosts[1].set(func(f *fakeHost) { f.down = true })
+	if n := r.reg.PullImage(t.Context(), "small"); n != 1 {
+		t.Errorf("%d hosts look, want the one that answers", n)
+	}
+	for i, want := range [][]string{{"small"}, nil, nil} {
+		r.hosts[i].set(func(f *fakeHost) {
+			if !slices.Equal(f.pulled, want) {
+				t.Errorf("host %d looked for %q, want %q", i, f.pulled, want)
+			}
+		})
+	}
+	if at := r.reg.Snapshot().Pulls["small"]; at != r.now {
+		t.Errorf("asked for at %v, want %v", at, r.now)
+	}
+	if n := r.reg.PullImage(t.Context(), "nobody"); n != 0 || len(r.reg.Snapshot().Pulls) != 1 {
+		t.Errorf("%d hosts look for the image of a profile that is not there", n)
 	}
 }

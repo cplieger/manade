@@ -47,6 +47,8 @@ func (*backend) DeliverSection(context.Context, *hostapi.Section) (hostapi.Secti
 	return hostapi.SectionAnswer{Applies: hostapi.SectionApplied}, nil
 }
 
+func (*backend) PullImage(string) error { return nil }
+
 func (*backend) Restarting() <-chan struct{} { return nil }
 
 func (b *backend) Subscribe(ctx context.Context) (<-chan hostapi.Runner, error) {

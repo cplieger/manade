@@ -1,11 +1,13 @@
 package pool
 
 import (
+	"context"
 	"slices"
 	"time"
 
 	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/github"
 )
 
 // What a person or a program asks the pool for, beside its settings. Each act returns at
@@ -106,4 +108,78 @@ func (g *generation) end(match func(r *runner, profile string) bool) (n int) {
 		}
 	}
 	return n
+}
+
+// TakeOver has the pool work from now on with the scale set or runner group number, which
+// has the name of profile's at scope and which manade did not make. It reports false
+// where another one has the name now, or none.
+func (r *Registry) TakeOver(ctx context.Context, scope, profile string, number int64) (bool, error) {
+	g := r.current()
+	g.mu.Lock()
+	sc := g.scopes[scope]
+	var other github.Taken
+	if sc != nil {
+		other = sc.taken[profile]
+	}
+	g.mu.Unlock()
+	if number == 0 || other.ID != number {
+		return false, nil
+	}
+	made, known := r.made(scope)
+	if !known {
+		return false, errUnknown
+	}
+	ss := made[profile]
+	ss.Scope, ss.Name, ss.Profile = scope, sc.cfg.Name, profile
+	if other.Group {
+		ss.ID, ss.Group = 0, number // a scale set of before stood in another group
+	} else {
+		ss.ID = int(number)
+	}
+	if err := r.record(ctx, []github.ScaleSet{ss}); err != nil {
+		return false, err
+	}
+	wake(g.reensure)
+	return true, nil
+}
+
+// PullImage has each host that profile runs on look for a newer image of it now, and
+// answers how many do. One that does not answer looks for it by itself once it is back.
+func (r *Registry) PullImage(ctx context.Context, profile string) int {
+	g := r.current()
+	g.mu.Lock()
+	var on []int
+	for i, h := range g.hosts {
+		if h.reachable && h.up && g.runsOn(profile, h.cfg.Name) {
+			on = append(on, i)
+		}
+	}
+	g.mu.Unlock()
+	if len(on) > 0 {
+		r.rmu.Lock()
+		r.pulls[profile] = r.now()
+		r.rmu.Unlock()
+	}
+	asked := make(chan bool, len(on))
+	for _, i := range on {
+		go func() {
+			err := g.api(i).PullImage(ctx, profile)
+			if err != nil {
+				g.log.Warn("A host was not asked for a newer image", "host", g.hosts[i].cfg.Name, "profile", profile, "error", err)
+			}
+			asked <- err == nil
+		}()
+	}
+	n := 0
+	for range on {
+		if <-asked {
+			n++
+		}
+	}
+	return n
+}
+
+func (g *generation) runsOn(profile, host string) bool {
+	i := g.profileIndex(profile)
+	return i >= 0 && slices.Contains(g.cfg.Profiles[i].Hosts, host)
 }

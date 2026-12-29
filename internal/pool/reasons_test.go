@@ -324,3 +324,30 @@ func TestAMixedHostJobReadsTheNearestHost(t *testing.T) {
 		t.Errorf("job %q, hosts %+v; want waiting_for_slot with a full, b disconnected, c not_ready (data_full)", w.Reason, got)
 	}
 }
+
+// A job whose word no profile has, or whose profile may not serve its repository, waits
+// where people see it, and funds nothing.
+func TestAJobThatNoProfileTakes(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.pass()
+	cfg := cloneConfig(r.cfg)
+	cfg.Profiles = append(cfg.Profiles, cfg.Profiles[0])
+	cfg.Profiles[1].Name = "other"
+	r.apply(cfg)
+	r.p.queued(r.now, []github.Queue{{Repo: app, Complete: true, Jobs: []github.QueuedJob{
+		{Name: "typo", Labels: []string{"smal"}, Repo: app, RunID: 1, Created: r.now}, {Name: "not for it", Profile: "other", Repo: app, RunID: 2, Created: r.now},
+	}}})
+	r.pass()
+	snap := r.reg.Snapshot()
+	typo, refused := waitingRun(t, &snap, 1), waitingRun(t, &snap, 2)
+	if typo.Reason != JobNoProfile || !slices.Equal(typo.Labels, []string{"smal"}) || typo.Repo != app {
+		t.Errorf("%+v, want no_profile with its word", typo)
+	}
+	if refused.Reason != JobProfileRefuses || refused.Profile != "other" {
+		t.Errorf("%+v, want profile_refuses", refused)
+	}
+	if got := r.hosts[0].running(); len(got) > 1 { // the standing one at most
+		t.Errorf("runners %v for jobs that no profile takes", got)
+	}
+}
