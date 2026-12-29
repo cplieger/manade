@@ -215,6 +215,8 @@ func (h *HistoryTx) DeleteExit(name string) error {
 type Retention struct {
 	// Runs, by their end, or their first message while open.
 	Runs time.Time
+	// Never are the runs that GitHub never gave a runner, by their first message.
+	Never time.Time
 	// Evidence of runs, and Exits no run has claimed.
 	Evidence, Exits time.Time
 	// Hosts are the events and proofs of machines.
@@ -245,6 +247,7 @@ func (s *Store) Retain(ctx context.Context, r *Retention) error {
 		{`delete from run_evidence where run = (select e.run from runs r join run_evidence e on e.run = r.id
 			where coalesce(r.ended_at, r.seen_at) < ? limit 1)`, []any{ms(r.Runs)}},
 		{`delete from early_exits where runner = (select runner from early_exits where exited_at < ? limit 1)`, []any{ms(r.Exits)}},
+		{`delete from runs where id in (select id from runs where ended_at is null and runner = '' and seen_at < ? limit 500)`, []any{ms(r.Never)}},
 		{`delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs)}},
 		{`delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
 		{`delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},

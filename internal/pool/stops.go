@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/urlform"
-	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/serving"
 )
@@ -55,11 +54,7 @@ func (g *generation) stops() []Stop {
 				st.scope = sc.cfg.Key
 			}
 			g.count(&st, r)
-			for _, b := range g.l.books {
-				if b.ss.Profile == profile {
-					st.Running += g.jobsAt(b, r.cfg)
-				}
-			}
+			_, st.Running = counted(g.atWork(), func(w *working) bool { return w.set.profile == profile && w.of(r.cfg) })
 			out = append(out, st)
 		}
 	}
@@ -93,16 +88,6 @@ func (g *generation) count(st *Stop, r *repo) {
 	// A job the reads did not list had started, so a poll after them counts it.
 	empty := r.empty[st.Profile]
 	st.Ended = !r.routed.IsZero() && empty.After(r.routed) && b.asg.at.After(empty) && st.Queued == 0 && st.Assigned == 0
-}
-
-// jobsAt counts the jobs of rp on the runners of b that can be ended and are not yet.
-func (g *generation) jobsAt(b *book, rp *config.Repo) (n int) {
-	for _, r := range b.runners {
-		if g.endable(r) && r.closing == "" && r.runs(rp) {
-			n++
-		}
-	}
-	return n
 }
 
 // works reports a runner of b with a job.

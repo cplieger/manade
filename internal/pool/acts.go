@@ -11,29 +11,123 @@ import (
 // What a person or a program asks the pool for, beside its settings. Each act returns at
 // once: a host's next pass carries it out, and the snapshot shows how it went.
 
+// act runs do on the generation in force, which none takes the place of meanwhile. Before
+// the first one it does nothing.
+func (r *Registry) act(do func(g *generation)) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.cur != nil {
+		r.cur.mu.Lock()
+		defer r.cur.mu.Unlock()
+		do(r.cur)
+	}
+}
+
 // Stop ends the job on the runner named name, and reports whether it runs one that can be
-// ended, and whether this call is the first to ask. GitHub calls the job cancelled.
+// ended, and whether this call is the first to ask. GitHub calls the job failed.
 func (r *Registry) Stop(name string) (runs, first bool) {
-	g := r.current()
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	all, fresh := g.end(func(rr *runner, _ string) bool { return rr.name == name })
-	return all > 0, fresh > 0
+	r.act(func(g *generation) {
+		all, fresh := g.end(func(w *working) bool { return w.name == name })
+		runs, first = all > 0, fresh > 0
+	})
+	return runs, first
 }
 
 // StopWaitedFor ends the jobs that a change of the settings of the host named name waits
 // for, and answers how many nobody had ended before.
-func (r *Registry) StopWaitedFor(name string) int {
-	g := r.current()
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	i := slices.IndexFunc(g.hosts, func(h *host) bool { return h.cfg.Name == name })
-	if i < 0 {
-		return 0
-	}
-	names := g.waitsFor(g.hosts[i])
-	_, fresh := g.end(func(rr *runner, _ string) bool { return slices.Contains(names, rr.name) })
+func (r *Registry) StopWaitedFor(name string) (fresh int) {
+	r.act(func(g *generation) {
+		if i := slices.IndexFunc(g.hosts, func(h *host) bool { return h.cfg.Name == name }); i >= 0 {
+			names := g.waitsFor(g.hosts[i])
+			_, fresh = g.end(func(w *working) bool { return slices.Contains(names, w.name) })
+		}
+	})
 	return fresh
+}
+
+// StopLeaving ends the jobs of the repository named key on the profiles that it leaves,
+// and answers how many nobody had ended before. A job of a shared scale set whose
+// repository nobody has named is left alone.
+func (r *Registry) StopLeaving(key string) (fresh int) {
+	r.act(func(g *generation) {
+		if i := slices.IndexFunc(g.cfg.Repos, func(rp config.Repo) bool { return rp.Key == key }); i >= 0 {
+			rp := &g.cfg.Repos[i]
+			_, fresh = g.end(func(w *working) bool { return slices.Contains(rp.Leaving, w.set.profile) && w.of(rp) })
+		}
+	})
+	return fresh
+}
+
+// Check has host checked again for what its jobs can reach, and reports whether it can
+// be: one that does not answer cannot.
+func (r *Registry) Check(host string) (can bool) {
+	r.act(func(g *generation) {
+		for _, h := range g.hosts {
+			if h.cfg.Name == host && h.reachable && h.up {
+				h.asked, h.answered, can = g.now(), time.Time{}, true
+				wake(h.want)
+			}
+		}
+	})
+	return can
+}
+
+// working is a runner with a job, also one whose scale set the settings hold no more.
+type working struct {
+	name, repository string
+	set              setKey
+	host             int
+	// ending says that its end is asked for, and endable that it can be: its host
+	// answers, and GitHub has not called the job over.
+	ending, endable bool
+	end             func()
+}
+
+// of reports a job of rp: nobody else has one on a scale set of its own.
+func (w *working) of(rp *config.Repo) bool {
+	return urlform.EqualASCIIFold(w.repository, rp.Name) || w.repository == "" && w.set.scope == rp.Key
+}
+
+// atWork answers every runner with a job; g.mu is held.
+func (g *generation) atWork() (out []working) {
+	for _, b := range g.l.books {
+		for _, r := range b.runners {
+			if r.state == busy {
+				out = append(out, working{
+					name: r.name, repository: r.repository, set: keyOf(b.ss), host: r.host, ending: r.closing != "",
+					endable: !r.completed && g.hosts[r.host].reachable, end: func() { r.closing = exitStopped },
+				})
+			}
+		}
+	}
+	for name, st := range g.l.strays {
+		if st.busy {
+			out = append(out, working{
+				name: name, repository: st.repository, set: st.set, host: st.host, ending: st.ending, endable: g.hosts[st.host].reachable,
+				end: func() { st.ending = true; g.l.strays[name] = st },
+			})
+		}
+	}
+	return out
+}
+
+// end has each job that can be ended and that match names ended by its host. It answers
+// how many they are, and how many were not ending before; g.mu is held.
+func (g *generation) end(match func(*working) bool) (all, fresh int) {
+	jobs := g.atWork()
+	for i := range jobs {
+		w := &jobs[i]
+		if !w.endable || !match(w) {
+			continue
+		}
+		all++
+		if !w.ending {
+			w.end()
+			fresh++
+		}
+		wake(g.hosts[w.host].wake)
+	}
+	return all, fresh
 }
 
 // waitsFor are the runners that h waits for before it applies the settings it should have.
@@ -45,81 +139,17 @@ func (g *generation) waitsFor(h *host) []string {
 	return h.st.Section.Waiting
 }
 
-// busyAmong counts the runners of names that have a job, and those of them that can be
-// ended and are not yet; g.mu is held.
-func (g *generation) busyAmong(names []string) (all, fresh int) {
-	if len(names) == 0 {
-		return 0, 0
-	}
-	for _, b := range g.l.books {
-		for _, r := range b.runners {
-			if r.state != busy || !slices.Contains(names, r.name) {
-				continue
-			}
-			all++
-			if g.endable(r) && r.closing == "" {
-				fresh++
-			}
+// counted counts the jobs that match names, and those of them that can be ended and are
+// not yet.
+func counted(jobs []working, match func(*working) bool) (all, fresh int) {
+	for i := range jobs {
+		w := &jobs[i]
+		if !match(w) {
+			continue
 		}
-	}
-	return all, fresh
-}
-
-// endable reports a job on r that GitHub has not called over, on a host that answers.
-func (g *generation) endable(r *runner) bool {
-	return r.state == busy && !r.completed && g.hosts[r.host].reachable
-}
-
-// StopLeaving ends the jobs of the repository named key on the profiles that it leaves,
-// and answers how many nobody had ended before. A job whose repository no message named
-// is left alone.
-func (r *Registry) StopLeaving(key string) int {
-	g := r.current()
-	i := slices.IndexFunc(g.cfg.Repos, func(rp config.Repo) bool { return rp.Key == key })
-	if i < 0 {
-		return 0
-	}
-	rp := &g.cfg.Repos[i]
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	_, fresh := g.end(func(rr *runner, profile string) bool { return slices.Contains(rp.Leaving, profile) && rr.runs(rp) })
-	return fresh
-}
-
-// runs reports that a message named rp as the repository of r's job.
-func (r *runner) runs(rp *config.Repo) bool { return urlform.EqualASCIIFold(r.repository, rp.Name) }
-
-// Check has host checked again for what its jobs can reach, and reports whether it can
-// be: one that does not answer cannot.
-func (r *Registry) Check(host string) bool {
-	g := r.current()
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	for _, h := range g.hosts {
-		if h.cfg.Name == host && h.reachable && h.up {
-			h.asked, h.answered = g.now(), time.Time{}
-			wake(h.want)
-			return true
-		}
-	}
-	return false
-}
-
-// end marks each job that can be ended and that match names, by its profile too, and has
-// its host end it. It answers how many they are, and how many were not ending before;
-// g.mu is held.
-func (g *generation) end(match func(r *runner, profile string) bool) (all, fresh int) {
-	for _, b := range g.l.books {
-		for _, r := range b.runners {
-			if !g.endable(r) || !match(r, b.ss.Profile) {
-				continue
-			}
-			all++
-			if r.closing == "" {
-				r.closing = exitStopped
-				fresh++
-			}
-			wake(g.hosts[r.host].wake)
+		all++
+		if w.endable && !w.ending {
+			fresh++
 		}
 	}
 	return all, fresh

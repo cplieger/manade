@@ -15,8 +15,10 @@ import (
 
 // Retention the settings do not decide.
 const (
-	keepEvery      = time.Hour
-	exitsFor       = 24 * time.Hour
+	keepEvery = time.Hour
+	exitsFor  = 24 * time.Hour
+	// queuedFor is as long as GitHub lets a job wait before it ends it.
+	queuedFor      = 24 * time.Hour
 	hostsFor       = 30 * 24 * time.Hour
 	joinsFor       = 24 * time.Hour
 	journalFor     = 400 * 24 * time.Hour
@@ -91,7 +93,7 @@ func (k *Housekeeper) keep(ctx context.Context, now time.Time) error {
 		held[i] = cfg.Hosts[i].Name
 	}
 	return k.st.Retain(ctx, &store.Retention{
-		Runs: before(now, cfg.History.Runs), Evidence: before(now, cfg.History.Evidence), Exits: now.Add(-exitsFor),
+		Runs: before(now, cfg.History.Runs), Evidence: before(now, cfg.History.Evidence), Exits: now.Add(-exitsFor), Never: now.Add(-queuedFor),
 		Hosts: now.Add(-hostsFor), Joins: now.Add(-joinsFor), Journal: now.Add(-journalFor), JournalRows: journalMaxRows, Held: held,
 	})
 }

@@ -111,7 +111,8 @@ type poolNow struct {
 	feed *feed
 }
 
-func (p poolNow) Running(ctx context.Context) bool { return p.feed.runs(ctx) }
+// Running is false until the first settings have been tried, which asks GitHub.
+func (p poolNow) Running(ctx context.Context) bool { return p.feed.runs(ctx) && p.Snapshot().Booted }
 
 var _ pool.Links = hostLinks{}
 

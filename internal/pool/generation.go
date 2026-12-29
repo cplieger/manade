@@ -176,8 +176,9 @@ type repo struct {
 	// empty is, by profile it leaves, when the first of the last reads since
 	// routed ended that all listed no job of it.
 	empty map[string]time.Time
-	// partial reports that the last read was not complete.
+	// partial reports that the last read was not complete, and unread since when none was.
 	partial bool
+	unread  time.Time
 }
 
 // take records a whole read of r's queued jobs that ended at ended.
@@ -645,7 +646,7 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 		switch {
 		case h < 0:
 		case nb == nil:
-			g.l.hold(name, &stray{set: keyOf(ob.ss), created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), recheck: true, busy: r.state == busy})
+			g.l.hold(name, &stray{set: keyOf(ob.ss), created: r.created, res: r.res, host: h, profile: g.profileIndex(ob.ss.Profile), recheck: true, busy: r.state == busy, repository: r.repository, ending: r.closing == exitStopped})
 		default:
 			c := *r
 			c.host, c.stale = h, r.stale || !same || !g.stillFor(nb, h, &old.hosts[r.host].cfg.Network)
@@ -692,7 +693,7 @@ func (sc *scope) carry(o *scope) {
 
 // carry takes old's state for the same repository.
 func (r *repo) carry(o *repo) {
-	r.readAt, r.readDue, r.jobs, r.partial, r.waits, r.route = o.readAt, o.readDue, o.jobs, o.partial, o.waits, o.route
+	r.readAt, r.readDue, r.jobs, r.partial, r.unread, r.waits, r.route = o.readAt, o.readDue, o.jobs, o.partial, o.unread, o.waits, o.route
 }
 
 // carry takes old's GitHub-side state for the same scale set: its

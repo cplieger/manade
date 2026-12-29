@@ -76,12 +76,12 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "hosts.check", Method: http.MethodPost, Path: one + "/check", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
-			Summary: "Check what a machine's jobs can reach", Description: "Has a machine check now that its jobs reach nothing of your network. It does so by itself every few hours, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.",
+			Summary: "Check what a machine's jobs can reach", Description: "Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.HostNotFound, codes.HostNotUp},
 		},
 		{
 			Name: "hosts.apply_now", Method: http.MethodPost, Path: one + "/apply-now", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
-			Summary: "Apply a machine's settings now", Description: "Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them cancelled. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.",
+			Summary: "Apply a machine's settings now", Description: "Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them failed. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.HostNotFound, codes.PoolBehind},
 		},
 		{

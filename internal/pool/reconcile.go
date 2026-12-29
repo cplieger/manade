@@ -439,7 +439,7 @@ func (g *generation) planUnheld(i int, b *book, lr *hostapi.Runner, inst string,
 	switch {
 	case !held:
 		return &action{kind: actAdopt, b: b, lr: *lr, inst: inst, begin: begin}
-	case lr.State == hostapi.StateExited || lr.State == hostapi.StateFailed:
+	case lr.State == hostapi.StateExited || lr.State == hostapi.StateFailed || st.ending:
 		return &action{kind: actStray, lr: *lr}
 	case g.now().Sub(st.created) > g.lifetime(st.profile):
 		g.log.Warn("A runner of no scale set the settings hold passed its max_lifetime, so it is removed", "host", g.hosts[i].cfg.Name,
@@ -673,7 +673,9 @@ func (g *generation) retire(ctx context.Context, a *action) {
 	switch err := g.side(&scope.Place).ScaleSets.RemoveRunner(ctx, scope, a.r.id); {
 	case errors.Is(err, github.ErrRunnerBusy):
 		g.mu.Lock()
-		a.r.state, a.r.closing = busy, ""
+		if a.r.state = busy; a.r.closing == exitIdle {
+			a.r.closing = ""
+		}
 		g.mu.Unlock()
 		return
 	case err != nil:

@@ -227,8 +227,8 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	if j := read[wire.JobView](t, c.call(t, http.MethodPost, "/api/jobs/"+id+"/stop", nil), http.StatusAccepted); j.State != wire.JobEnding {
 		t.Errorf("%+v, want it ending", j)
 	}
-	if got := gh.conclusion(t, name); got != "cancelled" {
-		t.Errorf("GitHub calls the job that was ended %q, want cancelled", got)
+	if got := gh.conclusion(t, name); got != "failure" {
+		t.Errorf("GitHub calls the job that was ended %q, want failure", got)
 	}
 	r := c.call(t, http.MethodGet, "/api/runs/"+id, nil)
 	for deadline := time.Now().Add(time.Minute); r.status == http.StatusNotFound && time.Now().Before(deadline); r = c.call(t, http.MethodGet, "/api/runs/"+id, nil) {

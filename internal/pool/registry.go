@@ -125,8 +125,9 @@ type Deps struct {
 // serves the current settings revision. Its methods are safe for
 // concurrent use.
 type Registry struct {
-	d   Deps
-	cur *generation
+	before before
+	d      Deps
+	cur    *generation
 	// spawn opens w's session; nil until Run.
 	spawn   func(w want) *session
 	pending *Settings
@@ -244,6 +245,11 @@ func (r *Registry) Run(ctx context.Context) {
 	defer endCalls()
 	sessions, endSessions := context.WithCancel(calls)
 	defer endSessions()
+	open, err := r.d.Runs.Open(calls)
+	if err != nil {
+		r.d.Log.Warn("Reading the open jobs from the history failed, so those that wait since before this start have no name", "error", err)
+	}
+	r.before.read(open)
 	r.listenUnder(sessions)
 	_ = r.record(calls, nil)
 	r.follow(calls)

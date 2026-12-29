@@ -27529,7 +27529,7 @@
     },
     "/api/hosts/{name}/apply-now": {
       "post": {
-        "description": "Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them cancelled. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.",
+        "description": "Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them failed. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.",
         "operationId": "hosts.apply_now",
         "parameters": [
           {
@@ -28375,7 +28375,7 @@
     },
     "/api/hosts/{name}/check": {
       "post": {
-        "description": "Has a machine check now that its jobs reach nothing of your network. It does so by itself every few hours, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.",
+        "description": "Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.",
         "operationId": "hosts.check",
         "parameters": [
           {
@@ -30479,7 +30479,7 @@
     },
     "/api/jobs/{id}": {
       "get": {
-        "description": "Answers one job as jobs.list does. One that has ended is in runs.get under the same number.",
+        "description": "Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.",
         "operationId": "jobs.get",
         "parameters": [
           {
@@ -30827,7 +30827,7 @@
     },
     "/api/jobs/{id}/stop": {
       "post": {
-        "description": "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.",
+        "description": "Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.",
         "operationId": "jobs.stop",
         "parameters": [
           {
@@ -35685,7 +35685,7 @@
     },
     "/api/repositories/{id}/stop-now": {
       "post": {
-        "description": "Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them cancelled. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.",
+        "description": "Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them failed. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.",
         "operationId": "repositories.stop_now",
         "parameters": [
           {

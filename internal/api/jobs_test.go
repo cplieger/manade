@@ -288,3 +288,52 @@ func TestAListThatChangesBetweenTwoPages(t *testing.T) {
 		t.Errorf("before the first page's end %q, want the first page", names)
 	}
 }
+
+// Jobs that GitHub does not tell apart are each listed once, whatever the pages.
+func TestJobsOfOneName(t *testing.T) {
+	a := newApp(t)
+	a.pool.now.Repos = []pool.RepoStatus{{Repo: "repo/5/12", Name: "alice/app"}}
+	for range 5 {
+		a.pool.now.Waiting = append(a.pool.now.Waiting, pool.Waiting{Scope: "repo/5/12", Profile: "default", Repo: "repo/5/12", Name: "twin", RunID: 1, Created: ended, Reason: "too_large"})
+	}
+	n, cursor := 0, ""
+	for range 3 {
+		l := want[httpwire.List[wire.JobView]](t, a.serve(a.request(t, http.MethodGet, "/jobs?limit=2&cursor="+cursor, "")), http.StatusOK)
+		n, cursor = n+len(l.Items), l.NextCursor
+	}
+	if n != 5 || cursor != "" {
+		t.Errorf("%d of five jobs on three pages, and the next at %q", n, cursor)
+	}
+}
+
+// A job that GitHub has given to somebody else since, which nobody was told of, is not
+// shown for ever.
+func TestAJobThatIsNoLongerOurs(t *testing.T) {
+	a := newApp(t)
+	seen := func(at time.Time) {
+		if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+			return h.PutRun(&store.Run{ID: 1, Scope: "alice/app", Repository: "alice/app", Profile: "default", Job: "lint", SeenAt: at})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked := pool.SetCounts{Name: "alice/app", Profile: "default", ID: 1, Polled: ended}
+	for name, tc := range map[string]struct {
+		sets   []pool.SetCounts
+		seen   time.Time
+		booted bool
+		want   int
+	}{
+		"its runner has just come": {[]pool.SetCounts{asked}, time.Now(), true, 1},
+		"nobody counts it":         {[]pool.SetCounts{asked}, ended, true, 0},
+		"its key is gone":          {nil, ended, true, 0},
+		"GitHub is not asked yet":  {[]pool.SetCounts{{ScaleSet: asked.ScaleSet}}, ended, true, 1},
+		"at the start":             {nil, ended, false, 1},
+	} {
+		seen(tc.seen)
+		a.pool.now.Sets, a.pool.now.Booted = tc.sets, tc.booted
+		if got := a.jobs(t, ""); len(got) != tc.want {
+			t.Errorf("%s: %q, want %d jobs", name, got, tc.want)
+		}
+	}
+}

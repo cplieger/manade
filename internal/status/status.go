@@ -156,8 +156,8 @@ func (cs *conditions) hosts(f *Facts) {
 // told adds what the host name says of itself.
 func (cs *conditions) told(name string, st *hostapi.Status) {
 	switch s := &st.Section; {
-	case s.State == hostapi.SectionRefused && s.Refused != nil:
-		cs.add(codeHostSettings, name, s.Refused.At).SetText(factReason, health.Text(s.State))
+	case s.Refused != nil: // also before its first settings
+		cs.add(codeHostSettings, name, s.Refused.At).SetText(factReason, health.Text(hostapi.SectionRefused))
 	case s.State == hostapi.SectionEgressFailed:
 		cs.add(codeHostSettings, name, s.FailedAt).SetText(factReason, health.Text(s.State))
 	}
@@ -273,14 +273,14 @@ func unready(snap *pool.Snapshot, name string) string {
 func (cs *conditions) places(snap *pool.Snapshot) {
 	for i := range snap.Scopes {
 		sc := &snap.Scopes[i]
-		if !sc.Serving && sc.Detail != pool.DetailPoolStopping && sc.Detail != pool.DetailNotConnected {
+		if !sc.Serving && !sc.Pending && sc.Detail != pool.DetailPoolStopping && sc.Detail != pool.DetailNotConnected {
 			cs.add(codePlaceNotServed, placeID(sc.Scope), time.Time{}).SetText(factReason, health.Text(sc.Detail))
 		}
 	}
 	for i := range snap.Repos {
 		r := &snap.Repos[i]
-		if r.Partial && snap.At.Sub(r.ReadAt) > unreadFor {
-			f := cs.add(codeQueueUnread, repositoryID(r.Repo), time.Time{})
+		if !r.UnreadSince.IsZero() && snap.At.Sub(r.UnreadSince) > unreadFor {
+			f := cs.add(codeQueueUnread, repositoryID(r.Repo), r.UnreadSince)
 			if !r.ReadAt.IsZero() {
 				f.SetInstant(factReadAt, r.ReadAt)
 			}

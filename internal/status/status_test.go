@@ -112,17 +112,25 @@ func TestWhatIsWrong(t *testing.T) {
 		"a kind that nobody uses":      {func(f *Facts) { host(f).Profiles, f.Known.Serves = nil, nil }, ""},
 		"an account that lost its key": {func(f *Facts) { f.Known.Accounts[0].Credential = "" }, "account_without_key:5:"},
 		"one that nobody needs":        {func(f *Facts) { f.Known.Accounts[0].Credential, f.Known.Serves = "", nil }, ""},
-		"a queue that cannot be read":  {func(f *Facts) { f.Pool.Repos[0].Partial, f.Pool.Repos[0].ReadAt = true, at.Add(-time.Hour) }, "queue_unread:12:2026-12-29T03:00:00Z"},
-		"one that was read just now":   {func(f *Facts) { f.Pool.Repos[0].Partial, f.Pool.Repos[0].ReadAt = true, at.Add(-time.Minute) }, ""},
-		"for a moment after a save":    {func(f *Facts) { f.Known.Settings.Revision, f.Pool.Hosts[0].Profiles = 2, nil }, ""},
-		"no key":                       {func(f *Facts) { f.Known.Credentials, f.Known.Accounts = nil, nil }, "no_connection::"},
-		"a key that ended":             {func(f *Facts) { f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "refused", "refused" }, "connection_unusable:home:refused"},
-		"an account out of reach":      {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
+		"a queue that cannot be read": {func(f *Facts) {
+			f.Pool.Repos[0].UnreadSince, f.Pool.Repos[0].ReadAt = at.Add(-time.Hour), at.Add(-time.Hour)
+		}, "queue_unread:12:2026-12-29T03:00:00Z"},
+		"one that failed just now":  {func(f *Facts) { f.Pool.Repos[0].UnreadSince = at.Add(-time.Minute) }, ""},
+		"for a moment after a save": {func(f *Facts) { f.Known.Settings.Revision, f.Pool.Hosts[0].Profiles = 2, nil }, ""},
+		"no key":                    {func(f *Facts) { f.Known.Credentials, f.Known.Accounts = nil, nil }, "no_connection::"},
+		"a key that ended":          {func(f *Facts) { f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "refused", "refused" }, "connection_unusable:home:refused"},
+		"an account out of reach":   {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
 		"rights that the App lacks": {func(f *Facts) {
 			f.Known.Accounts[0].Missing = []string{"administration:write", "actions_variables:write"}
 		}, "account_rights_missing:5:administration:write actions_variables:write"},
 		"a repository with no runner":    {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "name_taken"} }, "place_not_served:repository:12:name_taken"},
 		"an organization with no runner": {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: "ensure_failed"} }, "place_not_served:organization:7:small:ensure_failed"},
+		"a place that is not tried yet": {func(f *Facts) {
+			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailVisibilityUnproved, Pending: true}
+		}, ""},
+		"first settings refused": {func(f *Facts) {
+			host(f).Status.Section = hostapi.SectionStatus{State: hostapi.SectionWaiting, Refused: &hostapi.SectionRefusal{At: at}}
+		}, "host_settings_not_applied:nas:section_refused"},
 		"a place whose key is gone": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailNotConnected}
 		}, ""},

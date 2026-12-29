@@ -25,7 +25,8 @@ type Listed[T any] struct {
 	Before, Total int64
 }
 
-// RunsQuery is which finished runs somebody asks for. An empty field asks for all.
+// RunsQuery is which finished runs somebody asks for. An empty field asks for all, and the
+// result "unknown" for those that GitHub gave none.
 type RunsQuery struct {
 	Repository, Profile, Host, Result string
 	// From and To are the times that a run has ended between, zero for no end.
@@ -37,7 +38,7 @@ func (r *Run) Place() Place { return Place{At: r.EndedAt, ID: int64(r.ID)} } //n
 
 // finished is what a RunsQuery asks for, its six arguments first.
 const finished = ` from runs where ended_at is not null and (?1 = '' or repository = ?1) and (?2 = '' or profile = ?2) and (?3 = '' or host = ?3)
-	and (?4 = '' or result = ?4) and (?5 is null or ended_at >= ?5) and (?6 is null or ended_at < ?6)`
+	and (?4 = '' or coalesce(nullif(result, ''), 'unknown') = ?4) and (?5 is null or ended_at >= ?5) and (?6 is null or ended_at < ?6)`
 
 // Runs answers the page of at most limit finished runs that comes after from in the
 // list, or before it with backward. Nil is the start of the list.

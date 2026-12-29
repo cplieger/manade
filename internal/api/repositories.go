@@ -48,7 +48,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "repositories.stop_now", Method: http.MethodPost, Path: one + "/stop-now", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
-			Summary: "End the last jobs of a repository", Description: "Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them cancelled. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.",
+			Summary: "End the last jobs of a repository", Description: "Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them failed. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryNotFound, codes.PoolBehind},
 		},
 	}
