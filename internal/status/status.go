@@ -76,7 +76,7 @@ func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
 func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[string][]string) {
 	wrong, f, err := w.look(ctx)
 	if err != nil {
-		return []health.Condition{{Code: string(codeStoreUnreadable), Level: health.LevelProblem}}, nil
+		return []health.Condition{{Code: string(codeStoreUnreadable), Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}}, nil
 	}
 	return wrong, f.things()
 }
