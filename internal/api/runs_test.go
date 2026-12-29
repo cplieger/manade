@@ -32,7 +32,7 @@ func (a *app) ran(t *testing.T) {
 				SeenAt: ended, EndedAt: ended.Add(time.Duration(i) * time.Minute), WaitMS: 1500, DurationMS: 60000, Usage: &store.Usage{CPUMS: 9, PeakMemory: 1 << 30},
 			}))
 		}
-		return errors.Join(err, h.PutBlob(5, &store.Blob{StoredAt: ended, Log: "<script>alert(1)</script>\n", Diag: []byte("tar")}))
+		return errors.Join(err, h.PutBlob(5, &store.Blob{StoredAt: ended, Log: "<script>alert(1)</script>\n", Diag: []byte("tar"), Blocked: []string{"registry.npmjs.org"}}))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestTheFinishedJobs(t *testing.T) {
 	}
 
 	r := want[wire.RunView](t, a.serve(a.request(t, http.MethodGet, "/runs/5", "")), http.StatusOK)
-	if r.Left == nil || r.Left.Log != 26 || r.Left.Diagnostics != 3 || r.Used == nil || r.Waited != 1500 || r.ExitCode == nil || *r.ExitCode != 1 {
+	if r.Left == nil || r.Left.Blocked != 1 || r.Left.Log != 26 || r.Left.Diagnostics != 3 || r.Used == nil || r.Waited != 1500 || r.ExitCode == nil || *r.ExitCode != 1 {
 		t.Errorf("%+v, want what it left and what it used", r)
 	}
 	if r := want[wire.RunView](t, a.serve(a.request(t, http.MethodGet, "/runs/4", "")), http.StatusOK); r.Left != nil {
@@ -98,6 +98,17 @@ func TestWhatAFailedJobLeft(t *testing.T) {
 		refused(t, a.serve(a.by(t, looks, http.MethodGet, "/runs/5/"+path, "")), http.StatusForbidden, "auth_right_required")
 		refused(t, a.serve(a.request(t, http.MethodGet, "/runs/4/"+path, "")), http.StatusNotFound, "run_not_found")
 	}
+}
+
+// The names that a job was kept from are for those who may read logs.
+func TestWhatAJobWasKeptFrom(t *testing.T) {
+	a := newApp(t)
+	a.ran(t)
+	if got := want[wire.BlockedNames](t, a.serve(a.request(t, http.MethodGet, "/runs/5/blocked", "")), http.StatusOK); !slices.Equal(got.Names, []string{"registry.npmjs.org"}) {
+		t.Errorf("%q, want the registry", got.Names)
+	}
+	refused(t, a.serve(a.by(t, a.newKey(t, "looks", access.RightView), http.MethodGet, "/runs/5/blocked", "")), http.StatusForbidden, "auth_right_required")
+	refused(t, a.serve(a.request(t, http.MethodGet, "/runs/4/blocked", "")), http.StatusNotFound, "run_not_found")
 }
 
 // Only who may delete the history does, and the journal says who did what.
@@ -139,6 +150,7 @@ func TestEveryAnswerAboutAFinishedJobHasItsShape(t *testing.T) {
 		{Row: "runs.get", Request: a.request(t, http.MethodGet, "/runs/5", "")},
 		{Row: "runs.log", Request: a.request(t, http.MethodGet, "/runs/5/log", "")},
 		{Row: "runs.diagnostics", Request: a.request(t, http.MethodGet, "/runs/5/diagnostics", "")},
+		{Row: "runs.blocked", Request: a.request(t, http.MethodGet, "/runs/5/blocked", "")},
 		{Row: "runs.clear", Request: a.request(t, http.MethodPost, "/runs/clear", `{"before":"2026-12-29T03:00:00Z"}`)},
 		{Row: "journal.list", Request: a.request(t, http.MethodGet, "/journal?limit=1", "")},
 	})

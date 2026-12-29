@@ -75,6 +75,19 @@ func TestEvidenceGoesWithItsRun(t *testing.T) {
 	history(t, s, func(h *HistoryTx) error {
 		return errors.Join(h.PutRun(&Run{ID: 1, SeenAt: at}), h.PutBlob(1, &Blob{StoredAt: at, Log: "old"}), h.PutBlob(1, &Blob{StoredAt: at, Log: "new"}))
 	})
+	history(t, s, func(h *HistoryTx) error {
+		want := Blob{StoredAt: at, Log: "log", Diag: []byte("tar"), Blocked: []string{"a.example", "(unreadable name)"}}
+		if got, _, err := h.Blob(2); err != nil || got.Blocked != nil {
+			t.Errorf("evidence of nothing %+v, %v", got, err)
+		}
+		if err := errors.Join(h.PutRun(&Run{ID: 2, SeenAt: at}), h.PutBlob(2, &want)); err != nil {
+			return err
+		}
+		if got, _, err := h.Blob(2); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("evidence %+v, %v; want %+v", got, err, want)
+		}
+		return h.DeleteRun(2)
+	})
 	if n := count(t, s, "run_evidence where log = 'new'"); n != 1 {
 		t.Errorf("%d rows of the newest evidence, want 1", n)
 	}
@@ -87,7 +100,7 @@ func TestEvidenceGoesWithItsRun(t *testing.T) {
 func TestAnExitIsKeptUntilItIsDropped(t *testing.T) {
 	s := newStore(t)
 	code := 1
-	want := Exit{Runner: "r-1", Host: "nas", At: at, Reason: "failed", Code: &code, Usage: &Usage{CPUMS: 1, RanMS: 2, PeakMemory: 3}, Log: "log", Diag: []byte("tar")}
+	want := Exit{Runner: "r-1", Host: "nas", At: at, Reason: "failed", Code: &code, Usage: &Usage{CPUMS: 1, RanMS: 2, PeakMemory: 3}, Log: "log", Diag: []byte("tar"), Blocked: []string{"a.example", "(unreadable name)"}}
 	history(t, s, func(h *HistoryTx) error { return h.PutExit(&want) })
 	history(t, s, func(h *HistoryTx) error {
 		if got, found, err := h.Exit("r-1"); err != nil || !found || !reflect.DeepEqual(got, want) {

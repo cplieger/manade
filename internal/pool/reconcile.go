@@ -720,7 +720,7 @@ func (g *generation) exited(ctx context.Context, host, name string, reason ExitR
 	}
 	x := &RunnerExit{At: g.now(), Host: host, Runner: name, Reason: reason}
 	if ev != nil {
-		x.Code, x.Usage, x.Log, x.Diag = ev.code, ev.usage, ev.log, ev.diag
+		x.Code, x.Usage, x.Log, x.Diag, x.Blocked = ev.code, ev.usage, ev.log, ev.diag, ev.blocked
 	}
 	g.d.Runs.Exited(ctx, x)
 }
@@ -730,7 +730,7 @@ func (g *generation) exited(ctx context.Context, host, name string, reason ExitR
 // reports whether the container is gone.
 func (g *generation) endContainer(ctx context.Context, h int, lr *hostapi.Runner, reason ExitReason) (evidence, bool) {
 	name := lr.Name
-	ev := evidence{usage: lr.Usage}
+	ev := evidence{usage: lr.Usage, blocked: lr.BlockedNames}
 	if lr.ExitCode != nil {
 		code := int(*lr.ExitCode)
 		ev.code = &code

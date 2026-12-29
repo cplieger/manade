@@ -77,7 +77,7 @@ type RunView struct {
 	WaitReason string `json:"wait_reason,omitempty"`
 	// Used is left out where its machine did not say.
 	Used *RunUsage `json:"used,omitempty"`
-	// Left is what a failed one left, left out where there is nothing any more.
+	// Left is what it left, left out where there is nothing any more.
 	Left *RunLeft `json:"left,omitempty"`
 	ID   RunID    `json:"id"`
 	// WorkflowRun is the number in the address of its page at GitHub.
@@ -93,11 +93,21 @@ type RunUsage struct {
 	Memory config.Amount `json:"memory_bytes"`
 }
 
-// RunLeft is the sizes of what a failed job left: the end of its log, and what GitHub's
-// runner wrote about itself. runs.log and runs.diagnostics answer them.
+// RunLeft is the sizes of what a job left: a failed one the end of its log, and what
+// GitHub's runner wrote about itself, which runs.log and runs.diagnostics answer. Blocked
+// is how many names its machine refused, which runs.blocked answers.
 type RunLeft struct {
 	Log         config.Amount `json:"log_bytes"`
 	Diagnostics config.Amount `json:"diagnostics_bytes"`
+	Blocked     int32         `json:"blocked"`
+}
+
+// BlockedNames are names that a machine refused while a job ran there.
+type BlockedNames struct {
+	// Names are the last twenty, the newest last. Another job of the machine can have
+	// asked for one of them. A name with other characters than a host's shows as
+	// "(unreadable name)".
+	Names []string `json:"names"`
 }
 
 // ClearRuns is which finished jobs to delete.

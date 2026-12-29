@@ -148,13 +148,13 @@ func exit(h *store.HistoryTx, r *store.Run, x *store.Exit) error {
 		r.Host = x.Host
 	}
 	end(r, x.At)
-	if x.Log == "" && x.Diag == nil {
+	if x.Log == "" && x.Diag == nil && len(x.Blocked) == 0 {
 		return nil
 	}
 	if err := h.PutRun(r); err != nil {
 		return err
 	}
-	return h.PutBlob(r.ID, &store.Blob{StoredAt: x.At, Log: x.Log, Diag: x.Diag})
+	return h.PutBlob(r.ID, &store.Blob{StoredAt: x.At, Log: x.Log, Diag: x.Diag, Blocked: x.Blocked})
 }
 
 // end ends r at at, unless it has ended.
@@ -167,7 +167,7 @@ func end(r *store.Run, at time.Time) {
 // exited writes x to the run of its runner, or keeps it until a job
 // message names the runner.
 func exited(h *store.HistoryTx, x *pool.RunnerExit) error {
-	kept := store.Exit{At: x.At, Code: x.Code, Usage: usage(x.Usage), Host: x.Host, Runner: x.Runner, Reason: string(x.Reason), Diag: x.Diag}
+	kept := store.Exit{At: x.At, Code: x.Code, Usage: usage(x.Usage), Host: x.Host, Runner: x.Runner, Reason: string(x.Reason), Diag: x.Diag, Blocked: names(x.Blocked)}
 	if x.Log != nil {
 		kept.Log = logTail(x.Log)
 	}
@@ -185,6 +185,17 @@ func exited(h *store.HistoryTx, x *pool.RunnerExit) error {
 		return err
 	}
 	return h.PutRun(&r)
+}
+
+// names are the last of those that a host sent, each on one line.
+func names(sent []string) []string {
+	out := make([]string, 0, hostapi.MaxBlocked)
+	for _, n := range sent[max(0, len(sent)-hostapi.MaxBlocked):] {
+		if n = textsafe.SanitizeSingleLineBounded(n, 253); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // usage is a host's usage report as a run keeps it, nil for none.

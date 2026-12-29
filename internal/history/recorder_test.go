@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -383,5 +384,26 @@ func TestRecorderHealthOfAQueueThatNeverEmpties(t *testing.T) {
 	rec.written(t.Context(), <-rec.q)
 	if !rec.Healthy() {
 		t.Error("unhealthy once the queue emptied")
+	}
+}
+
+// The names that its host refused are kept with a run that ended well too, the last twenty,
+// each on one line.
+func TestTheNamesThatAJobWasKeptFrom(t *testing.T) {
+	at := queued.Add(time.Minute)
+	rec, st := recorder(t, &at)
+	write(t, rec, "nas", message(github.Started, 7, "r-1", ""))
+	x := exitOf("r-1", pool.ExitCompleted, 0, at)
+	for i := range 21 {
+		x.Blocked = append(x.Blocked, fmt.Sprintf("%d.example", i))
+	}
+	x.Blocked[20] = "two\nlines.example"
+	rec.Exited(t.Context(), x)
+	b, found := blob(t, st, 7)
+	if !found || len(b.Blocked) != 20 || b.Blocked[0] != "1.example" || strings.Contains(b.Blocked[19], "\n") || b.Log != "" {
+		t.Errorf("evidence %+v, %v; want the last twenty names", b, found)
+	}
+	if r, _ := run(t, st, 7); r.Exit != string(pool.ExitCompleted) {
+		t.Errorf("exit %q, want completed", r.Exit)
 	}
 }

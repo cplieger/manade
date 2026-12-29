@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -56,11 +57,13 @@ type Usage struct {
 	PeakMemory int64
 }
 
-// Blob is a run's evidence: its log tail and _diag tar.
+// Blob is a run's evidence: its log tail and _diag tar, and names its host refused while
+// it ran.
 type Blob struct {
 	StoredAt time.Time
 	Log      string
 	Diag     []byte
+	Blocked  []string
 }
 
 // Exit is a runner's exit that no run row held when it arrived, kept until
@@ -74,6 +77,8 @@ type Exit struct {
 	Log    string
 	Runner string
 	Diag   []byte
+	// Blocked are as a Blob's.
+	Blocked []string
 }
 
 // HistoryTx is one save over the history.
@@ -162,19 +167,28 @@ func (h *HistoryTx) OpenRuns(host string) ([]Run, error) {
 
 // PutBlob writes run id's evidence. The run has to be there.
 func (h *HistoryTx) PutBlob(id uint64, b *Blob) error {
-	return h.t.exec(`insert into run_evidence(request, stored_at, log, archive) values(?, ?, ?, ?)
-		on conflict(request) do update set stored_at = excluded.stored_at, log = excluded.log, archive = excluded.archive`,
-		id, ms(b.StoredAt), b.Log, b.Diag)
+	return h.t.exec(`insert into run_evidence(request, stored_at, log, archive, blocked) values(?, ?, ?, ?, ?)
+		on conflict(request) do update set stored_at = excluded.stored_at, log = excluded.log, archive = excluded.archive, blocked = excluded.blocked`,
+		id, ms(b.StoredAt), b.Log, b.Diag, strings.Join(b.Blocked, "\n"))
 }
 
 // Blob answers run id's evidence.
 func (h *HistoryTx) Blob(id uint64) (Blob, bool, error) {
 	return sqlitestore.One(h.t.ctx, h.t, func(rows *sql.Rows) (b Blob, err error) {
 		var stored sql.NullInt64
-		err = rows.Scan(&stored, &b.Log, &b.Diag)
-		b.StoredAt = timeOf(stored)
+		var blocked string
+		err = rows.Scan(&stored, &b.Log, &b.Diag, &blocked)
+		b.StoredAt, b.Blocked = timeOf(stored), lines(blocked)
 		return b, err
-	}, `select stored_at, log, archive from run_evidence where request = ?`, id)
+	}, `select stored_at, log, archive, blocked from run_evidence where request = ?`, id)
+}
+
+// lines are those of a text that joins them.
+func lines(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
 }
 
 // Exit answers the kept exit of the runner named name.
@@ -182,19 +196,20 @@ func (h *HistoryTx) Exit(name string) (Exit, bool, error) {
 	return sqlitestore.One(h.t.ctx, h.t, func(rows *sql.Rows) (e Exit, err error) {
 		var at, code sql.NullInt64
 		var u usageRow
-		err = rows.Scan(&e.Runner, &e.Host, &at, &e.Reason, &code, &u.cpu, &u.ran, &u.memory, &e.Log, &e.Diag)
-		e.At, e.Code, e.Usage = timeOf(at), intOf(code), u.usage()
+		var blocked string
+		err = rows.Scan(&e.Runner, &e.Host, &at, &e.Reason, &code, &u.cpu, &u.ran, &u.memory, &e.Log, &e.Diag, &blocked)
+		e.At, e.Code, e.Usage, e.Blocked = timeOf(at), intOf(code), u.usage(), lines(blocked)
 		return e, err
-	}, `select runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, log, archive from early_exits where runner = ?`, name)
+	}, `select runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, log, archive, blocked from early_exits where runner = ?`, name)
 }
 
 // PutExit keeps e until a job message names its runner.
 func (h *HistoryTx) PutExit(e *Exit) error {
 	u := rowOf(e.Usage)
-	return h.t.exec(`insert into early_exits(runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, log, archive) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	return h.t.exec(`insert into early_exits(runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, log, archive, blocked) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict(runner) do update set host = excluded.host, exited_at = excluded.exited_at, reason = excluded.reason, exit_code = excluded.exit_code,
-		cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, log = excluded.log, archive = excluded.archive`,
-		e.Runner, e.Host, ms(e.At), e.Reason, e.Code, u.cpu, u.ran, u.memory, e.Log, e.Diag)
+		cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, log = excluded.log, archive = excluded.archive, blocked = excluded.blocked`,
+		e.Runner, e.Host, ms(e.At), e.Reason, e.Code, u.cpu, u.ran, u.memory, e.Log, e.Diag, strings.Join(e.Blocked, "\n"))
 }
 
 // DeleteExit drops the kept exit of the runner named name.

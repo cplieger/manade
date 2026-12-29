@@ -36,6 +36,8 @@ type RunnerExit struct {
 	Reason ExitReason
 	Log    []byte
 	Diag   []byte
+	// Blocked are names that the host refused while the runner ran.
+	Blocked []string
 }
 
 // unclean reports whether an exit keeps the runner's evidence.
@@ -49,4 +51,5 @@ type evidence struct {
 	code      *int
 	usage     *hostapi.Usage
 	log, diag []byte
+	blocked   []string
 }

@@ -144,7 +144,8 @@ create table run_evidence(
 	request integer primary key references runs(request) on delete cascade,
 	stored_at integer not null,
 	log text not null,
-	archive blob
+	archive blob,
+	blocked text not null -- the names its host refused, a line each
 ) strict;
 create index run_evidence_stored on run_evidence(stored_at);
 
@@ -158,7 +159,8 @@ create table early_exits(
 	ran_ms integer,
 	peak_memory_bytes integer,
 	log text not null,
-	archive blob
+	archive blob,
+	blocked text not null
 ) strict;
 
 create table host_events(

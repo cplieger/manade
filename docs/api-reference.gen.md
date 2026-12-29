@@ -104,6 +104,7 @@ Version\: `1.0`
   - [`PUT /api/repositories/{id}` repositories.save](#put-apirepositoriesid-repositoriessave)
   - [`POST /api/repositories/{id}/stop-now` repositories.stop\_now](#post-apirepositoriesidstop-now-repositoriesstop_now)
 - [Area `runs`](#area-runs)
+  - [`GET /api/runs/{id}/blocked` runs.blocked](#get-apirunsidblocked-runsblocked)
   - [`POST /api/runs/clear` runs.clear](#post-apirunsclear-runsclear)
   - [`GET /api/runs/{id}/diagnostics` runs.diagnostics](#get-apirunsiddiagnostics-runsdiagnostics)
   - [`GET /api/runs/{id}` runs.get](#get-apirunsid-runsget)
@@ -136,6 +137,7 @@ Version\: `1.0`
   - [Shape `Allow`](#shape-allow)
   - [Shape `AllowInput`](#shape-allowinput)
   - [Shape `AppRequest`](#shape-apprequest)
+  - [Shape `BlockedNames`](#shape-blockednames)
   - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
   - [Shape `CheckAnswer`](#shape-checkanswer)
@@ -4445,6 +4447,44 @@ Errors of repositories.stop\_now
 
 The jobs that have ended, and what failed ones left.
 
+### `GET /api/runs/{id}/blocked` runs.blocked
+
+List the names that a job was kept from
+
+Answers the names that a job's machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine's network. A job chooses the names, so it asks for the right logs.
+
+Access\: an API key with scope `logs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Parameters of runs.blocked
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of runs.blocked
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BlockedNames`](#shape-blockednames) |
+
+Errors of runs.blocked
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `POST /api/runs/clear` runs.clear
 
 Delete finished jobs
@@ -5634,6 +5674,16 @@ Members of AppRequest
 | --- | --- | --- | --- |
 | `issuer` | string | yes | `1` to `128` bytes |
 | `private_key` | string | yes | `1` to `16384` bytes |
+
+### Shape `BlockedNames`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BlockedNames
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `names` | array of string or null | yes | |
 
 ### Shape `CapsDetail`
 
@@ -7760,6 +7810,7 @@ Members of RunLeft
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `blocked` | integer | yes | `-2147483648` to `2147483647` |
 | `diagnostics_bytes` | integer | yes | `0` to `9007199254740991` |
 | `log_bytes` | integer | yes | `0` to `9007199254740991` |
 

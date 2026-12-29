@@ -74,6 +74,9 @@ func TestARunnersExitReachesTheRunHistory(t *testing.T) {
 			if string(x.Log) != wantLog || string(x.Diag) != wantDiag {
 				t.Errorf("evidence = %q and %q, want %q and %q", x.Log, x.Diag, wantLog, wantDiag)
 			}
+			if !slices.Equal(x.Blocked, exitBlocked) {
+				t.Errorf("blocked = %q, want the host's %q", x.Blocked, exitBlocked)
+			}
 			if x.Usage == nil || *x.Usage != exitUsage {
 				t.Errorf("usage = %+v, want the host's report %+v", x.Usage, exitUsage)
 			}

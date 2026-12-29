@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="34f84ac1ec52ae73">
+<meta name="document-digest" content="c172f9536c8366fe">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -199,6 +199,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaRuns">Area <code>runs</code></a>
 <ul>
+<li><a href="#opRunsBlocked"><code>GET /api/runs/{id}/blocked</code> runs.blocked</a></li>
 <li><a href="#opRunsClear"><code>POST /api/runs/clear</code> runs.clear</a></li>
 <li><a href="#opRunsDiagnostics"><code>GET /api/runs/{id}/diagnostics</code> runs.diagnostics</a></li>
 <li><a href="#opRunsGet"><code>GET /api/runs/{id}</code> runs.get</a></li>
@@ -240,6 +241,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeAllow">Shape <code>Allow</code></a></li>
 <li><a href="#shapeAllowInput">Shape <code>AllowInput</code></a></li>
 <li><a href="#shapeAppRequest">Shape <code>AppRequest</code></a></li>
+<li><a href="#shapeBlockedNames">Shape <code>BlockedNames</code></a></li>
 <li><a href="#shapeCapsDetail">Shape <code>CapsDetail</code></a></li>
 <li><a href="#shapeChange">Shape <code>Change</code></a></li>
 <li><a href="#shapeCheckAnswer">Shape <code>CheckAnswer</code></a></li>
@@ -5224,6 +5226,52 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaRuns">
 <h2 id="areaRuns">Area <code>runs</code></h2>
 <p>The jobs that have ended, and what failed ones left.</p>
+<h3 id="opRunsBlocked"><code>GET /api/runs/{id}/blocked</code> runs.blocked</h3>
+<p>List the names that a job was kept from</p>
+<p>Answers the names that a job&#39;s machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine&#39;s network. A job chooses the names, so it asks for the right logs.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>logs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>logs</code> or <code>key</code> (HTTP bearer) with scope <code>logs</code></dd>
+</dl>
+<table>
+<caption>Parameters of runs.blocked</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of runs.blocked</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeBlockedNames"><code>BlockedNames</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of runs.blocked</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>run_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opRunsClear"><code>POST /api/runs/clear</code> runs.clear</h3>
 <p>Delete finished jobs</p>
 <p>Deletes the jobs that ended before a time, with what they left, and answers how many they were. They do not come back. A repeat deletes those that ended before that time and were not there yet.</p>
@@ -6582,6 +6630,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>issuer</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>128</code> bytes</td></tr>
 <tr><td><code>private_key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>16384</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeBlockedNames">Shape <code>BlockedNames</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BlockedNames</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>names</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeCapsDetail">Shape <code>CapsDetail</code></h3>
@@ -8818,6 +8877,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>blocked</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>diagnostics_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>log_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>

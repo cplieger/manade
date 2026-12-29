@@ -422,6 +422,9 @@ func (f *fakeHost) streamCount() int {
 	return f.streams
 }
 
+// exitBlocked is what every runner the fake host ends was kept from.
+var exitBlocked = []string{"registry.npmjs.org"}
+
 // exitUsage is what every runner the fake host ends reports it used.
 var exitUsage = hostapi.Usage{CPU: hostapi.MillisOf(90 * time.Second), Ran: hostapi.MillisOf(5 * time.Minute), PeakMemory: 300 << 20}
 
@@ -432,7 +435,7 @@ func (f *fakeHost) exit(name string, code int) {
 	if r := f.runs[name]; r != nil && r.State == hostapi.StateRunning {
 		u := exitUsage
 		c := hostapi.ExitCode(code)
-		r.State, r.ExitCode, r.Usage = hostapi.StateExited, &c, &u
+		r.State, r.ExitCode, r.Usage, r.BlockedNames = hostapi.StateExited, &c, &u, exitBlocked
 	}
 }
 

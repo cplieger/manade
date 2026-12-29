@@ -148,16 +148,22 @@ func (s *Store) Run(ctx context.Context, id uint64) (r Run, left Left, found boo
 			return err
 		}
 		left, _, err = sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (l Left, err error) {
-			err = rows.Scan(&l.Log, &l.Diagnostics)
+			var blocked string
+			err = rows.Scan(&l.Log, &l.Diagnostics, &blocked)
+			l.Blocked = len(lines(blocked))
 			return l, err
-		}, `select length(cast(log as blob)), coalesce(length(archive), 0) from run_evidence where request = ?`, id)
+		}, `select length(cast(log as blob)), coalesce(length(archive), 0), blocked from run_evidence where request = ?`, id)
 		return err
 	})
 	return r, left, found, err
 }
 
-// Left is how many bytes a failed run left of its log and its diagnostics.
-type Left struct{ Log, Diagnostics int64 }
+// Left is how many bytes a run left of its log and its diagnostics, and how many names
+// that its host refused.
+type Left struct {
+	Log, Diagnostics int64
+	Blocked          int
+}
 
 // clearAtOnce is how many runs one save of ClearRuns deletes, so that others wait only for
 // a moment.
