@@ -225,7 +225,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return source.config.Load().Installation.HostAddress }, Log: r.log,
 	}))
 	adm.ConnContext = ownersock.ConnContext
-	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Housekeeping: keeper.Due})
+	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.Series, Housekeeping: keeper.Due})
 	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper})
 
 	run := loops{stop: stopPool, log: r.log}

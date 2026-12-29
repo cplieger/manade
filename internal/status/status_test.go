@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -194,6 +195,53 @@ func first(c health.Condition) string {
 
 // A condition that does not know since when it is there has the time at which it was
 // first seen, anew once it was gone, and nobody has to ask for that.
+// The metric has each code with each thing that is there, also while nothing is wrong, so
+// that a rule sees it begin and end.
+func TestTheSeriesOfTheMetric(t *testing.T) {
+	t.Parallel()
+	f := well()
+	w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
+	read := func() (all, on []string) {
+		t.Helper()
+		s, err := w.Series(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range s {
+			all = append(all, c.Code+" "+c.ID)
+			if c.Active {
+				on = append(on, c.Code+" "+c.ID)
+			}
+		}
+		return all, on
+	}
+	all, on := read()
+	if len(on) != 0 {
+		t.Errorf("%q are wrong, want nothing", on)
+	}
+	for _, want := range []string{
+		"host_disconnected nas", "profile_not_ready small", "connection_unusable home", "account_without_key 5", "queue_unread 12", "place_not_served repository:12",
+		"store_limit_reached manade", "no_connection ",
+	} {
+		if !slices.Contains(all, want) {
+			t.Errorf("no series %q among %q", want, all)
+		}
+	}
+	for _, c := range Codes {
+		if c.Subject == "trusted_proxy" || c.Subject == "host_entry" { // which only its library knows
+			continue
+		}
+		if !slices.ContainsFunc(all, func(s string) bool { return strings.HasPrefix(s, c.Name+" ") }) {
+			t.Errorf("no series of %s", c.Name)
+		}
+	}
+	f.Pool.Hosts[0].State, f.Pool.Hosts[0].Status = pool.HostState(pool.HostDisconnected), nil
+	f.Pool.Scopes[0].Taken = []pool.TakenName{{Profile: "small", ID: 9}}
+	if _, on = read(); !slices.Equal(on, []string{"host_disconnected nas", "name_taken repository:12:small", "profile_not_ready small"}) {
+		t.Errorf("%q are wrong", on)
+	}
+}
+
 func TestSinceWhen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

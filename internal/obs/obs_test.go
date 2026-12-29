@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
@@ -92,6 +93,7 @@ var series = map[string]measure.Type{
 	"manade_store_free_bytes":                        measure.TypeGauge,
 	"manade_store_write_failures_total":              measure.TypeCounter,
 	"manade_housekeeping_deadline_timestamp_seconds": measure.TypeGauge,
+	"manade_condition":                               measure.TypeGauge,
 	"manade_enrolments_refused_total":                measure.TypeCounter,
 }
 
@@ -125,12 +127,18 @@ func (f *fakeStore) Space(context.Context) (size, free int64, err error) {
 }
 func (f *fakeStore) WriteFailures() uint64 { return f.failures }
 
+func nothing(context.Context) ([]health.Series, error) { return nil, nil }
+
+func oneWrong(context.Context) ([]health.Series, error) {
+	return []health.Series{{Code: "no_connection", Active: true}}, nil
+}
+
 // newMetrics answers Metrics over a snapshot the test sets, an empty
 // store and no housekeeper run.
 func newMetrics(t *testing.T, snap *pool.Snapshot) *Metrics {
 	t.Helper()
 	return newMetricsOver(t, &Sources{
-		Pool: func() pool.Snapshot { return *snap }, Store: &fakeStore{}, Housekeeping: func() time.Time { return time.Time{} },
+		Pool: func() pool.Snapshot { return *snap }, Store: &fakeStore{}, Conditions: oneWrong, Housekeeping: func() time.Time { return time.Time{} },
 	})
 }
 
@@ -236,7 +244,7 @@ func TestBeforeReadyTheControlPlaneReadsBooting(t *testing.T) {
 	}
 	m.Ready(&Sources{
 		Pool:  func() pool.Snapshot { return pool.Snapshot{Booted: true} },
-		Store: &fakeStore{size: 1 << 20}, Housekeeping: func() time.Time { return time.Time{} },
+		Store: &fakeStore{size: 1 << 20}, Conditions: nothing, Housekeeping: func() time.Time { return time.Time{} },
 	})
 	fams = gather(t, m)
 	wantValue(t, fams, 0, "manade_booting")
@@ -634,7 +642,7 @@ func TestStoreAndHousekeepingSeries(t *testing.T) {
 	st := &fakeStore{size: 3 << 20, free: 40 << 30, failures: 2}
 	due := at.Add(2 * time.Hour)
 	m := newMetricsOver(t, &Sources{
-		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: st, Housekeeping: func() time.Time { return due },
+		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: st, Conditions: nothing, Housekeeping: func() time.Time { return due },
 	})
 	fams := gather(t, m)
 	wantValue(t, fams, 3<<20, "manade_store_size_bytes")
@@ -646,6 +654,24 @@ func TestStoreAndHousekeepingSeries(t *testing.T) {
 	wantAbsent(t, fams, "manade_store_size_bytes")
 	wantAbsent(t, fams, "manade_store_free_bytes")
 	wantValue(t, fams, 2, "manade_store_write_failures_total")
+}
+
+// What is wrong has a series for each code and thing, and none while nobody can say.
+func TestTheConditionsAreASeries(t *testing.T) {
+	var failed error
+	m := newMetricsOver(t, &Sources{
+		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: &fakeStore{}, Housekeeping: func() time.Time { return time.Time{} },
+		Conditions: func(context.Context) ([]health.Series, error) {
+			return []health.Series{{Code: "host_disconnected", ID: "nas", Active: true}, {Code: "no_connection"}}, failed
+		},
+	})
+	fams := gather(t, m)
+	wantValue(t, fams, 1, "manade_condition", "host_disconnected", "nas")
+	wantValue(t, fams, 0, "manade_condition", "no_connection", "")
+	failed = errors.New("test: the file is gone")
+	fams = gather(t, m)
+	wantAbsent(t, fams, "manade_condition")
+	wantValue(t, fams, 1, "manade_booting")
 }
 
 func TestHousekeepingDeadlineIsZeroBeforeItsRun(t *testing.T) {
@@ -663,7 +689,7 @@ func TestAFailingStoreReadIsWarnedOncePerStreak(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Ready(&Sources{
-		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: st, Housekeeping: func() time.Time { return time.Time{} },
+		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: st, Conditions: nothing, Housekeeping: func() time.Time { return time.Time{} },
 	})
 	const line = "Reading the store's size and free space failed"
 	gather(t, m)

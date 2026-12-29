@@ -65,11 +65,26 @@ func (w *Watch) Run(ctx context.Context) {
 
 // Now answers what is wrong, by code and id.
 func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
+	all, _, err := w.look(ctx)
+	return all, err
+}
+
+// Series answers the same for the metric: each code with each thing that it can be about,
+// and whether it is so.
+func (w *Watch) Series(ctx context.Context) ([]health.Series, error) {
+	all, f, err := w.look(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Codes.Series(all, f.things()), nil
+}
+
+func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 	w.mu.Lock() // also while it reads: an older look must not end after a newer one
 	defer w.mu.Unlock()
 	f, err := w.Read(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	all := derive(f)
 	now := time.Now()
@@ -87,7 +102,26 @@ func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
 		c.Since = c.Since.UTC().Truncate(time.Second)
 	}
 	w.began = began
-	return all, nil
+	return all, f, nil
+}
+
+// things are the ids of what the settings name and the keys reach, by what a code is about.
+func (f *Facts) things() map[string][]string {
+	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: slices.Collect(maps.Keys(f.Files))}
+	out[subjectHost], out[subjectProfile] = slices.Collect(maps.Keys(set.Hosts)), slices.Collect(maps.Keys(set.Profiles))
+	for i := range f.Known.Credentials {
+		out[subjectConnection] = append(out[subjectConnection], f.Known.Credentials[i].Key)
+	}
+	for i := range f.Known.Accounts {
+		out[subjectAccount] = append(out[subjectAccount], strconv.FormatInt(f.Known.Accounts[i].ID, 10))
+	}
+	for i := range f.Pool.Repos {
+		out[subjectRepository] = append(out[subjectRepository], repositoryID(f.Pool.Repos[i].Repo))
+	}
+	for i := range f.Pool.Scopes {
+		out[subjectPlace] = append(out[subjectPlace], placeID(f.Pool.Scopes[i].Scope))
+	}
+	return out
 }
 
 // conditions collects them.

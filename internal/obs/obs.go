@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/chartdata/v2"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
@@ -75,8 +76,9 @@ type Metrics struct {
 	src atomic.Pointer[Sources]
 	log *slog.Logger
 	mu  sync.Mutex
-	// spaceFailing holds a failing read of the store's space, warned once.
-	spaceFailing atomic.Bool
+	// spaceFailing and conditionsFailing hold a failing read of the store's space and of
+	// the conditions, each warned once.
+	spaceFailing, conditionsFailing atomic.Bool
 }
 
 // Sources are what the read series read at each scrape; every field is
@@ -86,6 +88,8 @@ type Sources struct {
 	Pool func() pool.Snapshot
 	// Store is the control plane's store.
 	Store Store
+	// Conditions answers what is wrong and what is not.
+	Conditions func(context.Context) ([]health.Series, error)
 	// Housekeeping answers when the housekeeper's next finished run is
 	// due, zero before it runs.
 	Housekeeping func() time.Time

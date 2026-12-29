@@ -41,6 +41,7 @@ type descs struct {
 	rulesRestored, oomKills, refused, startLatency                     *measure.Desc
 	reconciled, reconcileDue                                           *measure.Desc
 	storeSize, storeFree, writeFailures, housekeepingDue               *measure.Desc
+	condition                                                          *measure.Desc
 }
 
 func newDescs() descs {
@@ -128,6 +129,9 @@ func newDescs() descs {
 		writeFailures: counter("store_write_failures_total", "Writes to the control plane's store whose commit failed."),
 		housekeepingDue: gauge("housekeeping_deadline_timestamp_seconds",
 			"When the housekeeper's next finished run is due, 0 before it runs.", measure.UnitSeconds),
+		condition: gauge("condition",
+			"1 while manade has the problem or warning code with the thing id. GET /api/status/codes/all says what a code means, and what its id is.",
+			measure.UnitNone, "code", "id"),
 	}
 }
 
@@ -142,13 +146,13 @@ func (d *descs) all() []*measure.Desc {
 		d.sectionPending, d.sectionRefused, d.sectionCurrent, d.waitingSection,
 		d.rulesRestored, d.oomKills, d.refused, d.startLatency,
 		d.reconciled, d.reconcileDue,
-		d.storeSize, d.storeFree, d.writeFailures, d.housekeepingDue,
+		d.storeSize, d.storeFree, d.writeFailures, d.housekeepingDue, d.condition,
 	}
 }
 
 // collect emits the read series from one snapshot, the store and the
 // housekeeper.
-func (m *Metrics) collect(_ context.Context, e *measure.Emitter) error {
+func (m *Metrics) collect(ctx context.Context, e *measure.Emitter) error {
 	d := &m.d
 	src := m.src.Load()
 	if src == nil {
@@ -156,6 +160,11 @@ func (m *Metrics) collect(_ context.Context, e *measure.Emitter) error {
 		return nil
 	}
 	m.emitStore(e, src)
+	if all, err := src.Conditions(ctx); m.readOK(&m.conditionsFailing, "Reading what is wrong failed, so its series are absent until a read succeeds", err) {
+		for _, c := range all {
+			e.Emit(d.condition, b2f(c.Active), c.Code, c.ID)
+		}
+	}
 	s := src.Pool()
 	e.Emit(d.booting, b2f(!s.Booted))
 	head := 0.0
@@ -323,7 +332,7 @@ func (m *Metrics) emitStatus(e *measure.Emitter, v *pool.HostView) {
 // failing read leaves its series off the page, warned once while it fails.
 func (m *Metrics) emitStore(e *measure.Emitter, src *Sources) {
 	d := &m.d
-	if size, free, err := src.Store.Space(context.Background()); m.readOK(&m.spaceFailing, err) {
+	if size, free, err := src.Store.Space(context.Background()); m.readOK(&m.spaceFailing, "Reading the store's size and free space failed, so both series are absent until a read succeeds", err) {
 		e.Emit(d.storeSize, float64(size))
 		e.Emit(d.storeFree, float64(free))
 	}
@@ -331,11 +340,11 @@ func (m *Metrics) emitStore(e *measure.Emitter, src *Sources) {
 	e.Emit(d.housekeepingDue, unixSeconds(src.Housekeeping()))
 }
 
-// readOK reports err nil, warning once when the read starts failing.
-func (m *Metrics) readOK(failing *atomic.Bool, err error) bool {
+// readOK reports err nil, and logs warning once when the read starts failing.
+func (m *Metrics) readOK(failing *atomic.Bool, warning string, err error) bool {
 	if err != nil {
 		if !failing.Swap(true) {
-			m.log.Warn("Reading the store's size and free space failed, so both series are absent until a read succeeds", "error", err)
+			m.log.Warn(warning, "error", err)
 		}
 		return false
 	}
