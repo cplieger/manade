@@ -1,143 +1,186 @@
 # Monitoring and alerts
 
-This page lists what manade logs, the metrics it can serve, the alert rules and the dashboard that ship with it, and how you learn that the pool stopped. It is for operators who run Prometheus, Loki, Grafana or only Docker.
+This page lists the metrics that manade serves, the alert rules that ship with it, what each of its warnings means, and how you learn that manade stopped. It is for people who run Prometheus or a store like it, and for those who run only Docker.
 
-manade can serve a metrics page and ships metric alert rules. If you run Loki and no Prometheus, a log rule file gives you the same alerts, read from the log lines the pool writes about every 2.5 minutes.
+`GET /api/status` says what is wrong now, each with a code. The metrics page has the same codes, so an alert and the answer of the API never disagree.
 
 ## What you get
 
 | You run | You get | You set up |
 | --- | --- | --- |
-| Prometheus, Mimir or VictoriaMetrics, with Alertmanager (the monitoring guide's starting stack adds Loki) | Eleven alerts, `up`, the dashboard | `METRICS_LISTEN_ADDR`, a scrape job named `manade`, `alerts/promql.yaml` |
-| Loki and Alertmanager, no metric store | The same eleven alerts, each for the whole pool | `alerts/logql.yaml`, `LOG_LEVEL=info` |
-| Grafana-managed alerting only | The rules imported into Grafana | A data source, the rules of either file |
-| Docker or Unraid only | Docker health | An uptime prober on `/healthz`, or something that watches Docker health |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | Thirteen alerts, `up` | A scrape job named `manade`, `alerts/promql.yaml` |
+| Loki and Alertmanager, no metric store | No alerts: manade needs a metric store | An uptime prober on `/healthz` |
+| Grafana-managed alerting only | The rules imported into Grafana | A data source, the rules |
+| Docker or Unraid only | `GET /api/status`, Docker health | An uptime prober on `/healthz`, or something that watches Docker health |
 
 ## Metrics
 
-Set `METRICS_LISTEN_ADDR`, such as `:9464`, to serve `/metrics` in the Prometheus text format. Unset, manade opens no port. The page has no login and the listener checks no `Host` header, so keep the port on your network. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it.
+The control plane serves `/metrics` on its ops port, `7465` unless `OPS_LISTEN_ADDR` says otherwise. The page has no login, so keep the port on your network. Add the name by which your scraper calls manade to `ALLOWED_HOSTS`. An address in numbers passes without it. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. The machines serve no page of their own: the control plane tells what they report.
 
-The `scope` and `profile` labels carry the names from your config: `owner/name`, an organization's name or `enterprises/<slug>`, and your profile names. No job, run or runner name ever becomes a label. Every series is registered at start, and every labelled counter starts at 0, so `increase()` sees the first event after a restart. The page also carries the Go runtime and process families (`go_*`, `process_*`) under the names Go's official Prometheus client uses.
+The labels `scope`, `profile` and `host` carry names: a repository as `owner/name` or an organization, a kind of job, and a machine. `id` carries a number of GitHub or a name from your settings. No job and no runner is ever a label. The page also carries the Go runtime and process families (`go_*`, `process_*`) under the names of Go's official Prometheus client.
 
 | Series | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `manade_build_info` | gauge | `version` | `1`, labelled with manade's version |
-| `manade_capacity_cpus` | gauge | | The CPU budget |
-| `manade_capacity_memory_bytes` | gauge | | The memory budget |
-| `manade_capacity_disk_bytes` | gauge | | The disk budget, only when `capacity.disk` is set |
-| `manade_reserved_cpus` | gauge | | CPUs that live runners reserve |
-| `manade_reserved_memory_bytes` | gauge | | Memory that live runners reserve |
-| `manade_reserved_disk_bytes` | gauge | | Disk that live runners reserve, only when `capacity.disk` is set |
-| `manade_runners` | gauge | `scope`, `profile`, `state` | Runners now: `starting`, `idle` or `busy` |
-| `manade_jobs_queued` | gauge | `scope`, `profile` | Jobs waiting their turn in the queue |
-| `manade_jobs_assigned_unstarted` | gauge | `scope`, `profile` | Jobs GitHub handed the scale set that no runner has taken yet |
-| `manade_jobs_unassignable` | gauge | `scope`, `profile` | Waiting jobs set aside because GitHub left their funded slot unused for two polls |
-| `manade_jobs_unfundable` | gauge | `scope`, `profile`, `reason` | Waiting jobs the pool cannot run now: `not_allowed`, `not_serving` or `image_missing` |
-| `manade_queue_head_wait_seconds` | gauge | | How long the oldest repository job in the queue has waited |
-| `manade_rest_reads_total` | counter | `result` | Queued-job reads: `changed`, `unchanged` or `error`. An `unchanged` read cost no API quota |
-| `manade_queue_read_last_success_timestamp_seconds` | gauge | `scope` | When the last complete read of a repository's queued jobs ended |
-| `manade_runner_starts_total` | counter | `scope`, `profile`, `result` | Runner starts: `ok` or `error` |
-| `manade_runner_exits_total` | counter | `scope`, `profile`, `reason` | How runners ended: `completed`, `failed`, `oom`, `lifetime`, `idle` or `lost` |
-| `manade_job_queue_seconds` | histogram | `profile` | Time from a job's queueing to its runner taking it |
-| `manade_job_duration_seconds` | histogram | `profile`, `result` | Time a job ran: `succeeded`, `failed`, `canceled` or `other` |
-| `manade_poll_last_success_timestamp_seconds` | gauge | `scope`, `profile` | When each scale set's last good poll ended |
-| `manade_reconcile_last_success_timestamp_seconds` | gauge | | When the last good reconciler pass ended |
-| `manade_booting` | gauge | | `1` from the start until the pool has finished starting, then `0` |
-| `manade_scope_serving` | gauge | `scope` | `1` while the scope is served, `0` while it is stopped |
-| `manade_scale_sets_orphaned` | gauge | `scope` | Scale sets in the scope's runner group that the config does not name, as of the start |
-| `manade_profile_elevated` | gauge | `profile`, `grant` | `1` for each extra-access field a profile sets |
-| `manade_image_checked_timestamp_seconds` | gauge | `profile` | When the profile's image last had a good check, `0` until the first, which runs right after the start |
-| `manade_github_errors_total` | counter | `op` | GitHub failures: `session`, `poll`, `jit`, `scaleset`, `visibility`, `installation` or `queue` |
-| `manade_docker_errors_total` | counter | `op` | Docker failures: `pull`, `create`, `start`, `inspect`, `remove`, `list`, `events` or `archive` |
-
-The poll, queue read and reconciler timestamps start at the time manade started, so a loop that never succeeds reads as stale from the start.
-
-Before it serves any job, manade pulls every runner image it lacks, then reads GitHub. A first start on a slow link can take many minutes. While it lasts, `manade_booting` reads `1` and every scope reads stopped. A start that fails exits, and Docker starts the container again. So the rules read the latest `manade_booting` of the last 10 minutes, which outlasts a restart. `ManadePollStalled`, `ManadeScopeNotServing`, `ManadeQueueReadsStale`, `ManadeReconcileStalled` and `ManadeImageStale` wait while it reads `1`. `ManadeBootStalled` fires once it has read `1` for 30 minutes, whether one start never ends or every start fails.
-
-## Logs
-
-manade writes logfmt lines to standard error, in UTC, at `info` by default. It logs one line per runner and job event, such as `Runner started`, `Job started`, `Job finished` and `Container exited`, with the scope, the profile and the runner. A runner that exits with an error also logs the last 50 lines of its own output. Names that come from GitHub or Docker are cleaned of control characters first.
-
-The reconciler writes the `pass record` line at `info` on every fifth pass. That is about every 2.5 minutes, and more often while runners exit, because exits trigger extra passes. Each start writes `manade is starting` as it begins and `manade finished starting` at its end. In between, it writes the boot record `manade is still starting` every 2.5 minutes. All three are at `info`, and the last two carry `boot_seconds`, the seconds since the start. These four lines also carry `pool`, the pool's `POOL_NAME`. The log rules read only these lines, so they need `LOG_LEVEL=info`.
-
-A start that fails writes no end line. The log `ManadeBootStalled` reads the latest of the three boot lines in the last 10 minutes, and fires once it has not been the end line for 30 minutes.
-
-The pass record's fields are numbers:
-
-| Field | Meaning |
-| --- | --- |
-| `poll_age_seconds` | Age of the oldest scale set's last good poll |
-| `scopes_not_serving` | Scopes the pool stopped serving |
-| `starts` | Good runner starts since the last record |
-| `start_errors` | Failed runner starts since the last record |
-| `assigned_unstarted` | Jobs GitHub handed over that no runner has taken, summed over every scale set |
-| `head_wait_seconds` | How long the oldest repository job has waited |
-| `queue_read_age_seconds` | Age of the oldest repository's last complete queue read |
-| `oom_exits` | Runners the kernel killed at their memory limit since the last record |
-| `reconcile_age_seconds` | Age of the last good reconciler pass |
-| `image_check_age_seconds` | Age of the oldest profile image's last good check |
+| `manade_booting` | gauge |  | 1 until the first pool generation's boot pass has run |
+| `manade_build_info` | gauge | `version` | The control plane's build version |
+| `manade_capacity_cpus` | gauge | `host` | The CPUs the pool funds on the host |
+| `manade_capacity_disk_bytes` | gauge | `host` | The disk the pool funds on the host, where its capacity sets one |
+| `manade_capacity_memory_bytes` | gauge | `host` | The memory the pool funds on the host |
+| `manade_condition` | gauge | `code`, `id` | 1 while manade has the problem or warning code with the thing id. GET /api/status/codes/all says what a code means, and what its id is |
+| `manade_enrolments_refused_total` | counter | `reason` | Enrolments the control plane refused, by reason; rate_limited is an address that failed ten times in a minute |
+| `manade_generation_applied_timestamp_seconds` | gauge |  | When the control plane last built a pool generation from the settings, 0 before the first |
+| `manade_github_errors_total` | counter | `op` | Failed GitHub calls by operation |
+| `manade_host_accepting` | gauge | `host` | 1 unless the host is drained |
+| `manade_host_admissible_memory_bytes` | gauge | `host` | The most the host's capacity memory may be: its memory limit less its reserve |
+| `manade_host_build_info` | gauge | `host`, `version` | The connected host's build version |
+| `manade_host_connected` | gauge | `host` | 1 while the host has an open connection |
+| `manade_host_data_free_bytes` | gauge | `host` | Free space on the host's data root |
+| `manade_host_egress_open` | gauge | `host` | 1 for a host whose egress is open |
+| `manade_host_egress_proved_timestamp_seconds` | gauge | `host` | When the passing probe of the host's running policy passed, 0 while none holds |
+| `manade_host_github_addresses` | gauge | `host`, `family` | GitHub addresses the internet: false host holds, by family |
+| `manade_host_github_addresses_refused_total` | counter | `host`, `family` | GitHub addresses the internet: false host refused to add to a full set, by family |
+| `manade_host_github_domains_timestamp_seconds` | gauge | `host` | When the internet: false host's GitHub domain list was read |
+| `manade_host_image_check_deadline_timestamp_seconds` | gauge | `host`, `profile` | When the host's next good check of the profile's image is due, 0 before the first |
+| `manade_host_image_checked_timestamp_seconds` | gauge | `host`, `profile` | The host's last good check of the profile's image, 0 before the first |
+| `manade_host_ipv6_prefix_learned` | gauge | `host` | 1 while the IPv6 host knows its machine's /64 |
+| `manade_host_link_errors_total` | counter | `host` | Failed calls to a connected host's API and broken event streams |
+| `manade_host_oom_kills_total` | counter | `host` | OOM kills in the host's cgroup, its jobs' included |
+| `manade_host_own_memory_bytes` | gauge | `host` | The host's own memory, its jobs' left out |
+| `manade_host_probe_deadline_timestamp_seconds` | gauge | `host` | The deadline of the host's probe in flight, 0 while none runs |
+| `manade_host_probe_failed` | gauge | `host` | 1 while the host's last completed probe of its running policy failed and none passed since |
+| `manade_host_probe_result` | gauge | `host`, `check` | 1 for each check the host's last probe passed |
+| `manade_host_profile_ready` | gauge | `host`, `profile` | 1 while the host reports the profile ready to start runners |
+| `manade_host_rules_restored_total` | counter | `host` | Egress rule sets the host loaded again after finding them changed |
+| `manade_host_runner_start_seconds` | histogram | `host`, `call` | The host's daemon call latency in a runner start |
+| `manade_host_section_current` | gauge | `host` | 1 while the host runs the section the control plane last delivered |
+| `manade_host_section_pending` | gauge | `host`, `kind` | 1 while the host holds a delivered section until its runners end, by what then applies it |
+| `manade_host_section_refused` | gauge | `host` | 1 while the host refuses the section last delivered |
+| `manade_host_serving` | gauge | `host` | 1 while the host takes new jobs |
+| `manade_host_waiting_for_section` | gauge | `host` | 1 while the host has accepted no section and refused none |
+| `manade_housekeeping_deadline_timestamp_seconds` | gauge |  | When the housekeeper's next finished run is due, 0 before it runs |
+| `manade_job_duration_seconds` | histogram | `profile`, `result` | Time from a job's runner assignment to its end, by result |
+| `manade_job_queue_seconds` | histogram | `profile` | Time from a job's queueing to its runner's assignment |
+| `manade_jobs_assigned_unstarted` | gauge | `scope`, `profile` | Jobs GitHub assigned that no runner has started |
+| `manade_jobs_queued` | gauge | `scope`, `profile` | Queued jobs the last whole read listed |
+| `manade_jobs_waiting` | gauge | `profile`, `reason` | Jobs waiting for a runner, by why they wait |
+| `manade_poll_last_success_timestamp_seconds` | gauge | `scope`, `profile` | When the last good poll of a scale set that is served ended, 0 before the first |
+| `manade_queue_head_wait_seconds` | gauge |  | How long the oldest claim on the queue has waited, 0 with none |
+| `manade_queue_read_deadline_timestamp_seconds` | gauge | `scope` | When the next whole read of the queued jobs of a repository that is served is due, 0 before the first |
+| `manade_queue_read_last_success_timestamp_seconds` | gauge | `scope` | When the last whole read of the repository scope's queued jobs ended, 0 before the first |
+| `manade_reconcile_deadline_timestamp_seconds` | gauge | `host` | When the host's reconcile loop is due to end its next pass, time inside host and GitHub calls left out; 0 before the first |
+| `manade_reconcile_last_success_timestamp_seconds` | gauge | `host` | When the host's reconcile loop last ended a pass, 0 before the first |
+| `manade_reserved_cpus` | gauge | `host` | The CPUs the host's runners and slots reserve |
+| `manade_reserved_disk_bytes` | gauge | `host` | The disk the host's runners and slots reserve, where its capacity sets one |
+| `manade_reserved_memory_bytes` | gauge | `host` | The memory the host's runners and slots reserve |
+| `manade_rest_reads_total` | counter | `result` | Queued-jobs list reads by result; unchanged is a 304, which costs no primary rate limit |
+| `manade_runner_exits_total` | counter | `host`, `scope`, `profile`, `reason` | How runners' records closed, by reason |
+| `manade_runner_starts_total` | counter | `host`, `scope`, `profile`, `result` | Runner start attempts by result; a create the host refused or failed is an error |
+| `manade_runners` | gauge | `host`, `state` | Runners on the host by state |
+| `manade_scale_sets_orphaned` | gauge | `scope` | Scale sets the pool recorded that the current settings would not ensure |
+| `manade_scope_serving` | gauge | `scope` | 1 while the scope is served, every profile of an organization |
+| `manade_store_free_bytes` | gauge |  | Free space on the volume that holds the control plane's store |
+| `manade_store_size_bytes` | gauge |  | The size of the control plane's store file |
+| `manade_store_write_failures_total` | counter |  | Writes to the control plane's store whose commit failed |
 
 ## Alerting
 
-Load [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus, the Mimir ruler or vmalert, as [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) shows. If you run Loki and no metric store, load [`alerts/logql.yaml`](../alerts/logql.yaml) into Loki's ruler instead, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) shows. Load one of the two files, not both, because they hold the same alerts under the same names.
+Load [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus, the Mimir ruler or vmalert, as [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) shows.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
-| `ManadeDown` | The scrape fails or finds no target for 5 minutes, or the log shows no pass record or boot record for 10 minutes | critical |
-| `ManadeBootStalled` | manade has not finished a start in 30 minutes, in one start or in starts that keep failing, so it serves no job | critical |
-| `ManadePollStalled` | A scale set's last good poll is over 5 minutes old for 5 minutes, so GitHub hands it no jobs | critical |
-| `ManadeScopeNotServing` | The pool has stopped serving a scope for 10 minutes | critical |
-| `ManadeRunnerStartsFailing` | A scale set's runner starts failed, and none succeeded, in the last 15 minutes | critical |
-| `ManadeAssignedNotStarted` | Jobs GitHub handed a scale set have had no runner for 10 minutes | critical |
-| `ManadeQueueBackedUp` | The oldest repository job in the queue has waited over 30 minutes | warning |
-| `ManadeQueueReadsStale` | A repository's last complete queue read is over 5 minutes old for 10 minutes | warning |
-| `ManadeRunnerOOMKilled` | A runner hit its memory limit in the last hour | warning |
-| `ManadeReconcileStalled` | The reconciler has not finished a good pass in 5 minutes | warning |
-| `ManadeImageStale` | A profile's image has had no good check in 72 hours, or none since the start, for 15 minutes | warning |
+| `ManadeDown` | The scrape fails or finds no target for 5 minutes | critical |
+| `ManadeBootStalled` | manade has not finished a start in 30 minutes, in one start or in starts that keep failing | critical |
+| `ManadeProblem` | A [problem](#problems) lasts for 10 minutes | critical |
+| `ManadeWarning` | A [warning](#warnings) lasts for an hour | warning |
+| `ManadePollStalled` | The last good question for the jobs of a scale set is over 5 minutes old for 5 minutes | critical |
+| `ManadeQueueReadsStale` | The waiting jobs of a repository were due to be read over 5 minutes ago, for 10 minutes | critical |
+| `ManadeRunnerStartsFailing` | Every start of a kind of job on one machine failed in the last 15 minutes, for 5 minutes | critical |
+| `ManadeAssignedNotStarted` | A job that GitHub gave manade has no runner for 15 minutes, and no other one of its kind ends there | critical |
+| `ManadeQueueBackedUp` | The oldest waiting job has waited over 30 minutes | warning |
+| `ManadeRunnerOOMKilled` | A runner reached its memory limit in the last hour | warning |
+| `ManadeReconcileStalled` | manade has not looked after a machine in time, for 5 minutes | warning |
+| `ManadeHousekeepingStalled` | Old jobs were due to be deleted from the history over an hour ago, for 5 minutes | warning |
+| `ManadeImageStale` | A machine had no good look for an image within two days of its time, or none yet, for an hour | warning |
 
-The metric rules name the scope or the profile at fault. The log rules group the lines by their `pool` field, and the pass record sums the whole pool, so each log alert names its pool and covers every scope at once. When one fires, the pool's warning and error lines name the scope or profile.
+`ManadeProblem` and `ManadeWarning` carry the labels `code` and `id`. The two tables below say what they mean.
 
-The log `ManadeDown` also waits while a pool has written one or two `manade is starting` lines in the last 10 minutes. That covers a first start until its first boot record, and also one failed start that Docker retries or a redeploy. A third start in that time is a loop, and it fires.
+`ManadeDown` is the only rule that reads the scrape's `job` label. Name your scrape job `manade`, or change its two `job="manade"` matchers to your job's name. Thresholds, `for:` windows and the `severity` labels are starting points.
 
-A pool that stops stays paged by name in the log `ManadeDown` for a day. After that it is out of the rule's reach, and the rule names the selector instead, while no pool writes. So when you remove a pool or change its `POOL_NAME`, silence `ManadeDown` for the old name in Alertmanager for a day.
+### Problems
 
-`ManadeDown` is the only rule that reads the scrape's `job` label, through the `up` series. Name your scrape job `manade`, or change its two `job="manade"` matchers to your job's name exactly. Thresholds, `for:` windows and the `severity` labels are starting points.
+Jobs run nowhere, or manade cannot repair something by itself, until somebody acts.
 
-In the log rules, the `container` selector is the label your log collector sets. Change it to any selector that finds manade's lines, such as `{service_name="manade"}`, or add matchers to it. The rules group by the lines' `pool` field, never by the selector's labels. So give each pool the selector finds its own `POOL_NAME`, and give no log stream a `pool` label of its own.
+| Code | `id` | What is wrong | What to do |
+| --- | --- | --- | --- |
+| `host_disconnected` | the machine | The machine is not connected | Look whether the machine and its container run and reach the address of the control plane. Pause the machine if it is off on purpose. |
+| `host_check_failed` | the machine | The last check found that jobs could reach what they must not, or it did not end | Read `checks` of the machine in `GET /api/hosts/{name}`: each check that did not pass names what a job could reach. Then ask for a new check. |
+| `host_stopped` | the machine | Settings of the machine break a rule of its network, or this version cannot read them | Open the machine's settings, repair the fields that are named there, and save. |
+| `host_settings_not_applied` | the machine | The machine does not run by its settings | The machine's log says what it refused or what failed. Repair the setting and save, or restart the machine when a rule of the firewall could not be loaded. |
+| `host_room_too_large` | the machine | The room for jobs is more than the machine has | Give the machine less room, or its container more memory or processors. |
+| `host_certificate_not_renewed` | the machine | The machine could not renew its certificate | The machine's log says why. After the certificate has ended, make a new join code for the machine and start it with that. |
+| `host_listener_down` | none | Machines on other computers cannot connect | Read the log for the cause, such as a port that another program uses, and restart the control plane. |
+| `profile_stopped` | the kind of job | Settings of the kind break a rule that protects something | Open the kind of job, repair the fields that are named there, and save. |
+| `profile_not_ready` | the kind of job | No machine can start a job of the kind | The fact `reason` says what is missing: `no_host` is a kind that names no machine. Otherwise look at the machines that it names. |
+| `no_connection` | none | There is no key for GitHub | Add a GitHub App or a token. |
+| `connection_unusable` | the key, as in `GET /api/connections` | GitHub does not take the key any more, or its text is lost | Replace the key with a new one from GitHub. |
+| `account_unreadable` | GitHub's number of the account | The key does not reach the account | Look at GitHub whether the App is still installed there, or whether the token still reaches the account. |
+| `account_without_key` | GitHub's number of the account | No key serves the account any more | Add a key that reaches the account, or have another one take it. |
+| `queue_unread` | GitHub's number of the repository | The waiting jobs of the repository could not be read for over 5 minutes | Look at `account_rights_missing` and at GitHub's status page. manade tries again by itself. |
+| `place_not_served` | `repository:` or `organization:` with GitHub's number, and the kind of job for an organization | The repository or organization gets no runner | The fact `reason` says why: `public` is a repository that is no longer private, and manade serves none of those. |
+| `name_taken` | `repository:` or `organization:` with GitHub's number, and the kind of job | Something that manade did not make has the name at GitHub | If it is a scale set or a runner group of an earlier installation, have manade take it over. Otherwise rename or delete it at GitHub. |
+| `settings_unreadable` | none | This version cannot read some of the settings | Open what `GET /api/settings` names, and save it. |
+| `store_unreadable` | none | The store cannot be read. Only the metric says so, because the API cannot answer then | The log says why. Look at the disk and at who owns the data folder. |
+| `store_end_unknown` | the file of the store | Nobody knows how a save ended | Nothing: manade starts anew by itself. When it comes back, look at the disk. |
+| `store_limit_reached` | the file of the store | The file is full | Keep finished jobs for fewer days, or delete some of them. |
+| `tls_reissue_failed` | none | The certificate could not be made anew, so the one before is still used | The log says why. Until it is repaired, a new name or address is not in the certificate. |
+| `trusted_proxies_refused` | the entry | An entry of the trusted proxies is no address or network, or means everybody | Correct the entry in the settings of the sign-in: an address or a network. |
+| `trusted_proxies_unverifiable` | none | The machine's own addresses cannot be read, so a trusted network does not count | Name each proxy by its address in place of a network. |
+| `host_list_empty` | none | No valid name is left in the settings of the sign-in, so manade answers only at an address in numbers | Enter the name by which you open manade in the settings of the sign-in. |
+
+`queue_unread` has no part in `ManadeProblem`, because `ManadeQueueReadsStale` tells the same and also sees a read that never ends.
+
+### Warnings
+
+Something is not as it should be, and other jobs still run.
+
+| Code | `id` | What is wrong | What to do |
+| --- | --- | --- | --- |
+| `host_waits_for_jobs` | the machine | A change of the network waits for the jobs that run there | Nothing: it ends with the jobs. To go on at once, end them with `POST /api/hosts/{name}/apply-now`. |
+| `account_rights_missing` | GitHub's number of the account | The App lacks rights at the account | Give the App the rights that the fact `rights` names, and accept them at the account. |
+| `runner_variable_not_set` | GitHub's number of the repository | The runner variable of the repository is not what it should be | Set the variable to a kind of job that the repository may use, or let manade write it. |
+| `jobs_without_profile` | GitHub's number of the repository | Jobs have waited over 10 minutes for a kind that is not there, or that may not serve the repository | Correct the words after `runs-on` in the workflow, or make a kind of job with that name for the repository. |
+| `store_limit_near` | the file of the store | The file holds over four fifths of its limit | Keep finished jobs for fewer days, before the file is full. |
+| `store_disk_low` | the file of the store | The disk has less room than the file is large | Make room on the disk that holds the data folder. |
+| `store_log_long` | the file of the store | The log of the file does not get shorter | Look whether the disk is slow. A restart shortens the log. |
+| `data_reach_wide` | the folder | Every user of the server can get at the data, or nobody can tell | `store:folder` is `sqlite-live` in the data folder: give it the mode 700. `data:folder` is the data folder itself: take the right to write from everybody. On a share that keeps no modes nobody can tell, so move the data to a disk of the server. |
+| `tls_root_expiring` | none | The root certificate ends within 90 days | Make a new root certificate, and give it to the browsers and proxies that trust the old one. |
+| `tls_leaf_file_unwritten` | none | The certificate in use could not be written to its file | Look at the disk and at who owns the data folder. |
+| `tls_candidate_root_invalid` | none | The file of the new root certificate cannot be read | Make the new root certificate once more. |
+| `host_list_refused` | the entry | A public address in the settings of the sign-in is not valid | Correct the public address in the settings of the sign-in. It begins with `https://`. |
+| `host_setting_refused` | the entry | An entry of `ALLOWED_HOSTS` is not valid | Correct the entry in `ALLOWED_HOSTS`: a name or an address, without `https://` and without a port. |
+
+`host_waits_for_jobs` is no alert, because it ends by itself.
 
 ### When CI stops
 
-The critical alerts mean CI on the pool has stopped. Until you fix the pool, move the affected workflows back to GitHub-hosted runners and rerun their jobs. A job whose runner comes from a repository variable moves with one setting. With `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}`, delete the `CI_RUNNER` variable and the job runs on `ubuntu-latest`.
-
-## Dashboard
-
-[`grafana-dashboard.json`](../grafana-dashboard.json) imports as the manade dashboard. It needs Grafana 13.2 or later and a Prometheus data source, and reads only `/metrics`. [Importing an app's dashboard](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#importing-an-apps-dashboard) shows how to load it. Pick your data source in **Data source** in the dashboard controls menu, then save the dashboard. It shows whether the pool keeps up with CI, and if not, why. It has three tabs:
-
-1. Overview shows a Needs attention row while an alert fires, the budget in use, the jobs waiting and the runners by profile and state.
-2. Jobs shows the queue wait and the job duration per profile, and the jobs finished by result.
-3. Pool health shows starts and exits by reason, OOM kills, and GitHub and Docker errors. It also shows the age of each poll, queue read and image check, the jobs set aside, the profiles with extra access and the orphaned scale sets.
-
-Needs attention reads Prometheus's `ALERTS` series, so its tiles show only once `alerts/promql.yaml` is loaded into the ruler that writes that series. The dashboard file is versioned with the app, so use the copy from the tag of the image you run.
+A critical alert can mean that no job runs. Until manade is repaired, let the jobs run on GitHub's own runners. A job that takes its runner from the variable moves with one setting: with `runs-on: ${{ vars.MANADE_RUNNER || 'ubuntu-latest' }}`, turn the variable off for the repository in manade, or delete it at GitHub.
 
 ## Knowing the app is alive
 
 | Route | Method | Port | Login | Answers |
 | --- | --- | --- | --- | --- |
-| `/healthz` | `GET`, `HEAD` | `METRICS_LISTEN_ADDR`, unset by default | none, and no `Host` check | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
-| `/metrics` | `GET` | the same port | none, so keep the port on your network | Prometheus text format |
+| `/healthz` | `GET`, `HEAD` | the ops port, `7465` by default | none; `ALLOWED_HOSTS` applies | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
+| `/metrics` | `GET` | the same port | none; keep the port on your network | Prometheus text format |
 
-**What healthy means.** The pool has finished its start and opened every scale set's session. Every scale set's listener has polled GitHub within its deadline, the reconciler has finished a good pass within its deadline, and the pool is not shutting down. The reconciler needs Docker, so a Docker daemon that stops answering makes the pool unhealthy. GitHub being unreachable never makes it unhealthy, because a poll that fails still counts as a poll. It shows on `/metrics` as `manade_github_errors_total` and `ManadePollStalled`, and in the log.
+**What healthy means.** The control plane has finished its start, its store takes saves, and it lets machines connect. Its loops have ended their work in time, and a change of the settings does not hang. It is not shutting down. GitHub being unreachable never makes manade unhealthy: it shows on `/metrics` as `manade_github_errors_total` and as a condition of the repositories that it touches.
 
-**Docker health.** The image checks itself every 30 seconds with `manade health`, which reads the health file the pool rewrites every 10 seconds. A file older than 30 seconds reads as a wedged pool. Docker marks the container unhealthy after 3 failures. It allows 30 minutes after a start, the same bound as `ManadeBootStalled`, for a first pull of every image on a slow link and the wait for a crashed predecessor's session to lapse. The first passing check ends that allowance. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
+**Docker health.** The image of the control plane checks itself every 30 seconds with `manade health`, and the image of a machine with `manade host health`. A machine is healthy once it runs by its settings, with its firewall loaded and its Docker answering. Docker marks a container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
 
 **Who is told.**
 
-| You run | A dead pool | A wedged pool |
-| --- | --- | --- |
-| Prometheus with this app's rules | `ManadeDown` | `ManadePollStalled` or `ManadeReconcileStalled`, and `/healthz` turns 503. `ManadeBootStalled` for a start that never ends or keeps failing |
-| Loki only | `ManadeDown`, when no pass record or boot record arrives, and `ManadeBootStalled` when every start fails | `ManadePollStalled`, `ManadeBootStalled`, or `ManadeDown` once the reconciler stops writing the record |
-| Docker or Unraid only | An uptime prober on `/healthz`, or something that watches Docker health | The same |
+| You run | A dead control plane | A wedged control plane | A machine that is gone |
+| --- | --- | --- | --- |
+| Prometheus with these rules | `ManadeDown` | The rules whose name ends in `Stalled` or `Stale`, and `/healthz` turns 503 | `ManadeProblem` with `host_disconnected` |
+| Docker or Unraid only | An uptime prober on `/healthz`, or something that watches Docker health | The same | `GET /api/status` |
 
-**Probing from outside.** Set `METRICS_LISTEN_ADDR`, then check `GET http://<host>:<port>/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds, alert after 3 failures, and wait 30 minutes after a first start. A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port. Without `METRICS_LISTEN_ADDR` the pool opens no port, so nothing outside the container can probe it. Watch Docker health instead.
-
-Without `DIAG_DIR`, the last 50 log lines of a failed runner are the only record of its failure. Set `DIAG_DIR` to keep each runner's own diagnostics as well.
+**Probing from outside.** Check `GET http://<host>:7465/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds, alert after 3 failures, and wait 5 minutes after a first start. Address manade by a name in `ALLOWED_HOSTS` or by its address in numbers, or it refuses the request (403). A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.
