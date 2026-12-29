@@ -222,13 +222,13 @@ func TestRulesOfTheHostList(t *testing.T) {
 		"named twice":          {func(_ *Host, p *Profile) { p.Hosts = []string{"h", "h"} }, "profiles[p].hosts[1]: duplicate"},
 		"every one":            {func(_ *Host, p *Profile) { p.Hosts = []string{"*"} }, ""},
 		"every one and one":    {func(_ *Host, p *Profile) { p.Hosts = []string{"h", "*"} }, "profiles[p].hosts[1]: star_alone"},
-		"every one, too small": {func(_ *Host, p *Profile) { p.Hosts, p.MilliCPUs = []string{"*"}, 5000 }, "profiles[p].container.milli_cpus: over_room"},
+		"every one, too small": {func(_ *Host, p *Profile) { p.Hosts, p.MilliCPUs = []string{"*"}, 5000 }, ""},
 		"every one, not open":  {func(_ *Host, p *Profile) { p.Hosts, p.Privileged = []string{"*"}, true }, "p! profiles[p].container.privileged: needs_open_host"},
 	})
 }
 
-// A kind of job for every host asks each of them for what protects it, and only one of
-// them for its room.
+// A kind of job for every host asks each of them for what protects it, and none for its
+// room.
 func TestAProfileOnEveryHost(t *testing.T) {
 	t.Parallel()
 	s := changed(func(_ *Host, p *Profile) { p.Hosts, p.Access, p.MilliCPUs = []string{"*"}, []string{"*"}, 5000 })

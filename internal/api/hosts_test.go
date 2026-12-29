@@ -3,9 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
@@ -20,16 +18,32 @@ import (
 
 // poolNow is a pool that runs by the settings as soon as it is given them.
 type poolNow struct {
-	t      *testing.T
-	store  *store.Store
-	now    pool.Snapshot
-	closed []string
-	mu     sync.Mutex
+	t     *testing.T
+	store *store.Store
+	now   pool.Snapshot
+	// named says that a code is being made, which holds the machine's name.
+	named bool
+}
+
+// joining tells the pool while it holds a machine's name.
+type joining struct {
+	*enrol.Enrol
+	pool *poolNow
+}
+
+func (j *joining) CreateToken(ctx context.Context, q *enrol.TokenRequest) (enrol.JoinToken, error) {
+	j.pool.named = true
+	defer func() { j.pool.named = false }()
+	return j.Enrol.CreateToken(ctx, q)
 }
 
 func (p *poolNow) Snapshot() pool.Snapshot { return p.now }
 
+// Running waits for a machine's name where the pool lets one of before go.
 func (p *poolNow) Running(ctx context.Context) bool {
+	if p.named {
+		p.t.Error("the pool is waited for by who holds the name it waits for")
+	}
 	st, err := p.store.Settings(ctx)
 	if err != nil {
 		p.t.Error(err)
@@ -37,12 +51,6 @@ func (p *poolNow) Running(ctx context.Context) bool {
 	}
 	p.now.Revision = st.Revision
 	return true
-}
-
-func (p *poolNow) close(name string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.closed = append(p.closed, name)
 }
 
 type noRecord struct{}
@@ -73,9 +81,6 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 		t.Fatalf("added %+v at %q, want nas with the usual settings and no code", added, w.Header().Get("Location"))
 	}
 	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"nas","join":false}`)), http.StatusConflict, "host_name_in_use")
-	if !slices.Contains(a.pool.closed, "nas") {
-		t.Error("a machine of before was not let go when the name was given anew")
-	}
 
 	saved := want[wire.HostView](t, a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", added.Host.Tag, `{"value":{"room":{"milli_cpus":4000,"memory_bytes":8589934592,"disk_bytes":0,"max_runners":2},`+usualNetwork+`}}`)), http.StatusOK)
 	if saved.Value.Room == nil || saved.Value.Room.MilliCPUs != 4000 || len(saved.Value.Network.DNS) != 1 || saved.Tag == added.Host.Tag || !saved.Accepting {
@@ -87,10 +92,16 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 		t.Errorf("a room with no processor: %d %s, want its field refused", w.Code, w.Body)
 	}
 
-	for _, act := range []string{"pause", "pause", "resume"} {
-		if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/nas/"+act, "")), http.StatusOK); h.Accepting != (act == "resume") || h.Value.Room == nil {
+	paused := ""
+	for i, act := range []string{"pause", "pause", "resume"} {
+		h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/nas/"+act, "")), http.StatusOK)
+		if h.Accepting != (act == "resume") || h.Value.Room == nil {
 			t.Errorf("after %s %+v, want the machine otherwise as it was", act, h)
 		}
+		if i == 1 && h.Tag != paused {
+			t.Error("a pause of a paused machine is another save")
+		}
+		paused = h.Tag
 	}
 
 	a.saved(t, func(s *config.Settings) {
@@ -136,11 +147,43 @@ func TestAMachineOnAnotherComputer(t *testing.T) {
 		t.Errorf("a new code %+v, want another than the first", next)
 	}
 	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/nobody/join", "")), http.StatusNotFound, "host_not_found")
+	if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/cancel-join", "")), http.StatusOK); !h.State.JoinEndsAt.IsZero() {
+		t.Errorf("%+v, want no code open any more", h.State)
+	}
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/nobody/cancel-join", "")), http.StatusNotFound, "host_not_found")
 	for _, name := range []string{"manade-control-plane", "-x"} {
 		w := a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"`+name+`","join":false}`))
 		if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || len(e.Fields) != 1 || e.Fields[0].Path != "name" {
 			t.Errorf("a machine called %q: %d %s, want its name refused", name, w.Code, w.Body)
 		}
+	}
+}
+
+// A machine that somebody takes away while another one asks for its code gets none.
+func TestNoCodeForAMachineThatGoes(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(s *config.Settings) {
+		s.Installation.HostAddress, s.Hosts["shed"] = "192.0.2.1:7464", s.Hosts["default"]
+	})
+	a.saved(t, func(s *config.Settings) { delete(s.Hosts, "shed") })
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusNotFound, "host_not_found")
+	o, err := a.store.Overview(t.Context())
+	if err != nil || len(o.Joins) != 0 {
+		t.Errorf("codes %v, %v; want none", o.Joins, err)
+	}
+}
+
+// The last machine that is large enough for a kind of job on every machine can go, and
+// the kind waits for another one.
+func TestTheLargestMachineGoes(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(s *config.Settings) {
+		small := s.Hosts["default"]
+		small.Room = &config.Room{MilliCPUs: 1000, Memory: 1 << 30}
+		s.Hosts["small"] = small
+	})
+	if w := a.serve(a.tagged(t, http.MethodDelete, "/hosts/default", a.host(t, "default").Tag, "")); w.Code != http.StatusNoContent {
+		t.Errorf("taken away: %d %s, want 204", w.Code, w.Body)
 	}
 }
 
@@ -163,6 +206,7 @@ func TestEveryAnswerAboutAMachineHasItsShape(t *testing.T) {
 		{Row: "hosts.pause", Request: a.request(t, http.MethodPost, "/hosts/default/pause", "")},
 		{Row: "hosts.resume", Request: a.request(t, http.MethodPost, "/hosts/default/resume", "")},
 		{Row: "hosts.join", Request: a.request(t, http.MethodPost, "/hosts/default/join", "")},
+		{Row: "hosts.cancel_join", Request: a.request(t, http.MethodPost, "/hosts/default/cancel-join", "")},
 		{Row: "hosts.delete", Request: a.tagged(t, http.MethodDelete, "/hosts/default", "old", "")},
 	})
 }

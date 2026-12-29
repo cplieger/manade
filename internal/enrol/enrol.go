@@ -213,24 +213,19 @@ func (e *Enrol) checkListener(a *authority) error {
 }
 
 // LetGo closes the connections under the name of a host that the settings hold no more,
-// unless another one has joined under it since.
-func (e *Enrol) LetGo(ctx context.Context, name string) error {
-	unlock, err := e.o.Locks.Lock(ctx, name)
-	if err != nil {
-		return err
+// unless another one has joined under it since. Where it cannot find that out by the end
+// of ctx it closes them all the same: a host that has joined comes back by itself.
+func (e *Enrol) LetGo(ctx context.Context, name string) {
+	if unlock, err := e.o.Locks.Lock(ctx, name); err == nil {
+		defer unlock()
 	}
-	defer unlock()
 	var held bool
 	if err := e.o.Store.ViewEnrol(ctx, func(v *store.EnrolView) (err error) {
 		_, held, err = v.Pin(name)
 		return err
-	}); err != nil {
-		return err
-	}
-	if !held {
+	}); err != nil || !held {
 		e.o.CloseHost(name)
 	}
-	return nil
 }
 
 // verdict is the outcome of a request's checks.
@@ -479,7 +474,7 @@ func (e *Enrol) spend(ctx context.Context, hash []byte, st *enrolState, key []by
 		}
 		st.join.UsedAt = now
 		return errors.Join(tx.PutJoin(hash, &st.join), tx.PutPin(&store.Pin{EnrolledAt: now, Name: st.join.Name, Key: key}),
-			tx.JournalEnrolled(&st.join, st.pinned))
+			tx.NewHost(st.join.Name), tx.JournalEnrolled(&st.join, st.pinned))
 	})
 	return refused, err
 }

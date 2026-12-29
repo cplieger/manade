@@ -205,7 +205,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	srv := hosts.srv
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(first, &pool.Deps{
-		Links: hostLinks{srv: srv, enrol: hosts.enrol, log: r.log}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
+		Links: hostLinks{srv: srv, enrol: hosts.enrol}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.signal, Log: r.log,
 	})
 	ports, err := openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol})

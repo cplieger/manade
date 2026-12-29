@@ -73,6 +73,7 @@ Version\: `1.0`
   - [`POST /api/forges/connect` forge.connect](#post-apiforgesconnect-forgeconnect)
   - [`DELETE /api/forges/{key}` forge.delete](#delete-apiforgeskey-forgedelete)
 - [Area `hosts`](#area-hosts)
+  - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join)
   - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate)
   - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete)
   - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget)
@@ -3212,6 +3213,50 @@ Errors of forge.delete
 
 The machines that run the jobs, and the codes that they join with.
 
+### `POST /api/hosts/{name}/cancel-join` hosts.cancel\_join
+
+End a machine's join code
+
+Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.
+
+Access\: an API key with scope `machines`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of hosts.cancel\_join
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.cancel\_join
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HostView`](#shape-hostview) |
+
+Errors of hosts.cancel\_join
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `POST /api/hosts` hosts.create
 
 Add a machine
@@ -3351,7 +3396,7 @@ Errors of hosts.get
 
 Make a join code for a machine
 
-Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go.
+Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel\_join.
 
 Access\: an API key with scope `machines`
 

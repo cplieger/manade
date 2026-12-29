@@ -2,11 +2,13 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"strconv"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/config"
 )
 
 // CA is the pool's certificate authority: its self-signed certificate, DER,
@@ -140,6 +142,18 @@ func (e *EnrolTx) PutJoin(hash []byte, j *Join) error {
 // DropJoins ends the join tokens of the host named name that nobody has used.
 func (e *EnrolTx) DropJoins(name string) error {
 	return e.t.exec(`delete from joins where host = ? and used_at is null`, name)
+}
+
+// NewHost gives the entry of the host named name another tag, since another host has the
+// name now: what somebody saves who saw the one before does not reach it.
+func (e *EnrolTx) NewHost(name string) error {
+	return e.t.exec(`update entries set tag = ?, was = '', mark = '' where path = ?`, rand.Text(), config.HostPath(name))
+}
+
+// HasHost reports whether the settings have the host named name.
+func (e *EnrolView) HasHost(name string) (bool, error) {
+	_, found, err := sqlitestore.One(e.t.ctx, e.t, one, `select 1 from entries where path = ?`, config.HostPath(name))
+	return found, err
 }
 
 // PutPin records p under its host's name.

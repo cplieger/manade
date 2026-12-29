@@ -29,6 +29,16 @@ func tagOf(t *testing.T, s *Store, e Entry) string {
 	return o.Tags[e]
 }
 
+// bornOf tells the entry e from another one of its name.
+func bornOf(t *testing.T, s *Store, e Entry) string {
+	t.Helper()
+	g, err := s.GitHub(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g.Born[e]
+}
+
 // Two people who save one host do not write over each other, and a save whose answer
 // was lost is known when it comes again. Another host's save is in nobody's way.
 func TestAnEntryIsSavedUnderItsTag(t *testing.T) {
@@ -49,7 +59,7 @@ func TestAnEntryIsSavedUnderItsTag(t *testing.T) {
 		}
 	}
 	add("nas")
-	first := tagOf(t, s, "hosts[nas]")
+	first, born := tagOf(t, s, "hosts[nas]"), bornOf(t, s, "hosts[nas]")
 	add("nas2")
 	if err := pauses(t, s, first, "one", false); err != nil {
 		t.Fatalf("beside another host: %v", err)
@@ -72,6 +82,16 @@ func TestAnEntryIsSavedUnderItsTag(t *testing.T) {
 	if err := pauses(t, s, second, "three", false); err != nil || tagOf(t, s, "hosts[nas]") == second {
 		t.Errorf("a save that changes nothing: %v, want a new tag all the same", err)
 	}
+	third := tagOf(t, s, "hosts[nas]")
+	if err := pauses(t, s, third, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := pauses(t, s, third, "", true); !errors.Is(err, library.ErrStale) {
+		t.Errorf("two saves of no mark under one tag: %v, want the second refused", err)
+	}
+	if got := bornOf(t, s, "hosts[nas]"); born == "" || got != born {
+		t.Errorf("the host is %q after its saves and was %q, want the same one", got, born)
+	}
 	if now, err := s.Settings(t.Context()); err != nil || now.Settings.Hosts["nas"].Accepting {
 		t.Errorf("%+v, %v; want the host paused", now.Settings.Hosts, err)
 	}
@@ -88,13 +108,16 @@ func TestATagIsOfOneHostAlone(t *testing.T) {
 		}
 	}
 	put(func(set *config.Settings) { set.Hosts["nas"] = set.Hosts["default"] })
-	first := tagOf(t, s, "hosts[nas]")
+	first, born := tagOf(t, s, "hosts[nas]"), bornOf(t, s, "hosts[nas]")
 	put(func(set *config.Settings) { delete(set.Hosts, "nas") })
 	if err := pauses(t, s, first, "one", false); !errors.Is(err, ErrNoEntry) || tagOf(t, s, "hosts[nas]") != "" {
 		t.Errorf("a save of a host that is gone: %v, want ErrNoEntry", err)
 	}
 	put(func(set *config.Settings) { set.Hosts["nas"] = set.Hosts["default"] })
 	second := tagOf(t, s, "hosts[nas]")
+	if bornOf(t, s, "hosts[nas]") == born {
+		t.Error("a host added again passes for the one before")
+	}
 	if err := pauses(t, s, first, "one", false); !errors.Is(err, library.ErrStale) || second == first {
 		t.Errorf("a save of the one before: %v under %q, now %q; want it refused", err, first, second)
 	}

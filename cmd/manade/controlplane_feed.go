@@ -319,9 +319,9 @@ func (a *feed) Reading(key string) (asked, ended time.Time) {
 	return r.asked, r.ended
 }
 
-// Running gives the pool the settings as they are now where it has them not yet, and
+// runs gives the pool the settings as they are now where it has them not yet, and
 // reports whether it runs by them. It waits for that, but not for long.
-func (a *feed) Running(ctx context.Context) bool {
+func (a *feed) runs(ctx context.Context) bool {
 	done, err := a.publish(ctx)
 	if err != nil {
 		a.signal() // which publishes again
@@ -406,6 +406,11 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 	}
 	a.last = now
 	a.config.Store(s.Config)
+	s.Identity = map[string]string{}
+	for i := range s.Config.Hosts {
+		name := s.Config.Hosts[i].Name
+		s.Identity[name] = known.Born[store.Entry(config.HostPath(name))]
+	}
 	s.Place = func(key string) (config.Scope, bool) { return a.places.Load().Scope(key) }
 	return s, changed, nil
 }

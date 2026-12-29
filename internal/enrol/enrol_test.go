@@ -153,6 +153,28 @@ func TestANewTokenTakesANameOver(t *testing.T) {
 	}
 }
 
+// Who read a host before another one took its name saves nothing over that.
+func TestAnotherHostHasAnotherTag(t *testing.T) {
+	f := newEnrol(t)
+	if err := f.store.Serve(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	tag := func() string {
+		t.Helper()
+		o, err := f.store.Overview(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o.Tags["hosts[default]"]
+	}
+	tok := f.token(t, "default")
+	before := tag()
+	answerOf(t, f.enrol(t, &tok, hostKey(t)))
+	if after := tag(); before == "" || after == before {
+		t.Errorf("the tag is %q before and after another host joined, want a new one", after)
+	}
+}
+
 // A token and what is saved with it are there together or not at all.
 func TestATokenIsSavedWithItsHost(t *testing.T) {
 	f := newEnrol(t)
@@ -176,14 +198,19 @@ func TestATokenIsSavedWithItsHost(t *testing.T) {
 // stays.
 func TestAHostThatWasTakenAwayIsLetGo(t *testing.T) {
 	f := newEnrol(t)
-	if err := f.e.LetGo(t.Context(), "nas"); err != nil || !slices.Equal(f.closer.closed(), []string{"nas"}) {
-		t.Errorf("LetGo = %v, closed %q; want nas closed", err, f.closer.closed())
+	if f.e.LetGo(t.Context(), "nas"); !slices.Equal(f.closer.closed(), []string{"nas"}) {
+		t.Errorf("closed %q, want nas closed", f.closer.closed())
 	}
 	tok := f.token(t, "nas")
 	answerOf(t, f.enrol(t, &tok, hostKey(t)))
 	before := len(f.closer.closed())
-	if err := f.e.LetGo(t.Context(), "nas"); err != nil || len(f.closer.closed()) != before {
-		t.Errorf("LetGo of one that joined since = %v, closed %q; want it left", err, f.closer.closed())
+	if f.e.LetGo(t.Context(), "nas"); len(f.closer.closed()) != before {
+		t.Errorf("closed %q, want one that joined since left", f.closer.closed())
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if f.e.LetGo(ctx, "nas"); len(f.closer.closed()) != before+1 {
+		t.Errorf("closed %q where nobody can say who has the name, want it closed", f.closer.closed())
 	}
 }
 

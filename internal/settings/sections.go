@@ -193,8 +193,8 @@ func Refused(before, found []config.Finding, changed []string) (bad errcode.Fiel
 // partLimit is the most bytes of a host's part, with room for what goes around it.
 const partLimit = hostapi.SectionLimit - 1<<10
 
-// TooLarge refuses the hosts whose part is more than a host takes.
-func TooLarge(set *config.Settings) (bad errcode.FieldErrors, err error) {
+// TooLarge names the hosts whose part is more than a host takes.
+func TooLarge(set *config.Settings) (hosts []string, err error) {
 	all := set.Config(nil, nil)
 	for i := range all.Hosts {
 		part, err := all.Part(&all.Hosts[i])
@@ -202,10 +202,10 @@ func TooLarge(set *config.Settings) (bad errcode.FieldErrors, err error) {
 			return nil, err
 		}
 		if len(part) > partLimit {
-			bad = append(bad, errcode.Field{Path: config.HostPath(all.Hosts[i].Name), Code: CodePartTooLarge})
+			hosts = append(hosts, all.Hosts[i].Name)
 		}
 	}
-	return bad, nil
+	return hosts, nil
 }
 
 // within reports that path is at or below at.

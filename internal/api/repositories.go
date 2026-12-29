@@ -68,7 +68,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 
 func saveRepository(ctx context.Context, o *Options, id wire.GitHubID, tag string, v *wire.RepositorySettings) (wire.RepositoryView, error) {
 	key := config.RepositoryKey(int64(id))
-	err := saveEntry(ctx, o, &store.EntryEdit{Entry: repositoryEntry(key), Tag: tag}, func(set *config.Settings) error {
+	err := saveEntry(ctx, o, &store.EntryEdit{Entry: repositoryEntry(key), Whole: true, Tag: tag}, func(set *config.Settings) error {
 		if !v.Served {
 			delete(set.Repositories, key)
 			return nil

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"net/http"
@@ -24,8 +25,6 @@ import (
 // Joining is how machines on other computers join.
 type Joining interface {
 	CreateToken(ctx context.Context, q *enrol.TokenRequest) (enrol.JoinToken, error)
-	// LetGo closes the connections of a machine that was taken away.
-	LetGo(ctx context.Context, name string) error
 }
 
 type (
@@ -66,8 +65,13 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "hosts.join", Method: http.MethodPost, Path: one + "/join", Access: scoped(signin.RightMachines), ShownOnce: true,
-			Summary: "Make a join code for a machine", Description: "Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go.",
+			Summary: "Make a join code for a machine", Description: "Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
 			Params: params, Response: code, Codes: []errcode.Code{codes.HostNotFound, codes.HostAddressUnusable, codes.HostListenerDown},
+		},
+		{
+			Name: "hosts.cancel_join", Method: http.MethodPost, Path: one + "/cancel-join", Access: scoped(signin.RightMachines),
+			Summary: "End a machine's join code", Description: "Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.",
+			Params: params, Response: view, Codes: unknown,
 		},
 		{
 			Name: "hosts.pause", Method: http.MethodPost, Path: one + "/pause", Access: scoped(signin.RightJobs),
@@ -97,7 +101,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		}),
 		httpwire.Bind("hosts.save", func(ctx context.Context, c httpwire.Call[wire.HostParams, httpwire.None, wire.SaveHost, httpwire.None]) (wire.HostView, error) {
 			name := string(c.Params.Name)
-			if err := saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), Tag: c.IfMatch}, func(set *config.Settings) error {
+			if err := saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), Whole: true, Tag: c.IfMatch}, func(set *config.Settings) error {
 				h := set.Hosts[name]
 				h.Room, h.Network = c.Body.Value.Room, c.Body.Value.Network
 				set.Hosts[name] = h
@@ -111,10 +115,21 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			return httpwire.None{}, removeHost(ctx, o, string(c.Params.Name), c.IfMatch)
 		}),
 		httpwire.Bind("hosts.join", func(ctx context.Context, c hostCall) (wire.JoinCode, error) {
-			if _, err := hostView(ctx, o, c.Params.Name); err != nil {
-				return wire.JoinCode{}, err
+			name := string(c.Params.Name)
+			return joinCode(ctx, o, name, func(ctx context.Context, with func(*store.EnrolTx) error) error {
+				return o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
+					if has, err := tx.HasHost(name); err != nil || !has {
+						return cmp.Or(err, missing(hostEntry(name)))
+					}
+					return with(tx)
+				})
+			})
+		}),
+		httpwire.Bind("hosts.cancel_join", func(ctx context.Context, c hostCall) (wire.HostView, error) {
+			if err := o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error { return tx.DropJoins(string(c.Params.Name)) }); err != nil {
+				return wire.HostView{}, err
 			}
-			return joinCode(ctx, o, string(c.Params.Name), nil)
+			return hostView(ctx, o, c.Params.Name)
 		}),
 		httpwire.Bind("hosts.pause", accepting(o, false)),
 		httpwire.Bind("hosts.resume", accepting(o, true)),
@@ -126,6 +141,9 @@ func hostEntry(name string) store.Entry { return store.Entry(config.HostPath(nam
 func accepting(o *Options, on bool) httpwire.Handler[wire.HostParams, httpwire.None, httpwire.None, httpwire.None, wire.HostView] {
 	return func(ctx context.Context, c hostCall) (wire.HostView, error) {
 		name := string(c.Params.Name)
+		if h, err := hostView(ctx, o, c.Params.Name); err != nil || h.Accepting == on {
+			return h, err
+		}
 		if err := saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name)}, func(set *config.Settings) error {
 			h, ok := set.Hosts[name]
 			if !ok {
@@ -141,30 +159,14 @@ func accepting(o *Options, on bool) httpwire.Handler[wire.HostParams, httpwire.N
 	}
 }
 
-// makeWay lets a machine go that was taken away under name and still ends its last jobs:
-// it must not pass for the new one.
-func makeWay(ctx context.Context, o *Options, name string) error {
-	now, err := o.Store.Settings(ctx)
-	if err != nil {
-		return err
-	}
-	if _, had := now.Settings.Hosts[name]; had {
-		return errHostThere
-	}
-	return o.Joining.LetGo(ctx, name)
-}
-
 func addHost(ctx context.Context, o *Options, n *wire.NewHost) (hostAnswer, error) {
 	var out hostAnswer
 	name := string(n.Name)
 	if !config.IsHostName(name) || name == hostlink.ControlPlaneName {
 		return out, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a machine cannot have this name", Fields: []errcode.Field{{Path: "name", Code: errcode.FieldPattern}}}
 	}
-	if err := makeWay(ctx, o, name); err != nil {
-		return out, err
-	}
 	save := func(ctx context.Context, with func(*store.EnrolTx) error) error {
-		return saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), With: with}, func(set *config.Settings) error { return putHost(set, name, n.Value) })
+		return putEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), Whole: true, With: with}, func(set *config.Settings) error { return putHost(set, name, n.Value) })
 	}
 	var err error
 	if !n.Join {
@@ -176,6 +178,9 @@ func addHost(ctx context.Context, o *Options, n *wire.NewHost) (hostAnswer, erro
 	if err != nil {
 		return hostAnswer{}, err
 	}
+	// Only now: the pool lets a machine of before go, which waits for the name while a
+	// code is made for it.
+	o.Pool.Running(ctx)
 	out.Location = prefix + "/hosts/" + url.PathEscape(name)
 	out.Body.Host, err = hostView(ctx, o, n.Name)
 	return out, err
@@ -199,7 +204,7 @@ func putHost(set *config.Settings, name string, v *wire.HostSettings) error {
 	return nil
 }
 
-// joinCode makes a join code for the machine name, inside save where it is not nil.
+// joinCode makes a join code for the machine name, saved by save.
 func joinCode(ctx context.Context, o *Options, name string, save func(context.Context, func(*store.EnrolTx) error) error) (wire.JoinCode, error) {
 	now, err := o.Store.Settings(ctx)
 	if err != nil {

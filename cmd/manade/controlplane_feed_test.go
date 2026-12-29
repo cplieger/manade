@@ -270,8 +270,8 @@ func TestASaveGoesToThePool(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if running := a.Running(t.Context()); !running || len(*given) != 1 {
-		t.Fatalf("Running = %v, and the pool got %d; want it running by one", running, len(*given))
+	if running := a.runs(t.Context()); !running || len(*given) != 1 {
+		t.Fatalf("runs = %v, and the pool got %d; want it running by one", running, len(*given))
 	}
 	got := (*given)[0]
 	if got.Revision <= now.Revision || len(got.Config.Repos) != 1 || a.config.Load().Installation.HostAddress != "192.0.2.7:7464" {
@@ -285,9 +285,21 @@ func TestASaveGoesToThePool(t *testing.T) {
 			t.Errorf("the part of %s has revision %d, want %d", name, sec.Body.Revision, got.Revision)
 		}
 	}
+	for _, change := range []func(*config.Settings) error{
+		func(set *config.Settings) error { delete(set.Hosts, "default"); return nil },
+		func(set *config.Settings) error { set.Hosts["default"] = config.NewHost(); return nil },
+	} {
+		if err := st.Edit(t.Context(), "test", change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.runs(t.Context())
+	if was, is := got.Identity["default"], (*given)[len(*given)-1].Identity["default"]; was == "" || is == "" || is == was {
+		t.Errorf("a host has the identity %q, and %q once it was taken away and added again; want another", was, is)
+	}
 	*given = nil
-	if running := a.Running(t.Context()); !running || len(*given) != 0 {
-		t.Errorf("Running once more = %v, and the pool got %d; want it running by what it has", running, len(*given))
+	if running := a.runs(t.Context()); !running || len(*given) != 0 {
+		t.Errorf("runs once more = %v, and the pool got %d; want it running by what it has", running, len(*given))
 	}
 }
 

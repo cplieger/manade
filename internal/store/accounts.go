@@ -230,7 +230,9 @@ func repositories(ctx context.Context, q sqlitestore.Queryer) ([]serving.Reposit
 
 // GitHub is what the store knows of GitHub at one moment, with the settings.
 type GitHub struct {
-	Settings     *settings.State
+	Settings *settings.State
+	// Born tells each entry of the settings from another one that had its name before.
+	Born         map[Entry]string
 	Credentials  []Credential
 	Accounts     []Account
 	Repositories []serving.Repository
@@ -257,6 +259,9 @@ func (s *Store) gitHub(t tx) (g GitHub, err error) {
 		return g, err
 	}
 	if g.Repositories, err = repositories(t.ctx, t); err != nil {
+		return g, err
+	}
+	if g.Born, err = texts(t, `select path, born from entries`); err != nil {
 		return g, err
 	}
 	g.Serves, err = serves(t.ctx, t)

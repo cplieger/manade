@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 
@@ -115,16 +114,16 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 // tooLarge refuses the hosts of set that have more than a host takes, for each profile
 // that they run too.
 func tooLarge(set *config.Settings) (found []config.Finding, err error) {
-	bad, err := settings.TooLarge(set)
-	for _, f := range bad {
-		on := []string{f.Path}
+	hosts, err := settings.TooLarge(set)
+	for _, host := range hosts {
+		on := []string{config.HostPath(host)}
 		for name, p := range set.Profiles {
-			if slices.ContainsFunc(slices.Collect(maps.Keys(set.Hosts)), func(h string) bool { return config.HostPath(h) == f.Path && p.On(h) }) {
+			if p.On(host) {
 				on = append(on, config.ProfilePath(name))
 			}
 		}
 		slices.Sort(on)
-		found = append(found, config.Finding{Field: f, RestsOn: on})
+		found = append(found, config.Finding{Path: config.HostPath(host), Code: settings.CodePartTooLarge, RestsOn: on})
 	}
 	return found, err
 }

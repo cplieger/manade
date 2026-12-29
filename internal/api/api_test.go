@@ -126,7 +126,7 @@ func (a *app) start(t *testing.T) {
 	a.pool = &poolNow{t: t, store: a.store}
 	a.pool.Running(t.Context())
 	join, err := enrol.New(&enrol.Options{
-		Store: a.store, Secrets: secrets, Locks: keylock.New(strings.Compare), Record: noRecord{}, CloseHost: a.pool.close, TLSServing: func() bool { return true }, Log: log,
+		Store: a.store, Secrets: secrets, Locks: keylock.New(strings.Compare), Record: noRecord{}, CloseHost: func(string) {}, TLSServing: func() bool { return true }, Log: log,
 	})
 	if err == nil {
 		err = join.Start(t.Context())
@@ -134,7 +134,7 @@ func (a *app) start(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: join, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}}, "v0.0.0-test"); err != nil {
+	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: &joining{Enrol: join, pool: a.pool}, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}}, "v0.0.0-test"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -390,5 +390,21 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	}
 	if now, err := a.store.Settings(t.Context()); err != nil || now.Settings.Hosts["default"].Accepting {
 		t.Errorf("the machine takes jobs after the file, %v; want it paused", err)
+	}
+}
+
+// Whoever read a machine before somebody brought a file saves nothing over it.
+func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(s *config.Settings) { written(s); s.Hosts["nas"] = s.Hosts["default"] })
+	changed, same := a.host(t, "default").Tag, a.host(t, "nas").Tag
+	file := a.export(t)
+	file["sections"].(map[string]any)["hosts"].(map[string]any)["default"].(map[string]any)["accepting"] = false
+	if w := a.bring(t, file); w.Code != http.StatusOK {
+		t.Fatalf("the file was refused: %d %s", w.Code, w.Body)
+	}
+	refused(t, a.serve(a.tagged(t, http.MethodPut, "/hosts/default", changed, `{"value":{`+usualNetwork+`}}`)), http.StatusPreconditionFailed, "stale_version")
+	if got := a.host(t, "nas").Tag; got != same {
+		t.Errorf("the tag of a machine that the file left as it was is %q, was %q", got, same)
 	}
 }

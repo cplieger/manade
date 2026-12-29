@@ -212,16 +212,12 @@ func (m *Mount) Bind() bool { return m.Source != "" && m.Source[0] == '/' }
 type Amount int64
 
 // Range is what a page can hold exactly. Each field has a narrower rule of its own.
-//
-//deadset:ignore DS1102 -- httpwire asks each type of a call for it by reflection
 func (Amount) Range() (least, most int64) { return 0, maxBytes }
 
 // Count is a number of runners.
 type Count int
 
 // Range is what a page can hold exactly. Each field has a narrower rule of its own.
-//
-//deadset:ignore DS1102 -- httpwire asks each type of a call for it by reflection
 func (Count) Range() (least, most int64) { return 0, 1<<31 - 1 }
 
 // Millis is a duration in milliseconds.
@@ -234,8 +230,6 @@ func (m Millis) Duration() time.Duration {
 
 // Range is what a call may carry at all: up to a year. Each field has a narrower rule
 // of its own.
-//
-//deadset:ignore DS1102 -- httpwire asks each type of a call for it by reflection
 func (Millis) Range() (least, most int64) { return 0, 365 * 24 * 60 * 60 * 1000 }
 
 // MillisOf answers d in whole milliseconds.

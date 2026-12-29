@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -79,7 +80,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err := mayRunCommands(ctx, &c.Body.Value); err != nil {
 				return wire.ProfileView{}, err
 			}
-			if err := saveEntry(ctx, o, &store.EntryEdit{Entry: profileEntry(name), Tag: c.IfMatch}, func(set *config.Settings) error {
+			if err := saveEntry(ctx, o, &store.EntryEdit{Entry: profileEntry(name), Whole: true, Tag: c.IfMatch}, func(set *config.Settings) error {
 				set.Profiles[name] = c.Body.Value
 				return nil
 			}); err != nil {
@@ -115,7 +116,7 @@ func addProfile(ctx context.Context, o *Options, n *wire.NewProfile) (profileAns
 	if err := mayRunCommands(ctx, &p); err != nil {
 		return profileAnswer{}, err
 	}
-	if err := saveEntry(ctx, o, &store.EntryEdit{Entry: profileEntry(name)}, func(set *config.Settings) error {
+	if err := saveEntry(ctx, o, &store.EntryEdit{Entry: profileEntry(name), Whole: true}, func(set *config.Settings) error {
 		if _, had := set.Profiles[name]; had {
 			return &httpwire.Error{Code: codes.ProfileNameInUse, Message: "there is a kind of job of this name"}
 		}
@@ -132,7 +133,7 @@ func addProfile(ctx context.Context, o *Options, n *wire.NewProfile) (profileAns
 }
 
 func removeProfile(ctx context.Context, o *Options, name, tag string) error {
-	err := saveEntry(ctx, o, &store.EntryEdit{Entry: profileEntry(name), Tag: tag}, func(set *config.Settings) error {
+	err := saveEntry(ctx, o, &store.EntryEdit{Entry: profileEntry(name), Whole: true, Tag: tag}, func(set *config.Settings) error {
 		delete(set.Profiles, name)
 		return nil
 	})
@@ -144,28 +145,26 @@ func removeProfile(ctx context.Context, o *Options, name, tag string) error {
 	if fault != nil {
 		return fault
 	}
-	in, names := codes.InUse{By: []string{}}, namesOf(&known)
-	for _, id := range users(&known, name) {
-		in.By = append(in.By, names[id])
-	}
-	return &httpwire.Error{Code: codes.ProfileInUse, Message: "repositories use this kind of job, or their last jobs do", Detail: in}
+	return &httpwire.Error{Code: codes.ProfileInUse, Message: "repositories use this kind of job, or their last jobs do", Detail: codes.InUse{By: users(&known, name)}}
 }
 
 // users are the repositories that use the kind of job name, leave it, or have it as
-// their usual one.
-func users(o *store.Overview, name string) (ids []int64) {
+// their usual one: by name, or by their key where no key for GitHub reaches them.
+func users(o *store.Overview, name string) []string {
+	names, by := namesOf(o), []string{}
+	add := func(id int64) { by = append(by, cmp.Or(names[id], config.RepositoryKey(id))) }
 	for _, r := range o.Serves {
 		if r.Profile == name {
-			ids = append(ids, r.Repository)
+			add(r.Repository)
 		}
 	}
-	for i := range o.Repositories {
-		if r, ok := o.Settings.Settings.Repositories[config.RepositoryKey(o.Repositories[i].ID)]; ok && r.DefaultProfile == name {
-			ids = append(ids, o.Repositories[i].ID)
+	for _, id := range everyRepository(o) {
+		if r, ok := o.Settings.Settings.Repositories[config.RepositoryKey(id)]; ok && r.DefaultProfile == name {
+			add(id)
 		}
 	}
-	slices.Sort(ids)
-	return slices.Compact(ids)
+	slices.Sort(by)
+	return slices.Compact(by)
 }
 
 // namesOf is what people call each repository that a key reaches, "owner/name".
