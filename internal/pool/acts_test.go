@@ -223,5 +223,5 @@ func TestAHostIsCheckedAnewWhileOneRuns(t *testing.T) {
 	r.prove()
 	if h := r.view("default"); h.CheckEnded != r.now {
 		t.Errorf("ended at %v, want %v by the next one", h.CheckEnded, r.now)
-}
+	}
 }

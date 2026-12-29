@@ -129,7 +129,7 @@ func TestWhatIsWrong(t *testing.T) {
 			}
 		}, "jobs_without_profile:12:2"},
 		"a name that is taken": {func(f *Facts) {
-			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: pool.DetailNameTaken, Taken: []pool.TakenName{{Profile: "small", Taken: github.Taken{ID: 9, Group: true}}}}
+			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: pool.DetailNameTaken, Taken: []pool.TakenName{{Profile: "small", ID: 9, Group: true}}}
 		}, "name_taken:organization:7:small:runner_group"},
 		"a variable that may not be set": {func(f *Facts) { f.Pool.Repos[0].Route.State = pool.RouteForbidden }, "runner_variable_not_set:12:forbidden"},
 		"a full store":                   {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 100, MaxBytes: 100, DiskBytes: 1 << 40} }, "store_limit_reached:manade:100"},

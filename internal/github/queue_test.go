@@ -380,7 +380,7 @@ func TestSweepHoldsTheAccountsInstallation(t *testing.T) {
 }
 
 // A kept job without created_at would rank oldest in the one queue, so it
-// fails the scope's read; a job no profile takes needs none.
+// fails the scope's read; a job no profile takes ranks nowhere and needs none.
 func TestSweepRefusesAJobWithoutCreated(t *testing.T) {
 	for _, tc := range []struct {
 		name, job string
@@ -388,15 +388,15 @@ func TestSweepRefusesAJobWithoutCreated(t *testing.T) {
 	}{
 		{name: "absent", job: `{"name":"build","status":"queued","labels":["small"]}`},
 		{name: "null", job: `{"name":"build","status":"queued","labels":["small"],"created_at":null}`},
-		{name: "notKept", job: `{"name":"build","status":"queued","labels":["gpu"]}`, complete: true},
+		{name: "ofNoProfile", job: `{"name":"build","status":"queued","labels":["gpu"]}`, complete: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFake(t)
 			s, _, _ := newTestSweep(t, f)
 			f.route(listQ, etagged(runs(1, 3)))
 			f.route(jobsPath(3), jsonOK(`{"total_count":1,"jobs":[`+tc.job+`]}`))
-			if q := s.sweep(t.Context(), s.cfg, false)[0]; q.Complete != tc.complete || len(q.Jobs) != 0 {
-				t.Errorf("sweep = %+v, want complete %v with no job", q, tc.complete)
+			if q := s.sweep(t.Context(), s.cfg, false)[0]; q.Complete != tc.complete || slices.ContainsFunc(q.Jobs, ofProfile) {
+				t.Errorf("sweep = %+v, want complete %v with no job that ranks", q, tc.complete)
 			}
 		})
 	}

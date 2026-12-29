@@ -244,8 +244,8 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 	a := newApp(t)
 	a.pool.now.Booted = true
 	a.pool.now.Scopes = []pool.ScopeStatus{
-		{Scope: "repo/5/12", Name: "alice/app", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", Taken: github.Taken{ID: 9, Name: "default"}}}},
-		{Scope: "org/7/default", Name: "acme", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", Taken: github.Taken{ID: 4, Group: true}}}},
+		{Scope: "repo/5/12", Name: "alice/app", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", ID: 9, Name: "default"}}},
+		{Scope: "org/7/default", Name: "acme", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", ID: 4, Group: true}}},
 	}
 	named := func() (out []string) {
 		for _, c := range want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions {
