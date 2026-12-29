@@ -2,6 +2,7 @@ package pool
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/manade/internal/github"
@@ -30,6 +31,8 @@ type Snapshot struct {
 	Scopes []ScopeStatus
 	// Repos is every repository's row, in settings order.
 	Repos []RepoStatus
+	// Busy is each runner with a job, sorted by name.
+	Busy []BusyRunner
 	// Revision is the settings revision the generation serves.
 	Revision uint64
 	// Booted reports that the first generation's boot pass has run.
@@ -62,6 +65,8 @@ type ScopeStatus struct {
 	Detail      string
 	Held        []HeldSet
 	Serving     bool
+	// Pending says that GitHub has not answered yet whether it can be served.
+	Pending bool
 }
 
 // RepoStatus is one repository of the settings: ReadAt is when the last whole
@@ -71,10 +76,19 @@ type RepoStatus struct {
 	ReadAt, ReadDue time.Time
 	Repo, Name      string
 	Route           RouteStatus
+	// UnreadSince is when the reads of its queue began to fail, zero while they do not.
+	UnreadSince time.Time
 }
 
 // HeldSet is a profile's scale set whose session another pool holds.
 type HeldSet struct{ Profile, Owner string }
+
+// BusyRunner is a runner with a job, which is Ending once somebody has asked for its end
+// or the pool has. Registry.Stop can end one that is Endable.
+type BusyRunner struct {
+	Name            string
+	Ending, Endable bool
+}
 
 // Resources is a reservation in the settings' units.
 type Resources struct{ MilliCPUs, Memory, Disk int64 }
@@ -85,6 +99,11 @@ type HostView struct {
 	// passed, zero while none holds; ProbeUntil is the deadline of a probe
 	// in flight, zero while none runs.
 	ProvedAt, ProbeUntil time.Time
+	// CheckAsked is when somebody asked for a check last, and CheckEnded when one that
+	// began after that ended, both zero before.
+	CheckAsked, CheckEnded time.Time
+	// StateSince is when State and Detail came to be what they are.
+	StateSince time.Time
 	// Reconciled is when the host's reconcile loop last ended a pass, and
 	// ReconcileDue the deadline of its lease, which time inside a host or
 	// GitHub call does not count against; both are zero before its first.
@@ -108,11 +127,14 @@ type HostView struct {
 	Reserved Resources
 	// ImageRefresh is how often the host looks for newer images.
 	ImageRefresh time.Duration
+	// WaitedFor is how many jobs a change of the host's settings waits for, and ToEnd how
+	// many of them Registry.StopWaitedFor would end.
+	WaitedFor, ToEnd int
 	// Connected reports an open connection; Current, Status running the
 	// section the generation delivers the host; ProbeFailed, that the last
 	// completed probe of the status's fingerprint failed and none passed
-	// since.
-	Connected, Serving, Accepting, EgressOpen, Current, ProbeFailed bool
+	// since; Checkable, that Registry.Check can have it checked.
+	Connected, Serving, Accepting, EgressOpen, Current, ProbeFailed, Checkable bool
 }
 
 // RunnerCounts counts one scale set's runners on a host by state.
@@ -140,11 +162,16 @@ func (g *generation) snapshot() Snapshot {
 	if a.headFound {
 		snap.HeadSince = a.headSince
 	}
-	snap.Waiting = g.waiting(now, &a)
+	snap.Waiting = append(g.waiting(now, &a), g.takenBack()...)
 	for _, b := range g.l.books {
 		st := b.asg.stats
 		snap.Sets = append(snap.Sets, SetCounts{ScaleSet: b.ss, AssignedUnstarted: max(0, st.Assigned-st.Running), Queued: len(b.asg.waiting(b.jobs)), Polled: g.sets[b].polled})
 	}
+	jobs := g.atWork()
+	for i := range jobs {
+		snap.Busy = append(snap.Busy, BusyRunner{Name: jobs[i].name, Ending: jobs[i].ending, Endable: jobs[i].endable})
+	}
+	slices.SortFunc(snap.Busy, func(a, b BusyRunner) int { return strings.Compare(a.Name, b.Name) })
 	snap.Sets = append(snap.Sets, g.unserved()...)
 	free := g.l.free()
 	for h := range g.hosts {
@@ -163,9 +190,12 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 	_, connected := g.d.Links.Host(h.cfg.Name)
 	v := HostView{
 		Host: h.cfg.Name, Seen: h.st, Probe: h.report, Reconciled: h.passed, ReconcileDue: h.beat.Add(reconcileLease),
-		ImageRefresh: g.cfg.Pool.ImageRefresh.Duration(), Connected: connected, Serving: h.serving(now), Accepting: h.cfg.Accepting,
-		EgressOpen: h.cfg.Egress.Open, ProbeFailed: h.fprint != "" && h.failed == h.fprint,
+		ImageRefresh: g.cfg.Pool.ImageRefresh.Duration(), Connected: connected, CheckAsked: h.asked, CheckEnded: h.answered, Serving: h.serving(now), Accepting: h.cfg.Accepting,
+		EgressOpen: h.cfg.Egress.Open, ProbeFailed: h.fprint != "" && h.failed == h.fprint, Checkable: h.reachable && h.up,
+		StateSince: h.notedAt,
 	}
+	names := g.waitsFor(h)
+	v.WaitedFor, v.ToEnd = counted(g.atWork(), func(w *working) bool { return slices.Contains(names, w.name) })
 	v.State, v.Detail = stateOf(h, now)
 	switch {
 	case h.waiting:
@@ -201,7 +231,7 @@ func (g *generation) repoStatuses() []RepoStatus {
 	out := make([]RepoStatus, 0, len(g.cfg.Repos))
 	for i := range g.cfg.Repos {
 		r := g.repos[g.cfg.Repos[i].Key]
-		st := RepoStatus{Repo: r.cfg.Key, Name: r.cfg.Name, ReadAt: r.readAt, ReadDue: r.readDue}
+		st := RepoStatus{Repo: r.cfg.Key, Name: r.cfg.Name, ReadAt: r.readAt, ReadDue: r.readDue, UnreadSince: r.unread}
 		if r.cfg.WriteVariable {
 			st.Route = r.route
 			if st.Route.State == "" {
@@ -220,6 +250,7 @@ func (g *generation) scopeStatuses() []ScopeStatus {
 		sc := g.scopes[g.cfg.Scopes[i].Key]
 		st := ScopeStatus{Scope: sc.cfg.Key, Name: sc.cfg.Name, Detail: g.scopeDetail(sc)}
 		st.Serving = st.Detail == ""
+		st.Pending = !st.Serving && !sc.public && sc.failed.IsZero() && sc.proof.IsZero() && sc.ensureErr == nil && g.connected(&sc.cfg.Place)
 		for _, b := range g.l.books {
 			if s := g.sets[b]; s.scope == sc && s.held {
 				st.Held = append(st.Held, HeldSet{Profile: b.ss.Profile, Owner: s.holder})

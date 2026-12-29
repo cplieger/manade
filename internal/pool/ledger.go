@@ -75,8 +75,10 @@ type stray struct {
 	host, profile int
 	// recheck marks a record a generation change left with no scale set:
 	// the next listing judges it as an adoption, so an idle one is removed.
-	// busy reports that it had a job then.
-	recheck, busy bool
+	// busy reports that it had a job then, of repository where a message named one, and
+	// ending that somebody has asked for that one's end.
+	recheck, busy, ending bool
+	repository            string
 }
 
 // hostBook is one host's budget and gates.

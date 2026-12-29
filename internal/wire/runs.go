@@ -1,0 +1,147 @@
+package wire
+
+import (
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/manade/internal/config"
+)
+
+// Text is a word that a list is narrowed to.
+type Text string
+
+// Bytes bounds it.
+func (Text) Bytes() (least, most int) { return 1, 256 }
+
+// Moment is a time as RFC 3339 writes it.
+type Moment = time.Time
+
+// RunsQuery is a page of the finished jobs, newest first. What is left out narrows
+// nothing.
+type RunsQuery struct {
+	// Since and Until are the times that a job has ended between.
+	Since      Moment    `json:"since,omitzero"`
+	Until      Moment    `json:"until,omitzero"`
+	Repository Text      `json:"repository,omitempty"`
+	Profile    Text      `json:"profile,omitempty"`
+	Host       Text      `json:"host,omitempty"`
+	Result     RunResult `json:"result,omitempty"`
+	httpwire.Page
+}
+
+// RunResult is GitHub's verdict on a job.
+type RunResult string
+
+// Values are GitHub's three, any other word of it, and none: the job's runner ended
+// before GitHub said a word.
+func (RunResult) Values() []string {
+	return []string{"succeeded", "failed", "cancelled", "other", "unknown"}
+}
+
+// Bytes bounds one.
+func (RunResult) Bytes() (least, most int) { return 1, 16 }
+
+// RunID is manade's own number of a job, or GitHub's of a workflow run.
+type RunID int64
+
+// Range is what a page can hold exactly.
+func (RunID) Range() (least, most int64) { return 1, 1<<53 - 1 }
+
+// RunParams names a finished job in a path.
+type RunParams struct {
+	ID RunID `json:"id"`
+}
+
+// RunView is one job that has ended, one attempt of it.
+type RunView struct {
+	QueuedAt   time.Time `json:"queued_at,omitzero"`
+	StartedAt  time.Time `json:"started_at,omitzero"`
+	EndedAt    time.Time `json:"ended_at"`
+	Repository string    `json:"repository"`
+	// Workflow is the workflow's file as GitHub names it, and Event what started it.
+	Workflow string `json:"workflow,omitempty"`
+	Event    string `json:"event,omitempty"`
+	Job      string `json:"job"`
+	// Profile is its kind, and Host and Runner where it ran, left out where it never
+	// did.
+	Profile string    `json:"profile"`
+	Host    string    `json:"host,omitempty"`
+	Runner  string    `json:"runner,omitempty"`
+	Result  RunResult `json:"result"`
+	// ResultText is GitHub's own word where result is other.
+	ResultText string `json:"result_text,omitempty"`
+	// Exit is a code for how its runner ended, such as oom, left out while nobody knows.
+	Exit     string `json:"exit,omitempty"`
+	ExitCode *int32 `json:"exit_code,omitempty"`
+	// WaitReason is a code for what it waited for longest.
+	WaitReason string `json:"wait_reason,omitempty"`
+	// Used is left out where its machine did not say.
+	Used *RunUsage `json:"used,omitempty"`
+	// Left is what a failed one left, left out where there is nothing any more.
+	Left *RunLeft `json:"left,omitempty"`
+	ID   RunID    `json:"id"`
+	// WorkflowRun is the number in the address of its page at GitHub.
+	WorkflowRun RunID         `json:"workflow_run,omitempty"`
+	Waited      config.Millis `json:"waited_ms"`
+	Ran         config.Millis `json:"ran_ms"`
+}
+
+// RunUsage is what a job used of its machine.
+type RunUsage struct {
+	Processor config.Amount `json:"processor_ms"`
+	// Memory is the most at any moment, 0 where nobody read it.
+	Memory config.Amount `json:"memory_bytes"`
+}
+
+// RunLeft is the sizes of what a failed job left: the end of its log, and what GitHub's
+// runner wrote about itself. runs.log and runs.diagnostics answer them.
+type RunLeft struct {
+	Log         config.Amount `json:"log_bytes"`
+	Diagnostics config.Amount `json:"diagnostics_bytes"`
+}
+
+// ClearRuns is which finished jobs to delete.
+type ClearRuns struct {
+	// Before deletes those that ended before it.
+	Before Moment `json:"before"`
+}
+
+// RunsCleared is how many were deleted.
+type RunsCleared struct {
+	Runs config.Amount `json:"runs"`
+}
+
+// JournalQuery is a page of the journal, newest first.
+type JournalQuery struct {
+	Action  Text `json:"action,omitempty"`
+	Subject Text `json:"subject,omitempty"`
+	httpwire.Page
+}
+
+// JournalLine is one act: who did what to what.
+type JournalLine struct {
+	At    time.Time         `json:"at"`
+	Facts map[string]string `json:"facts"`
+	By    Doer              `json:"by"`
+	// Action is a code, such as settings_saved, and Subject what it was done to.
+	Action  string `json:"action"`
+	Subject string `json:"subject"`
+	Outcome string `json:"outcome"`
+	ID      RunID  `json:"id"`
+}
+
+// Doer is who did something.
+type Doer struct {
+	Kind DoerKind `json:"kind"`
+	// Name is what people call them, left out for manade itself.
+	Name string `json:"name,omitempty"`
+}
+
+// DoerKind is what somebody is who did something.
+type DoerKind string
+
+// Values are a person, a program with a key, a machine, a command on the server, and
+// manade itself.
+func (DoerKind) Values() []string {
+	return []string{"person", "api_key", "host", "admin_socket", "pool"}
+}

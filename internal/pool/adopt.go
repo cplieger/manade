@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -126,6 +127,7 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 	// The lifetime counts from adoption: a host's clock is never compared
 	// with this one's.
 	rr.id, rr.instance, rr.answered, rr.counted, rr.created = int64(lr.RunnerID), a.inst, a.begin, state == busy, g.now()
+	rr.repository = g.reg.before.of(lr.Name)
 	g.l.settle(g.now())
 	g.log.Info("Adopted a runner", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name, "state", string(lr.State))
 }
@@ -138,7 +140,10 @@ func (g *generation) holdStray(i int, lr *hostapi.Runner, recheck bool) {
 	if !held {
 		st.created, st.busy = g.now(), true
 	}
-	g.l.hold(lr.Name, &stray{set: setKey{lr.Scope, lr.Profile}, res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created, recheck: recheck, busy: st.busy})
+	g.l.hold(lr.Name, &stray{
+		set: setKey{lr.Scope, lr.Profile}, res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created,
+		recheck: recheck, busy: st.busy, ending: st.ending, repository: cmp.Or(st.repository, g.reg.before.of(lr.Name)),
+	})
 	g.l.settle(g.now())
 }
 
@@ -149,8 +154,12 @@ func (g *generation) endStray(ctx context.Context, i int, lr *hostapi.Runner) {
 		return
 	}
 	g.mu.Lock()
+	ending := g.l.strays[lr.Name].ending
 	g.l.release(lr.Name, g.now())
 	g.mu.Unlock()
+	if lr.State == hostapi.StateRunning { // it was ended here
+		g.exited(ctx, g.hosts[i].cfg.Name, lr.Name, map[bool]ExitReason{true: exitStopped, false: exitLifetime}[ending], nil)
+	}
 	g.unregister(ctx, lr.Scope, lr.Name, int64(lr.RunnerID))
 }
 

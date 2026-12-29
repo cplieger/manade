@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -131,6 +132,14 @@ func TestTheRunsAreFoundByAnIndex(t *testing.T) {
 		{"probes", `select id from probes where host = ? order by ended_at desc, id desc`, []any{"nas"}},
 	} {
 		storetest.NoScan(t, s.db, q.table, q.query, q.args...)
+	}
+	// All of an index that holds the open ones alone.
+	var id, parent, unused int
+	var plan string
+	if err := s.read(t.Context(), func(t tx) error {
+		return t.QueryRowContext(t.ctx, `explain query plan select `+runColumns+unfinished).Scan(&id, &parent, &unused, &plan)
+	}); err != nil || !strings.HasSuffix(plan, "USING INDEX runs_unfinished") {
+		t.Errorf("the open runs are read by %q, %v", plan, err)
 	}
 }
 

@@ -73,7 +73,9 @@ Version\: `1.0`
   - [`POST /api/forges/connect` forge.connect](#post-apiforgesconnect-forgeconnect)
   - [`DELETE /api/forges/{key}` forge.delete](#delete-apiforgeskey-forgedelete)
 - [Area `hosts`](#area-hosts)
+  - [`POST /api/hosts/{name}/apply-now` hosts.apply\_now](#post-apihostsnameapply-now-hostsapply_now)
   - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join)
+  - [`POST /api/hosts/{name}/check` hosts.check](#post-apihostsnamecheck-hostscheck)
   - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate)
   - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete)
   - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget)
@@ -82,6 +84,12 @@ Version\: `1.0`
   - [`POST /api/hosts/{name}/pause` hosts.pause](#post-apihostsnamepause-hostspause)
   - [`POST /api/hosts/{name}/resume` hosts.resume](#post-apihostsnameresume-hostsresume)
   - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave)
+- [Area `jobs`](#area-jobs)
+  - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget)
+  - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist)
+  - [`POST /api/jobs/{id}/stop` jobs.stop](#post-apijobsidstop-jobsstop)
+- [Area `journal`](#area-journal)
+  - [`GET /api/journal` journal.list](#get-apijournal-journallist)
 - [Area `profiles`](#area-profiles)
   - [`POST /api/profiles` profiles.create](#post-apiprofiles-profilescreate)
   - [`DELETE /api/profiles/{name}` profiles.delete](#delete-apiprofilesname-profilesdelete)
@@ -92,6 +100,13 @@ Version\: `1.0`
   - [`GET /api/repositories/{id}` repositories.get](#get-apirepositoriesid-repositoriesget)
   - [`GET /api/repositories` repositories.list](#get-apirepositories-repositorieslist)
   - [`PUT /api/repositories/{id}` repositories.save](#put-apirepositoriesid-repositoriessave)
+  - [`POST /api/repositories/{id}/stop-now` repositories.stop\_now](#post-apirepositoriesidstop-now-repositoriesstop_now)
+- [Area `runs`](#area-runs)
+  - [`POST /api/runs/clear` runs.clear](#post-apirunsclear-runsclear)
+  - [`GET /api/runs/{id}/diagnostics` runs.diagnostics](#get-apirunsiddiagnostics-runsdiagnostics)
+  - [`GET /api/runs/{id}` runs.get](#get-apirunsid-runsget)
+  - [`GET /api/runs` runs.list](#get-apiruns-runslist)
+  - [`GET /api/runs/{id}/log` runs.log](#get-apirunsidlog-runslog)
 - [Area `settings`](#area-settings)
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
   - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport)
@@ -109,6 +124,9 @@ Version\: `1.0`
   - [`PUT /api/settings/pool` settings.pool.save](#put-apisettingspool-settingspoolsave)
   - [`POST /api/settings/pool/check` settings.pool.save.check](#post-apisettingspoolcheck-settingspoolsavecheck)
   - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
+- [Area `status`](#area-status)
+  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall)
+  - [`GET /api/status` status.get](#get-apistatus-statusget)
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `AccountDetail`](#shape-accountdetail)
@@ -123,8 +141,12 @@ Version\: `1.0`
   - [Shape `Checked`](#shape-checked)
   - [Shape `CheckedField`](#shape-checkedfield)
   - [Shape `CheckedWarning`](#shape-checkedwarning)
+  - [Shape `ClearRuns`](#shape-clearruns)
   - [Shape `ClosedValue`](#shape-closedvalue)
+  - [Shape `Code`](#shape-code)
   - [Shape `CodeRequest`](#shape-coderequest)
+  - [Shape `Condition`](#shape-condition)
+  - [Shape `ConditionCode`](#shape-conditioncode)
   - [Shape `Connection`](#shape-connection)
   - [Shape `ConnectionAccount`](#shape-connectionaccount)
   - [Shape `ConnectionKind`](#shape-connectionkind)
@@ -133,6 +155,8 @@ Version\: `1.0`
   - [Shape `ContainerInput`](#shape-containerinput)
   - [Shape `CredentialSetResponse`](#shape-credentialsetresponse)
   - [Shape `CurrentSessionView`](#shape-currentsessionview)
+  - [Shape `Doer`](#shape-doer)
+  - [Shape `DoerKind`](#shape-doerkind)
   - [Shape `DraftRequest_Connection`](#shape-draftrequest_connection)
   - [Shape `Egress`](#shape-egress)
   - [Shape `EgressInput`](#shape-egressinput)
@@ -162,32 +186,56 @@ Version\: `1.0`
   - [Shape `EnvelopeRange`](#shape-enveloperange)
   - [Shape `Evidence`](#shape-evidence)
   - [Shape `EvidenceSource`](#shape-evidencesource)
+  - [Shape `FactKind`](#shape-factkind)
+  - [Shape `FactSpec`](#shape-factspec)
   - [Shape `FactorRemovalRequest`](#shape-factorremovalrequest)
+  - [Shape `Facts`](#shape-facts)
   - [Shape `Fault`](#shape-fault)
   - [Shape `History`](#shape-history)
   - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `HostAdded`](#shape-hostadded)
+  - [Shape `HostCheck`](#shape-hostcheck)
   - [Shape `HostCondition`](#shape-hostcondition)
+  - [Shape `HostOffers`](#shape-hostoffers)
+  - [Shape `HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now)
+  - [Shape `HostOffers.hosts.cancel_join`](#shape-hostoffershostscancel_join)
+  - [Shape `HostOffers.hosts.check`](#shape-hostoffershostscheck)
+  - [Shape `HostOffers.hosts.delete`](#shape-hostoffershostsdelete)
+  - [Shape `HostOffers.hosts.pause`](#shape-hostoffershostspause)
+  - [Shape `HostOffers.hosts.resume`](#shape-hostoffershostsresume)
   - [Shape `HostRefusal`](#shape-hostrefusal)
   - [Shape `HostSettings`](#shape-hostsettings)
   - [Shape `HostSettingsInput`](#shape-hostsettingsinput)
   - [Shape `HostState`](#shape-hoststate)
   - [Shape `HostView`](#shape-hostview)
+  - [Shape `HostWait`](#shape-hostwait)
+  - [Shape `HostWaitReason`](#shape-hostwaitreason)
   - [Shape `Imported`](#shape-imported)
   - [Shape `InUse`](#shape-inuse)
   - [Shape `Installation`](#shape-installation)
   - [Shape `InstallationInput`](#shape-installationinput)
   - [Shape `InviteAcceptRequest`](#shape-inviteacceptrequest)
   - [Shape `InviteRequest`](#shape-inviterequest)
+  - [Shape `JobCounts`](#shape-jobcounts)
+  - [Shape `JobOffers`](#shape-joboffers)
+  - [Shape `JobOffers.jobs.stop`](#shape-joboffersjobsstop)
+  - [Shape `JobState`](#shape-jobstate)
+  - [Shape `JobView`](#shape-jobview)
+  - [Shape `JobWait`](#shape-jobwait)
   - [Shape `JoinCode`](#shape-joincode)
+  - [Shape `JournalLine`](#shape-journalline)
   - [Shape `KeyCreatedResponse`](#shape-keycreatedresponse)
   - [Shape `KeyView`](#shape-keyview)
   - [Shape `Leaving`](#shape-leaving)
+  - [Shape `Level`](#shape-level)
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
   - [Shape `List_HostView`](#shape-list_hostview)
+  - [Shape `List_JobView`](#shape-list_jobview)
+  - [Shape `List_JournalLine`](#shape-list_journalline)
   - [Shape `List_ProfileView`](#shape-list_profileview)
   - [Shape `List_RepositoryView`](#shape-list_repositoryview)
+  - [Shape `List_RunView`](#shape-list_runview)
   - [Shape `Log`](#shape-log)
   - [Shape `LogActorView`](#shape-logactorview)
   - [Shape `LogClassView`](#shape-logclassview)
@@ -224,6 +272,8 @@ Version\: `1.0`
   - [Shape `Profile`](#shape-profile)
   - [Shape `ProfileFault`](#shape-profilefault)
   - [Shape `ProfileInput`](#shape-profileinput)
+  - [Shape `ProfileOffers`](#shape-profileoffers)
+  - [Shape `ProfileOffers.profiles.delete`](#shape-profileoffersprofilesdelete)
   - [Shape `ProfileRequest`](#shape-profilerequest)
   - [Shape `ProfileState`](#shape-profilestate)
   - [Shape `ProfileView`](#shape-profileview)
@@ -237,6 +287,8 @@ Version\: `1.0`
   - [Shape `RegistrationOutcome`](#shape-registrationoutcome)
   - [Shape `RemoveResult`](#shape-removeresult)
   - [Shape `RepositoryName`](#shape-repositoryname)
+  - [Shape `RepositoryOffers`](#shape-repositoryoffers)
+  - [Shape `RepositoryOffers.repositories.stop_now`](#shape-repositoryoffersrepositoriesstop_now)
   - [Shape `RepositorySettings`](#shape-repositorysettings)
   - [Shape `RepositorySettingsInput`](#shape-repositorysettingsinput)
   - [Shape `RepositoryState`](#shape-repositorystate)
@@ -246,6 +298,11 @@ Version\: `1.0`
   - [Shape `RightView`](#shape-rightview)
   - [Shape `Room`](#shape-room)
   - [Shape `RoomInput`](#shape-roominput)
+  - [Shape `RunLeft`](#shape-runleft)
+  - [Shape `RunResult`](#shape-runresult)
+  - [Shape `RunUsage`](#shape-runusage)
+  - [Shape `RunView`](#shape-runview)
+  - [Shape `RunsCleared`](#shape-runscleared)
   - [Shape `SaveHost`](#shape-savehost)
   - [Shape `SaveProfile`](#shape-saveprofile)
   - [Shape `SaveRepository`](#shape-saverepository)
@@ -267,6 +324,7 @@ Version\: `1.0`
   - [Shape `SignInOutcome`](#shape-signinoutcome)
   - [Shape `SignedInResponse`](#shape-signedinresponse)
   - [Shape `StateResponse`](#shape-stateresponse)
+  - [Shape `StatusView`](#shape-statusview)
   - [Shape `StepUpCodeRequest`](#shape-stepupcoderequest)
   - [Shape `Support`](#shape-support)
   - [Shape `SupportEntry`](#shape-supportentry)
@@ -295,6 +353,7 @@ Version\: `1.0`
   - [Shape `View_Installation`](#shape-view_installation)
   - [Shape `View_Log`](#shape-view_log)
   - [Shape `View_Pool`](#shape-view_pool)
+  - [Shape `WaitReason`](#shape-waitreason)
 
 ## Overview
 
@@ -3213,6 +3272,50 @@ Errors of forge.delete
 
 The machines that run the jobs, and the codes that they join with.
 
+### `POST /api/hosts/{name}/apply-now` hosts.apply\_now
+
+Apply a machine's settings now
+
+Ends the jobs that a change of a machine's network waits for, so that it takes place at once. GitHub calls them failed. The answer comes at once, and waited\_for in hosts.get says how many are left. Without such jobs it changes nothing.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of hosts.apply\_now
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.apply\_now
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`HostView`](#shape-hostview) |
+
+Errors of hosts.apply\_now
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`pool_behind`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `POST /api/hosts/{name}/cancel-join` hosts.cancel\_join
 
 End a machine's join code
@@ -3249,6 +3352,50 @@ Errors of hosts.cancel\_join
 | 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/hosts/{name}/check` hosts.check
+
+Check what a machine's jobs can reach
+
+Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check\_ended\_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of hosts.check
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of hosts.check
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`HostView`](#shape-hostview) |
+
+Errors of hosts.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -3454,6 +3601,7 @@ Parameters of hosts.list
 | --- | --- | --- | --- | --- | --- |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
+| `offers` | query | no | boolean | | |
 
 Answers of hosts.list
 
@@ -3617,6 +3765,179 @@ Errors of hosts.save
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `jobs`
+
+The jobs that run or wait, why they wait, and ending one.
+
+### `GET /api/jobs/{id}` jobs.get
+
+Read a job that runs or waits
+
+Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of jobs.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of jobs.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`JobView`](#shape-jobview) |
+
+Errors of jobs.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`job_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/jobs` jobs.list
+
+List the jobs that run or wait
+
+Answers each job that runs or waits, those that run first and then the oldest, and why each waits. Only the repositories that are served are read, so the jobs of another one are not there\: repositories.list says which are served, and when the waiting jobs of each were read.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of jobs.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `repository` | query | no | string | `1` to `256` bytes | |
+| `profile` | query | no | string | `1` to `256` bytes | |
+| `host` | query | no | string | `1` to `256` bytes | |
+| `state` | query | no | [`JobState`](#shape-jobstate) | | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+| `offers` | query | no | boolean | | |
+
+Answers of jobs.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_JobView`](#shape-list_jobview) |
+
+Errors of jobs.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/jobs/{id}/stop` jobs.stop
+
+End a job
+
+Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of jobs.stop
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of jobs.stop
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`JobView`](#shape-jobview) |
+
+Errors of jobs.stop
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`job_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`job_not_started`](#errors), [`job_out_of_reach`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+## Area `journal`
+
+Who did what to manade, and what it did by itself.
+
+### `GET /api/journal` journal.list
+
+List who did what
+
+Answers the acts on manade, newest first\: each save of the settings, each act on a machine or a key for GitHub, and what manade did by itself. The fact change of settings\_saved is the id of the line in settings.changes that names the fields.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of journal.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `action` | query | no | string | `1` to `256` bytes | |
+| `subject` | query | no | string | `1` to `256` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of journal.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_JournalLine`](#shape-list_journalline) |
+
+Errors of journal.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Area `profiles`
 
 The kinds of job\: what a job runs in, how much it gets, where it may run and for whom.
@@ -3770,6 +4091,7 @@ Parameters of profiles.list
 | --- | --- | --- | --- | --- | --- |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
+| `offers` | query | no | boolean | | |
 
 Answers of profiles.list
 
@@ -3905,6 +4227,7 @@ Parameters of repositories.list
 | --- | --- | --- | --- | --- | --- |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
+| `offers` | query | no | boolean | | |
 
 Answers of repositories.list
 
@@ -3974,6 +4297,260 @@ Errors of repositories.save
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/repositories/{id}/stop-now` repositories.stop\_now
+
+End the last jobs of a repository
+
+Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them failed. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.
+
+Access\: an API key with scope `jobs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `jobs` or `key` (HTTP bearer) with scope `jobs`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of repositories.stop\_now
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of repositories.stop\_now
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`RepositoryView`](#shape-repositoryview) |
+
+Errors of repositories.stop\_now
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`repository_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`pool_behind`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+## Area `runs`
+
+The jobs that have ended, and what failed ones left.
+
+### `POST /api/runs/clear` runs.clear
+
+Delete finished jobs
+
+Deletes the jobs that ended before a time, with what they left, and answers how many they were. They do not come back. A repeat deletes those that ended before that time and were not there yet.
+
+Access\: an API key with scope `history`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `history` or `key` (HTTP bearer) with scope `history`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`ClearRuns`](#shape-clearruns)
+
+Parameters of runs.clear
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of runs.clear
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`RunsCleared`](#shape-runscleared) |
+
+Errors of runs.clear
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/runs/{id}/diagnostics` runs.diagnostics
+
+Read what GitHub's runner wrote about a failed job
+
+Answers the runner's own diagnostics folder as a tar file.
+
+Access\: an API key with scope `logs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Parameters of runs.diagnostics
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of runs.diagnostics
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | bytes of `application/x-tar` |
+
+Errors of runs.diagnostics
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 426 Upgrade Required | [`http11_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/runs/{id}` runs.get
+
+Read a finished job
+
+Answers one job as runs.list does, with the sizes of what a failed one left.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of runs.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of runs.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`RunView`](#shape-runview) |
+
+Errors of runs.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/runs` runs.list
+
+List the finished jobs
+
+Answers the jobs that have ended, newest first\: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of runs.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `since` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
+| `until` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
+| `repository` | query | no | string | `1` to `256` bytes | |
+| `profile` | query | no | string | `1` to `256` bytes | |
+| `host` | query | no | string | `1` to `256` bytes | |
+| `result` | query | no | [`RunResult`](#shape-runresult) | | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of runs.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_RunView`](#shape-list_runview) |
+
+Errors of runs.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/runs/{id}/log` runs.log
+
+Read the end of a failed job's log
+
+Answers the last part of what the runner of a failed job wrote, as plain text. It can hold what the job printed, so it asks for the right logs.
+
+Access\: an API key with scope `logs`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `logs` or `key` (HTTP bearer) with scope `logs`
+
+Parameters of runs.log
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of runs.log
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | bytes of `text/plain` |
+
+Errors of runs.log
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`run_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -4701,6 +5278,72 @@ Errors of settings.sections
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `status`
+
+What is wrong now, and what manade does.
+
+### `GET /api/status/codes/all` status.codes.all
+
+List what can be wrong
+
+Answers every code that a condition in status.get can have\: what it means, what its id names, and its facts.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Answers of status.codes.all
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON array of [`Code`](#shape-code) or null |
+
+Errors of status.codes.all
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `GET /api/status` status.get
+
+Read what is wrong now
+
+Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Answers of status.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`StatusView`](#shape-statusview) |
+
+Errors of status.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Errors
 
 Every error code
@@ -4776,6 +5419,7 @@ Every error code
 | `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or take away the host that has the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | `host_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the machines, and name one of them. |
+| `host_not_up` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again once the machine is connected and has its settings. |
 | `host_unknown` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Add the machine first, or take it out of the list. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
 | `idempotency_key_unsupported` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
@@ -4787,6 +5431,9 @@ Every error code
 | `internal_not_run` | 500 | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | `invalid_body` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | `invalid_path` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
+| `job_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the jobs that run or wait, or read the finished job of this number. |
+| `job_not_started` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Cancel its workflow run at GitHub, or try again once the job runs. |
+| `job_out_of_reach` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the machine back, or cancel the workflow run at GitHub. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `needs_ipv6` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Turn on IPv6 for the jobs of this machine first. |
@@ -4798,6 +5445,7 @@ Every error code
 | `over_room` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the job smaller, or give the machine more room. |
 | `part_too_large` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take some of the kinds of job or addresses away from this machine\: it has more than it can take in one piece. |
 | `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs a person's signed-in session. |
+| `pool_behind` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again in a moment. running in the answer for the machine or repository says when it works by them. |
 | `profile_in_use` | 409 | yes | no | | [`Envelope.profile_in_use`](#shape-envelopeprofile_in_use) | Give the repositories that use this kind of job another one first, and wait until the last jobs have ended. |
 | `profile_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Choose another name, or save the kind of job that has this one. |
 | `profile_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the kinds of job, and name one of them. |
@@ -4811,6 +5459,7 @@ Every error code
 | `repository_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `repository_public` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Make the repository private at GitHub first\: anybody can start a job in a public one. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
+| `run_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the finished jobs, and name one of them. What a failed one left goes earlier than its line. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
 | `settings_file_foreign` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose a file of settings that this app has written in the version it has now. |
@@ -4979,6 +5628,16 @@ Members of CheckedWarning
 | `code` | string | yes | |
 | `field` | string | no | |
 
+### Shape `ClearRuns`
+
+A member not listed here is refused.
+
+Members of ClearRuns
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `before` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `ClosedValue`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4990,6 +5649,22 @@ Members of ClosedValue
 | `code` | string | yes | |
 | `value` | any JSON value | yes | |
 
+### Shape `Code`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Code
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `facts` | array of [`FactSpec`](#shape-factspec) or null | yes | |
+| `level` | [`Level`](#shape-level) | yes | |
+| `meaning` | string | yes | |
+| `name` | string | yes | |
+| `seen` | boolean | yes | |
+| `subject` | string | no | |
+| `urgent` | boolean | yes | |
+
 ### Shape `CodeRequest`
 
 A member not listed here is refused.
@@ -5000,6 +5675,25 @@ Members of CodeRequest
 | --- | --- | --- | --- |
 | `code` | string | yes | |
 | `ticket` | string | yes | |
+
+### Shape `Condition`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Condition
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | |
+| `facts` | [`Facts`](#shape-facts) | no | |
+| `id` | string | yes | |
+| `level` | [`Level`](#shape-level) | yes | |
+| `seen` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `ConditionCode`
+
+Type\: one of `"host_disconnected"`, `"host_check_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"no_connection"`, `"connection_unusable"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"runner_variable_not_set"`, `"settings_unreadable"`, `"store_end_unknown"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
 
 ### Shape `Connection`
 
@@ -5127,6 +5821,21 @@ Members of CurrentSessionView
 | `method` | string | yes | |
 | `step_up_time` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `trusted_device` | boolean | yes | |
+
+### Shape `Doer`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Doer
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `kind` | [`DoerKind`](#shape-doerkind) | yes | |
+| `name` | string | no | |
+
+### Shape `DoerKind`
+
+Type\: one of `"person"`, `"api_key"`, `"host"`, `"admin_socket"`, `"pool"`
 
 ### Shape `DraftRequest_Connection`
 
@@ -5598,6 +6307,25 @@ Members of Evidence
 
 Type\: one of `"unknown"`, `"default"`, `"metadata"`, `"probe"`, `"response-body"`, `"response-header"`, `"swagger"`, `"version"`, or a value a later version adds
 
+### Shape `FactKind`
+
+Type\: one of `"number"`, `"text"`, `"instant"`
+
+### Shape `FactSpec`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FactSpec
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `kind` | [`FactKind`](#shape-factkind) | yes | |
+| `meaning` | string | yes | |
+| `name` | string | yes | |
+| `optional` | boolean | no | |
+| `reading` | boolean | no | |
+| `values` | array of string | no | |
+
 ### Shape `FactorRemovalRequest`
 
 A member not listed here is refused.
@@ -5610,6 +6338,10 @@ Members of FactorRemovalRequest
 | `ceremony` | string | no | |
 | `code` | string | no | |
 | `end_other_sessions` | boolean | no | |
+
+### Shape `Facts`
+
+Type\: map of string to any JSON value
 
 ### Shape `Fault`
 
@@ -5656,9 +6388,104 @@ Members of HostAdded
 | `host` | [`HostView`](#shape-hostview) | yes | |
 | `join` | [`JoinCode`](#shape-joincode) | no | |
 
+### Shape `HostCheck`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostCheck
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `leg` | string | yes | |
+| `name` | string | yes | |
+| `reason` | string | yes | |
+| `target` | string | yes | |
+
 ### Shape `HostCondition`
 
 Type\: one of `"ready"`, `"disconnected"`, `"draining"`, `"settings_not_applied"`, `"proving"`, `"unproved"`, `"not_ready"`
+
+### Shape `HostOffers`
+
+Type\: array of one of [`HostOffers.hosts.pause`](#shape-hostoffershostspause), [`HostOffers.hosts.resume`](#shape-hostoffershostsresume), [`HostOffers.hosts.check`](#shape-hostoffershostscheck), [`HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now), [`HostOffers.hosts.cancel_join`](#shape-hostoffershostscancel_join), [`HostOffers.hosts.delete`](#shape-hostoffershostsdelete) by `call`
+
+### Shape `HostOffers.hosts.apply_now`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostOffers.hosts.apply\_now
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"host_not_found"`, `"pool_behind"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"hosts.apply_now"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `HostOffers.hosts.cancel_join`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostOffers.hosts.cancel\_join
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"host_not_found"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"hosts.cancel_join"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `HostOffers.hosts.check`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostOffers.hosts.check
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"host_not_found"`, `"host_not_up"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"hosts.check"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `HostOffers.hosts.delete`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostOffers.hosts.delete
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"host_not_found"`, `"host_in_use"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"hosts.delete"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `HostOffers.hosts.pause`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostOffers.hosts.pause
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"host_not_found"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"hosts.pause"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `HostOffers.hosts.resume`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostOffers.hosts.resume
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"host_not_found"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"hosts.resume"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
 
 ### Shape `HostRefusal`
 
@@ -5702,6 +6529,8 @@ Members of HostState
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `capacity` | [`Resources`](#shape-resources) | no | |
+| `check_asked_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `check_ended_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `checking_until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `connected` | boolean | yes | |
 | `detail` | string | no | |
@@ -5709,11 +6538,14 @@ Members of HostState
 | `jobs` | integer | yes | `-2147483648` to `2147483647` |
 | `join_ends_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `joined_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `not_passed` | array of [`HostCheck`](#shape-hostcheck) | no | |
 | `profiles` | array of string or null | yes | |
 | `proved_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `refused` | array of [`HostRefusal`](#shape-hostrefusal) | no | |
 | `reserved` | [`Resources`](#shape-resources) | yes | |
+| `since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `version` | string | no | |
+| `waited_for` | integer | yes | `-2147483648` to `2147483647` |
 | `waiting` | integer | yes | `-2147483648` to `2147483647` |
 
 ### Shape `HostView`
@@ -5727,10 +6559,29 @@ Members of HostView
 | `accepting` | boolean | yes | |
 | `invalid` | array of string | no | |
 | `name` | string | yes | `1` to `63` bytes |
+| `offers` | [`HostOffers`](#shape-hostoffers) | no | |
 | `running` | boolean | yes | |
 | `state` | [`HostState`](#shape-hoststate) | yes | |
 | `tag` | string | yes | |
 | `value` | [`HostSettings`](#shape-hostsettings) | yes | |
+
+### Shape `HostWait`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostWait
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `detail` | string | no | |
+| `host` | string | yes | |
+| `limit` | integer | no | `-2147483648` to `2147483647` |
+| `reason` | [`HostWaitReason`](#shape-hostwaitreason) | yes | |
+| `runners` | integer | no | `-2147483648` to `2147483647` |
+
+### Shape `HostWaitReason`
+
+Type\: one of `"too_small"`, `"disconnected"`, `"draining"`, `"settings_not_applied"`, `"proving"`, `"unproved"`, `"not_ready"`, `"image_pulling"`, `"held"`, `"full"`
 
 ### Shape `Imported`
 
@@ -5800,6 +6651,76 @@ Members of InviteRequest
 | `rights` | array of string or null | yes | |
 | `username` | string | yes | |
 
+### Shape `JobCounts`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobCounts
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `running` | integer | yes | `-2147483648` to `2147483647` |
+| `waiting` | integer | yes | `-2147483648` to `2147483647` |
+
+### Shape `JobOffers`
+
+Type\: array of one of [`JobOffers.jobs.stop`](#shape-joboffersjobsstop) by `call`
+
+### Shape `JobOffers.jobs.stop`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobOffers.jobs.stop
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"job_not_found"`, `"job_not_started"`, `"job_out_of_reach"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"jobs.stop"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `JobState`
+
+Type\: one of `"waiting"`, `"running"`, `"ending"`
+
+### Shape `JobView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `event` | string | no | |
+| `host` | string | no | |
+| `id` | integer | no | `1` to `9007199254740991` |
+| `job` | string | no | |
+| `offers` | [`JobOffers`](#shape-joboffers) | no | |
+| `profile` | string | yes | |
+| `queued_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `repository` | string | no | |
+| `runner` | string | no | |
+| `started_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `state` | [`JobState`](#shape-jobstate) | yes | |
+| `waits` | [`JobWait`](#shape-jobwait) | no | |
+| `workflow` | string | no | |
+| `workflow_run` | integer | no | `1` to `9007199254740991` |
+
+### Shape `JobWait`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobWait
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `detail` | string | no | |
+| `held_by` | string | no | |
+| `hosts` | array of [`HostWait`](#shape-hostwait) | no | |
+| `limit` | integer | no | `-2147483648` to `2147483647` |
+| `reason` | [`WaitReason`](#shape-waitreason) | yes | |
+| `runners` | integer | no | `-2147483648` to `2147483647` |
+
 ### Shape `JoinCode`
 
 An answer may carry members not listed here; a client ignores them.
@@ -5810,6 +6731,22 @@ Members of JoinCode
 | --- | --- | --- | --- |
 | `code` | string | yes | |
 | `ends_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `JournalLine`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JournalLine
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `action` | string | yes | |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `by` | [`Doer`](#shape-doer) | yes | |
+| `facts` | map of string to string or null | yes | |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `outcome` | string | yes | |
+| `subject` | string | yes | |
 
 ### Shape `KeyCreatedResponse`
 
@@ -5855,7 +6792,12 @@ Members of Leaving
 | `ended` | boolean | yes | |
 | `jobs` | integer | yes | `-2147483648` to `2147483647` |
 | `profile` | string | yes | |
+| `running` | integer | yes | `-2147483648` to `2147483647` |
 | `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `Level`
+
+Type\: one of `"problem"`, `"warning"`
 
 ### Shape `List_Change`
 
@@ -5899,6 +6841,34 @@ Members of List\_HostView
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_JobView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_JobView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`JobView`](#shape-jobview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_JournalLine`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_JournalLine
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`JournalLine`](#shape-journalline) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_ProfileView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -5922,6 +6892,20 @@ Members of List\_RepositoryView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`RepositoryView`](#shape-repositoryview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_RunView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_RunView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`RunView`](#shape-runview) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -6350,6 +7334,23 @@ Members of ProfileInput
 | `hosts` | array of string or null | yes | |
 | `max_runners` | integer | yes | `0` to `2147483647` |
 
+### Shape `ProfileOffers`
+
+Type\: array of one of [`ProfileOffers.profiles.delete`](#shape-profileoffersprofilesdelete) by `call`
+
+### Shape `ProfileOffers.profiles.delete`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ProfileOffers.profiles.delete
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"profile_not_found"`, `"profile_in_use"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"profiles.delete"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
 ### Shape `ProfileRequest`
 
 A member not listed here is refused.
@@ -6383,6 +7384,7 @@ Members of ProfileView
 | --- | --- | --- | --- |
 | `invalid` | array of string | no | |
 | `name` | string | yes | `1` to `32` bytes |
+| `offers` | [`ProfileOffers`](#shape-profileoffers) | no | |
 | `running` | boolean | yes | |
 | `state` | [`ProfileState`](#shape-profilestate) | yes | |
 | `tag` | string | yes | |
@@ -6486,6 +7488,23 @@ Members of RepositoryName
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `name` | string | no | |
 
+### Shape `RepositoryOffers`
+
+Type\: array of one of [`RepositoryOffers.repositories.stop_now`](#shape-repositoryoffersrepositoriesstop_now) by `call`
+
+### Shape `RepositoryOffers.repositories.stop_now`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RepositoryOffers.repositories.stop\_now
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"repository_not_found"`, `"pool_behind"`, `"stale_version"`, `"settings_file_foreign"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"repositories.stop_now"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
 ### Shape `RepositorySettings`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6534,6 +7553,7 @@ Members of RepositoryView
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `invalid` | array of string | no | |
 | `name` | string | no | |
+| `offers` | [`RepositoryOffers`](#shape-repositoryoffers) | no | |
 | `private` | boolean | yes | |
 | `reached` | boolean | yes | |
 | `running` | boolean | yes | |
@@ -6602,6 +7622,72 @@ Members of RoomInput
 | `max_runners` | integer | yes | `0` to `2147483647` |
 | `memory_bytes` | integer | yes | `0` to `9007199254740991` |
 | `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `RunLeft`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RunLeft
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `diagnostics_bytes` | integer | yes | `0` to `9007199254740991` |
+| `log_bytes` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `RunResult`
+
+Type\: one of `"succeeded"`, `"failed"`, `"cancelled"`, `"other"`, `"unknown"`
+
+### Shape `RunUsage`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RunUsage
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `memory_bytes` | integer | yes | `0` to `9007199254740991` |
+| `processor_ms` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `RunView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RunView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `event` | string | no | |
+| `exit` | string | no | |
+| `exit_code` | integer | no | `-2147483648` to `2147483647` |
+| `host` | string | no | |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `job` | string | yes | |
+| `left` | [`RunLeft`](#shape-runleft) | no | |
+| `profile` | string | yes | |
+| `queued_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `ran_ms` | integer | yes | `0` to `31536000000` |
+| `repository` | string | yes | |
+| `result` | [`RunResult`](#shape-runresult) | yes | |
+| `result_text` | string | no | |
+| `runner` | string | no | |
+| `started_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `used` | [`RunUsage`](#shape-runusage) | no | |
+| `wait_reason` | string | no | |
+| `waited_ms` | integer | yes | `0` to `31536000000` |
+| `workflow` | string | no | |
+| `workflow_run` | integer | no | `1` to `9007199254740991` |
+
+### Shape `RunsCleared`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RunsCleared
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `runs` | integer | yes | `0` to `9007199254740991` |
 
 ### Shape `SaveHost`
 
@@ -6859,6 +7945,20 @@ Members of StateResponse
 | `setup_token_required` | boolean | yes | |
 | `sso` | string | yes | at most `32` bytes |
 | `totp` | boolean | yes | |
+
+### Shape `StatusView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of StatusView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `conditions` | array of [`Condition`](#shape-condition) or null | yes | |
+| `jobs` | [`JobCounts`](#shape-jobcounts) | yes | |
+| `running` | boolean | yes | |
+| `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `version` | string | yes | |
 
 ### Shape `StepUpCodeRequest`
 
@@ -7188,5 +8288,9 @@ Members of View\_Pool
 | `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
 | `tag` | string | yes | |
 | `value` | [`Pool`](#shape-pool) | yes | |
+
+### Shape `WaitReason`
+
+Type\: one of `"starting"`, `"awaiting_assignment"`, `"unassignable"`, `"scope_not_served"`, `"profile_limit"`, `"held_for_older"`, `"waiting_for_slot"`, `"image_pulling"`, `"proving"`, `"host_not_ready"`, `"no_host_serving"`, `"too_large"`
 
 Generated by wiregen from the OpenAPI document of version `1.0`.

@@ -75,6 +75,9 @@ func (f *Finding) StopsHost() bool {
 	return f.Path == hostAddress || strings.HasPrefix(f.Path, "hosts[") && strings.Contains(f.Path, "].network.")
 }
 
+// StopsHostNamed reports a finding for which the host name takes no job.
+func (f *Finding) StopsHostNamed(name string) bool { return f.OfHost(name) && f.StopsHost() }
+
 // OfHost reports a finding against a field of the host name, or against the address
 // all of them dial.
 func (f *Finding) OfHost(name string) bool {

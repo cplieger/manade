@@ -44,7 +44,7 @@ func (s *Store) DropScaleSet(ctx context.Context, ss ScaleSet, at time.Time) err
 		if err != nil || n == 0 {
 			return err
 		}
-		return write(t, &entry{
+		return write(t, &JournalEntry{
 			At: at, Actor: Actor{Kind: actorPool}, Action: actionScaleSetRecordDropped, Subject: ss.Scope, Outcome: outcomeDone,
 			Facts: map[string]string{"profile": ss.Profile, "scale_set_id": strconv.Itoa(ss.ID)},
 		})

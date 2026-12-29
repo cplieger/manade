@@ -272,14 +272,14 @@ func (a *feed) Connection() forgeapi.Connection { return a.conn }
 // Connector answers what checks and saves a key that somebody connects.
 func (a *feed) Connector() *forgewire.Connector { return a.connector }
 
-// SaveConnection saves the key that s holds, called name.
-func (a *feed) SaveConnection(ctx context.Context, s *forgewire.Saving, name string) error {
-	return a.keeper.SaveConnection(ctx, s, name)
+// SaveConnection saves the key that s holds, called name, for by.
+func (a *feed) SaveConnection(ctx context.Context, by *store.Actor, s *forgewire.Saving, name string) error {
+	return a.keeper.SaveConnection(ctx, by, s, name)
 }
 
-// RemoveConnection removes the key that r names, and the pool's side of it.
-func (a *feed) RemoveConnection(ctx context.Context, r *forgewire.Removing) error {
-	if err := a.keeper.RemoveConnection(ctx, r); err != nil {
+// RemoveConnection removes the key that r names, for by, and the pool's side of it.
+func (a *feed) RemoveConnection(ctx context.Context, by *store.Actor, r *forgewire.Removing) error {
+	if err := a.keeper.RemoveConnection(ctx, by, r); err != nil {
 		return err
 	}
 	a.endedMu.Lock()
@@ -289,16 +289,16 @@ func (a *feed) RemoveConnection(ctx context.Context, r *forgewire.Removing) erro
 	return nil
 }
 
-// TakeAccount has the key named key serve account number in the place of another one,
-// and reports whether it reaches the account now, or the problem.
-func (a *feed) TakeAccount(ctx context.Context, key string, number int64) (ok bool, problem string, err error) {
+// TakeAccount has the key named key serve account number in the place of another one, for
+// by, and reports whether it reaches the account now, or the problem.
+func (a *feed) TakeAccount(ctx context.Context, by *store.Actor, key string, number int64) (ok bool, problem string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, takeWait)
 	defer cancel()
 	c, found, err := a.store.Credential(ctx, key)
 	if err != nil || !found {
 		return false, "", err
 	}
-	ok, problem, err = a.reader.Take(ctx, &c, number)
+	ok, problem, err = a.reader.Take(ctx, by, &c, number)
 	a.ReadAgain(key) // which gives the pool what changed first
 	return ok, problem, err
 }

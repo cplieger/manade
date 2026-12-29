@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -23,8 +24,17 @@ func TestAHostsStateIsHandedOverAtEachChange(t *testing.T) {
 	if got := r.hostLog.statesOf("default"); !slices.Equal(got, want) {
 		t.Fatalf("states = %v, want %v", got, want)
 	}
+	since := r.view("default").StateSince
+	r.now = r.now.Add(time.Minute)
+	r.pass()
+	if got := r.view("default").StateSince; got != since || since.IsZero() {
+		t.Errorf("ready since %v and then %v, want one time", since, got)
+	}
 	r.hosts[0].set(func(f *fakeHost) { f.disconnected = true })
 	r.pass()
+	if got := r.view("default").StateSince; got != r.now {
+		t.Errorf("disconnected since %v, want %v", got, r.now)
+	}
 	r.hosts[0].set(func(f *fakeHost) { f.disconnected = false })
 	r.pass()
 	drained(r, "default", false)
@@ -53,7 +63,7 @@ func TestAHostsStateCarriesItsDetail(t *testing.T) {
 		r.restart()
 		r.pass()
 		got := r.hostLog.statesOf("default")
-		if want := "unproved/job-gateway (job leg, 172.18.0.1:7464): connected"; len(got) == 0 || got[len(got)-1] != want {
+		if want := "unproved/check_not_passed"; len(got) == 0 || got[len(got)-1] != want {
 			t.Errorf("states = %v, want the last %q", got, want)
 		}
 	})

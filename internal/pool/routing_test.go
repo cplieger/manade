@@ -263,7 +263,7 @@ func TestAStopHoldsUntilItsVariableIsDeleted(t *testing.T) {
 				t.Fatalf("settled %+v with the variable still routing jobs", calls)
 			}
 			snap := r.reg.Snapshot()
-			if want := map[string]RouteState{"failing": routeFailed, "forbidden": routeForbidden}[name]; routeOf(t, &snap, app).State != want {
+			if want := map[string]RouteState{"failing": RouteFailed, "forbidden": RouteForbidden}[name]; routeOf(t, &snap, app).State != want {
 				t.Errorf("route %+v, want %s", routeOf(t, &snap, app), want)
 			}
 			r.gh.set(func(g *fakeGitHub) { g.varErr, g.writeErr = nil, nil })
@@ -315,7 +315,7 @@ func TestAHandSetVariableIsLeftAlone(t *testing.T) {
 	if got := routeOf(t, &snap, app); got.State != routeHandSet || got.Value != "large" {
 		t.Errorf("app route %+v, want hand_set large", got)
 	}
-	if got := routeOf(t, &snap, web); got.State != routeNamesNoProfile || got.Value != "huge" {
+	if got := routeOf(t, &snap, web); got.State != RouteNamesNoProfile || got.Value != "huge" {
 		t.Errorf("web route %+v, want names_no_profile huge", got)
 	}
 	r.commit(func(cfg *config.Config) { cfg.Repos[1].DefaultProfile = "large" })
@@ -334,7 +334,7 @@ func TestAVariableNamingAStoppedProfileSaysSo(t *testing.T) {
 		cfg.Profiles = slices.DeleteFunc(slices.Clone(cfg.Profiles), func(p config.Profile) bool { return p.Name == "large" })
 	})
 	snap := r.reg.Snapshot()
-	if got := routeOf(t, &snap, web); got.State != routeNamesNoProfile {
+	if got := routeOf(t, &snap, web); got.State != RouteNamesNoProfile {
 		t.Errorf("route %+v, want it to name no profile", got)
 	}
 }
@@ -359,7 +359,7 @@ func TestRetiringADefaultRewritesTheVariableBeforeTheStop(t *testing.T) {
 		t.Errorf("web's hand-set variable = %q, want large left alone", v)
 	}
 	snap := r.reg.Snapshot()
-	if got := routeOf(t, &snap, web); got.State != routeNamesNoProfile {
+	if got := routeOf(t, &snap, web); got.State != RouteNamesNoProfile {
 		t.Errorf("web route %+v, want names_no_profile: large is leaving it", got)
 	}
 }

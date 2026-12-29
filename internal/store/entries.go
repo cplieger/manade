@@ -28,7 +28,7 @@ type EntryEdit struct {
 	// Tag is the one the entry was read with, "" for one that is new. Attempt is equal
 	// for two sendings of one save and for nothing else.
 	Tag, Attempt string
-	Who          string
+	By           Actor
 	// Whole says that somebody saves all of the entry: what this version could not read
 	// of it counts as chosen from then on.
 	Whole bool
@@ -59,11 +59,7 @@ func (s *Store) EditEntry(ctx context.Context, e *EntryEdit, do func(*config.Set
 				return library.ErrStale
 			}
 		}
-		whole := ""
-		if e.Whole {
-			whole = string(e.Entry)
-		}
-		if err := s.edit(t, e.Who, whole, do); err != nil {
+		if err := s.edit(t, &e.By, string(e.Entry), e.Whole, do); err != nil {
 			return err
 		}
 		if e.With != nil {

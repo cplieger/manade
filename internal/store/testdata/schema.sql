@@ -78,6 +78,7 @@ CREATE TABLE journal(
 	done_at integer not null,
 	actor_kind text not null,
 	actor_id text not null,
+	actor_name text not null,
 	action text not null,
 	subject text not null,
 	outcome text not null,
@@ -116,13 +117,14 @@ CREATE TABLE routes(
 	written_at integer not null
 ) strict, without rowid;
 CREATE TABLE run_evidence(
-	request integer primary key references runs(request) on delete cascade,
+	run integer primary key references runs(id) on delete cascade,
 	stored_at integer not null,
 	log text not null,
 	archive blob
 ) strict;
 CREATE TABLE runs(
-	request integer primary key, -- GitHub's number for one attempt of a job
+	id integer primary key autoincrement,
+	job_id text not null, -- GitHub's of the job, from its assignment to its end
 	run_id integer not null,
 	scope text not null,
 	repository text not null,
@@ -178,5 +180,7 @@ CREATE INDEX probes_host on probes(host, ended_at);
 CREATE INDEX repositories_account on repositories(account);
 CREATE INDEX run_evidence_stored on run_evidence(stored_at);
 CREATE INDEX runs_age on runs(coalesce(ended_at, seen_at));
+CREATE UNIQUE INDEX runs_job on runs(job_id) where job_id <> '';
 CREATE INDEX runs_open on runs(host, runner) where runner <> '' and exit = '';
 CREATE UNIQUE INDEX runs_runner on runs(runner) where runner <> '';
+CREATE INDEX runs_unfinished on runs(coalesce(queued_at, seen_at), id) where ended_at is null;

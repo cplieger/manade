@@ -22,7 +22,9 @@ type Stop struct {
 	scope               string
 	repository, account int64
 	Queued, Assigned    int
-	Ended               bool
+	// Running is how many of its jobs Registry.StopLeaving would end.
+	Running int
+	Ended   bool
 }
 
 // settler writes down what the pool has read of repositories that leave a profile:
@@ -52,6 +54,7 @@ func (g *generation) stops() []Stop {
 				st.scope = sc.cfg.Key
 			}
 			g.count(&st, r)
+			_, st.Running = counted(g.atWork(), func(w *working) bool { return w.set.profile == profile && w.of(r.cfg) })
 			out = append(out, st)
 		}
 	}

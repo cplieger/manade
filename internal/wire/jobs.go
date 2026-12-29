@@ -1,0 +1,115 @@
+package wire
+
+import (
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+)
+
+// JobParams names a job in a path.
+type JobParams struct {
+	ID RunID `json:"id"`
+}
+
+// JobsQuery is a page of the jobs that run or wait. What is left out narrows nothing.
+type JobsQuery struct {
+	Repository Text     `json:"repository,omitempty"`
+	Profile    Text     `json:"profile,omitempty"`
+	Host       Text     `json:"host,omitempty"`
+	State      JobState `json:"state,omitempty"`
+	httpwire.Page
+	httpwire.AskOffers
+}
+
+// JobState is how far a job is.
+type JobState string
+
+// The states.
+const (
+	JobWaiting JobState = "waiting"
+	JobRunning JobState = "running"
+	JobEnding  JobState = "ending"
+)
+
+// Values are waiting for a runner, running, and being ended by manade.
+func (JobState) Values() []string {
+	return []string{string(JobWaiting), string(JobRunning), string(JobEnding)}
+}
+
+// Bytes bounds one.
+func (JobState) Bytes() (least, most int) { return 1, 16 }
+
+// JobView is a job that runs or waits.
+type JobView struct {
+	QueuedAt  time.Time `json:"queued_at,omitzero"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	State     JobState  `json:"state"`
+	// Repository, Job and WorkflowRun are left out for a moment where GitHub has given
+	// the job to manade and not yet said which one it is.
+	Repository string `json:"repository,omitempty"`
+	Job        string `json:"job,omitempty"`
+	Workflow   string `json:"workflow,omitempty"`
+	Event      string `json:"event,omitempty"`
+	Profile    string `json:"profile"`
+	Host       string `json:"host,omitempty"`
+	Runner     string `json:"runner,omitempty"`
+	// Waits is why it waits, left out for one that does not.
+	Waits *JobWait `json:"waits,omitempty"`
+	// ID is what the other calls name it by, left out until GitHub has given the job to
+	// manade.
+	ID RunID `json:"id,omitempty"`
+	// WorkflowRun is the number in the address of its page at GitHub.
+	WorkflowRun RunID                      `json:"workflow_run,omitempty"`
+	Offers      httpwire.Offers[JobOffers] `json:"offers,omitzero"`
+}
+
+// JobOffers is what can be done with a job.
+type JobOffers struct {
+	Stop httpwire.Offer[httpwire.None] `offer:"jobs.stop"`
+}
+
+// JobWait is why a job waits.
+type JobWait struct {
+	Reason WaitReason `json:"reason"`
+	// Detail is a code for the cause of a reason that has several.
+	Detail string `json:"detail,omitempty"`
+	// HeldBy is the other pool that has the place at GitHub, by the name GitHub gives it.
+	HeldBy string `json:"held_by,omitempty"`
+	// Hosts are the machines of its kind, each with its own reason, where that is what
+	// it waits for.
+	Hosts []HostWait `json:"hosts,omitempty"`
+	// Runners and Limit are how many of its kind there are and may be, beside
+	// profile_limit.
+	Runners int32 `json:"runners,omitempty"`
+	Limit   int32 `json:"limit,omitempty"`
+}
+
+// HostWait is why one machine does not take a job that waits.
+type HostWait struct {
+	Host   string         `json:"host"`
+	Reason HostWaitReason `json:"reason"`
+	Detail string         `json:"detail,omitempty"`
+	// Runners and Limit are how many it has and may have, beside full. Limit is left out
+	// where only its room counts.
+	Runners int32 `json:"runners,omitempty"`
+	Limit   int32 `json:"limit,omitempty"`
+}
+
+// WaitReason is what a job waits for, a code.
+type WaitReason string
+
+// Values are the reasons, nearest to running first.
+func (WaitReason) Values() []string {
+	return []string{
+		"starting", "awaiting_assignment", "unassignable", "scope_not_served", "profile_limit", "held_for_older",
+		"waiting_for_slot", "image_pulling", waitsForCheck, "host_not_ready", "no_host_serving", "too_large",
+	}
+}
+
+// HostWaitReason is why a machine does not take a job, a code.
+type HostWaitReason string
+
+// Values are the reasons, the first that holds.
+func (HostWaitReason) Values() []string {
+	return []string{"too_small", "disconnected", "draining", "settings_not_applied", waitsForCheck, "unproved", "not_ready", "image_pulling", "held", "full"}
+}

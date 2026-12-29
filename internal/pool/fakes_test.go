@@ -154,6 +154,8 @@ type fakeHost struct {
 	// pending and refused are the sections it holds and refuses beside it;
 	// delivery, set, is its answer to a delivery, each kept in delivered.
 	pending, refused string
+	// waitingFor names the runners that its pending section waits for.
+	waitingFor []string
 	// letGo reports that the pool holds it no more.
 	letGo     bool
 	delivery  error
@@ -234,7 +236,7 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 		return hostapi.Status{InstanceID: f.instance(), Section: hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionWaiting), Hash: f.section}}, nil
 	}
 	h, _ := f.cfg.Host(f.name)
-	sec := hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section, PendingHash: f.pending}
+	sec := hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section, PendingHash: f.pending, Waiting: f.waitingFor}
 	if f.refused != "" {
 		sec.Refused = &hostapi.SectionRefusal{Hash: f.refused}
 	}
@@ -921,6 +923,7 @@ func (f *fakeRecords) RecordRoute(_ context.Context, rt Route, _ time.Time) erro
 
 // fakeRuns keeps what the pool hands the run history.
 type fakeRuns struct {
+	open   []OpenJob
 	listed map[string][][]string
 	jobs   []runJob
 	exits  []RunnerExit
@@ -1124,6 +1127,7 @@ func (r *rig) restart() {
 	r.reg.now = func() time.Time { return r.now }
 	r.reg.spawn = r.sessions.spawn
 	_ = r.reg.record(context.Background(), nil)
+	r.reg.before.read(r.runs.open)
 	s, _ := r.reg.take()
 	r.install(s)
 }
@@ -1341,3 +1345,5 @@ func (f *fakeSessions) usable(ss github.ScaleSet) *fakeSession {
 	}
 	return mine
 }
+
+func (f *fakeRuns) Open(context.Context) ([]OpenJob, error) { return f.open, nil }

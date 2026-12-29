@@ -113,7 +113,7 @@ func TestAFieldThisVersionCannotRead(t *testing.T) {
 	if err != nil || len(now.Lost) != 1 || now.Lost[0].Path != "profiles[default].max_runners" || now.Lost[0].Stops != "default" {
 		t.Fatalf("Lost = %+v, %v; want the field, which stops its profile", now, err)
 	}
-	if err := s.EditEntry(t.Context(), &EntryEdit{Entry: "profiles[default]", Tag: tagOf(t, s, "profiles[default]"), Who: "test", Whole: true}, func(*config.Settings) error { return nil }); err != nil {
+	if err := s.EditEntry(t.Context(), &EntryEdit{Entry: "profiles[default]", Tag: tagOf(t, s, "profiles[default]"), By: Actor{Name: "test"}, Whole: true}, func(*config.Settings) error { return nil }); err != nil {
 		t.Errorf("saved as it is shown: %v", err)
 	}
 	if again, err := s.Settings(t.Context()); err != nil || len(again.Lost) != 0 || again.Revision <= now.Revision {
@@ -186,7 +186,7 @@ func TestARefusedSaveIsNoFaultOfTheDisk(t *testing.T) {
 	if err := serve(t, s, 11); err != nil {
 		t.Fatal(err)
 	}
-	stale := s.EditEntry(t.Context(), &EntryEdit{Entry: "repositories[github:11]", Tag: "old", Who: "test"}, func(*config.Settings) error { return nil })
+	stale := s.EditEntry(t.Context(), &EntryEdit{Entry: "repositories[github:11]", Tag: "old", By: Actor{Name: "test"}}, func(*config.Settings) error { return nil })
 	ruled := s.Edit(t.Context(), "test", func(set *config.Settings) error { set.History = config.History{}; return nil })
 	if !errors.Is(stale, library.ErrStale) || ruled == nil || s.WriteFailures() != 0 {
 		t.Errorf("%v and %v count as %d failures, want none", stale, ruled, s.WriteFailures())

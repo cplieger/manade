@@ -37,14 +37,14 @@ func stateOf(h *host, now time.Time) (state HostState, detail string) {
 		return HostReady, ""
 	case !h.reachable || !h.cfg.Accepting || !h.current || h.proof(now) != proofHeld:
 		r, d := unserved(h, now)
-		if r == hostUnproved {
-			d = h.failure
+		if r == HostUnproved {
+			d = h.failedAs
 		}
 		return HostState(r), d
 	case !h.settled:
-		return HostState(hostNotReady), detailAdopting
+		return HostState(HostNotReady), detailAdopting
 	}
-	return HostState(hostNotReady), detailCapacityOverLimits
+	return HostState(HostNotReady), DetailCapacityOverLimits
 }
 
 // noteState hands the history host i's state when it changed since the
@@ -56,6 +56,6 @@ func (g *generation) noteState(i int) {
 	if s == h.noted && d == h.notedDetail {
 		return
 	}
-	h.noted, h.notedDetail = s, d
+	h.noted, h.notedDetail, h.notedAt = s, d, now
 	g.d.Hosts.State(h.cfg.Name, now, s, d)
 }

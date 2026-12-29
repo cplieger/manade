@@ -144,6 +144,15 @@ func (e *EnrolTx) DropJoins(name string) error {
 	return e.t.exec(`delete from joins where host = ? and used_at is null`, name)
 }
 
+// CancelJoins is DropJoins for by, who asked for it, and journals it.
+func (e *EnrolTx) CancelJoins(by *Actor, name string) error {
+	n, err := e.t.change(`delete from joins where host = ? and used_at is null`, name)
+	if err != nil || n == 0 {
+		return err
+	}
+	return write(e.t, &JournalEntry{At: now(), Actor: *by, Action: actionJoinTokenCancelled, Subject: name, Outcome: outcomeDone})
+}
+
 // NewHost gives the entry of the host named name another tag, since another host has the
 // name now: what somebody saves who saw the one before does not reach it.
 func (e *EnrolTx) NewHost(name string) error {
@@ -165,7 +174,7 @@ func (e *EnrolTx) PutPin(p *Pin) error {
 
 // JournalJoinTokenCreated journals j, made by by.
 func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {
-	return write(e.t, &entry{
+	return write(e.t, &JournalEntry{
 		At: j.CreatedAt, Actor: by, Action: actionJoinTokenCreated, Subject: j.Name, Outcome: outcomeDone,
 		Facts: map[string]string{"expires_at": j.ExpiresAt.UTC().Format(time.RFC3339)},
 	})
@@ -174,7 +183,7 @@ func (e *EnrolTx) JournalJoinTokenCreated(by Actor, j *Join) error {
 // JournalEnrolled journals the /enrol that used j; rejoin is a host that
 // was already enrolled.
 func (e *EnrolTx) JournalEnrolled(j *Join, rejoin bool) error {
-	return write(e.t, &entry{
+	return write(e.t, &JournalEntry{
 		At: j.UsedAt, Actor: Actor{Kind: actorHost, ID: j.Name}, Action: actionHostEnrolled, Subject: j.Name, Outcome: outcomeDone,
 		Facts: map[string]string{"rejoin": strconv.FormatBool(rejoin)},
 	})

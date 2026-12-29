@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -9,7 +10,7 @@ import (
 
 // assigned has GitHub assign run's queued job to b as request id.
 func (r *rig) assigned(b *book, run, id int64) {
-	r.poll(b, github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: run, RequestID: id})
+	r.poll(b, github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: run, ID: fmt.Sprint(id)})
 }
 
 // waitedOf answers the reason handed with request id's assignment.
@@ -18,7 +19,7 @@ func (f *fakeRuns) waitedOf(t *testing.T, id int64) JobReason {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, j := range f.jobs {
-		if j.e.RequestID == id && j.e.Kind == github.Assigned {
+		if j.e.ID == fmt.Sprint(id) && j.e.Kind == github.Assigned {
 			return j.waited
 		}
 	}
@@ -82,7 +83,7 @@ func TestOnlyAWatchedAssignmentCarriesAReason(t *testing.T) {
 		r.listed(app, "small", 1)
 		r.now = r.now.Add(time.Minute)
 		r.assigned(r.small(), 1, 11)
-		r.poll(r.small(), github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, Name: "job", RunID: 1, RequestID: 11, Runner: "x"})
+		r.poll(r.small(), github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, Name: "job", RunID: 1, ID: "11", Runner: "x"})
 		if got := r.runs.waitedOf(t, 11); got != jobAwaitingAssignment {
 			t.Errorf("the assignment waited under %q, want awaiting_assignment", got)
 		}
@@ -138,7 +139,7 @@ func TestAReassignedJobAddsItsSecondWait(t *testing.T) {
 				t.Fatalf("first assignment waited under %q, want no_host_serving", got)
 			}
 			r.now = r.now.Add(tc.assigned)
-			r.poll(r.small(), github.Stats{}, github.Event{Kind: github.Completed, Name: "job", RunID: 1, RequestID: 11, Result: "canceled"})
+			r.poll(r.small(), github.Stats{}, github.Event{Kind: github.Completed, Name: "job", RunID: 1, ID: "11", Result: "canceled"})
 			r.poll(r.small(), github.Stats{})
 			r.pass()
 			r.now = r.now.Add(tc.second)
@@ -183,5 +184,32 @@ func TestAJobNoLongerListedIsForgotten(t *testing.T) {
 	r.assigned(r.small(), 1, 11)
 	if got := r.runs.waitedOf(t, 11); got != jobAwaitingAssignment {
 		t.Errorf("waited under %q, want only the second listing's awaiting_assignment", got)
+	}
+}
+
+// GitHub's messages do not say when a job was queued. Its queue does, and where nobody saw
+// the job there it is the moment at which GitHub gave it to the pool.
+func TestSinceWhenAJobWasQueued(t *testing.T) {
+	t.Parallel()
+	r := quietRig(t, oneHost())
+	r.pass()
+	r.listed(app, "small", 1)
+	listed, given := r.now.Add(-time.Minute), r.now.Add(time.Second)
+	for i, tc := range []struct {
+		run    int64
+		queued time.Time
+	}{{1, listed}, {2, given}} {
+		id := fmt.Sprint("job-", tc.run)
+		for _, kind := range []github.EventKind{github.Assigned, github.Started, github.Completed} {
+			r.poll(r.small(), github.Stats{Assigned: 1}, github.Event{Kind: kind, Name: "job", RunID: tc.run, ID: id, Assigned: given})
+		}
+		for _, j := range r.runs.jobs[3*i:] {
+			if !j.e.Queued.Equal(tc.queued) {
+				t.Errorf("run %d, message %v: queued at %v, want %v", tc.run, j.e.Kind, j.e.Queued, tc.queued)
+			}
+		}
+	}
+	if s := r.p.sets[r.small()]; len(s.queued) != 0 {
+		t.Errorf("%d jobs are remembered after their end", len(s.queued))
 	}
 }

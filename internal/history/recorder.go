@@ -68,12 +68,8 @@ func NewRecorder(st *store.Store, log *slog.Logger) *Recorder {
 	}
 }
 
-// Job queues e for its write. A message naming no runner request is no
-// run's, and a full queue drops the message with a warning.
+// Job queues e for its write. A full queue drops it with a warning.
 func (rec *Recorder) Job(ss github.ScaleSet, host string, e *github.Event, waited pool.JobReason) {
-	if e.RequestID <= 0 {
-		return
-	}
 	m := jobMsg{at: rec.now(), e: *e, ss: ss, host: host, waited: waited}
 	rec.enqueue(func(ctx context.Context) { rec.write(ctx, &m) })
 }
@@ -155,7 +151,7 @@ func (rec *Recorder) written(ctx context.Context, w func(context.Context)) {
 func (rec *Recorder) write(ctx context.Context, m *jobMsg) {
 	err := rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error { return job(h, m) })
 	if err != nil && !skipped(ctx, err) {
-		rec.log.Warn("Writing a job message to the run history failed", "scope", m.ss.Name, "request_id", m.e.RequestID, "error", err)
+		rec.log.Warn("Writing a job message to the run history failed", "scope", m.ss.Name, "job_id", m.e.ID, "error", err)
 	}
 }
 
@@ -164,6 +160,20 @@ func (rec *Recorder) Exited(ctx context.Context, x *pool.RunnerExit) {
 	if err := rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error { return exited(h, x) }); err != nil && !skipped(ctx, err) {
 		rec.log.Warn("Writing a runner's exit to the run history failed", "host", x.Host, "runner", x.Runner, "error", err)
 	}
+}
+
+// Open answers the jobs whose end nobody has seen.
+func (rec *Recorder) Open(ctx context.Context) ([]pool.OpenJob, error) {
+	runs, err := rec.st.OpenRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pool.OpenJob, len(runs))
+	for i := range runs {
+		r := &runs[i]
+		out[i] = pool.OpenJob{ID: r.Key, Scope: r.Scope, Profile: r.Profile, Runner: r.Runner, Repository: r.Repository, Name: r.Job, RunID: r.RunID, Queued: r.QueuedAt}
+	}
+	return out, nil
 }
 
 // Listed closes as lost every open run of host whose runner runners does

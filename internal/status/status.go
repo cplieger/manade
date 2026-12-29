@@ -1,0 +1,343 @@
+package status
+
+import (
+	"cmp"
+	"context"
+	"encoding/hex"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/serving"
+	"github.com/cplieger/manade/internal/store"
+)
+
+// Facts are what the conditions are derived from, all read at one time.
+type Facts struct {
+	Known *store.Overview
+	// Files is how each file of the store is, by its name.
+	Files map[string]sqlitestore.State
+	// Certs is nil where the API has none.
+	Certs *httpserver.CertFacts
+	Pool  pool.Snapshot
+	// ListenerDown says that machines on other computers should be able to connect and
+	// cannot.
+	ListenerDown bool
+}
+
+// Watch answers the conditions. It is safe for concurrent use.
+type Watch struct {
+	// Read reads the facts.
+	Read func(context.Context) (*Facts, error)
+	// began holds when each condition that does not know it itself was first there.
+	began map[key]time.Time
+	mu    sync.Mutex
+}
+
+type key struct{ code, id string }
+
+// lookEvery is how often Run looks, and so how wrong the beginning of a condition can be.
+const lookEvery = 15 * time.Second
+
+// Run looks again and again until ctx ends, so that a condition's beginning does not wait
+// for somebody to ask.
+func (w *Watch) Run(ctx context.Context) {
+	tick := time.NewTicker(lookEvery)
+	defer tick.Stop()
+	for {
+		_, _ = w.Now(ctx) // a store that cannot be read says so where it is asked
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// Now answers what is wrong, by code and id.
+func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
+	w.mu.Lock() // also while it reads: an older look must not end after a newer one
+	defer w.mu.Unlock()
+	f, err := w.Read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all := derive(f)
+	now := time.Now()
+	began := map[key]time.Time{}
+	if f.behind() {
+		maps.Copy(began, w.began) // what cannot be judged now may still be there
+	}
+	for i := range all {
+		c := &all[i]
+		if c.Since.IsZero() {
+			at := key{c.Code, c.ID}
+			c.Since = cmp.Or(w.began[at], now)
+			began[at] = c.Since
+		}
+		c.Since = c.Since.UTC().Truncate(time.Second)
+	}
+	w.began = began
+	return all, nil
+}
+
+// conditions collects them.
+type conditions []health.Condition
+
+// add adds one of the kind c, of the thing with id, and answers its facts. A zero since
+// is one that nobody knows.
+func (cs *conditions) add(c ConditionCode, id string, since time.Time) *health.Facts {
+	i := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == string(c) })
+	*cs = append(*cs, health.Condition{Code: string(c), ID: id, Level: Codes[i].Level, Since: since})
+	return &(*cs)[len(*cs)-1].Facts
+}
+
+// behind says that the pool has not tried yet what the settings say, at its start or for
+// a moment after a save.
+func (f *Facts) behind() bool {
+	return !f.Pool.Booted || f.Pool.Revision != f.Known.Settings.Revision
+}
+
+// derive answers what is wrong by f, by code and id. One whose beginning f does not know
+// has none.
+func derive(f *Facts) []health.Condition {
+	cs, stopped := conditions{}, Stopped(f.Known)
+	cs.hosts(f)
+	cs.gitHub(f.Known)
+	cs.settings(f.Known, stopped)
+	cs.files(f.Files)
+	if f.Certs != nil {
+		cs.certs(f.Certs)
+	}
+	if f.ListenerDown {
+		cs.add(codeHostListenerDown, "", time.Time{})
+	}
+	if !f.behind() {
+		cs.profiles(f, stopped)
+		cs.places(&f.Pool)
+	}
+	slices.SortFunc(cs, func(a, b health.Condition) int {
+		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
+	})
+	return cs
+}
+
+func (cs *conditions) hosts(f *Facts) {
+	for i := range f.Pool.Hosts {
+		h := &f.Pool.Hosts[i]
+		_, joined := f.Known.Pins[h.Host]
+		coming := !f.Known.Joins[h.Host].IsZero() && !joined
+		switch why := pool.HostReason(h.State); {
+		case why == pool.HostDisconnected && h.Accepting && !coming && f.Pool.Booted:
+			cs.add(codeHostDisconnected, h.Host, h.StateSince)
+		case why == pool.HostUnproved && h.ProbeFailed:
+			cs.add(codeHostCheckFailed, h.Host, h.StateSince).SetText(factReason, health.Text(h.Detail))
+		case why == pool.HostNotReady && h.Detail == pool.DetailCapacityOverLimits:
+			cs.add(codeHostRoom, h.Host, h.StateSince)
+		}
+		if h.WaitedFor > 0 {
+			cs.add(codeHostWaits, h.Host, time.Time{}).SetNumber(factWaiting, float64(h.WaitedFor))
+		}
+		if h.Status != nil {
+			cs.told(h.Host, h.Status)
+		}
+	}
+}
+
+// told adds what the host name says of itself.
+func (cs *conditions) told(name string, st *hostapi.Status) {
+	switch s := &st.Section; {
+	case s.Refused != nil: // also before its first settings
+		cs.add(codeHostSettings, name, s.Refused.At).SetText(factReason, health.Text(hostapi.SectionRefused))
+	case s.State == hostapi.SectionEgressFailed:
+		cs.add(codeHostSettings, name, s.FailedAt).SetText(factReason, health.Text(s.State))
+	}
+	if l := &st.Link; l.RenewalFailure != nil {
+		cs.add(codeHostCertificate, name, l.RenewalFailure.At).SetInstant(factNotAfter, l.CertificateNotAfter)
+	}
+}
+
+func (cs *conditions) gitHub(o *store.Overview) {
+	if len(o.Credentials) == 0 {
+		cs.add(codeNoConnection, "", time.Time{})
+	}
+	unusable := map[string]bool{}
+	for i := range o.Credentials {
+		if c := &o.Credentials[i]; c.Problem != "" {
+			unusable[c.Key] = true
+			cs.add(codeConnectionUnusable, c.Key, time.Time{}).SetText(factReason, health.Text(c.Problem))
+		}
+	}
+	for i := range o.Accounts {
+		a := &o.Accounts[i]
+		id := strconv.FormatInt(a.ID, 10)
+		if a.Credential == "" && len(o.Credentials) > 0 && slices.ContainsFunc(o.Serves, func(r serving.Row) bool { return r.Account == a.ID && r.Leaving.IsZero() }) {
+			cs.add(codeAccountNoKey, id, time.Time{})
+		}
+		if a.Problem != "" && !unusable[a.Credential] {
+			cs.add(codeAccountUnreadable, id, time.Time{}).SetText(factReason, health.Text(a.Problem))
+		}
+		if len(a.Missing) > 0 {
+			cs.add(codeAccountRightsMissing, id, time.Time{}).SetText(factRights, health.Text(strings.Join(a.Missing, " ")))
+		}
+	}
+}
+
+func (cs *conditions) settings(o *store.Overview, stopped map[string][]config.Finding) {
+	if n := len(o.Settings.Lost); n > 0 {
+		cs.add(codeSettingsUnreadable, "", time.Time{}).SetNumber(factFields, float64(n))
+	}
+	for name := range o.Settings.Settings.Hosts {
+		n := 0
+		for i := range o.Settings.Lost {
+			if o.Settings.Lost[i].OfHost(name) {
+				n++
+			}
+		}
+		for _, f := range config.Check(o.Settings.Settings, nil) {
+			if f.StopsHostNamed(name) {
+				n++
+			}
+		}
+		if n > 0 {
+			cs.add(codeHostStopped, name, time.Time{}).SetNumber(factFaults, float64(n))
+		}
+	}
+	for name, found := range stopped {
+		cs.add(codeProfileStopped, name, time.Time{}).SetNumber(factFaults, float64(len(found)))
+	}
+}
+
+// Stopped is, by profile, why it runs nowhere until its settings are repaired.
+func Stopped(o *store.Overview) map[string][]config.Finding {
+	out := map[string][]config.Finding{}
+	for _, f := range slices.Concat(o.Settings.Lost, config.Check(o.Settings.Settings, nil)) {
+		if f.Stops != "" {
+			out[f.Stops] = append(out[f.Stops], f)
+		}
+	}
+	return out
+}
+
+// profiles adds the kinds of job that a repository uses and no host can start.
+func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding) {
+	for name := range f.Known.Settings.Settings.Profiles {
+		used := slices.ContainsFunc(f.Known.Serves, func(r serving.Row) bool { return r.Profile == name && r.Leaving.IsZero() })
+		if len(stopped[name]) > 0 || !used {
+			continue
+		}
+		if why := unready(&f.Pool, name); why != "" {
+			cs.add(codeProfileNotReady, name, time.Time{}).SetText(factReason, health.Text(why))
+		}
+	}
+}
+
+// unready is why no host can start a job of the profile name, empty where one can.
+func unready(snap *pool.Snapshot, name string) string {
+	why := reasonNoHost
+	for i := range snap.Hosts {
+		h := &snap.Hosts[i]
+		if !slices.Contains(h.Profiles, name) {
+			continue
+		}
+		if !h.Serving || h.Status == nil {
+			if why == reasonNoHost {
+				why = reasonNoHostReady
+			}
+			continue
+		}
+		at := slices.IndexFunc(h.Status.Profiles, func(p hostapi.ProfileStatus) bool { return p.Name == name })
+		switch {
+		case at < 0: // it has the settings with this one not yet
+			why = reasonNoHostReady
+		case h.Status.Profiles[at].Ready:
+			return ""
+		case why == reasonNoHost || why == reasonNoHostReady:
+			why = cmp.Or(string(h.Status.Profiles[at].Reason), why)
+		}
+	}
+	return why
+}
+
+// places adds the repositories and organizations that get no runner. A key that is gone
+// has its own condition.
+func (cs *conditions) places(snap *pool.Snapshot) {
+	for i := range snap.Scopes {
+		sc := &snap.Scopes[i]
+		if !sc.Serving && !sc.Pending && sc.Detail != pool.DetailPoolStopping && sc.Detail != pool.DetailNotConnected {
+			cs.add(codePlaceNotServed, placeID(sc.Scope), time.Time{}).SetText(factReason, health.Text(sc.Detail))
+		}
+	}
+	for i := range snap.Repos {
+		r := &snap.Repos[i]
+		if !r.UnreadSince.IsZero() && snap.At.Sub(r.UnreadSince) > unreadFor {
+			f := cs.add(codeQueueUnread, repositoryID(r.Repo), r.UnreadSince)
+			if !r.ReadAt.IsZero() {
+				f.SetInstant(factReadAt, r.ReadAt)
+			}
+		}
+		switch r.Route.State {
+		case pool.RouteNamesNoProfile, pool.RouteForbidden, pool.RouteFailed:
+			cs.add(codeRunnerVariableNotSet, repositoryID(r.Repo), time.Time{}).SetText(factState, health.Text(r.Route.State))
+		}
+	}
+}
+
+// unreadFor is how long a queue may go unread before that is a condition.
+const unreadFor = 5 * time.Minute
+
+// repositoryID is GitHub's number of the repository with key.
+func repositoryID(key string) string { return key[strings.LastIndexByte(key, '/')+1:] }
+
+// placeID is the id of the place with the key scope: repository:<id>, or
+// organization:<id>:<profile>.
+func placeID(scope string) string {
+	kind, rest, _ := strings.Cut(scope, "/")
+	first, second, _ := strings.Cut(rest, "/")
+	if kind == "repo" {
+		return "repository:" + second
+	}
+	return "organization:" + first + ":" + second
+}
+
+func (cs *conditions) files(files map[string]sqlitestore.State) {
+	for name, s := range files {
+		for _, c := range s.Conditions() {
+			facts := cs.add(ConditionCode(c), name, time.Time{})
+			switch ConditionCode(c) {
+			case codeStoreFull, codeStoreNearFull:
+				facts.SetNumber(factInUse, float64(s.Bytes-s.FreeBytes))
+				facts.SetNumber(factMax, float64(s.MaxBytes))
+			case codeStoreDiskLow:
+				facts.SetNumber(factFree, float64(s.DiskBytes))
+			case codeStoreLogLong:
+				facts.SetNumber(factLog, float64(s.LogBytes))
+			}
+		}
+	}
+}
+
+func (cs *conditions) certs(c *httpserver.CertFacts) {
+	if !c.RootFinalWindowSince.IsZero() {
+		f := cs.add(codeRootExpiring, "", c.RootFinalWindowSince)
+		f.SetInstant(factNotAfter, c.RootNotAfter)
+		f.SetText(factFingerprint, health.Text(hex.EncodeToString(c.RootFingerprint[:])))
+	}
+	for _, x := range []struct {
+		since time.Time
+		code  ConditionCode
+	}{{c.ReissueFailedSince, codeReissueFailed}, {c.LeafFileUnwrittenSince, codeLeafUnwritten}, {c.CandidateInvalidSince, codeCandidateRootInvalid}} {
+		if !x.since.IsZero() {
+			cs.add(x.code, "", x.since)
+		}
+	}
+}

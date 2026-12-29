@@ -30,6 +30,9 @@ type host struct {
 	// provedAt is when the proof in proved passed, and probeUntil the
 	// deadline of the probe of probing.
 	beat, passed, provedAt, probeUntil time.Time
+	// asked is when somebody asked for a check last, and answered when one that began
+	// after that ended, zero before.
+	asked, answered time.Time
 	// judgedAt is when the host last took or refused its section; refusal is
 	// why it refuses it, "" once it runs it, and undelivered why sending it
 	// failed, "" once it did not. The host's pass alone uses them.
@@ -48,9 +51,12 @@ type host struct {
 	// or none passed; failed, the one the last failed proof ran at. failure
 	// is why the last proof failed. instance is the supervisor st came from.
 	proved, instance, fprint, tried, probing, failed, failure string
+	// failedAs is the code of failure, one of CheckFailures.
+	failedAs string
 	// noted is the state last handed to the history, with notedDetail.
 	noted       HostState
 	notedDetail string
+	notedAt     time.Time
 	// ready holds, by profile index, the readiness st reports.
 	ready []bool
 	// seq numbers the host's POST answers and list beginnings, so a list
@@ -115,10 +121,11 @@ func (h *host) reproofDue(now time.Time) bool {
 // again for the new settings.
 func (h *host) carry(o *host) {
 	h.st, h.report, h.beat, h.passed, h.seq = o.st, o.report, o.beat, o.passed, o.seq
-	h.proved, h.instance, h.fprint, h.tried, h.failure = o.proved, o.instance, o.fprint, o.tried, o.failure
+	h.proved, h.instance, h.fprint, h.tried, h.failure, h.failedAs = o.proved, o.instance, o.fprint, o.tried, o.failure, o.failedAs
 	h.provedAt, h.probing, h.probeUntil, h.failed = o.provedAt, o.probing, o.probeUntil, o.failed
+	h.asked, h.answered = o.asked, o.answered
 	h.reachable, h.judged, h.settled = o.reachable, o.judged, o.settled
-	h.noted, h.notedDetail = o.noted, o.notedDetail
+	h.noted, h.notedDetail, h.notedAt = o.noted, o.notedDetail, o.notedAt
 }
 
 // stopping reports a host that was told to stop and lets its jobs finish.
@@ -276,7 +283,8 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 	fp, deadline := h.fprint, h.st.ProbeDeadline.Duration()
 	pctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	h.tried, h.probing, h.probeUntil, h.stopProbe = fp, fp, g.now().Add(deadline), stop
+	began := g.now()
+	h.tried, h.probing, h.probeUntil, h.stopProbe = fp, fp, began.Add(deadline), stop
 	g.mu.Unlock()
 	r, err := g.api(i).Probe(pctx, deadline)
 	if pctx.Err() != nil || errors.Is(err, hostapi.ErrProbeCancelled) {
@@ -288,21 +296,25 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 		wake(h.wake)
 		return
 	}
-	rep, why := &r, probeVerdict(&r, err)
+	code, why := probeVerdict(&r, err)
+	rep := &r
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	h.probing, h.stopProbe = "", nil
 	now := g.now()
+	if !h.asked.IsZero() && !h.asked.After(began) && h.answered.IsZero() {
+		h.answered = now
+	}
 	was := h.serving(now)
 	switch {
 	case why == "" && h.fprint == fp:
-		h.proved, h.provedAt, h.failed, h.failure = fp, now, "", ""
+		h.proved, h.provedAt, h.failed, h.failure, h.failedAs = fp, now, "", "", ""
 	case why == "":
 	default:
 		if why != h.failure {
 			g.log.Error("A host failed its egress proof, so it takes no new jobs", "host", h.cfg.Name, "check", why)
 		}
-		h.proved, h.failed, h.failure = "", fp, why
+		h.proved, h.failed, h.failure, h.failedAs = "", fp, why, code
 	}
 	if err != nil {
 		rep = nil
@@ -315,22 +327,35 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 	g.poke()
 }
 
-// probeVerdict is why a probe answer fails the proof, "" when it passes.
-func probeVerdict(rep *hostapi.ProbeReport, err error) string {
+// The codes for how a proof fails: out of time, with no answer, over before its checks
+// were, and a check that did not pass.
+const (
+	checkTimeout    = "check_timeout"
+	checkUnanswered = "check_unanswered"
+	checkUnfinished = "check_unfinished"
+	checkDidNotPass = "check_not_passed"
+)
+
+// CheckFailures are all of them.
+var CheckFailures = []string{checkTimeout, checkUnanswered, checkUnfinished, checkDidNotPass}
+
+// probeVerdict is why a probe answer fails the proof, as a code and in words, both ""
+// when it passes.
+func probeVerdict(rep *hostapi.ProbeReport, err error) (code, why string) {
 	switch {
 	case errors.Is(err, hostapi.ErrProbeTimeout):
-		return "unproven: " + err.Error()
+		return checkTimeout, "unproven: " + err.Error()
 	case err != nil:
-		return "the probe request failed: " + err.Error()
+		return checkUnanswered, "the probe request failed: " + err.Error()
 	case rep.Proven:
-		return ""
+		return "", ""
 	case rep.Unproven != "":
-		return "unproven: " + rep.Unproven
+		return checkUnfinished, "unproven: " + rep.Unproven
 	}
 	for _, c := range rep.Checks {
 		if c.Required && !c.Pass {
-			return fmt.Sprintf("%s (%s leg, %s): %s", c.Name, c.Leg, c.Target, c.Reason)
+			return checkDidNotPass, fmt.Sprintf("%s (%s leg, %s): %s", c.Name, c.Leg, c.Target, c.Reason)
 		}
 	}
-	return "the probe reported the host unproven with no failed check"
+	return checkUnfinished, "the probe reported the host unproven with no failed check"
 }

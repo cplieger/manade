@@ -76,9 +76,9 @@ func (g *gitHub) ReadAgain(key string) {
 	g.asked[key] = time.Now()
 }
 
-func (g *gitHub) TakeAccount(ctx context.Context, key string, number int64) (bool, string, error) {
+func (g *gitHub) TakeAccount(ctx context.Context, by *store.Actor, key string, number int64) (bool, string, error) {
 	r, c := g.reader(key)
-	return r.Take(ctx, c, number)
+	return r.Take(ctx, by, c, number)
 }
 
 func (g *gitHub) reader(key string) (*accounts.Reader, *store.Credential) {
@@ -213,7 +213,7 @@ func TestEveryAnswerAboutAKeyHasItsShape(t *testing.T) {
 func TestAListInPages(t *testing.T) {
 	a := newApp(t)
 	for _, key := range []string{"a", "b", "c", "d", "e"} {
-		if ok, err := a.store.SaveConnection(t.Context(), &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: 5, Sealed: "sealed"}, 0); !ok || err != nil {
+		if ok, err := a.store.SaveConnection(t.Context(), &store.Actor{}, &store.Credential{Key: key, Name: key, Kind: store.CredentialToken, Binding: 5, Sealed: "sealed"}, 0); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
 	}
@@ -233,5 +233,14 @@ func TestAListInPages(t *testing.T) {
 	back := read("&cursor=" + three.PrevCursor)
 	if got := []string{keys(one), keys(two), keys(three), keys(back)}; !slices.Equal(got, []string{"ab", "cd", "e", "cd"}) || three.NextCursor != "" || one.PrevCursor != "" || three.Offset != 4 || three.Total != 5 {
 		t.Errorf("pages %q, the last from %d of %d; want ab, cd, e and back to cd", got, three.Offset, three.Total)
+	}
+}
+
+// The name that a key for GitHub has in the API stands in status.get and in the metrics,
+// so it is a plain one.
+func TestTheNameOfAKeyIsPlain(t *testing.T) {
+	a := newApp(t)
+	for _, key := range []string{"My key", "ghp/1", strings.Repeat("a", 129)} {
+		refused(t, a.serve(a.request(t, http.MethodPost, "/forges/check", `{"key":"`+key+`","token":"`+pasted+`","connection":{"name":"Home","keep":false}}`)), http.StatusUnprocessableEntity, "connection_invalid")
 	}
 }

@@ -197,7 +197,7 @@ func TestThePoolFollowsWhatTheKeysReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := st.RemoveConnection(t.Context(), "key", now.Binding); !ok || err != nil {
+	if ok, err := st.RemoveConnection(t.Context(), &store.Actor{}, "key", now.Binding); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	*given = nil
@@ -516,7 +516,7 @@ func TestAReadingThatIsNotSavedHasNotEnded(t *testing.T) {
 	}
 	key, _, err := st.Credential(t.Context(), "key")
 	if err == nil {
-		err = a.RemoveConnection(t.Context(), &forgewire.Removing{Key: "key", Expected: key.Binding})
+		err = a.RemoveConnection(t.Context(), &store.Actor{}, &forgewire.Removing{Key: "key", Expected: key.Binding})
 	}
 	if asked, _ := a.Reading("key"); err != nil || !asked.IsZero() {
 		t.Errorf("a key that is gone was asked for at %v, %v; want no reading of it", asked, err)
@@ -563,10 +563,10 @@ func TestAnAccountIsServedUnderTheKeyThatTookIt(t *testing.T) {
 	}
 	first := (*given)[len(*given)-1].Sides[aliceOwner.ForgeID]
 	saveToken(t, st, secrets, "second", "other")
-	if ok, _, err := a.TakeAccount(t.Context(), "nobody", aliceOwner.ForgeID); ok || err != nil {
+	if ok, _, err := a.TakeAccount(t.Context(), &store.Actor{}, "nobody", aliceOwner.ForgeID); ok || err != nil {
 		t.Errorf("a key that is not there takes it: %v, %v", ok, err)
 	}
-	if ok, why, err := a.TakeAccount(t.Context(), "second", aliceOwner.ForgeID); !ok || err != nil {
+	if ok, why, err := a.TakeAccount(t.Context(), &store.Actor{}, "second", aliceOwner.ForgeID); !ok || err != nil {
 		t.Fatalf("TakeAccount = %v, %q, %v; want it taken", ok, why, err)
 	}
 	if len(a.again) != 1 {

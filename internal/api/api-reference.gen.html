@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="05672069e99bf7d2">
+<meta name="document-digest" content="32f23db46126c399">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -153,7 +153,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaHosts">Area <code>hosts</code></a>
 <ul>
+<li><a href="#opHostsApplyNow"><code>POST /api/hosts/{name}/apply-now</code> hosts.apply_now</a></li>
 <li><a href="#opHostsCancelJoin"><code>POST /api/hosts/{name}/cancel-join</code> hosts.cancel_join</a></li>
+<li><a href="#opHostsCheck"><code>POST /api/hosts/{name}/check</code> hosts.check</a></li>
 <li><a href="#opHostsCreate"><code>POST /api/hosts</code> hosts.create</a></li>
 <li><a href="#opHostsDelete"><code>DELETE /api/hosts/{name}</code> hosts.delete</a></li>
 <li><a href="#opHostsGet"><code>GET /api/hosts/{name}</code> hosts.get</a></li>
@@ -162,6 +164,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opHostsPause"><code>POST /api/hosts/{name}/pause</code> hosts.pause</a></li>
 <li><a href="#opHostsResume"><code>POST /api/hosts/{name}/resume</code> hosts.resume</a></li>
 <li><a href="#opHostsSave"><code>PUT /api/hosts/{name}</code> hosts.save</a></li>
+</ul>
+</li>
+<li><a href="#areaJobs">Area <code>jobs</code></a>
+<ul>
+<li><a href="#opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</a></li>
+<li><a href="#opJobsList"><code>GET /api/jobs</code> jobs.list</a></li>
+<li><a href="#opJobsStop"><code>POST /api/jobs/{id}/stop</code> jobs.stop</a></li>
+</ul>
+</li>
+<li><a href="#areaJournal">Area <code>journal</code></a>
+<ul>
+<li><a href="#opJournalList"><code>GET /api/journal</code> journal.list</a></li>
 </ul>
 </li>
 <li><a href="#areaProfiles">Area <code>profiles</code></a>
@@ -178,6 +192,16 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opRepositoriesGet"><code>GET /api/repositories/{id}</code> repositories.get</a></li>
 <li><a href="#opRepositoriesList"><code>GET /api/repositories</code> repositories.list</a></li>
 <li><a href="#opRepositoriesSave"><code>PUT /api/repositories/{id}</code> repositories.save</a></li>
+<li><a href="#opRepositoriesStopNow"><code>POST /api/repositories/{id}/stop-now</code> repositories.stop_now</a></li>
+</ul>
+</li>
+<li><a href="#areaRuns">Area <code>runs</code></a>
+<ul>
+<li><a href="#opRunsClear"><code>POST /api/runs/clear</code> runs.clear</a></li>
+<li><a href="#opRunsDiagnostics"><code>GET /api/runs/{id}/diagnostics</code> runs.diagnostics</a></li>
+<li><a href="#opRunsGet"><code>GET /api/runs/{id}</code> runs.get</a></li>
+<li><a href="#opRunsList"><code>GET /api/runs</code> runs.list</a></li>
+<li><a href="#opRunsLog"><code>GET /api/runs/{id}/log</code> runs.log</a></li>
 </ul>
 </li>
 <li><a href="#areaSettings">Area <code>settings</code></a>
@@ -200,6 +224,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</a></li>
 </ul>
 </li>
+<li><a href="#areaStatus">Area <code>status</code></a>
+<ul>
+<li><a href="#opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</a></li>
+<li><a href="#opStatusGet"><code>GET /api/status</code> status.get</a></li>
+</ul>
+</li>
 <li><a href="#errors">Errors</a></li>
 <li><a href="#shapes">Shapes</a>
 <ul>
@@ -215,8 +245,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeChecked">Shape <code>Checked</code></a></li>
 <li><a href="#shapeCheckedField">Shape <code>CheckedField</code></a></li>
 <li><a href="#shapeCheckedWarning">Shape <code>CheckedWarning</code></a></li>
+<li><a href="#shapeClearRuns">Shape <code>ClearRuns</code></a></li>
 <li><a href="#shapeClosedValue">Shape <code>ClosedValue</code></a></li>
+<li><a href="#shapeCode">Shape <code>Code</code></a></li>
 <li><a href="#shapeCodeRequest">Shape <code>CodeRequest</code></a></li>
+<li><a href="#shapeCondition">Shape <code>Condition</code></a></li>
+<li><a href="#shapeConditionCode">Shape <code>ConditionCode</code></a></li>
 <li><a href="#shapeConnection">Shape <code>Connection</code></a></li>
 <li><a href="#shapeConnectionAccount">Shape <code>ConnectionAccount</code></a></li>
 <li><a href="#shapeConnectionKind">Shape <code>ConnectionKind</code></a></li>
@@ -225,6 +259,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeContainerInput">Shape <code>ContainerInput</code></a></li>
 <li><a href="#shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></a></li>
 <li><a href="#shapeCurrentSessionView">Shape <code>CurrentSessionView</code></a></li>
+<li><a href="#shapeDoer">Shape <code>Doer</code></a></li>
+<li><a href="#shapeDoerKind">Shape <code>DoerKind</code></a></li>
 <li><a href="#shapeDraftRequestConnection">Shape <code>DraftRequest_Connection</code></a></li>
 <li><a href="#shapeEgress">Shape <code>Egress</code></a></li>
 <li><a href="#shapeEgressInput">Shape <code>EgressInput</code></a></li>
@@ -254,32 +290,56 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
 <li><a href="#shapeEvidence">Shape <code>Evidence</code></a></li>
 <li><a href="#shapeEvidenceSource">Shape <code>EvidenceSource</code></a></li>
+<li><a href="#shapeFactKind">Shape <code>FactKind</code></a></li>
+<li><a href="#shapeFactSpec">Shape <code>FactSpec</code></a></li>
 <li><a href="#shapeFactorRemovalRequest">Shape <code>FactorRemovalRequest</code></a></li>
+<li><a href="#shapeFacts">Shape <code>Facts</code></a></li>
 <li><a href="#shapeFault">Shape <code>Fault</code></a></li>
 <li><a href="#shapeHistory">Shape <code>History</code></a></li>
 <li><a href="#shapeHistoryInput">Shape <code>HistoryInput</code></a></li>
 <li><a href="#shapeHostAdded">Shape <code>HostAdded</code></a></li>
+<li><a href="#shapeHostCheck">Shape <code>HostCheck</code></a></li>
 <li><a href="#shapeHostCondition">Shape <code>HostCondition</code></a></li>
+<li><a href="#shapeHostOffers">Shape <code>HostOffers</code></a></li>
+<li><a href="#shapeHostOffersHostsApplyNow">Shape <code>HostOffers.hosts.apply_now</code></a></li>
+<li><a href="#shapeHostOffersHostsCancelJoin">Shape <code>HostOffers.hosts.cancel_join</code></a></li>
+<li><a href="#shapeHostOffersHostsCheck">Shape <code>HostOffers.hosts.check</code></a></li>
+<li><a href="#shapeHostOffersHostsDelete">Shape <code>HostOffers.hosts.delete</code></a></li>
+<li><a href="#shapeHostOffersHostsPause">Shape <code>HostOffers.hosts.pause</code></a></li>
+<li><a href="#shapeHostOffersHostsResume">Shape <code>HostOffers.hosts.resume</code></a></li>
 <li><a href="#shapeHostRefusal">Shape <code>HostRefusal</code></a></li>
 <li><a href="#shapeHostSettings">Shape <code>HostSettings</code></a></li>
 <li><a href="#shapeHostSettingsInput">Shape <code>HostSettingsInput</code></a></li>
 <li><a href="#shapeHostState">Shape <code>HostState</code></a></li>
 <li><a href="#shapeHostView">Shape <code>HostView</code></a></li>
+<li><a href="#shapeHostWait">Shape <code>HostWait</code></a></li>
+<li><a href="#shapeHostWaitReason">Shape <code>HostWaitReason</code></a></li>
 <li><a href="#shapeImported">Shape <code>Imported</code></a></li>
 <li><a href="#shapeInUse">Shape <code>InUse</code></a></li>
 <li><a href="#shapeInstallation">Shape <code>Installation</code></a></li>
 <li><a href="#shapeInstallationInput">Shape <code>InstallationInput</code></a></li>
 <li><a href="#shapeInviteAcceptRequest">Shape <code>InviteAcceptRequest</code></a></li>
 <li><a href="#shapeInviteRequest">Shape <code>InviteRequest</code></a></li>
+<li><a href="#shapeJobCounts">Shape <code>JobCounts</code></a></li>
+<li><a href="#shapeJobOffers">Shape <code>JobOffers</code></a></li>
+<li><a href="#shapeJobOffersJobsStop">Shape <code>JobOffers.jobs.stop</code></a></li>
+<li><a href="#shapeJobState">Shape <code>JobState</code></a></li>
+<li><a href="#shapeJobView">Shape <code>JobView</code></a></li>
+<li><a href="#shapeJobWait">Shape <code>JobWait</code></a></li>
 <li><a href="#shapeJoinCode">Shape <code>JoinCode</code></a></li>
+<li><a href="#shapeJournalLine">Shape <code>JournalLine</code></a></li>
 <li><a href="#shapeKeyCreatedResponse">Shape <code>KeyCreatedResponse</code></a></li>
 <li><a href="#shapeKeyView">Shape <code>KeyView</code></a></li>
 <li><a href="#shapeLeaving">Shape <code>Leaving</code></a></li>
+<li><a href="#shapeLevel">Shape <code>Level</code></a></li>
 <li><a href="#shapeListChange">Shape <code>List_Change</code></a></li>
 <li><a href="#shapeListConnectionView">Shape <code>List_ConnectionView</code></a></li>
 <li><a href="#shapeListHostView">Shape <code>List_HostView</code></a></li>
+<li><a href="#shapeListJobView">Shape <code>List_JobView</code></a></li>
+<li><a href="#shapeListJournalLine">Shape <code>List_JournalLine</code></a></li>
 <li><a href="#shapeListProfileView">Shape <code>List_ProfileView</code></a></li>
 <li><a href="#shapeListRepositoryView">Shape <code>List_RepositoryView</code></a></li>
+<li><a href="#shapeListRunView">Shape <code>List_RunView</code></a></li>
 <li><a href="#shapeLog">Shape <code>Log</code></a></li>
 <li><a href="#shapeLogActorView">Shape <code>LogActorView</code></a></li>
 <li><a href="#shapeLogClassView">Shape <code>LogClassView</code></a></li>
@@ -316,6 +376,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeProfile">Shape <code>Profile</code></a></li>
 <li><a href="#shapeProfileFault">Shape <code>ProfileFault</code></a></li>
 <li><a href="#shapeProfileInput">Shape <code>ProfileInput</code></a></li>
+<li><a href="#shapeProfileOffers">Shape <code>ProfileOffers</code></a></li>
+<li><a href="#shapeProfileOffersProfilesDelete">Shape <code>ProfileOffers.profiles.delete</code></a></li>
 <li><a href="#shapeProfileRequest">Shape <code>ProfileRequest</code></a></li>
 <li><a href="#shapeProfileState">Shape <code>ProfileState</code></a></li>
 <li><a href="#shapeProfileView">Shape <code>ProfileView</code></a></li>
@@ -329,6 +391,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRegistrationOutcome">Shape <code>RegistrationOutcome</code></a></li>
 <li><a href="#shapeRemoveResult">Shape <code>RemoveResult</code></a></li>
 <li><a href="#shapeRepositoryName">Shape <code>RepositoryName</code></a></li>
+<li><a href="#shapeRepositoryOffers">Shape <code>RepositoryOffers</code></a></li>
+<li><a href="#shapeRepositoryOffersRepositoriesStopNow">Shape <code>RepositoryOffers.repositories.stop_now</code></a></li>
 <li><a href="#shapeRepositorySettings">Shape <code>RepositorySettings</code></a></li>
 <li><a href="#shapeRepositorySettingsInput">Shape <code>RepositorySettingsInput</code></a></li>
 <li><a href="#shapeRepositoryState">Shape <code>RepositoryState</code></a></li>
@@ -338,6 +402,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRightView">Shape <code>RightView</code></a></li>
 <li><a href="#shapeRoom">Shape <code>Room</code></a></li>
 <li><a href="#shapeRoomInput">Shape <code>RoomInput</code></a></li>
+<li><a href="#shapeRunLeft">Shape <code>RunLeft</code></a></li>
+<li><a href="#shapeRunResult">Shape <code>RunResult</code></a></li>
+<li><a href="#shapeRunUsage">Shape <code>RunUsage</code></a></li>
+<li><a href="#shapeRunView">Shape <code>RunView</code></a></li>
+<li><a href="#shapeRunsCleared">Shape <code>RunsCleared</code></a></li>
 <li><a href="#shapeSaveHost">Shape <code>SaveHost</code></a></li>
 <li><a href="#shapeSaveProfile">Shape <code>SaveProfile</code></a></li>
 <li><a href="#shapeSaveRepository">Shape <code>SaveRepository</code></a></li>
@@ -359,6 +428,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSignInOutcome">Shape <code>SignInOutcome</code></a></li>
 <li><a href="#shapeSignedInResponse">Shape <code>SignedInResponse</code></a></li>
 <li><a href="#shapeStateResponse">Shape <code>StateResponse</code></a></li>
+<li><a href="#shapeStatusView">Shape <code>StatusView</code></a></li>
 <li><a href="#shapeStepUpCodeRequest">Shape <code>StepUpCodeRequest</code></a></li>
 <li><a href="#shapeSupport">Shape <code>Support</code></a></li>
 <li><a href="#shapeSupportEntry">Shape <code>SupportEntry</code></a></li>
@@ -387,6 +457,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewInstallation">Shape <code>View_Installation</code></a></li>
 <li><a href="#shapeViewLog">Shape <code>View_Log</code></a></li>
 <li><a href="#shapeViewPool">Shape <code>View_Pool</code></a></li>
+<li><a href="#shapeWaitReason">Shape <code>WaitReason</code></a></li>
 </ul>
 </li>
 </ul>
@@ -3772,6 +3843,58 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaHosts">
 <h2 id="areaHosts">Area <code>hosts</code></h2>
 <p>The machines that run the jobs, and the codes that they join with.</p>
+<h3 id="opHostsApplyNow"><code>POST /api/hosts/{name}/apply-now</code> hosts.apply_now</h3>
+<p>Apply a machine&#39;s settings now</p>
+<p>Ends the jobs that a change of a machine&#39;s network waits for, so that it takes place at once. GitHub calls them failed. The answer comes at once, and waited_for in hosts.get says how many are left. Without such jobs it changes nothing.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>jobs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>jobs</code> or <code>key</code> (HTTP bearer) with scope <code>jobs</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of hosts.apply_now</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.apply_now</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeHostView"><code>HostView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.apply_now</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>pool_behind</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opHostsCancelJoin"><code>POST /api/hosts/{name}/cancel-join</code> hosts.cancel_join</h3>
 <p>End a machine&#39;s join code</p>
 <p>Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.</p>
@@ -3815,6 +3938,58 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opHostsCheck"><code>POST /api/hosts/{name}/check</code> hosts.check</h3>
+<p>Check what a machine&#39;s jobs can reach</p>
+<p>Has a machine check now that its jobs reach nothing of your network. It does so by itself every ten minutes, and after each change. The answer comes at once, and check_ended_at in hosts.get says when it has ended. A machine that takes jobs goes on taking them meanwhile. A repeat asks once more.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>jobs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>jobs</code> or <code>key</code> (HTTP bearer) with scope <code>jobs</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of hosts.check</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.check</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeHostView"><code>HostView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.check</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>host_not_up</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -4054,6 +4229,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -4249,6 +4425,211 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaJobs">
+<h2 id="areaJobs">Area <code>jobs</code></h2>
+<p>The jobs that run or wait, why they wait, and ending one.</p>
+<h3 id="opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</h3>
+<p>Read a job that runs or waits</p>
+<p>Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of jobs.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of jobs.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeJobView"><code>JobView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of jobs.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>job_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opJobsList"><code>GET /api/jobs</code> jobs.list</h3>
+<p>List the jobs that run or wait</p>
+<p>Answers each job that runs or waits, those that run first and then the oldest, and why each waits. Only the repositories that are served are read, so the jobs of another one are not there: repositories.list says which are served, and when the waiting jobs of each were read.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of jobs.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>state</code></td><td>query</td><td>no</td><td><a href="#shapeJobState"><code>JobState</code></a></td><td></td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of jobs.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListJobView"><code>List_JobView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of jobs.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opJobsStop"><code>POST /api/jobs/{id}/stop</code> jobs.stop</h3>
+<p>End a job</p>
+<p>Ends a job that runs. The answer comes at once, with the job in the state ending, and runs.get has it once it has ended, with the exit stopped. GitHub calls it failed. A repeat changes nothing. A job that has no runner yet is cancelled at GitHub.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>jobs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>jobs</code> or <code>key</code> (HTTP bearer) with scope <code>jobs</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of jobs.stop</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of jobs.stop</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeJobView"><code>JobView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of jobs.stop</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>job_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_started</code></a>, <a href="#errors"><code>job_out_of_reach</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaJournal">
+<h2 id="areaJournal">Area <code>journal</code></h2>
+<p>Who did what to manade, and what it did by itself.</p>
+<h3 id="opJournalList"><code>GET /api/journal</code> journal.list</h3>
+<p>List who did what</p>
+<p>Answers the acts on manade, newest first: each save of the settings, each act on a machine or a key for GitHub, and what manade did by itself. The fact change of settings_saved is the id of the line in settings.changes that names the fields.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of journal.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>action</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>subject</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of journal.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListJournalLine"><code>List_JournalLine</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of journal.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaProfiles">
 <h2 id="areaProfiles">Area <code>profiles</code></h2>
 <p>The kinds of job: what a job runs in, how much it gets, where it may run and for whom.</p>
@@ -4426,6 +4807,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -4585,6 +4967,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>offers</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 </tbody>
 </table>
 <table>
@@ -4668,6 +5051,308 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opRepositoriesStopNow"><code>POST /api/repositories/{id}/stop-now</code> repositories.stop_now</h3>
+<p>End the last jobs of a repository</p>
+<p>Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them failed. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>jobs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>jobs</code> or <code>key</code> (HTTP bearer) with scope <code>jobs</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of repositories.stop_now</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of repositories.stop_now</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeRepositoryView"><code>RepositoryView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of repositories.stop_now</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>repository_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>pool_behind</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaRuns">
+<h2 id="areaRuns">Area <code>runs</code></h2>
+<p>The jobs that have ended, and what failed ones left.</p>
+<h3 id="opRunsClear"><code>POST /api/runs/clear</code> runs.clear</h3>
+<p>Delete finished jobs</p>
+<p>Deletes the jobs that ended before a time, with what they left, and answers how many they were. They do not come back. A repeat deletes those that ended before that time and were not there yet.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>history</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>history</code> or <code>key</code> (HTTP bearer) with scope <code>history</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeClearRuns"><code>ClearRuns</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of runs.clear</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of runs.clear</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRunsCleared"><code>RunsCleared</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of runs.clear</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opRunsDiagnostics"><code>GET /api/runs/{id}/diagnostics</code> runs.diagnostics</h3>
+<p>Read what GitHub&#39;s runner wrote about a failed job</p>
+<p>Answers the runner&#39;s own diagnostics folder as a tar file.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>logs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>logs</code> or <code>key</code> (HTTP bearer) with scope <code>logs</code></dd>
+</dl>
+<table>
+<caption>Parameters of runs.diagnostics</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of runs.diagnostics</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>bytes of <code>application/x-tar</code></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of runs.diagnostics</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>run_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opRunsGet"><code>GET /api/runs/{id}</code> runs.get</h3>
+<p>Read a finished job</p>
+<p>Answers one job as runs.list does, with the sizes of what a failed one left.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of runs.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of runs.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRunView"><code>RunView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of runs.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>run_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opRunsList"><code>GET /api/runs</code> runs.list</h3>
+<p>List the finished jobs</p>
+<p>Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of runs.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>since</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
+<tr><td><code>until</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>result</code></td><td>query</td><td>no</td><td><a href="#shapeRunResult"><code>RunResult</code></a></td><td></td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of runs.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListRunView"><code>List_RunView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of runs.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opRunsLog"><code>GET /api/runs/{id}/log</code> runs.log</h3>
+<p>Read the end of a failed job&#39;s log</p>
+<p>Answers the last part of what the runner of a failed job wrote, as plain text. It can hold what the job printed, so it asks for the right logs.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>logs</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>logs</code> or <code>key</code> (HTTP bearer) with scope <code>logs</code></dd>
+</dl>
+<table>
+<caption>Parameters of runs.log</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of runs.log</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>bytes of <code>text/plain</code></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of runs.log</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>run_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -5507,6 +6192,82 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaStatus">
+<h2 id="areaStatus">Area <code>status</code></h2>
+<p>What is wrong now, and what manade does.</p>
+<h3 id="opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</h3>
+<p>List what can be wrong</p>
+<p>Answers every code that a condition in status.get can have: what it means, what its id names, and its facts.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Answers of status.codes.all</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON array of <a href="#shapeCode"><code>Code</code></a> or null</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of status.codes.all</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opStatusGet"><code>GET /api/status</code> status.get</h3>
+<p>Read what is wrong now</p>
+<p>Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Answers of status.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeStatusView"><code>StatusView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of status.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="errors">
 <h2 id="errors">Errors</h2>
 <table>
@@ -5584,6 +6345,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>host_name_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give this host another name, or take away the host that has the name.</td></tr>
 <tr><td><code>host_not_allowed</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
 <tr><td><code>host_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the machines, and name one of them.</td></tr>
+<tr><td><code>host_not_up</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Try again once the machine is connected and has its settings.</td></tr>
 <tr><td><code>host_unknown</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Add the machine first, or take it out of the list.</td></tr>
 <tr><td><code>http11_required</code></td><td>426</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry over HTTP/1.1 or HTTP/2.</td></tr>
 <tr><td><code>idempotency_key_unsupported</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend without the Idempotency-Key header; this endpoint does not take one.</td></tr>
@@ -5595,6 +6357,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>internal_not_run</code></td><td>500</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.</td></tr>
 <tr><td><code>invalid_body</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the fields the error names, then send the request again.</td></tr>
 <tr><td><code>invalid_path</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
+<tr><td><code>job_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the jobs that run or wait, or read the finished job of this number.</td></tr>
+<tr><td><code>job_not_started</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Cancel its workflow run at GitHub, or try again once the job runs.</td></tr>
+<tr><td><code>job_out_of_reach</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Bring the machine back, or cancel the workflow run at GitHub.</td></tr>
 <tr><td><code>loopback_only</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Call this endpoint from the server&#39;s own host.</td></tr>
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td><code>needs_ipv6</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Turn on IPv6 for the jobs of this machine first.</td></tr>
@@ -5606,6 +6371,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>over_room</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Make the job smaller, or give the machine more room.</td></tr>
 <tr><td><code>part_too_large</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Take some of the kinds of job or addresses away from this machine: it has more than it can take in one piece.</td></tr>
 <tr><td><code>person_required</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This needs a person&#39;s signed-in session.</td></tr>
+<tr><td><code>pool_behind</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Try again in a moment. running in the answer for the machine or repository says when it works by them.</td></tr>
 <tr><td><code>profile_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeProfileInUse"><code>Envelope.profile_in_use</code></a></td><td>Give the repositories that use this kind of job another one first, and wait until the last jobs have ended.</td></tr>
 <tr><td><code>profile_name_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose another name, or save the kind of job that has this one.</td></tr>
 <tr><td><code>profile_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the kinds of job, and name one of them.</td></tr>
@@ -5619,6 +6385,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>repository_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.</td></tr>
 <tr><td><code>repository_public</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Make the repository private at GitHub first: anybody can start a job in a public one.</td></tr>
 <tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an administrator for the right that the message names.</td></tr>
+<tr><td><code>run_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the finished jobs, and name one of them. What a failed one left goes earlier than its line.</td></tr>
 <tr><td><code>sealing_key_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s sealing key to load, then retry.</td></tr>
 <tr><td><code>secret_in_the_open</code></td><td>422</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Leave this entry out: its name is that of a secret, and it would stand in every backup as plain text.</td></tr>
 <tr><td><code>settings_file_foreign</code></td><td>422</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose a file of settings that this app has written in the version it has now.</td></tr>
@@ -5801,6 +6568,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>field</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeClearRuns">Shape <code>ClearRuns</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of ClearRuns</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>before</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeClosedValue">Shape <code>ClosedValue</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -5811,6 +6589,23 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>value</code></td><td>any JSON value</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeCode">Shape <code>Code</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Code</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>facts</code></td><td>array of <a href="#shapeFactSpec"><code>FactSpec</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>meaning</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>seen</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>subject</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>urgent</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeCodeRequest">Shape <code>CodeRequest</code></h3>
@@ -5825,6 +6620,24 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>ticket</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeCondition">Shape <code>Condition</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Condition</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>facts</code></td><td><a href="#shapeFacts"><code>Facts</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>seen</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
+<p>Type: one of <code>&#34;host_disconnected&#34;</code>, <code>&#34;host_check_failed&#34;</code>, <code>&#34;host_stopped&#34;</code>, <code>&#34;host_settings_not_applied&#34;</code>, <code>&#34;host_waits_for_jobs&#34;</code>, <code>&#34;host_room_too_large&#34;</code>, <code>&#34;host_certificate_not_renewed&#34;</code>, <code>&#34;host_listener_down&#34;</code>, <code>&#34;profile_stopped&#34;</code>, <code>&#34;profile_not_ready&#34;</code>, <code>&#34;no_connection&#34;</code>, <code>&#34;connection_unusable&#34;</code>, <code>&#34;account_unreadable&#34;</code>, <code>&#34;account_without_key&#34;</code>, <code>&#34;queue_unread&#34;</code>, <code>&#34;account_rights_missing&#34;</code>, <code>&#34;place_not_served&#34;</code>, <code>&#34;runner_variable_not_set&#34;</code>, <code>&#34;settings_unreadable&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code></p>
 <h3 id="shapeConnection">Shape <code>Connection</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -5957,6 +6770,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>trusted_device</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeDoer">Shape <code>Doer</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Doer</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>kind</code></td><td><a href="#shapeDoerKind"><code>DoerKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeDoerKind">Shape <code>DoerKind</code></h3>
+<p>Type: one of <code>&#34;person&#34;</code>, <code>&#34;api_key&#34;</code>, <code>&#34;host&#34;</code>, <code>&#34;admin_socket&#34;</code>, <code>&#34;pool&#34;</code></p>
 <h3 id="shapeDraftRequestConnection">Shape <code>DraftRequest_Connection</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -6453,6 +7280,24 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeEvidenceSource">Shape <code>EvidenceSource</code></h3>
 <p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;default&#34;</code>, <code>&#34;metadata&#34;</code>, <code>&#34;probe&#34;</code>, <code>&#34;response-body&#34;</code>, <code>&#34;response-header&#34;</code>, <code>&#34;swagger&#34;</code>, <code>&#34;version&#34;</code>, or a value a later version adds</p>
+<h3 id="shapeFactKind">Shape <code>FactKind</code></h3>
+<p>Type: one of <code>&#34;number&#34;</code>, <code>&#34;text&#34;</code>, <code>&#34;instant&#34;</code></p>
+<h3 id="shapeFactSpec">Shape <code>FactSpec</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of FactSpec</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>kind</code></td><td><a href="#shapeFactKind"><code>FactKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>meaning</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>optional</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>reading</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>values</code></td><td>array of string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeFactorRemovalRequest">Shape <code>FactorRemovalRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -6467,6 +7312,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>end_other_sessions</code></td><td>boolean</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeFacts">Shape <code>Facts</code></h3>
+<p>Type: map of string to any JSON value</p>
 <h3 id="shapeFault">Shape <code>Fault</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6516,8 +7363,108 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>join</code></td><td><a href="#shapeJoinCode"><code>JoinCode</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeHostCheck">Shape <code>HostCheck</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostCheck</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>leg</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeHostCondition">Shape <code>HostCondition</code></h3>
 <p>Type: one of <code>&#34;ready&#34;</code>, <code>&#34;disconnected&#34;</code>, <code>&#34;draining&#34;</code>, <code>&#34;settings_not_applied&#34;</code>, <code>&#34;proving&#34;</code>, <code>&#34;unproved&#34;</code>, <code>&#34;not_ready&#34;</code></p>
+<h3 id="shapeHostOffers">Shape <code>HostOffers</code></h3>
+<p>Type: array of one of <a href="#shapeHostOffersHostsPause"><code>HostOffers.hosts.pause</code></a>, <a href="#shapeHostOffersHostsResume"><code>HostOffers.hosts.resume</code></a>, <a href="#shapeHostOffersHostsCheck"><code>HostOffers.hosts.check</code></a>, <a href="#shapeHostOffersHostsApplyNow"><code>HostOffers.hosts.apply_now</code></a>, <a href="#shapeHostOffersHostsCancelJoin"><code>HostOffers.hosts.cancel_join</code></a>, <a href="#shapeHostOffersHostsDelete"><code>HostOffers.hosts.delete</code></a> by <code>call</code></p>
+<h3 id="shapeHostOffersHostsApplyNow">Shape <code>HostOffers.hosts.apply_now</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostOffers.hosts.apply_now</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;pool_behind&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;hosts.apply_now&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostOffersHostsCancelJoin">Shape <code>HostOffers.hosts.cancel_join</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostOffers.hosts.cancel_join</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;hosts.cancel_join&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostOffersHostsCheck">Shape <code>HostOffers.hosts.check</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostOffers.hosts.check</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;host_not_up&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;hosts.check&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostOffersHostsDelete">Shape <code>HostOffers.hosts.delete</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostOffers.hosts.delete</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;host_in_use&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;hosts.delete&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostOffersHostsPause">Shape <code>HostOffers.hosts.pause</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostOffers.hosts.pause</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;hosts.pause&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostOffersHostsResume">Shape <code>HostOffers.hosts.resume</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostOffers.hosts.resume</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;host_not_found&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;hosts.resume&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeHostRefusal">Shape <code>HostRefusal</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6563,6 +7510,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>capacity</code></td><td><a href="#shapeResources"><code>Resources</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>check_asked_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>check_ended_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>checking_until</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>connected</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>string</td><td>no</td><td></td></tr>
@@ -6570,11 +7519,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>jobs</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>join_ends_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>joined_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>not_passed</code></td><td>array of <a href="#shapeHostCheck"><code>HostCheck</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>profiles</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>proved_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>refused</code></td><td>array of <a href="#shapeHostRefusal"><code>HostRefusal</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>reserved</code></td><td><a href="#shapeResources"><code>Resources</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>version</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>waited_for</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>waiting</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 </tbody>
 </table>
@@ -6589,12 +7541,30 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>accepting</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>invalid</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>63</code> bytes</td></tr>
+<tr><td><code>offers</code></td><td><a href="#shapeHostOffers"><code>HostOffers</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>running</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>state</code></td><td><a href="#shapeHostState"><code>HostState</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>value</code></td><td><a href="#shapeHostSettings"><code>HostSettings</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeHostWait">Shape <code>HostWait</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostWait</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>detail</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>host</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>reason</code></td><td><a href="#shapeHostWaitReason"><code>HostWaitReason</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>runners</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostWaitReason">Shape <code>HostWaitReason</code></h3>
+<p>Type: one of <code>&#34;too_small&#34;</code>, <code>&#34;disconnected&#34;</code>, <code>&#34;draining&#34;</code>, <code>&#34;settings_not_applied&#34;</code>, <code>&#34;proving&#34;</code>, <code>&#34;unproved&#34;</code>, <code>&#34;not_ready&#34;</code>, <code>&#34;image_pulling&#34;</code>, <code>&#34;held&#34;</code>, <code>&#34;full&#34;</code></p>
 <h3 id="shapeImported">Shape <code>Imported</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6669,6 +7639,76 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>username</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeJobCounts">Shape <code>JobCounts</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JobCounts</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>running</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>waiting</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeJobOffers">Shape <code>JobOffers</code></h3>
+<p>Type: array of one of <a href="#shapeJobOffersJobsStop"><code>JobOffers.jobs.stop</code></a> by <code>call</code></p>
+<h3 id="shapeJobOffersJobsStop">Shape <code>JobOffers.jobs.stop</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JobOffers.jobs.stop</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;job_not_found&#34;</code>, <code>&#34;job_not_started&#34;</code>, <code>&#34;job_out_of_reach&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;jobs.stop&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeJobState">Shape <code>JobState</code></h3>
+<p>Type: one of <code>&#34;waiting&#34;</code>, <code>&#34;running&#34;</code>, <code>&#34;ending&#34;</code></p>
+<h3 id="shapeJobView">Shape <code>JobView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JobView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>event</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>host</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>job</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offers</code></td><td><a href="#shapeJobOffers"><code>JobOffers</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>profile</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>queued_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>repository</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>runner</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>started_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>state</code></td><td><a href="#shapeJobState"><code>JobState</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>waits</code></td><td><a href="#shapeJobWait"><code>JobWait</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>workflow</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>workflow_run</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeJobWait">Shape <code>JobWait</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JobWait</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>detail</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>held_by</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>hosts</code></td><td>array of <a href="#shapeHostWait"><code>HostWait</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>limit</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>reason</code></td><td><a href="#shapeWaitReason"><code>WaitReason</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>runners</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeJoinCode">Shape <code>JoinCode</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6679,6 +7719,23 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>ends_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeJournalLine">Shape <code>JournalLine</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JournalLine</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>action</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>by</code></td><td><a href="#shapeDoer"><code>Doer</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>facts</code></td><td>map of string to string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>outcome</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>subject</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeKeyCreatedResponse">Shape <code>KeyCreatedResponse</code></h3>
@@ -6727,9 +7784,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>ended</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>jobs</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>profile</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>running</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeLevel">Shape <code>Level</code></h3>
+<p>Type: one of <code>&#34;problem&#34;</code>, <code>&#34;warning&#34;</code></p>
 <h3 id="shapeListChange">Shape <code>List_Change</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6775,6 +7835,36 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeListJobView">Shape <code>List_JobView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_JobView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeJobView"><code>JobView</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListJournalLine">Shape <code>List_JournalLine</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_JournalLine</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeJournalLine"><code>JournalLine</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeListProfileView">Shape <code>List_ProfileView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6799,6 +7889,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeRepositoryView"><code>RepositoryView</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListRunView">Shape <code>List_RunView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_RunView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeRunView"><code>RunView</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -7255,6 +8360,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>max_runners</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>2147483647</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeProfileOffers">Shape <code>ProfileOffers</code></h3>
+<p>Type: array of one of <a href="#shapeProfileOffersProfilesDelete"><code>ProfileOffers.profiles.delete</code></a> by <code>call</code></p>
+<h3 id="shapeProfileOffersProfilesDelete">Shape <code>ProfileOffers.profiles.delete</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ProfileOffers.profiles.delete</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;profile_not_found&#34;</code>, <code>&#34;profile_in_use&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;profiles.delete&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeProfileRequest">Shape <code>ProfileRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -7290,6 +8411,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>invalid</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>32</code> bytes</td></tr>
+<tr><td><code>offers</code></td><td><a href="#shapeProfileOffers"><code>ProfileOffers</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>running</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>state</code></td><td><a href="#shapeProfileState"><code>ProfileState</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -7398,6 +8520,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>name</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeRepositoryOffers">Shape <code>RepositoryOffers</code></h3>
+<p>Type: array of one of <a href="#shapeRepositoryOffersRepositoriesStopNow"><code>RepositoryOffers.repositories.stop_now</code></a> by <code>call</code></p>
+<h3 id="shapeRepositoryOffersRepositoriesStopNow">Shape <code>RepositoryOffers.repositories.stop_now</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RepositoryOffers.repositories.stop_now</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;repository_not_found&#34;</code>, <code>&#34;pool_behind&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;settings_file_foreign&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>call</code></td><td><code>&#34;repositories.stop_now&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeRepositorySettings">Shape <code>RepositorySettings</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -7449,6 +8587,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>invalid</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offers</code></td><td><a href="#shapeRepositoryOffers"><code>RepositoryOffers</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>private</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>reached</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>running</code></td><td>boolean</td><td>yes</td><td></td></tr>
@@ -7522,6 +8661,74 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>max_runners</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>2147483647</code></td></tr>
 <tr><td><code>memory_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>milli_cpus</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRunLeft">Shape <code>RunLeft</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RunLeft</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>diagnostics_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>log_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRunResult">Shape <code>RunResult</code></h3>
+<p>Type: one of <code>&#34;succeeded&#34;</code>, <code>&#34;failed&#34;</code>, <code>&#34;cancelled&#34;</code>, <code>&#34;other&#34;</code>, <code>&#34;unknown&#34;</code></p>
+<h3 id="shapeRunUsage">Shape <code>RunUsage</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RunUsage</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>memory_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>processor_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRunView">Shape <code>RunView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RunView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>ended_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>event</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>exit</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>exit_code</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>host</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>job</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>left</code></td><td><a href="#shapeRunLeft"><code>RunLeft</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>profile</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>queued_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>ran_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>31536000000</code></td></tr>
+<tr><td><code>repository</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>result</code></td><td><a href="#shapeRunResult"><code>RunResult</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>result_text</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>runner</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>started_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>used</code></td><td><a href="#shapeRunUsage"><code>RunUsage</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>wait_reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>waited_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>31536000000</code></td></tr>
+<tr><td><code>workflow</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>workflow_run</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeRunsCleared">Shape <code>RunsCleared</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RunsCleared</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>runs</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSaveHost">Shape <code>SaveHost</code></h3>
@@ -7797,6 +9004,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>setup_token_required</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>sso</code></td><td>string</td><td>yes</td><td>at most <code>32</code> bytes</td></tr>
 <tr><td><code>totp</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeStatusView">Shape <code>StatusView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of StatusView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>conditions</code></td><td>array of <a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>jobs</code></td><td><a href="#shapeJobCounts"><code>JobCounts</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>running</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>started_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>version</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeStepUpCodeRequest">Shape <code>StepUpCodeRequest</code></h3>
@@ -8147,6 +9369,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>value</code></td><td><a href="#shapePool"><code>Pool</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeWaitReason">Shape <code>WaitReason</code></h3>
+<p>Type: one of <code>&#34;starting&#34;</code>, <code>&#34;awaiting_assignment&#34;</code>, <code>&#34;unassignable&#34;</code>, <code>&#34;scope_not_served&#34;</code>, <code>&#34;profile_limit&#34;</code>, <code>&#34;held_for_older&#34;</code>, <code>&#34;waiting_for_slot&#34;</code>, <code>&#34;image_pulling&#34;</code>, <code>&#34;proving&#34;</code>, <code>&#34;host_not_ready&#34;</code>, <code>&#34;no_host_serving&#34;</code>, <code>&#34;too_large&#34;</code></p>
 </section>
 </main>
 <footer>

@@ -1,12 +1,17 @@
 package store
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
-// entry is one journal row: a change to this file's state, an
+// JournalEntry is one journal row: a change to this file's state, an
 // operator's or the pool's own, written in that change's transaction.
 // Action and Outcome are codes and Facts their values, which the client
 // words; a row holds no sentence.
-type entry struct {
+type JournalEntry struct {
+	// ID is 0 until it is saved.
+	ID      int64
 	At      time.Time
 	Facts   map[string]string
 	Actor   Actor
@@ -16,11 +21,8 @@ type entry struct {
 }
 
 // Actor is who made a change: the pool, a host, or a session or key by its
-// ID.
-type Actor struct {
-	Kind string
-	ID   string
-}
+// ID, with the name that people know them by.
+type Actor struct{ Kind, ID, Name string }
 
 // ActorAdminSocket is a change asked for on the admin socket, which names
 // no principal.
@@ -49,9 +51,31 @@ const (
 	// actionJoinTokenCreated is a join token made: subject the host's
 	// name, fact expires_at.
 	actionJoinTokenCreated = "join_token_created" //nolint:gosec // G101: an action code, not a credential
+	// actionJoinTokenCancelled is one that somebody ended before its use: subject the
+	// host's name.
+	actionJoinTokenCancelled = "join_token_cancelled" //nolint:gosec // G101: as above
 	// actionHostEnrolled is an /enrol answered: subject the host's name,
 	// fact rejoin.
 	actionHostEnrolled = "host_enrolled"
+	// actionRunsCleared is finished runs somebody deleted: facts before and runs.
+	actionRunsCleared = "runs_cleared"
+	// actionSettingsSaved is a save of the settings: subject the section or the entry,
+	// fact change the number of its line in the history of the settings.
+	actionSettingsSaved = "settings_saved"
+	// The acts on a key for GitHub: subject its key, facts name and account.
+	actionConnectionSaved   = "connection_saved"
+	actionConnectionRemoved = "connection_removed"
+	actionAccountTaken      = "account_taken"
+)
+
+// The acts that a call asks the pool for.
+const (
+	// ActJobStopped is a job somebody has ended: subject its repository, facts job, id,
+	// profile and host.
+	ActJobStopped = "job_stopped"
+	// ActJobsStopped is all jobs that a machine's change waited for, or those of a
+	// repository on the profiles that it leaves: subject the entry of the settings.
+	ActJobsStopped = "jobs_stopped"
 )
 
 // The journal's outcomes.
@@ -59,12 +83,31 @@ const (
 	outcomeDone = "done"
 )
 
-// write appends e to the journal in t's save.
-func write(t tx, e *entry) error {
+// Note journals act, which by has asked the pool for: such an act changes no row.
+func (s *Store) Note(ctx context.Context, by *Actor, act, subject string, facts map[string]string) error {
+	return s.save(ctx, func(t tx) error {
+		return write(t, &JournalEntry{At: now(), Actor: *by, Action: act, Subject: subject, Outcome: outcomeDone, Facts: facts})
+	})
+}
+
+// write appends e to the journal in t's save, and gives it its ID.
+func write(t tx, e *JournalEntry) error {
 	facts, err := text(e.Facts)
 	if err != nil {
 		return err
 	}
-	return t.exec(`insert into journal(done_at, actor_kind, actor_id, action, subject, outcome, facts) values(?, ?, ?, ?, ?, ?, ?)`,
-		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Action, e.Subject, e.Outcome, facts)
+	if err := t.exec(`insert into journal(done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts) values(?, ?, ?, ?, ?, ?, ?, ?)`,
+		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Actor.Name, e.Action, e.Subject, e.Outcome, facts); err != nil {
+		return err
+	}
+	return t.QueryRowContext(t.ctx, `select last_insert_rowid()`).Scan(&e.ID)
+}
+
+// rewrite gives the line of an act that goes on the facts of e.
+func rewrite(t tx, e *JournalEntry) error {
+	facts, err := text(e.Facts)
+	if err != nil {
+		return err
+	}
+	return t.exec(`update journal set facts = ? where id = ?`, facts, e.ID)
 }

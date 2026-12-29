@@ -22,7 +22,7 @@ import (
 // What a person or a key may do in manade beside what means the same in every app.
 const (
 	RightJobs     = "jobs"
-	rightLogs     = "logs"
+	RightLogs     = "logs"
 	RightMachines = "machines"
 	RightHistory  = "history"
 )
@@ -32,7 +32,7 @@ func Rights() []account.Right {
 	return []account.Right{
 		{Name: access.RightView},
 		{Name: RightJobs, Label: "Stop jobs and pause machines", Allows: "End a job that runs, and keep a machine from taking new ones."},
-		{Name: rightLogs, Label: "Read job logs", Allows: "Read what a failed job printed, which can hold what the job works with."},
+		{Name: RightLogs, Label: "Read job logs", Allows: "Read what a failed job printed, which can hold what the job works with."},
 		{Name: access.RightSettings},
 		{Name: RightMachines, Label: "Add and remove machines", Allows: "Let a machine run jobs, set what its jobs can reach, and take it away."},
 		{Name: access.RightConnections},

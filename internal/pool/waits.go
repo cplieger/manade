@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/cplieger/manade/internal/github"
@@ -15,11 +16,12 @@ type waitKey struct {
 
 // dwell is how long one queued job has waited under each reason since a
 // pass or read first saw it waiting; reason is the verdict it waits under
-// since at, empty while it is assigned.
+// since at, empty while it is assigned, and created when GitHub queued it.
 type dwell struct {
-	at     time.Time
-	spent  map[JobReason]time.Duration
-	reason JobReason
+	at      time.Time
+	created time.Time
+	spent   map[JobReason]time.Duration
+	reason  JobReason
 }
 
 // longest answers the reason d waited under longest, empty for none.
@@ -59,12 +61,12 @@ func (g *generation) watch(now time.Time) {
 // watch moves r's waiting jobs to their verdicts at now, and forgets each
 // job its last whole read no longer lists.
 func (r *repo) watch(now time.Time, verdicts map[waitKey]JobReason) {
-	listed := map[waitKey]bool{}
+	listed := map[waitKey]time.Time{}
 	for _, j := range r.jobs {
-		listed[waitKey{j.Profile, jobKey{j.Name, j.RunID}}] = true
+		listed[waitKey{j.Profile, jobKey{j.Name, j.RunID}}] = j.Created
 	}
 	for k, d := range r.waits {
-		if !listed[k] {
+		if listed[k].IsZero() {
 			delete(r.waits, k)
 			continue
 		}
@@ -76,7 +78,7 @@ func (r *repo) watch(now time.Time, verdicts map[waitKey]JobReason) {
 	}
 	for k, reason := range verdicts {
 		if r.waits[k] == nil {
-			d := &dwell{at: now, spent: map[JobReason]time.Duration{}}
+			d := &dwell{at: now, created: listed[k], spent: map[JobReason]time.Duration{}}
 			d.take(reason)
 			r.waits[k] = d
 		}
@@ -91,19 +93,38 @@ func (d *dwell) take(r JobReason) {
 	}
 }
 
-// waited answers, for a message e of profile's scale set that assigns its
-// job, the reason the job waited under longest and ends its wait; empty
-// for any other message and for a job never seen waiting. A job GitHub
-// takes back waits again from its next verdict, on the same times.
-func (sc *scope) waited(profile string, e *github.Event) JobReason {
-	if e.Kind != github.Assigned {
-		return ""
-	}
-	for _, r := range sc.repos {
-		if d := r.waits[waitKey{profile, jobKey{e.Name, e.RunID}}]; d != nil {
-			d.reason = ""
-			return d.longest()
+// times fills in when GitHub queued e's job, which only its queue says, and answers the
+// reason that it waited under longest, for a message that assigns it. One that nobody saw
+// waiting was queued when it was assigned, as far as anybody knows. A job GitHub takes
+// back waits again from its next verdict, on the same times.
+func (s *set) times(profile string, e *github.Event) (longest JobReason) {
+	switch e.Kind {
+	case github.Assigned:
+		var queued time.Time
+		if d := s.scope.waiting(profile, e); d != nil {
+			d.reason, queued, longest = "", d.created, d.longest()
+		}
+		if e.Queued.IsZero() {
+			e.Queued = cmp.Or(queued, e.Assigned)
+		}
+		s.queued[e.ID] = e.Queued
+	case github.Completed:
+		defer delete(s.queued, e.ID)
+		fallthrough
+	default:
+		if e.Queued.IsZero() {
+			e.Queued = s.queued[e.ID]
 		}
 	}
-	return ""
+	return longest
+}
+
+// waiting is the wait of e's job, a job of profile, nil for one never seen waiting.
+func (sc *scope) waiting(profile string, e *github.Event) *dwell {
+	for _, r := range sc.repos {
+		if d := r.waits[waitKey{profile, jobKey{e.Name, e.RunID}}]; d != nil {
+			return d
+		}
+	}
+	return nil
 }

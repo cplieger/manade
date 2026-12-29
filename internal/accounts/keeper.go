@@ -21,8 +21,8 @@ type rows interface {
 	Credential(ctx context.Context, key string) (c store.Credential, found bool, err error)
 	PutCredential(ctx context.Context, c *store.Credential) error
 	ResealCredential(ctx context.Context, key string, binding int64, text string) (found bool, err error)
-	SaveConnection(ctx context.Context, c *store.Credential, expected int64) (ok bool, err error)
-	RemoveConnection(ctx context.Context, key string, expected int64) (ok bool, err error)
+	SaveConnection(ctx context.Context, by *store.Actor, c *store.Credential, expected int64) (ok bool, err error)
+	RemoveConnection(ctx context.Context, by *store.Actor, key string, expected int64) (ok bool, err error)
 }
 
 var _ rows = (*store.Store)(nil)
@@ -78,8 +78,8 @@ func (k Keeper) save(ctx context.Context, c *store.Credential, text masked.Secre
 	return k.Store.PutCredential(ctx, c)
 }
 
-// SaveConnection saves what forgewire has checked, called name.
-func (k Keeper) SaveConnection(ctx context.Context, s *forgewire.Saving, name string) error {
+// SaveConnection saves what forgewire has checked, called name, for by.
+func (k Keeper) SaveConnection(ctx context.Context, by *store.Actor, s *forgewire.Saving, name string) error {
 	c := &store.Credential{Key: s.Key, Name: name, Kind: store.CredentialToken}
 	if s.Record.Kind == forgeapi.CredKindAppJWT {
 		c.Kind = store.CredentialApp
@@ -91,13 +91,13 @@ func (k Keeper) SaveConnection(ctx context.Context, s *forgewire.Saving, name st
 			return fmt.Errorf("%w: %w", forgewire.ErrNothingSaved, err)
 		}
 	}
-	ok, err := k.Store.SaveConnection(ctx, c, s.Expected)
+	ok, err := k.Store.SaveConnection(ctx, by, c, s.Expected)
 	return outcome(ok, err)
 }
 
-// RemoveConnection removes the key r names.
-func (k Keeper) RemoveConnection(ctx context.Context, r *forgewire.Removing) error {
-	ok, err := k.Store.RemoveConnection(ctx, r.Key, r.Expected)
+// RemoveConnection removes the key r names, for by.
+func (k Keeper) RemoveConnection(ctx context.Context, by *store.Actor, r *forgewire.Removing) error {
+	ok, err := k.Store.RemoveConnection(ctx, by, r.Key, r.Expected)
 	return outcome(ok, err)
 }
 

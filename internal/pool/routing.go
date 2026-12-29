@@ -41,14 +41,14 @@ const (
 	routeSet RouteState = "set"
 	// routeHandSet: a value the pool did not write, left alone.
 	routeHandSet RouteState = "hand_set"
-	// routeNamesNoProfile: a hand-set value naming no profile the
+	// RouteNamesNoProfile: a hand-set value naming no profile the
 	// repository may use, whose jobs no runner takes.
-	routeNamesNoProfile RouteState = "names_no_profile"
-	// routeForbidden: the credential may not write variables, so the user
+	RouteNamesNoProfile RouteState = "names_no_profile"
+	// RouteForbidden: the credential may not write variables, so the user
 	// sets it by hand.
-	routeForbidden RouteState = "forbidden"
-	// routeFailed: the last read or write failed, retried every minute.
-	routeFailed RouteState = "failed"
+	RouteForbidden RouteState = "forbidden"
+	// RouteFailed: the last read or write failed, retried every minute.
+	RouteFailed RouteState = "failed"
 )
 
 // RouteStatus is a repository's routing variable in the snapshot: its name, the
@@ -153,7 +153,7 @@ func (g *generation) route(ctx context.Context, repo *config.Repo, want Route, p
 	if !holds && theirs(cur, &want, prev) {
 		st.State = routeHandSet
 		if found && !g.usableBy(repo, cur) {
-			st.State = routeNamesNoProfile
+			st.State = RouteNamesNoProfile
 		}
 		return st, nil
 	}
@@ -246,22 +246,22 @@ func (g *generation) routed(r *repo, st *RouteStatus, err error, at time.Time) {
 	}
 	switch {
 	case errors.Is(err, github.ErrVariablesForbidden):
-		st.State = routeForbidden
+		st.State = RouteForbidden
 	case err != nil:
-		st.State = routeFailed
+		st.State = RouteFailed
 	}
 	r.route = *st
 	if st.State == before {
 		return
 	}
 	switch st.State {
-	case routeForbidden:
+	case RouteForbidden:
 		g.log.Warn("The credential may not write the scope's runner variable, so set it by hand", "scope", r.cfg.Name, "variable", st.Variable, "error", err)
-	case routeFailed:
+	case RouteFailed:
 		g.log.Warn("Writing the scope's runner variable failed, so it is retried every minute", "scope", r.cfg.Name, "variable", st.Variable, "error", err)
 	case routeHandSet:
 		g.log.Info("The scope's runner variable was set by hand, so the pool leaves it alone", "scope", r.cfg.Name, "variable", st.Variable)
-	case routeNamesNoProfile:
+	case RouteNamesNoProfile:
 		g.log.Warn("The scope's runner variable was set by hand to no profile it may use, so its jobs get no runner", "scope", r.cfg.Name, "variable", st.Variable)
 	case routeSet, routePending:
 	}

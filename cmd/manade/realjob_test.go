@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
@@ -84,9 +85,9 @@ func (c *caller) remove(t *testing.T, path, tag string) {
 
 func quoted(tag string) string { return `"` + tag + `"` }
 
-// Two real jobs of a private repository wait at GitHub, "closed" and "open",
-// in the same workflow run as this test. manade takes them, each on a machine
-// of its own that joined over TLS, and leaves no runner at GitHub and no
+// Three real jobs of a private repository wait at GitHub, "closed", "open" and
+// "stopped", in the same workflow run as this test. manade takes them, on two
+// machines that joined over TLS, ends the third when it is asked to, and leaves no runner at GitHub and no
 // container behind. The jobs check for themselves what they reach. Then the
 // repository is served no more, and manade takes its scale sets and its variable
 // away at GitHub, and lets the machines go. All of it is asked for over the API.
@@ -124,6 +125,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
 
+	me.ends(t, &gh, "stopped")
 	for name, runner := range gh.await(t, "closed", "open") {
 		if runner == "" || !strings.Contains(out.String(), runner) {
 			t.Errorf("job %s ran on %q, which this control plane does not know", name, runner)
@@ -140,6 +142,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 			}
 		}
 		return strings.Join(left, ", ")
+	}
+	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions) > 0 {
+		t.Errorf("after the jobs %+v is wrong, want nothing", s.Conditions)
 	}
 	behind := gone()
 	for deadline := time.Now().Add(3 * time.Minute); behind != "" && time.Now().Before(deadline); behind = gone() {
@@ -202,6 +207,35 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	if code := stop(); code != 0 {
 		t.Errorf("the control plane ended with %d the second time, want 0", code)
+	}
+}
+
+// ends ends the job name once it runs, and waits until GitHub and the history know it.
+func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
+	t.Helper()
+	var id string
+	for deadline := time.Now().Add(realWait); id == "" && time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+		for _, j := range read[httpwire.List[wire.JobView]](t, c.call(t, http.MethodGet, "/api/jobs?state=running", nil), http.StatusOK).Items {
+			if j.Job == name {
+				id = strconv.FormatInt(int64(j.ID), 10)
+			}
+		}
+	}
+	if id == "" {
+		t.Fatalf("%s never ran", name)
+	}
+	if j := read[wire.JobView](t, c.call(t, http.MethodPost, "/api/jobs/"+id+"/stop", nil), http.StatusAccepted); j.State != wire.JobEnding {
+		t.Errorf("%+v, want it ending", j)
+	}
+	if got := gh.conclusion(t, name); got != "failure" {
+		t.Errorf("GitHub calls the job that was ended %q, want failure", got)
+	}
+	r := c.call(t, http.MethodGet, "/api/runs/"+id, nil)
+	for deadline := time.Now().Add(time.Minute); r.status == http.StatusNotFound && time.Now().Before(deadline); r = c.call(t, http.MethodGet, "/api/runs/"+id, nil) {
+		time.Sleep(time.Second)
+	}
+	if run := read[wire.RunView](t, r, http.StatusOK); run.Exit != "stopped" {
+		t.Errorf("the history has %+v, want its runner stopped", run)
 	}
 }
 
@@ -379,6 +413,23 @@ func (g *realGitHub) runners(t *testing.T) []string {
 		names[i] = r.Name
 	}
 	return names
+}
+
+// conclusion is what GitHub calls the end of the job name, "" where it has none in time.
+func (g *realGitHub) conclusion(t *testing.T, name string) string {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Second) {
+		var l struct {
+			Jobs []struct{ Name, Conclusion string } `json:"jobs"`
+		}
+		g.get(t, "/actions/runs/"+g.run+"/jobs?per_page=100", &l)
+		for _, j := range l.Jobs {
+			if j.Name == name && j.Conclusion != "" {
+				return j.Conclusion
+			}
+		}
+	}
+	return ""
 }
 
 // await waits until every job named has ended, fails for one that did not

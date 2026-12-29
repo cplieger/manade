@@ -21,6 +21,7 @@ type HostParams struct {
 // HostsQuery is a page of the machines.
 type HostsQuery struct {
 	httpwire.Page
+	httpwire.AskOffers
 }
 
 // HostSettings are what a person sets of a machine.
@@ -60,15 +61,30 @@ type HostView struct {
 	// Accepting is false while it is paused.
 	Accepting bool `json:"accepting"`
 	// Running says that the pool works by these settings already.
-	Running bool `json:"running"`
+	Running bool                        `json:"running"`
+	Offers  httpwire.Offers[HostOffers] `json:"offers,omitzero"`
 }
+
+// HostOffers is what can be done with a machine.
+type HostOffers struct {
+	Pause      httpwire.Offer[httpwire.None] `offer:"hosts.pause"`
+	Resume     httpwire.Offer[httpwire.None] `offer:"hosts.resume"`
+	Check      httpwire.Offer[httpwire.None] `offer:"hosts.check"`
+	ApplyNow   httpwire.Offer[httpwire.None] `offer:"hosts.apply_now"`
+	CancelJoin httpwire.Offer[httpwire.None] `offer:"hosts.cancel_join"`
+	Delete     httpwire.Offer[httpwire.None] `offer:"hosts.delete"`
+}
+
+// waitsForCheck is the reason of a machine whose check runs, and of a job that waits for
+// it.
+const waitsForCheck = "proving"
 
 // HostCondition is whether a machine takes jobs.
 type HostCondition string
 
 // Values are ready, and the reasons why it takes none, the first that holds.
 func (HostCondition) Values() []string {
-	return []string{"ready", "disconnected", "draining", "settings_not_applied", "proving", "unproved", "not_ready"}
+	return []string{"ready", "disconnected", "draining", "settings_not_applied", waitsForCheck, "unproved", "not_ready"}
 }
 
 // HostState is how a machine is now.
@@ -81,6 +97,12 @@ type HostState struct {
 	// where none holds, and CheckingUntil when one that runs ends at the latest.
 	ProvedAt      time.Time `json:"proved_at,omitzero"`
 	CheckingUntil time.Time `json:"checking_until,omitzero"`
+	// CheckAskedAt is when somebody asked for a check last, and CheckEndedAt when that one
+	// ended, left out while it goes on. is and detail say how.
+	CheckAskedAt time.Time `json:"check_asked_at,omitzero"`
+	CheckEndedAt time.Time `json:"check_ended_at,omitzero"`
+	// Since is when it came to be so.
+	Since time.Time `json:"since,omitzero"`
 	// Capacity is what its jobs can have together, left out until it has said so, and
 	// Reserved what those that are there have.
 	Capacity *Resources    `json:"capacity,omitempty"`
@@ -91,12 +113,26 @@ type HostState struct {
 	Version string `json:"version,omitempty"`
 	// Profiles are the kinds of job that name it.
 	Profiles []string `json:"profiles"`
+	// NotPassed are the checks that did not pass, beside check_not_passed.
+	NotPassed []HostCheck `json:"not_passed,omitempty"`
 	// Refused is what it has against its settings, in its own words.
 	Refused []HostRefusal `json:"refused,omitempty"`
 	// Jobs are those that run, and Waiting the runners that wait for one.
-	Jobs      int32 `json:"jobs"`
-	Waiting   int32 `json:"waiting"`
+	Jobs    int32 `json:"jobs"`
+	Waiting int32 `json:"waiting"`
+	// WaitedFor are the jobs whose end a change of its settings waits for.
+	WaitedFor int32 `json:"waited_for"`
 	Connected bool  `json:"connected"`
+}
+
+// HostCheck is a check of what a machine's jobs can reach, by its name.
+type HostCheck struct {
+	Name   string `json:"name"`
+	Target string `json:"target"`
+	// Leg is where it looks from: job, a job itself, or output, the machine.
+	Leg string `json:"leg"`
+	// Reason is what happened instead, in the machine's own words.
+	Reason string `json:"reason"`
 }
 
 // HostRefusal is one thing a machine has against its settings.

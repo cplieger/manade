@@ -19,6 +19,7 @@ type ProfileParams struct {
 // ProfilesQuery is a page of the kinds of job.
 type ProfilesQuery struct {
 	httpwire.Page
+	httpwire.AskOffers
 }
 
 // NewProfile is a kind of job to add.
@@ -44,7 +45,13 @@ type ProfileView struct {
 	// usual value here, and the kind runs nowhere until somebody saves it.
 	Invalid []string `json:"invalid,omitempty"`
 	// Running says that the pool works by these settings already.
-	Running bool `json:"running"`
+	Running bool                           `json:"running"`
+	Offers  httpwire.Offers[ProfileOffers] `json:"offers,omitzero"`
+}
+
+// ProfileOffers is what can be done with a kind of job.
+type ProfileOffers struct {
+	Delete httpwire.Offer[httpwire.None] `offer:"profiles.delete"`
 }
 
 // ProfileState is how a kind of job is now.

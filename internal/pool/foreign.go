@@ -52,10 +52,10 @@ func (g *generation) admit(s *set, ss github.ScaleSet, poll *github.Poll) {
 	for i := range poll.Events {
 		e := &poll.Events[i]
 		if e.Kind != github.Assigned {
-			delete(s.assigned, e.RequestID)
+			delete(s.assigned, e.ID)
 			continue
 		}
-		s.assigned[e.RequestID] = assignedJob{repo: e.Repository, until: g.now().Add(foreignFor)}
+		s.assigned[e.ID] = assignedJob{repo: e.Repository, until: g.now().Add(foreignFor)}
 		if s.scope.has(e.Repository) {
 			continue
 		}

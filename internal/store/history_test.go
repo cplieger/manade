@@ -25,11 +25,11 @@ func TestARunComesBackAsItWasWritten(t *testing.T) {
 			if err := errors.Join(h.PutRun(&want[i]), h.PutRun(&want[i])); err != nil {
 				return err
 			}
-			if got, found, err := h.Run(want[i].ID); err != nil || !found || !reflect.DeepEqual(got, want[i]) {
+			if got, found, err := h.run(want[i].ID); err != nil || !found || !reflect.DeepEqual(got, want[i]) {
 				t.Errorf("run %d = %+v, %v, %v\nwant %+v", want[i].ID, got, found, err, want[i])
 			}
 		}
-		if _, found, err := h.Run(2); found || err != nil {
+		if _, found, err := h.run(2); found || err != nil {
 			t.Errorf("a run nobody wrote = %v, %v", found, err)
 		}
 		return nil
@@ -114,7 +114,7 @@ func TestRetain(t *testing.T) {
 			if err := h.PutHostEvent(&HostEvent{Host: "nas", At: old, Kind: HostEventState}); err != nil {
 				return err
 			}
-			if err := write(h.t, &entry{At: young, Action: "a"}); err != nil {
+			if err := write(h.t, &JournalEntry{At: young, Action: "a"}); err != nil {
 				return err
 			}
 		}
@@ -126,7 +126,7 @@ func TestRetain(t *testing.T) {
 			h.PutHostEvent(&HostEvent{Host: "nas", At: young, Kind: HostEventState}),
 			h.PutProbe(&Probe{Host: "nas", At: old}), h.PutProbe(&Probe{Host: "nas", At: young}),
 			h.PutHostSeen("nas", &HostSeen{}), h.PutHostSeen("gone", &HostSeen{}),
-			write(h.t, &entry{At: old, Action: "old"}),
+			write(h.t, &JournalEntry{At: old, Action: "old"}),
 		)
 	})
 	if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
@@ -139,7 +139,7 @@ func TestRetain(t *testing.T) {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]int{
-		"runs": 2, "runs where request in (1, 2)": 2, "run_evidence": 1, "run_evidence where request = 2": 1, "early_exits": 1, "early_exits where runner = 'young'": 1,
+		"runs": 2, "runs where id in (1, 2)": 2, "run_evidence": 1, "run_evidence where run = 2": 1, "early_exits": 1, "early_exits where runner = 'young'": 1,
 		"host_events": 1, "probes": 1, "joins": 1, "joins where hash = x'796f756e67'": 1, "host_seen": 1, "host_seen where host = 'nas'": 1, "journal": 700, "journal where action = 'old'": 0,
 	} {
 		if n := count(t, s, table); n != want {
@@ -149,5 +149,21 @@ func TestRetain(t *testing.T) {
 	r.Held = nil
 	if err := s.Retain(t.Context(), r); err != nil || count(t, s, "host_seen") != 0 {
 		t.Errorf("with no machine held: %v, %d seen", err, count(t, s, "host_seen"))
+	}
+}
+
+// A job that GitHub gave and took back unseen goes after a day, and one with a runner
+// stays.
+func TestAJobThatNeverRanGoes(t *testing.T) {
+	s := newStore(t)
+	history(t, s, func(h *HistoryTx) error {
+		old := at.Add(-time.Hour)
+		return errors.Join(h.PutRun(&Run{ID: 1, SeenAt: old}), h.PutRun(&Run{ID: 2, SeenAt: old, Runner: "r"}), h.PutRun(&Run{ID: 3, SeenAt: at}), h.PutRun(&Run{ID: 4, SeenAt: old, EndedAt: old}))
+	})
+	if err := s.Retain(t.Context(), &Retention{Never: at}); err != nil {
+		t.Fatal(err)
+	}
+	if left := count(t, s, "runs"); left != 3 || count(t, s, "runs where id = 1") != 0 {
+		t.Errorf("%d runs left, want all but the first", left)
 	}
 }

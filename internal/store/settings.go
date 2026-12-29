@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/go/errcode"
@@ -25,11 +26,17 @@ func (s *Store) Settings(ctx context.Context) (st *settings.State, err error) {
 // Edit lets do change the settings and saves them, and with them whom the pool serves
 // then. It answers do's error, and errcode.FieldErrors where a rule refuses the change.
 func (s *Store) Edit(ctx context.Context, who string, do func(*config.Settings) error) error {
-	return s.save(ctx, func(t tx) error { return s.edit(t, who, "", do) })
+	return s.save(ctx, func(t tx) error { return s.edit(t, &Actor{Kind: actorPool, Name: who}, "", false, do) })
 }
 
-func (s *Store) edit(t tx, who, at string, do func(*config.Settings) error) error {
-	before, after, changed, err := s.settings.Edit(t.ctx, t.Tx, who, at, do)
+// edit has do change the settings for by, and with at the entry there alone, which is
+// saved whole where whole says so.
+func (s *Store) edit(t tx, by *Actor, at string, whole bool, do func(*config.Settings) error) error {
+	all := ""
+	if whole {
+		all = at
+	}
+	before, after, changed, err := s.settings.Edit(t.ctx, t.Tx, by.Name, all, do)
 	if err != nil {
 		return err
 	}
@@ -45,16 +52,41 @@ func (s *Store) edit(t tx, who, at string, do func(*config.Settings) error) erro
 	if bad := settings.Refused(was, found, changed); len(bad) > 0 {
 		return bad
 	}
-	return s.follow(t, after.Settings, changed)
+	return errors.Join(s.follow(t, after.Settings, changed), journalSettings(t, by, at, after, changed))
 }
 
-// Follow saves in t what follows from settings of which the fields at changed are new.
-func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx, changed []string) error {
+// Follow saves in t what follows from settings of which the fields at changed are new,
+// which by has saved.
+func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx, by *Actor, changed []string) error {
 	after, err := s.settings.Read(ctx, t)
 	if err != nil {
 		return err
 	}
-	return s.follow(tx{ctx: ctx, Tx: t, wrote: new(bool)}, after.Settings, changed)
+	in := tx{ctx: ctx, Tx: t, wrote: new(bool)}
+	return errors.Join(s.follow(in, after.Settings, changed), journalSettings(in, by, "", after, changed))
+}
+
+// journalSettings writes the line of a save of the settings: of the entry at, or of the
+// sections with a field at changed.
+func journalSettings(t tx, by *Actor, at string, after *settings.State, changed []string) error {
+	if len(changed) == 0 {
+		return nil
+	}
+	if at == "" {
+		var sections []string
+		for _, path := range changed {
+			if i := strings.IndexAny(path, ".["); i > 0 {
+				path = path[:i]
+			}
+			sections = append(sections, path)
+		}
+		slices.Sort(sections)
+		at = strings.Join(slices.Compact(sections), ", ")
+	}
+	return write(t, &JournalEntry{
+		At: now(), Actor: *by, Action: actionSettingsSaved, Subject: at, Outcome: outcomeDone,
+		Facts: map[string]string{"change": strconv.FormatUint(after.Revision-1, 10)},
+	})
 }
 
 // follow takes the key and the join code of each host that is no more, gives each entry

@@ -14,6 +14,7 @@ type RepositoryParams struct {
 // RepositoriesQuery is a page of the repositories.
 type RepositoriesQuery struct {
 	httpwire.Page
+	httpwire.AskOffers
 }
 
 // RepositorySettings are what a person sets of a repository.
@@ -48,7 +49,13 @@ type RepositoryView struct {
 	Reached bool `json:"reached"`
 	Private bool `json:"private"`
 	// Running says that the pool works by these settings already.
-	Running bool `json:"running"`
+	Running bool                              `json:"running"`
+	Offers  httpwire.Offers[RepositoryOffers] `json:"offers,omitzero"`
+}
+
+// RepositoryOffers is what can be done with a repository.
+type RepositoryOffers struct {
+	StopNow httpwire.Offer[httpwire.None] `offer:"repositories.stop_now"`
 }
 
 // RepositoryState is how a repository is now.
@@ -67,8 +74,10 @@ type RepositoryState struct {
 type Leaving struct {
 	Since   time.Time `json:"since"`
 	Profile string    `json:"profile"`
-	// Jobs are those of it that wait or run.
-	Jobs int32 `json:"jobs"`
+	// Jobs are those of it that wait or run, and Running those that repositories.stop_now
+	// ends.
+	Jobs    int32 `json:"jobs"`
+	Running int32 `json:"running"`
 	// Ended says that they are all through, and GitHub takes the repository out.
 	Ended bool `json:"ended"`
 }

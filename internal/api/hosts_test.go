@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,6 +24,8 @@ type poolNow struct {
 	now   pool.Snapshot
 	// named says that a code is being made, which holds the machine's name.
 	named bool
+	// behind is a pool that does not run by the newest settings.
+	behind bool
 }
 
 // joining tells the pool while it holds a machine's name.
@@ -47,6 +50,9 @@ func (p *poolNow) Running(ctx context.Context) bool {
 	st, err := p.store.Settings(ctx)
 	if err != nil {
 		p.t.Error(err)
+		return false
+	}
+	if p.behind {
 		return false
 	}
 	p.now.Revision = st.Revision
@@ -233,4 +239,36 @@ func TestARepeatedSaveOfAMachineLandsOnce(t *testing.T) {
 			return r
 		},
 	})
+}
+
+func (p *poolNow) Stop(runner string) (runs, first bool) {
+	i := slices.IndexFunc(p.now.Busy, func(b pool.BusyRunner) bool { return b.Name == runner })
+	if i >= 0 {
+		first, p.now.Busy[i].Ending = !p.now.Busy[i].Ending, true
+	}
+	return i >= 0, first
+}
+
+func (p *poolNow) StopWaitedFor(host string) int {
+	h := p.at(host)
+	n := h.ToEnd
+	h.ToEnd = 0
+	return n
+}
+
+func (p *poolNow) StopLeaving(repository string) int {
+	i := slices.IndexFunc(p.now.Stops, func(s pool.Stop) bool { return s.Repo == repository })
+	n := p.now.Stops[i].Running
+	p.now.Stops[i].Running = 0
+	return n
+}
+
+func (p *poolNow) Check(host string) bool {
+	h := p.at(host)
+	h.CheckAsked = ended
+	return h.Checkable
+}
+
+func (p *poolNow) at(host string) *pool.HostView {
+	return &p.now.Hosts[slices.IndexFunc(p.now.Hosts, func(h pool.HostView) bool { return h.Host == host })]
 }

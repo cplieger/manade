@@ -22,7 +22,7 @@ func TestNoCredentialBootsAndACredentialServes(t *testing.T) {
 	r.restart()
 	r.listed(app, "small", 1)
 	snap := r.reg.Snapshot()
-	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != detailNotConnected {
+	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != DetailNotConnected {
 		t.Errorf("job %+v, want scope_not_served (github_not_connected)", w)
 	}
 	if h := r.reg.Health(); !h.Booted {

@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -285,7 +286,7 @@ func TestATakenNameStopsItsProfileAlone(t *testing.T) {
 func TestAForeignJobStopsItsScaleSet(t *testing.T) {
 	t.Parallel()
 	assigned := func(request int64, repo string) github.Event {
-		return github.Event{Kind: github.Assigned, Name: "job", RunID: request, RequestID: request, Repository: repo}
+		return github.Event{Kind: github.Assigned, Name: "job", RunID: request, ID: fmt.Sprint(request), Repository: repo}
 	}
 	setup := func(t *testing.T) *rig {
 		r := quietRig(t, numbered())
@@ -306,7 +307,7 @@ func TestAForeignJobStopsItsScaleSet(t *testing.T) {
 	for name, end := range map[string]func(*rig){
 		"taken back": func(r *rig) { r.poll(r.shared(), github.Stats{}) },
 		"ended": func(r *rig) {
-			r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Completed, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+			r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Completed, Name: "job", RunID: 2, ID: "2", Repository: "orga/strange"})
 			r.poll(r.shared(), github.Stats{})
 		},
 		"never heard of again": func(r *rig) { r.now = r.now.Add(foreignFor + time.Second) },
@@ -332,7 +333,7 @@ func TestAForeignJobIsKnownUnderANewKey(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, numbered())
 	r.pass()
-	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, ID: "2", Repository: "orga/strange"})
 	before := r.shared().ss
 	r.side = sideOf(r.gh)
 	r.apply(cloneConfig(r.cfg))
@@ -354,7 +355,7 @@ func TestAForeignJobStopsAStartUnderWay(t *testing.T) {
 	r.pass()
 	r.gh.set(func(g *fakeGitHub) {
 		g.onJIT = func() {
-			r.poll(r.shared(), github.Stats{Assigned: 2}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, RequestID: 2, Repository: "orga/strange"})
+			r.poll(r.shared(), github.Stats{Assigned: 2}, github.Event{Kind: github.Assigned, Name: "job", RunID: 2, ID: "2", Repository: "orga/strange"})
 		}
 	})
 	r.assign(r.shared(), 1, 0)
@@ -371,7 +372,7 @@ func TestAnAssignedJobGoesWithItsRepository(t *testing.T) {
 	r.pass()
 	r.hosts[0].set(func(f *fakeHost) { f.section = "" }) // nothing starts yet
 	r.pass()
-	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 1, RequestID: 1, Repository: "the " + orgCLI})
+	r.poll(r.shared(), github.Stats{Assigned: 1}, github.Event{Kind: github.Assigned, Name: "job", RunID: 1, ID: "1", Repository: "the " + orgCLI})
 	r.commit(func(cfg *config.Config) { cfg.Repos = cfg.Repos[:1] })
 	r.pass()
 	r.pass()
@@ -399,5 +400,21 @@ func TestARepairOutlivesItsGeneration(t *testing.T) {
 	r.pass()
 	if got := r.list(); !slices.Equal(got, []int64{11, 12}) {
 		t.Errorf("the group's list is %v, want it put right", got)
+	}
+}
+
+// Two jobs that GitHub gives a scale set are two: the end of one of ours leaves the other
+// one's repository a foreign one.
+func TestAForeignJobBesideOneOfOurs(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, numbered())
+	r.pass()
+	at := func(kind github.EventKind, id, repo string) github.Event {
+		return github.Event{Kind: kind, ID: id, Name: id, RunID: 1, Repository: repo}
+	}
+	r.poll(r.shared(), github.Stats{Assigned: 2}, at(github.Assigned, "a", "orga/strange"), at(github.Assigned, "b", "the "+orgAPI))
+	r.poll(r.shared(), github.Stats{Assigned: 1}, at(github.Completed, "b", "the "+orgAPI))
+	if s := r.p.sets[r.shared()]; !s.strange(r.now) {
+		t.Error("a runner may start for the job of a repository that is not served")
 	}
 }

@@ -24,6 +24,14 @@ type Pool interface {
 	// Running gives it the settings as they are now, and reports whether it runs by them
 	// after a moment.
 	Running(ctx context.Context) bool
+	// Stop ends the job of a runner, and reports whether it runs one and whether nobody
+	// had asked before. StopWaitedFor ends those that a change of a host's settings waits
+	// for, and StopLeaving those of a repository on the profiles that it leaves; each
+	// answers how many nobody had ended before. Check has a host checked again.
+	Stop(runner string) (runs, first bool)
+	StopWaitedFor(host string) int
+	StopLeaving(repository string) int
+	Check(host string) bool
 }
 
 func entryOwners() []*httpwire.Owner {
@@ -46,7 +54,7 @@ func saveEntry(ctx context.Context, o *Options, e *store.EntryEdit, do func(*con
 
 // putEntry is saveEntry without the wait for the pool.
 func putEntry(ctx context.Context, o *Options, e *store.EntryEdit, do func(*config.Settings) error) error {
-	e.Who, e.Attempt = who(ctx), httpwire.Attempt(ctx)
+	e.By, e.Attempt = *actor(ctx), httpwire.Attempt(ctx)
 	if err := o.Store.EditEntry(ctx, e, do); err != nil {
 		return refused(err, e.Entry)
 	}

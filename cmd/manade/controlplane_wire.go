@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -93,13 +94,25 @@ func (h hostLinks) LetGo(ctx context.Context, name string) {
 	h.enrol.LetGo(ctx, name)
 }
 
+// factsNow is f with what the store knows.
+func factsNow(ctx context.Context, st *store.Store, f *status.Facts) (*status.Facts, error) {
+	known, err := st.Overview(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f.Known = &known
+	f.Files, err = st.Files(ctx)
+	return f, err
+}
+
 // poolNow is the pool as the API sees it.
 type poolNow struct {
 	*pool.Registry
 	feed *feed
 }
 
-func (p poolNow) Running(ctx context.Context) bool { return p.feed.runs(ctx) }
+// Running is false until the first settings have been tried, which asks GitHub.
+func (p poolNow) Running(ctx context.Context) bool { return p.feed.runs(ctx) && p.Snapshot().Booted }
 
 var _ pool.Links = hostLinks{}
 

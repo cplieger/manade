@@ -79,7 +79,7 @@ func TestEachHostReasonAndTheJobReasonItGives(t *testing.T) {
 			cfg.Profiles[0].MilliCPUs = 16000
 			r.apply(cfg)
 		}},
-		{name: "disconnected", host: hostDisconnected, job: JobNoHostServing, set: func(_ *testing.T, r *rig) {
+		{name: "disconnected", host: HostDisconnected, job: JobNoHostServing, set: func(_ *testing.T, r *rig) {
 			r.hosts[0].set(func(f *fakeHost) { f.disconnected = true })
 		}},
 		{name: "draining", host: hostDraining, job: JobNoHostServing, set: func(_ *testing.T, r *rig) {
@@ -94,13 +94,13 @@ func TestEachHostReasonAndTheJobReasonItGives(t *testing.T) {
 		{name: "pendingSection", host: hostSettingsNotApplied, detail: "restart_pending", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
 			r.hosts[0].set(func(f *fakeHost) { f.state = hostapi.SectionRestartPending })
 		}},
-		{name: "unprovedByAFailure", host: hostUnproved, job: JobNoHostServing, set: func(_ *testing.T, r *rig) {
+		{name: "unprovedByAFailure", host: HostUnproved, job: JobNoHostServing, set: func(_ *testing.T, r *rig) {
 			r.hosts[0].set(func(f *fakeHost) {
 				f.probe = func(context.Context) (hostapi.ProbeReport, error) { return hostapi.ProbeReport{Unproven: "dns"}, nil }
 			})
 			r.hosts[0].restart(stopExitCode)
 		}},
-		{name: "unprovedPastTheInterval", host: hostUnproved, job: JobNoHostServing, set: func(_ *testing.T, r *rig) {
+		{name: "unprovedPastTheInterval", host: HostUnproved, job: JobNoHostServing, set: func(_ *testing.T, r *rig) {
 			r.p.mu.Lock()
 			r.p.hosts[0].provedAt = r.now.Add(-reproveEvery - time.Second)
 			r.p.mu.Unlock()
@@ -110,10 +110,10 @@ func TestEachHostReasonAndTheJobReasonItGives(t *testing.T) {
 				}
 			})
 		}},
-		{name: "dataFull", host: hostNotReady, detail: "data_full", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
+		{name: "dataFull", host: HostNotReady, detail: "data_full", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
 			r.hosts[0].set(func(f *fakeHost) { f.notReady["small"], f.reasons["small"] = true, hostapi.ReasonDataFull })
 		}},
-		{name: "capacityOverLimits", host: hostNotReady, detail: "capacity_over_limits", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
+		{name: "capacityOverLimits", host: HostNotReady, detail: "capacity_over_limits", job: jobHostNotReady, set: func(_ *testing.T, r *rig) {
 			cfg := cloneConfig(r.cfg)
 			cfg.Hosts[0].Room.Memory = 1 << 50
 			r.apply(cfg)
@@ -170,7 +170,7 @@ func TestAHostWhoseProbeRunsReadsProving(t *testing.T) {
 		wake(r.p.hosts[0].want)
 		r.p.mu.Unlock()
 		r.prove()
-		if hw := hostWaits(&during)["default"]; hw.Reason != hostUnproved {
+		if hw := hostWaits(&during)["default"]; hw.Reason != HostUnproved {
 			t.Errorf("host %q during a re-probe of a failed hash, want unproved", hw.Reason)
 		}
 	})
@@ -319,8 +319,8 @@ func TestAMixedHostJobReadsTheNearestHost(t *testing.T) {
 	r.busy(r.small())
 	w := reasonOf(t, r)
 	got := hostWaits(&w)
-	if w.Reason != JobWaitingForSlot || got["a"].Reason != hostFull || got["b"].Reason != hostDisconnected ||
-		got["c"].Reason != hostNotReady || got["c"].Detail != "data_full" {
+	if w.Reason != JobWaitingForSlot || got["a"].Reason != hostFull || got["b"].Reason != HostDisconnected ||
+		got["c"].Reason != HostNotReady || got["c"].Detail != "data_full" {
 		t.Errorf("job %q, hosts %+v; want waiting_for_slot with a full, b disconnected, c not_ready (data_full)", w.Reason, got)
 	}
 }

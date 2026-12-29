@@ -287,7 +287,7 @@ func TestAnAccountKeepsItsKey(t *testing.T) {
 		}
 	}
 	check("both there", "key", 1, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil)))
-	if err := saved(s.RemoveConnection(t.Context(), "key", 7)); err != nil {
+	if err := saved(s.RemoveConnection(t.Context(), &Actor{}, "key", 7)); err != nil {
 		t.Fatal(err)
 	}
 	check("the first gone", "second", 0, saved(s.NoteAccount(t.Context(), &noted)), saved(s.SaveReading(t.Context(), second, nil)))
@@ -298,9 +298,9 @@ func TestAReadingThatEndsAfterItsKeyIsDropped(t *testing.T) {
 	app := []serving.Repository{{ID: 11, Name: "app", Private: true}}
 	for name, change := range map[string]func(s *Store) error{
 		"another text": func(s *Store) error {
-			return saved(s.SaveConnection(t.Context(), &Credential{Key: "key", Name: "key", Kind: CredentialToken, Binding: 8, Sealed: "other"}, 7))
+			return saved(s.SaveConnection(t.Context(), &Actor{}, &Credential{Key: "key", Name: "key", Kind: CredentialToken, Binding: 8, Sealed: "other"}, 7))
 		},
-		"gone": func(s *Store) error { return saved(s.RemoveConnection(t.Context(), "key", 7)) },
+		"gone": func(s *Store) error { return saved(s.RemoveConnection(t.Context(), &Actor{}, "key", 7)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newStoreWithKey(t)
@@ -316,7 +316,7 @@ func TestAReadingThatEndsAfterItsKeyIsDropped(t *testing.T) {
 			late.Problem = "not_installed"
 			_, noted := s.NoteAccount(t.Context(), late)
 			_, read := s.SaveReading(t.Context(), late, nil)
-			took, take := s.TakeAccount(t.Context(), other, nil)
+			took, take := s.TakeAccount(t.Context(), &Actor{}, other, nil)
 			if err := errors.Join(noted, read, take, s.NoteCredential(t.Context(), "key", 7, "revoked"), s.NoteReached(t.Context(), "key", 7, "revoked", []Account{*other})); err != nil || took {
 				t.Errorf("the late saves: %v, the account taken: %v; want them left out", err, took)
 			}
@@ -350,7 +350,7 @@ func TestAnOlderReadingTakesNothingBack(t *testing.T) {
 	if err := errors.Join(
 		serve(t, s, 11), saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil)),
 		s.PutCredential(t.Context(), &Credential{Key: "second", Name: "second", Kind: CredentialToken, Binding: 7, Sealed: "sealed"}),
-		saved(s.TakeAccount(t.Context(), second, app)), saved(s.RemoveConnection(t.Context(), "second", 7)),
+		saved(s.TakeAccount(t.Context(), &Actor{}, second, app)), saved(s.RemoveConnection(t.Context(), &Actor{}, "second", 7)),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ func TestAnAccountGoesToAnotherKey(t *testing.T) {
 				t.Fatal(err)
 			}
 			for range 2 { // the second time it has it
-				if err := saved(s.TakeAccount(t.Context(), taken, []serving.Repository{{ID: 11, Name: "app", Private: true}})); err != nil {
+				if err := saved(s.TakeAccount(t.Context(), &Actor{}, taken, []serving.Repository{{ID: 11, Name: "app", Private: true}})); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -448,7 +448,7 @@ func TestAKeyAndWhatItReached(t *testing.T) {
 	}
 	a := reading(1, "alice", at)
 	a.Problem, a.Installation, a.Missing = "not_installed", 5, []string{"actions:read", "administration:write"}
-	if err := errors.Join(saved(s.NoteAccount(t.Context(), a)), saved(s.RemoveConnection(t.Context(), "key", key.Binding))); err != nil {
+	if err := errors.Join(saved(s.NoteAccount(t.Context(), a)), saved(s.RemoveConnection(t.Context(), &Actor{}, "key", key.Binding))); err != nil {
 		t.Fatal(err)
 	}
 	a.Binding, a.Credential = 0, "" // the reading's, and the key is gone

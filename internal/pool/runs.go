@@ -2,6 +2,7 @@ package pool
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/cplieger/manade/internal/github"
@@ -21,6 +22,58 @@ type Runs interface {
 	// Listed takes the first runner list host answered in this process,
 	// which may write before it returns.
 	Listed(ctx context.Context, host string, runners []string)
+	// Open answers the jobs whose end nobody has seen, the oldest first, as a process
+	// before this one left them.
+	Open(ctx context.Context) ([]OpenJob, error)
+}
+
+// OpenJob is a job that GitHub has assigned, with its runner where it has one.
+type OpenJob struct {
+	Queued time.Time
+	// ID is as an Event's, and Scope the name of its scope then.
+	ID, Scope, Profile, Runner string
+	Repository, Name           string
+	RunID                      int64
+}
+
+// before is what a process before this one knew of the jobs that GitHub sends no message
+// of again.
+type before struct {
+	// waiting are those with no runner, by the name of their scope and their profile.
+	waiting map[setKey][]OpenJob
+	// repository is whose job each runner has.
+	repository map[string]string
+	mu         sync.Mutex
+}
+
+func (b *before) read(jobs []OpenJob) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.waiting, b.repository = map[setKey][]OpenJob{}, map[string]string{}
+	for i := range jobs {
+		if j := &jobs[i]; j.Runner != "" {
+			b.repository[j.Runner] = j.Repository
+		} else {
+			at := setKey{j.Scope, j.Profile}
+			b.waiting[at] = append(b.waiting[at], *j)
+		}
+	}
+}
+
+// take answers the waiting jobs of ss, once.
+func (b *before) take(ss github.ScaleSet) []OpenJob {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	at := setKey{ss.Name, ss.Profile}
+	jobs := b.waiting[at]
+	delete(b.waiting, at)
+	return jobs
+}
+
+func (b *before) of(runner string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.repository[runner]
 }
 
 // RunnerExit is how a runner that may have held a job ended. Log and Diag
