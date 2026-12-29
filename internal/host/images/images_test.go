@@ -107,7 +107,9 @@ func TestACachedImageIsAskedForUntilAGoodLook(t *testing.T) {
 		if s := hs.status(t, "small"); !s.Ready || !s.CheckedAt.IsZero() || hs.d.digestCalls() < 2 {
 			t.Errorf("status = %+v after %d asks, want ready by the cached one and asked for again", s, hs.d.digestCalls())
 		}
+		hs.d.mu.Lock()
 		delete(hs.d.digestErr, baseRef)
+		hs.d.mu.Unlock()
 		time.Sleep(2 * time.Minute)
 		synctest.Wait()
 		if s := hs.status(t, "small"); s.CheckedAt.IsZero() {
