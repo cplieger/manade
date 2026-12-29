@@ -29,8 +29,8 @@ const (
 	// readAccountsEvery is how often what the keys reach is read again, and
 	// readAccountsRetry how soon where the store failed.
 	readAccountsEvery, readAccountsRetry = 10 * time.Minute, time.Minute
-	// accountsLease is how long run may take for one key, far longer than the limits
-	// of its requests allow: past it, run hangs.
+	// accountsLease is how long run may take for one step, far longer than the limits
+	// of a step's requests allow: past it, run hangs.
 	accountsLease = time.Hour
 	// custodyWait bounds the wait for the keys' last saves at the end.
 	custodyWait = 10 * time.Second
@@ -125,7 +125,7 @@ func newFeed(r *cpRun, st *store.Store, secrets *settings.Secrets) (*feed, error
 	if a.connector, err = forgewire.New(forgewire.Config{Custody: a.custody, ClientOptions: a.opts, Logger: r.log, Apps: true}); err != nil {
 		return nil, err
 	}
-	a.reader = accounts.NewReader(&accounts.Options{Store: st, Custody: a.custody, Log: r.log, Connection: a.conn, Options: a.opts})
+	a.reader = accounts.NewReader(&accounts.Options{Store: st, Custody: a.custody, Log: r.log, Connection: a.conn, Options: a.opts, Step: a.goesOn})
 	return a, nil
 }
 
@@ -145,6 +145,7 @@ func (a *feed) first(ctx context.Context) (*pool.Settings, error) {
 // run reads GitHub at once, every readAccountsEvery and when signal asks, and
 // gives the pool what changed, until ctx ends.
 func (a *feed) run(ctx context.Context) {
+	a.goesOn()
 	for ctx.Err() == nil {
 		next := readAccountsEvery
 		if err := a.read(ctx); err != nil && ctx.Err() == nil {
@@ -255,7 +256,6 @@ func (a *feed) read(ctx context.Context) error {
 	_, fault := a.publish(ctx)
 	err = errors.Join(err, fault)
 	for i := range keys {
-		a.goesOn()
 		began := time.Now()
 		if fault = a.readKey(ctx, keys[i].Key); fault == nil {
 			a.noteReading(keys[i].Key, began)

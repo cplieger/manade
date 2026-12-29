@@ -26,7 +26,7 @@ const (
 	reasonApplier     = "a settings change has been applying for more than 10 minutes"
 	reasonRecorder    = "the history has not written its queued messages for 2 minutes"
 	reasonHousekeeper = "the housekeeper has not finished a run for 2 hours"
-	reasonAccounts    = "the reading of the accounts at GitHub has hung for an hour"
+	reasonAccounts    = "the loop that reads the accounts at GitHub has made no step for an hour"
 )
 
 // The readiness checks' fixed reasons.

@@ -298,6 +298,26 @@ func TestAnAppReachesEachAccountItIsInstalledAt(t *testing.T) {
 	r.want("moved", fine, []string{"acme/app"}, app)
 }
 
+// A long reading shows that it goes on: when it begins, and before each account, once the
+// one before is saved.
+func TestAReadingTellsEachAccount(t *testing.T) {
+	r := newRig(t)
+	r.github(usual(), aliceOwner, acmeOwner)
+	r.saveApp()
+	var saved []int
+	r.reader.step = func() {
+		known, err := r.st.GitHub(t.Context())
+		if err != nil {
+			t.Error(err)
+		}
+		saved = append(saved, len(known.Accounts))
+	}
+	r.read()
+	if !slices.Equal(saved, []int{0, 0, 1}) {
+		t.Errorf("accounts saved at each step: %v, want 0, 0 and 1", saved)
+	}
+}
+
 func TestATokenReachesTheOwnersOfItsRepositories(t *testing.T) {
 	r := newRig(t)
 	r.saveToken()

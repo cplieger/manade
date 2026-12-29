@@ -484,8 +484,8 @@ func TestAReadingSomebodyAskedForEnds(t *testing.T) {
 	}
 }
 
-// A reading of the accounts that hangs shows once its lease is over, and each key it
-// goes on to, and each wait for the next reading, renews the lease.
+// A reading of the accounts that hangs shows once its lease is over. Its first step
+// begins the lease, and each key, each account and each wait for the next reading renews it.
 func TestAHungReadingOfTheAccountsShows(t *testing.T) {
 	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())
 	connectTo(t, fakeAt(t, "app"))
@@ -501,6 +501,22 @@ func TestAHungReadingOfTheAccountsShows(t *testing.T) {
 	if since(accountsLease - time.Minute); !a.Healthy() {
 		t.Error("unhealthy within its lease")
 	}
+	a.mu.Lock() // so that the first step hangs
+	ctx, stop := context.WithCancel(t.Context())
+	a.beat.Store(nil)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		a.run(ctx)
+	}()
+	for wait := time.Now().Add(5 * time.Second); a.beat.Load() == nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(wait) {
+			t.Fatal("the first step hangs without a lease")
+		}
+	}
+	stop()
+	a.mu.Unlock()
+	<-ended
 	for name, goOn := range map[string]func() error{
 		"the next key": func() error { return a.read(t.Context()) },
 		"the wait":     func() error { a.wait(t.Context(), 0); return nil },
