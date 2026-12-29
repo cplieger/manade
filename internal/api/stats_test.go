@@ -13,7 +13,8 @@ import (
 )
 
 // counted puts finished jobs of today into the history: three of alice/app, one of them
-// out of memory, and a longer one of alice/web on another machine.
+// out of memory, one that never got a machine, and a longer one of alice/web on another
+// machine.
 func (a *app) counted(t *testing.T) {
 	t.Helper()
 	at := time.Now()
@@ -23,6 +24,7 @@ func (a *app) counted(t *testing.T) {
 			{Repository: "alice/app", Job: "test", Host: "nas", Result: "failed", Exit: "oom", DurationMS: 3000, WaitMS: 300},
 			{Repository: "alice/app", Job: "lint", Host: "nas", DurationMS: 500},
 			{Repository: "alice/web", Job: "build", Host: "pi", Result: "succeeded", DurationMS: 60000, Profile: "gone"},
+			{Repository: "alice/app", Job: "never", Result: "cancelled"},
 			{Repository: "alice/app", Job: "test", Host: "nas", Result: "succeeded", DurationMS: 1000, EndedAt: at.AddDate(0, 0, -40)},
 		} {
 			r.ID, r.SeenAt, r.QueuedAt, r.StartedAt = uint64(i+1), at, at, at
@@ -32,7 +34,9 @@ func (a *app) counted(t *testing.T) {
 			if r.Profile == "" {
 				r.Profile = "default"
 			}
-			if r.Job != "lint" {
+			if r.Job == "never" {
+				r.StartedAt = time.Time{}
+			} else if r.Job != "lint" {
 				r.Usage = &store.Usage{CPUMS: r.DurationMS / 2, RanMS: r.DurationMS, PeakMemory: 1 << 30}
 			}
 			err = errors.Join(err, h.PutRun(&r))
@@ -48,11 +52,11 @@ func TestTheJobsOfEachDay(t *testing.T) {
 	a := newApp(t)
 	a.counted(t)
 	for query, wants := range map[string]map[string]float64{
-		"":                                     {"succeeded": 2, "failed": 1, "unknown": 1},
-		"?by=repository":                       {"alice/app": 3, "alice/web": 1},
-		"?by=host&days=1":                      {"nas": 3, "pi": 1},
+		"":                                     {"succeeded": 2, "failed": 1, "unknown": 1, "cancelled": 1},
+		"?by=repository":                       {"alice/app": 4, "alice/web": 1},
+		"?by=host&days=1":                      {"nas": 3, "pi": 1, "(none)": 1},
 		"?by=profile&repository=alice/web":     {"gone": 1},
-		"?by=repository&days=60":               {"alice/app": 4, "alice/web": 1},
+		"?by=repository&days=60":               {"alice/app": 5, "alice/web": 1},
 		"?by=result&host=pi&zone=Europe/Paris": {"succeeded": 1},
 	} {
 		got := want[wire.DayStats](t, a.serve(a.request(t, http.MethodGet, "/stats/days"+query, "")), http.StatusOK)
@@ -79,11 +83,11 @@ func TestTheRunsOfEachJob(t *testing.T) {
 	a := newApp(t)
 	a.counted(t)
 	got := want[httpwire.List[wire.JobStats]](t, a.serve(a.request(t, http.MethodGet, "/stats/jobs", "")), http.StatusOK)
-	if len(got.Items) != 3 || got.Items[0].Job != "build" || got.Items[1].Job != "test" || got.Items[2].Job != "lint" {
-		t.Fatalf("%+v, want build, test and lint", got.Items)
+	if len(got.Items) != 4 || got.Items[0].Job != "build" || got.Items[1].Job != "test" || got.Items[2].Job != "lint" || got.Items[3].Job != "never" {
+		t.Fatalf("%+v, want build, test, lint and never", got.Items)
 	}
 	build, test, lint := got.Items[0], got.Items[1], got.Items[2]
-	if test.Runs != 2 || test.Failed != 1 || test.OutOfMemory != 1 || test.RunnerTime != 4000 || test.Waited != (wire.Times{Median: 100, P95: 300}) || test.Ran != (wire.Times{Median: 1000, P95: 3000}) {
+	if test.Runs != 2 || test.Failed != 1 || test.OutOfMemory != 1 || test.RunnerTime != 4000 || *test.Waited != (wire.Times{Median: 100, P95: 300}) || *test.Ran != (wire.Times{Median: 1000, P95: 3000}) {
 		t.Errorf("%+v", test)
 	}
 	kind := a.profile(t, "default").Value
@@ -93,9 +97,12 @@ func TestTheRunsOfEachJob(t *testing.T) {
 	if build.Used == nil || build.Used.OfMemory != 0 || lint.Used != nil {
 		t.Errorf("a kind that is gone has %+v, a machine that said nothing %+v", build.Used, lint.Used)
 	}
+	if never := got.Items[3]; never.Runs != 1 || never.Waited != nil || never.Ran != nil || never.Used != nil {
+		t.Errorf("a job that never got a machine has %+v, want nothing that nobody knows", never)
+	}
 	one := want[httpwire.List[wire.JobStats]](t, a.serve(a.request(t, http.MethodGet, "/stats/jobs?limit=1", "")), http.StatusOK)
 	next := want[httpwire.List[wire.JobStats]](t, a.serve(a.request(t, http.MethodGet, "/stats/jobs?limit=1&cursor="+one.NextCursor, "")), http.StatusOK)
-	if one.Total != 3 || len(next.Items) != 1 || next.Items[0].Job != "test" {
+	if one.Total != 4 || len(next.Items) != 1 || next.Items[0].Job != "test" {
 		t.Errorf("the second page %+v", next)
 	}
 	httpwiretest.Contract(t, a.api, []httpwiretest.Case{

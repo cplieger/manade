@@ -88,12 +88,13 @@ func times(r *store.Run, e *github.Event, at time.Time) {
 	took(r)
 }
 
-// took is how long r ran, by its runner's exit until GitHub says when it finished. When a
+// took is how long r ran, until its job finished or its runner was gone, whichever came
+// first: GitHub calls a job whose runner went only finished once it has missed it. When a
 // lost runner went nobody knows.
 func took(r *store.Run) {
 	until := r.FinishedAt
-	if until.IsZero() && r.Exit != string(pool.ExitLost) {
-		until = r.ExitedAt
+	if x := r.ExitedAt; !x.IsZero() && r.Exit != string(pool.ExitLost) && (until.IsZero() || x.Before(until)) {
+		until = x
 	}
 	if !r.StartedAt.IsZero() && !until.IsZero() {
 		r.DurationMS = max(0, until.Sub(r.StartedAt).Milliseconds())

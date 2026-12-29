@@ -29,17 +29,17 @@ func declared(name, help string, unit measure.Unit) *measure.Desc {
 }
 
 const (
-	// most is how many values the days are told apart by at most; the rest is Others.
+	// most is how many values the days are told apart by at most; the rest is others.
 	most = 4
-	// Others is the key of the series of the rest. No repository, kind of job or machine
+	// others is the key of the series of the rest. No repository, kind of job or machine
 	// can have this name.
-	Others = "(others)"
-	// Nowhere is the key of the jobs that never came to a machine.
-	Nowhere = "(none)"
-	// Median is the key of the line that half of the jobs of a day stay within.
-	Median = "p50"
-	// P95 is the key of the one that 95 of 100 do.
-	P95 = "p95"
+	others = "(others)"
+	// nowhere is the key of the jobs that never came to a machine.
+	nowhere = "(none)"
+	// median is the key of the line that half of the jobs of a day stay within.
+	median = "p50"
+	// p95 is the key of the one that 95 of 100 do.
+	p95 = "p95"
 )
 
 // Window is the last days of a calendar, today among them, which is not over yet.
@@ -111,7 +111,7 @@ func (d *Days) Add(r *store.Run) {
 	if !ok {
 		return
 	}
-	key := cmp.Or(d.by(r), Nowhere)
+	key := cmp.Or(d.by(r), nowhere)
 	if d.split[key] == nil {
 		d.split[key] = map[int]cell{}
 	}
@@ -152,7 +152,7 @@ func (d *Days) Frames() (f Frames, err error) {
 		jobs[i], seconds[i] = chartdata.Series{Key: keys[i], Values: make([]float64, n)}, chartdata.Series{Key: keys[i], Values: make([]float64, n)}
 	}
 	if len(keys) > most+1 {
-		jobs[most].Key, seconds[most].Key = Others, Others
+		jobs[most].Key, seconds[most].Key = others, others
 	}
 	for i, k := range keys {
 		for day, c := range d.split[k] {
@@ -182,15 +182,15 @@ func (d *Days) Frames() (f Frames, err error) {
 // lines are the median and the 95th percentile of each day in seconds, a gap for a day
 // with none.
 func lines(days [][]int64) []chartdata.Series {
-	p50, p95 := make([]float64, len(days)), make([]float64, len(days))
+	half, most := make([]float64, len(days)), make([]float64, len(days))
 	for i, ms := range days {
-		p50[i], p95[i] = math.NaN(), math.NaN()
+		half[i], most[i] = math.NaN(), math.NaN()
 		if len(ms) > 0 {
 			s := spread(ms)
-			p50[i], p95[i] = float64(s.Median)/1000, float64(s.P95)/1000
+			half[i], most[i] = float64(s.Median)/1000, float64(s.P95)/1000
 		}
 	}
-	return []chartdata.Series{{Key: Median, Values: p50}, {Key: P95, Values: p95}}
+	return []chartdata.Series{{Key: median, Values: half}, {Key: p95, Values: most}}
 }
 
 // Spread is the middle of some numbers and what 95 of 100 stay within, both numbers that
@@ -215,18 +215,16 @@ type JobKey struct{ Repository, Workflow, Job, Profile string }
 type Job struct {
 	JobKey
 	Runs, Failed, OutOfMemory int32
-	// RunnerMS is how long they ran together.
-	RunnerMS    int64
-	Waited, Ran Spread
-	// Memory is the peaks of the runs whose machine said them, which are Measured, and
-	// MilliCPUs what those used on average.
-	Memory     Spread
-	MostMemory int64
-	Measured   int32
-	MilliCPUs  int64
+	// RunnerMS is how long they ran together, as far as that is known.
+	RunnerMS int64
+	// Each spread is zero where nobody knows any. Memory is the peaks, and MilliCPUs what a
+	// run used on average while it ran.
+	Waited, Ran, Memory, MilliCPUs Spread
+	MostMemory                     int64
+	// Measured is how many had their memory measured.
+	Measured int32
 
-	waited, ran, memory []int64
-	cpuMS, ranMS        int64
+	waited, ran, memory, cpus []int64
 }
 
 // Jobs counts jobs one by one.
@@ -255,13 +253,15 @@ func (j Jobs) Add(r *store.Run, outOfMemory string) {
 	if r.DurationMS > 0 {
 		one.ran = append(one.ran, r.DurationMS)
 	}
-	if u := r.Usage; u != nil && u.PeakMemory > 0 {
-		one.memory = append(one.memory, u.PeakMemory)
-		one.Measured++
-	}
-	if u := r.Usage; u != nil && u.RanMS > 0 {
-		one.cpuMS += u.CPUMS
-		one.ranMS += u.RanMS
+	if u := r.Usage; u != nil {
+		if u.PeakMemory > 0 {
+			one.memory = append(one.memory, u.PeakMemory)
+			one.Measured++
+		}
+		// By the job's own time, since a runner can wait for its job, else by the runner's.
+		if ms := cmp.Or(r.DurationMS, u.RanMS); ms > 0 && u.CPUMS > 0 {
+			one.cpus = append(one.cpus, u.CPUMS*1000/ms)
+		}
 	}
 }
 
@@ -269,12 +269,9 @@ func (j Jobs) Add(r *store.Run, outOfMemory string) {
 func (j Jobs) All() []Job {
 	out := make([]Job, 0, len(j))
 	for _, one := range j {
-		one.Waited, one.Ran, one.Memory = spread(one.waited), spread(one.ran), spread(one.memory)
+		one.Waited, one.Ran, one.Memory, one.MilliCPUs = spread(one.waited), spread(one.ran), spread(one.memory), spread(one.cpus)
 		if one.Measured > 0 {
 			one.MostMemory = one.memory[len(one.memory)-1]
-		}
-		if one.ranMS > 0 {
-			one.MilliCPUs = one.cpuMS * 1000 / one.ranMS
 		}
 		out = append(out, *one)
 	}

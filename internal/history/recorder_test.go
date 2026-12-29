@@ -67,7 +67,8 @@ func TestTheTimesOfARun(t *testing.T) {
 		"a queue time that comes late":      {messages: []github.Event{unqueued, done}, waited: 30 * second, ran: 300 * second},
 		"none at all":                       {messages: []github.Event{unqueued}},
 		"a runner that went without a word": {messages: []github.Event{started}, exit: pool.ExitFailed, waited: 30 * second, ran: 90 * second},
-		"one whose job's word came later":   {messages: []github.Event{started, done}, exit: pool.ExitFailed, waited: 30 * second, ran: 300 * second},
+		"one that GitHub missed later":      {messages: []github.Event{started, done}, exit: pool.ExitFailed, waited: 30 * second, ran: 90 * second},
+		"a lost one with GitHub's word":     {messages: []github.Event{started, done}, exit: pool.ExitLost, waited: 30 * second, ran: 300 * second},
 		"one that went before the message":  {messages: []github.Event{started}, exit: pool.ExitFailed, first: true, waited: 30 * second, ran: 90 * second},
 		"a lost one":                        {messages: []github.Event{started}, exit: pool.ExitLost, waited: 30 * second},
 	} {

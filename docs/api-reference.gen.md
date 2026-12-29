@@ -5482,7 +5482,7 @@ Errors of stats.days
 
 Count the finished jobs of each job
 
-Answers each job of a workflow, the one that took the most time first\: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the most at any moment, processors an average over the whole time, which says nothing on a short rush. The order is that of the moment, so a job can change its place between two pages.
+Answers each job of a workflow, the one that took the most time first\: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the highest of a look every second, and processors an average of each run, which says nothing on a short rush. A repository that was renamed is two. The order is that of the moment, so a job can change its place between two pages.
 
 Access\: an API key with scope `view`
 
@@ -7028,12 +7028,12 @@ Members of JobStats
 | `job` | string | yes | |
 | `out_of_memory` | integer | yes | `-2147483648` to `2147483647` |
 | `profile` | string | yes | |
-| `ran` | [`Times`](#shape-times) | yes | |
+| `ran` | [`Times`](#shape-times) | no | |
 | `repository` | string | yes | |
 | `runner_time_ms` | integer | yes | `0` to `31536000000` |
 | `runs` | integer | yes | `-2147483648` to `2147483647` |
 | `used` | [`JobUsage`](#shape-jobusage) | no | |
-| `waited` | [`Times`](#shape-times) | yes | |
+| `waited` | [`Times`](#shape-times) | no | |
 | `workflow` | string | no | |
 
 ### Shape `JobUsage`
@@ -7045,11 +7045,11 @@ Members of JobUsage
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `measured` | integer | yes | `-2147483648` to `2147483647` |
-| `milli_cpus` | integer | yes | `0` to `9007199254740991` |
-| `most_memory_bytes` | integer | yes | `0` to `9007199254740991` |
+| `most_memory_bytes` | integer | no | `0` to `9007199254740991` |
 | `of_memory_bytes` | integer | no | `0` to `9007199254740991` |
 | `of_milli_cpus` | integer | no | `0` to `9007199254740991` |
-| `p95_memory_bytes` | integer | yes | `0` to `9007199254740991` |
+| `p95_memory_bytes` | integer | no | `0` to `9007199254740991` |
+| `p95_milli_cpus` | integer | no | `0` to `9007199254740991` |
 
 ### Shape `JobView`
 

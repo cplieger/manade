@@ -115,20 +115,20 @@ func TestTheDaysAreCounted(t *testing.T) {
 	if f, err = d.Frames(); err != nil {
 		t.Fatal(err)
 	}
-	if got := keys(f.Jobs.Series); !slices.Equal(got, []string{"a", "b", "c", "d", Others}) {
+	if got := keys(f.Jobs.Series); !slices.Equal(got, []string{"a", "b", "c", "d", others}) {
 		t.Errorf("six are %q, want four and the rest", got)
 	}
 	jobs, seconds := values(f.Jobs.Series), values(f.RunnerTime.Series)
-	if !slices.Equal(jobs["a"], []float64{7, 0}) || !slices.Equal(jobs[Others], []float64{0, 5}) || !slices.Equal(seconds["a"], []float64{10.5, 0}) || !slices.Equal(seconds[Others], []float64{0, 3}) {
+	if !slices.Equal(jobs["a"], []float64{7, 0}) || !slices.Equal(jobs[others], []float64{0, 5}) || !slices.Equal(seconds["a"], []float64{10.5, 0}) || !slices.Equal(seconds[others], []float64{0, 3}) {
 		t.Errorf("jobs %v, seconds %v", jobs, seconds)
 	}
 	if !f.Jobs.Open || len(f.Jobs.X1) != 2 || f.Jobs.X2[1] != float64(w.starts[2].UnixMilli()) {
 		t.Errorf("the days %v to %v, open %v", f.Jobs.X1, f.Jobs.X2, f.Jobs.Open)
 	}
-	if got := values(f.Waited.Series); !slices.Equal(got[Median], []float64{0.5, 0.5}) || !slices.Equal(got[P95], []float64{0.5, 0.5}) {
+	if got := values(f.Waited.Series); !slices.Equal(got[median], []float64{0.5, 0.5}) || !slices.Equal(got[p95], []float64{0.5, 0.5}) {
 		t.Errorf("waited %v, want nothing of those that got no runner", got)
 	}
-	if got := values(f.Ran.Series); !slices.Equal(got[Median], []float64{1.5, 1.5}) {
+	if got := values(f.Ran.Series); !slices.Equal(got[median], []float64{1.5, 1.5}) {
 		t.Errorf("ran %v, want nothing of the one that never did", got)
 	}
 }
@@ -181,7 +181,7 @@ func TestTheRunsOfAJobAreCountedTogether(t *testing.T) {
 	run("refs/pull/1/merge", func(r *store.Run) {
 		r.Usage, r.Result, r.Exit, r.WaitMS = &store.Usage{CPUMS: 1000, RanMS: 3000, PeakMemory: 90}, "failed", "oom", 700
 	})
-	run("refs/heads/dev", func(r *store.Run) { r.Usage = &store.Usage{} })
+	run("refs/heads/dev", func(r *store.Run) { r.Usage, r.DurationMS = &store.Usage{CPUMS: 100, RanMS: 1000}, 0 })
 	for range 3 {
 		run("refs/heads/dev", func(r *store.Run) { r.Result, r.StartedAt, r.DurationMS, r.WaitMS = "cancelled", time.Time{}, 0, 9000 })
 	}
@@ -192,13 +192,13 @@ func TestTheRunsOfAJobAreCountedTogether(t *testing.T) {
 		t.Fatalf("%+v, want one for each kind", all)
 	}
 	j := all[i]
-	if j.Workflow != "o/r/.github/workflows/ci.yaml" || j.Runs != 6 || j.Failed != 1 || j.OutOfMemory != 1 || j.RunnerMS != 3000 {
+	if j.Workflow != "o/r/.github/workflows/ci.yaml" || j.Runs != 6 || j.Failed != 1 || j.OutOfMemory != 1 || j.RunnerMS != 2000 {
 		t.Errorf("%+v", j)
 	}
 	if j.Waited != (Spread{100, 700}) || j.Ran != (Spread{1000, 1000}) {
 		t.Errorf("waited %+v, ran %+v", j.Waited, j.Ran)
 	}
-	if j.Measured != 2 || j.Memory != (Spread{50, 90}) || j.MostMemory != 90 || j.MilliCPUs != 1000 {
+	if j.Measured != 2 || j.Memory != (Spread{50, 90}) || j.MostMemory != 90 || j.MilliCPUs != (Spread{1000, 3000}) {
 		t.Errorf("used %+v", j)
 	}
 }

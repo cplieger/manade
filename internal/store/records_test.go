@@ -87,6 +87,33 @@ func TestATakenNameIsRecordedWithWhoAsked(t *testing.T) {
 	}
 }
 
+// The runs of the last days are found without a look at all of them.
+func TestTheRunsOfTheLastDaysAreReadByTheIndex(t *testing.T) {
+	s := newStore(t)
+	var plan []string
+	if err := s.read(t.Context(), func(tx tx) error {
+		rows, err := tx.QueryContext(tx.ctx, `explain query plan `+eachRun, "", "", "", "", int64(1), nil)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, parent, unused int
+			var step string
+			if err := rows.Scan(&id, &parent, &unused, &step); err != nil {
+				return err
+			}
+			plan = append(plan, step)
+		}
+		return rows.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan) != 1 || !strings.Contains(plan[0], "SEARCH runs USING INDEX runs_age") {
+		t.Errorf("the plan is %q, want the index of the end", plan)
+	}
+}
+
 func TestAScaleSetIsDroppedWithItsJournalRow(t *testing.T) {
 	s := newStore(t)
 	first := []ScaleSet{{Scope: "repo/11", Profile: "small", ID: 1, EnsuredAt: at}, {Scope: "repo/11", Profile: "large", ID: 2, EnsuredAt: at}}
