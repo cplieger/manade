@@ -154,8 +154,10 @@ type fakeHost struct {
 	// pending and refused are the sections it holds and refuses beside it;
 	// delivery, set, is its answer to a delivery, each kept in delivered.
 	pending, refused string
-	delivery         error
-	delivered        []hostapi.Section
+	// letGo reports that the pool holds it no more.
+	letGo     bool
+	delivery  error
+	delivered []hostapi.Section
 	// policy is the policy hash the status reports, "policy" when empty;
 	// narrowed its PolicyNarrowedFrom.
 	policy, narrowed string
@@ -461,6 +463,14 @@ func (f *fakeHost) set(fn func(*fakeHost)) {
 // fakeLinks is the host listeners' registry over the fake hosts: a host
 // is connected unless it is marked disconnected, closed or waiting.
 type fakeLinks struct{ hosts []*fakeHost }
+
+func (l *fakeLinks) LetGo(name string) {
+	for _, h := range l.hosts {
+		if h.name == name {
+			h.set(func(f *fakeHost) { f.letGo = true })
+		}
+	}
+}
 
 func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 	for _, h := range l.hosts {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -20,7 +21,6 @@ import (
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/enrol"
-	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -126,7 +126,7 @@ func TestAHostTokenOverTheSocket(t *testing.T) {
 		t.Errorf("CreateHostToken = %+v, want %+v", got, want)
 	}
 	want := enrol.TokenRequest{By: store.Actor{Kind: store.ActorAdminSocket}, Name: "nas-1", Address: hostAddress}
-	if calls := f.calls(); len(calls) != 1 || calls[0] != want {
+	if calls := f.calls(); len(calls) != 1 || !reflect.DeepEqual(calls[0], want) {
 		t.Errorf("the enrolment was asked %+v, want once %+v", calls, want)
 	}
 }
@@ -162,7 +162,6 @@ func TestAHostTokenRefusalOfTheEnrolmentKeepsItsCode(t *testing.T) {
 		err  *httpwire.Error
 		code string
 	}{
-		"held name":       {hostlink.NameInUse("an enrolled host holds this name"), "host_name_in_use"},
 		"address unset":   {&httpwire.Error{Code: codes.HostAddressUnusable, Message: "installation.host_address is empty"}, "host_address_unusable"},
 		"listener not up": {&httpwire.Error{Code: codes.HostListenerDown, Message: "the host listener is not serving"}, "host_listener_down"},
 	} {

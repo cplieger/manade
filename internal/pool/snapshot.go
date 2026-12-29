@@ -99,6 +99,9 @@ type HostView struct {
 	// capacity.disk.
 	Capacity *Resources
 	Host     string
+	// State is HostReady or why the host takes no job, with its Detail.
+	State  HostState
+	Detail string
 	// Profiles is the settings' profiles that list the host.
 	Profiles []string
 	Runners  []RunnerCounts
@@ -163,6 +166,7 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 		ImageRefresh: g.cfg.Pool.ImageRefresh.Duration(), Connected: connected, Serving: h.serving(now), Accepting: h.cfg.Accepting,
 		EgressOpen: h.cfg.Egress.Open, ProbeFailed: h.fprint != "" && h.failed == h.fprint,
 	}
+	v.State, v.Detail = stateOf(h, now)
 	switch {
 	case h.waiting:
 		v.ReconcileDue = now.Add(reconcileLease)

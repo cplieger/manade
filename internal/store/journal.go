@@ -26,6 +26,13 @@ type Actor struct {
 // no principal.
 const ActorAdminSocket = "admin_socket"
 
+// The actors who have signed in, each by the number of the person: with a session, or
+// with an API key.
+const (
+	ActorPerson = "person"
+	ActorKey    = "api_key"
+)
+
 // The actors the store names itself.
 const (
 	actorPool = "pool"

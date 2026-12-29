@@ -66,7 +66,7 @@ func Admin() (*wiregen.Registry, error) {
 
 // productEnums are the lists of values the product API's types declare.
 var productEnums = []wiregen.EnumRef{
-	wiregen.StringEnum[config.LogLevel](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wire.ConnectionKind](),
+	wiregen.StringEnum[config.LogLevel](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wire.ConnectionKind](), wiregen.StringEnum[wire.HostCondition](), wiregen.StringEnum[config.Protocol](),
 	wiregen.StringEnum[forgewire.Support](), wiregen.StringEnum[forgewire.TokenKind](), wiregen.StringEnum[forgewire.EvidenceSource](), wiregen.StringEnum[forgewire.OwnerKind](),
 }
 

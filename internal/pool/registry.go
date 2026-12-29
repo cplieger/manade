@@ -31,6 +31,9 @@ type HostAPI interface {
 // false while the host has no open connection.
 type Links interface {
 	Host(name string) (HostAPI, bool)
+	// LetGo ends the connection of a host that the pool holds no more. It returns at
+	// once.
+	LetGo(name string)
 }
 
 // scaleSets is the scale-set side the pool drives, one per credential:

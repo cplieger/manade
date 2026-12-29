@@ -246,6 +246,9 @@ var DefaultDNS = []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAdd
 // DefaultMaxLifetime is how long a job may run before anybody has set it.
 const DefaultMaxLifetime = 2 * time.Hour
 
+// NewHost is a host as it is added, with the usual settings: its jobs have no internet.
+func NewHost() Host { return Host{Accepting: true, Network: Network{DNS: slices.Clone(DefaultDNS)}} }
+
 // Defaults answers the settings before anybody has saved any: one host and one
 // profile, whose jobs have no internet.
 func Defaults() *Settings {
@@ -254,7 +257,7 @@ func Defaults() *Settings {
 		Pool:    Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: MillisOf(2 * time.Minute), ImageRefresh: MillisOf(time.Hour)},
 		History: History{Runs: 90, Evidence: 7},
 		Log:     Log{Level: logInfo},
-		Hosts:   map[string]Host{name: {Accepting: true, Network: Network{DNS: slices.Clone(DefaultDNS)}}},
+		Hosts:   map[string]Host{name: NewHost()},
 		Profiles: map[string]Profile{name: {
 			Access: []string{every}, Hosts: []string{every},
 			Container: Container{

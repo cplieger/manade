@@ -220,22 +220,27 @@ type GitHub struct {
 
 // GitHub answers all of it from one read.
 func (s *Store) GitHub(ctx context.Context) (g GitHub, err error) {
-	err = s.read(ctx, func(t tx) (err error) {
-		if g.Settings, err = s.settings.Read(t.ctx, t); err != nil {
-			return err
-		}
-		if g.Credentials, err = credentials(t); err != nil {
-			return err
-		}
-		if g.Accounts, err = accounts(t); err != nil {
-			return err
-		}
-		if g.Repositories, err = repositories(t.ctx, t); err != nil {
-			return err
-		}
-		g.Serves, err = serves(t.ctx, t)
+	err = s.read(ctx, func(t tx) error {
+		g, err = s.gitHub(t)
 		return err
 	})
+	return g, err
+}
+
+func (s *Store) gitHub(t tx) (g GitHub, err error) {
+	if g.Settings, err = s.settings.Read(t.ctx, t); err != nil {
+		return g, err
+	}
+	if g.Credentials, err = credentials(t); err != nil {
+		return g, err
+	}
+	if g.Accounts, err = accounts(t); err != nil {
+		return g, err
+	}
+	if g.Repositories, err = repositories(t.ctx, t); err != nil {
+		return g, err
+	}
+	g.Serves, err = serves(t.ctx, t)
 	return g, err
 }
 

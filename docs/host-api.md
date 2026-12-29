@@ -31,7 +31,6 @@ Every other refusal before the upgrade, and every answer of `/enrol` and `/renew
 | 403 | `name_mismatch` | Over TLS, the upgrade's name differs from the host's certificate, or an enrolment's from its join token |
 | 403 | `certificate_required` | Over TLS, the host presented no certificate on a route that needs one |
 | 403 | `token_unknown`, `token_expired`, `token_used` | The join token is unknown or cancelled, expired, or already spent |
-| 403 | `name_held` | An enrolled host holds the name an enrolment asks for |
 | 404 | `not_found` | Nothing is served at the path |
 | 405 | `method_not_allowed` | The route takes `POST`, named in `Allow` |
 | 409 | `host_name_in_use` | Over the socket, the name belongs to an enrolled host or a pending join |

@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/admin"
+	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/history"
@@ -189,13 +190,6 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	// httpserver.Run closes it too; a second Close is harmless.
 	defer aln.Close()
 
-	ports, err := openAPI(ctx, r, st, secrets, source)
-	if err != nil {
-		r.log.Error("The control plane could not open its API", "error", err)
-		return 1
-	}
-	defer ports.end(ctx, r.log)
-
 	// The pool's shutdown removes idle runners over the host links and
 	// records their exits, so the host listeners and the recorder stop only
 	// once it has returned.
@@ -211,9 +205,15 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	srv := hosts.srv
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(first, &pool.Deps{
-		Links: hostLinks{srv}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
+		Links: hostLinks{srv: srv, enrol: hosts.enrol, log: r.log}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.signal, Log: r.log,
 	})
+	ports, err := openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol})
+	if err != nil {
+		r.log.Error("The control plane could not open its API", "error", err)
+		return 1
+	}
+	defer ports.end(ctx, r.log)
 	keeper := history.NewHousekeeper(st, source.config.Load, r.log)
 	adm := httpserver.New(admin.Handler(&admin.Options{
 		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return source.config.Load().Installation.HostAddress }, Log: r.log,

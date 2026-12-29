@@ -560,10 +560,12 @@ func (g *generation) takeOver(old *generation) {
 	at := make([]int, len(old.hosts))
 	for j, oh := range old.hosts {
 		at[j] = slices.IndexFunc(g.hosts, func(h *host) bool { return h.cfg.Name == oh.cfg.Name })
-		switch {
-		case at[j] >= 0:
+		if at[j] >= 0 {
 			g.hosts[at[j]].carry(oh)
-		case oh.noted != "":
+			continue
+		}
+		g.d.Links.LetGo(oh.cfg.Name)
+		if oh.noted != "" {
 			g.d.Hosts.State(oh.cfg.Name, g.now(), "", DetailHostRemoved)
 		}
 	}

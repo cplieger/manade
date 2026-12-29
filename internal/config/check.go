@@ -503,7 +503,7 @@ func (f *findings) allow(a *Allow, p string, e *Egress, at string, controlPlane 
 			f.refuse(entry(p+".ports", i), errcode.FieldPattern, list)
 		}
 	}
-	if !slices.Contains(Protocol("").values(), string(a.Protocol)) {
+	if !slices.Contains(Protocol("").Values(), string(a.Protocol)) {
 		f.refuse(p+".protocol", errcode.FieldEnum, list)
 	}
 	to := a.To.Prefix

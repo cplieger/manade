@@ -22,11 +22,11 @@ func pauses(t *testing.T, s *Store, tag, attempt string, accepting bool) error {
 // tagOf is the tag of the entry e, "" for none.
 func tagOf(t *testing.T, s *Store, e Entry) string {
 	t.Helper()
-	all, err := s.Tags(t.Context())
+	o, err := s.Overview(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return all[e]
+	return o.Tags[e]
 }
 
 // Two people who save one host do not write over each other, and a save whose answer

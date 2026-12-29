@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/hostlink"
@@ -78,7 +79,32 @@ func poolSettings(set *config.Settings, at *served, stopped stops) (*pool.Settin
 }
 
 // hostLinks answers the pool each connected host's API.
-type hostLinks struct{ srv *hostlink.Server }
+type hostLinks struct {
+	srv   *hostlink.Server
+	enrol *enrol.Enrol
+	log   *slog.Logger
+}
+
+// letGoWait bounds the wait for a host's name, which an enrolment under it holds.
+const letGoWait = 10 * time.Second
+
+func (h hostLinks) LetGo(name string) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), letGoWait)
+		defer cancel()
+		if err := h.enrol.LetGo(ctx, name); err != nil {
+			h.log.Warn("The connection of a host that was taken away could not be closed, so it stays without a use until it ends", "host", name, "error", err)
+		}
+	}()
+}
+
+// poolNow is the pool as the API sees it.
+type poolNow struct {
+	*pool.Registry
+	feed *feed
+}
+
+func (p poolNow) Running(ctx context.Context) bool { return p.feed.Running(ctx) }
 
 var _ pool.Links = hostLinks{}
 

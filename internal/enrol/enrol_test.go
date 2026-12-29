@@ -60,17 +60,12 @@ func TestATokenNamesTheHostTheAddressAndTheCA(t *testing.T) {
 
 func TestCreateTokenRefusals(t *testing.T) {
 	f := newEnrol(t)
-	f.token(t, "pending")
-	f.putPin(t, &store.Pin{Name: "held", Key: []byte{1}, LastPresented: t0.Add(time.Hour)})
-	f.putPin(t, &store.Pin{Name: "waiting", Key: []byte{1}, LastPresented: t0.Add(-time.Hour)})
 	for name, tc := range map[string]struct {
 		req  TokenRequest
 		want string
 	}{
 		"bad name":         {TokenRequest{Name: "Bad_Name", Address: "192.0.2.1:7464"}, "name pattern"},
 		"control plane":    {TokenRequest{Name: hostlink.ControlPlaneName, Address: "192.0.2.1:7464"}, "name pattern"},
-		"pending join":     {TokenRequest{Name: "pending", Address: "192.0.2.1:7464"}, "host_name_in_use"},
-		"held":             {TokenRequest{Name: "held", Address: "192.0.2.1:7464"}, "host_name_in_use"},
 		"no address":       {TokenRequest{Name: "new", Address: ""}, "host_address_unusable"},
 		"address no port":  {TokenRequest{Name: "new", Address: "192.0.2.1"}, "host_address_unusable"},
 		"address bad port": {TokenRequest{Name: "new", Address: "192.0.2.1:0"}, "host_address_unusable"},
@@ -137,17 +132,59 @@ func TestCreateTokenRefusalHidesTheName(t *testing.T) {
 	}
 }
 
-func TestCreateTokenAdmitsAWaitingHostAndAnExpiredPendingJoin(t *testing.T) {
+// A host that has the name keeps it until the one with the new token comes. A token that
+// nobody has used ends with the next one.
+func TestANewTokenTakesANameOver(t *testing.T) {
 	f := newEnrol(t)
-	f.token(t, "old")
-	f.putPin(t, &store.Pin{Name: "waiting", Key: []byte{1}, LastPresented: t0.Add(-time.Second)})
-	f.putPin(t, &store.Pin{Name: "unconnected", Key: []byte{1}})
-	f.putPin(t, &store.Pin{Name: "reset"})
-	f.token(t, "waiting")
-	f.token(t, "unconnected")
-	f.token(t, "reset")
-	f.clock.Set(t0.Add(24 * time.Hour))
-	f.token(t, "old")
+	first := f.token(t, "nas")
+	old := hostKey(t)
+	answerOf(t, f.enrol(t, &first, old))
+	lost, next := f.token(t, "nas"), f.token(t, "nas")
+	if p, _ := f.pin(t, "nas"); !bytes.Equal(p.Key, keyHash(old)) {
+		t.Error("the host lost its name before the new one came")
+	}
+	if w := f.enrol(t, &lost, hostKey(t)); codeOf(t, w) != string(tokenUnknown) {
+		t.Errorf("a token that a newer one ended = %d %s, want it unknown", w.Code, w.Body)
+	}
+	fresh := hostKey(t)
+	answerOf(t, f.enrol(t, &next, fresh))
+	if p, _ := f.pin(t, "nas"); !bytes.Equal(p.Key, keyHash(fresh)) {
+		t.Error("the name is not the new host's")
+	}
+}
+
+// A token and what is saved with it are there together or not at all.
+func TestATokenIsSavedWithItsHost(t *testing.T) {
+	f := newEnrol(t)
+	refused := errors.New("refused")
+	_, err := f.e.CreateToken(t.Context(), &TokenRequest{
+		Name: "nas", Address: "192.0.2.1:7464",
+		Save: func(ctx context.Context, with func(*store.EnrolTx) error) error {
+			return f.store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error { return errors.Join(with(tx), refused) })
+		},
+	})
+	var waits bool
+	if verr := f.store.ViewEnrol(t.Context(), func(v *store.EnrolView) (err error) {
+		waits, err = v.PendingJoin("nas", t0)
+		return err
+	}); !errors.Is(err, refused) || verr != nil || waits {
+		t.Errorf("CreateToken = %v, and a token waits: %v, %v; want none", err, waits, verr)
+	}
+}
+
+// A host that was taken away is let go, and one that has joined under its name since
+// stays.
+func TestAHostThatWasTakenAwayIsLetGo(t *testing.T) {
+	f := newEnrol(t)
+	if err := f.e.LetGo(t.Context(), "nas"); err != nil || !slices.Equal(f.closer.closed(), []string{"nas"}) {
+		t.Errorf("LetGo = %v, closed %q; want nas closed", err, f.closer.closed())
+	}
+	tok := f.token(t, "nas")
+	answerOf(t, f.enrol(t, &tok, hostKey(t)))
+	before := len(f.closer.closed())
+	if err := f.e.LetGo(t.Context(), "nas"); err != nil || len(f.closer.closed()) != before {
+		t.Errorf("LetGo of one that joined since = %v, closed %q; want it left", err, f.closer.closed())
+	}
 }
 
 func TestEnrolAnswersACertificateForTheTokensNameOnly(t *testing.T) {
@@ -325,8 +362,6 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 	f.clock.Set(t0.Add(24 * time.Hour))
 	used := f.token(t, "used")
 	answerOf(t, f.enrol(t, &used, hostKey(t)))
-	held := f.token(t, "nas")
-	f.putPin(t, &store.Pin{Name: "nas", Key: []byte{1}, LastPresented: t0.AddDate(1, 0, 0)})
 	fresh := f.token(t, "fresh")
 
 	good := csr(t, hostKey(t))
@@ -344,7 +379,6 @@ func TestEveryRefusalIsCountedUnderADeclaredReason(t *testing.T) {
 		"expired":           {http.MethodPost, body(t, &expired, "expired", good), 403, tokenExpired},
 		"used":              {http.MethodPost, body(t, &used, "used", good), 403, tokenUsed},
 		"name mismatch":     {http.MethodPost, body(t, &fresh, "other", good), 403, nameMismatch},
-		"name held":         {http.MethodPost, body(t, &held, "nas", good), 403, nameHeld},
 		"signature":         {http.MethodPost, body(t, &fresh, "fresh", badSig), 400, requestSignature},
 		"truncated request": {http.MethodPost, body(t, &fresh, "fresh", good[:len(good)-12]), 400, BadRequest},
 		"oversized body": {http.MethodPost, []byte(`{"token":"` + secret + `","name":"fresh","csr":"` +
