@@ -257,15 +257,7 @@ func tagOf(t *testing.T, w *httptest.ResponseRecorder) string {
 // saved puts set into the store as the settings' tables of machines and kinds of job.
 func (a *app) saved(t *testing.T, change func(*config.Settings)) {
 	t.Helper()
-	now, err := a.store.Settings(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	change(now.Settings)
-	if err := a.store.SaveSettings(t.Context(), &settings.Change{
-		Hosts:    &settings.Edit[map[string]config.Host]{Tag: now.Tags["hosts"], Value: now.Settings.Hosts},
-		Profiles: &settings.Edit[map[string]config.Profile]{Tag: now.Tags["profiles"], Value: now.Settings.Profiles}, Who: "test",
-	}); err != nil {
+	if err := a.store.Edit(t.Context(), "test", func(set *config.Settings) error { change(set); return nil }); err != nil {
 		t.Fatal(err)
 	}
 }
