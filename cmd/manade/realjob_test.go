@@ -11,16 +11,18 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/actions/scaleset"
 	"github.com/cplieger/go/masked/maskedtest"
-	"github.com/cplieger/manade/internal/admin"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // The test's port for its machines and how long it waits for the jobs.
@@ -36,29 +38,58 @@ const (
 	realVariable = "/actions/variables/MANADE_RUNNER"
 )
 
-// realSettings are two machines that differ in one word, the internet, each
-// with one kind of job named after it, for the one repository.
-func realSettings(address string, repo int64) *config.Settings {
-	set := config.Defaults()
-	host, job := set.Hosts["default"], set.Profiles["default"]
-	clear(set.Hosts)
-	clear(set.Profiles)
-	set.Installation.HostAddress = address
+// arrange sets manade up from an empty folder, as somebody does with its page or an agent
+// with a key: two machines that differ in one word, the internet, each with one kind of
+// job named after it, for the one repository. It answers each machine's join code.
+func (c *caller) arrange(t *testing.T, address, key string, repo int64) (joins map[string]string) {
+	t.Helper()
+	at := read[settingsapi.View[config.Installation]](t, c.call(t, http.MethodGet, "/api/settings/installation", nil), http.StatusOK)
+	read[settingsapi.View[config.Installation]](t, c.call(t, http.MethodPut, "/api/settings/installation", map[string]any{"value": config.Installation{HostAddress: address}}, "If-Match", quoted(at.Tag)), http.StatusOK)
+	c.connect(t, "test", "test repository", key)
+	usual := read[wire.HostView](t, c.call(t, http.MethodGet, "/api/hosts/default", nil), http.StatusOK)
+	kind := read[wire.ProfileView](t, c.call(t, http.MethodGet, "/api/profiles/default", nil), http.StatusOK)
+	joins = map[string]string{}
 	for _, name := range []string{"closed", "open"} {
-		host.Egress.Internet = name == "open"
+		host, job := usual.Value, kind.Value
+		host.Network.Egress.Internet = name == "open"
 		job.Hosts, job.MilliCPUs, job.Memory = []string{name}, 1000, 2<<30
-		set.Hosts[name], set.Profiles["manade-"+name] = host, job
+		added := read[wire.HostAdded](t, c.call(t, http.MethodPost, "/api/hosts", wire.NewHost{Name: wire.HostName(name), Value: &host, Join: true}), http.StatusCreated)
+		read[wire.ProfileView](t, c.call(t, http.MethodPost, "/api/profiles", wire.NewProfile{Name: wire.ProfileName("manade-" + name), Value: &job}), http.StatusCreated)
+		joins[name] = added.Join.Code
 	}
-	set.Repositories = map[string]config.Repository{config.RepositoryKey(repo): {DefaultProfile: "manade-closed", WriteVariable: true}}
-	return set
+	c.remove(t, "/api/profiles/default", kind.Tag)
+	c.remove(t, "/api/hosts/default", usual.Tag)
+	c.serve(t, repo, wire.RepositorySettings{Served: true, DefaultProfile: "manade-closed", WriteVariable: true})
+	return joins
 }
+
+// serve saves v for the repository, once the key's first reading has found it.
+func (c *caller) serve(t *testing.T, repo int64, v wire.RepositorySettings) {
+	t.Helper()
+	path := "/api/repositories/" + strconv.FormatInt(repo, 10)
+	a := c.call(t, http.MethodGet, path, nil)
+	for deadline := time.Now().Add(time.Minute); a.status == http.StatusNotFound && time.Now().Before(deadline); a = c.call(t, http.MethodGet, path, nil) {
+		time.Sleep(time.Second)
+	}
+	now := read[wire.RepositoryView](t, a, http.StatusOK)
+	read[wire.RepositoryView](t, c.call(t, http.MethodPut, path, wire.SaveRepository{Value: v}, "If-Match", quoted(now.Tag)), http.StatusOK)
+}
+
+func (c *caller) remove(t *testing.T, path, tag string) {
+	t.Helper()
+	if a := c.call(t, http.MethodDelete, path, nil, "If-Match", quoted(tag)); a.status != http.StatusNoContent {
+		t.Fatalf("taking %s away: %d %s", path, a.status, a.body)
+	}
+}
+
+func quoted(tag string) string { return `"` + tag + `"` }
 
 // Two real jobs of a private repository wait at GitHub, "closed" and "open",
 // in the same workflow run as this test. manade takes them, each on a machine
 // of its own that joined over TLS, and leaves no runner at GitHub and no
 // container behind. The jobs check for themselves what they reach. Then the
 // repository is served no more, and manade takes its scale sets and its variable
-// away at GitHub.
+// away at GitHub, and lets the machines go. All of it is asked for over the API.
 func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	gh := realGitHub{repo: need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), key: need(t, "MANADE_TEST_TOKEN")}
 	before := gh.runners(t) // a key that has run out ends the test here, with its sentence
@@ -74,10 +105,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	drop := func() { gh.dropSets(t); gh.dropVariable(t) }
 	drop() // what a run that was cut off left
 	t.Cleanup(drop)
-	dir, set := t.TempDir(), realSettings(realGateway+":"+realPort, gh.number(t))
+	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
 	code := setupCode(t, dir)
-	settingsAt(t, dir, func(now *config.Settings) error { *now = *set; return nil })
 	useSocket(t)
 	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
 	// Both hosts are one version behind, as after an update of the control
@@ -90,8 +120,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 			t.Logf("the control plane's log:\n%s", out.String())
 		}
 	})
-	setUp(t, out, dir, code).connect(t, "test", "test repository", gh.key)
-	hosts := []string{realHost(t, "closed"), realHost(t, "open")}
+	me := setUp(t, out, dir, code)
+	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
+	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
 
 	for name, runner := range gh.await(t, "closed", "open") {
 		if runner == "" || !strings.Contains(out.String(), runner) {
@@ -130,13 +161,18 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 		t.Errorf("the repository has %d scale sets of the test after a stop, want both kept", n)
 	}
 
-	settingsAt(t, dir, tick())
 	later, stop := startControlPlane(t)
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("the log of its second start:\n%s", later.String())
 		}
 	})
+	again, _ := ports(t, later, dir)
+	me = &caller{Client: withoutCookies(again.Client), base: again.base, key: me.key}
+	for _, name := range []string{"closed", "open"} {
+		me.await(t, name, func(h wire.HostView) bool { return h.State.Is == "ready" && h.State.JoinedAt.After(time.Time{}) })
+	}
+	me.serve(t, gh.number(t), wire.RepositorySettings{})
 	left := func() (sets, kinds int) {
 		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg="A repository has left a profile"`)
 	}
@@ -150,9 +186,44 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if status, body, err := gh.ask(t.Context(), realVariable); err != nil || status != http.StatusNotFound {
 		t.Errorf("GitHub answers %d to its variable: %v %.300s; want it gone", status, err, body)
 	}
+	for _, name := range []string{"closed", "open"} {
+		me.remove(t, "/api/profiles/manade-"+name, read[wire.ProfileView](t, me.call(t, http.MethodGet, "/api/profiles/manade-"+name, nil), http.StatusOK).Tag)
+		me.remove(t, "/api/hosts/"+name, read[wire.HostView](t, me.call(t, http.MethodGet, "/api/hosts/"+name, nil), http.StatusOK).Tag)
+	}
+	// Each machine calls again, and is not let in any more.
+	for _, h := range hosts {
+		gone := func() bool { return strings.Contains(dockerLogs(t, h), "certificate") }
+		for deadline := time.Now().Add(2 * time.Minute); !gone() && time.Now().Before(deadline); {
+			time.Sleep(5 * time.Second)
+		}
+		if !gone() {
+			t.Errorf("%s was taken away and does not say that it is refused", h)
+		}
+	}
 	if code := stop(); code != 0 {
 		t.Errorf("the control plane ended with %d the second time, want 0", code)
 	}
+}
+
+// await waits until the machine name is as ok says.
+func (c *caller) await(t *testing.T, name string, ok func(wire.HostView) bool) {
+	t.Helper()
+	var h wire.HostView
+	for deadline := time.Now().Add(3 * time.Minute); time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+		if h = read[wire.HostView](t, c.call(t, http.MethodGet, "/api/hosts/"+name, nil), http.StatusOK); ok(h) {
+			return
+		}
+	}
+	t.Fatalf("%s is %+v", name, h)
+}
+
+func dockerLogs(t *testing.T, ctr string) string {
+	t.Helper()
+	out, err := exec.CommandContext(t.Context(), "docker", "logs", "--since", "2m", ctr).CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 func need(t *testing.T, name string) string {
@@ -174,13 +245,9 @@ func dockerRun(t *testing.T, args ...string) string {
 }
 
 // realHost starts a machine named name from the published image, joining with
-// a code, and answers its container.
-func realHost(t *testing.T, name string) string {
+// code, and answers its container.
+func realHost(t *testing.T, name, code string) string {
 	t.Helper()
-	tok, err := admin.CreateHostToken(t.Context(), os.Getenv("ADMIN_SOCKET"), &admin.HostTokenRequest{Name: name})
-	if err != nil {
-		t.Fatalf("a join code for %s: %v", name, err)
-	}
 	ctr := "manade-real-" + name
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -194,7 +261,7 @@ func realHost(t *testing.T, name string) string {
 	// Jobs get the memory of the container's limit, and Docker starts a host
 	// again that ends to restart.
 	dockerRun(t, "run", "-d", "--name", ctr, "--privileged", "--cgroupns=private", "--memory=3g", "--restart=unless-stopped",
-		"-e", "MANADE_JOIN_TOKEN="+tok.Token, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
+		"-e", "MANADE_JOIN_TOKEN="+code, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
 	return ctr
 }
 
