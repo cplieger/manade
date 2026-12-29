@@ -193,8 +193,6 @@ func first(c health.Condition) string {
 	return at.Format(time.RFC3339)
 }
 
-// A condition that does not know since when it is there has the time at which it was
-// first seen, anew once it was gone, and nobody has to ask for that.
 // The metric has each code with each thing that is there, also while nothing is wrong, so
 // that a rule sees it begin and end.
 func TestTheSeriesOfTheMetric(t *testing.T) {
@@ -242,6 +240,8 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	}
 }
 
+// A condition that does not know since when it is there has the time at which it was
+// first seen, anew once it was gone, and nobody has to ask for that.
 func TestSinceWhen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -286,22 +286,31 @@ func TestSinceWhen(t *testing.T) {
 	})
 }
 
-// A condition that cannot be judged for a moment keeps its beginning.
-func TestSinceWhenAfterASave(t *testing.T) {
+// What was wrong by the pool stays so, since when it began, until the pool works by the
+// newest settings: whoever is told must not hear at each save that it is over.
+func TestWhatIsWrongOutlivesASave(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := well()
-		f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "public"}
 		w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
+		wrong := []pool.ScopeStatus{{Scope: "repo/5/12", Detail: "public"}}
 		began := time.Now()
 		for _, x := range []struct {
-			revision uint64
+			what     string
+			saved    uint64
+			scopes   []pool.ScopeStatus
 			want     int
-		}{{0, 1}, {1, 0}, {0, 1}} {
-			f.Pool.Revision = x.revision
+			sinceNow bool
+		}{
+			{"at the beginning", 0, wrong, 1, false}, {"after a save", 1, nil, 1, false}, {"once the pool works by it", 0, nil, 0, false}, {"when it comes back", 0, wrong, 1, true},
+		} {
+			f.Known.Settings.Revision, f.Pool.Scopes = x.saved, x.scopes
 			got, err := w.Now(t.Context())
+			if x.sinceNow {
+				began = time.Now()
+			}
 			if err != nil || len(got) != x.want || x.want == 1 && !got[0].Since.Equal(began) {
-				t.Errorf("at revision %d %+v, %v; want %d since %v", x.revision, got, err, x.want, began)
+				t.Errorf("%s: %+v, %v; want %d since %v", x.what, got, err, x.want, began)
 			}
 			time.Sleep(time.Minute)
 		}

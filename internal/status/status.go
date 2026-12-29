@@ -40,7 +40,9 @@ type Watch struct {
 	Read func(context.Context) (*Facts, error)
 	// began holds when each condition that does not know it itself was first there.
 	began map[key]time.Time
-	mu    sync.Mutex
+	// judged is what was wrong by the pool when it last worked by the newest settings.
+	judged conditions
+	mu     sync.Mutex
 }
 
 type key struct{ code, id string }
@@ -86,12 +88,15 @@ func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	all := derive(f)
+	if !f.behind() { // else it may still be so, and whoever is told must not hear that it is over
+		w.judged = byPool(f)
+	}
+	all := append(derive(f), w.judged...)
+	slices.SortFunc(all, func(a, b health.Condition) int {
+		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
+	})
 	now := time.Now()
 	began := map[key]time.Time{}
-	if f.behind() {
-		maps.Copy(began, w.began) // what cannot be judged now may still be there
-	}
 	for i := range all {
 		c := &all[i]
 		if c.Since.IsZero() {
@@ -141,9 +146,17 @@ func (f *Facts) behind() bool {
 	return !f.Pool.Booted || f.Pool.Revision != f.Known.Settings.Revision
 }
 
-// derive answers what is wrong by f, by code and id. One whose beginning f does not know
-// has none.
-func derive(f *Facts) []health.Condition {
+// byPool answers what is wrong by how the pool works by the settings.
+func byPool(f *Facts) conditions {
+	cs := conditions{}
+	cs.profiles(f, Stopped(f.Known))
+	cs.places(&f.Pool)
+	return cs
+}
+
+// derive answers what else is wrong by f. A condition whose beginning f does not know has
+// none.
+func derive(f *Facts) conditions {
 	cs, stopped := conditions{}, Stopped(f.Known)
 	cs.hosts(f)
 	cs.gitHub(f.Known)
@@ -155,13 +168,6 @@ func derive(f *Facts) []health.Condition {
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
 	}
-	if !f.behind() {
-		cs.profiles(f, stopped)
-		cs.places(&f.Pool)
-	}
-	slices.SortFunc(cs, func(a, b health.Condition) int {
-		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
-	})
 	return cs
 }
 
