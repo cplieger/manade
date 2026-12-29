@@ -165,6 +165,9 @@ func TestTheJobsOfALeavingRepositoryAreEnded(t *testing.T) {
 			if n := r.reg.StopLeaving(r.cfg.Repos[0].Key); n != tc.want {
 				t.Fatalf("%d jobs ended, want %d", n, tc.want)
 			}
+			if got := r.reg.Snapshot().Stops; tc.leaves && got[0].Running != 0 {
+				t.Errorf("leaving %+v after it, want none left to end", got)
+			}
 			r.pass()
 			if got := len(r.runs.exitOf(runner)); got != tc.want {
 				t.Errorf("%d exits, want %d", got, tc.want)
