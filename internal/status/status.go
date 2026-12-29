@@ -40,7 +40,12 @@ type Watch struct {
 	Read func(context.Context) (*Facts, error)
 	// began holds when each condition that does not know it itself was first there.
 	began map[key]time.Time
-	mu    sync.Mutex
+	// judged is what was wrong by the pool when it last worked by the newest settings.
+	judged conditions
+	// wrong and things are the answer of All when the store could last be read.
+	wrong  []health.Condition
+	things map[string][]string
+	mu     sync.Mutex
 }
 
 type key struct{ code, id string }
@@ -65,18 +70,41 @@ func (w *Watch) Run(ctx context.Context) {
 
 // Now answers what is wrong, by code and id.
 func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
+	all, _, err := w.look(ctx)
+	return all, err
+}
+
+// All answers the same for the metric, with the ids of all things by what a code is about,
+// so that each has a series. While the store cannot be read it answers that and what was so
+// before, since an alert ends with its series.
+func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[string][]string) {
+	all, f, err := w.look(ctx)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err != nil {
+		unreadable := health.Condition{Code: string(codeStoreUnreadable), Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}
+		return append(slices.Clone(w.wrong), unreadable), w.things
+	}
+	w.wrong, w.things = all, f.things()
+	return w.wrong, w.things
+}
+
+func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 	w.mu.Lock() // also while it reads: an older look must not end after a newer one
 	defer w.mu.Unlock()
 	f, err := w.Read(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	all := derive(f)
+	if !f.behind() { // else it may still be so, and whoever is told must not hear that it is over
+		w.judged = byPool(f)
+	}
+	all := append(derive(f), w.judged...)
+	slices.SortFunc(all, func(a, b health.Condition) int {
+		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
+	})
 	now := time.Now()
 	began := map[key]time.Time{}
-	if f.behind() {
-		maps.Copy(began, w.began) // what cannot be judged now may still be there
-	}
 	for i := range all {
 		c := &all[i]
 		if c.Since.IsZero() {
@@ -87,7 +115,37 @@ func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
 		c.Since = c.Since.UTC().Truncate(time.Second)
 	}
 	w.began = began
-	return all, nil
+	return all, f, nil
+}
+
+// things are the ids of what the settings name and the keys reach, by what a code is about.
+func (f *Facts) things() map[string][]string {
+	set, out := f.Known.Settings.Settings, map[string][]string{subjectFile: slices.Collect(maps.Keys(f.Files))}
+	out[subjectHost], out[subjectProfile] = slices.Collect(maps.Keys(set.Hosts)), slices.Collect(maps.Keys(set.Profiles))
+	for i := range f.Known.Credentials {
+		out[subjectConnection] = append(out[subjectConnection], f.Known.Credentials[i].Key)
+	}
+	for i := range f.Known.Accounts {
+		out[subjectAccount] = append(out[subjectAccount], strconv.FormatInt(f.Known.Accounts[i].ID, 10))
+	}
+	for i := range f.Pool.Repos {
+		out[subjectRepository] = append(out[subjectRepository], repositoryID(f.Pool.Repos[i].Repo))
+	}
+	for i := range f.Pool.Scopes {
+		sc := &f.Pool.Scopes[i]
+		place := placeID(sc.Scope)
+		out[subjectPlace] = append(out[subjectPlace], place)
+		if place != PlaceOf(sc.Scope) { // an organization's, which names the kind
+			out[subjectName] = append(out[subjectName], place)
+			continue
+		}
+		for _, r := range f.Known.Serves {
+			if repositoryID(sc.Scope) == strconv.FormatInt(r.Repository, 10) {
+				out[subjectName] = append(out[subjectName], place+":"+r.Profile)
+			}
+		}
+	}
+	return out
 }
 
 // conditions collects them.
@@ -107,9 +165,17 @@ func (f *Facts) behind() bool {
 	return !f.Pool.Booted || f.Pool.Revision != f.Known.Settings.Revision
 }
 
-// derive answers what is wrong by f, by code and id. One whose beginning f does not know
-// has none.
-func derive(f *Facts) []health.Condition {
+// byPool answers what is wrong by how the pool works by the settings.
+func byPool(f *Facts) conditions {
+	cs := conditions{}
+	cs.profiles(f, Stopped(f.Known))
+	cs.places(&f.Pool)
+	return cs
+}
+
+// derive answers what else is wrong by f. A condition whose beginning f does not know has
+// none.
+func derive(f *Facts) conditions {
 	cs, stopped := conditions{}, Stopped(f.Known)
 	cs.hosts(f)
 	cs.gitHub(f.Known)
@@ -121,13 +187,6 @@ func derive(f *Facts) []health.Condition {
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
 	}
-	if !f.behind() {
-		cs.profiles(f, stopped)
-		cs.places(&f.Pool)
-	}
-	slices.SortFunc(cs, func(a, b health.Condition) int {
-		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
-	})
 	return cs
 }
 

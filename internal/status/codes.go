@@ -39,6 +39,7 @@ const (
 	codeRunnerVariableNotSet ConditionCode = "runner_variable_not_set"
 	codeJobsUnmatched        ConditionCode = "jobs_without_profile"
 	codeSettingsUnreadable   ConditionCode = "settings_unreadable"
+	codeStoreUnreadable      ConditionCode = "store_unreadable"
 	codeStoreEndUnknown      ConditionCode = sqlitestore.CondUnknown
 	codeStoreFull            ConditionCode = sqlitestore.CondFull
 	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
@@ -57,6 +58,7 @@ const (
 	subjectConnection = "connection"
 	subjectAccount    = "account"
 	subjectPlace      = "place"
+	subjectName       = "name"
 	subjectRepository = "repository"
 	subjectFile       = "file"
 )
@@ -140,7 +142,7 @@ var Codes = slices.Concat(health.Codes{
 		text(factRights, "The rights as GitHub writes them, with a space between two.")),
 	code(codePlaceNotServed, subjectPlace, health.LevelProblem, "A repository or an organization gets no runner. The id is repository:<GitHub's number> or organization:<GitHub's number>:<kind of job>.",
 		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served.")),
-	code(codeNameTaken, subjectPlace, health.LevelProblem, "Something that manade did not make has the name of a kind of job at GitHub, so jobs of that kind wait there. The id is repository:<GitHub's number>:<kind of job> or organization:<GitHub's number>:<kind of job>. connections.take_over has manade work with it, if it is yours.",
+	code(codeNameTaken, subjectName, health.LevelProblem, "Something that manade did not make has the name of a kind of job at GitHub, so jobs of that kind wait there. The id is repository:<GitHub's number>:<kind of job> or organization:<GitHub's number>:<kind of job>. connections.take_over has manade work with it, if it is yours.",
 		health.FactSpec{Name: factKind, Kind: health.FactText, Values: []string{"scale_set", "runner_group"}, Meaning: "What it is."},
 		text(factNumber, "GitHub's number of it.")),
 	code(codeRunnerVariableNotSet, subjectRepository, health.LevelWarning, "The runner variable of a repository is not what it should be, so jobs that name no kind go to GitHub's runners or to none.",
@@ -149,6 +151,7 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factWaiting, "How many jobs."))),
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
+	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
 	urgent(code(codeStoreFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.",
 		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit."))),

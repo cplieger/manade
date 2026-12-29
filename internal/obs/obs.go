@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/chartdata/v2"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
@@ -86,6 +87,9 @@ type Sources struct {
 	Pool func() pool.Snapshot
 	// Store is the control plane's store.
 	Store Store
+	// Conditions answers what is wrong, and the ids of all things by what a code of
+	// status.Codes is about.
+	Conditions func(context.Context) ([]health.Condition, map[string][]string)
 	// Housekeeping answers when the housekeeper's next finished run is
 	// due, zero before it runs.
 	Housekeeping func() time.Time

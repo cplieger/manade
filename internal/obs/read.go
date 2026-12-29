@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/status"
 )
 
 // familyIPv4 is the one family an internet: false host learns
@@ -41,6 +42,7 @@ type descs struct {
 	rulesRestored, oomKills, refused, startLatency                     *measure.Desc
 	reconciled, reconcileDue                                           *measure.Desc
 	storeSize, storeFree, writeFailures, housekeepingDue               *measure.Desc
+	condition                                                          *measure.Desc
 }
 
 func newDescs() descs {
@@ -128,6 +130,9 @@ func newDescs() descs {
 		writeFailures: counter("store_write_failures_total", "Writes to the control plane's store whose commit failed."),
 		housekeepingDue: gauge("housekeeping_deadline_timestamp_seconds",
 			"When the housekeeper's next finished run is due, 0 before it runs.", measure.UnitSeconds),
+		condition: gauge("condition",
+			"1 while manade has the problem or warning code with the thing id. GET /api/status/codes/all says what a code means, and what its id is.",
+			measure.UnitNone, "code", "id"),
 	}
 }
 
@@ -142,13 +147,13 @@ func (d *descs) all() []*measure.Desc {
 		d.sectionPending, d.sectionRefused, d.sectionCurrent, d.waitingSection,
 		d.rulesRestored, d.oomKills, d.refused, d.startLatency,
 		d.reconciled, d.reconcileDue,
-		d.storeSize, d.storeFree, d.writeFailures, d.housekeepingDue,
+		d.storeSize, d.storeFree, d.writeFailures, d.housekeepingDue, d.condition,
 	}
 }
 
 // collect emits the read series from one snapshot, the store and the
 // housekeeper.
-func (m *Metrics) collect(_ context.Context, e *measure.Emitter) error {
+func (m *Metrics) collect(ctx context.Context, e *measure.Emitter) error {
 	d := &m.d
 	src := m.src.Load()
 	if src == nil {
@@ -156,6 +161,9 @@ func (m *Metrics) collect(_ context.Context, e *measure.Emitter) error {
 		return nil
 	}
 	m.emitStore(e, src)
+	for _, c := range status.Codes.Series(src.Conditions(ctx)) {
+		e.Emit(d.condition, b2f(c.Active), c.Code, c.ID)
+	}
 	s := src.Pool()
 	e.Emit(d.booting, b2f(!s.Booted))
 	head := 0.0

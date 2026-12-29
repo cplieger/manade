@@ -102,7 +102,8 @@ type JobUsage struct {
 	MostMemory config.Amount `json:"most_memory_bytes,omitempty"`
 	OfMemory   config.Amount `json:"of_memory_bytes,omitempty"`
 	// Processors are in thousandths of one: a run counts with its average while it ran, and
-	// 95 of 100 runs stayed within this. A run can have used many more for a while.
+	// 95 of 100 runs stayed within this. A run can have used many more for
+	// a while, and the runner's own work counts with it, which is much for a job of seconds.
 	Processors   config.Amount `json:"p95_milli_cpus,omitempty"`
 	OfProcessors config.Amount `json:"of_milli_cpus,omitempty"`
 }
