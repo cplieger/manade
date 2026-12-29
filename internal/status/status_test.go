@@ -201,11 +201,11 @@ func TestTheSeriesOfTheMetric(t *testing.T) {
 	w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
 	read := func() (all, on []string) {
 		t.Helper()
-		s, err := w.Series(t.Context())
+		wrong, things, err := w.All(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, c := range s {
+		for _, c := range Codes.Series(wrong, things) {
 			all = append(all, c.Code+" "+c.ID)
 			if c.Active {
 				on = append(on, c.Code+" "+c.ID)

@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/status"
 )
 
 // familyIPv4 is the one family an internet: false host learns
@@ -160,8 +161,8 @@ func (m *Metrics) collect(ctx context.Context, e *measure.Emitter) error {
 		return nil
 	}
 	m.emitStore(e, src)
-	if all, err := src.Conditions(ctx); m.readOK(&m.conditionsFailing, "Reading what is wrong failed, so its series are absent until a read succeeds", err) {
-		for _, c := range all {
+	if wrong, things, err := src.Conditions(ctx); m.readOK(&m.conditionsFailing, "Reading what is wrong failed, so its series are absent until a read succeeds", err) {
+		for _, c := range status.Codes.Series(wrong, things) {
 			e.Emit(d.condition, b2f(c.Active), c.Code, c.ID)
 		}
 	}
