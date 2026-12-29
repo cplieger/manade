@@ -27,8 +27,12 @@ const (
 	// ProblemNotInstalled is an account the App is no longer installed at, so its key
 	// reaches nothing there.
 	ProblemNotInstalled = "not_installed"
-	// problemOthers is a key all of whose accounts have another key.
+	// problemNotReached is an account of which the token reaches no repository any more.
+	problemNotReached = "not_reached"
+	// problemOthers is a key all of whose accounts have another key, and problemNobody
+	// one that reaches no account.
 	problemOthers = "accounts_have_a_key"
+	problemNobody = "reaches_nobody"
 	// problemUnread is a reading that failed with no code.
 	problemUnread = "unread"
 )
@@ -67,7 +71,8 @@ func NewReader(o *Options) *Reader {
 // what was read before, with the reason. It answers an error only where the store
 // fails or ctx ends.
 func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
-	found, err := r.reach(ctx, key)
+	began := r.began()
+	found, err := r.reach(ctx, key, began)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -76,7 +81,7 @@ func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
 		problem = problemOf(err)
 		err = r.store.NoteCredential(ctx, key.Key, key.Binding, problem)
 	} else {
-		problem, err = r.save(ctx, key, found)
+		problem, err = r.save(ctx, key, found, began)
 	}
 	if err == nil && problem != key.Problem {
 		r.log.Info("What a key for GitHub reaches was read", "key", key.Name, "problem", problem)
@@ -84,8 +89,9 @@ func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
 	return err
 }
 
-// save saves what key reaches, and answers why it serves nobody, "" where it does.
-func (r *Reader) save(ctx context.Context, key *store.Credential, found []reached) (problem string, err error) {
+// save saves what key was found to reach by a reading that began at began, and answers
+// why it serves nobody, "" where it does.
+func (r *Reader) save(ctx context.Context, key *store.Credential, found []reached, began time.Time) (problem string, err error) {
 	seen, owns := map[int64]bool{}, false
 	var also []store.Account
 	for i := range found {
@@ -94,14 +100,17 @@ func (r *Reader) save(ctx context.Context, key *store.Credential, found []reache
 		if err != nil {
 			return "", err
 		}
-		if seen[a.ID], owns = true, owns || own; !own && a.Problem == "" {
+		if seen[a.ID], owns = true, owns || own; !own {
 			also = append(also, *a)
 		}
 	}
-	if err := r.absent(ctx, key, seen); err != nil {
+	if err := r.absent(ctx, key, seen, began); err != nil {
 		return "", err
 	}
-	if len(seen) > 0 && !owns {
+	switch {
+	case len(seen) == 0:
+		problem = problemNobody
+	case !owns:
 		problem = problemOthers
 	}
 	return problem, r.store.NoteReached(ctx, key.Key, key.Binding, problem, also)
@@ -124,18 +133,26 @@ func (r *Reader) saveAccount(ctx context.Context, f *reached) (own bool, err err
 }
 
 // Take has key serve account number, with the repositories that it reaches there now,
-// in the place of the key that served it. It reports whether key reaches the account.
-func (r *Reader) Take(ctx context.Context, key *store.Credential, number int64) (ok bool, err error) {
-	found, err := r.reach(ctx, key)
+// in the place of the key that served it. It reports whether key reaches the account,
+// with the problem where GitHub does not let it say so.
+func (r *Reader) Take(ctx context.Context, key *store.Credential, number int64) (ok bool, problem string, err error) {
+	found, err := r.reach(ctx, key, r.began())
 	i := slices.IndexFunc(found, func(f reached) bool { return f.ID == number })
-	if err != nil || i < 0 {
-		return false, ctx.Err()
+	var repos []serving.Repository
+	if err == nil && i >= 0 && found[i].Problem == "" {
+		repos, err = found[i].repositories(ctx)
 	}
-	repos, err := found[i].repositories(ctx)
-	if err != nil {
-		return false, ctx.Err()
+	switch {
+	case err != nil:
+		r.log.Warn("A key for GitHub was to serve an account and could not be read", "key", key.Name, "error", err)
+		return false, problemOf(err), nil
+	case i < 0:
+		return false, "", nil
+	case found[i].Problem != "":
+		return false, found[i].Problem, nil
 	}
-	return r.store.TakeAccount(ctx, &found[i].Account, repos)
+	ok, err = r.store.TakeAccount(ctx, &found[i].Account, repos)
+	return ok, "", err
 }
 
 // reached is an account that a key reaches, and the way to its repositories.
@@ -144,17 +161,17 @@ type reached struct {
 	store.Account
 }
 
-// reach answers the accounts that key reaches now.
-func (r *Reader) reach(ctx context.Context, key *store.Credential) ([]reached, error) {
+// reach answers the accounts that key reaches now, for a reading that began at began.
+func (r *Reader) reach(ctx context.Context, key *store.Credential, began time.Time) ([]reached, error) {
 	if key.Kind == store.CredentialApp {
-		return r.installations(ctx, key)
+		return r.installations(ctx, key, began)
 	}
-	return r.owners(ctx, key)
+	return r.owners(ctx, key, began)
 }
 
 // installations are the App's, each an account, whose repositories are read under a
 // token of that installation alone.
-func (r *Reader) installations(ctx context.Context, key *store.Credential) ([]reached, error) {
+func (r *Reader) installations(ctx context.Context, key *store.Credential, began time.Time) ([]reached, error) {
 	app, err := r.custody.AppKey(ctx, r.conn, key.Key, key.Binding, r.opts...)
 	if err != nil {
 		return nil, err
@@ -163,7 +180,6 @@ func (r *Reader) installations(ctx context.Context, key *store.Credential) ([]re
 	if err != nil {
 		return nil, err
 	}
-	began := r.began()
 	all, err := list(ctx, r, src, apps.ListInstallations, func(in apps.Installation) int64 { return in.ID })
 	if err != nil {
 		return nil, err
@@ -193,12 +209,11 @@ func (r *Reader) installations(ctx context.Context, key *store.Credential) ([]re
 }
 
 // owners are those of the repositories that the token reaches.
-func (r *Reader) owners(ctx context.Context, key *store.Credential) ([]reached, error) {
+func (r *Reader) owners(ctx context.Context, key *store.Credential, began time.Time) ([]reached, error) {
 	src, err := r.custody.Source(r.conn, key.Key, key.Binding, r.opts...)
 	if err != nil {
 		return nil, err
 	}
-	began := r.began()
 	all, err := list(ctx, r, src, func(ctx context.Context, c *forgeapi.Client, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
 		return c.ListRepos(ctx, opts...)
 	}, repositoryID)
@@ -226,9 +241,9 @@ func accountOf(key *store.Credential, owner *forgeapi.Owner, began time.Time) st
 }
 
 // absent goes through the accounts that key served before and does not reach any more.
-// One that an App is not installed at keeps what it had, with that as its problem, and
-// one of a token has no repository now.
-func (r *Reader) absent(ctx context.Context, key *store.Credential, seen map[int64]bool) error {
+// One that an App is not installed at keeps what it had, and one of a token has no
+// repository now. Each has its problem.
+func (r *Reader) absent(ctx context.Context, key *store.Credential, seen map[int64]bool, began time.Time) error {
 	known, err := r.store.Accounts(ctx)
 	if err != nil {
 		return err
@@ -238,12 +253,12 @@ func (r *Reader) absent(ctx context.Context, key *store.Credential, seen map[int
 		if a.Credential != key.Key || seen[a.ID] {
 			continue
 		}
-		a.Binding = key.Binding
+		a.Binding, a.ReadAt = key.Binding, began
 		if key.Kind == store.CredentialApp {
 			a.Problem = ProblemNotInstalled
 			_, err = r.store.NoteAccount(ctx, a)
 		} else {
-			a.ReadAt = r.began()
+			a.Problem = problemNotReached
 			_, err = r.store.SaveReading(ctx, a, nil)
 		}
 		if err != nil {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="9a22daea70374147">
+<meta name="document-digest" content="b9a97a69fbe8a17d">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -197,6 +197,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnrolmentOutcome">Shape <code>EnrolmentOutcome</code></a></li>
 <li><a href="#shapeEnvelope">Shape <code>Envelope</code></a></li>
 <li><a href="#shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></a></li>
+<li><a href="#shapeEnvelopeAccountNotReached">Shape <code>Envelope.account_not_reached</code></a></li>
 <li><a href="#shapeEnvelopeConnectionAccountChanged">Shape <code>Envelope.connection_account_changed</code></a></li>
 <li><a href="#shapeEnvelopeConnectionChanged">Shape <code>Envelope.connection_changed</code></a></li>
 <li><a href="#shapeEnvelopeConnectionInvalid">Shape <code>Envelope.connection_invalid</code></a></li>
@@ -239,6 +240,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeNewKeyRequest">Shape <code>NewKeyRequest</code></a></li>
 <li><a href="#shapeNewUserRequest">Shape <code>NewUserRequest</code></a></li>
 <li><a href="#shapeNoSecrets">Shape <code>NoSecrets</code></a></li>
+<li><a href="#shapeNotReached">Shape <code>NotReached</code></a></li>
 <li><a href="#shapeOwner">Shape <code>Owner</code></a></li>
 <li><a href="#shapeOwnerKind">Shape <code>OwnerKind</code></a></li>
 <li><a href="#shapeOwnerRequest">Shape <code>OwnerRequest</code></a></li>
@@ -4527,7 +4529,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>access_all_elevated</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name the repositories one by one: a kind of job with more than the usual rights serves nobody else.</td></tr>
 <tr><td><code>account_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
-<tr><td><code>account_not_reached</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the key again: its problem says why GitHub refuses it, and also_reaches lists the accounts it can take.</td></tr>
+<tr><td><code>account_not_reached</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeAccountNotReached"><code>Envelope.account_not_reached</code></a></td><td>Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.</td></tr>
 <tr><td><code>accounts_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The service is unavailable. Try again shortly.</td></tr>
 <tr><td><code>address_not_private</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give an address of a private network.</td></tr>
 <tr><td><code>auth_assertion_failed</code></td><td>401</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The passkey could not be verified.</td></tr>
@@ -4950,6 +4952,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;account_mismatch&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeAccountNotReached">Shape <code>Envelope.account_not_reached</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.account_not_reached</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;account_not_reached&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td><a href="#shapeNotReached"><code>NotReached</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -5573,6 +5594,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeNoSecrets">Shape <code>NoSecrets</code></h3>
 <p>A member not listed here is refused.</p>
+<h3 id="shapeNotReached">Shape <code>NotReached</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of NotReached</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>problem</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeOwner">Shape <code>Owner</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -5737,6 +5769,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>organization</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>problem</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeReading">Shape <code>Reading</code></h3>

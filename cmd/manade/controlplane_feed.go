@@ -238,13 +238,23 @@ func (a *feed) read(ctx context.Context) error {
 	err = errors.Join(err, fault)
 	for i := range keys {
 		began := time.Now()
-		if fault = a.reader.Read(ctx, &keys[i]); fault == nil {
+		if fault = a.readKey(ctx, keys[i].Key); fault == nil {
 			a.noteReading(keys[i].Key, began)
 		}
 		_, late := a.publish(ctx)
 		err = errors.Join(err, fault, late)
 	}
 	return err
+}
+
+// readKey reads the key named key as it is now: it can have another text since read
+// listed them.
+func (a *feed) readKey(ctx context.Context, key string) error {
+	c, found, err := a.store.Credential(ctx, key)
+	if err != nil || !found {
+		return err
+	}
+	return a.reader.Read(ctx, &c)
 }
 
 // noteReading ends the reading of key that somebody asked for before began.
@@ -280,17 +290,17 @@ func (a *feed) RemoveConnection(ctx context.Context, r *forgewire.Removing) erro
 }
 
 // TakeAccount has the key named key serve account number in the place of another one,
-// and reports whether it reaches the account now.
-func (a *feed) TakeAccount(ctx context.Context, key string, number int64) (ok bool, err error) {
+// and reports whether it reaches the account now, or the problem.
+func (a *feed) TakeAccount(ctx context.Context, key string, number int64) (ok bool, problem string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, takeWait)
 	defer cancel()
 	c, found, err := a.store.Credential(ctx, key)
 	if err != nil || !found {
-		return false, err
+		return false, "", err
 	}
-	ok, err = a.reader.Take(ctx, &c, number)
+	ok, problem, err = a.reader.Take(ctx, &c, number)
 	a.ReadAgain(key) // which gives the pool what changed first
-	return ok, err
+	return ok, problem, err
 }
 
 // ReadAgain has what key reaches read now.

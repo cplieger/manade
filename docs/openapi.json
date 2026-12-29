@@ -650,6 +650,51 @@
         ],
         "type": "object"
       },
+      "Envelope.account_not_reached": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "account_not_reached",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/NotReached"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.connection_account_changed": {
         "additionalProperties": true,
         "properties": {
@@ -2016,6 +2061,15 @@
         "properties": {},
         "type": "object"
       },
+      "NotReached": {
+        "additionalProperties": true,
+        "properties": {
+          "problem": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Owner": {
         "additionalProperties": true,
         "properties": {
@@ -2291,6 +2345,9 @@
           },
           "organization": {
             "type": "boolean"
+          },
+          "problem": {
+            "type": "string"
           }
         },
         "required": [
@@ -20560,19 +20617,25 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "account_not_reached",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "account_not_reached": "#/components/schemas/Envelope.account_not_reached",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_not_reached"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
@@ -30110,7 +30173,7 @@
     },
     "account_not_reached": {
       "no_effect": true,
-      "remediation": "Read the key again: its problem says why GitHub refuses it, and also_reaches lists the accounts it can take.",
+      "remediation": "Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.",
       "status": 409
     },
     "accounts_unavailable": {

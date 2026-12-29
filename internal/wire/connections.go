@@ -56,7 +56,7 @@ type ConnectionView struct {
 	Kind ConnectionKind `json:"kind"`
 	// Version changes with each new text. Removing the key takes it.
 	Version string `json:"version"`
-	// Problem is a code that says why the key reaches nothing, left out for one
+	// Problem is a code that says why the key serves nobody, left out for one
 	// that works.
 	Problem string `json:"problem,omitempty"`
 	// Accounts are those it serves, and AlsoReaches those it reaches too, which
@@ -86,6 +86,8 @@ type ConnectionAccount struct {
 // ReachedAccount is a person or an organization that a key reaches and another serves.
 type ReachedAccount struct {
 	Name string `json:"name"`
+	// Problem is a code that says why the key cannot read it now, left out where it can.
+	Problem string `json:"problem,omitempty"`
 	// Connection is the key that serves it.
 	Connection   ConnectionKey `json:"connection"`
 	ID           GitHubID      `json:"id"`
@@ -97,6 +99,13 @@ type Reading struct {
 	AskedAt time.Time `json:"asked_at"`
 	// EndedAt is left out while it runs.
 	EndedAt time.Time `json:"ended_at,omitzero"`
+}
+
+// NotReached says why a key does not get an account.
+type NotReached struct {
+	// Problem is a code for what GitHub has against the key there, left out where the
+	// account is not among those that the key reaches.
+	Problem string `json:"problem,omitempty"`
 }
 
 // TakeAccount names an account for a key to serve.

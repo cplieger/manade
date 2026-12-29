@@ -334,6 +334,34 @@ func TestAReadingThatEndsAfterItsKeyIsDropped(t *testing.T) {
 	}
 }
 
+// A reading of a key that began before the key took the account knows nothing of it,
+// and takes nothing from it.
+func TestAnOlderReadingTakesNothingBack(t *testing.T) {
+	s := newStoreWithKey(t)
+	app := []serving.Repository{{ID: 11, Name: "app", Private: true}}
+	if err := errors.Join(serve(t, s, 11), saved(s.TakeAccount(t.Context(), reading(1, "alice", at.Add(time.Minute)), app))); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.GitHub(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := reading(1, "alice", at)
+	old.Problem = "not_installed"
+	if err := errors.Join(saved(s.NoteAccount(t.Context(), old)), saved(s.SaveReading(t.Context(), old, nil))); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := s.GitHub(t.Context()); err != nil || !reflect.DeepEqual(after, before) {
+		t.Errorf("after the older reading %+v, %v\nwant %+v", after, err, before)
+	}
+	if err := saved(s.SaveReading(t.Context(), reading(1, "alice", at.Add(time.Hour)), nil)); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := s.GitHub(t.Context()); err != nil || len(after.Repositories) != 0 {
+		t.Errorf("after a later one %+v, %v; want no repository", after.Repositories, err)
+	}
+}
+
 // An account goes to another key together with what that one reaches there, and the key
 // before reaches it too only where it still worked.
 func TestAnAccountGoesToAnotherKey(t *testing.T) {
@@ -411,7 +439,7 @@ func TestAKeyAndWhatItReached(t *testing.T) {
 	if err := errors.Join(saved(s.NoteAccount(t.Context(), a)), saved(s.RemoveConnection(t.Context(), "key", key.Binding))); err != nil {
 		t.Fatal(err)
 	}
-	a.Binding = 0 // which is the reading's
+	a.Binding, a.Credential = 0, "" // the reading's, and the key is gone
 	if got, err := s.Accounts(t.Context()); err != nil || !reflect.DeepEqual(got, []Account{*a}) {
 		t.Errorf("accounts %+v, %v\nwant %+v", got, err, *a)
 	}
