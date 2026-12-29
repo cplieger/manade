@@ -29,6 +29,9 @@ const (
 	// readAccountsEvery is how often what the keys reach is read again, and
 	// readAccountsRetry how soon where the store failed.
 	readAccountsEvery, readAccountsRetry = 10 * time.Minute, time.Minute
+	// accountsLease is how long run may take for one step, far longer than the limits
+	// of a step's requests allow: past it, run hangs.
+	accountsLease = time.Hour
 	// custodyWait bounds the wait for the keys' last saves at the end.
 	custodyWait = 10 * time.Second
 	// runWait bounds the wait for the pool to run by new settings, which can be as
@@ -53,6 +56,8 @@ type feed struct {
 	// places are those of the last reading. The pool asks for one also where
 	// nothing it serves changed.
 	places atomic.Pointer[serving.Places]
+	// beat is when run last went on, nil before it began.
+	beat atomic.Pointer[time.Time]
 	// apply hands the pool its settings and answers what closes once it runs by
 	// them; set before run and save.
 	apply func(*pool.Settings) <-chan struct{}
@@ -120,7 +125,7 @@ func newFeed(r *cpRun, st *store.Store, secrets *settings.Secrets) (*feed, error
 	if a.connector, err = forgewire.New(forgewire.Config{Custody: a.custody, ClientOptions: a.opts, Logger: r.log, Apps: true}); err != nil {
 		return nil, err
 	}
-	a.reader = accounts.NewReader(&accounts.Options{Store: st, Custody: a.custody, Log: r.log, Connection: a.conn, Options: a.opts})
+	a.reader = accounts.NewReader(&accounts.Options{Store: st, Custody: a.custody, Log: r.log, Connection: a.conn, Options: a.opts, Step: a.goesOn})
 	return a, nil
 }
 
@@ -140,6 +145,7 @@ func (a *feed) first(ctx context.Context) (*pool.Settings, error) {
 // run reads GitHub at once, every readAccountsEvery and when signal asks, and
 // gives the pool what changed, until ctx ends.
 func (a *feed) run(ctx context.Context) {
+	a.goesOn()
 	for ctx.Err() == nil {
 		next := readAccountsEvery
 		if err := a.read(ctx); err != nil && ctx.Err() == nil {
@@ -148,6 +154,18 @@ func (a *feed) run(ctx context.Context) {
 		}
 		a.wait(ctx, next)
 	}
+}
+
+// goesOn renews run's lease.
+func (a *feed) goesOn() {
+	now := time.Now()
+	a.beat.Store(&now)
+}
+
+// Healthy reports false once run has hung for longer than accountsLease.
+func (a *feed) Healthy() bool {
+	at := a.beat.Load()
+	return at == nil || time.Since(*at) <= accountsLease
 }
 
 // wait returns once the next reading is due, and saves meanwhile what has ended.
@@ -160,6 +178,7 @@ func (a *feed) wait(ctx context.Context, next time.Duration) {
 			a.r.log.Error("The store failed while the end of a repository's jobs was saved, so it is saved again in a minute", "error", err)
 			retry = time.After(readAccountsRetry)
 		}
+		a.goesOn()
 		select {
 		case <-ctx.Done():
 			return

@@ -122,7 +122,8 @@ func (r *Releases) Run(ctx context.Context) {
 	}
 }
 
-// read reads the newest page, which goes back more than a year.
+// read reads the newest page, which goes back more than a year. Without a key GitHub
+// lists no draft.
 func (r *Releases) read(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, readReleasesWait)
 	defer cancel()
@@ -139,7 +140,7 @@ func (r *Releases) read(ctx context.Context) error {
 	for i := range page.Items {
 		rel := &page.Items[i]
 		v, ok := parseVersion(strings.TrimPrefix(rel.TagName, "v"))
-		if ok && !rel.Prerelease && !rel.PublishedAt.IsZero() { // a draft has no such time
+		if ok && !rel.Prerelease {
 			known = append(known, release{at: rel.PublishedAt, version: v})
 		}
 	}
