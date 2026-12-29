@@ -178,7 +178,11 @@ func TestAHostIsCheckedAnewWhileOneRuns(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, oneHost())
 	r.pass()
+	if h := r.view("default"); !h.CheckEnded.IsZero() {
+		t.Errorf("ended at %v before anybody asked", h.CheckEnded)
+	}
 	asked := false
+	r.reg.Check("default")
 	r.hosts[0].set(func(f *fakeHost) {
 		f.probe = func(context.Context) (hostapi.ProbeReport, error) {
 			if r.now = r.now.Add(time.Second); !asked {
