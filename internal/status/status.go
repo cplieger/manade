@@ -42,6 +42,9 @@ type Watch struct {
 	began map[key]time.Time
 	// judged is what was wrong by the pool when it last worked by the newest settings.
 	judged conditions
+	// wrong and things are the answer of All when the store could last be read.
+	wrong  []health.Condition
+	things map[string][]string
 	mu     sync.Mutex
 }
 
@@ -72,13 +75,18 @@ func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
 }
 
 // All answers the same for the metric, with the ids of all things by what a code is about,
-// so that each has a series.
+// so that each has a series. While the store cannot be read it answers that and what was so
+// before, since an alert ends with its series.
 func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[string][]string) {
-	wrong, f, err := w.look(ctx)
+	all, f, err := w.look(ctx)
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if err != nil {
-		return []health.Condition{{Code: string(codeStoreUnreadable), Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}}, nil
+		unreadable := health.Condition{Code: string(codeStoreUnreadable), Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}
+		return append(slices.Clone(w.wrong), unreadable), w.things
 	}
-	return wrong, f.things()
+	w.wrong, w.things = all, f.things()
+	return w.wrong, w.things
 }
 
 func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
@@ -124,7 +132,18 @@ func (f *Facts) things() map[string][]string {
 		out[subjectRepository] = append(out[subjectRepository], repositoryID(f.Pool.Repos[i].Repo))
 	}
 	for i := range f.Pool.Scopes {
-		out[subjectPlace] = append(out[subjectPlace], placeID(f.Pool.Scopes[i].Scope))
+		sc := &f.Pool.Scopes[i]
+		place := placeID(sc.Scope)
+		out[subjectPlace] = append(out[subjectPlace], place)
+		if place != PlaceOf(sc.Scope) { // an organization's, which names the kind
+			out[subjectName] = append(out[subjectName], place)
+			continue
+		}
+		for _, r := range f.Known.Serves {
+			if repositoryID(sc.Scope) == strconv.FormatInt(r.Repository, 10) {
+				out[subjectName] = append(out[subjectName], place+":"+r.Profile)
+			}
+		}
 	}
 	return out
 }
