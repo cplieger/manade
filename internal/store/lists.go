@@ -189,9 +189,9 @@ type clearing struct {
 func (s *Store) clearSome(ctx context.Context, c *clearing) (more bool, err error) {
 	next := *c
 	err = s.save(ctx, func(t tx) error {
-		gone, err := t.change(`delete from runs where request in (select request from runs where coalesce(ended_at, seen_at) < ? and ended_at is not null order by coalesce(ended_at, seen_at) limit ?)`, ms(c.before), clearAtOnce)
-		if err != nil || gone == 0 {
-			return err
+		gone, fault := t.change(`delete from runs where request in (select request from runs where coalesce(ended_at, seen_at) < ? and ended_at is not null order by coalesce(ended_at, seen_at) limit ?)`, ms(c.before), clearAtOnce)
+		if fault != nil || gone == 0 {
+			return fault
 		}
 		more, next.runs = gone == clearAtOnce, c.runs+gone
 		e := &JournalEntry{
@@ -201,9 +201,9 @@ func (s *Store) clearSome(ctx context.Context, c *clearing) (more bool, err erro
 		if c.line > 0 {
 			return rewrite(t, e)
 		}
-		err = write(t, e)
+		fault = write(t, e)
 		next.line = e.ID
-		return err
+		return fault
 	})
 	if err != nil {
 		return false, err

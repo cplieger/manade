@@ -276,7 +276,15 @@ func TestAListThatChangesBetweenTwoPages(t *testing.T) {
 	if _, names := read(three.PrevCursor); names != "b default " {
 		t.Errorf("before a row that is gone %q, want what is left", names)
 	}
-	if last, names := read(two.NextCursor); names != "" || last.NextCursor != "" {
-		t.Errorf("after the last row %q", names)
+	last, names := read(two.NextCursor)
+	if names != "" || last.NextCursor != "" || last.Offset != 2 {
+		t.Errorf("after the last row %q at %d", names, last.Offset)
+	}
+	if _, names := read(last.PrevCursor); names != "b default " {
+		t.Errorf("back from there %q, want what is left", names)
+	}
+	hosts("a", "b")
+	if _, names := read(two.PrevCursor); names != "a b " {
+		t.Errorf("before the first page's end %q, want the first page", names)
 	}
 }

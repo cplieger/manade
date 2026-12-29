@@ -30,26 +30,26 @@ func page[T, P, Q, B, H any](c httpwire.Call[P, Q, B, H], row string, all []T, p
 		return out, err
 	}
 	slices.SortFunc(all, func(a, b T) int { return strings.Compare(place(&a), place(&b)) })
-	from, to := 0, 0
+	from := 0
 	if pos != nil {
 		at, found := slices.BinarySearchFunc(all, string(pos), func(r T, at string) int { return strings.Compare(place(&r), at) })
 		if from = at; found && !backward {
 			from++
 		}
 	}
-	if to = min(from+c.Limit, len(all)); backward {
-		from, to = max(0, from-c.Limit), from
+	if backward { // the first page where fewer come before
+		from = max(0, from-c.Limit)
 	}
-	if out.Items, out.Total = all[from:to], int64(len(all)); from == to {
-		return out, nil
-	}
-	out.Offset = int64(from)
+	to := min(from+c.Limit, len(all))
+	out.Items, out.Offset, out.Total = all[from:to], int64(from), int64(len(all))
 	if to < len(all) {
 		if out.NextCursor, err = c.SealNext([]byte(place(&all[to-1]))); err != nil {
 			return out, err
 		}
 	}
-	if from > 0 {
+	if from == len(all) && from > 0 { // what came after has gone since
+		out.PrevCursor, err = c.SealPrev([]byte(place(&all[from-1]) + "\x00"))
+	} else if from > 0 {
 		out.PrevCursor, err = c.SealPrev([]byte(place(&all[from])))
 	}
 	return out, err

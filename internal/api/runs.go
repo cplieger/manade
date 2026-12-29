@@ -137,6 +137,10 @@ func listed[T, V, P, Q, B, H any](c httpwire.Call[P, Q, B, H], row string, place
 		from = &store.Place{At: time.UnixMilli(int64(binary.BigEndian.Uint64(pos))), ID: int64(binary.BigEndian.Uint64(pos[8:]))} //nolint:gosec // G115: this function sealed it
 	}
 	got, err := read(from, backward)
+	if err == nil && backward && len(got.Rows) <= c.Limit { // the first page where fewer come before
+		backward = false
+		got, err = read(nil, false)
+	}
 	if err != nil {
 		return out, err
 	}
@@ -150,20 +154,25 @@ func listed[T, V, P, Q, B, H any](c httpwire.Call[P, Q, B, H], row string, place
 	for i := range rows {
 		out.Items[i] = view(&rows[i])
 	}
-	if len(rows) == 0 {
-		return out, nil
-	}
-	mark := func(r *T) []byte {
-		at := place(r)
+	mark := func(at store.Place) []byte {
 		return binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint64(nil, uint64(at.At.UnixMilli())), uint64(at.ID)) //nolint:gosec // G115: read back by this function
 	}
+	switch {
+	case len(rows) > 0:
+	case from == nil || got.Total == 0:
+		return out, nil
+	default: // what came after has gone since
+		out.Offset = out.Total
+		out.PrevCursor, err = c.SealPrev(mark(store.Place{At: from.At, ID: from.ID - 1}))
+		return out, err
+	}
 	if out.Offset+int64(len(rows)) < out.Total {
-		if out.NextCursor, err = c.SealNext(mark(&rows[len(rows)-1])); err != nil {
+		if out.NextCursor, err = c.SealNext(mark(place(&rows[len(rows)-1]))); err != nil {
 			return out, err
 		}
 	}
 	if out.Offset > 0 {
-		out.PrevCursor, err = c.SealPrev(mark(&rows[0]))
+		out.PrevCursor, err = c.SealPrev(mark(place(&rows[0])))
 	}
 	return out, err
 }
