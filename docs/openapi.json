@@ -597,6 +597,7 @@
           "store_limit_near",
           "store_disk_low",
           "store_log_long",
+          "data_reach_wide",
           "tls_root_expiring",
           "tls_reissue_failed",
           "tls_leaf_file_unwritten",

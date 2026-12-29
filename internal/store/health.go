@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -72,4 +75,24 @@ func (s *Store) Files(ctx context.Context) (map[string]sqlitestore.State, error)
 func (s *Store) Space(ctx context.Context) (size, free int64, err error) {
 	st, err := s.db.State(ctx)
 	return st.Bytes, st.DiskBytes, err
+}
+
+// The folders that hold what manade keeps, as Reach names them.
+const (
+	FolderStore   = "store"
+	FolderBackups = "backups"
+)
+
+// Reach answers for each folder that holds what manade keeps who besides its own user can
+// get at it, nil for nobody. A folder that is not there has none.
+func (s *Store) Reach() map[string]*filesafe.Reach {
+	out := map[string]*filesafe.Reach{}
+	for name, folder := range map[string]string{FolderStore: Folder, FolderBackups: backups} {
+		r, err := filesafe.CheckDataDir(filepath.Join(s.dir, folder))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			r = &filesafe.Reach{Kind: filesafe.ReachUnproven}
+		}
+		out[name] = r
+	}
+	return out
 }

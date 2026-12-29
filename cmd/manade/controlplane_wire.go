@@ -100,7 +100,7 @@ func factsNow(ctx context.Context, st *store.Store, f *status.Facts) (*status.Fa
 	if err != nil {
 		return nil, err
 	}
-	f.Known = &known
+	f.Known, f.Reach = &known, st.Reach()
 	f.Files, err = st.Files(ctx)
 	return f, err
 }

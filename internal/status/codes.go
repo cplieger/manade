@@ -111,6 +111,9 @@ func urgent(c health.Code) health.Code {
 	return c
 }
 
+// codeDataReach is the one that all apps have for a folder that others can get at.
+var codeDataReach = health.DataReachWide()
+
 // Codes is the closed list of what can be wrong.
 var Codes = slices.Concat(health.Codes{
 	code(codeHostDisconnected, subjectHost, health.LevelProblem, "A machine that should take jobs is not connected."),
@@ -161,4 +164,5 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factFree, "The room left on the disk."))),
 	code(codeStoreLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.",
 		reading(number(factLog, "How long the log is."))),
+	codeDataReach,
 }, httpserver.ConditionCodes())

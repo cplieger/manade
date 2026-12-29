@@ -44,7 +44,7 @@ groups:
             and what to do, and GET /api/status or the log has the details.
 
       - alert: ManadeWarning
-        expr: manade_condition{code=~"account_rights_missing|host_list_refused|host_setting_refused|jobs_without_profile|runner_variable_not_set|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
+        expr: manade_condition{code=~"account_rights_missing|data_reach_wide|host_list_refused|host_setting_refused|jobs_without_profile|runner_variable_not_set|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
         for: 1h
         labels:
           severity: warning
