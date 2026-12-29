@@ -53,7 +53,7 @@ func TestAHostsStateCarriesItsDetail(t *testing.T) {
 		r.restart()
 		r.pass()
 		got := r.hostLog.statesOf("default")
-		if want := "unproved/job-gateway (job leg, 172.18.0.1:7464): connected"; len(got) == 0 || got[len(got)-1] != want {
+		if want := "unproved/check_not_passed"; len(got) == 0 || got[len(got)-1] != want {
 			t.Errorf("states = %v, want the last %q", got, want)
 		}
 	})

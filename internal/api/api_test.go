@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire/accesswiretest"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
@@ -29,6 +30,7 @@ import (
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -134,7 +136,7 @@ func (a *app) start(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: join, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}}, "v0.0.0-test"); err != nil {
+	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: &joining{Enrol: join, pool: a.pool}, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}, Status: a, Started: ended, Version: "v0.0.0-test"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -407,4 +409,12 @@ func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 	if got := a.host(t, "nas").Tag; got != same {
 		t.Errorf("the tag of a machine that the file left as it was is %q, was %q", got, same)
 	}
+}
+
+// Now answers what is wrong by the store and the pool of the test.
+func (a *app) Now(ctx context.Context) ([]health.Condition, error) {
+	return (&status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
+		known, err := a.store.Overview(ctx)
+		return &status.Facts{Known: &known, Pool: a.pool.now}, err
+	}}).Now(ctx)
 }

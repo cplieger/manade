@@ -84,7 +84,7 @@ func TestAScopeRowReadsWhyItIsNotServed(t *testing.T) {
 		r.side = nil
 		r.restart()
 		snap := r.reg.Snapshot()
-		if got := scopeStatus(t, &snap, app); got.Serving || got.Detail != detailNotConnected {
+		if got := scopeStatus(t, &snap, app); got.Serving || got.Detail != DetailNotConnected {
 			t.Errorf("scope %+v, want not served, github_not_connected", got)
 		}
 	})

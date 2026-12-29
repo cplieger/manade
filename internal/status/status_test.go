@@ -1,0 +1,209 @@
+package status
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/serving"
+	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/store"
+)
+
+var at = time.Date(2026, 12, 29, 4, 0, 0, 0, time.UTC)
+
+// well is a manade with one machine, one kind of job and one repository, and nothing
+// wrong.
+func well() *Facts {
+	set := config.Defaults()
+	set.Hosts, set.Profiles = map[string]config.Host{"nas": config.NewHost()}, map[string]config.Profile{"small": config.NewProfile()}
+	return &Facts{
+		Known: &store.Overview{
+			Pins: map[string]store.Pin{"nas": {}}, Joins: map[string]time.Time{},
+			Settings: &settings.State{Settings: set}, Credentials: []store.Credential{{Key: "home"}},
+			Accounts: []store.Account{{Credential: "home", ID: 5, Name: "alice"}},
+			Serves:   []serving.Row{{Profile: "small", Account: 5, Repository: 12}},
+		},
+		Files: map[string]sqlitestore.State{"manade": {Bytes: 1, DiskBytes: 1 << 40}},
+		Certs: &httpserver.CertFacts{},
+		Pool: pool.Snapshot{
+			At: at, Booted: true,
+			Hosts: []pool.HostView{{
+				Host: "nas", State: pool.HostReady, StateSince: at, Accepting: true, Serving: true, Profiles: []string{"small"},
+				Status: &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Ready: true}}},
+			}},
+			Scopes: []pool.ScopeStatus{{Scope: "repo/5/12", Serving: true}},
+			Repos:  []pool.RepoStatus{{Repo: "repo/5/12", Route: pool.RouteStatus{State: "set"}}},
+		},
+	}
+}
+
+func TestTheListOfCodesIsWhole(t *testing.T) {
+	t.Parallel()
+	if err := Codes.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range sqlitestore.Conditions() {
+		if !slices.Contains(Codes.Names(), name) {
+			t.Errorf("the store's %s is not in the list", name)
+		}
+	}
+}
+
+// Each fault is one condition, with its facts as the list declares them, and nothing
+// else.
+func TestWhatIsWrong(t *testing.T) {
+	t.Parallel()
+	host := func(f *Facts) *pool.HostView { return &f.Pool.Hosts[0] }
+	off := func(f *Facts) {
+		h := host(f)
+		h.State, h.Status, h.Serving = pool.HostState(pool.HostDisconnected), nil, false
+	}
+	const noneReady = " profile_not_ready:small:no_host_ready"
+	for name, tc := range map[string]struct {
+		do   func(*Facts)
+		want string
+	}{
+		"nothing":                     {func(*Facts) {}, ""},
+		"a machine is gone":           {off, "host_disconnected:nas:" + noneReady},
+		"a paused machine is off":     {func(f *Facts) { off(f); host(f).Accepting = false }, "" + noneReady},
+		"a machine that is to come":   {func(f *Facts) { off(f); clear(f.Known.Pins); f.Known.Joins["nas"] = at }, "" + noneReady},
+		"a machine that is made anew": {func(f *Facts) { off(f); f.Known.Joins["nas"] = at }, "host_disconnected:nas:" + noneReady},
+		"before the pool has tried":   {func(f *Facts) { off(f); f.Pool.Booted, f.Pool.Scopes[0].Serving = false, false }, ""},
+		"a check that did not pass": {func(f *Facts) {
+			h := host(f)
+			h.State, h.Detail, h.ProbeFailed, h.Serving = pool.HostState(pool.HostUnproved), "check_not_passed", true, false
+		}, "host_check_failed:nas:check_not_passed" + noneReady},
+		"a check that has not run": {func(f *Facts) { h := host(f); h.State, h.Serving = pool.HostState(pool.HostUnproved), false }, "" + noneReady},
+		"too much room": {func(f *Facts) {
+			h := host(f)
+			h.State, h.Detail = pool.HostState(pool.HostNotReady), pool.DetailCapacityOverLimits
+		}, "host_room_too_large:nas:"},
+		"settings refused": {func(f *Facts) {
+			host(f).Status.Section = hostapi.SectionStatus{State: hostapi.SectionRefused, Refused: &hostapi.SectionRefusal{At: at}}
+		}, "host_settings_not_applied:nas:section_refused"},
+		"settings that failed": {func(f *Facts) {
+			host(f).Status.Section = hostapi.SectionStatus{State: hostapi.SectionEgressFailed, FailedAt: at}
+		}, "host_settings_not_applied:nas:egress_change_failed"},
+		"a change that waits": {func(f *Facts) { host(f).WaitedFor = 2 }, "host_waits_for_jobs:nas:2"},
+		"a certificate not renewed": {func(f *Facts) {
+			host(f).Status.Link = hostapi.LinkStatus{CertificateNotAfter: at, RenewalFailure: &hostapi.LinkFailure{At: at}}
+		}, "host_certificate_not_renewed:nas:2026-12-29T04:00:00Z"},
+		"a machine's lost setting": {func(f *Facts) {
+			f.Known.Settings.Lost = []config.Finding{config.Unread("hosts[nas].network.dns", "unread")}
+		}, "host_stopped:nas:1 settings_unreadable::1"},
+		"a kind's lost setting": {func(f *Facts) {
+			f.Known.Settings.Lost = []config.Finding{config.Unread("profiles[small].image", "unread")}
+		}, "profile_stopped:small:1 settings_unreadable::1"},
+		"a kind whose image comes": {func(f *Facts) {
+			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: hostapi.ReasonPulling}}
+		}, "profile_not_ready:small:pulling"},
+		"a kind that no machine runs": {func(f *Facts) { host(f).Profiles = nil }, "profile_not_ready:small:no_host"},
+		"a kind that nobody uses":     {func(f *Facts) { host(f).Profiles, f.Known.Serves = nil, nil }, ""},
+		"no key":                      {func(f *Facts) { f.Known.Credentials, f.Known.Accounts = nil, nil }, "no_connection::"},
+		"a key that ended":            {func(f *Facts) { f.Known.Credentials[0].Problem, f.Known.Accounts[0].Problem = "refused", "refused" }, "connection_unusable:home:refused"},
+		"an account out of reach":     {func(f *Facts) { f.Known.Accounts[0].Problem = "not_reached" }, "account_unreadable:5:not_reached"},
+		"rights that the App lacks": {func(f *Facts) {
+			f.Known.Accounts[0].Missing = []string{"administration:write", "actions_variables:write"}
+		}, "account_rights_missing:5:administration:write actions_variables:write"},
+		"a repository with no runner":    {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: "name_taken"} }, "place_not_served:repository:12:name_taken"},
+		"an organization with no runner": {func(f *Facts) { f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "org/7/small", Detail: "ensure_failed"} }, "place_not_served:organization:7:small:ensure_failed"},
+		"a place whose key is gone": {func(f *Facts) {
+			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailNotConnected}
+		}, ""},
+		"a variable that may not be set": {func(f *Facts) { f.Pool.Repos[0].Route.State = pool.RouteForbidden }, "runner_variable_not_set:12:forbidden"},
+		"a full store":                   {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 100, MaxBytes: 100, DiskBytes: 1 << 40} }, "store_limit_reached:manade:100"},
+		"a listener that is closed":      {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
+		"certificates near their end": {func(f *Facts) {
+			f.Certs = &httpserver.CertFacts{RootFinalWindowSince: at, RootNotAfter: at, ReissueFailedSince: at}
+		}, "tls_reissue_failed:: tls_root_expiring::2026-12-29T04:00:00Z"},
+		"an API that has no certificates": {func(f *Facts) { f.Certs = nil }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := well()
+			tc.do(f)
+			w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
+			got, err := w.Now(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := ""
+			for i := range got {
+				if err := Codes.Check(got[i]); err != nil {
+					t.Error(err)
+				}
+				text += " " + got[i].Code + ":" + got[i].ID + ":" + first(got[i])
+			}
+			if text != " "+tc.want && text != tc.want {
+				t.Errorf("%q, want %q", text, tc.want)
+			}
+		})
+	}
+}
+
+// first is the first fact that c's code declares.
+func first(c health.Condition) string {
+	i := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == c.Code })
+	if len(Codes[i].Facts) == 0 {
+		return ""
+	}
+	name := Codes[i].Facts[0].Name
+	if s, ok := c.Facts.Text(name); ok {
+		return s
+	}
+	if n, ok := c.Facts.Number(name); ok {
+		return fmt.Sprint(n)
+	}
+	at, _ := c.Facts.Instant(name)
+	return at.Format(time.RFC3339)
+}
+
+// A condition that does not know since when it is there has the time at which it was
+// first seen, anew once it was gone, and nobody has to ask for that.
+func TestSinceWhen(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := well()
+		f.ListenerDown = true
+		w := &Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		go w.Run(ctx)
+		synctest.Wait()
+		began := time.Now().UTC()
+		since := func() time.Time {
+			t.Helper()
+			all, err := w.Now(ctx)
+			if err != nil || len(all) != 1 {
+				t.Fatal(all, err)
+			}
+			return all[0].Since
+		}
+		time.Sleep(time.Hour)
+		if got := since(); !got.Equal(began) {
+			t.Errorf("since %v, want %v", got, began)
+		}
+		f.ListenerDown = false
+		time.Sleep(lookEvery)
+		synctest.Wait()
+		f.ListenerDown = true
+		if got := since(); !got.Equal(time.Now()) {
+			t.Errorf("since %v, want now", got)
+		}
+		w.Read = func(context.Context) (*Facts, error) { return nil, errors.New("closed") }
+		if _, err := w.Now(ctx); err == nil {
+			t.Error("a store that cannot be read says that all is well")
+		}
+	})
+}

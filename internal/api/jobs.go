@@ -54,16 +54,7 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			all = slices.DeleteFunc(all, func(j job) bool {
 				return !asked(q.Repository, j.Repository) || !asked(q.Profile, j.Profile) || !asked(q.Host, j.Host) || !asked(q.State, string(j.State))
 			})
-			rows, err := page(c, "jobs.list", all)
-			out := httpwire.List[wire.JobView]{Items: make([]wire.JobView, len(rows.Items)), NextCursor: rows.NextCursor, PrevCursor: rows.PrevCursor, Offset: rows.Offset, Total: rows.Total}
-			for i := range rows.Items {
-				j := &rows.Items[i]
-				if q.Offers && err == nil {
-					err = j.offer(ctx)
-				}
-				out.Items[i] = j.JobView
-			}
-			return out, err
+			return offered(ctx, c, "jobs.list", all, q.Offers, (*job).offer, func(j *job) wire.JobView { return j.JobView })
 		}),
 		httpwire.Bind("jobs.get", func(ctx context.Context, c jobCall) (wire.JobView, error) {
 			j, err := openJob(ctx, o, c.Params.ID)
@@ -87,22 +78,21 @@ type job struct {
 }
 
 func (j *job) offer(ctx context.Context) (err error) {
-	j.Offers, err = httpwire.OffersOf(ctx, wire.JobOffers{Stop: httpwire.OfferOf(j.stoppable())})
+	j.Offers, err = httpwire.OffersOf(ctx, wire.JobOffers{Stop: offerOf(j.stoppable())})
 	return err
 }
 
 // stoppable is the rule of jobs.stop.
-func (j *job) stoppable() (httpwire.None, error) {
-	var err error
+func (j *job) stoppable() error {
 	switch {
 	case j.State == wire.JobEnding:
-		err = httpwire.ErrNotOffered
+		return httpwire.ErrNotOffered
 	case j.State == wire.JobWaiting:
-		err = &httpwire.Error{Code: codes.JobNotStarted, Message: "the job has no runner yet"}
+		return &httpwire.Error{Code: codes.JobNotStarted, Message: "the job has no runner yet"}
 	case !j.held:
-		err = &httpwire.Error{Code: codes.JobOutOfReach, Message: "the machine of this job does not answer"}
+		return &httpwire.Error{Code: codes.JobOutOfReach, Message: "the machine of this job does not answer"}
 	}
-	return httpwire.None{}, err
+	return nil
 }
 
 var errNoJob = &httpwire.Error{Code: codes.JobNotFound, Message: "no job of this number runs or waits"}
@@ -112,7 +102,7 @@ func stopJob(ctx context.Context, o *Options, id wire.RunID) (wire.JobView, erro
 	if err != nil {
 		return wire.JobView{}, err
 	}
-	switch _, err := j.stoppable(); {
+	switch err := j.stoppable(); {
 	case errors.Is(err, httpwire.ErrNotOffered):
 	case err != nil:
 		return wire.JobView{}, err
@@ -157,10 +147,10 @@ func openJobs(ctx context.Context, o *Options) ([]job, error) {
 	}
 	for i := range snap.Waiting {
 		w := &snap.Waiting[i]
-		out = append(out, job{JobView: wire.JobView{
+		out = append(out, job{
 			QueuedAt: w.Created, State: wire.JobWaiting, Repository: nameOfPlace(&snap, w.Repo), Job: w.Name, Profile: w.Profile,
 			WorkflowRun: wire.RunID(w.RunID), Waits: waitOf(w),
-		}})
+		})
 	}
 	slices.SortStableFunc(out, func(a, b job) int {
 		waits := func(j *job) int { return len(strings.TrimPrefix(string(j.State), string(wire.JobWaiting))) }

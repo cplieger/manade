@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/manade/internal/codes"
@@ -50,7 +51,10 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 			}
 			return forgewire.Caller{Principal: strconv.FormatInt(p.User.ID, 10), Session: httpwire.PrincipalOf(ctx).Credential()}, nil
 		},
-		Draft: func(_ context.Context, _ string, c *wire.Connection) (*forgewire.Draft, error) {
+		Draft: func(_ context.Context, key string, c *wire.Connection) (*forgewire.Draft, error) {
+			if !health.ValidID(key) { // status.get names it by this
+				return nil, &httpwire.Error{Code: httpwire.CodeInvalidPath, Message: "a key for GitHub is named by at most 128 small letters, digits, dots, colons, dashes and underscores", Fields: []errcode.Field{{Path: "key", Code: errcode.FieldPattern}}}
+			}
 			return &forgewire.Draft{Connection: o.GitHub.Connection(), Keep: forgewire.Keep{Credential: c.Keep}}, nil
 		},
 		Save: func(ctx context.Context, s *forgewire.Saving, c *wire.Connection) error {

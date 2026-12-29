@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/cplieger/go/sqlitestore"
 )
 
 // writeLease is how long the store's saves may keep failing before it reads
@@ -48,6 +50,22 @@ func (s *Store) WriteFailures() uint64 {
 	s.writes.mu.Lock()
 	defer s.writes.mu.Unlock()
 	return s.writes.failures
+}
+
+// Files answers how each file of the store is, by its name.
+func (s *Store) Files(ctx context.Context) (map[string]sqlitestore.State, error) {
+	out := map[string]sqlitestore.State{}
+	for name, db := range map[string]*sqlitestore.DB{file: s.db, accountsFile: s.people} {
+		if db == nil {
+			continue
+		}
+		st, err := db.State(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out[name] = st
+	}
+	return out, nil
 }
 
 // Space answers the store's size and the room left on its disk, in bytes.

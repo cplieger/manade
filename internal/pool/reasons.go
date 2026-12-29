@@ -16,12 +16,12 @@ type HostReason string
 // The host reasons, in the order the first that holds is taken.
 const (
 	hostTooSmall           HostReason = "too_small"
-	hostDisconnected       HostReason = "disconnected"
+	HostDisconnected       HostReason = "disconnected"
 	hostDraining           HostReason = "draining"
 	hostSettingsNotApplied HostReason = "settings_not_applied"
 	hostProving            HostReason = "proving"
-	hostUnproved           HostReason = "unproved"
-	hostNotReady           HostReason = "not_ready"
+	HostUnproved           HostReason = "unproved"
+	HostNotReady           HostReason = "not_ready"
 	hostImagePulling       HostReason = "image_pulling"
 	hostHeld               HostReason = "held"
 	hostFull               HostReason = "full"
@@ -60,7 +60,7 @@ var JobReasons = []JobReason{
 // (hostapi.Reason) is passed through as its own text.
 const (
 	detailEnsureFailed       = "ensure_failed"
-	detailNotConnected       = "github_not_connected"
+	DetailNotConnected       = "github_not_connected"
 	detailHeldByOtherPool    = "held_by_other_pool"
 	detailScaleSetLost       = "scale_set_lost"
 	detailNameTaken          = "name_taken"
@@ -68,9 +68,9 @@ const (
 	detailPublic             = "public"
 	DetailVisibilityUnproved = "visibility_unproved"
 	detailQueueReadPartial   = "queue_read_partial"
-	detailPoolStopping       = "pool_stopping"
+	DetailPoolStopping       = "pool_stopping"
 	detailAdopting           = "adopting"
-	detailCapacityOverLimits = "capacity_over_limits"
+	DetailCapacityOverLimits = "capacity_over_limits"
 	detailProfileRefused     = "profile_refused"
 )
 
@@ -167,9 +167,9 @@ func (g *generation) slotReason(w *Waiting, bi int, a *allocation, used []int, n
 		w.Reason = jobImagePulling
 	case has(hostProving):
 		w.Reason = jobProving
-	case has(hostSettingsNotApplied, hostNotReady):
+	case has(hostSettingsNotApplied, HostNotReady):
 		w.Reason = jobHostNotReady
-	case has(hostDisconnected, hostDraining, hostUnproved):
+	case has(HostDisconnected, hostDraining, HostUnproved):
 		w.Reason = JobNoHostServing
 	default:
 		w.Reason = jobTooLarge
@@ -189,9 +189,9 @@ func (g *generation) hostWait(p, h int, a *allocation, claimant bool, now time.T
 	case !ho.reachable || !ho.cfg.Accepting || !ho.current || ho.proof(now) != proofHeld:
 		w.Reason, w.Detail = unserved(ho, now)
 	case !ho.settled:
-		w.Reason, w.Detail = hostNotReady, detailAdopting
+		w.Reason, w.Detail = HostNotReady, detailAdopting
 	case ho.admit != nil:
-		w.Reason, w.Detail = hostNotReady, detailCapacityOverLimits
+		w.Reason, w.Detail = HostNotReady, DetailCapacityOverLimits
 	case !hb.ready[p]:
 		w.Reason, w.Detail = profileWait(ho.st, g.cfg.Profiles[p].Name)
 	case slot.within(a.left[h]) && a.held[h] && !claimant:
@@ -210,7 +210,7 @@ func (g *generation) hostWait(p, h int, a *allocation, claimant bool, now time.T
 func unserved(ho *host, now time.Time) (reason HostReason, detail string) {
 	switch {
 	case !ho.reachable:
-		return hostDisconnected, ""
+		return HostDisconnected, ""
 	case !ho.cfg.Accepting:
 		return hostDraining, ""
 	case !ho.current:
@@ -218,7 +218,7 @@ func unserved(ho *host, now time.Time) (reason HostReason, detail string) {
 	case ho.proof(now) == proofPending:
 		return hostProving, ""
 	}
-	return hostUnproved, ""
+	return HostUnproved, ""
 }
 
 // sectionDetail names why a host does not run the section last delivered:
@@ -234,7 +234,7 @@ func sectionDetail(st *hostapi.Status) string {
 func profileWait(st *hostapi.Status, profile string) (reason HostReason, detail string) {
 	i := slices.IndexFunc(st.Profiles, func(ps hostapi.ProfileStatus) bool { return ps.Name == profile })
 	if i < 0 {
-		return hostNotReady, detailProfileRefused
+		return HostNotReady, detailProfileRefused
 	}
 	switch r := st.Profiles[i].Reason; r {
 	case hostapi.ReasonPulling, hostapi.ReasonImageMissing:
@@ -242,7 +242,7 @@ func profileWait(st *hostapi.Status, profile string) (reason HostReason, detail 
 	case hostapi.ReasonEgressChangePending, hostapi.ReasonEgressChangeFailed, hostapi.ReasonRestartPending:
 		return hostSettingsNotApplied, string(r)
 	default:
-		return hostNotReady, string(r)
+		return HostNotReady, string(r)
 	}
 }
 
@@ -278,9 +278,9 @@ func (g *generation) unservedDetail(b *book) string {
 	s := g.sets[b]
 	switch {
 	case g.stopping:
-		return detailPoolStopping
+		return DetailPoolStopping
 	case !g.connected(&s.scope.cfg.Place):
-		return detailNotConnected
+		return DetailNotConnected
 	case s.scope.public:
 		return detailPublic
 	case s.lost && s.scope.ensureErr != nil:
@@ -333,7 +333,7 @@ func (sc *scope) unensuredDetail(profile string) string {
 func ensureDetail(err error) string {
 	switch {
 	case errors.Is(err, errNoCredential):
-		return detailNotConnected
+		return DetailNotConnected
 	case errors.Is(err, errUnproven):
 		return DetailVisibilityUnproved
 	}

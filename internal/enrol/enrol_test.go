@@ -198,14 +198,19 @@ func TestATokenIsSavedWithItsHost(t *testing.T) {
 // stays.
 func TestAHostThatWasTakenAwayIsLetGo(t *testing.T) {
 	f := newEnrol(t)
-	if err := f.e.LetGo(t.Context(), "nas"); err != nil || !slices.Equal(f.closer.closed(), []string{"nas"}) {
-		t.Errorf("LetGo = %v, closed %q; want nas closed", err, f.closer.closed())
+	if f.e.LetGo(t.Context(), "nas"); !slices.Equal(f.closer.closed(), []string{"nas"}) {
+		t.Errorf("closed %q, want nas closed", f.closer.closed())
 	}
 	tok := f.token(t, "nas")
 	answerOf(t, f.enrol(t, &tok, hostKey(t)))
 	before := len(f.closer.closed())
-	if err := f.e.LetGo(t.Context(), "nas"); err != nil || len(f.closer.closed()) != before {
-		t.Errorf("LetGo of one that joined since = %v, closed %q; want it left", err, f.closer.closed())
+	if f.e.LetGo(t.Context(), "nas"); len(f.closer.closed()) != before {
+		t.Errorf("closed %q, want one that joined since left", f.closer.closed())
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if f.e.LetGo(ctx, "nas"); len(f.closer.closed()) != before+1 {
+		t.Errorf("closed %q where nobody can say who has the name, want it closed", f.closer.closed())
 	}
 }
 

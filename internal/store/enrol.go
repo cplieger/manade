@@ -144,6 +144,15 @@ func (e *EnrolTx) DropJoins(name string) error {
 	return e.t.exec(`delete from joins where host = ? and used_at is null`, name)
 }
 
+// CancelJoins is DropJoins for by, who asked for it, and journals it.
+func (e *EnrolTx) CancelJoins(by *Actor, name string) error {
+	n, err := e.t.change(`delete from joins where host = ? and used_at is null`, name)
+	if err != nil || n == 0 {
+		return err
+	}
+	return write(e.t, &JournalEntry{At: now(), Actor: *by, Action: actionJoinTokenCancelled, Subject: name, Outcome: outcomeDone})
+}
+
 // NewHost gives the entry of the host named name another tag, since another host has the
 // name now: what somebody saves who saw the one before does not reach it.
 func (e *EnrolTx) NewHost(name string) error {

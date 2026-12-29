@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -82,7 +83,6 @@ func poolSettings(set *config.Settings, at *served, stopped stops) (*pool.Settin
 type hostLinks struct {
 	srv   *hostlink.Server
 	enrol *enrol.Enrol
-	log   *slog.Logger
 }
 
 // letGoWait bounds the wait for a host's name, which an enrolment under it holds.
@@ -91,9 +91,18 @@ const letGoWait = 10 * time.Second
 func (h hostLinks) LetGo(ctx context.Context, name string) {
 	ctx, cancel := context.WithTimeout(ctx, letGoWait)
 	defer cancel()
-	if err := h.enrol.LetGo(ctx, name); err != nil {
-		h.log.Warn("The connection of a host that was taken away could not be closed", "host", name, "error", err)
+	h.enrol.LetGo(ctx, name)
+}
+
+// factsNow is f with what the store knows.
+func factsNow(ctx context.Context, st *store.Store, f *status.Facts) (*status.Facts, error) {
+	known, err := st.Overview(ctx)
+	if err != nil {
+		return nil, err
 	}
+	f.Known = &known
+	f.Files, err = st.Files(ctx)
+	return f, err
 }
 
 // poolNow is the pool as the API sees it.

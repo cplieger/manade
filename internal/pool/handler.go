@@ -156,9 +156,9 @@ func (g *generation) scopeDetail(sc *scope) string {
 	}
 	switch {
 	case g.stopping:
-		return detailPoolStopping
+		return DetailPoolStopping
 	case !g.connected(&sc.cfg.Place):
-		return detailNotConnected
+		return DetailNotConnected
 	case sc.public:
 		return detailPublic
 	case sc.ensureErr != nil:

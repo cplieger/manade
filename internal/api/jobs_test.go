@@ -1,0 +1,240 @@
+package api_test
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/manade/internal/github"
+	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
+)
+
+// atWork has the pool run job 1, no longer see the machine of job 2, and wait with job 3,
+// which GitHub has given to it, and with one that GitHub still has.
+func (a *app) atWork(t *testing.T) {
+	t.Helper()
+	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+		at := func(r store.Run) error {
+			r.Scope, r.Profile, r.SeenAt, r.RunID = "alice/app", "default", ended, 70
+			r.Repository = "alice/app"
+			return h.PutRun(&r)
+		}
+		return errors.Join(
+			at(store.Run{ID: 1, Job: "test", Runner: "r1", Host: "default", QueuedAt: ended, StartedAt: ended.Add(time.Second)}),
+			at(store.Run{ID: 2, Job: "build", Runner: "r2", Host: "gone", QueuedAt: ended.Add(-time.Hour), StartedAt: ended}),
+			at(store.Run{ID: 3, Job: "lint", QueuedAt: ended.Add(time.Minute)}),
+			at(store.Run{ID: 4, Job: "old", Result: "failed", EndedAt: ended}),
+		)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	set := github.ScaleSet{Scope: "repo/5/12", Name: "alice/app", Profile: "default"}
+	a.pool.now.Repos = []pool.RepoStatus{{Repo: "repo/5/12", Name: "alice/app"}}
+	a.pool.now.Busy = []pool.BusyRunner{{Name: "r1"}}
+	a.pool.now.Waiting = []pool.Waiting{
+		{ScaleSet: set, Repo: "repo/5/12", Name: "deploy", RunID: 71, Created: ended.Add(2 * time.Minute), Reason: "scope_not_served", Detail: "held_by_other_pool", HeldBy: "other"},
+		{ScaleSet: set, Assigned: true, Reason: "waiting_for_slot", Hosts: []pool.HostWait{{Host: "default", Reason: "full", Runners: 4, Limit: 4}}},
+	}
+}
+
+func (a *app) jobs(t *testing.T, query string) (out []string) {
+	t.Helper()
+	l := want[httpwire.List[wire.JobView]](t, a.serve(a.request(t, http.MethodGet, "/jobs"+query, "")), http.StatusOK)
+	for i := range l.Items {
+		j := &l.Items[i]
+		if j.Repository != "alice/app" {
+			t.Errorf("%s is of %q", j.Job, j.Repository)
+		}
+		why := ""
+		if j.Waits != nil {
+			why = fmt.Sprint(" ", j.Waits.Reason, " ", j.Waits.HeldBy, len(j.Waits.Hosts))
+		}
+		out = append(out, fmt.Sprint(j.ID, " ", j.Job, " ", j.State, why))
+	}
+	return out
+}
+
+// Those that run come first, then the oldest, each with why it waits.
+func TestTheJobsThatRunOrWait(t *testing.T) {
+	a := newApp(t)
+	a.atWork(t)
+	if got, want := a.jobs(t, ""), []string{"2 build running", "1 test running", "3 lint waiting waiting_for_slot 1", "0 deploy waiting scope_not_served other0"}; !slices.Equal(got, want) {
+		t.Errorf("%q\nwant %q", got, want)
+	}
+	if got := a.jobs(t, "?state=running&host=default"); !slices.Equal(got, []string{"1 test running"}) {
+		t.Errorf("on one machine %q", got)
+	}
+	if got := a.jobs(t, "?repository=alice/web"); len(got) > 0 {
+		t.Errorf("of another repository %q", got)
+	}
+	a.pool.now.Waiting = a.pool.now.Waiting[:1] // its runner has come since the store was read
+	if got := a.jobs(t, "?limit=1&state=waiting"); !slices.Equal(got, []string{"3 lint waiting starting 0"}) {
+		t.Errorf("%q, want the job that has just got its runner", got)
+	}
+}
+
+// Somebody with the right ends a job that runs, once, and the journal says who.
+func TestAJobIsEnded(t *testing.T) {
+	a := newApp(t)
+	a.atWork(t)
+	get := func(id string) wire.JobView {
+		t.Helper()
+		return want[wire.JobView](t, a.serve(a.request(t, http.MethodGet, "/jobs/"+id, "")), http.StatusOK)
+	}
+	refused(t, a.serve(a.by(t, a.newKey(t, "looks", access.RightView), http.MethodPost, "/jobs/1/stop", "")), http.StatusForbidden, "auth_right_required")
+	for _, id := range []string{"2", "3"} {
+		httpwiretest.Offers(t, a.api, get(id).Offers, func(string) *http.Request { return a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "") })
+	}
+	if o, err := get("1").Offers.Read(); err != nil || !canDo(o.Stop) {
+		t.Errorf("%+v, %v; want that it can be ended", o, err)
+	}
+	night := a.newKey(t, "night", signin.RightJobs)
+	for range 2 {
+		j := want[wire.JobView](t, a.serve(a.by(t, night, http.MethodPost, "/jobs/1/stop", "")), http.StatusAccepted)
+		if o, err := j.Offers.Read(); j.State != wire.JobEnding || err != nil || canDo(o.Stop) {
+			t.Errorf("%+v, want it ending", j)
+		}
+	}
+	for _, id := range []string{"4", "9"} {
+		refused(t, a.serve(a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "")), http.StatusNotFound, "job_not_found")
+	}
+	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (night): job_stopped alice/app map[host:default id:1 job:test profile:default]"}) {
+		t.Errorf("the journal %q", got)
+	}
+}
+
+func (a *app) journal(t *testing.T) (out []string) {
+	t.Helper()
+	for _, e := range want[httpwire.List[wire.JournalLine]](t, a.serve(a.request(t, http.MethodGet, "/journal", "")), http.StatusOK).Items {
+		out = append(out, fmt.Sprintf("%s: %s %s %v", e.By.Name, e.Action, e.Subject, e.Facts))
+	}
+	return out
+}
+
+// A machine is checked when somebody asks, and lets go of the jobs that its change waits
+// for.
+func TestTheActsOnAMachine(t *testing.T) {
+	a := newApp(t)
+	a.pool.now.Hosts = []pool.HostView{{
+		Host: "default", State: "unproved", Detail: "check_not_passed", ProbeFailed: true, StateSince: ended,
+		Probe: &hostapi.ProbeReport{Checks: []hostapi.ProbeCheck{
+			{Name: "gateway", Target: "192.0.2.1", Leg: "job", Reason: "connected", Required: true}, {Name: "dns", Leg: "job", Required: true, Pass: true},
+		}},
+	}}
+	h := a.host(t, "default")
+	if len(h.State.NotPassed) != 1 || h.State.NotPassed[0].Name != "gateway" || h.State.Detail != "check_not_passed" || !h.State.Since.Equal(ended) {
+		t.Errorf("%+v, want the check that did not pass", h.State)
+	}
+	httpwiretest.Offers(t, a.api, h.Offers, func(call string) *http.Request {
+		return a.request(t, http.MethodPost, "/hosts/default/"+strings.ReplaceAll(strings.TrimPrefix(call, "hosts."), "_", "-"), "")
+	})
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/default/check", "")), http.StatusConflict, "host_not_up")
+	now := &a.pool.now.Hosts[0]
+	now.Checkable, now.WaitedFor = true, 2
+	calls := func(h *wire.HostView) (out []string) {
+		o, err := h.Offers.Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, held := range map[string]bool{
+			"pause": canDo(o.Pause), "resume": canDo(o.Resume), "check": canDo(o.Check), "apply": canDo(o.ApplyNow), "cancel": canDo(o.CancelJoin), "delete": canDo(o.Delete),
+		} {
+			if held {
+				out = append(out, name)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	h = a.host(t, "default")
+	if got := calls(&h); !slices.Equal(got, []string{"apply", "check", "delete", "pause"}) || h.State.WaitedFor != 2 {
+		t.Errorf("can do %q, waited for %d", got, h.State.WaitedFor)
+	}
+	if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/default/check", "")), http.StatusAccepted); !h.State.CheckAskedAt.Equal(ended) || !h.State.CheckEndedAt.IsZero() {
+		t.Errorf("%+v, want the check asked for and open", h.State)
+	}
+	for range 2 {
+		h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/default/apply-now", "")), http.StatusAccepted)
+		if got := calls(&h); slices.Contains(got, "apply") || h.State.WaitedFor != 0 {
+			t.Errorf("after it %q, waited for %d", got, h.State.WaitedFor)
+		}
+	}
+	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (all): jobs_stopped hosts[default] map[jobs:2]"}) {
+		t.Errorf("the journal %q, want one line", got)
+	}
+}
+
+// Only the jobs on the kinds that a repository leaves are ended.
+func TestARepositoryIsGoneAtOnce(t *testing.T) {
+	a := newApp(t)
+	a.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`)
+	const path = "/repositories/11"
+	for _, body := range []string{`{"value":{"served":true,"default_profile":"default","write_variable":false}}`, `{"value":{"served":false,"default_profile":"","write_variable":false}}`} {
+		want[wire.RepositoryView](t, a.serve(a.tagged(t, http.MethodPut, path, a.repository(t, "11").Tag, body)), http.StatusOK)
+	}
+	a.pool.now.Stops = []pool.Stop{{Repo: "repo/1/11", Name: "alice/app", Profile: "default", Queued: 1, Assigned: 2, Running: 2}}
+	r := want[wire.RepositoryView](t, a.serve(a.request(t, http.MethodGet, path, "")), http.StatusOK)
+	if len(r.State.Leaving) != 1 || r.State.Leaving[0].Jobs != 3 || r.State.Leaving[0].Running != 2 {
+		t.Fatalf("%+v, want three jobs of which two run", r.State.Leaving)
+	}
+	if o, err := r.Offers.Read(); err != nil || !canDo(o.StopNow) {
+		t.Errorf("%+v, %v; want that they can be ended", o, err)
+	}
+	for range 2 {
+		if r := want[wire.RepositoryView](t, a.serve(a.request(t, http.MethodPost, path+"/stop-now", "")), http.StatusAccepted); r.State.Leaving[0].Running != 0 {
+			t.Errorf("%+v, want them ended", r.State.Leaving)
+		}
+	}
+	if got := a.journal(t); len(got) == 0 || got[0] != "alice@home.example (all): jobs_stopped repositories[github:11] map[jobs:2]" {
+		t.Errorf("the journal %q", got)
+	}
+}
+
+// What is wrong has its code, and the list of codes says what it means.
+func TestTheStatus(t *testing.T) {
+	a := newApp(t)
+	a.atWork(t)
+	s := want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK)
+	if len(s.Conditions) != 1 || s.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 1, Waiting: 2}) {
+		t.Errorf("%+v, want that there is no key", s)
+	}
+	codes := want[health.Codes](t, a.serve(a.request(t, http.MethodGet, "/status/codes/all", "")), http.StatusOK)
+	if err := codes.Check(s.Conditions[0]); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestEveryAnswerAboutAJobHasItsShape(t *testing.T) {
+	a := newApp(t)
+	a.atWork(t)
+	a.pool.now.Hosts = []pool.HostView{{Host: "default", State: pool.HostReady, Checkable: true, WaitedFor: 1}}
+	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+		{Row: "jobs.list", Request: a.request(t, http.MethodGet, "/jobs?offers=true", "")},
+		{Row: "jobs.get", Request: a.request(t, http.MethodGet, "/jobs/3", "")},
+		{Row: "jobs.stop", Request: a.request(t, http.MethodPost, "/jobs/1/stop", "")},
+		{Row: "hosts.check", Request: a.request(t, http.MethodPost, "/hosts/default/check", "")},
+		{Row: "hosts.apply_now", Request: a.request(t, http.MethodPost, "/hosts/default/apply-now", "")},
+		{Row: "hosts.list", Request: a.request(t, http.MethodGet, "/hosts?offers=true", "")},
+		{Row: "profiles.list", Request: a.request(t, http.MethodGet, "/profiles?offers=true", "")},
+		{Row: "status.get", Request: a.request(t, http.MethodGet, "/status", "")},
+		{Row: "status.codes.all", Request: a.request(t, http.MethodGet, "/status/codes/all", "")},
+	})
+}
+
+// canDo reports that o can be done now.
+func canDo(o httpwire.Offer[httpwire.None]) bool {
+	_, ok := o.Held()
+	return ok
+}

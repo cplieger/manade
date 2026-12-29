@@ -55,7 +55,7 @@ func TestEachAccountGoesByItsOwnKey(t *testing.T) {
 	keys(map[int64]*GitHub{1: first[1]})
 	snap := r.reg.Snapshot()
 	for _, sc := range snap.Scopes {
-		if want := map[string]string{"alice/app": "", "bob/app": detailNotConnected}[sc.Scope]; sc.Detail != want {
+		if want := map[string]string{"alice/app": "", "bob/app": DetailNotConnected}[sc.Scope]; sc.Detail != want {
 			t.Errorf("%s reads %q, want %q", sc.Scope, sc.Detail, want)
 		}
 	}

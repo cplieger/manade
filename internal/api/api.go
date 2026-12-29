@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpserver/v3"
@@ -33,6 +34,11 @@ type Options struct {
 	GitHub  GitHub
 	Pool    Pool
 	Joining Joining
+	// Status is what is wrong now.
+	Status Status
+	// Started is when this build, Version, has begun.
+	Started time.Time
+	Version string
 	// Log is nil for slog.Default().
 	Log *slog.Logger
 	// KeyRate is how fast one key may call, zero for httpserver's own.
@@ -64,6 +70,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 			{Name: "hosts", Description: "The machines that run the jobs, and the codes that they join with."},
 			{Name: "profiles", Description: "The kinds of job: what a job runs in, how much it gets, where it may run and for whom."},
 			{Name: "repositories", Description: "The repositories at GitHub whose jobs manade runs or could run."},
+			{Name: "status", Description: "What is wrong now, and what manade does."},
 			{Name: "jobs", Description: "The jobs that run or wait, why they wait, and ending one."},
 			{Name: "runs", Description: "The jobs that have ended, and what failed ones left."},
 			{Name: "journal", Description: "Who did what to manade, and what it did by itself."},
@@ -72,7 +79,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
 	var bindings []httpwire.Binding
-	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, jobs, runs} {
+	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, jobs, runs, state} {
 		rows, own := part(o)
 		t.Endpoints, bindings = append(t.Endpoints, rows...), append(bindings, own...)
 	}

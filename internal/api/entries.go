@@ -44,11 +44,19 @@ func saves(more ...errcode.Code) []errcode.Code {
 
 // saveEntry saves what do makes of the settings, and has the pool run by them.
 func saveEntry(ctx context.Context, o *Options, e *store.EntryEdit, do func(*config.Settings) error) error {
+	if err := putEntry(ctx, o, e, do); err != nil {
+		return err
+	}
+	o.Pool.Running(ctx)
+	return nil
+}
+
+// putEntry is saveEntry without the wait for the pool.
+func putEntry(ctx context.Context, o *Options, e *store.EntryEdit, do func(*config.Settings) error) error {
 	e.By, e.Attempt = *actor(ctx), httpwire.Attempt(ctx)
 	if err := o.Store.EditEntry(ctx, e, do); err != nil {
 		return refused(err, e.Entry)
 	}
-	o.Pool.Running(ctx)
 	return nil
 }
 

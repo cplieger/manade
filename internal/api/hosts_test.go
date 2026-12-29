@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,11 +22,29 @@ type poolNow struct {
 	t     *testing.T
 	store *store.Store
 	now   pool.Snapshot
+	// named says that a code is being made, which holds the machine's name.
+	named bool
+}
+
+// joining tells the pool while it holds a machine's name.
+type joining struct {
+	*enrol.Enrol
+	pool *poolNow
+}
+
+func (j *joining) CreateToken(ctx context.Context, q *enrol.TokenRequest) (enrol.JoinToken, error) {
+	j.pool.named = true
+	defer func() { j.pool.named = false }()
+	return j.Enrol.CreateToken(ctx, q)
 }
 
 func (p *poolNow) Snapshot() pool.Snapshot { return p.now }
 
+// Running waits for a machine's name where the pool lets one of before go.
 func (p *poolNow) Running(ctx context.Context) bool {
+	if p.named {
+		p.t.Error("the pool is waited for by who holds the name it waits for")
+	}
 	st, err := p.store.Settings(ctx)
 	if err != nil {
 		p.t.Error(err)
@@ -74,10 +93,16 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 		t.Errorf("a room with no processor: %d %s, want its field refused", w.Code, w.Body)
 	}
 
-	for _, act := range []string{"pause", "pause", "resume"} {
-		if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/nas/"+act, "")), http.StatusOK); h.Accepting != (act == "resume") || h.Value.Room == nil {
+	paused := ""
+	for i, act := range []string{"pause", "pause", "resume"} {
+		h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/nas/"+act, "")), http.StatusOK)
+		if h.Accepting != (act == "resume") || h.Value.Room == nil {
 			t.Errorf("after %s %+v, want the machine otherwise as it was", act, h)
 		}
+		if i == 1 && h.Tag != paused {
+			t.Error("a pause of a paused machine is another save")
+		}
+		paused = h.Tag
 	}
 
 	a.saved(t, func(s *config.Settings) {
@@ -123,6 +148,10 @@ func TestAMachineOnAnotherComputer(t *testing.T) {
 		t.Errorf("a new code %+v, want another than the first", next)
 	}
 	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/nobody/join", "")), http.StatusNotFound, "host_not_found")
+	if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/cancel-join", "")), http.StatusOK); !h.State.JoinEndsAt.IsZero() {
+		t.Errorf("%+v, want no code open any more", h.State)
+	}
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/nobody/cancel-join", "")), http.StatusNotFound, "host_not_found")
 	for _, name := range []string{"manade-control-plane", "-x"} {
 		w := a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"`+name+`","join":false}`))
 		if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || len(e.Fields) != 1 || e.Fields[0].Path != "name" {
@@ -145,6 +174,20 @@ func TestNoCodeForAMachineThatGoes(t *testing.T) {
 	}
 }
 
+// The last machine that is large enough for a kind of job on every machine can go, and
+// the kind waits for another one.
+func TestTheLargestMachineGoes(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(s *config.Settings) {
+		small := s.Hosts["default"]
+		small.Room = &config.Room{MilliCPUs: 1000, Memory: 1 << 30}
+		s.Hosts["small"] = small
+	})
+	if w := a.serve(a.tagged(t, http.MethodDelete, "/hosts/default", a.host(t, "default").Tag, "")); w.Code != http.StatusNoContent {
+		t.Errorf("taken away: %d %s, want 204", w.Code, w.Body)
+	}
+}
+
 // Whoever may pause machines may not set or add one, and the other way round.
 func TestARightForEachActOnAMachine(t *testing.T) {
 	a := newApp(t)
@@ -164,6 +207,7 @@ func TestEveryAnswerAboutAMachineHasItsShape(t *testing.T) {
 		{Row: "hosts.pause", Request: a.request(t, http.MethodPost, "/hosts/default/pause", "")},
 		{Row: "hosts.resume", Request: a.request(t, http.MethodPost, "/hosts/default/resume", "")},
 		{Row: "hosts.join", Request: a.request(t, http.MethodPost, "/hosts/default/join", "")},
+		{Row: "hosts.cancel_join", Request: a.request(t, http.MethodPost, "/hosts/default/cancel-join", "")},
 		{Row: "hosts.delete", Request: a.tagged(t, http.MethodDelete, "/hosts/default", "old", "")},
 	})
 }
@@ -190,4 +234,36 @@ func TestARepeatedSaveOfAMachineLandsOnce(t *testing.T) {
 			return r
 		},
 	})
+}
+
+func (p *poolNow) Stop(runner string) bool {
+	i := slices.IndexFunc(p.now.Busy, func(b pool.BusyRunner) bool { return b.Name == runner })
+	if i >= 0 {
+		p.now.Busy[i].Ending = true
+	}
+	return i >= 0
+}
+
+func (p *poolNow) StopWaitedFor(host string) int {
+	h := p.at(host)
+	n := h.WaitedFor
+	h.WaitedFor = 0
+	return n
+}
+
+func (p *poolNow) StopLeaving(repository string) int {
+	i := slices.IndexFunc(p.now.Stops, func(s pool.Stop) bool { return s.Repo == repository })
+	n := p.now.Stops[i].Running
+	p.now.Stops[i].Running = 0
+	return n
+}
+
+func (p *poolNow) Check(host string) bool {
+	h := p.at(host)
+	h.CheckAsked = ended
+	return h.Checkable
+}
+
+func (p *poolNow) at(host string) *pool.HostView {
+	return &p.now.Hosts[slices.IndexFunc(p.now.Hosts, func(h pool.HostView) bool { return h.Host == host })]
 }

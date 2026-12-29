@@ -75,6 +75,9 @@ func (f *Finding) StopsHost() bool {
 	return f.Path == hostAddress || strings.HasPrefix(f.Path, "hosts[") && strings.Contains(f.Path, "].network.")
 }
 
+// StopsHostNamed reports a finding for which the host name takes no job.
+func (f *Finding) StopsHostNamed(name string) bool { return f.OfHost(name) && f.StopsHost() }
+
 // OfHost reports a finding against a field of the host name, or against the address
 // all of them dial.
 func (f *Finding) OfHost(name string) bool {
@@ -359,23 +362,16 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 	}
 }
 
-// onEvery judges a profile that every host may serve. Its jobs stay off a host they are
-// too large for, so that refuses them only where no host is large enough.
+// onEvery judges a profile that every host may serve, those to come too. Its jobs stay
+// off a host they are too large for, and wait where none is large enough, so its size is
+// nobody's fault.
 func (f *findings) onEvery(name string, p *Profile, hosts map[string]*placement) {
 	at := ProfilePath(name)
 	if i := slices.Index(p.Hosts, every); len(p.Hosts) > 1 {
 		f.refuse(entry(at+".hosts", i), codeStarAlone, at+".hosts")
 	}
-	small := make([]Finding, 0, len(hosts))
-	fit := len(hosts) == 0
 	for _, hn := range slices.Sorted(maps.Keys(hosts)) {
-		var one findings
-		one.fits(&p.Container, at+".container", hosts[hn], at+".hosts")
-		small, fit = append(small, one.all...), fit || len(one.all) == 0
 		f.placed(name, &p.Container, at+".container", hosts[hn], at+".hosts")
-	}
-	if !fit {
-		f.all = append(f.all, small...)
 	}
 }
 

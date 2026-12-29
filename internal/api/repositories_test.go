@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
@@ -90,6 +91,11 @@ func TestARepositoryThatNoKeyReaches(t *testing.T) {
 	r := a.repository(t, "99")
 	if r.Reached || r.Name != "" || !r.Value.Served {
 		t.Errorf("%+v, want it served and not reached", r)
+	}
+	w := a.serve(a.tagged(t, http.MethodDelete, "/profiles/default", a.profile(t, "default").Tag, ""))
+	refused(t, w, http.StatusConflict, "profile_in_use")
+	if !strings.Contains(w.Body.String(), `"by":["github:99"]`) {
+		t.Errorf("its kind of job taken away: %s, want the repository named", w.Body)
 	}
 	for range 2 { // the second is the first once more, after a lost answer
 		left := want[wire.RepositoryView](t, a.serve(a.tagged(t, http.MethodPut, "/repositories/99", r.Tag, `{"value":{"served":false,"default_profile":"","write_variable":false}}`)), http.StatusOK)

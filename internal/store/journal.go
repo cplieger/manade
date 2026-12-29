@@ -51,6 +51,9 @@ const (
 	// actionJoinTokenCreated is a join token made: subject the host's
 	// name, fact expires_at.
 	actionJoinTokenCreated = "join_token_created" //nolint:gosec // G101: an action code, not a credential
+	// actionJoinTokenCancelled is one that somebody ended before its use: subject the
+	// host's name.
+	actionJoinTokenCancelled = "join_token_cancelled" //nolint:gosec // G101: as above
 	// actionHostEnrolled is an /enrol answered: subject the host's name,
 	// fact rejoin.
 	actionHostEnrolled = "host_enrolled"

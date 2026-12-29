@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/serving"
+	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
 )
@@ -45,6 +46,11 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Summary: "Save a repository", Description: "Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving.",
 			Params: params, Request: reflect.TypeFor[wire.SaveRepository](), Response: view, Codes: saves(codes.RepositoryNotFound),
 		},
+		{
+			Name: "repositories.stop_now", Method: http.MethodPost, Path: one + "/stop-now", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
+			Summary: "End the last jobs of a repository", Description: "Ends the jobs of a repository on the kinds of job that it leaves, so that it is gone there at once. GitHub calls them cancelled. Those on a kind that goes on serving it run on. The answer comes at once, and leaving in repositories.get says how many are left. Without such jobs it changes nothing.",
+			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryNotFound},
+		},
 	}
 	for i := range rows {
 		rows[i].Owners = entryOwners()
@@ -55,7 +61,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			if err != nil {
 				return httpwire.List[wire.RepositoryView]{}, err
 			}
-			return page(c, "repositories.list", all)
+			return offered(ctx, c, "repositories.list", all, c.Query.Offers, (*repository).offer, func(r *repository) wire.RepositoryView { return r.RepositoryView })
 		}),
 		httpwire.Bind("repositories.get", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
 			return repositoryView(ctx, o, c.Params.ID)
@@ -63,12 +69,22 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		httpwire.Bind("repositories.save", func(ctx context.Context, c httpwire.Call[wire.RepositoryParams, httpwire.None, wire.SaveRepository, httpwire.None]) (wire.RepositoryView, error) {
 			return saveRepository(ctx, o, c.Params.ID, c.IfMatch, &c.Body.Value)
 		}),
+		httpwire.Bind("repositories.stop_now", func(ctx context.Context, c repositoryCall) (wire.RepositoryView, error) {
+			r, err := repositoryAt(ctx, o, c.Params.ID)
+			if err != nil {
+				return wire.RepositoryView{}, err
+			}
+			if err := stopAll(ctx, o, r.running, repositoryEntry(config.RepositoryKey(int64(c.Params.ID))), func() { o.Pool.StopLeaving(r.key) }); err != nil {
+				return wire.RepositoryView{}, err
+			}
+			return repositoryView(ctx, o, c.Params.ID)
+		}),
 	}
 }
 
 func saveRepository(ctx context.Context, o *Options, id wire.GitHubID, tag string, v *wire.RepositorySettings) (wire.RepositoryView, error) {
 	key := config.RepositoryKey(int64(id))
-	err := saveEntry(ctx, o, &store.EntryEdit{Entry: repositoryEntry(key), Tag: tag}, func(set *config.Settings) error {
+	err := saveEntry(ctx, o, &store.EntryEdit{Entry: repositoryEntry(key), Whole: true, Tag: tag}, func(set *config.Settings) error {
 		if !v.Served {
 			delete(set.Repositories, key)
 			return nil
@@ -84,7 +100,8 @@ func saveRepository(ctx context.Context, o *Options, id wire.GitHubID, tag strin
 	}
 	r, err := repositoryView(ctx, o, id)
 	if isMissing(err) && !v.Served { // no key reaches it, so nothing of it is left
-		return wire.RepositoryView{ID: id, Running: true, State: wire.RepositoryState{Profiles: []string{}, Leaving: []wire.Leaving{}}}, nil
+		r := repository{ID: id, Running: true, State: wire.RepositoryState{Profiles: []string{}, Leaving: []wire.Leaving{}}}
+		return r.RepositoryView, r.offer(ctx)
 	}
 	return r, err
 }
@@ -96,19 +113,40 @@ func isMissing(err error) bool {
 
 func repositoryEntry(key string) store.Entry { return store.Entry(config.RepositoryPath(key)) }
 
-func repositoryView(ctx context.Context, o *Options, id wire.GitHubID) (wire.RepositoryView, error) {
-	all, err := repositoryViews(ctx, o)
-	if err != nil {
-		return wire.RepositoryView{}, err
-	}
-	i := slices.IndexFunc(all, func(r wire.RepositoryView) bool { return r.ID == id })
-	if i < 0 {
-		return wire.RepositoryView{}, missing(repositoryEntry(config.RepositoryKey(int64(id))))
-	}
-	return all[i], nil
+// repository is a repository, with the pool's key of it and how many jobs it has on the
+// kinds that it leaves.
+type repository struct {
+	key string
+	wire.RepositoryView
+	running int
 }
 
-func repositoryViews(ctx context.Context, o *Options) ([]wire.RepositoryView, error) {
+func (r *repository) offer(ctx context.Context) (err error) {
+	r.Offers, err = httpwire.OffersOf(ctx, wire.RepositoryOffers{StopNow: offerOf(offeredIf(r.running > 0))})
+	return err
+}
+
+func repositoryView(ctx context.Context, o *Options, id wire.GitHubID) (wire.RepositoryView, error) {
+	r, err := repositoryAt(ctx, o, id)
+	if err == nil {
+		err = r.offer(ctx)
+	}
+	return r.RepositoryView, err
+}
+
+func repositoryAt(ctx context.Context, o *Options, id wire.GitHubID) (*repository, error) {
+	all, err := repositoryViews(ctx, o)
+	if err != nil {
+		return &repository{}, err
+	}
+	i := slices.IndexFunc(all, func(r repository) bool { return r.ID == id })
+	if i < 0 {
+		return &repository{}, missing(repositoryEntry(config.RepositoryKey(int64(id))))
+	}
+	return &all[i], nil
+}
+
+func repositoryViews(ctx context.Context, o *Options) ([]repository, error) {
 	known, err := o.Store.Overview(ctx)
 	if err != nil {
 		return nil, err
@@ -119,11 +157,11 @@ func repositoryViews(ctx context.Context, o *Options) ([]wire.RepositoryView, er
 		reached[known.Repositories[i].ID] = &known.Repositories[i]
 	}
 	all := everyRepository(&known)
-	out := make([]wire.RepositoryView, 0, len(all))
+	out := make([]repository, 0, len(all))
 	for _, id := range all {
 		key := config.RepositoryKey(id)
 		set, served := known.Settings.Settings.Repositories[key]
-		v := wire.RepositoryView{
+		v := repository{
 			ID: wire.GitHubID(id), Name: names[id], Tag: known.Tags[repositoryEntry(key)], Invalid: unread(&known, repositoryEntry(key)), Running: snap.Revision == known.Settings.Revision,
 			Value: wire.RepositorySettings{Served: served, DefaultProfile: set.DefaultProfile, WriteVariable: set.WriteVariable},
 			State: wire.RepositoryState{Profiles: []string{}, Leaving: []wire.Leaving{}},
@@ -131,10 +169,10 @@ func repositoryViews(ctx context.Context, o *Options) ([]wire.RepositoryView, er
 		if r := reached[id]; r != nil {
 			v.Reached, v.Private = true, r.Private
 		}
-		uses(&v.State, &known, &snap, id)
+		uses(&v, &known, &snap)
 		out = append(out, v)
 	}
-	slices.SortStableFunc(out, func(a, b wire.RepositoryView) int {
+	slices.SortStableFunc(out, func(a, b repository) int {
 		return cmp.Or(strings.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
 	})
 	return out, nil
@@ -159,8 +197,9 @@ func everyRepository(o *store.Overview) (ids []int64) {
 	return slices.Compact(ids)
 }
 
-// uses fills s with the kinds of job that repository id uses and leaves.
-func uses(s *wire.RepositoryState, o *store.Overview, snap *pool.Snapshot, id int64) {
+// uses fills v with the kinds of job that it uses and leaves.
+func uses(v *repository, o *store.Overview, snap *pool.Snapshot) {
+	s, id := &v.State, int64(v.ID)
 	for _, r := range o.Serves {
 		if r.Repository != id {
 			continue
@@ -171,7 +210,9 @@ func uses(s *wire.RepositoryState, o *store.Overview, snap *pool.Snapshot, id in
 		}
 		l, key := wire.Leaving{Profile: r.Profile, Since: r.Leaving, Ended: !r.Out.IsZero()}, serving.RepoKey(r.Account, id)
 		if i := slices.IndexFunc(snap.Stops, func(st pool.Stop) bool { return st.Repo == key && st.Profile == r.Profile }); i >= 0 {
-			l.Jobs = int32(min(snap.Stops[i].Queued+snap.Stops[i].Assigned, 1<<31-1)) //nolint:gosec // G115: bounded here
+			st := &snap.Stops[i]
+			l.Jobs, l.Running = count(st.Queued+st.Assigned), count(st.Running)
+			v.key, v.running = st.Repo, v.running+st.Running
 		}
 		s.Leaving = append(s.Leaving, l)
 	}

@@ -1,0 +1,146 @@
+// Package status derives what is wrong with manade now, from its store, the pool and its
+// listeners. It keeps nothing but when each condition began.
+package status
+
+import (
+	"slices"
+
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/pool"
+)
+
+// ConditionCode is the kind of a condition.
+type ConditionCode string
+
+// Values are the names of Codes.
+func (ConditionCode) Values() []string { return Codes.Names() }
+
+const (
+	codeHostDisconnected     ConditionCode = "host_disconnected"
+	codeHostCheckFailed      ConditionCode = "host_check_failed"
+	codeHostStopped          ConditionCode = "host_stopped"
+	codeHostSettings         ConditionCode = "host_settings_not_applied"
+	codeHostWaits            ConditionCode = "host_waits_for_jobs"
+	codeHostRoom             ConditionCode = "host_room_too_large"
+	codeHostCertificate      ConditionCode = "host_certificate_not_renewed"
+	codeHostListenerDown     ConditionCode = "host_listener_down"
+	codeProfileStopped       ConditionCode = "profile_stopped"
+	codeProfileNotReady      ConditionCode = "profile_not_ready"
+	codeNoConnection         ConditionCode = "no_connection"
+	codeConnectionUnusable   ConditionCode = "connection_unusable"
+	codeAccountUnreadable    ConditionCode = "account_unreadable"
+	codeAccountRightsMissing ConditionCode = "account_rights_missing"
+	codePlaceNotServed       ConditionCode = "place_not_served"
+	codeRunnerVariableNotSet ConditionCode = "runner_variable_not_set"
+	codeSettingsUnreadable   ConditionCode = "settings_unreadable"
+	codeStoreEndUnknown      ConditionCode = sqlitestore.CondUnknown
+	codeStoreFull            ConditionCode = sqlitestore.CondFull
+	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
+	codeStoreDiskLow         ConditionCode = sqlitestore.CondDiskLow
+	codeStoreLogLong         ConditionCode = sqlitestore.CondLogLong
+	codeRootExpiring         ConditionCode = "tls_root_expiring"
+	codeReissueFailed        ConditionCode = "tls_reissue_failed"
+	codeLeafUnwritten        ConditionCode = "tls_leaf_file_unwritten"
+	codeCandidateRootInvalid ConditionCode = "tls_candidate_root_invalid"
+)
+
+// What an id names.
+const (
+	subjectHost       = "host"
+	subjectProfile    = "profile"
+	subjectConnection = "connection"
+	subjectAccount    = "account"
+	subjectPlace      = "place"
+	subjectRepository = "repository"
+	subjectFile       = "file"
+)
+
+// The facts.
+const (
+	factReason      = "reason"
+	factWaiting     = "waiting_count"
+	factFaults      = "fault_count"
+	factFields      = "field_count"
+	factRights      = "rights"
+	factState       = "state"
+	factNotAfter    = "not_after_at"
+	factFingerprint = "root_fingerprint"
+	factInUse       = "in_use_bytes"
+	factMax         = "max_bytes"
+	factFree        = "free_bytes"
+	factLog         = "log_bytes"
+)
+
+// The reasons of codeProfileNotReady beside a host's own.
+const (
+	reasonNoHost      = "no_host"
+	reasonNoHostReady = "no_host_ready"
+)
+
+func code(name ConditionCode, subject string, level health.Level, meaning string, facts ...health.FactSpec) health.Code {
+	return health.Code{Name: string(name), Subject: subject, Level: level, Meaning: meaning, Facts: facts}
+}
+
+func text(name, meaning string) health.FactSpec {
+	return health.FactSpec{Name: name, Kind: health.FactText, Meaning: meaning}
+}
+
+func number(name, meaning string) health.FactSpec {
+	return health.FactSpec{Name: name, Kind: health.FactNumber, Meaning: meaning}
+}
+
+func reading(f health.FactSpec) health.FactSpec {
+	f.Reading = true
+	return f
+}
+
+// urgent is c for every screen: nothing works until somebody acts.
+func urgent(c health.Code) health.Code {
+	c.Urgent = true
+	return c
+}
+
+// Codes is the closed list of what can be wrong.
+var Codes = slices.Concat(health.Codes{
+	code(codeHostDisconnected, subjectHost, health.LevelProblem, "A machine that should take jobs is not connected."),
+	code(codeHostCheckFailed, subjectHost, health.LevelProblem, "The last check of a machine found that its jobs could reach what they must not, or did not end, so the machine takes no job.",
+		health.FactSpec{Name: factReason, Kind: health.FactText, Values: pool.CheckFailures, Meaning: "How it failed. hosts.get has the checks that did not pass."}),
+	code(codeHostStopped, subjectHost, health.LevelProblem, "The settings of a machine break a rule of its network, or this version cannot read all of them, so it takes no job until somebody saves it.",
+		number(factFaults, "How many fields it is about.")),
+	code(codeHostSettings, subjectHost, health.LevelProblem, "A machine does not run by its settings, so it takes no job.",
+		health.FactSpec{Name: factReason, Kind: health.FactText, Values: []string{"section_refused", "egress_change_failed"}, Meaning: "It refuses them, or they failed to apply and it tries again by itself."}),
+	code(codeHostWaits, subjectHost, health.LevelWarning, "A change of a machine's network waits for the end of the jobs that run there. Until then the machine takes no new one.",
+		reading(number(factWaiting, "How many jobs it waits for."))),
+	code(codeHostRoom, subjectHost, health.LevelProblem, "The room set for a machine's jobs is more than the machine has, so it takes no job."),
+	code(codeHostCertificate, subjectHost, health.LevelProblem, "A machine could not renew its certificate. Once it has ended the machine needs a new join code.",
+		health.FactSpec{Name: factNotAfter, Kind: health.FactInstant, Meaning: "When the certificate ends."}),
+	code(codeHostListenerDown, "", health.LevelProblem, "Machines on other computers cannot connect, since the listener for them is closed. The log says why."),
+	code(codeProfileStopped, subjectProfile, health.LevelProblem, "The settings of a kind of job break a rule that protects something, so its jobs run nowhere until somebody saves it.",
+		number(factFaults, "How many fields break a rule. profiles.get names them.")),
+	code(codeProfileNotReady, subjectProfile, health.LevelProblem, "No machine can start a job of a kind that repositories use.",
+		text(factReason, "no_host where it names none, no_host_ready where none of them takes jobs, else a code for what the first of them waits for.")),
+	urgent(code(codeNoConnection, "", health.LevelProblem, "There is no key for GitHub, so no job runs.")),
+	code(codeConnectionUnusable, subjectConnection, health.LevelProblem, "GitHub does not take a key any more, or the key's text is lost, so none of its accounts is served.",
+		text(factReason, "A code for what is wrong, as connections.get has it.")),
+	code(codeAccountUnreadable, subjectAccount, health.LevelProblem, "A key does not reach an account at GitHub that it serves.",
+		text(factReason, "A code for what is wrong, as connections.get has it.")),
+	code(codeAccountRightsMissing, subjectAccount, health.LevelWarning, "A GitHub App lacks rights at an account that manade needs there.",
+		text(factRights, "The rights as GitHub writes them, with a space between two.")),
+	code(codePlaceNotServed, subjectPlace, health.LevelProblem, "A repository or an organization gets no runner. The id is repository:<GitHub's number> or organization:<GitHub's number>:<kind of job>.",
+		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served.")),
+	code(codeRunnerVariableNotSet, subjectRepository, health.LevelWarning, "The runner variable of a repository is not what it should be, so jobs that name no kind go to GitHub's runners or to none.",
+		health.FactSpec{Name: factState, Kind: health.FactText, Values: []string{"names_no_profile", "forbidden", "failed"}, Meaning: "Somebody has set it to a kind that the repository may not use, the key may not write it, or the writing failed."}),
+	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
+		number(factFields, "How many fields.")),
+	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
+	urgent(code(codeStoreFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.",
+		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit."))),
+	code(codeStoreNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.",
+		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit.")),
+	code(codeStoreDiskLow, subjectFile, health.LevelWarning, "The disk has less room than a file of the store is large, so an update or a backup may not fit.",
+		reading(number(factFree, "The room left on the disk."))),
+	code(codeStoreLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.",
+		reading(number(factLog, "How long the log is."))),
+}, httpserver.ConditionCodes())

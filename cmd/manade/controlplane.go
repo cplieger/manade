@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
@@ -29,6 +30,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -205,10 +207,14 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	srv := hosts.srv
 	rec := history.NewRecorder(st, r.log)
 	reg := pool.NewRegistry(first, &pool.Deps{
-		Links: hostLinks{srv: srv, enrol: hosts.enrol, log: r.log}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
+		Links: hostLinks{srv: srv, enrol: hosts.enrol}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.signal, Log: r.log,
 	})
-	ports, err := openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol})
+	var ports *apiPorts
+	watch := &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
+		return factsNow(ctx, st, &status.Facts{Certs: ports.facts(), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving()})
+	}}
+	ports, err = openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
 	if err != nil {
 		r.log.Error("The control plane could not open its API", "error", err)
 		return 1
@@ -246,6 +252,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 			return nil
 		}
 	})
+	run.start("status", func() error { watch.Run(poolCtx); return nil })
 	run.start("recorder", func() error { rec.Run(after); return nil })
 	run.start("housekeeping", func() error { keeper.Run(after); return nil })
 	source.apply = reg.Apply

@@ -1,10 +1,25 @@
 package api
 
 import (
+	"context"
 	"encoding/binary"
 
 	"github.com/cplieger/go/httpwire"
 )
+
+// offered is the page of all that c asks for, each as view shows it, with what can be
+// done with it where the call asks for that.
+func offered[R, V, P, Q, B, H any](ctx context.Context, c httpwire.Call[P, Q, B, H], row string, all []R, ask bool, offer func(*R, context.Context) error, view func(*R) V) (httpwire.List[V], error) {
+	rows, err := page(c, row, all)
+	out := httpwire.List[V]{Items: make([]V, len(rows.Items)), NextCursor: rows.NextCursor, PrevCursor: rows.PrevCursor, Offset: rows.Offset, Total: rows.Total}
+	for i := range rows.Items {
+		if ask && err == nil {
+			err = offer(&rows.Items[i], ctx)
+		}
+		out.Items[i] = view(&rows.Items[i])
+	}
+	return out, err
+}
 
 // page is one page of all, a list that is at hand whole. Its marker is the place in the
 // list, so a list that changes between two pages can show an item twice or not at all.
