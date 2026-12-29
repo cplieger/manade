@@ -104,16 +104,16 @@ func mayRunCommands(ctx context.Context, p *config.Profile) error {
 	return nil
 }
 
-func addProfile(ctx context.Context, o *Options, n *wire.NewProfile) (out profileAnswer, err error) {
+func addProfile(ctx context.Context, o *Options, n *wire.NewProfile) (profileAnswer, error) {
 	name, p := string(n.Name), config.NewProfile()
 	if !config.IsProfileName(name) {
-		return out, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a kind of job cannot have this name", Fields: []errcode.Field{{Path: "name", Code: errcode.FieldPattern}}}
+		return profileAnswer{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a kind of job cannot have this name", Fields: []errcode.Field{{Path: "name", Code: errcode.FieldPattern}}}
 	}
 	if n.Value != nil {
 		p = *n.Value
 	}
 	if err := mayRunCommands(ctx, &p); err != nil {
-		return out, err
+		return profileAnswer{}, err
 	}
 	if err := saveEntry(ctx, o, &store.EntryEdit{Entry: profileEntry(name)}, func(set *config.Settings) error {
 		if _, had := set.Profiles[name]; had {
@@ -125,11 +125,10 @@ func addProfile(ctx context.Context, o *Options, n *wire.NewProfile) (out profil
 		set.Profiles[name] = p
 		return nil
 	}); err != nil {
-		return out, err
+		return profileAnswer{}, err
 	}
-	out.Location = prefix + "/profiles/" + url.PathEscape(name)
-	out.Body, err = profileView(ctx, o, n.Name)
-	return out, err
+	v, err := profileView(ctx, o, n.Name)
+	return profileAnswer{Location: prefix + "/profiles/" + url.PathEscape(name), Body: v}, err
 }
 
 func removeProfile(ctx context.Context, o *Options, name, tag string) error {

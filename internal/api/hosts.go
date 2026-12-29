@@ -141,26 +141,32 @@ func accepting(o *Options, on bool) httpwire.Handler[wire.HostParams, httpwire.N
 	}
 }
 
-// addHost adds n. A machine that was taken away under the name can still end its last
-// jobs, and is let go first: it must not pass for the new one.
-func addHost(ctx context.Context, o *Options, n *wire.NewHost) (out hostAnswer, err error) {
+// makeWay lets a machine go that was taken away under name and still ends its last jobs:
+// it must not pass for the new one.
+func makeWay(ctx context.Context, o *Options, name string) error {
+	now, err := o.Store.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if _, had := now.Settings.Hosts[name]; had {
+		return errHostThere
+	}
+	return o.Joining.LetGo(ctx, name)
+}
+
+func addHost(ctx context.Context, o *Options, n *wire.NewHost) (hostAnswer, error) {
+	var out hostAnswer
 	name := string(n.Name)
 	if !config.IsHostName(name) || name == hostlink.ControlPlaneName {
 		return out, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a machine cannot have this name", Fields: []errcode.Field{{Path: "name", Code: errcode.FieldPattern}}}
 	}
-	now, err := o.Store.Settings(ctx)
-	if err != nil {
-		return out, err
-	}
-	if _, had := now.Settings.Hosts[name]; had {
-		return out, errHostThere
-	}
-	if err := o.Joining.LetGo(ctx, name); err != nil {
+	if err := makeWay(ctx, o, name); err != nil {
 		return out, err
 	}
 	save := func(ctx context.Context, with func(*store.EnrolTx) error) error {
 		return saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), With: with}, func(set *config.Settings) error { return putHost(set, name, n.Value) })
 	}
+	var err error
 	if !n.Join {
 		err = save(ctx, nil)
 	} else {

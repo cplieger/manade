@@ -121,15 +121,7 @@ func tags(t tx) (map[Entry]string, error) {
 	return out, err
 }
 
-// tagEntries gives a new tag to each entry of set and each repository of known that has
-// none, or of which one of the fields at changed is new, and takes those of what is
-// gone. The tags are drawn, so none comes twice, also not after a restore, which brings
-// none back.
-func tagEntries(t tx, set *config.Settings, known []serving.Repository, changed []string) error {
-	have, err := tags(t)
-	if err != nil {
-		return err
-	}
+func entries(set *config.Settings, known []serving.Repository) []Entry {
 	var all []Entry
 	for name := range set.Hosts {
 		all = append(all, Entry(config.HostPath(name)))
@@ -145,7 +137,19 @@ func tagEntries(t tx, set *config.Settings, known []serving.Repository, changed 
 			all = append(all, Entry(config.RepositoryPath(key)))
 		}
 	}
-	for _, e := range all {
+	return all
+}
+
+// tagEntries gives a new tag to each entry of set and each repository of known that has
+// none, or of which one of the fields at changed is new, and takes those of what is
+// gone. The tags are drawn, so none comes twice, also not after a restore, which brings
+// none back.
+func tagEntries(t tx, set *config.Settings, known []serving.Repository, changed []string) error {
+	have, err := tags(t)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries(set, known) {
 		_, had := have[e]
 		delete(have, e)
 		if had && !slices.ContainsFunc(changed, func(path string) bool {

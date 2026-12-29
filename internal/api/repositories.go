@@ -61,27 +61,32 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			return repositoryView(ctx, o, c.Params.ID)
 		}),
 		httpwire.Bind("repositories.save", func(ctx context.Context, c httpwire.Call[wire.RepositoryParams, httpwire.None, wire.SaveRepository, httpwire.None]) (wire.RepositoryView, error) {
-			key, v := config.RepositoryKey(int64(c.Params.ID)), &c.Body.Value
-			if err := saveEntry(ctx, o, &store.EntryEdit{Entry: repositoryEntry(key), Tag: c.IfMatch}, func(set *config.Settings) error {
-				if !v.Served {
-					delete(set.Repositories, key)
-					return nil
-				}
-				if set.Repositories == nil {
-					set.Repositories = map[string]config.Repository{}
-				}
-				set.Repositories[key] = config.Repository{DefaultProfile: v.DefaultProfile, WriteVariable: v.WriteVariable}
-				return nil
-			}); err != nil && (v.Served || !isMissing(err)) {
-				return wire.RepositoryView{}, err
-			}
-			r, err := repositoryView(ctx, o, c.Params.ID)
-			if isMissing(err) && !v.Served { // no key reaches it, so nothing of it is left
-				return wire.RepositoryView{ID: c.Params.ID, Running: true, State: wire.RepositoryState{Profiles: []string{}, Leaving: []wire.Leaving{}}}, nil
-			}
-			return r, err
+			return saveRepository(ctx, o, c.Params.ID, c.IfMatch, &c.Body.Value)
 		}),
 	}
+}
+
+func saveRepository(ctx context.Context, o *Options, id wire.GitHubID, tag string, v *wire.RepositorySettings) (wire.RepositoryView, error) {
+	key := config.RepositoryKey(int64(id))
+	err := saveEntry(ctx, o, &store.EntryEdit{Entry: repositoryEntry(key), Tag: tag}, func(set *config.Settings) error {
+		if !v.Served {
+			delete(set.Repositories, key)
+			return nil
+		}
+		if set.Repositories == nil {
+			set.Repositories = map[string]config.Repository{}
+		}
+		set.Repositories[key] = config.Repository{DefaultProfile: v.DefaultProfile, WriteVariable: v.WriteVariable}
+		return nil
+	})
+	if err != nil && (v.Served || !isMissing(err)) {
+		return wire.RepositoryView{}, err
+	}
+	r, err := repositoryView(ctx, o, id)
+	if isMissing(err) && !v.Served { // no key reaches it, so nothing of it is left
+		return wire.RepositoryView{ID: id, Running: true, State: wire.RepositoryState{Profiles: []string{}, Leaving: []wire.Leaving{}}}, nil
+	}
+	return r, err
 }
 
 func isMissing(err error) bool {

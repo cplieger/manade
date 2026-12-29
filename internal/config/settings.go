@@ -270,10 +270,8 @@ func NewHost() Host { return Host{Accepting: true, DNS: slices.Clone(DefaultDNS)
 func NewProfile() Profile {
 	return Profile{
 		Access: []string{every}, Hosts: []string{every},
-		Container: Container{
-			Image: "base", MilliCPUs: 2000, Memory: 4 << 30, PIDs: 4096,
-			MaxLifetime: MillisOf(DefaultMaxLifetime), IdleTimeout: MillisOf(10 * time.Minute),
-		},
+		Image: "base", MilliCPUs: 2000, Memory: 4 << 30, PIDs: 4096,
+		MaxLifetime: MillisOf(DefaultMaxLifetime), IdleTimeout: MillisOf(10 * time.Minute),
 	}
 }
 
