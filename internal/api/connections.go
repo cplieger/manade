@@ -168,7 +168,7 @@ func view(c *store.Credential, known *store.Connections, serves map[int64]string
 	}
 	for i := range known.Also {
 		if a := &known.Also[i]; a.Credential == c.Key {
-			v.AlsoReaches = append(v.AlsoReaches, wire.ReachedAccount{ID: wire.GitHubID(a.ID), Name: a.Name, Organization: a.Organization, Problem: a.Problem, Connection: wire.ConnectionKey(serves[a.ID])})
+			v.AlsoReaches = append(v.AlsoReaches, wire.ReachedAccount{ID: wire.GitHubID(a.ID), Name: a.Name, Organization: a.Organization, Missing: a.Missing, Problem: a.Problem, Connection: wire.ConnectionKey(serves[a.ID])})
 		}
 	}
 	return v

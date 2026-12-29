@@ -36,10 +36,11 @@ const (
 type Account struct {
 	// ReadAt is when its last whole reading began, zero before one.
 	ReadAt time.Time
-	// Credential is the key it was read with, and Binding that one's when the reading
-	// began: what comes back once the key has another text or is gone is not saved.
-	Credential string
-	Binding    int64
+	// Credential is the key it was read with. Binding is that one's when the reading
+	// began, and Taken is Store.Taken then: what comes back once the key has another
+	// text or is gone, or somebody has handed the account over, is not saved.
+	Credential     string
+	Binding, Taken int64
 	// Missing are the rights the App lacks there, "administration:write".
 	Missing []string
 	// Problem is a code that says why it cannot be read, "" for none.
@@ -135,6 +136,9 @@ func (s *Store) RemoveConnection(ctx context.Context, key string, expected int64
 	return ok && err == nil, err
 }
 
+// ProblemOthers is a key all of whose accounts have another key.
+const ProblemOthers = "accounts_have_a_key"
+
 // NoteCredential records why the key named key cannot be read, where it still has
 // binding.
 func (s *Store) NoteCredential(ctx context.Context, key string, binding int64, problem string) error {
@@ -157,10 +161,10 @@ func (s *Store) NoteReached(ctx context.Context, key string, binding int64, prob
 			return err
 		}
 		for i := range also {
-			a := &also[i] // which the key can have been given since
-			if err := t.exec(`insert into reached(credential, account, name, organization, problem) select ?, ?, ?, ?, ?
+			a := &also[i]
+			if err := t.exec(`insert into reached(credential, account, name, organization, missing, problem) select ?, ?, ?, ?, ?, ?
 				where not exists (select 1 from accounts where number = ? and credential = ?)`,
-				key, a.ID, a.Name, a.Organization, a.Problem, a.ID, key); err != nil {
+				key, a.ID, a.Name, a.Organization, strings.Join(a.Missing, " "), a.Problem, a.ID, key); err != nil {
 				return err
 			}
 		}
@@ -171,6 +175,15 @@ func (s *Store) NoteReached(ctx context.Context, key string, binding int64, prob
 func noteProblem(t tx, key string, binding int64, problem string) (now bool, err error) {
 	if now, err = has(t, key, binding); err != nil || !now {
 		return false, err
+	}
+	if problem == ProblemOthers {
+		_, given, err := sqlitestore.One(t.ctx, t, one, `select 1 from accounts where credential = ? and problem = '' limit 1`, key)
+		if err != nil {
+			return false, err
+		}
+		if given { // since it was read
+			problem = ""
+		}
 	}
 	return true, t.exec(`update credentials set problem = ? where key = ? and problem <> ?`, problem, key, problem)
 }
@@ -195,11 +208,17 @@ func accounts(t tx) ([]Account, error) {
 		var at sql.NullInt64
 		var missing string
 		err = rows.Scan(&a.ID, &a.Credential, &a.Name, &a.Organization, &a.Installation, &at, &missing, &a.Problem)
-		if a.ReadAt = timeOf(at); missing != "" {
-			a.Missing = strings.Fields(missing)
-		}
+		a.ReadAt, a.Missing = timeOf(at), rights(missing)
 		return a, err
 	}, `select number, credential, name, organization, installation, read_at, missing, problem from accounts order by name, number`)
+}
+
+// rights is the list that a column holds with spaces between, nil for an empty one.
+func rights(column string) []string {
+	if column == "" {
+		return nil
+	}
+	return strings.Fields(column)
 }
 
 func repositories(ctx context.Context, q sqlitestore.Queryer) ([]serving.Repository, error) {
@@ -269,7 +288,7 @@ func (s *Store) NoteAccount(ctx context.Context, a *Account) (own bool, err erro
 // not.
 func putAccount(t tx, a *Account, read time.Time) error {
 	return errors.Join(
-		t.exec(`insert into accounts(number, credential, name, organization, installation, read_at, missing, problem) values(?, ?, ?, ?, ?, ?, ?, ?)
+		t.exec(`insert into accounts(number, credential, name, organization, installation, read_at, taken, missing, problem) values(?, ?, ?, ?, ?, ?, 0, ?, ?)
 			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
 				installation = excluded.installation, read_at = coalesce(excluded.read_at, read_at), missing = excluded.missing, problem = excluded.problem`,
 			a.ID, a.Credential, a.Name, a.Organization, a.Installation, ms(read), strings.Join(a.Missing, " "), a.Problem),
@@ -277,9 +296,23 @@ func putAccount(t tx, a *Account, read time.Time) error {
 	)
 }
 
+// Taken answers a number that grows each time somebody hands an account over.
+func (s *Store) Taken(ctx context.Context) (n int64, err error) {
+	err = s.read(ctx, func(t tx) error {
+		n, err = taken(t)
+		return err
+	})
+	return n, err
+}
+
+func taken(t tx) (n int64, err error) {
+	err = t.QueryRowContext(t.ctx, `select coalesce(max(taken), 0) from accounts`).Scan(&n)
+	return n, err
+}
+
 // own runs save where a's key has the account or no key has it, and still has the text
-// that a was read with, and reports that. What was read before the account was read
-// last is not saved: a key can have taken it meanwhile.
+// that a was read with, and reports that. A reading that began before the account was
+// handed over last saves nothing.
 func (s *Store) own(ctx context.Context, a *Account, save func(tx) error) (own bool, err error) {
 	err = s.save(ctx, func(t tx) error {
 		now, fault := has(t, a.Credential, a.Binding)
@@ -290,7 +323,7 @@ func (s *Store) own(ctx context.Context, a *Account, save func(tx) error) (own b
 		if own = fault == nil && now && !other; !own {
 			return fault
 		}
-		_, late, fault := sqlitestore.One(t.ctx, t, one, `select 1 from accounts where number = ? and credential = ? and read_at > ?`, a.ID, a.Credential, ms(a.ReadAt))
+		_, late, fault := sqlitestore.One(t.ctx, t, one, `select 1 from accounts where number = ? and taken > ?`, a.ID, a.Taken)
 		if fault != nil || late {
 			return fault
 		}
@@ -330,12 +363,17 @@ func (s *Store) TakeAccount(ctx context.Context, a *Account, repos []serving.Rep
 		if ok, err = has(t, a.Credential, a.Binding); err != nil || !ok {
 			return err
 		}
+		n, err := taken(t)
+		if err != nil {
+			return err
+		}
 		return errors.Join(
-			t.exec(`insert into reached(credential, account, name, organization, problem)
-				select credentials.key, number, accounts.name, organization, '' from accounts join credentials on credentials.key = accounts.credential
+			t.exec(`insert into reached(credential, account, name, organization, missing, problem)
+				select credentials.key, number, accounts.name, organization, missing, '' from accounts join credentials on credentials.key = accounts.credential
 				where number = ? and credentials.key <> ? and accounts.problem = '' and credentials.problem = ''
 				on conflict do nothing`, a.ID, a.Credential),
 			s.saveReading(t, a, repos),
+			t.exec(`update accounts set taken = ? where number = ?`, n+1, a.ID),
 			t.exec(`update credentials set problem = '' where key = ?`, a.Credential),
 		)
 	})
@@ -344,9 +382,11 @@ func (s *Store) TakeAccount(ctx context.Context, a *Account, repos []serving.Rep
 
 func reached(t tx) ([]Account, error) {
 	return sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (a Account, err error) {
-		err = rows.Scan(&a.Credential, &a.ID, &a.Name, &a.Organization, &a.Problem)
+		var missing string
+		err = rows.Scan(&a.Credential, &a.ID, &a.Name, &a.Organization, &missing, &a.Problem)
+		a.Missing = rights(missing)
 		return a, err
-	}, `select credential, account, name, organization, problem from reached order by credential, name, account`)
+	}, `select credential, account, name, organization, missing, problem from reached order by credential, name, account`)
 }
 
 // Connections is every key for GitHub with what it reaches, at one moment.

@@ -331,8 +331,8 @@ func TestASecondKeyIsToldThatTheAccountsHaveOne(t *testing.T) {
 	if err != nil || len(known) != 2 || known[0].Credential != "token-key" || known[1].Credential != "token-key" {
 		t.Errorf("accounts %+v, %v; want both with the token", known, err)
 	}
-	if app, token := r.problem("app-key"), r.problem("token-key"); app != problemOthers || token != "" {
-		t.Errorf("the App says %q and the token %q, want %q and nothing", app, token, problemOthers)
+	if app, token := r.problem("app-key"), r.problem("token-key"); app != store.ProblemOthers || token != "" {
+		t.Errorf("the App says %q and the token %q, want %q and nothing", app, token, store.ProblemOthers)
 	}
 	if err := drop(t.Context(), r.st, "token-key"); err != nil {
 		t.Fatal(err)
@@ -389,7 +389,10 @@ func TestAReadingWhoseKeyGoesSavesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	began := r.reader.began()
+	began, err := r.reader.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 	found, err := r.reader.reach(t.Context(), &key, began)
 	if err != nil || len(found) != 2 {
 		t.Fatalf("reached %+v, %v; want alice and acme", found, err)
@@ -415,13 +418,15 @@ func TestAHandoverBesideAReadingStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	began := r.reader.began()
+	began, err := r.reader.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 	found, err := r.reader.reach(t.Context(), &key, began)
 	if err != nil || len(found) != 1 {
 		t.Fatalf("reached %+v, %v; want alice", found, err)
 	}
 	r.github(usual(), aliceOwner, acmeOwner)
-	r.now = r.now.Add(time.Second)
 	if ok, why, err := r.reader.Take(t.Context(), &key, acme); !ok || err != nil {
 		t.Fatalf("Take = %v, %q, %v; want acme taken", ok, why, err)
 	}
@@ -441,12 +446,12 @@ func TestAnAccountThatAKeyMayNotReadYet(t *testing.T) {
 	r.saveToken()
 	r.read()
 	r.github(usual())
-	r.gh.Apps.AddInstallation(&githubtest.Installation{ID: 102, Account: acmeOwner, SuspendedAt: r.now})
+	r.gh.Apps.AddInstallation(&githubtest.Installation{ID: 102, Account: acmeOwner, SuspendedAt: r.now, Permissions: map[string]string{"actions": "read", "actions_variables": "write"}})
 	r.saveApp()
 	r.read()
 	c, err := r.st.Connections(t.Context())
-	if err != nil || len(c.Also) != 1 || c.Also[0].ID != acme || c.Also[0].Problem != problemSuspended {
-		t.Errorf("reached too: %+v, %v; want acme, suspended", c.Also, err)
+	if err != nil || len(c.Also) != 1 || c.Also[0].ID != acme || c.Also[0].Problem != problemSuspended || !slices.Equal(c.Also[0].Missing, []string{"organization_self_hosted_runners:write"}) {
+		t.Errorf("reached too: %+v, %v; want acme, suspended, without the right to its runners", c.Also, err)
 	}
 	key, _, err := r.st.Credential(t.Context(), "app-key")
 	if err != nil {

@@ -37,6 +37,7 @@ create table accounts(
 	organization integer not null check(organization in (0, 1)),
 	installation integer not null,
 	read_at integer, -- when its last whole reading began
+	taken integer not null, -- a number that grows with each account a person hands over, 0 for none
 	missing text not null, -- the rights its App lacks there, with a space between
 	problem text not null
 ) strict;
@@ -53,6 +54,7 @@ create table reached( -- the accounts a key reaches too, though another serves t
 	account integer not null,
 	name text not null,
 	organization integer not null check(organization in (0, 1)),
+	missing text not null,
 	problem text not null,
 	primary key(credential, account)
 ) strict, without rowid;

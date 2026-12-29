@@ -330,31 +330,47 @@ func TestAReadingThatEndsAfterItsKeyIsDropped(t *testing.T) {
 	}
 }
 
-// A reading of a key that began before the key took the account knows nothing of it,
-// and takes nothing from it.
+// A reading that began before somebody handed the account over knows nothing of that,
+// and takes nothing back, also once the key that got it is gone.
 func TestAnOlderReadingTakesNothingBack(t *testing.T) {
 	s := newStoreWithKey(t)
 	app := []serving.Repository{{ID: 11, Name: "app", Private: true}}
-	if err := errors.Join(serve(t, s, 11), saved(s.TakeAccount(t.Context(), reading(1, "alice", at.Add(time.Minute)), app))); err != nil {
+	taken := func() int64 {
+		t.Helper()
+		n, err := s.Taken(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	old := reading(1, "alice", at.Add(time.Hour)) // by a clock that was set back since
+	old.Problem, old.Taken = "not_installed", taken()
+	second := reading(1, "alice", at)
+	second.Credential = "second"
+	if err := errors.Join(
+		serve(t, s, 11), saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil)),
+		s.PutCredential(t.Context(), &Credential{Key: "second", Name: "second", Kind: CredentialToken, Binding: 7, Sealed: "sealed"}),
+		saved(s.TakeAccount(t.Context(), second, app)), saved(s.RemoveConnection(t.Context(), "second", 7)),
+	); err != nil {
 		t.Fatal(err)
 	}
 	before, err := s.GitHub(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := reading(1, "alice", at)
-	old.Problem = "not_installed"
 	if err := errors.Join(saved(s.NoteAccount(t.Context(), old)), saved(s.SaveReading(t.Context(), old, nil))); err != nil {
 		t.Fatal(err)
 	}
 	if after, err := s.GitHub(t.Context()); err != nil || !reflect.DeepEqual(after, before) {
 		t.Errorf("after the older reading %+v, %v\nwant %+v", after, err, before)
 	}
-	if err := saved(s.SaveReading(t.Context(), reading(1, "alice", at.Add(time.Hour)), nil)); err != nil {
+	later := reading(1, "alice", at)
+	later.Taken = taken()
+	if err := saved(s.SaveReading(t.Context(), later, nil)); err != nil {
 		t.Fatal(err)
 	}
-	if after, err := s.GitHub(t.Context()); err != nil || len(after.Repositories) != 0 {
-		t.Errorf("after a later one %+v, %v; want no repository", after.Repositories, err)
+	if after, err := s.GitHub(t.Context()); err != nil || len(after.Repositories) != 0 || after.Accounts[0].Credential != "key" {
+		t.Errorf("after a later one %+v, %v; want the account with the key again, and no repository", after, err)
 	}
 }
 
@@ -372,7 +388,7 @@ func TestAnAccountGoesToAnotherKey(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newStoreWithKey(t)
 			taken := reading(1, "alice", at.Add(time.Hour))
-			taken.Credential, taken.Binding, taken.Installation = "second", 9, 5
+			taken.Credential, taken.Binding, taken.Installation, taken.Missing = "second", 9, 5, []string{"actions:read"}
 			noted := reading(1, "alice", at)
 			noted.Problem = tc.account
 			if err := errors.Join(
@@ -401,7 +417,7 @@ func TestAnAccountGoesToAnotherKey(t *testing.T) {
 				}
 			}
 			check("taken")
-			if err := s.NoteReached(t.Context(), "second", 9, "", []Account{*taken}); err != nil {
+			if err := s.NoteReached(t.Context(), "second", 9, ProblemOthers, []Account{*taken}); err != nil {
 				t.Fatal(err)
 			}
 			check("after a reading of its key from before")
