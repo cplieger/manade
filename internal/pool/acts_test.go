@@ -1,6 +1,8 @@
 package pool
 
 import (
+	"context"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -51,12 +53,29 @@ func TestAJobIsEnded(t *testing.T) {
 	if r.reg.Stop("nobody") {
 		t.Error("a runner that is not there was ended")
 	}
+	if got := r.reg.Snapshot().Busy; !slices.Equal(got, []BusyRunner{{Name: name}}) {
+		t.Errorf("at work %+v, want the one with a job", got)
+	}
 	first, again := r.reg.Stop(name), r.reg.Stop(name)
 	if !first || !again {
 		t.Error("the job is not known, want it ended, also when it is asked for twice")
 	}
+	if got := r.reg.Snapshot().Busy; !slices.Equal(got, []BusyRunner{{Name: name, Ending: true}}) {
+		t.Errorf("at work %+v, want it ending", got)
+	}
 	if !r.ended(t, name) {
 		t.Errorf("exits %+v, want the job stopped", r.runs.exitOf(name))
+	}
+}
+
+// A job that ends for a reason of the pool's own keeps it.
+func TestAnEndingJobKeepsItsReason(t *testing.T) {
+	t.Parallel()
+	r, name := withJobs(t, app)
+	rr := r.small().runners[name]
+	rr.closing = exitLifetime
+	if !r.reg.Stop(name) || rr.closing != exitLifetime {
+		t.Errorf("it ends as %q, want %q", rr.closing, exitLifetime)
 	}
 }
 
@@ -67,8 +86,11 @@ func TestTheJobsThatAChangeWaitsForAreEnded(t *testing.T) {
 	if n := r.reg.StopWaitedFor("default"); n != 0 {
 		t.Errorf("%d jobs ended while no change waits", n)
 	}
-	r.hosts[0].set(func(f *fakeHost) { f.waitingFor = []string{name} })
+	r.hosts[0].set(func(f *fakeHost) { f.waitingFor = slices.Collect(maps.Keys(f.runs)) })
 	r.pass()
+	if n := r.view("default").WaitedFor; n != 1 {
+		t.Errorf("waits for %d jobs, want the runner with a job alone", n)
+	}
 	if n := r.reg.StopWaitedFor("nas"); n != 0 {
 		t.Errorf("%d jobs ended for a host that is not there", n)
 	}
@@ -98,6 +120,11 @@ func TestTheJobsOfALeavingRepositoryAreEnded(t *testing.T) {
 				cfg.Repos[0].Profiles, cfg.Repos[0].Leaving = nil, []string{"small"}
 				r.apply(cfg)
 				r.pass()
+			}
+			if tc.leaves {
+				if got := r.reg.Snapshot().Stops; len(got) != 1 || got[0].Running != tc.want {
+					t.Errorf("leaving %+v, want %d jobs that can be ended", got, tc.want)
+				}
 			}
 			if n := r.reg.StopLeaving(r.cfg.Repos[0].Key); n != tc.want {
 				t.Fatalf("%d jobs ended, want %d", n, tc.want)
@@ -169,4 +196,32 @@ func TestAnImageIsLookedFor(t *testing.T) {
 	if n := r.reg.PullImage(t.Context(), "nobody"); n != 0 || len(r.reg.Snapshot().Pulls) != 1 {
 		t.Errorf("%d hosts look for the image of a profile that is not there", n)
 	}
+}
+
+// A check that somebody asks for while one runs is the next one.
+func TestAHostIsCheckedAnewWhileOneRuns(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, oneHost())
+	r.pass()
+	if h := r.view("default"); !h.CheckEnded.IsZero() {
+		t.Errorf("ended at %v before anybody asked", h.CheckEnded)
+	}
+	asked := false
+	r.reg.Check("default")
+	r.hosts[0].set(func(f *fakeHost) {
+		f.probe = func(context.Context) (hostapi.ProbeReport, error) {
+			if r.now = r.now.Add(time.Second); !asked {
+				asked = r.reg.Check("default")
+			}
+			return hostapi.ProbeReport{Proven: true}, nil
+		}
+	})
+	r.prove()
+	if h := r.view("default"); !asked || !h.CheckEnded.IsZero() {
+		t.Errorf("asked %v, ended at %v; want the running one not counted", asked, h.CheckEnded)
+	}
+	r.prove()
+	if h := r.view("default"); h.CheckEnded != r.now {
+		t.Errorf("ended at %v, want %v by the next one", h.CheckEnded, r.now)
+}
 }

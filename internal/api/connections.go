@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -55,7 +56,7 @@ func connector(o *Options) (*httpwire.Adapter, error) {
 		},
 		Draft: func(_ context.Context, key string, c *wire.Connection) (*forgewire.Draft, error) {
 			if !health.ValidID(key) { // status.get names it by this
-				return nil, &httpwire.Error{Code: httpwire.CodeInvalidPath, Message: "a key for GitHub is named by at most 128 small letters, digits, dots, colons, dashes and underscores", Fields: []errcode.Field{{Path: "key", Code: errcode.FieldPattern}}}
+				return nil, fmt.Errorf("%w: a key for GitHub is named by at most 128 small letters, digits, dots, colons, dashes and underscores", forgewire.ErrDraftInvalid)
 			}
 			return &forgewire.Draft{Connection: o.GitHub.Connection(), Keep: forgewire.Keep{Credential: c.Keep}}, nil
 		},

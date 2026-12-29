@@ -302,7 +302,7 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 	defer g.mu.Unlock()
 	h.probing, h.stopProbe = "", nil
 	now := g.now()
-	if !h.asked.After(began) && h.answered.IsZero() {
+	if !h.asked.IsZero() && !h.asked.After(began) && h.answered.IsZero() {
 		h.answered = now
 	}
 	was := h.serving(now)
