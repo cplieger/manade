@@ -55,6 +55,15 @@ func (s *Store) Runs(ctx context.Context, q *RunsQuery, from *Place, backward bo
 	return out, err
 }
 
+// OpenRuns answers the runs that have not ended, the oldest first.
+func (s *Store) OpenRuns(ctx context.Context) (out []Run, err error) {
+	err = s.read(ctx, func(t tx) error {
+		out, err = sqlitestore.All(t.ctx, t, scanRun, `select `+runColumns+` from runs where ended_at is null order by coalesce(queued_at, seen_at), request`)
+		return err
+	})
+	return out, err
+}
+
 // JournalQuery is which lines of the journal somebody asks for. An empty field asks for
 // all.
 type JournalQuery struct{ Action, Subject string }

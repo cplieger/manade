@@ -50,7 +50,8 @@ func TestAJobIsEnded(t *testing.T) {
 	if r.reg.Stop("nobody") {
 		t.Error("a runner that is not there was ended")
 	}
-	if !r.reg.Stop(name) || !r.reg.Stop(name) {
+	first, again := r.reg.Stop(name), r.reg.Stop(name)
+	if !first || !again {
 		t.Error("the job is not known, want it ended, also when it is asked for twice")
 	}
 	if !r.ended(t, name) {

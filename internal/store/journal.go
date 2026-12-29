@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // JournalEntry is one journal row: a change to this file's state, an
 // operator's or the pool's own, written in that change's transaction.
@@ -62,10 +65,27 @@ const (
 	actionAccountTaken      = "account_taken"
 )
 
+// The acts that a call asks the pool for.
+const (
+	// ActJobStopped is a job somebody has ended: subject its repository, facts job, id,
+	// profile and host.
+	ActJobStopped = "job_stopped"
+	// ActJobsStopped is all jobs that a machine's change waited for, or those of a
+	// repository on the profiles that it leaves: subject the entry of the settings.
+	ActJobsStopped = "jobs_stopped"
+)
+
 // The journal's outcomes.
 const (
 	outcomeDone = "done"
 )
+
+// Note journals act, which by has asked the pool for: such an act changes no row.
+func (s *Store) Note(ctx context.Context, by *Actor, act, subject string, facts map[string]string) error {
+	return s.save(ctx, func(t tx) error {
+		return write(t, &JournalEntry{At: now(), Actor: *by, Action: act, Subject: subject, Outcome: outcomeDone, Facts: facts})
+	})
+}
 
 // write appends e to the journal in t's save.
 func write(t tx, e *JournalEntry) error {

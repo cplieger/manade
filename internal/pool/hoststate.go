@@ -56,6 +56,6 @@ func (g *generation) noteState(i int) {
 	if s == h.noted && d == h.notedDetail {
 		return
 	}
-	h.noted, h.notedDetail = s, d
+	h.noted, h.notedDetail, h.notedAt = s, d, now
 	g.d.Hosts.State(h.cfg.Name, now, s, d)
 }

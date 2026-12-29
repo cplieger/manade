@@ -54,6 +54,7 @@ type host struct {
 	// noted is the state last handed to the history, with notedDetail.
 	noted       HostState
 	notedDetail string
+	notedAt     time.Time
 	// ready holds, by profile index, the readiness st reports.
 	ready []bool
 	// seq numbers the host's POST answers and list beginnings, so a list
@@ -122,7 +123,7 @@ func (h *host) carry(o *host) {
 	h.provedAt, h.probing, h.probeUntil, h.failed = o.provedAt, o.probing, o.probeUntil, o.failed
 	h.asked, h.answered = o.asked, o.answered
 	h.reachable, h.judged, h.settled = o.reachable, o.judged, o.settled
-	h.noted, h.notedDetail = o.noted, o.notedDetail
+	h.noted, h.notedDetail, h.notedAt = o.noted, o.notedDetail, o.notedAt
 }
 
 // stopping reports a host that was told to stop and lets its jobs finish.

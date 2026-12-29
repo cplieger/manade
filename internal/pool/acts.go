@@ -14,22 +14,47 @@ import (
 // Stop ends the job on the runner named name, and reports whether it runs one. GitHub
 // calls the job cancelled.
 func (r *Registry) Stop(name string) bool {
-	return r.current().end(func(rr *runner, _ string) bool { return rr.name == name }) > 0
-}
-
-// StopWaitedFor ends the jobs that a change of host's settings waits for, and answers how
-// many they are.
-func (r *Registry) StopWaitedFor(host string) int {
 	g := r.current()
 	g.mu.Lock()
-	var names []string
-	for _, h := range g.hosts {
-		if h.cfg.Name == host && h.st != nil {
-			names = slices.Clone(h.st.Section.Waiting)
+	defer g.mu.Unlock()
+	return g.end(func(rr *runner, _ string) bool { return rr.name == name }) > 0
+}
+
+// StopWaitedFor ends the jobs that a change of the settings of the host named name waits for, and answers how
+// many they are.
+func (r *Registry) StopWaitedFor(name string) int {
+	g := r.current()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	i := slices.IndexFunc(g.hosts, func(h *host) bool { return h.cfg.Name == name })
+	if i < 0 {
+		return 0
+	}
+	names := g.hosts[i].waited()
+	return g.end(func(rr *runner, _ string) bool { return slices.Contains(names, rr.name) })
+}
+
+// waited are the runners that a change of h's settings waits for.
+func (h *host) waited() []string {
+	if h.st == nil || !h.reachable {
+		return nil
+	}
+	return h.st.Section.Waiting
+}
+
+// busyAmong counts the runners of names that have a job; g.mu is held.
+func (g *generation) busyAmong(names []string) (n int) {
+	if len(names) == 0 {
+		return 0
+	}
+	for _, b := range g.l.books {
+		for _, r := range b.runners {
+			if r.state == busy && slices.Contains(names, r.name) {
+				n++
+			}
 		}
 	}
-	g.mu.Unlock()
-	return g.end(func(rr *runner, _ string) bool { return slices.Contains(names, rr.name) })
+	return n
 }
 
 // StopLeaving ends the jobs of the repository named key on the profiles that it leaves,
@@ -41,10 +66,13 @@ func (r *Registry) StopLeaving(key string) int {
 		return 0
 	}
 	rp := &g.cfg.Repos[i]
-	return g.end(func(rr *runner, profile string) bool {
-		return urlform.EqualASCIIFold(rr.repository, rp.Name) && slices.Contains(rp.Leaving, profile)
-	})
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.end(func(rr *runner, profile string) bool { return slices.Contains(rp.Leaving, profile) && rr.runs(rp) })
 }
+
+// runs reports that a message named rp as the repository of r's job.
+func (r *runner) runs(rp *config.Repo) bool { return urlform.EqualASCIIFold(r.repository, rp.Name) }
 
 // Check has host checked again for what its jobs can reach, and reports whether it can
 // be: one that does not answer cannot.
@@ -63,10 +91,8 @@ func (r *Registry) Check(host string) bool {
 }
 
 // end marks each runner with a job that match names, by its profile too, and has its host
-// end it.
+// end it; g.mu is held.
 func (g *generation) end(match func(r *runner, profile string) bool) (n int) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	for _, b := range g.l.books {
 		for _, r := range b.runners {
 			if r.state != busy || !match(r, b.ss.Profile) {

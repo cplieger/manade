@@ -64,6 +64,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 			{Name: "hosts", Description: "The machines that run the jobs, and the codes that they join with."},
 			{Name: "profiles", Description: "The kinds of job: what a job runs in, how much it gets, where it may run and for whom."},
 			{Name: "repositories", Description: "The repositories at GitHub whose jobs manade runs or could run."},
+			{Name: "jobs", Description: "The jobs that run or wait, why they wait, and ending one."},
 			{Name: "runs", Description: "The jobs that have ended, and what failed ones left."},
 			{Name: "journal", Description: "Who did what to manade, and what it did by itself."},
 			{Name: "connections", Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
@@ -71,7 +72,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
 	var bindings []httpwire.Binding
-	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, runs} {
+	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, jobs, runs} {
 		rows, own := part(o)
 		t.Endpoints, bindings = append(t.Endpoints, rows...), append(bindings, own...)
 	}

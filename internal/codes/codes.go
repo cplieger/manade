@@ -68,6 +68,13 @@ const (
 	RepositoryNotFound errcode.Code = "repository_not_found"
 	// RunNotFound is a finished job that is not there, or that left nothing.
 	RunNotFound errcode.Code = "run_not_found"
+	// JobNotFound is a job that neither runs nor waits, JobNotStarted one with no runner
+	// yet, and JobOutOfReach one on a machine that does not answer.
+	JobNotFound   errcode.Code = "job_not_found"
+	JobNotStarted errcode.Code = "job_not_started"
+	JobOutOfReach errcode.Code = "job_out_of_reach"
+	// HostNotUp is a machine that is not connected, or that is still starting.
+	HostNotUp errcode.Code = "host_not_up"
 )
 
 // NotReached says why a key does not get an account.
@@ -96,6 +103,10 @@ var own = map[errcode.Code]httpwire.Spec{
 	ProfileNotFound:     {Status: http.StatusNotFound, Remediation: "List the kinds of job, and name one of them.", NoEffect: true},
 	RepositoryNotFound:  {Status: http.StatusNotFound, Remediation: "List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.", NoEffect: true},
 	RunNotFound:         {Status: http.StatusNotFound, Remediation: "List the finished jobs, and name one of them. What a failed one left goes earlier than its line.", NoEffect: true},
+	JobNotFound:         {Status: http.StatusNotFound, Remediation: "List the jobs that run or wait, or read the finished job of this number.", NoEffect: true},
+	JobNotStarted:       {Status: http.StatusConflict, Remediation: "Cancel its workflow run at GitHub, or try again once the job runs.", NoEffect: true},
+	JobOutOfReach:       {Status: http.StatusConflict, Remediation: "Bring the machine back, or cancel the workflow run at GitHub.", NoEffect: true},
+	HostNotUp:           {Status: http.StatusConflict, Remediation: "Try again once the machine is connected and has its settings.", NoEffect: true},
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Update the host or the control plane, whichever is behind.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},
 	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join token was made for."},

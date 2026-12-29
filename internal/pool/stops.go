@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/serving"
 )
@@ -22,7 +23,9 @@ type Stop struct {
 	scope               string
 	repository, account int64
 	Queued, Assigned    int
-	Ended               bool
+	// Running is how many of its jobs Registry.StopLeaving would end.
+	Running int
+	Ended   bool
 }
 
 // settler writes down what the pool has read of repositories that leave a profile:
@@ -52,6 +55,11 @@ func (g *generation) stops() []Stop {
 				st.scope = sc.cfg.Key
 			}
 			g.count(&st, r)
+			for _, b := range g.l.books {
+				if b.ss.Profile == profile {
+					st.Running += b.jobsAt(r.cfg)
+				}
+			}
 			out = append(out, st)
 		}
 	}
@@ -85,6 +93,16 @@ func (g *generation) count(st *Stop, r *repo) {
 	// A job the reads did not list had started, so a poll after them counts it.
 	empty := r.empty[st.Profile]
 	st.Ended = !r.routed.IsZero() && empty.After(r.routed) && b.asg.at.After(empty) && st.Queued == 0 && st.Assigned == 0
+}
+
+// jobsAt counts the runners of b with a job of rp.
+func (b *book) jobsAt(rp *config.Repo) (n int) {
+	for _, r := range b.runners {
+		if r.state == busy && r.runs(rp) {
+			n++
+		}
+	}
+	return n
 }
 
 // works reports a runner of b with a job.
