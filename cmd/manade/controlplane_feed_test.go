@@ -484,6 +484,39 @@ func TestAReadingSomebodyAskedForEnds(t *testing.T) {
 	}
 }
 
+// A reading of the accounts that hangs shows once its lease is over, and each key it
+// goes on to, and each wait for the next reading, renews the lease.
+func TestAHungReadingOfTheAccountsShows(t *testing.T) {
+	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())
+	connectTo(t, fakeAt(t, "app"))
+	saveToken(t, st, secrets, "key", "text")
+	a, _ := feedOver(t, st, secrets)
+	if !a.Healthy() {
+		t.Error("unhealthy before it began")
+	}
+	since := func(d time.Duration) {
+		at := time.Now().Add(-d)
+		a.beat.Store(&at)
+	}
+	if since(accountsLease - time.Minute); !a.Healthy() {
+		t.Error("unhealthy within its lease")
+	}
+	for name, goOn := range map[string]func() error{
+		"the next key": func() error { return a.read(t.Context()) },
+		"the wait":     func() error { a.wait(t.Context(), 0); return nil },
+	} {
+		if since(accountsLease + time.Minute); a.Healthy() {
+			t.Errorf("%s: healthy past its lease", name)
+		}
+		if err := goOn(); err != nil {
+			t.Fatal(err)
+		}
+		if !a.Healthy() {
+			t.Errorf("%s: it did not renew the lease", name)
+		}
+	}
+}
+
 // A reading has ended once what it found is saved, and not where the store failed.
 func TestAReadingThatIsNotSavedHasNotEnded(t *testing.T) {
 	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())

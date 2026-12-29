@@ -13,7 +13,7 @@ import (
 // cpParts is what the control plane's checks read once its store has
 // opened. Each signal holds its own lease.
 type cpParts struct {
-	store, hosts, recorder, housekeeper health.Signal
+	store, hosts, recorder, housekeeper, accounts health.Signal
 	// serving is /readyz's host listener signal and fails while the TLS
 	// accept loop is held; hosts, /healthz's, passes it, since a restart
 	// does not open the pool CA.
@@ -137,5 +137,6 @@ func (h *cpHealth) checks() []health.Check {
 		{Signal: set(func(p *cpParts) bool { return p.pool().Applied }), Reason: "a settings change has been applying for more than 10 minutes"},
 		{Signal: set(func(p *cpParts) bool { return p.recorder.Healthy() }), Reason: "the history has not written its queued messages for 2 minutes"},
 		{Signal: set(func(p *cpParts) bool { return p.housekeeper.Healthy() }), Reason: "the housekeeper has not finished a run for 2 hours"},
+		{Signal: set(func(p *cpParts) bool { return p.accounts.Healthy() }), Reason: "the reading of the accounts at GitHub has hung for an hour"},
 	}, outage...)
 }

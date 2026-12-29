@@ -29,6 +29,9 @@ const (
 	// readAccountsEvery is how often what the keys reach is read again, and
 	// readAccountsRetry how soon where the store failed.
 	readAccountsEvery, readAccountsRetry = 10 * time.Minute, time.Minute
+	// accountsLease is how long run may take for one key, far longer than the limits
+	// of its requests allow: past it, run hangs.
+	accountsLease = time.Hour
 	// custodyWait bounds the wait for the keys' last saves at the end.
 	custodyWait = 10 * time.Second
 	// runWait bounds the wait for the pool to run by new settings, which can be as
@@ -53,6 +56,8 @@ type feed struct {
 	// places are those of the last reading. The pool asks for one also where
 	// nothing it serves changed.
 	places atomic.Pointer[serving.Places]
+	// beat is when run last went on, nil before it began.
+	beat atomic.Pointer[time.Time]
 	// apply hands the pool its settings and answers what closes once it runs by
 	// them; set before run and save.
 	apply func(*pool.Settings) <-chan struct{}
@@ -150,6 +155,18 @@ func (a *feed) run(ctx context.Context) {
 	}
 }
 
+// goesOn renews run's lease.
+func (a *feed) goesOn() {
+	now := time.Now()
+	a.beat.Store(&now)
+}
+
+// Healthy reports false once run has hung for longer than accountsLease.
+func (a *feed) Healthy() bool {
+	at := a.beat.Load()
+	return at == nil || time.Since(*at) <= accountsLease
+}
+
 // wait returns once the next reading is due, and saves meanwhile what has ended.
 func (a *feed) wait(ctx context.Context, next time.Duration) {
 	due := time.NewTimer(next)
@@ -160,6 +177,7 @@ func (a *feed) wait(ctx context.Context, next time.Duration) {
 			a.r.log.Error("The store failed while the end of a repository's jobs was saved, so it is saved again in a minute", "error", err)
 			retry = time.After(readAccountsRetry)
 		}
+		a.goesOn()
 		select {
 		case <-ctx.Done():
 			return
@@ -237,6 +255,7 @@ func (a *feed) read(ctx context.Context) error {
 	_, fault := a.publish(ctx)
 	err = errors.Join(err, fault)
 	for i := range keys {
+		a.goesOn()
 		began := time.Now()
 		if fault = a.readKey(ctx, keys[i].Key); fault == nil {
 			a.noteReading(keys[i].Key, began)
