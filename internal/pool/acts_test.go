@@ -1,0 +1,145 @@
+package pool
+
+import (
+	"testing"
+	"time"
+
+	"github.com/cplieger/manade/internal/github"
+	"github.com/cplieger/manade/internal/hostapi"
+)
+
+// withJobs is a pool on one host with a runner at work, a job of repository, and one that
+// waits for a job. It answers the first one's name.
+func withJobs(t *testing.T, repository string) (r *rig, name string) {
+	t.Helper()
+	r = newRig(t, oneHost())
+	b := r.small()
+	r.assign(b, 1, 0)
+	r.pass()
+	name = r.hosts[0].running()[0]
+	r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, Runner: name, Name: "a", RunID: 1, Repository: repository})
+	r.assign(b, 2, 1)
+	r.pass()
+	if n := len(r.hosts[0].running()); n != 2 {
+		t.Fatalf("%d runners, want one at work and one waiting", n)
+	}
+	return r, name
+}
+
+// ended reports whether the job on runner name was ended as somebody asked, and that the
+// other runner is still there.
+func (r *rig) ended(t *testing.T, name string) bool {
+	t.Helper()
+	r.pass()
+	x := r.runs.exitOf(name)
+	if left := len(r.hosts[0].running()); left != 2-len(x) {
+		t.Errorf("%d runners left after %d exits, want the other one untouched", left, len(x))
+	}
+	return len(x) == 1 && x[0].Reason == exitStopped && r.m.exits[exitStopped] == 1
+}
+
+// Somebody ends one job. A runner that has none is no job to end.
+func TestAJobIsEnded(t *testing.T) {
+	t.Parallel()
+	r, name := withJobs(t, app)
+	for _, other := range r.hosts[0].running() {
+		if other != name && r.reg.Stop(other) {
+			t.Error("a runner with no job was ended")
+		}
+	}
+	if r.reg.Stop("nobody") {
+		t.Error("a runner that is not there was ended")
+	}
+	if !r.reg.Stop(name) || !r.reg.Stop(name) {
+		t.Error("the job is not known, want it ended, also when it is asked for twice")
+	}
+	if !r.ended(t, name) {
+		t.Errorf("exits %+v, want the job stopped", r.runs.exitOf(name))
+	}
+}
+
+// The jobs that a change of a host's settings waits for are those the host names.
+func TestTheJobsThatAChangeWaitsForAreEnded(t *testing.T) {
+	t.Parallel()
+	r, name := withJobs(t, app)
+	if n := r.reg.StopWaitedFor("default"); n != 0 {
+		t.Errorf("%d jobs ended while no change waits", n)
+	}
+	r.hosts[0].set(func(f *fakeHost) { f.waitingFor = []string{name} })
+	r.pass()
+	if n := r.reg.StopWaitedFor("nas"); n != 0 {
+		t.Errorf("%d jobs ended for a host that is not there", n)
+	}
+	if n := r.reg.StopWaitedFor("default"); n != 1 || !r.ended(t, name) {
+		t.Errorf("%d jobs ended, exits %+v; want the one waited for", n, r.runs.exitOf(name))
+	}
+}
+
+// The jobs of a repository that leaves a profile are ended there, and no other's.
+func TestTheJobsOfALeavingRepositoryAreEnded(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		repository string
+		leaves     bool
+		want       int
+	}{
+		"its own":              {"the " + app, true, 1},
+		"another repository's": {"acme/other", true, 0},
+		"one no message named": {"", true, 0},
+		"one that stays":       {"the " + app, false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, runner := withJobs(t, tc.repository)
+			if tc.leaves {
+				cfg := cloneConfig(r.cfg)
+				cfg.Repos[0].Profiles, cfg.Repos[0].Leaving = nil, []string{"small"}
+				r.apply(cfg)
+				r.pass()
+			}
+			if n := r.reg.StopLeaving(r.cfg.Repos[0].Key); n != tc.want {
+				t.Fatalf("%d jobs ended, want %d", n, tc.want)
+			}
+			r.pass()
+			if got := len(r.runs.exitOf(runner)); got != tc.want {
+				t.Errorf("%d exits, want %d", got, tc.want)
+			}
+		})
+	}
+	r, _ := withJobs(t, "the "+app)
+	if n := r.reg.StopLeaving("nobody"); n != 0 {
+		t.Errorf("%d jobs of a repository that is not there ended", n)
+	}
+}
+
+// A check that somebody asks for has ended once one that began after that has.
+func TestAHostIsCheckedWhenAsked(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, oneHost())
+	r.pass()
+	probes := func() (n int) {
+		r.hosts[0].set(func(f *fakeHost) { n = f.probes })
+		return n
+	}
+	before := probes()
+	if !r.view("default").CheckAsked.IsZero() || r.reg.Check("nobody") {
+		t.Error("a check was asked for before anybody did, or of a host that is not there")
+	}
+	r.now = r.now.Add(time.Minute)
+	if !r.reg.Check("default") {
+		t.Fatal("a host that answers cannot be checked")
+	}
+	if h := r.view("default"); h.CheckAsked != r.now || !h.CheckEnded.IsZero() || !h.Serving {
+		t.Errorf("asked %+v, want the check open, and the host at work meanwhile", h)
+	}
+	r.now = r.now.Add(time.Second)
+	r.prove()
+	if h := r.view("default"); h.CheckEnded != r.now || probes() != before+1 {
+		t.Errorf("ended at %v after %d checks, want it ended by one more", h.CheckEnded, probes()-before)
+	}
+	r.hosts[0].set(func(f *fakeHost) { f.notUp = hostapi.ErrWaitingForSection })
+	r.pass()
+	if r.reg.Check("default") {
+		t.Error("a host with no settings was checked")
+	}
+}

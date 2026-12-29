@@ -85,6 +85,9 @@ type HostView struct {
 	// passed, zero while none holds; ProbeUntil is the deadline of a probe
 	// in flight, zero while none runs.
 	ProvedAt, ProbeUntil time.Time
+	// CheckAsked is when somebody asked for a check last, and CheckEnded when one that
+	// began after that ended, both zero before.
+	CheckAsked, CheckEnded time.Time
 	// Reconciled is when the host's reconcile loop last ended a pass, and
 	// ReconcileDue the deadline of its lease, which time inside a host or
 	// GitHub call does not count against; both are zero before its first.
@@ -163,7 +166,7 @@ func (g *generation) hostView(i int, now time.Time) HostView {
 	_, connected := g.d.Links.Host(h.cfg.Name)
 	v := HostView{
 		Host: h.cfg.Name, Seen: h.st, Probe: h.report, Reconciled: h.passed, ReconcileDue: h.beat.Add(reconcileLease),
-		ImageRefresh: g.cfg.Pool.ImageRefresh.Duration(), Connected: connected, Serving: h.serving(now), Accepting: h.cfg.Accepting,
+		ImageRefresh: g.cfg.Pool.ImageRefresh.Duration(), Connected: connected, CheckAsked: h.asked, CheckEnded: h.answered, Serving: h.serving(now), Accepting: h.cfg.Accepting,
 		EgressOpen: h.cfg.Egress.Open, ProbeFailed: h.fprint != "" && h.failed == h.fprint,
 	}
 	v.State, v.Detail = stateOf(h, now)

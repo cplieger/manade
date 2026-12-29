@@ -154,6 +154,8 @@ type fakeHost struct {
 	// pending and refused are the sections it holds and refuses beside it;
 	// delivery, set, is its answer to a delivery, each kept in delivered.
 	pending, refused string
+	// waitingFor names the runners that its pending section waits for.
+	waitingFor []string
 	// letGo reports that the pool holds it no more.
 	letGo     bool
 	delivery  error
@@ -234,7 +236,7 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 		return hostapi.Status{InstanceID: f.instance(), Section: hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionWaiting), Hash: f.section}}, nil
 	}
 	h, _ := f.cfg.Host(f.name)
-	sec := hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section, PendingHash: f.pending}
+	sec := hostapi.SectionStatus{State: cmp.Or(f.state, hostapi.SectionRunning), Hash: f.section, PendingHash: f.pending, Waiting: f.waitingFor}
 	if f.refused != "" {
 		sec.Refused = &hostapi.SectionRefusal{Hash: f.refused}
 	}

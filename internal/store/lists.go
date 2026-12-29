@@ -84,7 +84,7 @@ func (s *Store) Journal(ctx context.Context, q *JournalQuery, from *Place, backw
 func scanJournal(rows *sql.Rows) (e JournalEntry, err error) {
 	var at sql.NullInt64
 	var facts string
-	if err = rows.Scan(&e.ID, &at, &e.Actor.Kind, &e.Actor.ID, &e.Actor.Name, &e.Action, &e.Subject, &e.Outcome, &facts); err != nil {
+	if err := rows.Scan(&e.ID, &at, &e.Actor.Kind, &e.Actor.ID, &e.Actor.Name, &e.Action, &e.Subject, &e.Outcome, &facts); err != nil {
 		return e, err
 	}
 	e.At = timeOf(at)

@@ -30,6 +30,9 @@ type host struct {
 	// provedAt is when the proof in proved passed, and probeUntil the
 	// deadline of the probe of probing.
 	beat, passed, provedAt, probeUntil time.Time
+	// asked is when somebody asked for a check last, and answered when one that began
+	// after that ended, zero before.
+	asked, answered time.Time
 	// judgedAt is when the host last took or refused its section; refusal is
 	// why it refuses it, "" once it runs it, and undelivered why sending it
 	// failed, "" once it did not. The host's pass alone uses them.
@@ -117,6 +120,7 @@ func (h *host) carry(o *host) {
 	h.st, h.report, h.beat, h.passed, h.seq = o.st, o.report, o.beat, o.passed, o.seq
 	h.proved, h.instance, h.fprint, h.tried, h.failure = o.proved, o.instance, o.fprint, o.tried, o.failure
 	h.provedAt, h.probing, h.probeUntil, h.failed = o.provedAt, o.probing, o.probeUntil, o.failed
+	h.asked, h.answered = o.asked, o.answered
 	h.reachable, h.judged, h.settled = o.reachable, o.judged, o.settled
 	h.noted, h.notedDetail = o.noted, o.notedDetail
 }
@@ -276,7 +280,8 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 	fp, deadline := h.fprint, h.st.ProbeDeadline.Duration()
 	pctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	h.tried, h.probing, h.probeUntil, h.stopProbe = fp, fp, g.now().Add(deadline), stop
+	began := g.now()
+	h.tried, h.probing, h.probeUntil, h.stopProbe = fp, fp, began.Add(deadline), stop
 	g.mu.Unlock()
 	r, err := g.api(i).Probe(pctx, deadline)
 	if pctx.Err() != nil || errors.Is(err, hostapi.ErrProbeCancelled) {
@@ -293,6 +298,9 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 	defer g.mu.Unlock()
 	h.probing, h.stopProbe = "", nil
 	now := g.now()
+	if !h.asked.After(began) && h.answered.IsZero() {
+		h.answered = now
+	}
 	was := h.serving(now)
 	switch {
 	case why == "" && h.fprint == fp:

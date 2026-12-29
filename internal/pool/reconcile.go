@@ -465,7 +465,7 @@ func (g *generation) judgeRunning(b *book, r *runner, spare bool) *action {
 	}
 	pr, now := &g.cfg.Profiles[b.profile], g.now()
 	switch {
-	case r.closing == exitLifetime || now.Sub(r.created) > pr.MaxLifetime.Duration():
+	case r.closing == exitLifetime || r.closing == exitStopped || now.Sub(r.created) > pr.MaxLifetime.Duration():
 		return &action{kind: actExpire, b: b, r: r}
 	case r.state == busy:
 		return nil
@@ -692,15 +692,21 @@ func (g *generation) retire(ctx context.Context, a *action) {
 	g.log.Info("Removed an idle runner", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 }
 
-// expire removes a runner past its profile's max_lifetime.
+// expire removes a runner past its profile's max_lifetime, or one whose job somebody
+// ended.
 func (g *generation) expire(ctx context.Context, a *action) {
 	g.mu.Lock()
-	a.r.closing = exitLifetime
+	reason := cmp.Or(a.r.closing, exitLifetime)
+	a.r.closing = reason
 	g.mu.Unlock()
 	if !g.remove(ctx, a.r.host, a.r.name) {
 		return
 	}
-	g.closeRecord(ctx, a.b, a.r, exitLifetime, true, nil)
+	g.closeRecord(ctx, a.b, a.r, reason, true, nil)
+	if reason == exitStopped {
+		g.log.Info("A job was ended as somebody asked", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
+		return
+	}
 	g.log.Warn("A runner passed its profile's max_lifetime, so it was removed", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 }
 
