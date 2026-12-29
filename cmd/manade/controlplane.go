@@ -226,7 +226,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.All, Housekeeping: keeper.Due})
-	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper})
+	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})
 
 	run := loops{stop: stopPool, log: r.log}
 	run.start("hosts listener", func() error {
