@@ -256,9 +256,11 @@ type set struct {
 	// polled is when its last good poll ended; retryAt holds starts back
 	// after a failed JIT config.
 	polled, retryAt time.Time
-	// assigned holds, by runner request, the jobs that wait here for a runner,
-	// where an organization's repositories share the scale set.
-	assigned map[int64]assignedJob
+	// assigned holds, by ID, the jobs that wait here for a runner, where an
+	// organization's repositories share the scale set.
+	assigned map[string]assignedJob
+	// queued is when GitHub queued each assigned job that has not ended, by ID.
+	queued map[string]time.Time
 	// holder is the owner GitHub named for a held session.
 	holder string
 	// held reports a session another process holds; lost, a scale set
@@ -467,7 +469,7 @@ func (g *generation) retryEnsure(ctx context.Context) {
 
 // addSet records a scale set Ensure found or created; g.mu is held.
 func (g *generation) addSet(ss github.ScaleSet) *set {
-	s := &set{scope: g.scopes[ss.Scope], assigned: map[int64]assignedJob{}}
+	s := &set{scope: g.scopes[ss.Scope], assigned: map[string]assignedJob{}, queued: map[string]time.Time{}}
 	g.sets[g.l.addBook(ss)] = s
 	return s
 }
@@ -632,7 +634,7 @@ func (g *generation) takeBook(old *generation, ob *book, at []int) {
 	if nb != nil {
 		nb.carry(ob, at, g.l.profiles[nb.profile].hosts)
 		s, os := g.sets[nb], old.sets[ob]
-		s.polled, s.retryAt, s.held, s.lost, s.holder, s.assigned = os.polled, os.retryAt, os.held, s.lost || os.lost, os.holder, os.assigned
+		s.polled, s.retryAt, s.held, s.lost, s.holder, s.assigned, s.queued = os.polled, os.retryAt, os.held, s.lost || os.lost, os.holder, os.assigned, os.queued
 		if s.lost {
 			wake(g.reensure)
 		}

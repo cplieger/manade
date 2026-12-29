@@ -106,7 +106,7 @@ func TestListenPollsAndAcks(t *testing.T) {
 			t.Fatalf("first poll = idle %v, stats %+v, %d events; want the batch of 50 with its statistics", p.Idle, p.Stats, len(p.Events))
 		}
 		e := p.Events[49]
-		if e.Kind != Assigned || e.RunID != 1049 || e.Name != "build 49" || !e.Queued.Equal(time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)) {
+		if e.Kind != Assigned || e.RunID != 1049 || e.Name != "build 49" || !e.Queued.IsZero() {
 			t.Errorf("last event = %+v, want build 49 of run 1049 assigned", e)
 		}
 	})
@@ -118,7 +118,7 @@ func TestListenPollsAndAcks(t *testing.T) {
 		if ev[0].Kind != Started || ev[0].Runner != "manade-small-1" || ev[0].RunID != 1000 {
 			t.Errorf("started = %+v", ev[0])
 		}
-		if e := ev[0]; e.RequestID != 10000 || e.Repository != "acme/app" || e.Trigger != "push" ||
+		if e := ev[0]; e.ID != "job-1000" || e.Repository != "acme/app" || e.Trigger != "push" ||
 			e.WorkflowRef != "acme/app/.github/workflows/ci.yaml@refs/heads/main" ||
 			!e.Assigned.Equal(time.Date(2026, 11, 10, 8, 0, 10, 0, time.UTC)) || !e.RunnerAssigned.Equal(time.Date(2026, 11, 10, 8, 0, 30, 0, time.UTC)) {
 			t.Errorf("started = %+v, want the job's request, repository, workflow, trigger and both assignments", e)

@@ -45,19 +45,18 @@ func reassignment(e *github.Event) bool {
 // the row's: the pool's latest covers every wait before it.
 func job(h *store.HistoryTx, m *jobMsg) error {
 	e, at := &m.e, m.at
-	id := uint64(e.RequestID) //nolint:gosec // a request ID is positive; job drops any other
-	r, found, err := h.Run(id)
+	r, found, err := h.RunOfJob(e.ID)
 	if err != nil {
 		return err
 	}
 	if reassignment(e) {
 		if found && r.Runner == "" && r.EndedAt.IsZero() {
-			return h.DeleteRun(id)
+			return h.DeleteRun(r.ID)
 		}
 		return nil
 	}
 	if !found {
-		r = store.Run{ID: id, SeenAt: at, Scope: m.ss.Name, Profile: m.ss.Profile}
+		r = store.Run{Key: e.ID, SeenAt: at, Scope: m.ss.Name, Profile: m.ss.Profile}
 	}
 	describe(&r, e)
 	if m.waited != "" {

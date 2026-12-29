@@ -1,6 +1,7 @@
 package history
 
 import (
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -53,7 +54,7 @@ func recorder(t *testing.T, at *time.Time) (*Recorder, *store.Store) {
 // acme/app's ci workflow, started by a push.
 func message(kind github.EventKind, id int64, runner, result string) github.Event {
 	e := github.Event{
-		Kind: kind, RequestID: id, RunID: 41, Name: "build", Repository: "acme/app",
+		Kind: kind, ID: fmt.Sprint(id), RunID: 41, Name: "build", Repository: "acme/app",
 		WorkflowRef: "acme/app/.github/workflows/ci.yaml@refs/heads/main", Trigger: "push",
 		Queued: queued, Assigned: queued.Add(10 * time.Second), Runner: runner, Result: result,
 	}
@@ -76,13 +77,13 @@ func exitOf(runner string, reason pool.ExitReason, code int, at time.Time) *pool
 	return &pool.RunnerExit{At: at, Code: &code, Host: "nas", Runner: runner, Reason: reason}
 }
 
-// run answers request id's row.
+// run answers the row of the job with the ID id.
 func run(t *testing.T, st *store.Store, id uint64) (store.Run, bool) {
 	t.Helper()
 	var r store.Run
 	var found bool
 	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) (err error) {
-		r, found, err = h.Run(id)
+		r, found, err = h.RunOfJob(fmt.Sprint(id))
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -90,13 +91,17 @@ func run(t *testing.T, st *store.Store, id uint64) (store.Run, bool) {
 	return r, found
 }
 
-// blob answers run id's evidence.
+// blob answers what that job left.
 func blob(t *testing.T, st *store.Store, id uint64) (store.Blob, bool) {
 	t.Helper()
 	var b store.Blob
 	var found bool
-	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) (err error) {
-		b, found, err = h.Blob(id)
+	if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+		r, _, err := h.RunOfJob(fmt.Sprint(id))
+		if err != nil {
+			return err
+		}
+		b, found, err = h.Blob(r.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)

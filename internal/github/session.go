@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,6 +48,7 @@ const (
 // Event is one job message. Name, Runner, Result, Repository,
 // WorkflowRef and Trigger are GitHub's text.
 type Event struct {
+	// Queued is zero from GitHub, whose queue alone says it: the pool fills it in.
 	// Assigned is when GitHub gave the job to the scale set, RunnerAssigned
 	// when a runner took it.
 	Queued, Assigned, RunnerAssigned, Finished time.Time
@@ -57,10 +59,11 @@ type Event struct {
 	// Repository is owner/name; Trigger is the event that started the
 	// workflow run.
 	Repository, WorkflowRef, Trigger string
-	// RequestID is the runner request, unique per job attempt.
-	RequestID int64
-	RunID     int64
-	Kind      EventKind
+	// ID is the job's from its assignment to its end. One that GitHub takes back and
+	// assigns anew has another then. GitHub's runner request ID is 0 in every message.
+	ID    string
+	RunID int64
+	Kind  EventKind
 }
 
 // Poll is one poll GitHub answered. Stats is nil when the answer carried
@@ -363,7 +366,7 @@ func statsOf(st *scaleset.RunnerScaleSetStatistic) *Stats {
 
 func event(k EventKind, b *scaleset.JobMessageBase, runner, result string) Event {
 	return Event{
-		Kind: k, RequestID: b.RunnerRequestID, RunID: b.WorkflowRunID, Name: b.JobDisplayName, Runner: runner, Result: result,
+		Kind: k, ID: cmp.Or(b.JobID, strconv.FormatInt(b.WorkflowRunID, 10)+"/"+b.JobDisplayName), RunID: b.WorkflowRunID, Name: b.JobDisplayName, Runner: runner, Result: result,
 		Repository: b.OwnerName + "/" + b.RepositoryName, WorkflowRef: b.JobWorkflowRef, Trigger: b.EventName,
 		Queued: b.QueueTime, Assigned: b.ScaleSetAssignTime, RunnerAssigned: b.RunnerAssignTime, Finished: b.FinishTime,
 	}

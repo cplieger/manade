@@ -41,7 +41,7 @@ func (RunResult) Values() []string {
 // Bytes bounds one.
 func (RunResult) Bytes() (least, most int) { return 1, 16 }
 
-// RunID is GitHub's number for one attempt of a job.
+// RunID is manade's own number of a job, or GitHub's of a workflow run.
 type RunID int64
 
 // Range is what a page can hold exactly.
