@@ -63,19 +63,22 @@ type JobStatsQuery struct {
 // JobStats is how one job of a workflow went in the window.
 type JobStats struct {
 	Repository string `json:"repository"`
-	// Workflow is the workflow's file as GitHub names it, without the branch.
+	// Workflow is the file that has the job, as GitHub names it, without the branch. For a
+	// workflow that others call that is the called one, so its callers in a repository are
+	// counted together.
 	Workflow string `json:"workflow,omitempty"`
 	Job      string `json:"job"`
 	Profile  string `json:"profile"`
 	// Runs are all that ended, Failed those that GitHub calls failed, and OutOfMemory
-	// those that ended because their kind has too little.
+	// those that had too little, by what their kind had then.
 	Runs        int32 `json:"runs"`
 	Failed      int32 `json:"failed"`
 	OutOfMemory int32 `json:"out_of_memory"`
-	// RunnerTime is how long they ran together.
+	// RunnerTime is how long they ran together. One whose runner was lost adds nothing.
 	RunnerTime config.Millis `json:"runner_time_ms"`
-	Waited     Times         `json:"waited"`
-	Ran        Times         `json:"ran"`
+	// Waited and Ran are left out where nobody knows any.
+	Waited *Times `json:"waited,omitempty"`
+	Ran    *Times `json:"ran,omitempty"`
 	// Used is left out where no machine said it.
 	Used *JobUsage `json:"used,omitempty"`
 }
@@ -86,18 +89,20 @@ type Times struct {
 	P95    config.Millis `json:"p95_ms"`
 }
 
-// JobUsage is what a job used, beside what its kind has now, which is left out where the
-// kind is gone.
+// JobUsage is what a job used, beside what its kind has now. What nobody knows is left out,
+// and so is a kind that is gone. Where the kind had something else before, the runs from
+// then do not compare with it.
 type JobUsage struct {
 	// Measured is how many of the runs a machine measured the memory of.
 	Measured int32 `json:"measured"`
-	// Memory is the most that 95 of 100 runs used at any moment, and MostMemory the most of
-	// all. One that ran out of memory needed more than it says.
-	Memory     config.Amount `json:"p95_memory_bytes"`
-	MostMemory config.Amount `json:"most_memory_bytes"`
+	// Memory is what 95 of 100 runs stayed within, and MostMemory the most of all, each by
+	// the highest of a look every second, without what the machine keeps of files. One that
+	// ran out of memory needed more than it says.
+	Memory     config.Amount `json:"p95_memory_bytes,omitempty"`
+	MostMemory config.Amount `json:"most_memory_bytes,omitempty"`
 	OfMemory   config.Amount `json:"of_memory_bytes,omitempty"`
-	// Processors are used on average over the whole time, in thousandths of one. A job can
-	// have used many more for a while.
-	Processors   config.Amount `json:"milli_cpus"`
+	// Processors are in thousandths of one: a run counts with its average while it ran, and
+	// 95 of 100 runs stayed within this. A run can have used many more for a while.
+	Processors   config.Amount `json:"p95_milli_cpus,omitempty"`
 	OfProcessors config.Amount `json:"of_milli_cpus,omitempty"`
 }

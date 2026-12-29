@@ -3178,9 +3178,7 @@
           "runs",
           "failed",
           "out_of_memory",
-          "runner_time_ms",
-          "waited",
-          "ran"
+          "runner_time_ms"
         ],
         "type": "object"
       },
@@ -3190,11 +3188,6 @@
           "measured": {
             "maximum": 2147483647,
             "minimum": -2147483648,
-            "type": "integer"
-          },
-          "milli_cpus": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
             "type": "integer"
           },
           "most_memory_bytes": {
@@ -3216,13 +3209,15 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "p95_milli_cpus": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
-          "measured",
-          "p95_memory_bytes",
-          "most_memory_bytes",
-          "milli_cpus"
+          "measured"
         ],
         "type": "object"
       },
@@ -47469,7 +47464,7 @@
     },
     "/api/stats/jobs": {
       "get": {
-        "description": "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the most at any moment, processors an average over the whole time, which says nothing on a short rush. The order is that of the moment, so a job can change its place between two pages.",
+        "description": "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the highest of a look every second, and processors an average of each run, which says nothing on a short rush. A repository that was renamed is two. The order is that of the moment, so a job can change its place between two pages.",
         "operationId": "stats.jobs",
         "parameters": [
           {

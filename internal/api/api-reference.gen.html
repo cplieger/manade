@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="37837d91a2dd660b">
+<meta name="document-digest" content="4653e6d16d494a69">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -6428,7 +6428,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opStatsJobs"><code>GET /api/stats/jobs</code> stats.jobs</h3>
 <p>Count the finished jobs of each job</p>
-<p>Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the most at any moment, processors an average over the whole time, which says nothing on a short rush. The order is that of the moment, so a job can change its place between two pages.</p>
+<p>Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the highest of a look every second, and processors an average of each run, which says nothing on a short rush. A repository that was renamed is two. The order is that of the moment, so a job can change its place between two pages.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -8059,12 +8059,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>job</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>out_of_memory</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>profile</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>ran</code></td><td><a href="#shapeTimes"><code>Times</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>ran</code></td><td><a href="#shapeTimes"><code>Times</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>repository</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>runner_time_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>31536000000</code></td></tr>
 <tr><td><code>runs</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>used</code></td><td><a href="#shapeJobUsage"><code>JobUsage</code></a></td><td>no</td><td></td></tr>
-<tr><td><code>waited</code></td><td><a href="#shapeTimes"><code>Times</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>waited</code></td><td><a href="#shapeTimes"><code>Times</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>workflow</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
@@ -8077,11 +8077,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>measured</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
-<tr><td><code>milli_cpus</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>most_memory_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>most_memory_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>of_memory_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>of_milli_cpus</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>p95_memory_bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>p95_memory_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>p95_milli_cpus</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeJobView">Shape <code>JobView</code></h3>

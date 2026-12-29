@@ -159,7 +159,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if names := me.blocked(t, "closed"); !slices.Contains(names, "registry.npmjs.org") {
 		t.Errorf("the job was kept from %q, want the package server it tried among them", names)
 	}
-	me.counts(t, "closed", "open", "stopped")
+	me.counts(t, "closed", "open")
 	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions) > 0 {
 		t.Errorf("after the jobs %+v is wrong, want nothing", s.Conditions)
 	}

@@ -30,7 +30,7 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "stats.jobs", Method: http.MethodGet, Path: "/stats/jobs", Access: scoped(access.RightView), Owners: owners, List: true,
-			Summary: "Count the finished jobs of each job", Description: "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the most at any moment, processors an average over the whole time, which says nothing on a short rush. The order is that of the moment, so a job can change its place between two pages.",
+			Summary: "Count the finished jobs of each job", Description: "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the highest of a look every second, and processors an average of each run, which says nothing on a short rush. A repository that was renamed is two. The order is that of the moment, so a job can change its place between two pages.",
 			Query: reflect.TypeFor[wire.JobStatsQuery](), Response: reflect.TypeFor[httpwire.List[wire.JobStats]](), Codes: unknown,
 		},
 	}, []httpwire.Binding{
@@ -101,17 +101,20 @@ func jobPlace(j *stats.Job) string {
 }
 
 func jobStats(j *stats.Job, p *config.Profile) wire.JobStats {
-	times := func(s stats.Spread) wire.Times {
-		return wire.Times{Median: config.Millis(s.Median), P95: config.Millis(s.P95)}
+	times := func(s stats.Spread) *wire.Times {
+		if s == (stats.Spread{}) {
+			return nil
+		}
+		return &wire.Times{Median: config.Millis(s.Median), P95: config.Millis(s.P95)}
 	}
 	out := wire.JobStats{
 		Repository: j.Repository, Workflow: j.Workflow, Job: j.Job, Profile: j.Profile, Runs: j.Runs, Failed: j.Failed, OutOfMemory: j.OutOfMemory,
 		RunnerTime: config.Millis(j.RunnerMS), Waited: times(j.Waited), Ran: times(j.Ran),
 	}
-	if j.Measured > 0 || j.MilliCPUs > 0 {
+	if j.Measured > 0 || j.MilliCPUs.P95 > 0 {
 		out.Used = &wire.JobUsage{
 			Measured: j.Measured, Memory: config.Amount(j.Memory.P95), MostMemory: config.Amount(j.MostMemory), OfMemory: p.Memory,
-			Processors: config.Amount(j.MilliCPUs), OfProcessors: p.MilliCPUs,
+			Processors: config.Amount(j.MilliCPUs.P95), OfProcessors: p.MilliCPUs,
 		}
 	}
 	return out
