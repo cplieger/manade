@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpserver/v3"
@@ -30,6 +31,8 @@ type Options struct {
 	// them.
 	Secrets *settings.Secrets
 	GitHub  GitHub
+	Pool    Pool
+	Joining Joining
 	// Log is nil for slog.Default().
 	Log *slog.Logger
 	// KeyRate is how fast one key may call, zero for httpserver's own.
@@ -58,12 +61,18 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 	t := &httpwire.Table{
 		Prefix: prefix, Catalog: codes.Catalog, Schemes: guard.Schemes(),
 		Areas: []httpwire.Area{
+			{Name: "hosts", Description: "The machines that run the jobs, and the codes that they join with."},
+			{Name: "profiles", Description: "The kinds of job: what a job runs in, how much it gets, where it may run and for whom."},
+			{Name: "repositories", Description: "The repositories at GitHub whose jobs manade runs or could run."},
 			{Name: "connections", Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
 		},
 		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
-	rows, bindings := connections(o)
-	t.Endpoints = append(t.Endpoints, rows...)
+	var bindings []httpwire.Binding
+	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections} {
+		rows, own := part(o)
+		t.Endpoints, bindings = append(t.Endpoints, rows...), append(bindings, own...)
+	}
 	return t, bindings, []httpwire.Option{
 		httpwire.WithGuard(guard), httpwire.WithKeyRate(rate), httpwire.WithLogger(log),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }),
@@ -105,6 +114,18 @@ func who(ctx context.Context) string {
 		return p.User.Username + " (" + cmp.Or(p.KeyLabel, "API key") + ")"
 	}
 	return p.User.Username
+}
+
+// actor is whoever makes the call, for the journal.
+func actor(ctx context.Context) store.Actor {
+	p, ok := accesswire.Principal(ctx)
+	switch {
+	case !ok || p.User == nil:
+		return store.Actor{}
+	case p.IsAPIKey():
+		return store.Actor{Kind: store.ActorKey, ID: strconv.FormatInt(p.User.ID, 10)}
+	}
+	return store.Actor{Kind: store.ActorPerson, ID: strconv.FormatInt(p.User.ID, 10)}
 }
 
 // everybody are the ways to sign in that a call takes which people and programs may

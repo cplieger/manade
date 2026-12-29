@@ -655,7 +655,7 @@ func dialText(err error, cert *x509.Certificate, now time.Time) string {
 		return fmt.Sprintf("the control plane reads this host's certificate as outside its validity (%s to %s), though this machine's clock (%s) does not, so one of the two clocks is wrong: correct it; if this machine's clock was behind and the certificate has expired, or the host still cannot connect once both are right, give it a new join token",
 			stamp(cert.NotBefore), stamp(cert.NotAfter), stamp(now))
 	case hostlink.CertificateRefused:
-		return "the control plane refused this host's certificate (removed, Join again, or a restored store); give it a new join token, after Re-admit on the Hosts screen if it was removed, or Join again on its page if it reads neither waiting to join again nor enrolled, not yet connected"
+		return "the control plane refused this host's certificate: the host was taken away, another one has joined under its name, or the control plane was restored; give it a new join token to have it back"
 	case hostlink.OtherAuthority:
 		return "the control plane's certificate is not from this host's certificate authority; give it a new join token"
 	case hostlink.ClockOutside:

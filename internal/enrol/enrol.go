@@ -50,7 +50,6 @@ const (
 	tokenExpired     = Reason(codes.TokenExpired)
 	tokenUsed        = Reason(codes.TokenUsed)
 	nameMismatch     = Reason(codes.NameMismatch)
-	nameHeld         = Reason(codes.NameHeld)
 	requestSignature = Reason(codes.RequestSignature)
 	BadRequest       = Reason(httpwire.CodeBadRequest)
 	rateLimited      = Reason(httpwire.CodeRateLimited)
@@ -58,7 +57,7 @@ const (
 
 // Reasons answers every Reason, the closed set a counter is seeded with.
 func Reasons() []Reason {
-	return []Reason{tokenUnknown, tokenExpired, tokenUsed, nameMismatch, nameHeld, requestSignature, BadRequest, rateLimited}
+	return []Reason{tokenUnknown, tokenExpired, tokenUsed, nameMismatch, requestSignature, BadRequest, rateLimited}
 }
 
 // Recorder counts /enrol's refusals.
@@ -136,6 +135,9 @@ type TokenRequest struct {
 	Name string
 	// Address is installation.host_address, which the host dials first.
 	Address string
+	// Save saves what with does in one step with something else, such as the entry of
+	// a new host. Nil saves with alone.
+	Save func(ctx context.Context, with func(*store.EnrolTx) error) error
 }
 
 // JoinToken is a join token as it is shown, once.
@@ -145,10 +147,11 @@ type JoinToken struct {
 }
 
 // CreateToken makes a join token for q.Name and answers it, the one time
-// it exists outside the host. A refusal of q's name is an
-// errcode.FieldErrors; an unusable installation.host_address, a held name or a host
-// listener that is down is a *httpwire.Error of host_address_unusable,
-// host_name_in_use or host_listener_down.
+// it exists outside the host. It ends an earlier one that nobody has used, and a host
+// that has the name keeps it until the new one comes. A refusal of q's name is an
+// errcode.FieldErrors; an unusable installation.host_address or a host
+// listener that is down is a *httpwire.Error of host_address_unusable or
+// host_listener_down.
 func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, error) {
 	if !config.IsHostName(q.Name) || q.Name == hostlink.ControlPlaneName {
 		return JoinToken{}, errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldPattern}}
@@ -165,18 +168,18 @@ func (e *Enrol) CreateToken(ctx context.Context, q *TokenRequest) (JoinToken, er
 	if refusal := e.checkListener(a); refusal != nil {
 		return JoinToken{}, refusal
 	}
-	now := e.now()
-	if refusal := e.checkTokenName(ctx, q, now); refusal != nil {
-		return JoinToken{}, refusal
-	}
+	now := e.now().Truncate(time.Millisecond) // as the store keeps it
 	tok := hostlink.Token{Name: q.Name, Address: q.Address, CAKey: a.keyHash}
 	_, _ = rand.Read(tok.Secret[:]) // never fails (Go 1.24+)
 	hash := tok.Spent()
 	j := store.Join{CreatedAt: now, ExpiresAt: now.Add(tokenLife), Name: q.Name}
-	err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
-		return errors.Join(tx.PutJoin(hash[:], &j), tx.JournalJoinTokenCreated(q.By, &j))
-	})
-	if err != nil {
+	save := q.Save
+	if save == nil {
+		save = e.o.Store.UpdateEnrol
+	}
+	if err := save(ctx, func(tx *store.EnrolTx) error {
+		return errors.Join(tx.DropJoins(q.Name), tx.PutJoin(hash[:], &j), tx.JournalJoinTokenCreated(q.By, &j))
+	}); err != nil {
 		return JoinToken{}, err
 	}
 	return JoinToken{ExpiresAt: j.ExpiresAt, Token: tok.String()}, nil
@@ -209,39 +212,21 @@ func (e *Enrol) checkListener(a *authority) error {
 	return nil
 }
 
-// checkTokenName refuses a name a pending join or an enrolled host holding
-// its name holds.
-func (e *Enrol) checkTokenName(ctx context.Context, q *TokenRequest, now time.Time) error {
-	var refusal error
-	err := e.o.Store.ViewEnrol(ctx, func(v *store.EnrolView) error {
-		p, found, err := v.Pin(q.Name)
-		switch {
-		case err != nil:
-			return err
-		case found && holdsName(&p, now):
-			refusal = hostlink.NameInUse("an enrolled host holds this name")
-			return nil
-		}
-		held, err := v.PendingJoin(q.Name, now)
-		if held {
-			refusal = hostlink.NameInUse("a pending join holds this name until it is used, cancelled or expires")
-		}
-		return err
-	})
-	if err != nil {
-		return err
+// LetGo closes the connections under the name of a host that the settings hold no more,
+// unless another one has joined under it since. Where it cannot find that out by the end
+// of ctx it closes them all the same: a host that has joined comes back by itself.
+func (e *Enrol) LetGo(ctx context.Context, name string) {
+	if unlock, err := e.o.Locks.Lock(ctx, name); err == nil {
+		defer unlock()
 	}
-	return refusal
+	var held bool
+	if err := e.o.Store.ViewEnrol(ctx, func(v *store.EnrolView) (err error) {
+		_, held, err = v.Pin(name)
+		return err
+	}); err != nil || !held {
+		e.o.CloseHost(name)
+	}
 }
-
-// holdsName reports an enrolled host whose certificate last presented is
-// set and unexpired.
-func holdsName(p *store.Pin, now time.Time) bool {
-	return len(p.Key) > 0 && now.Before(p.LastPresented)
-}
-
-// pending reports a join token neither used nor expired.
-func pending(j *store.Join, now time.Time) bool { return j.UsedAt.IsZero() && now.Before(j.ExpiresAt) }
 
 // verdict is the outcome of a request's checks.
 type verdict struct {
@@ -489,7 +474,7 @@ func (e *Enrol) spend(ctx context.Context, hash []byte, st *enrolState, key []by
 		}
 		st.join.UsedAt = now
 		return errors.Join(tx.PutJoin(hash, &st.join), tx.PutPin(&store.Pin{EnrolledAt: now, Name: st.join.Name, Key: key}),
-			tx.JournalEnrolled(&st.join, st.pinned))
+			tx.NewHost(st.join.Name), tx.JournalEnrolled(&st.join, st.pinned))
 	})
 	return refused, err
 }
@@ -533,8 +518,6 @@ func (st *enrolState) check(name string, key []byte, now time.Time) (verdict, bo
 		return refuse(tokenUsed, "this join token was already spent"), true
 	case name != st.join.Name:
 		return refuse(nameMismatch, "this join token is for another host's name"), true
-	case st.pinned && holdsName(&st.pin, now):
-		return refuse(nameHeld, "an enrolled host holds this name"), true
 	}
 	return verdict{}, false
 }

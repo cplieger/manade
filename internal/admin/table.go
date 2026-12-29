@@ -54,9 +54,9 @@ func Table() *httpwire.Table {
 			{
 				Name: "hosts.issue_token", Method: http.MethodPost, Path: "/hosts/issue-token", Access: bySocket,
 				Summary:     "Issue a host's join token",
-				Description: "Answers a join token for the named host, shown only in this answer. While an earlier token for the name is neither used, cancelled nor expired, a new one is refused with host_name_in_use." + bySocketDoc,
+				Description: "Answers a join token for the named host, shown only in this answer. It ends an earlier one that nobody has used. A host that has the name keeps it until the new one comes." + bySocketDoc,
 				Request:     reflect.TypeFor[HostTokenRequest](), Response: reflect.TypeFor[JoinToken](),
-				Codes:     []errcode.Code{codes.JoinTokenRefused, codes.HostAddressUnusable, codes.HostNameInUse, codes.HostListenerDown},
+				Codes:     []errcode.Code{codes.JoinTokenRefused, codes.HostAddressUnusable, codes.HostListenerDown},
 				ShownOnce: true,
 			},
 		},

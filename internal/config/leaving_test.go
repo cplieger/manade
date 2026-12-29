@@ -64,4 +64,30 @@ func TestWhatASaveGivesAProfilesJobs(t *testing.T) {
 			t.Errorf("%+v, want profiles[p].hosts refused", bad)
 		}
 	})
+	t.Run("another host for a profile that has every one", func(t *testing.T) {
+		t.Parallel()
+		before, after := base(), base()
+		for _, s := range []*Settings{before, after} {
+			p := s.Profiles["p"]
+			p.Hosts = []string{"*"}
+			s.Profiles["p"] = p
+		}
+		after.Hosts["nas"] = after.Hosts["h"]
+		if bad := WhileLeaving(before, after, []string{"p"}, nil); bad != nil {
+			t.Errorf("%+v, want it saved: it had the hosts to come too", bad)
+		}
+		wide := after.Hosts["h"]
+		wide.Egress = Egress{Internet: true}
+		after.Hosts["nas"] = wide
+		if bad := WhileLeaving(before, after, []string{"p"}, nil); len(bad) != 1 || bad[0].Path != "hosts[nas].network.egress" {
+			t.Errorf("%+v, want hosts[nas].network.egress refused: no host had the internet", bad)
+		}
+		delete(after.Hosts, "nas")
+		h := after.Hosts["h"]
+		h.Egress.Internet = true
+		after.Hosts["h"] = h
+		if bad := WhileLeaving(before, after, []string{"p"}, nil); len(bad) != 1 || bad[0].Path != "hosts[h].network.egress" {
+			t.Errorf("%+v, want hosts[h].network.egress refused", bad)
+		}
+	})
 }

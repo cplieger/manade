@@ -118,10 +118,10 @@ func (h *Host) Budget() Room {
 
 // Room is a host's budget. Disk and MaxRunners are 0 for no limit.
 type Room struct {
-	MilliCPUs  int64 `json:"milli_cpus"`
-	Memory     int64 `json:"memory_bytes"`
-	Disk       int64 `json:"disk_bytes"`
-	MaxRunners int   `json:"max_runners"`
+	MilliCPUs  Amount `json:"milli_cpus"`
+	Memory     Amount `json:"memory_bytes"`
+	Disk       Amount `json:"disk_bytes"`
+	MaxRunners Count  `json:"max_runners"`
 }
 
 // Network is a host's job network.
@@ -139,24 +139,29 @@ type Profile struct {
 	// label a job asks for.
 	Name string `json:"-"`
 	// Access lists the repositories the profile may serve, each as
-	// github:<id>, or holds everyRepository alone.
+	// github:<id>, or holds every alone.
 	Access []string `json:"access"`
 	// Hosts lists the hosts that may serve the profile, in order of
-	// preference.
+	// preference, or holds every alone.
 	Hosts []string `json:"hosts"`
 	// Container is what one job gets, and the part of a profile a host applies.
 	Container `json:"container"`
 	// MaxRunners is 0 for no limit.
-	MaxRunners int `json:"max_runners"`
+	MaxRunners Count `json:"max_runners"`
 }
 
 // Serves reports whether p may run the jobs of repository id.
 func (p *Profile) Serves(id int64) bool {
-	return slices.Contains(p.Access, everyRepository) || slices.Contains(p.Access, RepositoryKey(id))
+	return slices.Contains(p.Access, every) || slices.Contains(p.Access, RepositoryKey(id))
 }
 
-// everyRepository is the one entry of an access that names no repository.
-const everyRepository = "*"
+// On reports whether the host name may run the jobs of p.
+func (p *Profile) On(name string) bool {
+	return slices.Contains(p.Hosts, every) || slices.Contains(p.Hosts, name)
+}
+
+// every stands in a list for all there are, and for those to come.
+const every = "*"
 
 // Container is what one job runs in.
 type Container struct {
@@ -171,13 +176,13 @@ type Container struct {
 	Capabilities []string `json:"capabilities"`
 	Tmpfs        []Tmpfs  `json:"tmpfs"`
 	Mounts       []Mount  `json:"mounts"`
-	MilliCPUs    int64    `json:"milli_cpus"`
-	Memory       int64    `json:"memory_bytes"`
-	Swap         int64    `json:"swap_bytes"`
-	PIDs         int64    `json:"pids"`
+	MilliCPUs    Amount   `json:"milli_cpus"`
+	Memory       Amount   `json:"memory_bytes"`
+	Swap         Amount   `json:"swap_bytes"`
+	PIDs         Amount   `json:"pids"`
 	// Disk and ShmSize are 0 for no limit and for Docker's default.
-	Disk                     int64  `json:"disk_bytes"`
-	ShmSize                  int64  `json:"shm_bytes"`
+	Disk                     Amount `json:"disk_bytes"`
+	ShmSize                  Amount `json:"shm_bytes"`
 	MaxLifetime              Millis `json:"max_lifetime_ms"`
 	IdleTimeout              Millis `json:"idle_timeout_ms"`
 	AllowPrivilegeEscalation bool   `json:"allow_privilege_escalation"`
@@ -190,7 +195,7 @@ type Container struct {
 // Tmpfs is an in-memory mount, counted against the container's memory.
 type Tmpfs struct {
 	Path string `json:"path"`
-	Size int64  `json:"size_bytes"`
+	Size Amount `json:"size_bytes"`
 }
 
 // Mount is a folder of the host where Source is a path, else a named volume.
@@ -203,6 +208,18 @@ type Mount struct {
 // Bind reports whether m is a folder of the host.
 func (m *Mount) Bind() bool { return m.Source != "" && m.Source[0] == '/' }
 
+// Amount is so many of something, such as bytes.
+type Amount int64
+
+// Range is what a page can hold exactly. Each field has a narrower rule of its own.
+func (Amount) Range() (least, most int64) { return 0, maxBytes }
+
+// Count is a number of runners.
+type Count int
+
+// Range is what a page can hold exactly. Each field has a narrower rule of its own.
+func (Count) Range() (least, most int64) { return 0, 1<<31 - 1 }
+
 // Millis is a duration in milliseconds.
 type Millis int64
 
@@ -213,8 +230,6 @@ func (m Millis) Duration() time.Duration {
 
 // Range is what a call may carry at all: up to a year. Each field has a narrower rule
 // of its own.
-//
-//deadset:ignore DS1102 -- httpwire asks each type of a call for it by reflection
 func (Millis) Range() (least, most int64) { return 0, 365 * 24 * 60 * 60 * 1000 }
 
 // MillisOf answers d in whole milliseconds.
@@ -241,22 +256,29 @@ var DefaultDNS = []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAdd
 // DefaultMaxLifetime is how long a job may run before anybody has set it.
 const DefaultMaxLifetime = 2 * time.Hour
 
+// NewHost is a host as it is added, with the usual settings: its jobs have no internet.
+func NewHost() Host { return Host{Accepting: true, DNS: slices.Clone(DefaultDNS)} }
+
+// NewProfile is a profile as it is added, with the usual settings: for every repository,
+// on every host, with no right beyond the usual.
+func NewProfile() Profile {
+	return Profile{
+		Access: []string{every}, Hosts: []string{every},
+		Image: "base", MilliCPUs: 2000, Memory: 4 << 30, PIDs: 4096,
+		MaxLifetime: MillisOf(DefaultMaxLifetime), IdleTimeout: MillisOf(10 * time.Minute),
+	}
+}
+
 // Defaults answers the settings before anybody has saved any: one host and one
 // profile, whose jobs have no internet.
 func Defaults() *Settings {
 	const name = "default"
 	return &Settings{
-		Pool:    Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: MillisOf(2 * time.Minute), ImageRefresh: MillisOf(time.Hour)},
-		History: History{Runs: 90, Evidence: 7},
-		Log:     Log{Level: logInfo},
-		Hosts:   map[string]Host{name: {Accepting: true, Network: Network{DNS: slices.Clone(DefaultDNS)}}},
-		Profiles: map[string]Profile{name: {
-			Access: []string{everyRepository}, Hosts: []string{name},
-			Container: Container{
-				Image: "base", MilliCPUs: 2000, Memory: 4 << 30, PIDs: 4096,
-				MaxLifetime: MillisOf(DefaultMaxLifetime), IdleTimeout: MillisOf(10 * time.Minute),
-			},
-		}},
+		Pool:     Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: MillisOf(2 * time.Minute), ImageRefresh: MillisOf(time.Hour)},
+		History:  History{Runs: 90, Evidence: 7},
+		Log:      Log{Level: logInfo},
+		Hosts:    map[string]Host{name: NewHost()},
+		Profiles: map[string]Profile{name: NewProfile()},
 	}
 }
 
@@ -280,7 +302,7 @@ type Config struct {
 
 // Config answers s for a pool that serves repos at scopes, without the hosts
 // and profiles whose names none may have. A profile lists hosts there are, each
-// once.
+// once, every one by name.
 func (s *Settings) Config(scopes []Scope, repos []Repo) *Config {
 	c := &Config{Scopes: scopes, Repos: repos, Pool: s.Pool, Installation: s.Installation, History: s.History}
 	for _, name := range slices.Sorted(maps.Keys(s.Hosts)) {
@@ -298,6 +320,9 @@ func (s *Settings) Config(scopes []Scope, repos []Repo) *Config {
 		p := s.Profiles[name]
 		p.Name = name
 		listed := p.Hosts
+		if slices.Contains(listed, every) {
+			listed = slices.Sorted(maps.Keys(s.Hosts))
+		}
 		p.Hosts = nil
 		for _, h := range listed {
 			if _, ok := c.Host(h); ok && !slices.Contains(p.Hosts, h) {

@@ -31,6 +31,9 @@ type HostAPI interface {
 // false while the host has no open connection.
 type Links interface {
 	Host(name string) (HostAPI, bool)
+	// LetGo ends the connection of a host that the settings hold no more, and returns
+	// once it is closed.
+	LetGo(ctx context.Context, name string)
 }
 
 // scaleSets is the scale-set side the pool drives, one per credential:
@@ -89,6 +92,8 @@ type Settings struct {
 	Sections map[string]Section
 	// Out are the repositories GitHub has to take out of a profile.
 	Out []serving.Out
+	// Identity tells each host from another one that had its name before.
+	Identity map[string]string
 	// ending names the hosts the settings hold no more, whose last jobs still run.
 	ending map[string]bool
 	// Place answers the scope a key names, also one that is no longer served,
@@ -192,15 +197,19 @@ type want struct {
 	ss    github.ScaleSet
 }
 
-// with is s with hosts that it does not hold, but whose last jobs still run.
-func (s *Settings) with(hosts []config.Host) *Settings {
+// with is s with hosts that it does not hold, but whose last jobs still run, each with
+// its identity.
+func (s *Settings) with(hosts []config.Host, identity map[string]string) *Settings {
 	if len(hosts) == 0 {
 		return s
 	}
 	cfg, out := *s.Config, *s
-	out.ending = map[string]bool{}
+	out.ending, out.Identity = map[string]bool{}, maps.Clone(s.Identity)
 	for i := range hosts {
-		out.ending[hosts[i].Name] = true
+		name := hosts[i].Name
+		if out.ending[name] = true; identity[name] != "" {
+			out.Identity[name] = identity[name]
+		}
 	}
 	cfg.Hosts = slices.SortedFunc(slices.Values(slices.Concat(cfg.Hosts, hosts)), func(a, b config.Host) int { return cmp.Compare(a.Name, b.Name) })
 	out.Config = &cfg
@@ -345,21 +354,25 @@ func (r *Registry) install(ctx context.Context, s *Settings) *generation {
 		g.ensure(ctx)
 	} else {
 		old.stop()
-		s = s.with(old.occupied(s.Config))
+		s = s.with(old.occupied(s.Config), old.identity)
 		g = newGeneration(r, s)
 		g.keepSets(old)
 		wake(g.reensure)
 	}
+	var gone []string
 	r.mu.Lock()
 	if old != nil {
 		old.mu.Lock()
 		g.mu.Lock()
-		g.takeOver(old)
+		gone = g.takeOver(old)
 		g.mu.Unlock()
 		old.mu.Unlock()
 	}
 	r.cur = g
 	r.mu.Unlock()
+	for _, name := range gone { // before g asks a new host of the same name anything
+		r.d.Links.LetGo(ctx, name)
+	}
 	r.d.Metrics.Generation(s.Config, r.now())
 	g.boot(ctx)
 	return g

@@ -35,6 +35,13 @@ CREATE TABLE early_exits(
 	log text not null,
 	archive blob
 ) strict;
+CREATE TABLE entries( -- the hosts, profiles and repositories
+	path text not null primary key,
+	born text not null, -- stays for as long as the entry is there, so one added again has another
+	tag text not null, -- new with each save
+	was text not null, -- the tag that the last save started from, and its mark
+	mark text not null
+) strict, without rowid;
 CREATE TABLE host_events(
 	id integer primary key autoincrement,
 	host text not null,

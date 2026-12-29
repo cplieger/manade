@@ -22,9 +22,11 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
@@ -37,6 +39,7 @@ type app struct {
 	api    *httpwire.API
 	keys   *sealed.KeyFile
 	github *gitHub
+	pool   *poolNow
 	names  httpserver.CredentialNames
 	dir    string
 	key    string
@@ -117,7 +120,21 @@ func (a *app) start(t *testing.T) {
 		a.github = &gitHub{t: t, fake: usualGitHub(t)}
 	}
 	a.github.open(a.store, secrets)
-	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}}, "v0.0.0-test"); err != nil {
+	if err := a.store.Serve(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	a.pool = &poolNow{t: t, store: a.store}
+	a.pool.Running(t.Context())
+	join, err := enrol.New(&enrol.Options{
+		Store: a.store, Secrets: secrets, Locks: keylock.New(strings.Compare), Record: noRecord{}, CloseHost: func(string) {}, TLSServing: func() bool { return true }, Log: log,
+	})
+	if err == nil {
+		err = join.Start(t.Context())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: &joining{Enrol: join, pool: a.pool}, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}}, "v0.0.0-test"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -164,12 +181,12 @@ func (a *app) serve(r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
-const pool = `{"value":{"name":"%","runner_variable":"MANADE_RUNNER","head_reserve_ms":120000,"image_refresh_ms":3600000}}`
+const poolBody = `{"value":{"name":"%","runner_variable":"MANADE_RUNNER","head_reserve_ms":120000,"image_refresh_ms":3600000}}`
 
 // The guard decides each call by its right, for people and for keys.
 func TestEveryCallAsksForItsRight(t *testing.T) {
 	a := newApp(t)
-	table, _, opts, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github})
+	table, _, opts, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github, Pool: a.pool})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,8 +206,8 @@ func TestEveryAnswerHasItsShape(t *testing.T) {
 		{"settings.history.get", http.MethodGet, "/settings/history", ""},
 		{"settings.installation.get", http.MethodGet, "/settings/installation", ""},
 		{"settings.log.get", http.MethodGet, "/settings/log", ""},
-		{"settings.pool.save", http.MethodPut, "/settings/pool", strings.Replace(pool, "%", "shed", 1)},
-		{"settings.pool.save.check", http.MethodPost, "/settings/pool/check", strings.Replace(pool, "%", "No Name", 1)},
+		{"settings.pool.save", http.MethodPut, "/settings/pool", strings.Replace(poolBody, "%", "shed", 1)},
+		{"settings.pool.save.check", http.MethodPost, "/settings/pool/check", strings.Replace(poolBody, "%", "No Name", 1)},
 		{"settings.log.save", http.MethodPut, "/settings/log", `{"value":{"level":"loud"}}`},
 		{"document.version", http.MethodGet, "/version", ""},
 	} {
@@ -212,8 +229,8 @@ func TestARepeatedSaveLandsOnce(t *testing.T) {
 			first = false
 			return a.api
 		},
-		Write:  a.request(t, http.MethodPut, "/settings/pool", strings.Replace(pool, "%", "shed", 1)),
-		Change: a.request(t, http.MethodPut, "/settings/pool", strings.Replace(pool, "%", "barn", 1)),
+		Write:  a.request(t, http.MethodPut, "/settings/pool", strings.Replace(poolBody, "%", "shed", 1)),
+		Change: a.request(t, http.MethodPut, "/settings/pool", strings.Replace(poolBody, "%", "barn", 1)),
 		Reads:  []*http.Request{a.request(t, http.MethodGet, "/settings/pool", ""), a.request(t, http.MethodGet, "/settings/changes", "")},
 		Other: func(r *http.Request) *http.Request {
 			r = r.Clone(r.Context())
@@ -226,7 +243,7 @@ func TestARepeatedSaveLandsOnce(t *testing.T) {
 // The question before a save says what the save says.
 func TestTheCheckSaysWhatTheSaveSays(t *testing.T) {
 	for section, bodies := range map[string][]string{
-		"pool": {strings.Replace(pool, "%", "shed", 1), strings.Replace(pool, "%", "No Name", 1), `{"value":{"name":"shed","runner_variable":"GITHUB_X","head_reserve_ms":0,"image_refresh_ms":1}}`},
+		"pool": {strings.Replace(poolBody, "%", "shed", 1), strings.Replace(poolBody, "%", "No Name", 1), `{"value":{"name":"shed","runner_variable":"GITHUB_X","head_reserve_ms":0,"image_refresh_ms":1}}`},
 		// 192.168.1.10 is no machine's, and an address is no port.
 		"installation": {`{"value":{"host_address":"192.168.1.10:7464"}}`, `{"value":{"host_address":"192.168.1.10"}}`, `{"value":{"host_address":""}}`},
 		"history":      {`{"value":{"runs_days":30,"evidence_days":7}}`, `{"value":{"runs_days":3,"evidence_days":31}}`},
@@ -257,17 +274,16 @@ func tagOf(t *testing.T, w *httptest.ResponseRecorder) string {
 // saved puts set into the store as the settings' tables of machines and kinds of job.
 func (a *app) saved(t *testing.T, change func(*config.Settings)) {
 	t.Helper()
-	now, err := a.store.Settings(t.Context())
-	if err != nil {
+	if err := a.store.Edit(t.Context(), "test", func(set *config.Settings) error { change(set); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	change(now.Settings)
-	if err := a.store.SaveSettings(t.Context(), &settings.Change{
-		Hosts:    &settings.Edit[map[string]config.Host]{Tag: now.Tags["hosts"], Value: now.Settings.Hosts},
-		Profiles: &settings.Edit[map[string]config.Profile]{Tag: now.Tags["profiles"], Value: now.Settings.Profiles}, Who: "test",
-	}); err != nil {
-		t.Fatal(err)
-	}
+}
+
+// written changes a machine and a kind of job, so that a file holds both.
+func written(s *config.Settings) {
+	h, p := s.Hosts["default"], s.Profiles["default"]
+	h.DNS, p.MaxRunners = h.DNS[:1], 5
+	s.Hosts["default"], s.Profiles["default"] = h, p
 }
 
 func (a *app) export(t *testing.T) map[string]any {
@@ -323,7 +339,7 @@ func TestAFileThatTakesAMachineAwayTakesItsKey(t *testing.T) {
 // kinds of job alone can break that too.
 func TestAFileWithMoreThanAMachineTakesIsRefused(t *testing.T) {
 	a := newApp(t)
-	a.saved(t, func(*config.Settings) {})
+	a.saved(t, written)
 	file := a.export(t)
 	sections := file["sections"].(map[string]any)
 	delete(sections, "hosts")
@@ -353,7 +369,7 @@ func TestAFileWithMoreThanAMachineTakesIsRefused(t *testing.T) {
 // A file of settings can do nothing that whoever brings it could not do by hand.
 func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	a := newApp(t)
-	a.saved(t, func(*config.Settings) {})
+	a.saved(t, written)
 	out := a.serve(a.request(t, http.MethodGet, "/settings/export", ""))
 	if out.Code != http.StatusOK {
 		t.Fatalf("export answered %d %s", out.Code, out.Body)
@@ -374,5 +390,21 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	}
 	if now, err := a.store.Settings(t.Context()); err != nil || now.Settings.Hosts["default"].Accepting {
 		t.Errorf("the machine takes jobs after the file, %v; want it paused", err)
+	}
+}
+
+// Whoever read a machine before somebody brought a file saves nothing over it.
+func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
+	a := newApp(t)
+	a.saved(t, func(s *config.Settings) { written(s); s.Hosts["nas"] = s.Hosts["default"] })
+	changed, same := a.host(t, "default").Tag, a.host(t, "nas").Tag
+	file := a.export(t)
+	file["sections"].(map[string]any)["hosts"].(map[string]any)["default"].(map[string]any)["accepting"] = false
+	if w := a.bring(t, file); w.Code != http.StatusOK {
+		t.Fatalf("the file was refused: %d %s", w.Code, w.Body)
+	}
+	refused(t, a.serve(a.tagged(t, http.MethodPut, "/hosts/default", changed, `{"value":{`+usualNetwork+`}}`)), http.StatusPreconditionFailed, "stale_version")
+	if got := a.host(t, "nas").Tag; got != same {
+		t.Errorf("the tag of a machine that the file left as it was is %q, was %q", got, same)
 	}
 }

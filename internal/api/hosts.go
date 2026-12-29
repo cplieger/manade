@@ -1,0 +1,294 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"maps"
+	"net/http"
+	"net/url"
+	"reflect"
+	"slices"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/manade/internal/codes"
+	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/enrol"
+	"github.com/cplieger/manade/internal/hostlink"
+	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
+)
+
+// Joining is how machines on other computers join.
+type Joining interface {
+	CreateToken(ctx context.Context, q *enrol.TokenRequest) (enrol.JoinToken, error)
+}
+
+type (
+	hostCall     = httpwire.Call[wire.HostParams, httpwire.None, httpwire.None, httpwire.None]
+	hostAnswer   = httpwire.Status[wire.HostAdded]
+	hostListCall = httpwire.Call[httpwire.None, wire.HostsQuery, httpwire.None, httpwire.None]
+)
+
+func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
+	params, view, code := reflect.TypeFor[wire.HostParams](), reflect.TypeFor[wire.HostView](), reflect.TypeFor[wire.JoinCode]()
+	unknown := []errcode.Code{codes.HostNotFound}
+	const one = "/hosts/{name}"
+	rows := []httpwire.Endpoint{
+		{
+			Name: "hosts.list", Method: http.MethodGet, Path: "/hosts", Access: scoped(access.RightView), List: true,
+			Summary: "List the machines", Description: "Answers each machine by name: its settings, whether it takes jobs and why not, and what its jobs have of it.",
+			Query: reflect.TypeFor[wire.HostsQuery](), Response: reflect.TypeFor[httpwire.List[wire.HostView]](),
+		},
+		{
+			Name: "hosts.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView),
+			Summary: "Read a machine", Description: "Answers one machine as hosts.list does.",
+			Params: params, Response: view, Codes: unknown,
+		},
+		{
+			Name: "hosts.create", Method: http.MethodPost, Path: "/hosts", Access: scoped(signin.RightMachines), Status: http.StatusCreated, ShownOnce: true,
+			Summary: "Add a machine", Description: "Adds a machine by name, with the settings given or the usual ones. With join it answers a join code too, which another computer joins with once, within a day; the code is shown in this answer alone. After a lost answer the machine is there, and hosts.join gives a new code. A name that is taken is refused: a machine that is replaced keeps its entry and gets a new code by hosts.join.",
+			Request: reflect.TypeFor[wire.NewHost](), Response: reflect.TypeFor[wire.HostAdded](), Codes: saves(codes.HostAddressUnusable, codes.HostListenerDown, codes.HostNameInUse),
+		},
+		{
+			Name: "hosts.save", Method: http.MethodPut, Path: one, Access: scoped(signin.RightMachines), IfMatch: true,
+			Summary: "Save a machine's settings", Description: "Saves the settings of a machine whole, under the tag they were read with. A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.",
+			Params: params, Request: reflect.TypeFor[wire.SaveHost](), Response: view, Codes: saves(codes.HostNotFound),
+		},
+		{
+			Name: "hosts.delete", Method: http.MethodDelete, Path: one, Access: scoped(signin.RightMachines), IfMatch: true, Gone: codes.HostNotFound,
+			Summary: "Take a machine away", Description: "Takes a machine out of the settings, with its key and its join code, so it cannot come back without a new code. It gets no new job. Those that run there end by themselves, and the machine is let go after the last one. It is refused while a kind of job names the machine.",
+			Params: params, Codes: []errcode.Code{codes.HostNotFound, codes.HostInUse},
+		},
+		{
+			Name: "hosts.join", Method: http.MethodPost, Path: one + "/join", Access: scoped(signin.RightMachines), ShownOnce: true,
+			Summary: "Make a join code for a machine", Description: "Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
+			Params: params, Response: code, Codes: []errcode.Code{codes.HostNotFound, codes.HostAddressUnusable, codes.HostListenerDown},
+		},
+		{
+			Name: "hosts.cancel_join", Method: http.MethodPost, Path: one + "/cancel-join", Access: scoped(signin.RightMachines),
+			Summary: "End a machine's join code", Description: "Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.",
+			Params: params, Response: view, Codes: unknown,
+		},
+		{
+			Name: "hosts.pause", Method: http.MethodPost, Path: one + "/pause", Access: scoped(signin.RightJobs),
+			Summary: "Pause a machine", Description: "Has a machine take no new job. Those that run there go on. A repeat changes nothing.",
+			Params: params, Response: view, Codes: unknown,
+		},
+		{
+			Name: "hosts.resume", Method: http.MethodPost, Path: one + "/resume", Access: scoped(signin.RightJobs),
+			Summary: "Have a machine take jobs again", Description: "Ends a pause. A repeat changes nothing.",
+			Params: params, Response: view, Codes: unknown,
+		},
+	}
+	for i := range rows {
+		rows[i].Owners = entryOwners()
+	}
+	return rows, []httpwire.Binding{
+		httpwire.Bind("hosts.list", func(ctx context.Context, c hostListCall) (httpwire.List[wire.HostView], error) {
+			all, err := hostViews(ctx, o)
+			if err != nil {
+				return httpwire.List[wire.HostView]{}, err
+			}
+			return page(c, "hosts.list", all)
+		}),
+		httpwire.Bind("hosts.get", func(ctx context.Context, c hostCall) (wire.HostView, error) { return hostView(ctx, o, c.Params.Name) }),
+		httpwire.Bind("hosts.create", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewHost, httpwire.None]) (hostAnswer, error) {
+			return addHost(ctx, o, &c.Body)
+		}),
+		httpwire.Bind("hosts.save", func(ctx context.Context, c httpwire.Call[wire.HostParams, httpwire.None, wire.SaveHost, httpwire.None]) (wire.HostView, error) {
+			name := string(c.Params.Name)
+			if err := saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), Whole: true, Tag: c.IfMatch}, func(set *config.Settings) error {
+				h := set.Hosts[name]
+				h.Room, h.Network = c.Body.Value.Room, c.Body.Value.Network
+				set.Hosts[name] = h
+				return nil
+			}); err != nil {
+				return wire.HostView{}, err
+			}
+			return hostView(ctx, o, c.Params.Name)
+		}),
+		httpwire.Bind("hosts.delete", func(ctx context.Context, c hostCall) (httpwire.None, error) {
+			return httpwire.None{}, removeHost(ctx, o, string(c.Params.Name), c.IfMatch)
+		}),
+		httpwire.Bind("hosts.join", func(ctx context.Context, c hostCall) (wire.JoinCode, error) {
+			name := string(c.Params.Name)
+			return joinCode(ctx, o, name, func(ctx context.Context, with func(*store.EnrolTx) error) error {
+				return o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
+					if has, err := tx.HasHost(name); err != nil || !has {
+						return cmp.Or(err, missing(hostEntry(name)))
+					}
+					return with(tx)
+				})
+			})
+		}),
+		httpwire.Bind("hosts.cancel_join", func(ctx context.Context, c hostCall) (wire.HostView, error) {
+			if err := o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error { return tx.DropJoins(string(c.Params.Name)) }); err != nil {
+				return wire.HostView{}, err
+			}
+			return hostView(ctx, o, c.Params.Name)
+		}),
+		httpwire.Bind("hosts.pause", accepting(o, false)),
+		httpwire.Bind("hosts.resume", accepting(o, true)),
+	}
+}
+
+func hostEntry(name string) store.Entry { return store.Entry(config.HostPath(name)) }
+
+func accepting(o *Options, on bool) httpwire.Handler[wire.HostParams, httpwire.None, httpwire.None, httpwire.None, wire.HostView] {
+	return func(ctx context.Context, c hostCall) (wire.HostView, error) {
+		name := string(c.Params.Name)
+		if h, err := hostView(ctx, o, c.Params.Name); err != nil || h.Accepting == on {
+			return h, err
+		}
+		if err := saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name)}, func(set *config.Settings) error {
+			h, ok := set.Hosts[name]
+			if !ok {
+				return store.ErrNoEntry
+			}
+			h.Accepting = on
+			set.Hosts[name] = h
+			return nil
+		}); err != nil {
+			return wire.HostView{}, err
+		}
+		return hostView(ctx, o, c.Params.Name)
+	}
+}
+
+func addHost(ctx context.Context, o *Options, n *wire.NewHost) (hostAnswer, error) {
+	var out hostAnswer
+	name := string(n.Name)
+	if !config.IsHostName(name) || name == hostlink.ControlPlaneName {
+		return out, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a machine cannot have this name", Fields: []errcode.Field{{Path: "name", Code: errcode.FieldPattern}}}
+	}
+	save := func(ctx context.Context, with func(*store.EnrolTx) error) error {
+		return putEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), Whole: true, With: with}, func(set *config.Settings) error { return putHost(set, name, n.Value) })
+	}
+	var err error
+	if !n.Join {
+		err = save(ctx, nil)
+	} else {
+		out.Body.Join = new(wire.JoinCode)
+		*out.Body.Join, err = joinCode(ctx, o, name, save)
+	}
+	if err != nil {
+		return hostAnswer{}, err
+	}
+	// Only now: the pool lets a machine of before go, which waits for the name while a
+	// code is made for it.
+	o.Pool.Running(ctx)
+	out.Location = prefix + "/hosts/" + url.PathEscape(name)
+	out.Body.Host, err = hostView(ctx, o, n.Name)
+	return out, err
+}
+
+var errHostThere = &httpwire.Error{Code: codes.HostNameInUse, Message: "there is a machine of this name"}
+
+// putHost adds the host name to set, with the usual settings where v is nil.
+func putHost(set *config.Settings, name string, v *wire.HostSettings) error {
+	if _, had := set.Hosts[name]; had {
+		return errHostThere
+	}
+	h := config.NewHost()
+	if v != nil {
+		h.Room, h.Network = v.Room, v.Network
+	}
+	if set.Hosts == nil {
+		set.Hosts = map[string]config.Host{}
+	}
+	set.Hosts[name] = h
+	return nil
+}
+
+// joinCode makes a join code for the machine name, saved by save.
+func joinCode(ctx context.Context, o *Options, name string, save func(context.Context, func(*store.EnrolTx) error) error) (wire.JoinCode, error) {
+	now, err := o.Store.Settings(ctx)
+	if err != nil {
+		return wire.JoinCode{}, err
+	}
+	t, err := o.Joining.CreateToken(ctx, &enrol.TokenRequest{By: actor(ctx), Name: name, Address: now.Settings.Installation.HostAddress, Save: save})
+	return wire.JoinCode{EndsAt: t.ExpiresAt, Code: t.Token}, err
+}
+
+func removeHost(ctx context.Context, o *Options, name, tag string) error {
+	return saveEntry(ctx, o, &store.EntryEdit{Entry: hostEntry(name), Tag: tag}, func(set *config.Settings) error {
+		var by []string
+		for kind, p := range set.Profiles {
+			if slices.Contains(p.Hosts, name) {
+				by = append(by, kind)
+			}
+		}
+		slices.Sort(by)
+		if len(by) > 0 {
+			return &httpwire.Error{Code: codes.HostInUse, Message: "kinds of job name this machine", Detail: codes.InUse{By: by}}
+		}
+		delete(set.Hosts, name)
+		return nil
+	})
+}
+
+func hostView(ctx context.Context, o *Options, name wire.HostName) (wire.HostView, error) {
+	all, err := hostViews(ctx, o)
+	if err != nil {
+		return wire.HostView{}, err
+	}
+	i := slices.IndexFunc(all, func(h wire.HostView) bool { return h.Name == name })
+	if i < 0 {
+		return wire.HostView{}, missing(hostEntry(string(name)))
+	}
+	return all[i], nil
+}
+
+func hostViews(ctx context.Context, o *Options) ([]wire.HostView, error) {
+	known, err := o.Store.Overview(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap := o.Pool.Snapshot()
+	out := make([]wire.HostView, 0, len(known.Settings.Settings.Hosts))
+	for _, name := range slices.Sorted(maps.Keys(known.Settings.Settings.Hosts)) {
+		h, at := known.Settings.Settings.Hosts[name], hostEntry(name)
+		v := wire.HostView{
+			Name: wire.HostName(name), Tag: known.Tags[at], Value: wire.HostSettings{Room: h.Room, Network: h.Network}, Invalid: unread(&known, at),
+			Accepting: h.Accepting, Running: snap.Revision == known.Settings.Revision,
+			State: wire.HostState{Is: "disconnected", Profiles: []string{}, JoinedAt: known.Pins[name].EnrolledAt, JoinEndsAt: known.Joins[name]},
+		}
+		if i := slices.IndexFunc(snap.Hosts, func(h pool.HostView) bool { return h.Host == name }); i >= 0 {
+			stateOf(&v.State, &snap.Hosts[i])
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func resources(r *pool.Resources) wire.Resources {
+	return wire.Resources{MilliCPUs: config.Amount(r.MilliCPUs), Memory: config.Amount(r.Memory), Disk: config.Amount(r.Disk)}
+}
+
+// stateOf fills s with how the pool sees h.
+func stateOf(s *wire.HostState, h *pool.HostView) {
+	s.Is, s.Detail, s.Connected = wire.HostCondition(h.State), h.Detail, h.Connected
+	s.ProvedAt, s.CheckingUntil = h.ProvedAt, h.ProbeUntil
+	s.Reserved = resources(&h.Reserved)
+	if h.Capacity != nil {
+		s.Capacity = new(resources(h.Capacity))
+	}
+	s.Profiles = append(s.Profiles, h.Profiles...)
+	for _, r := range h.Runners {
+		s.Jobs += int32(r.Busy)                 //nolint:gosec // G115: at most config's 10,000 on a machine
+		s.Waiting += int32(r.Starting + r.Idle) //nolint:gosec // G115: as above
+	}
+	if h.Seen == nil {
+		return
+	}
+	s.Version = h.Seen.Version
+	if r := h.Seen.Section.Refused; r != nil {
+		for _, e := range r.Errors {
+			s.Refused = append(s.Refused, wire.HostRefusal{Path: e.Path, Reason: e.Message})
+		}
+	}
+}

@@ -124,7 +124,7 @@ func TestARemovedHostEndsItsJobs(t *testing.T) {
 		r.apply(cfg)
 		r.pass()
 		left := r.hosts[1].running()
-		if len(left) != 1 || !slices.Equal(hosts(r), []string{"default", "nas"}) || r.view("nas").Accepting {
+		if len(left) != 1 || !slices.Equal(hosts(r), []string{"default", "nas"}) || r.view("nas").Accepting || r.hosts[1].letGo {
 			t.Fatalf("%d runners on nas, hosts %v; want the one at work, and nas to take nothing", len(left), hosts(r))
 		}
 		r.hosts[1].exit(left[0], 0)
@@ -136,13 +136,29 @@ func TestARemovedHostEndsItsJobs(t *testing.T) {
 		}
 		s, _ := r.reg.take()
 		r.install(s)
-		if got := hosts(r); !slices.Equal(got, []string{"default"}) {
-			t.Errorf("hosts %v once its last job has ended, want nas gone", got)
+		if got := hosts(r); !slices.Equal(got, []string{"default"}) || !r.hosts[1].letGo || r.hosts[0].letGo {
+			t.Errorf("hosts %v once its last job has ended, let go %v; want nas gone, and let go alone", got, r.hosts[1].letGo)
 		}
 		if got := r.hostLog.statesOf("nas"); len(got) == 0 || got[len(got)-1] != "/"+DetailHostRemoved {
 			t.Errorf("nas's states = %v, want its end last", got)
 		}
 	})
+	for name, first := range map[string]bool{"added again meanwhile": true, "added again in the same step": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, without := setup(t)
+			with := cloneConfig(r.cfg)
+			if first {
+				r.apply(without)
+				r.pass()
+			}
+			r.identity = map[string]string{"nas": "another"}
+			r.apply(with)
+			if nas := r.view("nas"); !r.hosts[1].letGo || nas.Connected || nas.Serving || len(nas.Runners) > 0 && nas.Runners[0].Busy > 0 || r.hosts[0].letGo {
+				t.Errorf("nas %+v, let go %v; want the old one let go, and nothing of it in the new one", nas, r.hosts[1].letGo)
+			}
+		})
+	}
 	t.Run("made anew meanwhile", func(t *testing.T) {
 		t.Parallel()
 		r, cfg := setup(t)

@@ -89,13 +89,10 @@ func newRig(t *testing.T) *rig {
 		t: t, st: st, now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
 		keeper: Keeper{Store: st, Secrets: settings.NewSecrets(sealed.NewEphemeral())},
 	}
-	now, err := st.Settings(t.Context())
-	if err == nil {
-		err = st.SaveSettings(t.Context(), &settings.Change{Who: "test", Repositories: &settings.Edit[map[string]config.Repository]{Tag: now.Tags["repositories"], Value: map[string]config.Repository{
-			config.RepositoryKey(app): {DefaultProfile: "default"}, config.RepositoryKey(web): {DefaultProfile: "default"},
-		}}})
-	}
-	if err != nil {
+	if err := st.Edit(t.Context(), "test", func(set *config.Settings) error {
+		set.Repositories = map[string]config.Repository{config.RepositoryKey(app): {DefaultProfile: "default"}, config.RepositoryKey(web): {DefaultProfile: "default"}}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	r.reader = NewReader(&Options{

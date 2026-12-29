@@ -357,7 +357,7 @@ func testProfile(name string, cpus int64) config.Profile {
 	return config.Profile{
 		Name:  name,
 		Hosts: []string{"nas"},
-		Image: "base", Command: []string{"/home/runner/run.sh"}, MilliCPUs: cpus * 1000, Memory: 512 << 20, PIDs: 1024,
+		Image: "base", Command: []string{"/home/runner/run.sh"}, MilliCPUs: config.Amount(cpus * 1000), Memory: 512 << 20, PIDs: 1024,
 	}
 }
 

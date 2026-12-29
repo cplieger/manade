@@ -217,10 +217,31 @@ func TestRulesOfTheRoom(t *testing.T) {
 func TestRulesOfTheHostList(t *testing.T) {
 	t.Parallel()
 	runRules(t, map[string]ruleCase{
-		"none":        {func(_ *Host, p *Profile) { p.Hosts = nil }, "profiles[p].hosts: required"},
-		"unknown":     {func(_ *Host, p *Profile) { p.Hosts = []string{"h", "nas"} }, "profiles[p].hosts[1]: host_unknown"},
-		"named twice": {func(_ *Host, p *Profile) { p.Hosts = []string{"h", "h"} }, "profiles[p].hosts[1]: duplicate"},
+		"none":                 {func(_ *Host, p *Profile) { p.Hosts = nil }, "profiles[p].hosts: required"},
+		"unknown":              {func(_ *Host, p *Profile) { p.Hosts = []string{"h", "nas"} }, "profiles[p].hosts[1]: host_unknown"},
+		"named twice":          {func(_ *Host, p *Profile) { p.Hosts = []string{"h", "h"} }, "profiles[p].hosts[1]: duplicate"},
+		"every one":            {func(_ *Host, p *Profile) { p.Hosts = []string{"*"} }, ""},
+		"every one and one":    {func(_ *Host, p *Profile) { p.Hosts = []string{"h", "*"} }, "profiles[p].hosts[1]: star_alone"},
+		"every one, too small": {func(_ *Host, p *Profile) { p.Hosts, p.MilliCPUs = []string{"*"}, 5000 }, ""},
+		"every one, not open":  {func(_ *Host, p *Profile) { p.Hosts, p.Privileged = []string{"*"}, true }, "p! profiles[p].container.privileged: needs_open_host"},
 	})
+}
+
+// A kind of job for every host asks each of them for what protects it, and none for its
+// room.
+func TestAProfileOnEveryHost(t *testing.T) {
+	t.Parallel()
+	s := changed(func(_ *Host, p *Profile) { p.Hosts, p.Access, p.MilliCPUs = []string{"*"}, []string{"*"}, 5000 })
+	large := s.Hosts["h"]
+	large.Room = &Room{MilliCPUs: 8000, Memory: 8 << 30}
+	s.Hosts["nas"] = large
+	checkFindings(t, Check(s, nil), "")
+	if p, _ := s.Config(nil, nil).Profile("p"); !slices.Equal(p.Hosts, []string{"h", "nas"}) {
+		t.Errorf("hosts = %q, want both by name", p.Hosts)
+	}
+	large.Egress = Egress{Open: true, Internet: true}
+	s.Hosts["nas"] = large
+	checkFindings(t, Check(s, nil), "p! profiles[p].access: access_all_elevated")
 }
 
 func TestWhomAProfileServes(t *testing.T) {

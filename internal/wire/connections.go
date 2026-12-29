@@ -104,13 +104,6 @@ type Reading struct {
 	EndedAt time.Time `json:"ended_at,omitzero"`
 }
 
-// NotReached says why a key does not get an account.
-type NotReached struct {
-	// Problem is a code for what GitHub has against the key there, left out where the
-	// account is not among those that the key reaches.
-	Problem string `json:"problem,omitempty"`
-}
-
 // TakeAccount names an account for a key to serve.
 type TakeAccount struct {
 	Account GitHubID `json:"account"`

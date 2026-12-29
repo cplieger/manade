@@ -20,7 +20,6 @@ var wantStatus = map[errcode.Code]int{
 	"token_unknown":         http.StatusForbidden,
 	"token_expired":         http.StatusForbidden,
 	"token_used":            http.StatusForbidden,
-	"name_held":             http.StatusForbidden,
 	"request_signature":     http.StatusBadRequest,
 	"unavailable":           http.StatusServiceUnavailable,
 	"unknown_profile":       http.StatusNotFound,
@@ -41,7 +40,7 @@ var wantStatus = map[errcode.Code]int{
 // counted are the refusals of a failed enrolment. Each one spends a try of
 // its sender, so none may be called without effect.
 var counted = map[errcode.Code]bool{
-	"name_mismatch": true, "token_unknown": true, "token_expired": true, "token_used": true, "name_held": true, "request_signature": true,
+	"name_mismatch": true, "token_unknown": true, "token_expired": true, "token_used": true, "request_signature": true,
 }
 
 func TestEveryCodeHasItsStatusAndARemediation(t *testing.T) {

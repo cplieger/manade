@@ -24,8 +24,8 @@ type HostHistory interface {
 // HostReason that stands for the whole host.
 type HostState string
 
-// hostReady is a host that serves.
-const hostReady HostState = "ready"
+// HostReady is a host that serves.
+const HostReady HostState = "ready"
 
 // DetailHostRemoved is the gap of a host the settings no longer hold.
 const DetailHostRemoved = "removed"
@@ -34,7 +34,7 @@ const DetailHostRemoved = "removed"
 func stateOf(h *host, now time.Time) (state HostState, detail string) {
 	switch {
 	case h.serving(now):
-		return hostReady, ""
+		return HostReady, ""
 	case !h.reachable || !h.cfg.Accepting || !h.current || h.proof(now) != proofHeld:
 		r, d := unserved(h, now)
 		if r == hostUnproved {

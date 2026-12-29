@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="6d50b456e76cf37a">
+<meta name="document-digest" content="578d1264976f3f49">
 <meta name="generator" content="wiregen">
 <title>manade admin socket 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -184,7 +184,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The runner hosts the control plane enrols, and the join tokens they enrol with.</p>
 <h3 id="opHostsIssueToken"><code>POST /hosts/issue-token</code> hosts.issue_token</h3>
 <p>Issue a host&#39;s join token</p>
-<p>Answers a join token for the named host, shown only in this answer. While an earlier token for the name is neither used, cancelled nor expired, a new one is refused with host_name_in_use. The request is authenticated by the admin socket&#39;s peer check.</p>
+<p>Answers a join token for the named host, shown only in this answer. It ends an earlier one that nobody has used. A host that has the name keeps it until the new one comes. The request is authenticated by the admin socket&#39;s peer check.</p>
 <dl>
 <dt>Access</dt>
 <dd>public: no credential</dd>
@@ -224,7 +224,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>host_address_unusable</code></a>, <a href="#errors"><code>host_name_in_use</code></a>, <a href="#errors"><code>host_listener_down</code></a>, <a href="#errors"><code>wire_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>host_address_unusable</code></a>, <a href="#errors"><code>host_listener_down</code></a>, <a href="#errors"><code>wire_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>join_token_refused</code></a></td></tr>
@@ -247,7 +247,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>forwarded_proto_required</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client&#39;s HTTPS.</td></tr>
 <tr><td><code>host_address_unusable</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Set installation.host_address as the message says, then ask for the join token again.</td></tr>
 <tr><td><code>host_listener_down</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Bring the host listener up as the message says, then ask for the join token again.</td></tr>
-<tr><td><code>host_name_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give this host another name, or remove the host or the join that holds the name.</td></tr>
 <tr><td><code>host_not_allowed</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
 <tr><td><code>idempotency_key_unsupported</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend without the Idempotency-Key header; this endpoint does not take one.</td></tr>
 <tr><td><code>internal_error</code></td><td>500</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>

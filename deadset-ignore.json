@@ -51,27 +51,9 @@
     },
     {
       "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#RouteStatus.Value",
-      "path": "internal/pool/routing.go",
-      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
       "symbol": "go://github.com/cplieger/manade/internal/pool#RouteStatus.Found",
       "path": "internal/pool/routing.go",
       "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Snapshot.Stops",
-      "path": "internal/pool/snapshot.go",
-      "reason": "staging: the Settings screens' API and Stop now's confirmation, which names the jobs a stop leaves queued, reads it; delete this entry when it does"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Snapshot.Revision",
-      "path": "internal/pool/snapshot.go",
-      "reason": "staging: the API's conditions resource, which names the settings revision the pool serves, reads it; delete this entry when it does"
     },
     {
       "code": "DS1301",
@@ -128,12 +110,6 @@
       "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
     },
     {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#RepoStatus.Repo",
-      "path": "internal/pool/snapshot.go",
-      "reason": "staging: the Settings screens' API (their repository, profile and GitHub rows), reads it; delete this entry when it does"
-    },
-    {
       "code": "DS1102",
       "symbol": "go://github.com/cplieger/manade/internal/accounts#Keeper.Put",
       "path": "internal/accounts/keeper.go",
@@ -146,48 +122,6 @@
       "reason": "staging: the API's calls that connect, replace and remove a key for GitHub read it; delete this entry when they do"
     },
     {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/cmd/manade#feed.save",
-      "path": "cmd/manade/controlplane_feed.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/settings#Edit",
-      "path": "internal/settings/sections.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/settings#Change",
-      "path": "internal/settings/sections.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1101",
-      "symbol": "go://github.com/cplieger/manade/internal/settings#Sections.Save",
-      "path": "internal/settings/sections.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1002",
-      "symbol": "go://github.com/cplieger/manade/internal/settings#within",
-      "path": "internal/settings/sections.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/store#Store.SaveSettings",
-      "path": "internal/store/settings.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/manade/internal/pool#Stop.Repo",
-      "path": "internal/pool/stops.go",
-      "reason": "staging: the API's repositories that leave (GET /api/repositories) read it; delete this entry when they do"
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/manade/internal/pool#Stop.Name",
       "path": "internal/pool/stops.go",
@@ -195,9 +129,9 @@
     },
     {
       "code": "DS1102",
-      "symbol": "go://github.com/cplieger/manade/internal/store#Store.Settings",
+      "symbol": "go://github.com/cplieger/manade/internal/store#Store.Edit",
       "path": "internal/store/settings.go",
-      "reason": "staging: the API's settings calls (PUT /api/settings/{section}) read it; delete this entry when they do"
+      "reason": "the tests of other packages set the settings up with it; a call saves one entry with EditEntry, which shares its body"
     }
   ]
 }

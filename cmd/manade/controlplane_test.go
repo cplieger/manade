@@ -21,7 +21,6 @@ import (
 	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/hostlink"
-	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -310,7 +309,7 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	t.Run("served", func(t *testing.T) {
 		dir := setProxy(t, "http")
 		connectTo(t, fakeAt(t, "app"))
-		saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), token, func(now *settings.State) *settings.Change { return changeTo(now, 11) })
+		saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), token, tick(11))
 		out, stop := startControlPlane(t)
 		waitFor(t, "the pool to serve what the key reaches", out, "accounts=1 repositories=1")
 		awaitHealthy(t, out)

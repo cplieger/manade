@@ -687,13 +687,13 @@ func TestEnrolmentRefusalsAreSeededAndCounted(t *testing.T) {
 	m.EnrolmentRefused(enrol.BadRequest)
 	fams := gather(t, m)
 	for _, r := range []string{
-		"token_unknown", "token_expired", "token_used", "name_mismatch", "name_held",
+		"token_unknown", "token_expired", "token_used", "name_mismatch",
 		"request_signature", "rate_limited",
 	} {
 		wantValue(t, fams, 0, "manade_enrolments_refused_total", r)
 	}
 	wantValue(t, fams, 2, "manade_enrolments_refused_total", "bad_request")
-	if n := len(family(t, fams, "manade_enrolments_refused_total").Samples); n != 8 {
-		t.Errorf("manade_enrolments_refused_total has %d series, want the eight reasons", n)
+	if n := len(family(t, fams, "manade_enrolments_refused_total").Samples); n != 7 {
+		t.Errorf("manade_enrolments_refused_total has %d series, want the seven reasons", n)
 	}
 }

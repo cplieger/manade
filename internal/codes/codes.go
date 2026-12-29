@@ -10,7 +10,6 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
-	"github.com/cplieger/manade/internal/wire"
 )
 
 // The host channel's codes.
@@ -29,7 +28,6 @@ const (
 	TokenUnknown     errcode.Code = "token_unknown"
 	TokenExpired     errcode.Code = "token_expired"
 	TokenUsed        errcode.Code = "token_used"
-	NameHeld         errcode.Code = "name_held"
 	RequestSignature errcode.Code = "request_signature"
 )
 
@@ -58,26 +56,51 @@ const (
 const (
 	// AccountNotReached is an account at GitHub that a key does not reach.
 	AccountNotReached errcode.Code = "account_not_reached"
+	// HostInUse is a machine to take away that kinds of job name, and ProfileInUse a
+	// kind of job to take away that repositories have.
+	HostInUse    errcode.Code = "host_in_use"
+	ProfileInUse errcode.Code = "profile_in_use"
+	// ProfileNameInUse is a kind of job to add under a name that one has.
+	ProfileNameInUse errcode.Code = "profile_name_in_use"
+	// The settings have no machine, kind of job or repository of this name.
+	HostNotFound       errcode.Code = "host_not_found"
+	ProfileNotFound    errcode.Code = "profile_not_found"
+	RepositoryNotFound errcode.Code = "repository_not_found"
 )
+
+// NotReached says why a key does not get an account.
+type NotReached struct {
+	// Problem is a code for what GitHub has against the key there, left out where the
+	// account is not among those that the key reaches.
+	Problem string `json:"problem,omitempty"`
+}
+
+// InUse says who still needs what somebody wants to take away.
+type InUse struct {
+	By []string `json:"by"`
+}
 
 // StreamingUnsupported is sse's code for a response writer that cannot stream.
 const StreamingUnsupported errcode.Code = "streaming_unsupported"
 
 const rejoin = "Give the host a new join token."
 
-// The six codes without NoEffect answer a failed enrolment, which counts
+// The five codes without NoEffect answer a failed enrolment, which counts
 // against its sender (internal/enrol).
 var own = map[errcode.Code]httpwire.Spec{
-	AccountNotReached:   {Status: http.StatusConflict, Detail: reflect.TypeFor[wire.NotReached](), Remediation: "Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.", NoEffect: true},
+	AccountNotReached:   {Status: http.StatusConflict, Detail: reflect.TypeFor[NotReached](), Remediation: "Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.", NoEffect: true},
+	ProfileNameInUse:    {Status: http.StatusConflict, Remediation: "Choose another name, or save the kind of job that has this one.", NoEffect: true},
+	HostNotFound:        {Status: http.StatusNotFound, Remediation: "List the machines, and name one of them.", NoEffect: true},
+	ProfileNotFound:     {Status: http.StatusNotFound, Remediation: "List the kinds of job, and name one of them.", NoEffect: true},
+	RepositoryNotFound:  {Status: http.StatusNotFound, Remediation: "List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.", NoEffect: true},
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Update the host or the control plane, whichever is behind.", NoEffect: true},
 	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},
 	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join token was made for."},
-	HostNameInUse:       {Status: http.StatusConflict, Remediation: "Give this host another name, or remove the host or the join that holds the name.", NoEffect: true},
+	HostNameInUse:       {Status: http.StatusConflict, Remediation: "Give this host another name, or take away the host that has the name.", NoEffect: true},
 	Unavailable:         {Status: http.StatusServiceUnavailable, Remediation: "Retry; the host retries on its own.", NoEffect: true},
 	TokenUnknown:        {Status: http.StatusForbidden, Remediation: rejoin},
 	TokenExpired:        {Status: http.StatusForbidden, Remediation: rejoin},
 	TokenUsed:           {Status: http.StatusForbidden, Remediation: rejoin},
-	NameHeld:            {Status: http.StatusForbidden, Remediation: "Press Join again on the enrolled host first, then give this host a new join token."},
 	RequestSignature:    {Status: http.StatusBadRequest, Remediation: "Send a certificate request signed by the key it names."},
 	UnknownProfile:      {Status: http.StatusNotFound, Remediation: "Deliver a section that defines the profile before starting a runner of it.", NoEffect: true},
 	ProfileRefused:      {Status: http.StatusForbidden, Remediation: "List this host in the profile, or start the runner on a host the profile lists.", NoEffect: true},

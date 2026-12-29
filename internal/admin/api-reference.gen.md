@@ -158,7 +158,7 @@ The runner hosts the control plane enrols, and the join tokens they enrol with.
 
 Issue a host's join token
 
-Answers a join token for the named host, shown only in this answer. While an earlier token for the name is neither used, cancelled nor expired, a new one is refused with host\_name\_in\_use. The request is authenticated by the admin socket's peer check.
+Answers a join token for the named host, shown only in this answer. It ends an earlier one that nobody has used. A host that has the name keeps it until the new one comes. The request is authenticated by the admin socket's peer check.
 
 Access\: public\: no credential
 
@@ -189,7 +189,7 @@ Errors of hosts.issue\_token
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`host_address_unusable`](#errors), [`host_name_in_use`](#errors), [`host_listener_down`](#errors), [`wire_mismatch`](#errors) |
+| 409 Conflict | [`host_address_unusable`](#errors), [`host_listener_down`](#errors), [`wire_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`join_token_refused`](#errors) |
@@ -208,7 +208,6 @@ Every error code
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
 | `host_address_unusable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Set installation.host\_address as the message says, then ask for the join token again. |
 | `host_listener_down` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the host listener up as the message says, then ask for the join token again. |
-| `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or remove the host or the join that holds the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | `idempotency_key_unsupported` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | `internal_error` | 500 | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |

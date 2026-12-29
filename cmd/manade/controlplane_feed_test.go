@@ -61,9 +61,9 @@ func saveToken(t *testing.T, st *store.Store, secrets *settings.Secrets, key, te
 	}
 }
 
-// saveTokenAt saves a token and what change answers below dataDir, as if the
+// saveTokenAt saves a token and what change makes of the settings below dataDir, as if the
 // control plane there had saved them and stopped.
-func saveTokenAt(t *testing.T, dataDir, keyPath, text string, change func(*settings.State) *settings.Change) {
+func saveTokenAt(t *testing.T, dataDir, keyPath, text string, change func(*config.Settings) error) {
 	t.Helper()
 	st, err := openStoreAt(dataDir)
 	if err != nil {
@@ -78,18 +78,14 @@ func saveTokenAt(t *testing.T, dataDir, keyPath, text string, change func(*setti
 	settingsAt(t, dataDir, change)
 }
 
-// settingsAt saves what change answers below dataDir, where nothing runs.
-func settingsAt(t *testing.T, dataDir string, change func(*settings.State) *settings.Change) {
+// settingsAt saves what change makes of the settings below dataDir, where nothing runs.
+func settingsAt(t *testing.T, dataDir string, change func(*config.Settings) error) {
 	t.Helper()
 	st, err := openStoreAt(dataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	now, err := st.Settings(t.Context())
-	if err == nil {
-		err = st.SaveSettings(t.Context(), change(now))
-	}
-	if err := errors.Join(err, st.Close()); err != nil {
+	if err := errors.Join(st.Edit(t.Context(), "test", change), st.Close()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -97,11 +93,7 @@ func settingsAt(t *testing.T, dataDir string, change func(*settings.State) *sett
 // serveIn saves settings in st that serve the repositories ids.
 func serveIn(t *testing.T, st *store.Store, ids ...int64) {
 	t.Helper()
-	now, err := st.Settings(t.Context())
-	if err == nil {
-		err = st.SaveSettings(t.Context(), changeTo(now, ids...))
-	}
-	if err != nil {
+	if err := st.Edit(t.Context(), "test", tick(ids...)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -114,12 +106,15 @@ func keyIn(t *testing.T, st *store.Store) {
 	}
 }
 
-func changeTo(now *settings.State, ids ...int64) *settings.Change {
-	repos := map[string]config.Repository{}
-	for _, id := range ids {
-		repos[config.RepositoryKey(id)] = config.Repository{DefaultProfile: "default", WriteVariable: true}
+// tick has the settings serve the repositories ids and no other.
+func tick(ids ...int64) func(*config.Settings) error {
+	return func(set *config.Settings) error {
+		set.Repositories = map[string]config.Repository{}
+		for _, id := range ids {
+			set.Repositories[config.RepositoryKey(id)] = config.Repository{DefaultProfile: "default", WriteVariable: true}
+		}
+		return nil
 	}
-	return &settings.Change{Who: "test", Repositories: &settings.Edit[map[string]config.Repository]{Tag: now.Tags["repositories"], Value: repos}}
 }
 
 // feedOver is a feed over st, whose pool runs by what it is given at once and keeps
@@ -268,12 +263,15 @@ func TestASaveGoesToThePool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := changeTo(now, 11)
-	c.Log = &settings.Edit[config.Log]{Tag: now.Tags["log"], Value: config.Log{Level: "debug"}}
-	c.Installation = &settings.Edit[config.Installation]{Tag: now.Tags["installation"], Value: config.Installation{HostAddress: "192.0.2.7:7464"}}
 	*given = nil
-	if running, err := a.save(t.Context(), c); err != nil || !running || len(*given) != 1 {
-		t.Fatalf("save = %v, %v, and the pool got %d; want it running by one", running, err, len(*given))
+	if err := st.Edit(t.Context(), "test", func(set *config.Settings) error {
+		set.Log.Level, set.Installation.HostAddress = "debug", "192.0.2.7:7464"
+		return tick(11)(set)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if running := a.runs(t.Context()); !running || len(*given) != 1 {
+		t.Fatalf("runs = %v, and the pool got %d; want it running by one", running, len(*given))
 	}
 	got := (*given)[0]
 	if got.Revision <= now.Revision || len(got.Config.Repos) != 1 || a.config.Load().Installation.HostAddress != "192.0.2.7:7464" {
@@ -287,9 +285,21 @@ func TestASaveGoesToThePool(t *testing.T) {
 			t.Errorf("the part of %s has revision %d, want %d", name, sec.Body.Revision, got.Revision)
 		}
 	}
+	for _, change := range []func(*config.Settings) error{
+		func(set *config.Settings) error { delete(set.Hosts, "default"); return nil },
+		func(set *config.Settings) error { set.Hosts["default"] = config.NewHost(); return nil },
+	} {
+		if err := st.Edit(t.Context(), "test", change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.runs(t.Context())
+	if was, is := got.Identity["default"], (*given)[len(*given)-1].Identity["default"]; was == "" || is == "" || is == was {
+		t.Errorf("a host has the identity %q, and %q once it was taken away and added again; want another", was, is)
+	}
 	*given = nil
-	if _, err := a.save(t.Context(), c); err == nil || len(*given) != 0 { // under the tags of before
-		t.Errorf("a save over somebody else's = %v, and the pool got %d; want it refused", err, len(*given))
+	if running := a.runs(t.Context()); !running || len(*given) != 0 {
+		t.Errorf("runs once more = %v, and the pool got %d; want it running by what it has", running, len(*given))
 	}
 }
 

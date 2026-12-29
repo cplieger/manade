@@ -22,29 +22,30 @@ func (s *Store) Settings(ctx context.Context) (st *settings.State, err error) {
 	return st, err
 }
 
-// SaveSettings saves c, and with it whom the pool serves then. It answers
-// errcode.FieldErrors where a rule refuses c, and settings.ErrStale of the library
-// where somebody else has saved one of its sections since it was read.
-func (s *Store) SaveSettings(ctx context.Context, c *settings.Change) error {
-	return s.save(ctx, func(t tx) error {
-		before, after, changed, err := s.settings.Save(t.ctx, t.Tx, c)
-		if err != nil {
-			return err
-		}
-		*t.wrote = true
-		was, err := s.Against(t.ctx, t, before.Settings, before.Settings)
-		if err != nil {
-			return err
-		}
-		found, err := s.Against(t.ctx, t, before.Settings, after.Settings)
-		if err != nil {
-			return err
-		}
-		if bad := settings.Refused(was, found, changed); len(bad) > 0 {
-			return bad
-		}
-		return s.follow(t, after.Settings, changed)
-	})
+// Edit lets do change the settings and saves them, and with them whom the pool serves
+// then. It answers do's error, and errcode.FieldErrors where a rule refuses the change.
+func (s *Store) Edit(ctx context.Context, who string, do func(*config.Settings) error) error {
+	return s.save(ctx, func(t tx) error { return s.edit(t, who, "", do) })
+}
+
+func (s *Store) edit(t tx, who, at string, do func(*config.Settings) error) error {
+	before, after, changed, err := s.settings.Edit(t.ctx, t.Tx, who, at, do)
+	if err != nil {
+		return err
+	}
+	*t.wrote = true
+	was, err := s.Against(t.ctx, t, before.Settings, before.Settings)
+	if err != nil {
+		return err
+	}
+	found, err := s.Against(t.ctx, t, before.Settings, after.Settings)
+	if err != nil {
+		return err
+	}
+	if bad := settings.Refused(was, found, changed); len(bad) > 0 {
+		return bad
+	}
+	return s.follow(t, after.Settings, changed)
 }
 
 // Follow saves in t what follows from settings of which the fields at changed are new.
@@ -56,8 +57,8 @@ func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx, changed []string)
 	return s.follow(tx{ctx: ctx, Tx: t, wrote: new(bool)}, after.Settings, changed)
 }
 
-// follow takes the key and the join code of each host that is no more, and works out
-// whom the pool serves.
+// follow takes the key and the join code of each host that is no more, gives each entry
+// that is new or changed a tag, and works out whom the pool serves.
 func (s *Store) follow(t tx, after *config.Settings, changed []string) error {
 	for _, path := range changed {
 		name, _, _ := strings.Cut(strings.TrimPrefix(path, "hosts["), "]")
@@ -68,7 +69,7 @@ func (s *Store) follow(t tx, after *config.Settings, changed []string) error {
 			return err
 		}
 	}
-	return s.serveNow(t)
+	return s.serveNow(t, changed...)
 }
 
 // codeRepositoryPublic is a repository whose jobs anybody could have run here.
@@ -90,7 +91,7 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 	if err != nil {
 		return nil, err
 	}
-	large, err := settings.TooLarge(after)
+	large, err := tooLarge(after)
 	if err != nil {
 		return nil, err
 	}
@@ -101,23 +102,30 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 			leaving = append(leaving, r.Profile)
 		}
 	}
-	found := config.Check(after, nil)
-	for _, f := range large {
-		on := []string{f.Path}
-		for name, p := range after.Profiles {
-			if slices.ContainsFunc(p.Hosts, func(h string) bool { return config.HostPath(h) == f.Path }) {
-				on = append(on, config.ProfilePath(name))
-			}
-		}
-		slices.Sort(on)
-		found = append(found, config.Finding{Field: f, RestsOn: on})
-	}
+	found := append(config.Check(after, nil), large...)
 	for _, bad := range []errcode.FieldErrors{public(before, after, known), config.WhileLeaving(before, after, leaving, used)} {
 		for _, f := range bad {
 			found = append(found, config.Finding{Field: f, RestsOn: []string{f.Path}})
 		}
 	}
 	return found, nil
+}
+
+// tooLarge refuses the hosts of set that have more than a host takes, for each profile
+// that they run too.
+func tooLarge(set *config.Settings) (found []config.Finding, err error) {
+	hosts, err := settings.TooLarge(set)
+	for _, host := range hosts {
+		on := []string{config.HostPath(host)}
+		for name, p := range set.Profiles {
+			if p.On(host) {
+				on = append(on, config.ProfilePath(name))
+			}
+		}
+		slices.Sort(on)
+		found = append(found, config.Finding{Path: config.HostPath(host), Code: settings.CodePartTooLarge, RestsOn: on})
+	}
+	return found, err
 }
 
 // public refuses the repositories of known that are public and that set chooses anew.
@@ -127,7 +135,7 @@ func public(before, set *config.Settings, known []serving.Repository) (bad errco
 		key := config.RepositoryKey(known[i].ID)
 		_, chosen := set.Repositories[key]
 		if _, was := before.Repositories[key]; chosen && !was && !known[i].Private {
-			bad = append(bad, errcode.Field{Path: "repositories[" + key + "]", Code: codeRepositoryPublic})
+			bad = append(bad, errcode.Field{Path: config.RepositoryPath(key), Code: codeRepositoryPublic})
 		}
 	}
 	return bad

@@ -14,7 +14,7 @@ var part = sqlitestore.Part{
 	Steps: []sqlitestore.Step{{SQL: tables}},
 	// A restore must not bring back a machine that was let go, a join code or
 	// what a failed job printed.
-	NoBackup: []string{"reached", "joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
+	NoBackup: []string{"entries", "reached", "joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
 	Secret:   []string{"ca.sealed_key", "credentials.sealed_text"},
 }
 
@@ -41,6 +41,14 @@ create table accounts(
 	missing text not null, -- the rights its App lacks there, with a space between
 	problem text not null
 ) strict;
+
+create table entries( -- the hosts, profiles and repositories
+	path text not null primary key,
+	born text not null, -- stays for as long as the entry is there, so one added again has another
+	tag text not null, -- new with each save
+	was text not null, -- the tag that the last save started from, and its mark
+	mark text not null
+) strict, without rowid;
 
 create table reached( -- the accounts a key reaches too, though another serves them
 	credential text not null,

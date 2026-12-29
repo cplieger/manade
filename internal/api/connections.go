@@ -119,7 +119,7 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 				return wire.ConnectionView{}, err
 			}
 			if !ok {
-				return wire.ConnectionView{}, &httpwire.Error{Code: codes.AccountNotReached, Detail: wire.NotReached{Problem: problem}}
+				return wire.ConnectionView{}, &httpwire.Error{Code: codes.AccountNotReached, Detail: codes.NotReached{Problem: problem}}
 			}
 			return viewOf(ctx, o, c.Params.Key)
 		}),

@@ -49,10 +49,10 @@ func reserveRunners(cg *platform.Cgroup, profiles []*config.Profile) int {
 	minCPU := slices.MinFunc(profiles, func(a, b *config.Profile) int { return cmp.Compare(a.MilliCPUs, b.MilliCPUs) }).MilliCPUs
 	var counts []int
 	if minMem > 0 && cg.Memory > 0 {
-		counts = append(counts, int(cg.Memory/minMem))
+		counts = append(counts, int(cg.Memory/int64(minMem)))
 	}
 	if minCPU > 0 && cg.MilliCPUs > 0 {
-		counts = append(counts, int(cg.MilliCPUs/minCPU))
+		counts = append(counts, int(cg.MilliCPUs/int64(minCPU)))
 	}
 	if len(counts) == 0 {
 		return 0

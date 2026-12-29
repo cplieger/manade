@@ -2,11 +2,13 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"strconv"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/config"
 )
 
 // CA is the pool's certificate authority: its self-signed certificate, DER,
@@ -87,12 +89,40 @@ func (e *EnrolView) PendingJoin(name string, now time.Time) (bool, error) {
 
 // Pin answers the pin of the host named name.
 func (e *EnrolView) Pin(name string) (Pin, bool, error) {
-	return sqlitestore.One(e.t.ctx, e.t, func(rows *sql.Rows) (p Pin, err error) {
-		var enrolled, presented sql.NullInt64
-		err = rows.Scan(&p.Name, &p.Key, &enrolled, &presented)
-		p.EnrolledAt, p.LastPresented = timeOf(enrolled), timeOf(presented)
-		return p, err
-	}, `select name, key, enrolled_at, presented_at from hosts where name = ?`, name)
+	return sqlitestore.One(e.t.ctx, e.t, pin, `select name, key, enrolled_at, presented_at from hosts where name = ?`, name)
+}
+
+func pin(rows *sql.Rows) (p Pin, err error) {
+	var enrolled, presented sql.NullInt64
+	err = rows.Scan(&p.Name, &p.Key, &enrolled, &presented)
+	p.EnrolledAt, p.LastPresented = timeOf(enrolled), timeOf(presented)
+	return p, err
+}
+
+func pins(t tx) (map[string]Pin, error) {
+	all, err := sqlitestore.All(t.ctx, t, pin, `select name, key, enrolled_at, presented_at from hosts`)
+	out := make(map[string]Pin, len(all))
+	for i := range all {
+		out[all[i].Name] = all[i]
+	}
+	return out, err
+}
+
+// joins answers when the join token of each host ends that nobody has used at now.
+func joins(t tx, now time.Time) (map[string]time.Time, error) {
+	type row struct {
+		host string
+		ends sql.NullInt64
+	}
+	all, err := sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (r row, err error) {
+		err = rows.Scan(&r.host, &r.ends)
+		return r, err
+	}, `select host, expires_at from joins where used_at is null and expires_at > ?`, ms(now))
+	out := make(map[string]time.Time, len(all))
+	for _, r := range all {
+		out[r.host] = timeOf(r.ends)
+	}
+	return out, err
 }
 
 // PutCA records c as the pool CA.
@@ -107,6 +137,23 @@ func (e *EnrolTx) PutJoin(hash []byte, j *Join) error {
 	return e.t.exec(`insert into joins(hash, host, created_at, expires_at, used_at) values(?, ?, ?, ?, ?)
 		on conflict(hash) do update set host = excluded.host, created_at = excluded.created_at, expires_at = excluded.expires_at, used_at = excluded.used_at`,
 		hash, j.Name, ms(j.CreatedAt), ms(j.ExpiresAt), ms(j.UsedAt))
+}
+
+// DropJoins ends the join tokens of the host named name that nobody has used.
+func (e *EnrolTx) DropJoins(name string) error {
+	return e.t.exec(`delete from joins where host = ? and used_at is null`, name)
+}
+
+// NewHost gives the entry of the host named name another tag, since another host has the
+// name now: what somebody saves who saw the one before does not reach it.
+func (e *EnrolTx) NewHost(name string) error {
+	return e.t.exec(`update entries set tag = ?, was = '', mark = '' where path = ?`, rand.Text(), config.HostPath(name))
+}
+
+// HasHost reports whether the settings have the host named name.
+func (e *EnrolView) HasHost(name string) (bool, error) {
+	_, found, err := sqlitestore.One(e.t.ctx, e.t, one, `select 1 from entries where path = ?`, config.HostPath(name))
+	return found, err
 }
 
 // PutPin records p under its host's name.

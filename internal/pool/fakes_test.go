@@ -154,8 +154,10 @@ type fakeHost struct {
 	// pending and refused are the sections it holds and refuses beside it;
 	// delivery, set, is its answer to a delivery, each kept in delivered.
 	pending, refused string
-	delivery         error
-	delivered        []hostapi.Section
+	// letGo reports that the pool holds it no more.
+	letGo     bool
+	delivery  error
+	delivered []hostapi.Section
 	// policy is the policy hash the status reports, "policy" when empty;
 	// narrowed its PolicyNarrowedFrom.
 	policy, narrowed string
@@ -461,6 +463,14 @@ func (f *fakeHost) set(fn func(*fakeHost)) {
 // fakeLinks is the host listeners' registry over the fake hosts: a host
 // is connected unless it is marked disconnected, closed or waiting.
 type fakeLinks struct{ hosts []*fakeHost }
+
+func (l *fakeLinks) LetGo(_ context.Context, name string) {
+	for _, h := range l.hosts {
+		if h.name == name {
+			h.set(func(f *fakeHost) { f.letGo, f.disconnected = true, true })
+		}
+	}
+}
 
 func (l *fakeLinks) Host(name string) (HostAPI, bool) {
 	for _, h := range l.hosts {
@@ -1016,6 +1026,8 @@ func (f *fakeHostLog) statesOf(host string) []string {
 // moves, with a log the test can read. Its generations are installed in
 // line and run no loops, so each step runs where the test calls it.
 type rig struct {
+	// identity tells a host from one that had its name before.
+	identity map[string]string
 	// unseen is a scope the last readings of the accounts do not know.
 	unseen string
 	t      testing.TB
@@ -1089,7 +1101,7 @@ func (r *rig) settings() *Settings {
 	if sides == nil {
 		sides = map[int64]*GitHub{0: r.side}
 	}
-	s := &Settings{Config: r.cfg, Sides: sides, Revision: r.rev, Turn: r.rev, Out: r.out, Sections: map[string]Section{}, Place: func(key string) (config.Scope, bool) {
+	s := &Settings{Config: r.cfg, Sides: sides, Revision: r.rev, Turn: r.rev, Out: r.out, Identity: r.identity, Sections: map[string]Section{}, Place: func(key string) (config.Scope, bool) {
 		return config.Scope{Place: repoOf(r.cfg, key).Place}, !strings.HasPrefix(key, "unknown/") && key != r.unseen
 	}}
 	for i := range r.cfg.Hosts {

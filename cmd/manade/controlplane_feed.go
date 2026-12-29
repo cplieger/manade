@@ -31,9 +31,9 @@ const (
 	readAccountsEvery, readAccountsRetry = 10 * time.Minute, time.Minute
 	// custodyWait bounds the wait for the keys' last saves at the end.
 	custodyWait = 10 * time.Second
-	// saveWait bounds the wait of a save for the pool to run by it, which can be
-	// as long as the calls its hosts are answering.
-	saveWait = 10 * time.Second
+	// runWait bounds the wait for the pool to run by new settings, which can be as
+	// long as the calls its hosts are answering.
+	runWait = 10 * time.Second
 	// takeWait bounds what a call waits for GitHub to show that a key reaches an
 	// account.
 	takeWait = 40 * time.Second
@@ -319,24 +319,21 @@ func (a *feed) Reading(key string) (asked, ended time.Time) {
 	return r.asked, r.ended
 }
 
-// save saves c and gives it to the pool. It reports whether the pool runs by it
-// already; one that does not yet takes it as soon as it can.
-func (a *feed) save(ctx context.Context, c *settings.Change) (running bool, err error) {
-	if err := a.store.SaveSettings(ctx, c); err != nil {
-		return false, err
-	}
-	done, fault := a.publish(ctx)
-	if fault != nil {
+// runs gives the pool the settings as they are now where it has them not yet, and
+// reports whether it runs by them. It waits for that, but not for long.
+func (a *feed) runs(ctx context.Context) bool {
+	done, err := a.publish(ctx)
+	if err != nil {
 		a.signal() // which publishes again
-		return false, nil
+		return false
 	}
-	ctx, cancel := context.WithTimeout(ctx, saveWait)
+	ctx, cancel := context.WithTimeout(ctx, runWait)
 	defer cancel()
 	select {
 	case <-done:
-		return true, nil
+		return true
 	case <-ctx.Done():
-		return false, nil
+		return false
 	}
 }
 
@@ -409,6 +406,11 @@ func (a *feed) settings(ctx context.Context) (s *pool.Settings, changed bool, er
 	}
 	a.last = now
 	a.config.Store(s.Config)
+	s.Identity = map[string]string{}
+	for i := range s.Config.Hosts {
+		name := s.Config.Hosts[i].Name
+		s.Identity[name] = known.Born[store.Entry(config.HostPath(name))]
+	}
 	s.Place = func(key string) (config.Scope, bool) { return a.places.Load().Scope(key) }
 	return s, changed, nil
 }

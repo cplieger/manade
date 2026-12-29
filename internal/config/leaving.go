@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/cplieger/go/errcode"
@@ -42,14 +43,19 @@ func gives(before, after *Settings, name string) (paths []string) {
 	if !ok || !still {
 		return nil
 	}
-	for _, host := range now.Hosts {
+	for _, host := range slices.Sorted(maps.Keys(after.Hosts)) {
 		h, had := before.Hosts[host]
-		if !had || !slices.Contains(was.Hosts, host) {
-			paths = append(paths, ProfilePath(name)+".hosts")
-			continue
-		}
 		next := after.Hosts[host]
-		if a, b := next.Egress.Posture(), h.Egress.Posture(); !a.NoWiderThan(&b) {
+		a, b := next.Egress.Posture(), h.Egress.Posture()
+		switch {
+		case !now.On(host):
+		case !had && slices.Contains(was.Hosts, every): // it has the hosts to come too
+			if !noWider(&a, before.Hosts) {
+				paths = append(paths, HostPath(host)+".network.egress")
+			}
+		case !had, !was.On(host):
+			paths = append(paths, ProfilePath(name)+".hosts")
+		case !a.NoWiderThan(&b):
 			paths = append(paths, HostPath(host)+".network.egress")
 		}
 	}
@@ -57,6 +63,15 @@ func gives(before, after *Settings, name string) (paths []string) {
 		paths = append(paths, ProfilePath(name)+".container."+field)
 	}
 	return paths
+}
+
+// noWider reports that a job reaches no more with p than on one of hosts, or than with
+// no network at all.
+func noWider(p *Posture, hosts map[string]Host) bool {
+	return p.NoWiderThan(&Posture{}) || slices.ContainsFunc(slices.Collect(maps.Values(hosts)), func(h Host) bool {
+		q := h.Egress.Posture()
+		return p.NoWiderThan(&q)
+	})
 }
 
 // beyond names the fields by which a job of c has rights that one of b has not, in

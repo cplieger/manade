@@ -132,7 +132,7 @@ const (
 	// codeRegistryUnreachable is an image on a registry the host cannot reach
 	// without the internet.
 	codeRegistryUnreachable errcode.Code = "registry_unreachable"
-	// codeStarAlone is a list of repositories that also names every one.
+	// codeStarAlone is a list of repositories or hosts that also names every one.
 	codeStarAlone errcode.Code = "star_alone"
 	// codeSubnetTaken is a job subnet that holds a resolver or an opened
 	// address, which the jobs could then not reach.
@@ -168,6 +168,9 @@ func IsPoolName(name string) bool { return poolNameRe.MatchString(name) }
 // IsHostName reports whether name may be a host's.
 func IsHostName(name string) bool { return hostNameRe.MatchString(name) }
 
+// IsProfileName reports whether name may be a profile's.
+func IsProfileName(name string) bool { return profileNameRe.MatchString(name) }
+
 // findings collects what the rules find.
 type findings struct{ all []Finding }
 
@@ -184,8 +187,8 @@ func (f *findings) stop(profile, path string, code errcode.Code, also ...string)
 }
 
 // within refuses v outside lo to hi.
-func (f *findings) within(path string, v, lo, hi int64) {
-	if v < lo || v > hi {
+func (f *findings) within[T ~int | ~int64](path string, value T, lo, hi int64) {
+	if v := int64(value); v < lo || v > hi {
 		f.refuse(path, errcode.FieldRange)
 		f.all[len(f.all)-1].Range = &errcode.Range{Min: &lo, Max: &hi, Of: errcode.RangeValue}
 	}
@@ -193,9 +196,9 @@ func (f *findings) within(path string, v, lo, hi int64) {
 
 // limit is within for a limit of profile's container, which a v below lo would
 // lift, since Docker reads 0 and less as none, and one past every size could.
-func (f *findings) limit(profile, path string, v, lo, hi int64) {
+func (f *findings) limit(profile, path string, v Amount, lo, hi int64) {
 	f.within(path, v, lo, hi)
-	if v < lo || v > maxBytes {
+	if v := int64(v); v < lo || v > maxBytes {
 		f.all[len(f.all)-1].Stops = profile
 	}
 }
@@ -208,6 +211,9 @@ func HostPath(name string) string { return "hosts[" + name + "]" }
 
 // ProfilePath is the path of the profile named name.
 func ProfilePath(name string) string { return "profiles[" + name + "]" }
+
+// RepositoryPath is the path of the repository whose RepositoryKey is key.
+func RepositoryPath(key string) string { return "repositories[" + key + "]" }
 
 // The limits manade chose, which a later version may narrow.
 const (
@@ -273,7 +279,7 @@ func (f *findings) repository(key string, s *Settings) {
 		f.refuse("repositories", errcode.FieldPattern)
 		return
 	}
-	at := "repositories[" + key + "].default_profile"
+	at := RepositoryPath(key) + ".default_profile"
 	name := s.Repositories[key].DefaultProfile
 	p, ok := s.Profiles[name]
 	switch {
@@ -281,7 +287,7 @@ func (f *findings) repository(key string, s *Settings) {
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
 		f.refuse(at, codeProfileUnknown, ProfilePath(name))
-	case !slices.Contains(p.Access, everyRepository) && !slices.Contains(p.Access, key):
+	case !slices.Contains(p.Access, every) && !slices.Contains(p.Access, key):
 		f.refuse(at, codeProfileRefuses, ProfilePath(name)+".access")
 	}
 }
@@ -293,13 +299,13 @@ func (f *findings) pool(s *Settings) {
 	if v := s.Pool.RunnerVariable; !variableRe.MatchString(v) || strings.HasPrefix(urlform.FoldHostASCII(v), "github_") {
 		f.refuse("pool.runner_variable", errcode.FieldPattern)
 	}
-	f.within("pool.head_reserve_ms", int64(s.Pool.HeadReserve), 1, maxReserve.Milliseconds())
-	f.within("pool.image_refresh_ms", int64(s.Pool.ImageRefresh), minRefresh.Milliseconds(), maxRefresh.Milliseconds())
+	f.within("pool.head_reserve_ms", s.Pool.HeadReserve, 1, maxReserve.Milliseconds())
+	f.within("pool.image_refresh_ms", s.Pool.ImageRefresh, minRefresh.Milliseconds(), maxRefresh.Milliseconds())
 	if !slices.Contains(s.Log.Level.Values(), string(s.Log.Level)) {
 		f.refuse("log.level", errcode.FieldEnum)
 	}
-	f.within("history.runs_days", int64(s.History.Runs), 7, 400)
-	f.within("history.evidence_days", int64(s.History.Evidence), 1, 30)
+	f.within("history.runs_days", s.History.Runs, 7, 400)
+	f.within("history.evidence_days", s.History.Evidence, 1, 30)
 	if a := s.Installation.HostAddress; a != "" && CheckDialAddress(a) != nil {
 		f.refuse(hostAddress, errcode.FieldPattern)
 	}
@@ -312,7 +318,7 @@ func (f *findings) room(r *Room, at string) {
 	f.within(at+".milli_cpus", r.MilliCPUs, 1, maxCPUs)
 	f.within(at+".memory_bytes", r.Memory, 1, maxBytes)
 	f.within(at+".disk_bytes", r.Disk, 0, maxBytes)
-	f.within(at+".max_runners", int64(r.MaxRunners), 0, maxRunners)
+	f.within(at+".max_runners", r.MaxRunners, 0, maxRunners)
 }
 
 // placement is a host as the rules place containers on it.
@@ -328,12 +334,16 @@ type placement struct {
 
 func (f *findings) profile(name string, p *Profile, hosts map[string]*placement) {
 	at := ProfilePath(name)
-	f.within(at+".max_runners", int64(p.MaxRunners), 0, maxRunners)
+	f.within(at+".max_runners", p.MaxRunners, 0, maxRunners)
 	in := at + ".container"
 	f.container(name, &p.Container, in)
 	f.access(name, p, hosts)
 	if len(p.Hosts) == 0 {
 		f.refuse(at+".hosts", errcode.FieldRequired)
+	}
+	if slices.Contains(p.Hosts, every) {
+		f.onEvery(name, p, hosts)
+		return
 	}
 	for i, hn := range p.Hosts {
 		pl, ok := hosts[hn]
@@ -349,6 +359,19 @@ func (f *findings) profile(name string, p *Profile, hosts map[string]*placement)
 	}
 }
 
+// onEvery judges a profile that every host may serve, those to come too. Its jobs stay
+// off a host they are too large for, and wait where none is large enough, so its size is
+// nobody's fault.
+func (f *findings) onEvery(name string, p *Profile, hosts map[string]*placement) {
+	at := ProfilePath(name)
+	if i := slices.Index(p.Hosts, every); len(p.Hosts) > 1 {
+		f.refuse(entry(at+".hosts", i), codeStarAlone, at+".hosts")
+	}
+	for _, hn := range slices.Sorted(maps.Keys(hosts)) {
+		f.placed(name, &p.Container, at+".container", hosts[hn], at+".hosts")
+	}
+}
+
 // access judges whom a profile serves. A job with a grant, or on a host that
 // reaches more than the internet, reaches every other job there, so the
 // operator names whose jobs those are.
@@ -358,21 +381,21 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 		switch {
 		case slices.Index(p.Access, id) < i:
 			f.refuse(entry(at, i), errcode.FieldDuplicate, at)
-		case id == everyRepository && len(p.Access) > 1:
+		case id == every && len(p.Access) > 1:
 			f.stop(name, entry(at, i), codeStarAlone, at)
-		case id != everyRepository && !repositoryRe.MatchString(id):
+		case id != every && !repositoryRe.MatchString(id):
 			f.refuse(entry(at, i), errcode.FieldPattern, at)
 		}
 	}
-	if !slices.Contains(p.Access, everyRepository) {
+	if !slices.Contains(p.Access, every) {
 		return
 	}
 	var why []string
 	for _, g := range p.Grants() {
 		why = append(why, ProfilePath(name)+".container."+g)
 	}
-	for _, hn := range p.Hosts {
-		if pl := hosts[hn]; pl != nil && pl.net.elevated() {
+	for _, hn := range slices.Sorted(maps.Keys(hosts)) {
+		if pl := hosts[hn]; p.On(hn) && pl.net.elevated() {
 			why = append(why, ProfilePath(name)+".hosts", pl.at+".egress.open", pl.at+".egress.allow")
 		}
 	}
@@ -393,7 +416,7 @@ func (f *findings) fits(c *Container, in string, pl *placement, hosts string) {
 	}
 	for _, x := range []struct {
 		field      string
-		need, room int64
+		need, room Amount
 	}{{"milli_cpus", c.MilliCPUs, r.MilliCPUs}, {"memory_bytes", c.Memory, r.Memory}, {"disk_bytes", c.Disk, r.Disk}} {
 		if x.room > 0 && x.need > x.room {
 			f.refuse(in+"."+x.field, codeOverRoom, hosts, pl.roomAt+"."+x.field)
@@ -476,7 +499,7 @@ func (f *findings) allow(a *Allow, p string, e *Egress, at string, controlPlane 
 			f.refuse(entry(p+".ports", i), errcode.FieldPattern, list)
 		}
 	}
-	if !slices.Contains(Protocol("").values(), string(a.Protocol)) {
+	if !slices.Contains(Protocol("").Values(), string(a.Protocol)) {
 		f.refuse(p+".protocol", errcode.FieldEnum, list)
 	}
 	to := a.To.Prefix

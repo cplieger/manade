@@ -413,7 +413,7 @@ func (w *world) stuck() map[*mjob]string {
 				live++
 			}
 		}
-		if pr.MaxRunners > 0 && live >= pr.MaxRunners {
+		if pr.MaxRunners > 0 && live >= int(pr.MaxRunners) {
 			continue
 		}
 		for _, h := range w.l.profiles[s.profile].hosts {

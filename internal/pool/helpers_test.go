@@ -44,11 +44,11 @@ func testConfig(hosts []hostSpec, profiles []profileSpec) *config.Config {
 	cfg := &config.Config{Pool: config.Pool{HeadReserve: config.MillisOf(2 * time.Minute)}}
 	for _, h := range hosts {
 		cfg.Hosts = append(cfg.Hosts, config.Host{Name: h.name, Accepting: true, Room: &config.Room{
-			MilliCPUs: h.cpus * 1000, Memory: h.mem * gib, Disk: h.disk * gib, MaxRunners: h.max,
+			MilliCPUs: config.Amount(h.cpus * 1000), Memory: config.Amount(h.mem * gib), Disk: config.Amount(h.disk * gib), MaxRunners: config.Count(h.max),
 		}})
 	}
 	for _, p := range profiles {
-		cfg.Profiles = append(cfg.Profiles, config.Profile{Name: p.name, Hosts: p.hosts, MaxRunners: p.max, MilliCPUs: p.cpus * 1000, Memory: p.mem * gib, Disk: p.disk * gib})
+		cfg.Profiles = append(cfg.Profiles, config.Profile{Name: p.name, Hosts: p.hosts, MaxRunners: config.Count(p.max), MilliCPUs: config.Amount(p.cpus * 1000), Memory: config.Amount(p.mem * gib), Disk: config.Amount(p.disk * gib)})
 	}
 	return cfg
 }
