@@ -1,6 +1,7 @@
 package images
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -31,6 +32,7 @@ var (
 	errJobProcess  = errors.New("the image's " + docker.LabelAgentJobProcess + " label is not a bare process name")
 	errDiagnostics = errors.New("the image's " + docker.LabelAgentDiagnostics + " label is not an absolute clean path")
 	errUser        = errors.New("the image's user does not resolve through its own passwd and group files")
+	errOutcome     = errors.New("the create's outcome is unknown")
 )
 
 // check brings r's current image into service: resolve a registry an
@@ -157,29 +159,51 @@ func (m *Manager) admit(ctx context.Context, r *ref, img *docker.Image, good boo
 		}
 		m.mu.Unlock()
 	}()
-	digest := digestOf(r.name, img)
-	var user userCheck
+	n := news{img: img, digest: digestOf(r.name, img), good: good}
 	for _, p := range profiles {
-		m.mu.Lock()
-		current := p.id
-		m.mu.Unlock()
-		ag, err := m.checkFor(ctx, p.cfg, img, current != img.ID, &user)
-		m.mu.Lock()
-		switch {
-		case err != nil:
-			class := failureOf(err)
-			p.fail(time.Now(), class)
-			m.log.Warn("A profile's image failed its check, so the image already in service stays", "profile", p.cfg.Name, "id", img.ID, "failure", class)
-		case current == img.ID:
-			p.digest = digest
-		default:
-			p.id, p.digest, p.missing, p.agent = img.ID, digest, false, ag
-			m.log.Info("A profile's image is in service", "profile", p.cfg.Name, "id", img.ID)
+		m.admitTo(ctx, p, &n)
+	}
+}
+
+// news is an image that a check has brought, and what was read of it for the first of
+// its profiles.
+type news struct {
+	img    *docker.Image
+	runner *runnerCheck
+	digest string
+	user   userCheck
+	good   bool
+}
+
+func (m *Manager) admitTo(ctx context.Context, p *profile, n *news) {
+	m.mu.Lock()
+	isNew, unread := p.id != n.img.ID, p.agent.unread
+	m.mu.Unlock()
+	ag, err := m.checkFor(ctx, p.cfg, n.img, isNew, &n.user)
+	if err == nil && (isNew || unread) {
+		if n.runner == nil {
+			n.runner = m.runnerOf(ctx, n.img, ag.diagnostics)
 		}
-		if err == nil && good {
-			p.checkedAt = time.Now()
-		}
-		m.mu.Unlock()
+		ag.runner, ag.unread = n.runner.version, n.runner.err != nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err != nil {
+		class := failureOf(err)
+		p.fail(time.Now(), class)
+		m.log.Warn("A profile's image failed its check, so the image already in service stays", "profile", p.cfg.Name, "id", n.img.ID, "failure", class)
+		return
+	}
+	p.digest = n.digest
+	if isNew || unread {
+		p.agent = ag
+	}
+	if isNew {
+		p.id, p.missing = n.img.ID, false
+		m.log.Info("A profile's image is in service", "profile", p.cfg.Name, "id", n.img.ID)
+	}
+	if n.good {
+		p.checkedAt = time.Now()
 	}
 }
 
@@ -220,6 +244,10 @@ func shippedLabel(p *config.Profile, img *docker.Image) error {
 // agent is the runner agent an image declares in its labels.
 type agent struct {
 	diagnostics string
+	// runner is the version of GitHub's runner, "" where the image does not say it, and
+	// unread that nobody could look.
+	runner string
+	unread bool
 }
 
 // agentOf reads img's agent, refusing an image that does not declare where
@@ -238,25 +266,33 @@ func agentOf(img *docker.Image) (agent, error) {
 // checkUser resolves img's user through its own passwd and group files,
 // read from a container created from it and never started.
 func (m *Manager) checkUser(ctx context.Context, img *docker.Image) error {
+	var f jobspec.Files
+	err := m.open(ctx, img, func(id string) (err error) {
+		var other error
+		f.Passwd, _, err = m.daemon.ReadFile(ctx, id, jobspec.PasswdPath, jobspec.UserFileLimit)
+		f.Group, _, other = m.daemon.ReadFile(ctx, id, jobspec.GroupPath, jobspec.UserFileLimit)
+		return errors.Join(err, other)
+	})
+	if err == nil {
+		err = jobspec.CheckUser(img.Config.User, f)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", errUser, err)
+	}
+	return nil
+}
+
+// open has read read the files of img, in a container created from it and never started.
+func (m *Manager) open(ctx context.Context, img *docker.Image, read func(id string) error) error {
 	res := m.daemon.Create(ctx, "manade-image-check-"+randHex(), jobspec.ImageCheck(img.ID))
 	if res.ID != "" {
 		defer m.removeQuietly(ctx, res.ID)
 	}
 	if res.Outcome != docker.Done {
-		if res.Err == nil {
-			res.Err = errors.New("the create's outcome is unknown")
-		}
-		return fmt.Errorf("%w: creating the check's container: %w", errUser, res.Err)
+		return fmt.Errorf("creating the check's container: %w", cmp.Or(res.Err, errOutcome))
 	}
-	var f jobspec.Files
-	var errs [2]error
-	f.Passwd, _, errs[0] = m.daemon.ReadFile(ctx, res.ID, jobspec.PasswdPath, jobspec.UserFileLimit)
-	f.Group, _, errs[1] = m.daemon.ReadFile(ctx, res.ID, jobspec.GroupPath, jobspec.UserFileLimit)
-	if err := errors.Join(errs[:]...); err != nil {
-		return fmt.Errorf("%w: reading its files: %w", errUser, err)
-	}
-	if err := jobspec.CheckUser(img.Config.User, f); err != nil {
-		return fmt.Errorf("%w: %w", errUser, err)
+	if err := read(res.ID); err != nil {
+		return fmt.Errorf("reading its files: %w", err)
 	}
 	return nil
 }

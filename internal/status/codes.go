@@ -28,6 +28,7 @@ const (
 	codeHostListenerDown     ConditionCode = "host_listener_down"
 	codeProfileStopped       ConditionCode = "profile_stopped"
 	codeProfileNotReady      ConditionCode = "profile_not_ready"
+	codeRunnerOutdated       ConditionCode = "runner_outdated"
 	codeNoConnection         ConditionCode = "no_connection"
 	codeConnectionUnusable   ConditionCode = "connection_unusable"
 	codeAccountUnreadable    ConditionCode = "account_unreadable"
@@ -75,6 +76,8 @@ const (
 	factNumber      = "number"
 	factReadAt      = "read_at"
 	factNotAfter    = "not_after_at"
+	factRunner      = "runner"
+	factNewest      = "newest_runner"
 	factFingerprint = "root_fingerprint"
 	factInUse       = "in_use_bytes"
 	factMax         = "max_bytes"
@@ -133,6 +136,9 @@ var Codes = slices.Concat(health.Codes{
 		number(factFaults, "How many fields break a rule. profiles.get names them.")),
 	code(codeProfileNotReady, subjectProfile, health.LevelProblem, "No machine can start a job of a kind that repositories use.",
 		text(factReason, "no_host where it names none, no_host_ready where none of them takes jobs, else a code for what the first of them waits for.")),
+	code(codeRunnerOutdated, subjectProfile, health.LevelWarning, "The image of a kind of job has a version of GitHub's runner that has not been the newest for more than two weeks. GitHub sends it no more jobs once that is 63 days, so take a newer image.",
+		text(factRunner, "The version in the image."), text(factNewest, "The newest one."),
+		health.FactSpec{Name: factNotAfter, Kind: health.FactInstant, Meaning: "When GitHub sends it no more jobs. An urgent repair of the runner can bring that forward."}),
 	urgent(code(codeNoConnection, "", health.LevelProblem, "There is no key for GitHub, so no job runs.")),
 	code(codeConnectionUnusable, subjectConnection, health.LevelProblem, "GitHub does not take a key any more, or the key's text is lost, so none of its accounts is served.",
 		text(factReason, "A code for what is wrong, as connections.get has it.")),

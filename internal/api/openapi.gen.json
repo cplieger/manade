@@ -580,6 +580,7 @@
           "host_listener_down",
           "profile_stopped",
           "profile_not_ready",
+          "runner_outdated",
           "no_connection",
           "connection_unusable",
           "account_unreadable",
@@ -4710,6 +4711,9 @@
             "type": "boolean"
           },
           "reason": {
+            "type": "string"
+          },
+          "runner": {
             "type": "string"
           }
         },

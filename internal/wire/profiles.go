@@ -85,6 +85,9 @@ type ProfileImage struct {
 	Image     string    `json:"image"`
 	// Digest is of the one that jobs get now, left out while there is none.
 	Digest string `json:"digest,omitempty"`
+	// Runner is the version of GitHub's runner in that image, left out where the image does
+	// not say it.
+	Runner string `json:"runner,omitempty"`
 	// Reason is a code for why the machine can start no job of the kind now, and Detail
 	// says it in the machine's own words, both left out where it can.
 	Reason string `json:"reason,omitempty"`

@@ -40,6 +40,9 @@ func well() *Facts {
 		Files: map[string]sqlitestore.State{"manade": {Bytes: 1, DiskBytes: 1 << 40}},
 		Reach: map[string]*filesafe.Reach{"data": nil, "store": nil},
 		Certs: &httpserver.CertFacts{},
+		Runners: func(running string) (string, time.Time) {
+			return "2.339.1", map[string]time.Time{"2.339.0": time.Now().Add(-13 * 24 * time.Hour), "2.338.2": time.Now().Add(-15 * 24 * time.Hour), "2.337.0": time.Now().Add(-90 * 24 * time.Hour)}[running]
+		},
 		Pool: pool.Snapshot{
 			At: at, Booted: true,
 			Hosts: []pool.HostView{{
@@ -137,6 +140,22 @@ func TestWhatIsWrong(t *testing.T) {
 		"a kind whose image comes": {func(f *Facts) {
 			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: hostapi.ReasonPulling}}
 		}, "profile_not_ready:small:pulling"},
+		"a runner that is new enough": {func(f *Facts) { host(f).Status.Profiles[0].Runner = "2.339.0" }, ""},
+		"the newest runner":           {func(f *Facts) { host(f).Status.Profiles[0].Runner = "2.339.1" }, ""},
+		"a runner that is too old":    {func(f *Facts) { host(f).Status.Profiles[0].Runner = "2.338.2" }, "runner_outdated:small:2.338.2"},
+		"an old runner on two machines": {func(f *Facts) {
+			host(f).Status.Profiles[0].Runner = "2.338.2"
+			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
+			f.Pool.Hosts[1].Host = "pi"
+			f.Pool.Hosts[1].Status = &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Ready: true, Runner: "2.337.0"}}}
+			f.Known.Pins["pi"] = store.Pin{}
+		}, "runner_outdated:small:2.337.0"},
+		"an old runner of a kind that nobody uses": {func(f *Facts) {
+			host(f).Status.Profiles[0].Runner, f.Known.Serves = "2.337.0", nil
+		}, ""},
+		"an old runner on a paused machine": {func(f *Facts) {
+			host(f).Status.Profiles[0].Runner, host(f).Accepting = "2.337.0", false
+		}, ""},
 		"a kind that no machine runs":  {func(f *Facts) { host(f).Profiles = nil }, "profile_not_ready:small:no_host"},
 		"a kind that nobody uses":      {func(f *Facts) { host(f).Profiles, f.Known.Serves = nil, nil }, ""},
 		"an account that lost its key": {func(f *Facts) { f.Known.Accounts[0].Credential = "" }, "account_without_key:5:"},

@@ -388,18 +388,6 @@
         },
         "type": "object"
       },
-      "ImagePull": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "profile"
-        ],
-        "type": "object"
-      },
       "Limits": {
         "additionalProperties": true,
         "properties": {
@@ -708,6 +696,9 @@
           },
           "reason": {
             "$ref": "#/components/schemas/Reason"
+          },
+          "runner": {
+            "type": "string"
           }
         },
         "required": [
@@ -1230,13 +1221,25 @@
           "ran_ms"
         ],
         "type": "object"
+      },
+      "imagePull": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
       }
     }
   },
   "info": {
     "description": "The API a runner host serves to the control plane over the link it opened.",
     "title": "manade host API",
-    "version": "1.2"
+    "version": "1.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1486,7 +1489,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ImagePull"
+                "$ref": "#/components/schemas/imagePull"
               }
             }
           },

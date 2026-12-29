@@ -32,6 +32,9 @@ type Facts struct {
 	// Certs is nil where the API has none.
 	Certs *httpserver.CertFacts
 	Pool  pool.Snapshot
+	// Runners answers GitHub's newest runner, and when the first one came out that is
+	// newer than running, zero where none is or nobody knows.
+	Runners func(running string) (newest string, since time.Time)
 	// ListenerDown says that machines on other computers should be able to connect and
 	// cannot.
 	ListenerDown bool
@@ -345,7 +348,49 @@ func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding, ex
 		if why := unready(&f.Pool, name, excused); why != "" {
 			cs.add(codeProfileNotReady, name, time.Time{}).SetText(factReason, health.Text(why))
 		}
+		if old := f.oldestRunner(name, excused); !old.since.IsZero() && time.Since(old.since) > runnerGrace {
+			c := cs.add(codeRunnerOutdated, name, old.since.Add(runnerGrace))
+			c.SetText(factRunner, health.Text(old.version))
+			c.SetText(factNewest, health.Text(old.newest))
+			c.SetInstant(factNotAfter, old.since.Add(runnerEnd))
+		}
 	}
+}
+
+const (
+	// runnerGrace is how long a newer runner may be out before an image without it is
+	// worth a word.
+	runnerGrace = 14 * 24 * time.Hour
+	// runnerEnd is when GitHub sends no more jobs to a runner after a newer one came out
+	// (https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
+	runnerEnd = 63 * 24 * time.Hour
+)
+
+// runner is one in an image, and since when there is a newer one.
+type runner struct {
+	since           time.Time
+	version, newest string
+}
+
+// oldestRunner is the one that is furthest behind in the images of the profile name, on
+// the hosts that are not excused.
+func (f *Facts) oldestRunner(name string, excused map[string]bool) (old runner) {
+	for i := range f.Pool.Hosts {
+		h := &f.Pool.Hosts[i]
+		if h.Status == nil || excused[h.Host] {
+			continue
+		}
+		for _, p := range h.Status.Profiles {
+			if p.Name != name || p.Runner == "" {
+				continue
+			}
+			newest, since := f.Runners(p.Runner)
+			if !since.IsZero() && (old.since.IsZero() || since.Before(old.since)) {
+				old = runner{since: since, version: p.Runner, newest: newest}
+			}
+		}
+	}
+	return old
 }
 
 // unready is why no host can start a job of the profile name, empty where one can, or

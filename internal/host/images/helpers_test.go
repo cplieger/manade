@@ -76,10 +76,14 @@ func (hs *harness) forStart(name string) (string, bool) {
 // containers and volumes the tidy pass reads, held in memory. Calls block
 // only on its hold channels, which a synctest bubble counts as durable.
 type fakeDaemon struct {
-	images     map[string]*storedImage
-	tags       map[string]string
-	registry   map[string]remote
-	files      map[string]jobspec.Files
+	images   map[string]*storedImage
+	tags     map[string]string
+	registry map[string]remote
+	files    map[string]jobspec.Files
+	// parts is each image's list of its runner's parts, and partsErr fails its reading.
+	parts      map[string]string
+	partsErr   error
+	partsReads int
 	pullErr    map[string]error
 	digestErr  map[string]error
 	containers map[string]docker.Summary
@@ -104,7 +108,7 @@ func newFake() *fakeDaemon {
 	return &fakeDaemon{
 		images: map[string]*storedImage{}, tags: map[string]string{}, registry: map[string]remote{},
 		files: map[string]jobspec.Files{}, pullErr: map[string]error{}, digestErr: map[string]error{},
-		containers: map[string]docker.Summary{}, ctrImage: map[string]string{},
+		containers: map[string]docker.Summary{}, ctrImage: map[string]string{}, parts: map[string]string{},
 	}
 }
 
@@ -327,6 +331,10 @@ func (d *fakeDaemon) ReadFile(_ context.Context, id, p string, _ int64) ([]byte,
 		return f.Passwd, f.Passwd != nil, nil
 	case jobspec.GroupPath:
 		return f.Group, f.Group != nil, nil
+	case "/home/runner/bin/Runner.Listener.deps.json":
+		d.partsReads++
+		parts, ok := d.parts[d.ctrImage[id]]
+		return []byte(parts), ok && d.partsErr == nil, d.partsErr
 	}
 	return nil, false, nil
 }
