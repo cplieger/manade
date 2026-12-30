@@ -16,6 +16,8 @@ var part = sqlitestore.Part{
 	// what a failed job printed.
 	NoBackup: []string{"entries", "reached", "joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
 	Secret:   []string{"ca.sealed_key", "credentials.sealed_text"},
+	Restored: restored,
+	WentBack: wentBack,
 }
 
 // A scope and a repository are named by GitHub's numbers (config.Place.Key),
