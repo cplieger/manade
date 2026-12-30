@@ -46,8 +46,16 @@ const dockerTimeout = 30 * time.Second
 
 func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
 
-// verbHealth is the container healthcheck of each role.
-const verbHealth = "health"
+// The commands. verbHealth is the container healthcheck of each role.
+const (
+	verbHealth       = "health"
+	verbHost         = "host"
+	verbControlPlane = "control-plane"
+	verbStore        = "store"
+	verbAdmin        = "admin"
+	verbVersion      = "version"
+	verbHelp         = "help"
+)
 
 const usage = "usage: manade [health | host [health] | control-plane [health] | store <command> | admin <verb> | version | help [command] | probe [listen] | storage-driver <dir>]"
 
@@ -61,18 +69,18 @@ func run(args []string, stderr io.Writer) int {
 	case len(args) == 1 && args[0] == verbHealth:
 		health.RunProbe(markerPath, health.WithMaxAge(markerLease.Duration()))
 		return 0
-	case args[0] == "host":
+	case args[0] == verbHost:
 		return runHost(args[1:], stderr)
-	case args[0] == "control-plane":
+	case args[0] == verbControlPlane:
 		return runControlPlane(args[1:], stderr)
-	case len(args) == 1 && args[0] == "version":
+	case len(args) == 1 && args[0] == verbVersion:
 		_, _ = fmt.Fprintln(os.Stdout, version)
 		return 0
-	case args[0] == "help":
+	case args[0] == verbHelp:
 		return help(args[1:], os.Stdout, stderr)
-	case args[0] == "store":
+	case args[0] == verbStore:
 		return runStore(args[1:], os.Stdout, stderr)
-	case args[0] == "admin":
+	case args[0] == verbAdmin:
 		return runAdmin(args[1:], os.Stdout, stderr)
 	case args[0] == "probe":
 		return runProbe(args[1:], stderr)
