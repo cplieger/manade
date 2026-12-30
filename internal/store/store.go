@@ -8,8 +8,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/cplieger/access/accessdb"
@@ -39,9 +42,6 @@ type Options struct {
 	Log *slog.Logger
 	// Build is the running build, named when a file is refused.
 	Build string
-	// HasBackups says whether there are backups, beside which a store that is not there is
-	// lost. Nil is none.
-	HasBackups func(context.Context) (bool, error)
 }
 
 // Store is the open database.
@@ -68,7 +68,7 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	c := configOf(dataDir, &o, sections)
 	set, err := sqlitestore.Open(ctx, c)
 	if errors.Is(err, sqlitestore.ErrMissing) {
-		set, err = first(ctx, &c, o.HasBackups, err)
+		set, err = first(ctx, &c, filepath.Join(dataDir, backups), err)
 	}
 	if err != nil {
 		return nil, err
@@ -92,13 +92,15 @@ func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitesto
 	}
 }
 
-// first makes the store of a first start; missing is why it did not open. One that is gone
-// beside its backups is no first start.
-func first(ctx context.Context, c *sqlitestore.Config, hasBackups func(context.Context) (bool, error), missing error) (*sqlitestore.Set, error) {
-	if hasBackups != nil {
-		if there, err := hasBackups(ctx); there || err != nil {
-			return nil, errors.Join(missing, err)
-		}
+// first makes the store of a first start; missing is why it did not open. A file in the
+// folder of the backups says that there was one: it is a backup, or names the folder that
+// somebody has chosen for them. A folder in it, such as lost+found, says nothing.
+func first(ctx context.Context, c *sqlitestore.Config, backups string, missing error) (*sqlitestore.Set, error) {
+	switch kept, err := os.ReadDir(backups); {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return nil, err
+	case slices.ContainsFunc(kept, func(e fs.DirEntry) bool { return !e.IsDir() }):
+		return nil, missing
 	}
 	set, err := sqlitestore.Create(ctx, *c)
 	switch {

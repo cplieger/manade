@@ -104,7 +104,7 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 	if err != nil {
 		return nil, err
 	}
-	backups, err := api.NewBackups(saved, &conf, func() {})
+	backups, err := api.NewBackups(saved, &conf, "/backups", func() {})
 	if err != nil {
 		return nil, err
 	}

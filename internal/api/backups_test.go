@@ -24,9 +24,6 @@ func TestAProgramMakesABackup(t *testing.T) {
 	if len(all.Runs) != 1 || made.Failed != "" || all.Runs[0].Run != made.Run || all.Runs[0].Why != "by_key" || all.Runs[0].By != "alice@home.example (all)" || len(all.Runs[0].Files) != 2 {
 		t.Fatalf("the attempt is %+v and the list %+v, want one backup of both files, by the key", made, all)
 	}
-	if n, there := all.Runs[0].Counts["finished_jobs"]; !there || n != 0 {
-		t.Errorf("it counts %v, want no finished job", all.Runs[0].Counts)
-	}
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPost, "/backups/restore", `{"run":"` + string(made.Run) + `"}`},
 		{http.MethodDelete, "/backups/runs/" + string(made.Run), ""},

@@ -2,13 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
@@ -20,10 +25,20 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
+// backupPlace is where somebody mounts other folders for the backups, such as a share.
+var backupPlace = "/backups"
+
+// shareWait is how long the setup waits for a share that does not answer, and ownerEach
+// how often the backups ask whether manade has an owner.
+var shareWait, ownerEach = 5 * time.Second, 2 * time.Second
+
 // copies are the backups of the control plane's store, which knows neither that store nor
 // the key of its secrets before they are open.
 type copies struct {
 	*backup.Backups
+	conf  backup.Config
+	look  sync.Once
+	found chan bool // whether something older is there, once somebody has looked
 	calls *backupapi.Calls
 	// restart begins to end the control plane, nil until there is something to end.
 	restart atomic.Pointer[func()]
@@ -32,7 +47,7 @@ type copies struct {
 }
 
 func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
-	c := &copies{}
+	c := &copies{found: make(chan bool, 1)}
 	conf, err := store.BackupConfig(dataDir, &store.Options{Log: log, Build: version})
 	if err != nil {
 		return nil, err
@@ -48,7 +63,8 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 	if c.Backups, err = backup.New(conf); err != nil {
 		return nil, err
 	}
-	c.calls, err = api.NewBackups(c.Backups, &conf, func() {
+	c.conf = conf
+	c.calls, err = api.NewBackups(c.Backups, &conf, backupPlace, func() {
 		if end := c.restart.Load(); end != nil {
 			(*end)()
 		}
@@ -56,9 +72,48 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 	return c, err
 }
 
-func (c *copies) any(ctx context.Context) (bool, error) {
-	f, err := c.List(ctx)
-	return len(f.Backups) > 0, err
+// older reports that something from before lies beside the store: backups, a share for them
+// that is not empty or does not answer, or what a reset has replaced. Whoever sets manade
+// up could bring it back. It looks once, at the first question.
+func (c *copies) older(ctx context.Context) bool {
+	c.look.Do(func() {
+		longer := context.WithoutCancel(ctx)
+		go func() {
+			replaced, err := sqlitestore.Earlier(longer, c.conf.Store)
+			c.found <- err != nil || len(replaced) > 0 || filled(c.conf.Dir) || filled(backupPlace)
+		}()
+	})
+	select {
+	case is := <-c.found:
+		c.found <- is
+		return is
+	case <-time.After(shareWait):
+	case <-ctx.Done():
+	}
+	return true
+}
+
+// filled reports that something is in dir, or that nobody can say.
+func filled(dir string) bool {
+	all, err := os.ReadDir(dir)
+	return err != nil && !errors.Is(err, fs.ErrNotExist) ||
+		slices.ContainsFunc(all, func(e fs.DirEntry) bool { return e.Name() != "lost+found" }) // which each new disk has
+}
+
+// nights makes the backup of each night from the day on which manade has an owner, which
+// owned reports. Before that there is nothing to keep, and a backup would pass for an older
+// one.
+func (c *copies) nights(ctx context.Context, owned func(context.Context) bool) {
+	each := time.NewTicker(ownerEach)
+	defer each.Stop()
+	for !owned(ctx) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-each.C:
+		}
+	}
+	c.Nights(ctx, c.calls.Hour)
 }
 
 // carryOut brings back what somebody has asked for while the control plane ran, before the
@@ -74,8 +129,8 @@ func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 	}
 }
 
-// opened takes the open store with what is set for the backups. It also shows what became of a restore that a power cut
-// ended: the log and the answer to who asked say it from now on.
+// opened takes the open store with what is set for the backups. It also shows what became of
+// a restore that a power cut ended: the log and the answer to who asked say it from now on.
 func (c *copies) opened(ctx context.Context, set *sqlitestore.Set, log *slog.Logger) {
 	c.set.Store(set)
 	if _, _, err := c.Last(ctx); err != nil {

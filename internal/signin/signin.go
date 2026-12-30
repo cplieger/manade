@@ -39,7 +39,7 @@ func Rights() []account.Right {
 		{Name: access.RightConnections},
 		{Name: access.RightCommands, Allows: "Give a kind of job the rights of the machine it runs on: its Docker, its folders, or all of it."},
 		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, and set how long they are kept."},
-		{Name: RightBackups, Label: "Make backups", Allows: "Have manade make a backup now, as a script does before an update. It brings none back and deletes none."},
+		{Name: RightBackups, Label: "Make backups", Allows: "Have manade make a backup now, as a script does before an update. The oldest one made this way goes once there are more than are kept."},
 		{Name: access.RightUsers},
 		{Name: access.RightAPIKeys},
 	}
@@ -50,6 +50,9 @@ type Options struct {
 	// DB is the file of the people, with Part beside access's own.
 	DB      *sqlitestore.DB
 	Secrets *settings.Secrets
+	// Older reports that something older lies beside this manade, such as backups, which
+	// whoever sets it up could bring back. Nil is nothing.
+	Older func(context.Context) bool
 	// Log is nil for slog.Default().
 	Log *slog.Logger
 }
@@ -84,7 +87,7 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	rules := account.Rules{SetupTokenRequired: codeNeeded, KeyPrefix: "manade_"}
+	rules := account.Rules{SetupTokenRequired: codeNeeded(o.Older), KeyPrefix: "manade_"}
 	s, err := account.New(ctx, account.Config{
 		Store: people, Policy: account.RightsPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
 		Rules: func() account.Rules { return rules }, TOTP: account.TOTPConfig{Sealer: codes, Issuer: "manade"},
@@ -97,12 +100,15 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 }
 
 // codeNeeded reports that whoever sets manade up from c has to give the code a command
-// on the server prints: everybody but a person at home. Jobs of others can run on this
-// machine, so loopback is not home, and neither is an address of the machine's own.
-func codeNeeded(ctx context.Context, c account.Client) bool {
-	forwarder := httpserver.NewForwarderCheck()
-	home := account.Locality{Forwarder: func(a netip.Addr) bool { return a.IsLoopback() || forwarder.IsForwarder(a) }}
-	return home.TokenRequired(ctx, c)
+// on the server prints: everybody but a person at home, and they too where something older
+// lies there. Jobs of others can run on this machine, so loopback is not home, and neither
+// is an address of the machine's own.
+func codeNeeded(older func(context.Context) bool) func(context.Context, account.Client) bool {
+	return func(ctx context.Context, c account.Client) bool {
+		forwarder := httpserver.NewForwarderCheck()
+		home := account.Locality{Forwarder: func(a netip.Addr) bool { return a.IsLoopback() || forwarder.IsForwarder(a) }, Copy: older}
+		return home.TokenRequired(ctx, c)
+	}
 }
 
 // Close ends what Open started.

@@ -145,7 +145,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 		return 1
 	}
 	saved.carryOut(ctx, r.log)
-	st, err := store.Open(ctx, r.cfg.DataDir, store.Options{Log: r.log, Build: version, HasBackups: saved.any})
+	st, err := store.Open(ctx, r.cfg.DataDir, store.Options{Log: r.log, Build: version})
 	switch {
 	case errors.Is(err, sqlitestore.ErrLocked):
 		r.log.Error("Another program has the control plane's store open", "folder", folder, "error", err)
@@ -240,7 +240,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 			Certs: ports.facts(), Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(), APIClosed: !ports.serving(),
 		})
 	}}
-	ports, err = openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Backups: saved.calls, Started: time.Now()})
+	ports, err = openAPI(ctx, r, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
 	if err != nil {
 		r.log.Error("The control plane could not open its API", "error", err)
 		return 1
@@ -283,7 +283,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	})
 	run.start("status", func() error { watch.Run(poolCtx); return nil })
 	run.start("recorder", func() error { rec.Run(after); return nil })
-	run.start("backups", func() error { saved.Nights(poolCtx, saved.calls.Hour); return nil })
+	run.start("backups", func() error { saved.nights(poolCtx, ports.owned); return nil })
 	run.start("housekeeping", func() error { keeper.Run(after); return nil })
 	source.apply = reg.Apply
 	defer source.follow(poolCtx)()
@@ -316,11 +316,14 @@ type loops struct {
 	stop   func()
 	log    *slog.Logger
 	wg     sync.WaitGroup
+	open   sync.Map // the names of those that run
 	failed atomic.Bool
 }
 
 func (l *loops) start(what string, run func() error) {
+	l.open.Store(what, true)
 	l.wg.Go(func() {
+		defer l.open.Delete(what)
 		if err := run(); err != nil {
 			l.log.Error("The control plane's "+what+" stopped on a failure", "error", err)
 			l.failed.Store(true)
@@ -329,9 +332,26 @@ func (l *loops) start(what string, run func() error) {
 	})
 }
 
-// wait answers the exit code once every loop has ended.
+// endWait is how long the end waits for a loop, such as the backups on a share that does
+// not answer. Nobody else ends a control plane that ends by itself to bring a backup back.
+var endWait = time.Minute
+
+// wait answers the exit code once every loop has ended, or after endWait.
 func (l *loops) wait() int {
-	l.wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		l.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(endWait):
+		l.open.Range(func(what, _ any) bool {
+			l.log.Error("A part of the control plane did not end, so it ends without that", "part", what, "after", endWait)
+			return true
+		})
+		return 1
+	}
 	if l.failed.Load() {
 		return 1
 	}
