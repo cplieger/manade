@@ -262,13 +262,13 @@ func (s *Server) probeBounded(h http.Handler) http.Handler {
 
 func (s *Server) readDeadline(w http.ResponseWriter, d time.Duration) {
 	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(d)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		s.log.Warn("The host API could not bound a request's read", "error", err)
+		s.log.Warn("host_api.read_limit.failed", "error", err)
 	}
 }
 
 func (s *Server) writeDeadline(w http.ResponseWriter, d time.Duration) {
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		s.log.Warn("The host API could not bound an answer's write", "error", err)
+		s.log.Warn("host_api.write_limit.failed", "error", err)
 	}
 }
 
@@ -362,7 +362,7 @@ func (s *Server) deleteRunner(w http.ResponseWriter, r *http.Request, c httpwire
 		return nil
 	}
 	if len(diag) > DiagLimit {
-		s.log.Warn("A deleted runner's _diag tar passed the limit and was dropped", "runner", name, "bytes", len(diag), "limit", DiagLimit)
+		s.log.Warn("host_api.diagnostics.too_large", "detail", "the archive passed the limit and was dropped", "runner", name, "bytes", len(diag), "limit", DiagLimit)
 		diag = nil
 	}
 	if diag == nil {
@@ -407,7 +407,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	sw, err := sse.NewWriter(w, r, quickTimeout)
 	switch {
 	case errors.Is(err, sse.ErrStreamingUnsupported):
-		s.log.Error("The host API cannot stream events through its response writer")
+		s.log.Error("host_api.events.unsupported", "detail", "the response writer cannot stream")
 		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codes.StreamingUnsupported, Message: "the host cannot stream events"})
 		return
 	case err != nil:
@@ -446,7 +446,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 func (s *Server) writeEvent(sw *sse.Writer, ev *Event) bool {
 	data, err := json.Marshal(ev)
 	if err != nil {
-		s.log.Error("The host API could not encode an event", "type", ev.Type, "error", err)
+		s.log.Error("host_api.event.encode_failed", "type", ev.Type, "error", err)
 		return false
 	}
 	return sw.Event(string(ev.Type), data) == nil
@@ -498,7 +498,7 @@ func (s *Server) refusal(ctx context.Context, err error) *httpwire.Error {
 			return &httpwire.Error{Code: sc.code, Message: sc.err.Error()}
 		}
 	}
-	s.log.WarnContext(ctx, "A host API request failed", "error", textsafe.NewUntrusted(err.Error()))
+	s.log.WarnContext(ctx, "host_api.request.failed", "error", textsafe.NewUntrusted(err.Error()))
 	return &httpwire.Error{Code: httpwire.CodeInternalError}
 }
 

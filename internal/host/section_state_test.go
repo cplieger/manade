@@ -662,7 +662,7 @@ func TestAStateFileOfAnotherShapeIsUnreadable(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.bootSaved(t.Context())
-			if !strings.Contains(logged.String(), `level=ERROR msg="The host's state could not be read`) {
+			if !strings.Contains(logged.String(), `level=ERROR msg=host.state.read_failed`) {
 				t.Errorf("logged %q, want the state reported unreadable", logged.String())
 			}
 			if st := s.sectionStatus(); st.State != hostapi.SectionWaiting {

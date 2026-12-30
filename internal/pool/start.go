@@ -104,7 +104,7 @@ func (g *generation) start(parent context.Context, j launch) {
 		}
 		g.mu.Unlock()
 		if parent.Err() == nil {
-			g.log.Warn("Registering a runner failed, so the start is retried", "scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
+			g.log.Warn("pool.runner.register_failed", "detail", "the start is tried again", "scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 		}
 		g.poke()
 		return
@@ -162,12 +162,12 @@ func (g *generation) post(ctx context.Context, b *book, r *runner) {
 	switch {
 	case !held || err == nil:
 	case refused:
-		g.log.Warn("A host refused a runner, so its registration is removed and its slot freed", "host", h.cfg.Name,
+		g.log.Warn("pool.runner.refused", "detail", "its registration is removed and its slot freed", "host", h.cfg.Name,
 			"scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 		g.unregister(ctx, b.ss.Scope, r.name, r.id)
 		wake(h.wake)
 	case !errors.Is(ctx.Err(), context.Canceled):
-		g.log.Warn("A host did not answer a runner's start, so the start is sent again by name", "host", h.cfg.Name,
+		g.log.Warn("pool.runner.start_no_answer", "detail", "the start is sent again by name", "host", h.cfg.Name,
 			"scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "error", err)
 	}
 	g.poke()
@@ -181,7 +181,7 @@ func (g *generation) giveUp(ctx context.Context, b *book, r *runner) {
 		g.l.end(b, r.name, g.now())
 	}
 	g.mu.Unlock()
-	g.log.Info("A runner is not started, its scope not proven private or a foreign job waiting for it",
+	g.log.Info("pool.runner.held_back", "detail", "its scope is not proven private, or a job of somebody else waits for it",
 		"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name)
 	g.unregister(ctx, b.ss.Scope, r.name, r.id)
 	g.poke()
@@ -209,7 +209,7 @@ func (g *generation) unregister(ctx context.Context, scope, name string, id int6
 		return
 	}
 	if _, again := owed[name]; !again && !errors.Is(err, github.ErrRunnerBusy) {
-		g.log.Warn("Removing a runner's registration failed, so each pass retries it", "scope", cfg.Name, "runner", name, "error", err)
+		g.log.Warn("pool.runner.deregister_failed", "detail", "each pass tries again", "scope", cfg.Name, "runner", name, "error", err)
 	}
 	owed[name] = id
 }

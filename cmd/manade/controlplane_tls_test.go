@@ -23,7 +23,7 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-var hostsListenRe = regexp.MustCompile(`msg="The control plane is running" .*\bhosts_listen=(\S+)`)
+var hostsListenRe = regexp.MustCompile(`msg=controlplane.service.ready .*\bhosts_listen=(\S+)`)
 
 // hostsAddr answers the TLS host listener's address the running line
 // names, false when it names none.
@@ -386,7 +386,7 @@ func TestControlPlaneStopsWhenItsTLSListenerFails(t *testing.T) {
 	out, stop := startControlPlane(t)
 	awaitHealthy(t, out)
 	close(fail)
-	waitFor(t, "the TLS host listener's failure", out, "The control plane's TLS host listener stopped on a failure")
+	waitFor(t, "the TLS host listener's failure", out, `msg=controlplane.part.failed part="TLS host listener"`)
 	if c := stop(); c != 1 {
 		t.Errorf("serveControlPlane = %d, want 1; log:\n%s", c, out.String())
 	}

@@ -176,13 +176,13 @@ func TestControlPlaneImageSocket(t *testing.T) {
 			}
 			if hostFirst {
 				runHost()
-				awaitLog(t, hostCtr, "The host could not reach the control plane")
+				awaitLog(t, hostCtr, "link.controlplane.unreachable")
 				runCP()
 			} else {
 				runCP()
 				runHost()
 			}
-			awaitLog(t, cpCtr, `msg="A host connected" host=default`)
+			awaitLog(t, cpCtr, `msg=link.host.connected host=default`)
 			awaitOps(t, cpCtr)
 			// The host image has a shell; the control plane's has none.
 			got := docker(t, "run", "--rm", "--entrypoint", "stat", "-v", sock+":/s", "-v", data+":/d", baked("host"),

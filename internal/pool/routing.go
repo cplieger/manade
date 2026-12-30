@@ -102,7 +102,7 @@ func (g *generation) unroute(ctx context.Context, recs map[string]Route) {
 		gone := rec
 		gone.Value = ""
 		if _, err := g.route(ctx, &config.Repo{Place: at.Place}, gone, &rec); err != nil && ctx.Err() == nil {
-			g.log.Warn("Deleting the runner variable of a repository that is served no more failed, so the next pass tries again", "repository", at.Name, "variable", rec.Variable, "error", err)
+			g.log.Warn("pool.runner_variable.delete_failed", "detail", "the repository is served no more; the next pass tries again", "repository", at.Name, "variable", rec.Variable, "error", err)
 		}
 	}
 }
@@ -256,13 +256,13 @@ func (g *generation) routed(r *repo, st *RouteStatus, err error, at time.Time) {
 	}
 	switch st.State {
 	case RouteForbidden:
-		g.log.Warn("The credential may not write the scope's runner variable, so set it by hand", "scope", r.cfg.Name, "variable", st.Variable, "error", err)
+		g.log.Warn("pool.runner_variable.not_allowed", "detail", "the key may not write it, so set it by hand", "scope", r.cfg.Name, "variable", st.Variable, "error", err)
 	case RouteFailed:
-		g.log.Warn("Writing the scope's runner variable failed, so it is retried every minute", "scope", r.cfg.Name, "variable", st.Variable, "error", err)
+		g.log.Warn("pool.runner_variable.write_failed", "detail", "it is tried again every minute", "scope", r.cfg.Name, "variable", st.Variable, "error", err)
 	case routeHandSet:
-		g.log.Info("The scope's runner variable was set by hand, so the pool leaves it alone", "scope", r.cfg.Name, "variable", st.Variable)
+		g.log.Info("pool.runner_variable.set_by_hand", "detail", "the pool leaves it alone", "scope", r.cfg.Name, "variable", st.Variable)
 	case RouteNamesNoProfile:
-		g.log.Warn("The scope's runner variable was set by hand to no profile it may use, so its jobs get no runner", "scope", r.cfg.Name, "variable", st.Variable)
+		g.log.Warn("pool.runner_variable.wrong", "detail", "it was set by hand to no profile that the scope may use, so its jobs get no runner", "scope", r.cfg.Name, "variable", st.Variable)
 	case routeSet, routePending:
 	}
 }
@@ -283,7 +283,7 @@ func (r *Registry) routes(ctx context.Context) (map[string]Route, error) {
 	}
 	got, err := r.d.Routes.Routes(ctx)
 	if err != nil {
-		r.d.Log.Warn("Reading the recorded runner variables failed, so no scope's variable is written until a read succeeds", "error", err)
+		r.d.Log.Warn("pool.runner_variable.records_failed", "detail", "no variable is written until a read succeeds", "error", err)
 		return nil, err
 	}
 	r.routeRecs = map[string]Route{}

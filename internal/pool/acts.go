@@ -228,7 +228,7 @@ func (r *Registry) PullImage(ctx context.Context, profile string) int {
 		go func() {
 			err := g.api(i).PullImage(ctx, profile)
 			if err != nil {
-				g.log.Warn("A host was not asked for a newer image", "host", g.hosts[i].cfg.Name, "profile", profile, "error", err)
+				g.log.Warn("image.pull.ask_failed", "host", g.hosts[i].cfg.Name, "profile", profile, "error", err)
 			}
 			asked <- err == nil
 		}()

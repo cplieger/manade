@@ -36,7 +36,7 @@ type meter struct {
 }
 
 // warning is one runner's failure of one kind.
-type warning struct{ name, msg string }
+type warning struct{ name, detail string }
 
 func newMeter(cg usageCgroups, log *slog.Logger) *meter {
 	return &meter{cg: cg, log: log, peaks: map[string]int64{}, warned: map[warning]bool{}}
@@ -47,7 +47,7 @@ func (m *meter) sample(names []string) {
 	for _, n := range names {
 		ws, found, err := m.cg.WorkingSet(n)
 		if err != nil {
-			m.warnOnce(n, "Reading a runner's memory failed, so its peak may miss what it used meanwhile", err)
+			m.warnOnce(n, "the memory of the runner could not be read, so its peak may miss what it used meanwhile", err)
 			continue
 		}
 		if !found {
@@ -68,7 +68,7 @@ func (m *meter) sample(names []string) {
 func (m *meter) ended(c *hostapi.Container) *hostapi.Usage {
 	e, found, err := m.cg.Ended(c.Name)
 	if err != nil {
-		m.warnOnce(c.Name, "Reading an ended runner's cgroup failed, so its run records no usage", err)
+		m.warnOnce(c.Name, "the cgroup of an ended runner could not be read, so its run records no usage", err)
 		return nil
 	}
 	if !found {
@@ -96,7 +96,7 @@ func (m *meter) forget(name string) {
 func (m *meter) sweep(held func(name string) bool) {
 	names, err := m.cg.Names()
 	if err != nil {
-		m.warnOnce("", "Listing the runners' cgroups failed, so none left over is removed", err)
+		m.warnOnce("", "the cgroups of the runners could not be listed, so none left over is removed", err)
 		return
 	}
 	for _, n := range names {
@@ -108,7 +108,7 @@ func (m *meter) sweep(held func(name string) bool) {
 
 func (m *meter) remove(name string) {
 	if err := m.cg.Remove(name); err != nil {
-		m.warnOnce(name, "Removing a runner's cgroup failed; it is tried again every list", err)
+		m.warnOnce(name, "the cgroup of the runner could not be removed, so each list tries again", err)
 		return
 	}
 	m.mu.Lock()
@@ -120,14 +120,14 @@ func (m *meter) remove(name string) {
 	m.mu.Unlock()
 }
 
-// warnOnce warns msg of runner name until a removal of its cgroup ends it.
-func (m *meter) warnOnce(name, msg string, err error) {
-	w := warning{name: name, msg: msg}
+// warnOnce warns of runner name, with detail, until a removal of its cgroup ends it.
+func (m *meter) warnOnce(name, detail string, err error) {
+	w := warning{name: name, detail: detail}
 	m.mu.Lock()
 	seen := m.warned[w]
 	m.warned[w] = true
 	m.mu.Unlock()
 	if !seen {
-		m.log.Warn(msg, "runner", name, "error", err)
+		m.log.Warn("runner.usage.failed", "detail", detail, "runner", name, "error", err)
 	}
 }

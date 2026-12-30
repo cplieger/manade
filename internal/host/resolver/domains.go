@@ -113,7 +113,7 @@ func (s *Source) Start(ctx context.Context) error {
 		return nil
 	}
 	if _, ok := errors.AsType[*saveError](err); ok {
-		s.log.Warn("GitHub's domain list was read but not saved; a restart during a GitHub outage will not start", "err", err)
+		s.log.Warn("resolver.github_domains.save_failed", "detail", "a restart during a GitHub outage will not start", "error", err)
 		return nil
 	}
 	l, found, lerr := s.load(ctx)
@@ -124,7 +124,7 @@ func (s *Source) Start(ctx context.Context) error {
 		return connerr.Wrap("there is no saved copy, and the read failed", err)
 	}
 	s.cur.Store(&current{m: newMatcher(l.Domains), list: l})
-	s.log.Warn("GitHub's domain list was not read; using the saved copy", "err", err, "read_at", l.At)
+	s.log.Warn("resolver.github_domains.read_failed", "detail", "the saved copy is used", "error", err, "read_at", l.At)
 	return nil
 }
 
@@ -184,7 +184,7 @@ func (s *Source) Run(ctx context.Context) {
 			return
 		case <-t.C:
 			if err := s.refresh(ctx); err != nil && ctx.Err() == nil {
-				s.log.Warn("GitHub's domain list was not refreshed; keeping the last good one", "err", err, "read_at", s.List().At)
+				s.log.Warn("resolver.github_domains.refresh_failed", "detail", "the last good list is kept", "error", err, "read_at", s.List().At)
 			}
 		}
 	}

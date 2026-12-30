@@ -276,7 +276,7 @@ func (m *Manager) Missing(name, id string) {
 	}
 	r.due, r.wait, r.retry = true, 0, time.Time{}
 	m.kick()
-	m.log.Warn("A profile's image is gone from the host's daemon, so it is pulled again", "profile", name, "id", id)
+	m.log.Warn("image.file.gone", "detail", "it is pulled again", "profile", name, "id", id)
 }
 
 // fail records class, one of failureOf's classes or failureGone.

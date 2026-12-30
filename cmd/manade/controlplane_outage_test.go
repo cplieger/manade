@@ -33,7 +33,7 @@ func another(t *testing.T, dataDir string, steps ...sqlitestore.Step) {
 	}
 }
 
-var outageOpsRe = regexp.MustCompile(`msg="The control plane's store cannot open.*\bops=(\S+)`)
+var outageOpsRe = regexp.MustCompile(`msg=store.files.open_failed .*\bops=(\S+)`)
 
 // A store file that cannot open holds the control plane in its outage:
 // /healthz answers 503 with the class's reason alone, and with the
@@ -77,7 +77,7 @@ func TestControlPlaneHoldsItsStoresOutage(t *testing.T) {
 			out := &syncBuffer{}
 			code := make(chan int, 1)
 			go func() { code <- serveControlPlane(ctx, out) }()
-			waitFor(t, "the store's outage", out, "The control plane's store cannot open")
+			waitFor(t, "the store's outage", out, "store.files.open_failed")
 			m := outageOpsRe.FindStringSubmatch(out.String())
 			if m == nil {
 				t.Fatalf("the outage line names no ops address; log:\n%s", out.String())
@@ -166,7 +166,7 @@ func TestControlPlaneEndsWithItsStore(t *testing.T) {
 			out := &syncBuffer{}
 			code := make(chan int, 1)
 			go func() { code <- serveControlPlane(t.Context(), out) }()
-			waitFor(t, "the control plane", out, "The control plane is running")
+			waitFor(t, "the control plane", out, "controlplane.service.ready")
 			close(end)
 			select {
 			case c := <-code:

@@ -353,7 +353,7 @@ func (m *Metrics) emitStore(e *measure.Emitter, src *Sources) {
 func (m *Metrics) readOK(failing *atomic.Bool, err error) bool {
 	if err != nil {
 		if !failing.Swap(true) {
-			m.log.Warn("Reading the store's size and free space failed, so both series are absent until a read succeeds", "error", err)
+			m.log.Warn("store.size.read_failed", "detail", "both series are absent until a read succeeds", "error", err)
 		}
 		return false
 	}

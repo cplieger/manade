@@ -277,7 +277,7 @@ func TestTheHostSaysWhatATokenFileThatIsGoneMeans(t *testing.T) {
 		want string
 	}{
 		"not joined": {gone, nil, "level=ERROR"},
-		"joined":     {gone, id, "level=WARN msg=\"The join token could not be read"},
+		"joined":     {gone, id, "level=WARN msg=host.join_code.unreadable"},
 		"renamed":    {&renamed, id, "level=ERROR"},
 	} {
 		t.Run(name, func(t *testing.T) {

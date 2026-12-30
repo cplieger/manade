@@ -236,7 +236,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	got := r.Header.Get("Upgrade")
 	if got != protocol || !hasToken(r.Header.Values("Connection"), "upgrade") {
 		if name, ok := knownName(r); ok {
-			s.warned.Log(r.Context(), s.log, slog.LevelWarn, name, "A host of another version was refused",
+			s.warned.Log(r.Context(), s.log, slog.LevelWarn, name, "link.host.version_refused",
 				"host", textsafe.NewUntrusted(name), "host_speaks", clean(got, 64), "speaks", protocol, "update", behind(got))
 		}
 		writeVersionRefusal(w, got)
@@ -258,13 +258,13 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	conn, brw, err := http.NewResponseController(w).Hijack()
 	if err != nil {
-		s.log.Warn("A host's upgrade could not take its connection", "host", textsafe.NewUntrusted(hello.Name), "error", err)
+		s.log.Warn("link.upgrade.refused", "detail", "the connection could not be taken over", "host", textsafe.NewUntrusted(hello.Name), "error", err)
 		return
 	}
 	link, err := s.open(r.Context(), conn, brw.Reader.Buffered(), &hello)
 	if err != nil {
 		_ = conn.Close()
-		s.log.Warn("A host's connection failed during its upgrade", "host", textsafe.NewUntrusted(hello.Name), "error", err)
+		s.log.Warn("link.upgrade.failed", "host", textsafe.NewUntrusted(hello.Name), "error", err)
 		return
 	}
 	link.Version = version
@@ -355,7 +355,7 @@ func (s *Server) register(l *Link) {
 	s.mu.Unlock()
 	go s.watch(l)
 	if old == nil {
-		s.log.Info("A host connected", "host", textsafe.NewUntrusted(l.Name), "build", textsafe.NewUntrusted(l.Build), "api", l.Version.String(), "behind", l.behind(), "instance", textsafe.NewUntrusted(l.Instance), "section", textsafe.NewUntrusted(l.Section))
+		s.log.Info("link.host.connected", "host", textsafe.NewUntrusted(l.Name), "build", textsafe.NewUntrusted(l.Build), "api", l.Version.String(), "behind", l.behind(), "instance", textsafe.NewUntrusted(l.Instance), "section", textsafe.NewUntrusted(l.Section))
 		return
 	}
 	_ = old.Close()
@@ -365,7 +365,7 @@ func (s *Server) register(l *Link) {
 // warnReplaced logs that l replaced old, once a window per host name.
 func (s *Server) warnReplaced(l, old *Link) {
 	s.warned.Log(context.Background(), s.log, slog.LevelWarn, l.Name,
-		"A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap",
+		"link.host.replaced", "detail", "a host connected under a name that was connected already, and the newer connection stays; two hosts with one identity take turns like this",
 		"host", textsafe.NewUntrusted(l.Name), "api", l.Version.String(), "behind", l.behind(), "instance", textsafe.NewUntrusted(l.Instance), "replaced_instance", textsafe.NewUntrusted(old.Instance))
 }
 
@@ -381,7 +381,7 @@ func (s *Server) watch(l *Link) {
 	}
 	s.mu.Unlock()
 	if current {
-		s.log.Info("A host disconnected", "host", textsafe.NewUntrusted(l.Name), "instance", textsafe.NewUntrusted(l.Instance), "connected_for", time.Since(l.Since).Round(time.Second))
+		s.log.Info("link.host.disconnected", "host", textsafe.NewUntrusted(l.Name), "instance", textsafe.NewUntrusted(l.Instance), "connected_for", time.Since(l.Since).Round(time.Second))
 	}
 }
 

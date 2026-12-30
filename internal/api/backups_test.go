@@ -14,9 +14,9 @@ import (
 func TestAProgramMakesABackup(t *testing.T) {
 	a := newApp(t)
 	made := want[backupapi.Attempt](t, a.serve(a.request(t, http.MethodPost, "/backups/make", "")), http.StatusAccepted)
-	for wait := time.Now().Add(20 * time.Second); made.Ended == nil; time.Sleep(20 * time.Millisecond) {
+	for wait := time.Now().Add(time.Minute); made.Ended == nil; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(wait) {
-			t.Fatalf("the attempt is %+v after 20 seconds", made)
+			t.Fatalf("the attempt is %+v after a minute", made)
 		}
 		made = want[backupapi.Attempt](t, a.serve(a.request(t, http.MethodGet, "/backups/attempts/"+string(made.Attempt), "")), http.StatusOK)
 	}

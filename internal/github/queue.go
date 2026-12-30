@@ -184,10 +184,10 @@ func (s *Sweep) settle(repo *config.Place, err error) {
 	since, failing := s.failing[repo.Key]
 	switch {
 	case err == nil && failing:
-		s.log.Info("Queue reads recovered", "scope", repo.Name, "duration", s.now().Sub(since).Round(time.Second))
+		s.log.Info("github.queue_read.recovered", "scope", repo.Name, "duration", s.now().Sub(since).Round(time.Second))
 		delete(s.failing, repo.Key)
 	case err != nil && !failing && !errors.Is(err, context.Canceled):
-		s.log.Warn("Queue reads are failing, so the scope gets no new funding", "scope", repo.Name, "error", err)
+		s.log.Warn("github.queue_read.failed", "detail", "the scope gets no new funding until a read succeeds", "scope", repo.Name, "error", err)
 		s.failing[repo.Key] = s.now()
 	}
 }
@@ -265,11 +265,11 @@ func (s *Sweep) window(repo *config.Place, state string, total int) {
 	since, was := s.over[key]
 	switch over := total > runsWindow; {
 	case over && !was:
-		s.log.Warn("Queued runs passed GitHub's list limit of 1,000, so the pool orders this scope by its newest 1,000 runs",
+		s.log.Warn("github.queue_read.limit_passed", "detail", "GitHub lists 1,000 runs at most, so the pool orders this scope by its newest 1,000",
 			"scope", repo.Name, "state", state, "runs", total)
 		s.over[key] = s.now()
 	case !over && was:
-		s.log.Info("Queued runs are back inside GitHub's list limit of 1,000", "scope", repo.Name, "state", state, "runs", total,
+		s.log.Info("github.queue_read.limit_kept", "scope", repo.Name, "state", state, "runs", total,
 			"duration", s.now().Sub(since).Round(time.Second))
 		delete(s.over, key)
 	}
@@ -407,7 +407,7 @@ func (s *Sweep) read(ctx context.Context, repo *config.Place, u string) (answer,
 		return a, err
 	}
 	if !q.since.IsZero() {
-		s.log.Info("Queue reads resumed after the rate limit", "scope", repo.Name, "wait", s.now().Sub(q.since).Round(time.Second))
+		s.log.Info("github.rate_limit.ended", "scope", repo.Name, "wait", s.now().Sub(q.since).Round(time.Second))
 		q.since, q.until, q.backoff = time.Time{}, time.Time{}, 0
 	}
 	if s.rest.cache.State().Hits > hits {
@@ -435,7 +435,7 @@ func (s *Sweep) holdFor(repo *config.Place, q *quota, h http.Header) {
 	q.until = now.Add(min(wait, maxHold))
 	if q.since.IsZero() {
 		q.since = now
-		s.log.Warn("GitHub rate limit reached, so queue reads wait until the reset time", "scope", repo.Name, "reset", q.until)
+		s.log.Warn("github.rate_limit.reached", "detail", "queue reads wait until the reset time", "scope", repo.Name, "reset", q.until)
 	}
 }
 

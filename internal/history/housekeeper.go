@@ -69,18 +69,18 @@ func (k *Housekeeper) Healthy() bool {
 }
 
 func (k *Housekeeper) run(ctx context.Context) {
-	k.log.Info("Housekeeping started")
+	k.log.Info("history.housekeeping.started")
 	if err := k.keep(ctx, k.now()); err != nil {
 		switch {
 		case errors.Is(err, store.ErrClosed):
-			k.log.Info("Housekeeping was skipped, since the store is not open, so it runs again in an hour")
+			k.log.Info("history.housekeeping.skipped", "detail", "the store is not open, so it runs again in an hour")
 		case ctx.Err() == nil:
-			k.log.Warn("Housekeeping failed, so it runs again in an hour", "error", err)
+			k.log.Warn("history.housekeeping.failed", "detail", "it runs again in an hour", "error", err)
 		}
 		return
 	}
 	k.since.Store(k.now().UnixNano())
-	k.log.Info("Housekeeping finished")
+	k.log.Info("history.housekeeping.finished")
 }
 
 // keep applies the retention at now: runs, evidence, kept exits, host events,

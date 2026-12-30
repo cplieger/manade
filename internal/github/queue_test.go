@@ -156,7 +156,7 @@ func TestSweepFollowsLinkPages(t *testing.T) {
 		s, _ := setup(t, reply(http.StatusUnprocessableEntity, `{}`))
 		log := captureSweep(t, s)
 		q := s.sweep(t.Context(), s.cfg, false)[0]
-		if !log.HasAttr("Queue reads are failing", "scope", "acme/app") {
+		if !log.HasAttr("github.queue_read.failed", "scope", "acme/app") {
 			t.Errorf("logs = %v, want the failing-reads WARN", log.Messages())
 		}
 		if q.Complete || len(q.Jobs) != 0 {
@@ -215,17 +215,17 @@ func TestSweepRanksNewestRunsPastWindow(t *testing.T) {
 	if got := len(f.seen(runsPath)) - 2; got != 10 {
 		t.Errorf("queued pages read = %d, want GitHub's window of 10", got)
 	}
-	if !log.HasAttr("passed GitHub's list limit", "runs", "1500") || !log.HasAttr("passed GitHub's list limit", "state", "queued") {
+	if !log.HasAttr("github.queue_read.limit_passed", "runs", "1500") || !log.HasAttr("github.queue_read.limit_passed", "state", "queued") {
 		t.Errorf("logs = %v, want the window WARN with the state and count", log.Messages())
 	}
 	s.sweep(t.Context(), s.cfg, false)
-	if got := log.Count("passed GitHub's list limit"); got != 1 {
+	if got := log.Count("github.queue_read.limit_passed"); got != 1 {
 		t.Errorf("window WARN lines = %d, want 1 while the state stands", got)
 	}
 	f.route(listQ, etagged(runs(3)))
 	c.advance(90 * time.Second)
 	s.sweep(t.Context(), s.cfg, false)
-	if !log.HasAttr("back inside GitHub's list limit", "duration", "1m30s") {
+	if !log.HasAttr("github.queue_read.limit_kept", "duration", "1m30s") {
 		t.Errorf("logs = %v, want the window's end line with its duration", log.Messages())
 	}
 }
@@ -244,7 +244,7 @@ func TestSweepRefusesShortPagesAtTheBound(t *testing.T) {
 	if got := len(f.seen(runsPath)); got != 10 {
 		t.Errorf("queued pages read = %d, want the bound of 10", got)
 	}
-	if !log.HasAttr("Queue reads are failing", "scope", "acme/app") || log.Count("passed GitHub's list limit") != 0 {
+	if !log.HasAttr("github.queue_read.failed", "scope", "acme/app") || log.Count("github.queue_read.limit_passed") != 0 {
 		t.Errorf("logs = %v, want the failing-reads WARN and no window WARN", log.Messages())
 	}
 }
@@ -293,7 +293,7 @@ func TestSweepHoldsOnRateLimit(t *testing.T) {
 			if q := s.sweep(t.Context(), s.cfg, false)[0]; !q.Complete {
 				t.Fatalf("sweep after the wait = %+v, want complete", q)
 			}
-			if log.CountLevel(slog.LevelWarn, "GitHub rate limit reached") != 1 || !log.Contains("Queue reads resumed after the rate limit") {
+			if log.CountLevel(slog.LevelWarn, "github.rate_limit.reached") != 1 || !log.Contains("github.rate_limit.ended") {
 				t.Errorf("logs = %v, want one rate-limit WARN and the resume line", log.Messages())
 			}
 			if got := sample(t, s.rest.rec.(*recorder), `manade_github_errors_total{op="queue"}`); got != 2 {
@@ -351,7 +351,7 @@ func TestSweepPlainRefusalHoldsNothing(t *testing.T) {
 	if n := len(f.seen(web)); n != 6 {
 		t.Errorf("other/web reads = %d, want its three lists in each sweep", n)
 	}
-	if log.Contains("rate limit") || !log.HasAttr("Queue reads are failing", "scope", "acme/app") {
+	if log.Contains("github.rate_limit") || !log.HasAttr("github.queue_read.failed", "scope", "acme/app") {
 		t.Errorf("logs = %v, want the scope's failing WARN and no rate-limit line", log.Messages())
 	}
 }

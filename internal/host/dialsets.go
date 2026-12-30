@@ -47,7 +47,7 @@ func (n *hostNet) literalDials(d egress.Dials) *dialState {
 		}
 		ap, err := netip.ParseAddrPort(r.addr)
 		if err != nil || ap.Port() == 0 {
-			n.log.Warn("A dial target is not ip:port, so its exception sets stay empty")
+			n.log.Warn("host.dial_target.invalid", "detail", "it is not ip:port, so its exception sets stay empty")
 			continue
 		}
 		r.t.Port, r.t.Addrs = ap.Port(), []netip.Addr{ap.Addr().Unmap()}

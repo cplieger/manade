@@ -127,7 +127,7 @@ func callErr(what string, res docker.Result) error {
 func (r *Runner) remove(ctx context.Context, run string) {
 	for _, role := range []string{roleListen, roleProbe} {
 		if err := r.cfg.Daemon.RemoveOwned(ctx, "manade-"+role+"-"+run); err != nil {
-			r.cfg.Log.Warn("Removing a probe container failed; a later pass removes it", "run", run, "error", err)
+			r.cfg.Log.Warn("probe.container.remove_failed", "detail", "a later pass removes it", "run", run, "error", err)
 		}
 	}
 }
@@ -137,7 +137,7 @@ func (r *Runner) remove(ctx context.Context, run string) {
 func (r *Runner) tidy(ctx context.Context) {
 	list, err := r.cfg.Daemon.ListContainers(ctx)
 	if err != nil {
-		r.cfg.Log.Warn("Listing leftover probe containers failed", "error", err)
+		r.cfg.Log.Warn("probe.container.list_failed", "error", err)
 		return
 	}
 	for i := range list {
@@ -146,7 +146,7 @@ func (r *Runner) tidy(ctx context.Context) {
 			continue
 		}
 		if err := r.cfg.Daemon.RemoveOwned(ctx, c.ID); err != nil && !errors.Is(err, docker.ErrConflict) {
-			r.cfg.Log.Warn("Removing a leftover probe container failed", "container", c.ID, "error", err)
+			r.cfg.Log.Warn("probe.container.remove_failed", "detail", "it was left over from an earlier probe", "container", c.ID, "error", err)
 		}
 	}
 }

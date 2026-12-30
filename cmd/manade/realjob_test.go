@@ -200,7 +200,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	me.serve(t, gh.number(t), wire.RepositorySettings{})
 	left := func() (sets, kinds int) {
-		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg="A repository has left a profile"`)
+		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg=repository.leaving.finished`)
 	}
 	sets, kinds := left()
 	for deadline := time.Now().Add(6 * time.Minute); sets+kinds > 0 && time.Now().Before(deadline); sets, kinds = left() {

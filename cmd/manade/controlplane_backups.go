@@ -77,9 +77,9 @@ func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 	switch err := c.CarryOut(ctx); {
 	case err == nil:
 	case ctx.Err() != nil:
-		log.Info("A stop has ended what somebody asked to bring back", "error", err)
+		log.Info("backup.restore.stopped", "detail", "a stop has ended what somebody asked to bring back", "error", err)
 	default:
-		log.Error("What somebody asked to bring back was not brought back", "error", err)
+		log.Error("backup.restore.failed", "detail", "manade goes on with the data it had", "error", err)
 	}
 }
 
@@ -88,10 +88,10 @@ func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 func (c *copies) opened(ctx context.Context, st *store.Store, log *slog.Logger) {
 	c.st.Store(st)
 	if _, _, err := c.Last(ctx); err != nil {
-		log.Warn("Nobody can say whether what somebody asked to bring back was brought back", "error", err)
+		log.Warn("backup.restore.unknown", "detail", "nobody can say whether what somebody asked to bring back was brought back", "error", err)
 	}
 	if err := c.calls.Apply(ctx); err != nil {
-		log.Error("The settings of the backups could not be read, so the usual number of them stays", "error", err)
+		log.Error("backup.settings.read_failed", "detail", "the usual number of backups stays", "error", err)
 	}
 }
 

@@ -114,7 +114,7 @@ func refusal(t *testing.T, a reply, status int, code errcode.Code) httpwire.Enve
 	return e
 }
 
-var portsRe = regexp.MustCompile(`msg="The control plane is running" .*\bhttps=(\S+) http=(\S+)`)
+var portsRe = regexp.MustCompile(`msg=controlplane.service.ready .*\bhttps=(\S+) http=(\S+)`)
 
 // ports answers a caller on each of the API's ports, over HTTPS with the control
 // plane's own root and nothing else.
@@ -147,7 +147,7 @@ type poolView = settingsapi.View[config.Pool]
 
 const poolPath = "/api/settings/pool"
 
-var adminSocketRe = regexp.MustCompile(`msg="The control plane is running" .*\badmin_socket=(\S+)`)
+var adminSocketRe = regexp.MustCompile(`msg=controlplane.service.ready .*\badmin_socket=(\S+)`)
 
 // onTheServer runs `manade admin` beside the control plane whose log out is, and answers
 // the secret it prints, and what it says.
@@ -201,7 +201,7 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 	if saved.Value.Name != "shed" || saved.Tag == was.Tag || saved.Saved.By != "alice@home.example (setup script)" {
 		t.Errorf("saved %+v, want the new name under a new tag, by the key", saved)
 	}
-	waitFor(t, "the pool to take over the change", out, `msg="The pool takes over what changed" revision=2`)
+	waitFor(t, "the pool to take over the change", out, `msg=pool.settings.taken_over revision=2`)
 	next.Value.Name = "barn"
 	refusal(t, program.call(t, http.MethodPut, poolPath, map[string]any{"value": next.Value}, "If-Match", `"`+was.Tag+`"`), http.StatusPreconditionFailed, "stale_version")
 	next.Value.Name = "No Name"

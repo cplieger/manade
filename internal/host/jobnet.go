@@ -38,7 +38,7 @@ func (d *jobDaemon) Start(ctx context.Context, id string) docker.Result {
 	if res.Outcome != docker.Failed || !errors.Is(res.Err, docker.ErrNetworkMissing) {
 		return res
 	}
-	d.log.Warn("The job network is gone, so it is created again and the start issued once more", "container", id, "error", res.Err)
+	d.log.Warn("host.job_network.gone", "detail", "it is created again and the start issued once more", "container", id, "error", res.Err)
 	d.mu.Lock()
 	err := d.EnsureNetwork(ctx, d.network)
 	d.mu.Unlock()

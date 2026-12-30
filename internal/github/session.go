@@ -172,7 +172,7 @@ func (l *listen) open(ctx context.Context) bool {
 			return false
 		}
 		if errors.Is(err, scaleset.NotFoundError) {
-			l.log.Warn("GitHub no longer has the scale set, so the pool ensures it again under its name", "id", l.ss.ID)
+			l.log.Warn("github.scale_set.gone", "detail", "the pool makes it again under its name", "id", l.ss.ID)
 			l.h.Lost(l.ss)
 			return false
 		}
@@ -187,11 +187,11 @@ func (l *listen) open(ctx context.Context) bool {
 func (l *listen) opened(sess *scaleset.MessageSessionClient, o *opening) {
 	now := l.s.now()
 	if !o.held.IsZero() {
-		l.log.Info("The scale set's session is no longer held elsewhere, so it is served again", "duration", now.Sub(o.held).Round(time.Second))
+		l.log.Info("github.session.taken_back", "detail", "it is no longer held elsewhere, so it is served again", "duration", now.Sub(o.held).Round(time.Second))
 		l.h.Held(l.ss, false, "")
 	}
 	if o.warned {
-		l.log.Info("The scale set's session opened after failing", "duration", now.Sub(o.since).Round(time.Second))
+		l.log.Info("github.session.recovered", "duration", now.Sub(o.since).Round(time.Second))
 	}
 	l.sess, l.id, l.last = sess, 0, now
 	l.h.Opened(l.ss, *cmp.Or(statsOf(sess.Session().Statistics), &Stats{}))
@@ -243,11 +243,11 @@ func (l *listen) refused(err error, o *opening) {
 	case conflict && o.held.IsZero() && (!own || now.Sub(from) > lapse):
 		o.held = now
 		owner := holderOf(err)
-		l.log.Error("Another process holds the scale set's session, so the pool stops serving it", "owner", owner)
+		l.log.Error("github.session.held_elsewhere", "detail", "another process holds the scale set's session, so the pool stops serving it", "owner", owner)
 		l.h.Held(l.ss, true, owner)
 	case !conflict && !o.warned:
 		o.warned = true
-		l.log.Warn("Creating the scale set's session failed, so it is retried every 5 seconds, or once GitHub's rate limit allows",
+		l.log.Warn("github.session.create_failed", "detail", "it is retried every 5 seconds, or once GitHub's rate limit allows",
 			"error", failed("session", err))
 	}
 	// A claim the create made dates from its request, which ended by now.
@@ -300,7 +300,7 @@ func (l *listen) poll(ctx context.Context, start time.Time) {
 		return
 	}
 	if !l.failing.IsZero() {
-		l.log.Info("Polls recovered", "duration", end.Sub(l.failing).Round(time.Second))
+		l.log.Info("github.poll.recovered", "duration", end.Sub(l.failing).Round(time.Second))
 		l.failing = time.Time{}
 	}
 	l.last = start
@@ -326,7 +326,7 @@ func (l *listen) poll(ctx context.Context, start time.Time) {
 	err = l.sess.DeleteMessage(actx, msg.MessageID)
 	if err != nil {
 		l.s.rest.rec.GitHubError(OpPoll)
-		l.log.Warn("Acking a message failed", "error", failed("ack", err))
+		l.log.Warn("github.message.ack_failed", "error", failed("ack", err))
 	}
 }
 
@@ -336,7 +336,7 @@ func (l *listen) pollFailed(ctx context.Context, err error, late bool) {
 	l.s.rest.rec.GitHubError(OpPoll)
 	if l.failing.IsZero() {
 		l.failing = l.s.now()
-		l.log.Warn("Polls are failing, so the pool sees none of the scale set's job messages", "error", failed("poll", err))
+		l.log.Warn("github.poll.failed", "detail", "the pool sees none of the scale set's job messages", "error", failed("poll", err))
 	}
 	if late {
 		l.prev = l.close(ctx)
@@ -386,10 +386,10 @@ func (l *listen) close(ctx context.Context) ended {
 	case err == nil:
 		return closed
 	case errors.Is(err, scaleset.BadRequestError) && strings.Contains(err.Error(), "RunnerScaleSetSessionExpiredException"):
-		l.log.Warn("The scale set's session had already lapsed on GitHub, so it counts as closed")
+		l.log.Warn("github.session.lapsed", "detail", "it had already lapsed at GitHub, so it counts as closed")
 		return closed
 	}
 	l.s.rest.rec.GitHubError(opSession)
-	l.log.Warn("Closing the scale set's session failed, so a conflict counts as its own claim until that lapses", "error", failed("close", err))
+	l.log.Warn("github.session.close_failed", "detail", "a conflict counts as its own claim until the session lapses", "error", failed("close", err))
 	return unclosed
 }

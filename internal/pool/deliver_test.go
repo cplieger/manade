@@ -112,7 +112,7 @@ func TestARefusedSectionIsSentAgainAfterAWhile(t *testing.T) {
 					t.Errorf("pass %d: %d deliveries, want %d", i+1, n, tc.want)
 				}
 			}
-			if n := strings.Count(r.log.String(), "refuses its settings"); n != 1 {
+			if n := strings.Count(r.log.String(), "pool.host_settings.refused"); n != 1 {
 				t.Errorf("the log tells the refusal %d times, want once", n)
 			}
 		})

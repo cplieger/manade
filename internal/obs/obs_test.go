@@ -705,7 +705,7 @@ func TestAFailingStoreReadIsWarnedOncePerStreak(t *testing.T) {
 	m.Ready(&Sources{
 		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: st, Conditions: nothing, Housekeeping: func() time.Time { return time.Time{} },
 	})
-	const line = "Reading the store's size and free space failed"
+	const line = "store.size.read_failed"
 	gather(t, m)
 	gather(t, m)
 	if n := strings.Count(log.String(), line); n != 1 {

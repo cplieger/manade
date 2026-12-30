@@ -266,7 +266,7 @@ func (e *Enrol) ServeEnrol(w http.ResponseWriter, r *http.Request) {
 		v, err = g.refusal(), nil
 	}
 	if err != nil {
-		e.o.Log.Error("An enrolment could not be answered", "error", err)
+		e.o.Log.Error("enrol.join.answer_failed", "error", err)
 		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codes.Unavailable, Message: "the control plane cannot answer enrolments now"})
 		return
 	}
@@ -432,7 +432,7 @@ func (e *Enrol) enrolLocked(ctx context.Context, a *authority, hash []byte, p *p
 		return g.refusal(), nil
 	}
 	if st.lostAnswer(key[:]) {
-		e.o.Log.Info("An enrolment whose answer was lost was answered again", "host", st.join.Name)
+		e.o.Log.Info("enrol.join.answered_again", "detail", "the first answer was lost", "host", st.join.Name)
 	} else {
 		refused, serr := e.spend(ctx, hash, &st, key[:])
 		if serr != nil {

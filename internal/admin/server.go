@@ -60,7 +60,7 @@ func (s *server) hostToken(ctx context.Context, c httpwire.Call[none, none, Host
 		return JoinToken{}, he
 	}
 	if err != nil {
-		s.log.WarnContext(ctx, "A join token could not be made", "error", textsafe.NewUntrusted(err.Error()))
+		s.log.WarnContext(ctx, "enrol.join_code.create_failed", "error", textsafe.NewUntrusted(err.Error()))
 		return JoinToken{}, &httpwire.Error{Code: httpwire.CodeInternalError}
 	}
 	return JoinToken{ExpiresAt: t.ExpiresAt, Name: c.Body.Name, Token: t.Token}, nil

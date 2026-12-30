@@ -188,11 +188,11 @@ func newLink(ctx context.Context, self *config.Self, path string, log *slog.Logg
 	l.d = decide(self, l.id)
 	switch {
 	case l.d.problem != "" && !l.d.connect:
-		l.log.Error("The host does not connect until its environment is put right and it starts again", "problem", l.d.problem)
+		l.log.Error("host.link.not_configured", "detail", "the host does not connect until its environment is put right and it starts again", "problem", l.d.problem)
 	case l.d.problem != "":
-		l.log.Warn("The host does not connect as its environment asks", "problem", l.d.problem)
+		l.log.Warn("host.link.other_way", "detail", "the host does not connect as its environment asks", "problem", l.d.problem)
 	case self.JoinTokenProblem != "":
-		l.log.Warn("The join token could not be read. This host has joined and connects without one; take the setting out unless it shall join again", "problem", self.JoinTokenProblem)
+		l.log.Warn("host.join_code.unreadable", "detail", "this host has joined and connects without a code; take the setting out unless it shall join again", "problem", self.JoinTokenProblem)
 	}
 	return l, nil
 }
@@ -373,7 +373,7 @@ func (l *link) renew(ctx context.Context, conn net.Conn, id *identity, key *ecds
 	l.id, l.renewFail = &next, nil
 	l.armFrom(&next)
 	l.wake()
-	l.log.Info("The host renewed its certificate", "not_after", c.NotAfter)
+	l.log.Info("host.certificate.renewed", "not_after", c.NotAfter)
 	return true, nil
 }
 
@@ -388,7 +388,7 @@ func (l *link) renewFailedLocked(err error) {
 	l.renewFail = &hostapi.LinkFailure{At: now, Error: err.Error()}
 	l.renewAt = now.Add(renewRetry)
 	l.wake()
-	l.log.Warn("The host's renewal failed; it tries again in a day", "error", err)
+	l.log.Warn("host.certificate.renew_failed", "detail", "it is tried again in a day", "error", err)
 }
 
 // upgraded records t, an address an upgrade went over, as the last good
@@ -429,7 +429,7 @@ func (l *link) sectionAddress(ctx context.Context, addr string) {
 // failed write keeps the old one, which the host goes on using. mu is held.
 func (l *link) writeLocked(ctx context.Context, next *identity, what string) bool {
 	if err := writeIdentity(ctx, l.path, next); err != nil && !errors.Is(err, errNotDurable) {
-		l.log.Error("The host's identity was not written, so it keeps its previous "+what, "error", err)
+		l.log.Error("host.identity.save_failed", "detail", "the host keeps its previous "+what, "error", err)
 		return false
 	}
 	l.id = next
@@ -558,7 +558,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	l.mu.Unlock()
 	l.wake()
 	l.tell()
-	l.log.Info("The host enrolled with its join token", "host", tok.Name, "not_after", cert.NotAfter)
+	l.log.Info("host.join.finished", "host", tok.Name, "not_after", cert.NotAfter)
 	if l.up != nil {
 		l.up.Reconnect()
 	}
@@ -575,21 +575,21 @@ func (l *link) enrolFailed(ctx context.Context, err error) (refused bool, wait t
 		l.mu.Lock()
 		l.joinWait = "the control plane asks this host to wait before its next join attempt; the host tries again then"
 		l.mu.Unlock()
-		l.log.Warn("The control plane throttled the host's join; it tries again after the wait it asked", "wait", ref.RetryAfter)
+		l.log.Warn("host.join.throttled", "detail", "it is tried again after the wait that the control plane asked for", "wait", ref.RetryAfter)
 		return false, ref.RetryAfter
 	case isRef && ref.Status >= 400 && ref.Status < 500:
 		l.joinRefused(fmt.Sprintf("the control plane refused this host's join token (%s: %s); give it a new join token", ref.Code, ref.Message))
 		return true, 0
 	case hostlink.ClassifyDial(err) == hostlink.OtherAuthority:
 		l.joinRefused("the control plane's certificate is not from this token's certificate authority; give it a new join token")
-		l.log.Warn("The certificate at the join's address is not from the token's authority")
+		l.log.Warn("host.join.wrong_authority", "detail", "the certificate at the join code's address is not from the authority that the code names")
 		return true, 0
 	}
 	if ctx.Err() == nil {
 		l.mu.Lock()
 		l.joinWait = "the join got no answer from the token's address; the host tries again"
 		l.mu.Unlock()
-		l.log.Warn("The host's join got no answer from the token's address; it tries again")
+		l.log.Warn("host.join.no_answer", "detail", "it is tried again")
 	}
 	return false, 0
 }
@@ -600,7 +600,7 @@ func (l *link) joinRefused(text string) {
 	l.d.join, l.joinProblem, l.joinWait = nil, text, ""
 	l.mu.Unlock()
 	l.tell()
-	l.log.Warn("The host's join ended without a certificate", "problem", text)
+	l.log.Warn("host.join.refused", "problem", text)
 }
 
 func reasonOf(err error) string {

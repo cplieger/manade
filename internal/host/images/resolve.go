@@ -85,7 +85,7 @@ func (m *Manager) refuse(r *ref, detail, outside string) {
 	m.mu.Lock()
 	names := profileNames(r)
 	m.mu.Unlock()
-	m.log.Warn("A profile is not ready: its host may not reach the image's registry", "profiles", names, "reason", "refused", "outside", outside)
+	m.log.Warn("image.registry.refused", "detail", "the host may not reach the image's registry, so the profile is not ready", "profiles", names, "reason", "refused", "outside", outside)
 }
 
 func (m *Manager) setRefused(r *ref, ref *refusal) {

@@ -24,7 +24,7 @@ func New(env []string, log *slog.Logger) *Check {
 	p, refused := httpserver.ParseHostSetting(allowedHosts, env,
 		httpserver.WithDirectHosts(true), httpserver.WithHostAllowlistLogger(log))
 	if len(refused.Setting) > 0 {
-		log.Warn("ALLOWED_HOSTS holds entries no Host can match, so the host check dropped them and stays active",
+		log.Warn("api.allowed_hosts.invalid", "detail", "the check of names drops the entries that no name can match, and stays on",
 			"setting", allowedHosts, "positions", refused.Setting)
 	}
 	return &Check{policy: p}

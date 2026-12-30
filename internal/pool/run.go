@@ -102,9 +102,9 @@ func (g *generation) shutdown(endSessions func()) {
 	}()
 	select {
 	case <-done:
-		g.log.Info("The pool stopped; busy runners keep running and the next start adopts them")
+		g.log.Info("pool.service.stopped", "detail", "busy runners keep running and the next start adopts them")
 	case <-ctx.Done():
-		g.log.Warn("The shutdown gave up after its deadline, so the next start adopts or removes what is left",
+		g.log.Warn("pool.service.stop_gave_up", "detail", "the next start adopts or removes what is left",
 			"deadline", shutdownTimeout.String())
 	}
 }

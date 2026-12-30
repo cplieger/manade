@@ -37,7 +37,7 @@ func NewBackups(all *backup.Backups, c *backup.Config, on *BackupsOn) (*backupap
 			by := actor(ctx)
 			if err := on.Note(ctx, by, "backup_"+string(a.Does), string(cmp.Or(a.Run, a.State, backupapi.Name(a.Folder)))); err != nil {
 				// A store that takes no line is one that somebody wants a backup for.
-				on.Log.ErrorContext(ctx, "What somebody does with the backups could not be written down", "does", a.Does, "by", by.Name, "error", err)
+				on.Log.ErrorContext(ctx, "journal.backup_act.save_failed", "does", a.Does, "by", by.Name, "error", err)
 			}
 			return nil
 		},
