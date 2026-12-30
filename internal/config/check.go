@@ -310,6 +310,9 @@ func (f *findings) pool(s *Settings) {
 	}
 	f.within("pool.head_reserve_ms", s.Pool.HeadReserve, 1, maxReserve.Milliseconds())
 	f.within("pool.image_refresh_ms", s.Pool.ImageRefresh, minRefresh.Milliseconds(), maxRefresh.Milliseconds())
+	if _, err := s.General.TimeZone.Location(); err != nil {
+		f.refuse("general.time_zone", errcode.FieldMalformed)
+	}
 	if !slices.Contains(s.Log.Level.Values(), string(s.Log.Level)) {
 		f.refuse("log.level", errcode.FieldEnum)
 	}

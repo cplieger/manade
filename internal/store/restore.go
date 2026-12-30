@@ -19,7 +19,7 @@ import (
 var (
 	// atGitHub is what the keys reach, what manade made there, and which repositories
 	// have still to leave.
-	atGitHub = []string{"credentials", "accounts", "reached", "repositories", "scale_sets", "routes", "serves"}
+	atGitHub = []string{"connections", "accounts", "reached", "repositories", "scale_sets", "routes", "serves"}
 	// ofMachines is who may connect as a machine, and how each was.
 	ofMachines = []string{"ca", "joins", "hosts", "host_seen", "early_exits", "host_events", "probes"}
 )
@@ -38,7 +38,7 @@ func restored(ctx context.Context, today, older *sqlitestore.Tx) error {
 		return errors.Join(t.exec(`delete from ca where sealed_key is null`), note(t, actionRestored))
 	}
 	var keys, machines bool
-	if err := today.QueryRowContext(ctx, `select exists(select 1 from credentials) or exists(select 1 from accounts),
+	if err := today.QueryRowContext(ctx, `select exists(select 1 from connections) or exists(select 1 from accounts),
 		exists(select 1 from hosts) or exists(select 1 from joins)`).Scan(&keys, &machines); err != nil {
 		return err
 	}

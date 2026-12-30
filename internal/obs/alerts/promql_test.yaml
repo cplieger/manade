@@ -129,11 +129,17 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="store_end_unknown", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
+      - series: 'manade_condition{code="store_damaged", id="manade", job="manade", instance="manade:29261"}'
+        values: 1x100
       - series: 'manade_condition{code="store_limit_reached", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="store_saves_failing", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="store_unreadable", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="tls_files_expiring", job="manade", instance="manade:29261"}'
+        values: 1x100
+      - series: 'manade_condition{code="tls_files_failing", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="tls_reissue_failed", job="manade", instance="manade:29261"}'
         values: 1x100
@@ -418,6 +424,19 @@ tests:
                 details.
           - exp_labels:
               severity: critical
+              code: store_damaged
+              id: manade
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: store_damaged manade"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
               code: store_limit_reached
               id: manade
               job: manade
@@ -449,6 +468,30 @@ tests:
               instance: manade:29261
             exp_annotations:
               summary: "manade: store_unreadable "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: tls_files_expiring
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: tls_files_expiring "
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: tls_files_failing
+              job: manade
+              instance: manade:29261
+            exp_annotations:
+              summary: "manade: tls_files_failing "
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code

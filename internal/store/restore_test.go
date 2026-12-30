@@ -117,7 +117,7 @@ var what = map[string]string{
 	"whether nas takes jobs":    `select iif(json_extract(body, '$.nas.accepting'), 'yes', 'no') from settings_sections where name = 'hosts'`,
 	"what machines sign in by":  `select name || ' ' || cast(key as text) from hosts order by name`,
 	"the certificate's key":     `select coalesce(sealed_key, 'none') from ca`,
-	"the keys for GitHub":       `select key || ' ' || name || ' ' || binding || ' ' || coalesce(sealed_text, 'none') from credentials order by key`,
+	"the keys for GitHub":       `select key || ' ' || name || ' ' || binding || ' ' || coalesce(sealed_text, 'none') from connections order by key`,
 	"the names at GitHub":       `select number || ' ' || name from repositories order by number`,
 	"the scale sets":            `select scope || ' ' || github_id from scale_sets order by scope`,
 	"the variables":             `select repo || ' ' || value from routes order by repo`,

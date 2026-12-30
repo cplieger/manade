@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -120,13 +121,13 @@ func refused(t *testing.T, w *httptest.ResponseRecorder, status int, code string
 // the key as it is then.
 func (a *app) connect(t *testing.T, key, draft string) wire.ConnectionView {
 	t.Helper()
-	checked := want[forgewire.CheckResult](t, a.serve(a.request(t, http.MethodPost, "/forges/check", `{"key":"`+key+`",`+draft+`}`)), http.StatusOK)
+	checked := want[forgewire.TestResult](t, a.serve(a.request(t, http.MethodPost, "/forges/test", `{"key":"`+key+`",`+draft+`}`)), http.StatusOK)
 	if checked.Account != "alice" {
 		t.Fatalf("the key acts as %q, want alice", checked.Account)
 	}
 	want[struct {
 		Version string `json:"version"`
-	}](t, a.serve(a.request(t, http.MethodPost, "/forges/connect", `{"key":"`+key+`","check_ticket":"`+checked.Ticket+`",`+draft+`}`)), http.StatusOK)
+	}](t, a.serve(a.request(t, http.MethodPost, "/forges/connect", `{"key":"`+key+`","test_ticket":"`+checked.Ticket+`",`+draft+`}`)), http.StatusOK)
 	return a.connection(t, key)
 }
 
@@ -180,6 +181,70 @@ func TestAKeyForGitHubFromConnectingToRemoving(t *testing.T) {
 	}
 }
 
+// A file of settings has the keys without their text. In another manade each waits for its
+// text there, and here each keeps the one it has.
+func TestAFileOfSettingsHasTheKeysWithoutTheirText(t *testing.T) {
+	a := newApp(t)
+	home := a.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`)
+	file := a.export(t)
+	keys := []any{map[string]any{"key": "home", "name": "Home", "kind": "token"}}
+	if got := file["tables"].(map[string]any)["connections"]; !reflect.DeepEqual(got, keys) {
+		t.Fatalf("the file has the keys %v, want %v", got, keys)
+	}
+
+	other := newApp(t)
+	if got := other.missing(t); !reflect.DeepEqual(got, [][]string{{"connections"}, {"repositories", "accounts"}, {"joined_host"}}) {
+		t.Errorf("a new manade lacks %q, want all it cannot work without", got)
+	}
+	if w := other.bring(t, file); w.Code != http.StatusOK {
+		t.Fatalf("the file was refused: %d %s", w.Code, w.Body)
+	}
+	if v := other.connection(t, "home"); v.Name != "Home" || v.Kind != "token" || v.Problem != "reconnect" {
+		t.Errorf("the key of the file is %+v, want it to wait for its text", v)
+	}
+	if got := other.missing(t); !slices.ContainsFunc(got, func(g []string) bool { return g[0] == "connections" }) {
+		t.Errorf("with a key that has no text manade lacks %q, want the key among it", got)
+	}
+	if v := other.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`); v.Problem != "" || len(v.Accounts) == 0 {
+		t.Errorf("the key with its text is %+v, want it to serve", v)
+	}
+	if got := other.missing(t); slices.ContainsFunc(got, func(g []string) bool { return g[0] == "connections" }) {
+		t.Errorf("with a key manade lacks %q, want no key among it", got)
+	}
+
+	a.connect(t, "work", `"token":"`+pasted+`2","connection":{"name":"Work","keep":false}`)
+	keys[0].(map[string]any)["name"] = "At home"
+	file["tables"].(map[string]any)["connections"] = keys
+	if w := a.bring(t, file); w.Code != http.StatusOK {
+		t.Fatalf("the file was refused: %d %s", w.Code, w.Body)
+	}
+	if v := a.connection(t, "home"); v.Name != "At home" || v.Version != home.Version || v.Problem != "" {
+		t.Errorf("after the file the key is %+v, want its text kept and the name of the file", v)
+	}
+	if v := a.connection(t, "work"); v.Name != "Work" {
+		t.Errorf("a key that the file lacks is %+v, want it to stay", v)
+	}
+
+	keys[0] = map[string]any{"key": "NO KEY", "name": "", "kind": "password"}
+	w := a.bring(t, file)
+	for _, field := range []string{"connections[0].key", "connections[0].name", "connections[0].kind"} {
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), field) {
+			t.Errorf("a file with a key that is none answers %d %s, want %s named", w.Code, w.Body, field)
+		}
+	}
+}
+
+// missing is what manade says that it cannot work without.
+func (a *app) missing(t *testing.T) [][]string {
+	t.Helper()
+	w := a.serve(a.request(t, http.MethodGet, "/settings/sections", ""))
+	var got struct{ Missing [][]string }
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("the sections answer %d %s", w.Code, w.Body)
+	}
+	return got.Missing
+}
+
 // The text of a key is in no answer, and only its right connects one.
 func TestAKeysTextIsNowhere(t *testing.T) {
 	a := newApp(t)
@@ -191,7 +256,7 @@ func TestAKeysTextIsNowhere(t *testing.T) {
 	}
 	looks := a.newKey(t, "looks", access.RightView, access.RightSettings)
 	for _, r := range []*http.Request{
-		a.by(t, looks, http.MethodPost, "/forges/check", `{"key":"home","connection":{"name":"Home","keep":true}}`),
+		a.by(t, looks, http.MethodPost, "/forges/test", `{"key":"home","connection":{"name":"Home","keep":true}}`),
 		a.by(t, looks, http.MethodPost, "/connections/home/read", ""),
 		a.by(t, looks, http.MethodDelete, "/forges/home?version=1", ""),
 	} {
@@ -209,7 +274,7 @@ func TestEveryAnswerAboutAKeyHasItsShape(t *testing.T) {
 		{Row: "connections.read", Request: a.request(t, http.MethodPost, "/connections/home/read", "")},
 		{Row: "connections.take_account", Request: a.request(t, http.MethodPost, "/connections/home/take-account", `{"account":1}`)},
 		{Row: "connections.take_account", Request: a.request(t, http.MethodPost, "/connections/home/take-account", `{"account":9}`)},
-		{Row: "forge.check", Request: a.request(t, http.MethodPost, "/forges/check", `{"key":"home","connection":{"name":"","keep":true}}`)},
+		{Row: "forge.test", Request: a.request(t, http.MethodPost, "/forges/test", `{"key":"home","connection":{"name":"","keep":true}}`)},
 	})
 }
 
@@ -245,6 +310,6 @@ func TestAListInPages(t *testing.T) {
 func TestTheNameOfAKeyIsPlain(t *testing.T) {
 	a := newApp(t)
 	for _, key := range []string{"My key", "ghp/1", strings.Repeat("a", 129)} {
-		refused(t, a.serve(a.request(t, http.MethodPost, "/forges/check", `{"key":"`+key+`","token":"`+pasted+`","connection":{"name":"Home","keep":false}}`)), http.StatusUnprocessableEntity, "connection_invalid")
+		refused(t, a.serve(a.request(t, http.MethodPost, "/forges/test", `{"key":"`+key+`","token":"`+pasted+`","connection":{"name":"Home","keep":false}}`)), http.StatusUnprocessableEntity, "connection_invalid")
 	}
 }

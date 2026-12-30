@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
@@ -62,6 +63,13 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 			if end := c.restart.Load(); end != nil {
 				(*end)()
 			}
+		},
+		Zone: func() *time.Location {
+			zone, e := c.st.Load().Zone(context.Background())
+			if e != nil {
+				return time.UTC // a store that cannot be read is said elsewhere
+			}
+			return zone
 		},
 		Note: func(ctx context.Context, by *store.Actor, act, subject string) error {
 			return c.st.Load().NoteAsked(ctx, by, act, subject)

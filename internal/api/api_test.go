@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -152,7 +153,13 @@ func (a *app) start(t *testing.T) {
 	conf.Open, conf.Changed = a.store.Set, func() { a.backups.Changed() }
 	saved, err := backup.New(conf)
 	if err == nil {
-		a.backups, err = api.NewBackups(saved, &conf, &api.BackupsOn{Place: "/backups", Restart: func() { a.restarts++ }, Note: func(ctx context.Context, by *store.Actor, act, subject string) error {
+		a.backups, err = api.NewBackups(saved, &conf, &api.BackupsOn{Place: "/backups", Restart: func() { a.restarts++ }, Zone: func() *time.Location {
+			zone, err := a.store.Zone(t.Context())
+			if err != nil {
+				t.Error(err)
+			}
+			return zone
+		}, Note: func(ctx context.Context, by *store.Actor, act, subject string) error {
 			return a.store.NoteAsked(ctx, by, act, subject)
 		}, Log: log})
 	}
@@ -278,6 +285,7 @@ func TestEveryAnswerHasItsShape(t *testing.T) {
 		{"settings.sections", http.MethodGet, "/settings/sections", ""},
 		{"settings.changes", http.MethodGet, "/settings/changes", ""},
 		{"settings.export", http.MethodGet, "/settings/export", ""},
+		{"settings.general.get", http.MethodGet, "/settings/general", ""},
 		{"settings.pool.get", http.MethodGet, "/settings/pool", ""},
 		{"settings.history.get", http.MethodGet, "/settings/history", ""},
 		{"settings.installation.get", http.MethodGet, "/settings/installation", ""},
@@ -326,7 +334,8 @@ func TestTheCheckSaysWhatTheSaveSays(t *testing.T) {
 		"pool": {strings.Replace(poolBody, "%", "shed", 1), strings.Replace(poolBody, "%", "No Name", 1), `{"value":{"name":"shed","runner_variable":"GITHUB_X","head_reserve_ms":0,"image_refresh_ms":1}}`},
 		// 192.168.1.10 is no machine's, and an address is no port.
 		"installation": {`{"value":{"host_address":"192.168.1.10:7464"}}`, `{"value":{"host_address":"192.168.1.10"}}`, `{"value":{"host_address":""}}`},
-		"history":      {`{"value":{"runs_days":30,"evidence_days":7}}`, `{"value":{"runs_days":3,"evidence_days":31}}`},
+		"history":      {`{"value":{"runs_days":30,"evidence_days":7,"journal_days":400}}`, `{"value":{"runs_days":3,"evidence_days":31}}`},
+		"general":      {`{"value":{"time_zone":"Europe/Paris"}}`, `{"value":{"time_zone":"Nowhere/Else"}}`, `{"value":{"time_zone":"Local"}}`, `{"value":{"time_zone":""}}`},
 		"log":          {`{"value":{"level":"warn"}}`, `{"value":{"level":""}}`},
 	} {
 		for i, body := range bodies {
@@ -459,7 +468,7 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	if paused == file {
 		t.Fatalf("the file holds no machine that takes jobs: %s", file)
 	}
-	for _, without := range []string{access.RightSettings, access.RightCommands, signin.RightRunners, signin.RightHistory, signin.RightJobs} {
+	for _, without := range []string{access.RightSettings, access.RightCommands, access.RightConnections, signin.RightRunners, signin.RightHistory, signin.RightJobs} {
 		key := a.newKey(t, "no "+without, slices.DeleteFunc(rightNames(), func(r string) bool { return r == without })...)
 		if w := a.serve(a.by(t, key, http.MethodPost, "/settings/import", paused)); w.Code != http.StatusForbidden {
 			t.Errorf("without %q the file was taken: %d %s", without, w.Code, w.Body)
@@ -470,6 +479,27 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	}
 	if now, err := a.store.Settings(t.Context()); err != nil || now.Settings.Hosts["default"].Accepting {
 		t.Errorf("the machine takes jobs after the file, %v; want it paused", err)
+	}
+}
+
+// A shorter time deletes what is older, so it takes the right to delete that too.
+func TestAShorterHistoryNeedsTheRightToDelete(t *testing.T) {
+	a := newApp(t)
+	const body = `{"value":{"runs_days":%d,"evidence_days":%d,"journal_days":%d}}` // 90, 7 and 400 at first
+	sets, deletes := a.newKey(t, "sets", access.RightView, access.RightSettings), a.newKey(t, "deletes", access.RightView, access.RightSettings, signin.RightHistory)
+	save := func(key string, runs, evidence, journal int) *httptest.ResponseRecorder {
+		r := a.by(t, key, http.MethodPut, "/settings/history", fmt.Sprintf(body, runs, evidence, journal))
+		r.Header.Set("If-Match", `"`+tagOf(t, a.serve(a.by(t, key, http.MethodGet, "/settings/history", "")))+`"`)
+		return a.serve(r)
+	}
+	for _, days := range [][3]int{{89, 7, 400}, {90, 6, 400}, {90, 7, 399}, {400, 30, 399}} {
+		refused(t, save(sets, days[0], days[1], days[2]), http.StatusForbidden, "right_missing")
+	}
+	if w := save(sets, 91, 8, 401); w.Code != http.StatusOK {
+		t.Errorf("a longer time answers %d %s, want it saved", w.Code, w.Body)
+	}
+	if w := save(deletes, 30, 7, 400); w.Code != http.StatusOK {
+		t.Errorf("a shorter time with the right answers %d %s, want it saved", w.Code, w.Body)
 	}
 }
 

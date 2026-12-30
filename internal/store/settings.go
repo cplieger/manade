@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
@@ -22,6 +23,18 @@ func (s *Store) Settings(ctx context.Context) (st *settings.State, err error) {
 		return err
 	})
 	return st, err
+}
+
+// Zone answers the time zone that somebody has set.
+func (s *Store) Zone(ctx context.Context) (zone *time.Location, err error) {
+	err = s.read(ctx, func(t tx) error {
+		got, e := s.settings.General.Get(t.ctx, t)
+		if e == nil {
+			zone, e = got.Value.TimeZone.Location()
+		}
+		return e
+	})
+	return zone, err
 }
 
 // Edit lets do change the settings and saves them, and with them whom the pool serves

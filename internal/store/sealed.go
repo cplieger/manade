@@ -14,7 +14,7 @@ import (
 func (s *Store) HoldsSealedValue(ctx context.Context) (holds bool, err error) {
 	err = s.read(ctx, func(t tx) error {
 		_, holds, err = sqlitestore.One(t.ctx, t, one, `select 1 from ca where coalesce(sealed_key, '') <> ''
-			union all select 1 from credentials where coalesce(sealed_text, '') <> '' limit 1`)
+			union all select 1 from connections where coalesce(sealed_text, '') <> '' limit 1`)
 		return err
 	})
 	if err != nil || holds {

@@ -1,6 +1,6 @@
 accounts: number, credential, name, organization, groups, installation, read_at, taken, missing, problem
 ca: name, created_at, certificate, sealed_key = NULL
-credentials: key, name, kind, binding, sealed_text = NULL, problem
+connections: key, name, kind, binding, sealed_text = NULL, problem
 early_exits: no rows
 entries: no rows
 host_events: no rows

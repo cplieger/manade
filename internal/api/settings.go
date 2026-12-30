@@ -2,10 +2,13 @@ package api
 
 import (
 	"context"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
@@ -13,6 +16,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // settingsSet is the settings of o.Store. Machines, kinds of job and repositories are
@@ -23,9 +27,9 @@ func settingsSet(o *Options) settingsapi.Set {
 		Name: "settings", Settings: s.All, File: func() (*sqlitestore.DB, error) { return o.Store.DB(), nil },
 		Read: scoped(access.RightView), Save: scoped(access.RightSettings), May: may, Who: who,
 		Rows: []settingsapi.Row{
+			section(o.Store, s.General, func(c *config.Settings) *config.General { return &c.General }, settingsapi.Section[config.General, settingsapi.NoSecrets]{Title: "General"}),
 			section(o.Store, s.Pool, func(c *config.Settings) *config.Pool { return &c.Pool }, settingsapi.Section[config.Pool, settingsapi.NoSecrets]{Title: "Pool"}),
-			// A shorter time deletes what is older.
-			section(o.Store, s.History, func(c *config.Settings) *config.History { return &c.History }, settingsapi.Section[config.History, settingsapi.NoSecrets]{Title: "History", SaveRight: signin.RightHistory}),
+			section(o.Store, s.History, func(c *config.Settings) *config.History { return &c.History }, settingsapi.Section[config.History, settingsapi.NoSecrets]{Title: "History", Removes: shorter, RemoveRight: signin.RightHistory}),
 			section(o.Store, s.Installation, func(c *config.Settings) *config.Installation { return &c.Installation }, settingsapi.Section[config.Installation, settingsapi.NoSecrets]{Title: "This installation", Codes: store.Codes()}),
 			section(o.Store, s.Log, func(c *config.Settings) *config.Log { return &c.Log }, settingsapi.Section[config.Log, settingsapi.NoSecrets]{Title: "Log"}),
 			section(o.Store, s.Hosts, func(c *config.Settings) *map[string]config.Host { return &c.Hosts }, settingsapi.Section[map[string]config.Host, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: signin.RightRunners, Codes: store.Codes()}),
@@ -34,8 +38,59 @@ func settingsSet(o *Options) settingsapi.Set {
 			section(o.Store, s.Accounts, func(c *config.Settings) *map[string]config.Repository { return &c.Accounts }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Codes: store.Codes()}),
 			o.Backups.Row(),
 		},
+		Tables: []settingsapi.Table{{
+			Name: listConnections, SaveRight: access.RightConnections, IsSet: store.HasConnection,
+			Give: store.GiveConnections,
+			Take: func(ctx context.Context, tx *sqlitestore.Tx, rows []map[string]any) error {
+				keys, err := keysOf(rows)
+				if err != nil {
+					return err
+				}
+				return o.Store.TakeConnections(ctx, tx, actor(ctx), keys)
+			},
+		}},
+		// Without one of each no job runs.
+		Needs:  [][]string{{listConnections}, {s.Repositories.Name, s.Accounts.Name}, {joinedHost}},
+		Has:    map[string]func(context.Context, *sqlitestore.Tx) (bool, error){joinedHost: store.HasHost},
 		Landed: o.Backups.Apply,
 	}
+}
+
+// joinedHost is a machine that has joined, which no section and no table of a file says.
+const joinedHost = "joined_host"
+
+// keysOf reads the keys for GitHub of a file of settings.
+func keysOf(rows []map[string]any) ([]store.Credential, error) {
+	var bad errcode.FieldErrors
+	keys := make([]store.Credential, len(rows))
+	least, most := wire.ConnectionName("").Bytes()
+	for i, r := range rows {
+		k := &keys[i]
+		k.Key, _ = r["key"].(string)
+		k.Name, _ = r[fieldName].(string)
+		k.Kind, _ = r["kind"].(string)
+		for _, f := range []struct {
+			name string
+			ok   bool
+		}{
+			{"key", health.ValidID(k.Key)},
+			{fieldName, len(k.Name) >= least && len(k.Name) <= most},
+			{"kind", slices.Contains(wire.ConnectionKind("").Values(), k.Kind)},
+		} {
+			if !f.ok {
+				bad = append(bad, errcode.Field{Path: listConnections + "[" + strconv.Itoa(i) + "]." + f.name, Code: errcode.FieldMalformed})
+			}
+		}
+	}
+	if len(bad) != 0 {
+		return nil, bad
+	}
+	return keys, nil
+}
+
+// shorter reports that a history kept for now loses what is older.
+func shorter(was, now config.History) bool {
+	return now.Runs < was.Runs || now.Evidence < was.Evidence || now.Journal < was.Journal
 }
 
 // section is row over sec, whose place in the settings is at, under the rules that

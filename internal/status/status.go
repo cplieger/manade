@@ -541,7 +541,11 @@ func PlaceOf(scope string) string {
 func (cs *conditions) files(files map[string]sqlitestore.State) {
 	for name, s := range files {
 		for _, c := range s.Conditions() {
-			facts := cs.add(ConditionCode(c), name, time.Time{})
+			var since time.Time
+			if ConditionCode(c) == codeStoreDamaged {
+				since = s.DamagedSince
+			}
+			facts := cs.add(ConditionCode(c), name, since)
 			switch ConditionCode(c) {
 			case codeStoreFull, codeStoreNearFull:
 				facts.SetNumber(factInUse, float64(s.Bytes-s.FreeBytes))
@@ -560,6 +564,16 @@ func (cs *conditions) certs(c *httpserver.CertFacts) {
 		f := cs.add(codeRootExpiring, "", c.RootFinalWindowSince)
 		f.SetInstant(factNotAfter, c.RootNotAfter)
 		f.SetText(factFingerprint, health.Text(hex.EncodeToString(c.RootFingerprint[:])))
+	}
+	if !c.FilesFailedSince.IsZero() {
+		f := cs.add(codeFilesFailing, "", c.FilesFailedSince)
+		if e := c.FilesError; e != nil {
+			f.SetText(factFile, health.Text(e.File))
+			f.SetText(factReason, health.Text(e.Reason.String()))
+		}
+	}
+	if !c.FilesExpiringSince.IsZero() {
+		cs.add(codeFilesExpiring, "", c.FilesExpiringSince).SetInstant(factNotAfter, c.FilesNotAfter)
 	}
 	for _, x := range []struct {
 		since time.Time

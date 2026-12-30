@@ -16,8 +16,8 @@ func (WindowDays) Range() (least, most int64) { return 1, 3650 }
 type Counted struct {
 	// Days are the last ones, today among them, 30 where it is left out.
 	Days WindowDays `json:"days,omitempty"`
-	// Zone is whose midnight a day begins at, by its IANA name such as Europe/Paris, UTC
-	// where it is left out.
+	// Zone is whose midnight a day begins at, by its IANA name such as Europe/Paris, the
+	// one of the settings where it is left out.
 	Zone       Text `json:"zone,omitempty"`
 	Repository Text `json:"repository,omitempty"`
 	Profile    Text `json:"profile,omitempty"`

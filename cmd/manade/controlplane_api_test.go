@@ -397,6 +397,6 @@ func setUp(t *testing.T, out *syncBuffer, dir, code string) *caller {
 func (c *caller) connect(t *testing.T, key, name, text string) {
 	t.Helper()
 	draft := map[string]any{"key": key, "token": text, "connection": wire.Connection{Name: wire.ConnectionName(name)}}
-	draft["check_ticket"] = read[forgewire.CheckResult](t, c.call(t, http.MethodPost, "/api/forges/check", draft), http.StatusOK).Ticket
+	draft["test_ticket"] = read[forgewire.TestResult](t, c.call(t, http.MethodPost, "/api/forges/test", draft), http.StatusOK).Ticket
 	read[any](t, c.call(t, http.MethodPost, "/api/forges/connect", draft), http.StatusOK)
 }

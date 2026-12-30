@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
@@ -65,13 +66,13 @@ func (s *Store) Credentials(ctx context.Context) (out []Credential, err error) {
 }
 
 func credentials(t tx) ([]Credential, error) {
-	return sqlitestore.All(t.ctx, t, credential, `select `+keyColumns+` from credentials order by name, key`)
+	return sqlitestore.All(t.ctx, t, credential, `select `+keyColumns+` from connections order by name, key`)
 }
 
 // Credential answers the key named key.
 func (s *Store) Credential(ctx context.Context, key string) (c Credential, found bool, err error) {
 	err = s.read(ctx, func(t tx) error {
-		c, found, err = sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, key)
+		c, found, err = sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from connections where key = ?`, key)
 		return err
 	})
 	return c, found, err
@@ -83,7 +84,7 @@ func (s *Store) PutCredential(ctx context.Context, c *Credential) error {
 }
 
 func putCredential(t tx, c *Credential) error {
-	return t.exec(`insert into credentials(key, name, kind, binding, sealed_text, problem) values(?, ?, ?, ?, nullif(?, ''), ?)
+	return t.exec(`insert into connections(key, name, kind, binding, sealed_text, problem) values(?, ?, ?, ?, nullif(?, ''), ?)
 		on conflict(key) do update set name = excluded.name, kind = excluded.kind, binding = excluded.binding, sealed_text = excluded.sealed_text, problem = excluded.problem`,
 		c.Key, c.Name, c.Kind, c.Binding, c.Sealed, c.Problem)
 }
@@ -93,7 +94,7 @@ func putCredential(t tx, c *Credential) error {
 func (s *Store) ResealCredential(ctx context.Context, key string, binding int64, text string) (found bool, err error) {
 	err = s.save(ctx, func(t tx) (err error) {
 		var n int64
-		n, err = t.change(`update credentials set sealed_text = ? where key = ? and binding = ?`, text, key, binding)
+		n, err = t.change(`update connections set sealed_text = ? where key = ? and binding = ?`, text, key, binding)
 		found = n > 0
 		return err
 	})
@@ -105,13 +106,13 @@ func (s *Store) ResealCredential(ctx context.Context, key string, binding int64,
 // without a text keeps the saved one.
 func (s *Store) SaveConnection(ctx context.Context, by *Actor, c *Credential, expected int64) (ok bool, err error) {
 	err = s.save(ctx, func(t tx) error {
-		now, _, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, c.Key)
+		now, _, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from connections where key = ?`, c.Key)
 		if ok = fault == nil && now.Binding == expected; !ok {
 			return fault
 		}
 		line := journalConnection(t, by, actionConnectionSaved, c.Key, c.Name)
 		if c.Sealed == "" {
-			return errors.Join(line, t.exec(`update credentials set name = ? where key = ?`, c.Name, c.Key))
+			return errors.Join(line, t.exec(`update connections set name = ? where key = ?`, c.Name, c.Key))
 		}
 		// What another text reached says nothing of this one.
 		return errors.Join(line, putCredential(t, c), t.exec(`delete from reached where credential = ?`, c.Key))
@@ -124,22 +125,70 @@ func (s *Store) SaveConnection(ctx context.Context, by *Actor, c *Credential, ex
 // key, for the next that reaches them to go on with.
 func (s *Store) RemoveConnection(ctx context.Context, by *Actor, key string, expected int64) (ok bool, err error) {
 	err = s.save(ctx, func(t tx) error {
-		now, found, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from credentials where key = ?`, key)
+		now, found, fault := sqlitestore.One(t.ctx, t, credential, `select `+keyColumns+` from connections where key = ?`, key)
 		if ok = fault == nil && (!found || now.Binding == expected); !ok || !found {
 			return fault
 		}
 		return errors.Join(
 			t.exec(`update accounts set credential = '' where credential = ?`, key),
 			t.exec(`delete from reached where credential = ?`, key),
-			t.exec(`delete from credentials where key = ?`, key),
+			t.exec(`delete from connections where key = ?`, key),
 			journalConnection(t, by, actionConnectionRemoved, key, now.Name),
 		)
 	})
 	return ok && err == nil, err
 }
 
-// ProblemOthers is a key all of whose accounts have another key.
-const ProblemOthers = "accounts_have_a_key"
+// The problems of a key that the store itself knows of.
+const (
+	// ProblemOthers is a key all of whose accounts have another key.
+	ProblemOthers = "accounts_have_a_key"
+	// ProblemNoText is a key whose text is not here, as after a backup or a file of settings.
+	ProblemNoText = "reconnect"
+)
+
+// GiveConnections answers the keys for GitHub as a file of settings has them.
+func GiveConnections(ctx context.Context, t *sqlitestore.Tx) ([]map[string]any, error) {
+	return sqlitestore.All(ctx, t, func(rows *sql.Rows) (map[string]any, error) {
+		var key, name, kind string
+		err := rows.Scan(&key, &name, &kind)
+		return map[string]any{"key": key, "name": name, "kind": kind}, err
+	}, `select key, name, kind from connections order by key`)
+}
+
+// TakeConnections takes the keys for GitHub that a file of settings has, for by: their Key,
+// Name and Kind. One that is here keeps its text and its kind, and a new one waits for its
+// text. One that the file lacks stays, since no file brings a text back.
+func (s *Store) TakeConnections(ctx context.Context, st *sqlitestore.Tx, by *Actor, keys []Credential) error {
+	t := tx{ctx: ctx, Tx: st}
+	for i := range keys {
+		k := &keys[i]
+		n, err := t.change(`insert into connections(key, name, kind, binding, problem) values(?, ?, ?, ?, ?)
+			on conflict(key) do update set name = excluded.name where name <> excluded.name`, k.Key, k.Name, k.Kind, creds.NewBinding(), ProblemNoText)
+		if err == nil && n > 0 {
+			err = journalConnection(t, by, actionConnectionSaved, k.Key, k.Name)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HasConnection reports whether there is a key for GitHub with its text.
+func HasConnection(ctx context.Context, t *sqlitestore.Tx) (bool, error) {
+	return exists(ctx, t, `select exists(select 1 from connections where sealed_text is not null)`)
+}
+
+// HasHost reports whether a machine has joined.
+func HasHost(ctx context.Context, t *sqlitestore.Tx) (bool, error) {
+	return exists(ctx, t, `select exists(select 1 from hosts)`)
+}
+
+func exists(ctx context.Context, t *sqlitestore.Tx, query string) (is bool, err error) {
+	err = t.QueryRowContext(ctx, query).Scan(&is)
+	return is, err
+}
 
 // journalConnection writes the line of an act on the key named key: name is what people
 // call the key, or the account it took.
@@ -193,12 +242,12 @@ func noteProblem(t tx, key string, binding int64, problem string) (now bool, err
 			problem = ""
 		}
 	}
-	return true, t.exec(`update credentials set problem = ? where key = ? and problem <> ?`, problem, key, problem)
+	return true, t.exec(`update connections set problem = ? where key = ? and problem <> ?`, problem, key, problem)
 }
 
 // has reports whether key is there with binding.
 func has(t tx, key string, binding int64) (bool, error) {
-	_, found, err := sqlitestore.One(t.ctx, t, one, `select 1 from credentials where key = ? and binding = ?`, key, binding)
+	_, found, err := sqlitestore.One(t.ctx, t, one, `select 1 from connections where key = ? and binding = ?`, key, binding)
 	return found, err
 }
 
@@ -280,7 +329,7 @@ func (s *Store) gitHub(t tx) (g GitHub, err error) {
 // one, and keeps it while the store holds that key.
 func others(t tx, number int64, key string) (bool, error) {
 	_, found, err := sqlitestore.One(t.ctx, t, one,
-		`select 1 from accounts join credentials on credentials.key = accounts.credential where accounts.number = ? and accounts.credential <> ?`, number, key)
+		`select 1 from accounts join connections on connections.key = accounts.credential where accounts.number = ? and accounts.credential <> ?`, number, key)
 	return found, err
 }
 
@@ -382,12 +431,12 @@ func (s *Store) TakeAccount(ctx context.Context, by *Actor, a *Account, repos []
 		}
 		return errors.Join(
 			t.exec(`insert into reached(credential, account, name, organization, missing, problem)
-				select credentials.key, number, accounts.name, organization, missing, '' from accounts join credentials on credentials.key = accounts.credential
-				where number = ? and credentials.key <> ? and accounts.problem = '' and credentials.problem = ''
+				select connections.key, number, accounts.name, organization, missing, '' from accounts join connections on connections.key = accounts.credential
+				where number = ? and connections.key <> ? and accounts.problem = '' and connections.problem = ''
 				on conflict do nothing`, a.ID, a.Credential),
 			s.saveReading(t, a, repos),
 			t.exec(`update accounts set taken = ? where number = ?`, n+1, a.ID),
-			t.exec(`update credentials set problem = '' where key = ?`, a.Credential),
+			t.exec(`update connections set problem = '' where key = ?`, a.Credential),
 			journalConnection(t, by, actionAccountTaken, a.Credential, a.Name),
 		)
 	})

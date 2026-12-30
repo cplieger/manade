@@ -124,7 +124,7 @@ func mayRunCommands(ctx context.Context, p *config.Profile) error {
 func addProfile(ctx context.Context, o *Options, n *wire.NewProfile) (profileAnswer, error) {
 	name, p := string(n.Name), config.NewProfile()
 	if !config.IsProfileName(name) {
-		return profileAnswer{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a kind of job cannot have this name", Fields: []errcode.Field{{Path: "name", Code: errcode.FieldPattern}}}
+		return profileAnswer{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "a kind of job cannot have this name", Fields: []errcode.Field{{Path: fieldName, Code: errcode.FieldPattern}}}
 	}
 	if n.Value != nil {
 		p = *n.Value

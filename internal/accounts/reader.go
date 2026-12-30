@@ -23,7 +23,7 @@ import (
 const (
 	// problemReconnect is a key with no text: it came out of a backup, or its
 	// key file is another.
-	problemReconnect = "reconnect"
+	problemReconnect = store.ProblemNoText
 	// problemSuspended is an installation somebody suspended at GitHub.
 	problemSuspended = "installation_suspended"
 	// ProblemNotInstalled is an account the App is no longer installed at, so its key
