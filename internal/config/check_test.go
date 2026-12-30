@@ -1,7 +1,9 @@
 package config
 
 import (
+	"log/slog"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -141,6 +143,7 @@ func TestRulesOfThePool(t *testing.T) {
 		"a variable beginning with":  {func(s *Settings) { s.Pool.RunnerVariable = "2RUNNER" }, "pool.runner_variable: pattern"},
 		"a variable with a dash":     {func(s *Settings) { s.Pool.RunnerVariable = "MANADE-RUNNER" }, "pool.runner_variable: pattern"},
 		"GitHub's own variable":      {func(s *Settings) { s.Pool.RunnerVariable = "github_runner" }, "pool.runner_variable: pattern"},
+		"no log level of ours":       {func(s *Settings) { s.Log.Level = "loud" }, "log.level: enum"},
 		"no reserve":                 {func(s *Settings) { s.Pool.HeadReserve = 0 }, "pool.head_reserve_ms: range"},
 		"images too often":           {func(s *Settings) { s.Pool.ImageRefresh = 5 * 60 * 1000 }, "pool.image_refresh_ms: range"},
 		"runs too short":             {func(s *Settings) { s.History.Runs = 6 }, "history.runs_days: range"},
@@ -168,6 +171,36 @@ func TestRulesOfThePool(t *testing.T) {
 			tc.change(s)
 			checkFindings(t, Check(s, nil), tc.want)
 		})
+	}
+}
+
+// A log level that another version saved is one that logs.
+func TestALogLevelNobodyKnows(t *testing.T) {
+	t.Parallel()
+	for level, want := range map[LogLevel]slog.Level{"loud": slog.LevelInfo, "": slog.LevelInfo, "debug": slog.LevelDebug, "error": slog.LevelError} {
+		if got := level.Slog(); got != want {
+			t.Errorf("%q logs from %v on, want %v", level, got, want)
+		}
+	}
+}
+
+// What manade does before anybody has set anything. A shorter history deletes
+// what is older.
+func TestTheDefaults(t *testing.T) {
+	t.Parallel()
+	const minute = 60_000
+	want := &Settings{
+		Pool:    Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: 2 * minute, ImageRefresh: 60 * minute},
+		History: History{Runs: 90, Evidence: 7},
+		Log:     Log{Level: "info"},
+		Hosts:   map[string]Host{"default": {Accepting: true, DNS: addrs("1.1.1.1", "8.8.8.8")}},
+		Profiles: map[string]Profile{"default": {
+			Access: []string{"*"}, Hosts: []string{"*"},
+			Container: Container{Image: "base", MilliCPUs: 2000, Memory: 4294967296, PIDs: 4096, MaxLifetime: 120 * minute, IdleTimeout: 10 * minute},
+		}},
+	}
+	if got := Defaults(); !reflect.DeepEqual(got, want) {
+		t.Errorf("the settings before anybody saved any:\n%+v\nwant:\n%+v", got, want)
 	}
 }
 
