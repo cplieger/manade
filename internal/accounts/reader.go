@@ -312,7 +312,7 @@ func list[T any, K comparable](ctx context.Context, r *Reader, src forgeapi.Cred
 	}, key)
 }
 
-func repositoryID(repo forgeapi.Repository) int64 { return repo.ForgeID } //nolint:gocritic // hugeParam: ListAll hands rows by value
+func repositoryID(repo forgeapi.Repository) int64 { return repo.ForgeID }
 
 func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 	out := make([]serving.Repository, 0, len(found))
