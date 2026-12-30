@@ -14,8 +14,8 @@ import (
 	"time"
 )
 
-// Lasts is how long GitHub's form counts, from sending it to turning the code in.
-const Lasts = time.Hour
+// lasts is how long GitHub's form counts, from sending it to turning the code in.
+const lasts = time.Hour
 
 // most is how many forms can be open together. The oldest one ends for a new one.
 const most = 100
@@ -67,7 +67,7 @@ func (f *Forms) Start(a *Asked, now time.Time) (*Form, error) {
 	}
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw) // never fails
-	out := &Form{EndsAt: now.Add(Lasts), Manifest: string(text), State: base64.RawURLEncoding.EncodeToString(raw)}
+	out := &Form{EndsAt: now.Add(lasts), Manifest: string(text), State: base64.RawURLEncoding.EncodeToString(raw)}
 	to := url.URL{Scheme: "https", Host: "github.com", Path: Page(a.Organization) + "/new", RawQuery: url.Values{"state": {out.State}}.Encode()}
 	out.URL = to.String()
 
