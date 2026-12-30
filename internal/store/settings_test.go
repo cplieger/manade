@@ -77,7 +77,7 @@ func TestARuleHoldsOverTheSections(t *testing.T) {
 func TestAStoredFaultIsRefusedWhereItIsTouched(t *testing.T) {
 	s := newStore(t)
 	history := func(runs, evidence config.Days) func(*config.Settings) {
-		return func(set *config.Settings) { set.History = config.History{Runs: runs, Evidence: evidence} }
+		return func(set *config.Settings) { set.History = config.History{Runs: runs, Evidence: evidence, Journal: 400} }
 	}
 	if bad := change(t, s, history(30, 7)); bad != nil {
 		t.Fatal(bad)
@@ -287,7 +287,7 @@ func TestARuleRestsOnEveryFieldThatBreaksIt(t *testing.T) {
 // Nothing is deleted by a time nobody has chosen.
 func TestAHistoryThatCannotBeReadDeletesNothing(t *testing.T) {
 	s := newStore(t)
-	if bad := change(t, s, func(set *config.Settings) { set.History = config.History{Runs: 400, Evidence: 30} }); bad != nil {
+	if bad := change(t, s, func(set *config.Settings) { set.History = config.History{Runs: 400, Evidence: 30, Journal: 400} }); bad != nil {
 		t.Fatal(bad)
 	}
 	stored(t, s, "history", "$.runs_days", `"long"`)

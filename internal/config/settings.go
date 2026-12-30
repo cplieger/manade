@@ -106,10 +106,12 @@ type Installation struct {
 }
 
 // History is how long the run history keeps its rows: Runs for run rows,
-// Evidence for a failed run's log tail and diagnostics archive.
+// Evidence for a failed run's log tail and diagnostics archive, and Journal for who did
+// what.
 type History struct {
 	Runs     Days `json:"runs_days"`
 	Evidence Days `json:"evidence_days"`
+	Journal  Days `json:"journal_days"`
 }
 
 // Host is one runner host.
@@ -305,7 +307,7 @@ func Defaults() *Settings {
 	const name = "default"
 	return &Settings{
 		Pool:     Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: MillisOf(2 * time.Minute), ImageRefresh: MillisOf(time.Hour)},
-		History:  History{Runs: 90, Evidence: 7},
+		History:  History{Runs: 90, Evidence: 7, Journal: 400},
 		Log:      Log{Level: logInfo},
 		Hosts:    map[string]Host{name: NewHost()},
 		Profiles: map[string]Profile{name: NewProfile()},

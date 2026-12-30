@@ -2841,22 +2841,7 @@
             "minimum": 0,
             "type": "integer"
           },
-          "runs_days": {
-            "maximum": 3650,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "runs_days",
-          "evidence_days"
-        ],
-        "type": "object"
-      },
-      "HistoryInput": {
-        "additionalProperties": false,
-        "properties": {
-          "evidence_days": {
+          "journal_days": {
             "maximum": 3650,
             "minimum": 0,
             "type": "integer"
@@ -2869,7 +2854,34 @@
         },
         "required": [
           "runs_days",
-          "evidence_days"
+          "evidence_days",
+          "journal_days"
+        ],
+        "type": "object"
+      },
+      "HistoryInput": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_days": {
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "journal_days": {
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "runs_days": {
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs_days",
+          "evidence_days",
+          "journal_days"
         ],
         "type": "object"
       },
