@@ -436,7 +436,13 @@ func (r *ref) dueAt(refresh time.Duration) time.Time {
 	case r.wait > 0 || slices.ContainsFunc(r.profiles, func(p *profile) bool { return p.id == "" }): // it failed, or was never there
 		return r.retry
 	}
-	return r.checked.Add(refresh)
+	at := r.checked.Add(refresh)
+	for _, p := range r.profiles {
+		if !p.agent.looked && !p.agent.again.IsZero() {
+			at = minTime(at, p.agent.again)
+		}
+	}
+	return at
 }
 
 func minTime(a, b time.Time) time.Time {

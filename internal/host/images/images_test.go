@@ -301,6 +301,29 @@ func TestTheRunnerIsLookedForAgain(t *testing.T) {
 	})
 }
 
+// The next look comes by itself, also where the image is not due for weeks.
+func TestTheNextLookAtARunnerWaitsForNoCheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ref := "registry.example/team/runner@" + digest(7)
+		hs := newHarness(t, internetHost(), &config.Profile{Name: "pinned", Image: ref})
+		hs.cfg.Refresh = 30 * 24 * time.Hour
+		r := shipped("sha256:p1", "", digest(7))
+		r.img.RepoDigests, r.img.Config.Labels = []string{ref}, agentLabels()
+		hs.d.serve(ref, r)
+		hs.d.parts["sha256:p1"], hs.d.partsErr = `{"libraries":{"Runner.Listener/2.339.1":{}}}`, errors.New("the daemon is busy")
+		hs.start()
+		defer hs.stop()
+		hs.d.mu.Lock()
+		hs.d.partsErr = nil
+		hs.d.mu.Unlock()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if s := hs.status(t, "pinned"); s.Runner != "2.339.1" || hs.d.partsReads != 2 {
+			t.Errorf("%+v, read %d times; want its runner after an hour", s, hs.d.partsReads)
+		}
+	})
+}
+
 // An image serves before anybody has looked at its runner.
 func TestTheLookAtARunnerHoldsNothingUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

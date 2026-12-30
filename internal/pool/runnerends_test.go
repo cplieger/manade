@@ -59,6 +59,27 @@ func TestWhoIsAskedWhenARunnerEnds(t *testing.T) {
 	if !slices.Equal(alice.endsAsked, []string{"the alice/app 2.337.0"}) || !slices.Equal(bob.endsAsked, []string{"the bob/app 2.337.0"}) || !maps.Equal(r.reg.Snapshot().Ends, ends) {
 		t.Errorf("asked %q and %q; the ends are %v", alice.endsAsked, bob.endsAsked, r.reg.Snapshot().Ends)
 	}
+	// Where GitHub refuses a key a repository, the question goes to another one of it.
+	cfg := cloneConfig(r.cfg)
+	cfg.Repos = append(cfg.Repos, repoOf(cfg, "alice/web"))
+	cfg.Repos[2].Account = 1
+	seat(cfg)
+	r.apply(cfg)
+	r.now = r.now.Add(time.Minute)
+	r.pass()
+	r.p.scopes["alice/app"].failed = r.now
+	r.now, alice.endsErr, alice.ends, alice.endsAsked = r.now.Add(24*time.Hour), nil, ends, nil
+	bob.endsErr = errors.New("fake: refused")
+	r.p.readEnds(t.Context())
+	if !slices.Equal(alice.endsAsked, []string{"the alice/web 2.337.0"}) {
+		t.Errorf("asked %q, want the repository that GitHub still shows the key", alice.endsAsked)
+	}
+	r.p.scopes["alice/app"].failed = time.Time{}
+	r.now, alice.endsErr, alice.endsAsked = r.now.Add(24*time.Hour), errors.New("fake: refused"), nil
+	r.p.readEnds(t.Context())
+	if len(alice.endsAsked) != 1 {
+		t.Errorf("asked %q, want one question for the key and not one for each repository", alice.endsAsked)
+	}
 	r.sides = map[int64]*GitHub{}
 	r.apply(cloneConfig(r.cfg))
 	r.now, alice.endsAsked = r.now.Add(24*time.Hour), nil
