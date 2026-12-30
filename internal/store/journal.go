@@ -24,10 +24,6 @@ type JournalEntry struct {
 // ID, with the name that people know them by.
 type Actor struct{ Kind, ID, Name string }
 
-// ActorAdminSocket is a change asked for on the admin socket, which names
-// no principal.
-const ActorAdminSocket = "admin_socket"
-
 // The actors who have signed in, each by the number of the person: with a session, or
 // with an API key.
 const (
