@@ -10,11 +10,9 @@ import (
 )
 
 // useAdminSocket points the admin socket at a fresh path.
-func useAdminSocket(t *testing.T) string {
+func useAdminSocket(t *testing.T) {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "admin", "admin.sock")
-	t.Setenv("ADMIN_SOCKET", sock)
-	return sock
+	t.Setenv("ADMIN_SOCKET", filepath.Join(t.TempDir(), "admin", "admin.sock"))
 }
 
 func TestAdminUsage(t *testing.T) {

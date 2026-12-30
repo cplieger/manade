@@ -80,7 +80,7 @@ func TestNoRetentionDeletesNothing(t *testing.T) {
 	x.Log = []byte("tail")
 	rec.Exited(t.Context(), x)
 	for _, days := range []config.Days{0, -1} {
-		cfg := &config.Config{History: config.History{Runs: days, Evidence: days}}
+		cfg := &config.Config{History: config.History{Runs: days, Evidence: days, Journal: days}}
 		if err := housekeeper(st, &cfg).keep(t.Context(), now); err != nil {
 			t.Fatal(err)
 		}
@@ -89,6 +89,27 @@ func TestNoRetentionDeletesNothing(t *testing.T) {
 		}
 		if _, found := blob(t, st, 1); !found {
 			t.Errorf("%d days cleared its evidence", days)
+		}
+	}
+}
+
+// The journal goes by its own time.
+func TestTheJournalStaysAsLongAsTheSettingsSay(t *testing.T) {
+	st := openStore(t)
+	if err := st.Note(t.Context(), &store.Actor{Kind: store.ActorPerson, Name: "alice"}, store.ActJobStopped, "acme/app", nil); err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings(7*day, 2*day)
+	cfg.History.Journal = 90
+	for _, c := range []struct {
+		after time.Duration
+		want  int64
+	}{{89 * day, 1}, {91 * day, 0}} {
+		if err := housekeeper(st, &cfg).keep(t.Context(), time.Now().Add(c.after)); err != nil {
+			t.Fatal(err)
+		}
+		if l, err := st.Journal(t.Context(), &store.JournalQuery{}, nil, false, 5); err != nil || l.Total != c.want {
+			t.Errorf("%d lines after %v, %v; want %d", l.Total, c.after, err, c.want)
 		}
 	}
 }

@@ -8134,6 +8134,7 @@ Members of History
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `evidence_days` | integer | yes | `0` to `3650` |
+| `journal_days` | integer | yes | `0` to `3650` |
 | `runs_days` | integer | yes | `0` to `3650` |
 
 ### Shape `HistoryInput`
@@ -8145,6 +8146,7 @@ Members of HistoryInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `evidence_days` | integer | yes | `0` to `3650` |
+| `journal_days` | integer | yes | `0` to `3650` |
 | `runs_days` | integer | yes | `0` to `3650` |
 
 ### Shape `HostCheck`
