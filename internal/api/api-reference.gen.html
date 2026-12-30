@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="32c651a8ee975900">
+<meta name="document-digest" content="3b87e8f49595e700">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5147,9 +5147,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>add_machines</code></dd>
+<dd>an API key with scope <code>add_runners</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_machines</code> or <code>key</code> (HTTP bearer) with scope <code>add_machines</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_runners</code> or <code>key</code> (HTTP bearer) with scope <code>add_runners</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
@@ -5251,9 +5251,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Adds a machine by name, with the settings given or the usual ones. One on the computer of the control plane joins by itself. Another computer needs a code from hosts.join. A name that is there is refused.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>add_machines</code></dd>
+<dd>an API key with scope <code>add_runners</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_machines</code> or <code>key</code> (HTTP bearer) with scope <code>add_machines</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_runners</code> or <code>key</code> (HTTP bearer) with scope <code>add_runners</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -5306,9 +5306,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Takes a machine out of the settings, with its key and its join code, so it cannot come back without a new code. It gets no new job. Those that run there end by themselves, and the machine is let go after the last one. It is refused while a kind of job names the machine.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>machines</code></dd>
+<dd>an API key with scope <code>runners</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>machines</code> or <code>key</code> (HTTP bearer) with scope <code>machines</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>runners</code> or <code>key</code> (HTTP bearer) with scope <code>runners</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>host_not_found</code> then means done</dd>
 </dl>
@@ -5408,9 +5408,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane&#39;s own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>add_machines</code>, after a recent full sign-in</dd>
+<dd>an API key with scope <code>add_runners</code>, after a recent full sign-in</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_machines</code> or <code>key</code> (HTTP bearer) with scope <code>add_machines</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_runners</code> or <code>key</code> (HTTP bearer) with scope <code>add_runners</code></dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>After a lost answer</dt>
@@ -5616,9 +5616,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>machines</code></dd>
+<dd>an API key with scope <code>runners</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>machines</code> or <code>key</code> (HTTP bearer) with scope <code>machines</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>runners</code> or <code>key</code> (HTTP bearer) with scope <code>runners</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Request body</dt>

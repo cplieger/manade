@@ -36041,12 +36041,12 @@
         "security": [
           {
             "session": [
-              "add_machines"
+              "add_runners"
             ]
           },
           {
             "key": [
-              "add_machines"
+              "add_runners"
             ]
           }
         ],
@@ -36056,7 +36056,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "add_machines"
+          "scope": "add_runners"
         },
         "x-max-body-bytes": 65536,
         "x-resend": {
@@ -36498,12 +36498,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "runners"
             ]
           },
           {
             "key": [
-              "machines"
+              "runners"
             ]
           }
         ],
@@ -36513,7 +36513,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "scope": "runners"
         },
         "x-resend": {
           "by": "tag",
@@ -37467,12 +37467,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "runners"
             ]
           },
           {
             "key": [
-              "machines"
+              "runners"
             ]
           }
         ],
@@ -37482,7 +37482,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "scope": "runners"
         },
         "x-max-body-bytes": 65536,
         "x-resend": {
@@ -38314,12 +38314,12 @@
         "security": [
           {
             "session": [
-              "add_machines"
+              "add_runners"
             ]
           },
           {
             "key": [
-              "add_machines"
+              "add_runners"
             ]
           }
         ],
@@ -38329,7 +38329,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "add_machines"
+          "scope": "add_runners"
         },
         "x-resend": {
           "by": "never"
@@ -39166,12 +39166,12 @@
         "security": [
           {
             "session": [
-              "add_machines"
+              "add_runners"
             ]
           },
           {
             "key": [
-              "add_machines"
+              "add_runners"
             ]
           }
         ],
@@ -39182,7 +39182,7 @@
         "x-access": {
           "class": "scoped",
           "recent_auth": "full_sign_in",
-          "scope": "add_machines"
+          "scope": "add_runners"
         },
         "x-resend": {
           "by": "never"
