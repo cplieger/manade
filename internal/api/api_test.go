@@ -216,12 +216,12 @@ const poolBody = `{"value":{"name":"%","runner_variable":"MANADE_RUNNER","head_r
 // The guard decides each call by its right, for people and for keys.
 func TestEveryCallAsksForItsRight(t *testing.T) {
 	a := newApp(t)
-	table, _, opts, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github, Pool: a.pool})
+	table, _, opts, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github, Backups: a.backups, Pool: a.pool})
 	if err != nil {
 		t.Fatal(err)
 	}
 	opts = append(opts, httpwire.WithSchema([]byte(`{"openapi":"3.1.0"}`)), httpwire.WithSealer(sealed.NewEphemeral()))
-	table.Adapters = table.Adapters[:3] // the description's rows are for everybody
+	table.Adapters = table.Adapters[:len(table.Adapters)-1] // the description's rows are for everybody
 	httpwiretest.AccessMatrix(t, table, accesswiretest.Guard(t, signin.Rights()), accesswiretest.Credentials(t, signin.Rights()), accesswiretest.Expect, opts...)
 }
 
@@ -236,6 +236,10 @@ func TestEveryAnswerHasItsShape(t *testing.T) {
 		{"settings.history.get", http.MethodGet, "/settings/history", ""},
 		{"settings.installation.get", http.MethodGet, "/settings/installation", ""},
 		{"settings.log.get", http.MethodGet, "/settings/log", ""},
+		{"settings.backups.get", http.MethodGet, "/settings/backups", ""},
+		{"backups.runs", http.MethodGet, "/backups/runs", ""},
+		{"backups.state", http.MethodGet, "/backups/state", ""},
+		{"backups.replaced", http.MethodGet, "/backups/replaced", ""},
 		{"settings.pool.save", http.MethodPut, "/settings/pool", strings.Replace(poolBody, "%", "shed", 1)},
 		{"settings.pool.save.check", http.MethodPost, "/settings/pool/check", strings.Replace(poolBody, "%", "No Name", 1)},
 		{"settings.log.save", http.MethodPut, "/settings/log", `{"value":{"level":"loud"}}`},
