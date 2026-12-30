@@ -78,6 +78,9 @@ func startApp(ctx context.Context, forms *appform.Forms, b *wire.NewApp) (wire.A
 	if err != nil || to.Scheme != "https" || to.Hostname() == "" || to.User != nil || to.RawQuery != "" || to.Fragment != "" || !calledAt(ctx, to.Hostname()) {
 		return wire.AppForm{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "GitHub sends the browser to a page over HTTPS at the address that manade was called at", Fields: errcode.FieldErrors{{Path: "return_to", Code: errcode.FieldPattern}}}
 	}
+	if b.RunnerGroups && b.Organization == "" {
+		return wire.AppForm{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "only an organization has runner groups", Fields: errcode.FieldErrors{{Path: "organization", Code: errcode.FieldRequired}}}
+	}
 	name := string(b.Name)
 	if name == "" { // no two Apps at GitHub have the same
 		raw := make([]byte, 3)

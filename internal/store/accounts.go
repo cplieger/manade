@@ -231,9 +231,9 @@ func rights(column string) []string {
 
 func repositories(ctx context.Context, q sqlitestore.Queryer) ([]serving.Repository, error) {
 	return sqlitestore.All(ctx, q, func(rows *sql.Rows) (r serving.Repository, err error) {
-		err = rows.Scan(&r.ID, &r.Account, &r.Name, &r.Private)
+		err = rows.Scan(&r.ID, &r.Account, &r.Name, &r.Private, &r.Archived)
 		return r, err
-	}, `select number, account, name, private from repositories order by number`)
+	}, `select number, account, name, private, archived from repositories order by number`)
 }
 
 // GitHub is what the store knows of GitHub at one moment, with the settings.
@@ -298,12 +298,12 @@ func (s *Store) NoteAccount(ctx context.Context, a *Account) (own bool, err erro
 }
 
 // putAccount saves a as its key's, read whole at the time read, zero for one that was
-// not, whose way to be served stays what it was.
+// not, whose way to be served stays what it was, with the rights that this lacks.
 func putAccount(t tx, a *Account, read time.Time) error {
 	return errors.Join(
 		t.exec(`insert into accounts(number, credential, name, organization, groups, installation, read_at, taken, missing, problem) values(?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
 			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
-				groups = iif(excluded.read_at is null, groups, excluded.groups), installation = excluded.installation, read_at = coalesce(excluded.read_at, read_at), missing = excluded.missing, problem = excluded.problem`,
+				groups = iif(excluded.read_at is null, groups, excluded.groups), installation = excluded.installation, read_at = coalesce(excluded.read_at, read_at), missing = iif(excluded.read_at is null, missing, excluded.missing), problem = excluded.problem`,
 			a.ID, a.Credential, a.Name, a.Organization, a.Groups, a.Installation, ms(read), strings.Join(a.Missing, " "), a.Problem),
 		t.exec(`delete from reached where credential = ? and account = ?`, a.Credential, a.ID),
 	)
@@ -359,9 +359,9 @@ func (s *Store) saveReading(t tx, a *Account, repos []serving.Repository) error 
 		return err
 	}
 	for _, r := range repos {
-		if err := t.exec(`insert into repositories(number, account, name, private) values(?, ?, ?, ?)
-			on conflict(number) do update set account = excluded.account, name = excluded.name, private = excluded.private`,
-			r.ID, a.ID, r.Name, r.Private); err != nil {
+		if err := t.exec(`insert into repositories(number, account, name, private, archived) values(?, ?, ?, ?, ?)
+			on conflict(number) do update set account = excluded.account, name = excluded.name, private = excluded.private, archived = excluded.archived`,
+			r.ID, a.ID, r.Name, r.Private, r.Archived); err != nil {
 			return err
 		}
 	}

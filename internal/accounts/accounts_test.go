@@ -471,8 +471,8 @@ func TestAnAccountThatAKeyMayNotReadYet(t *testing.T) {
 	r.saveApp()
 	r.read()
 	c, err := r.st.Connections(t.Context())
-	if err != nil || len(c.Also) != 1 || c.Also[0].ID != acme || c.Also[0].Problem != problemSuspended || len(c.Also[0].Missing) != 0 {
-		t.Errorf("reached too: %+v, %v; want acme, suspended, and no word on rights that nobody can judge", c.Also, err)
+	if err != nil || len(c.Also) != 1 || c.Also[0].ID != acme || c.Also[0].Problem != problemSuspended || !slices.Equal(c.Also[0].Missing, []string{"administration:write"}) {
+		t.Errorf("reached too: %+v, %v; want acme, suspended, without the right to its repositories' runners", c.Also, err)
 	}
 	key, _, err := r.st.Credential(t.Context(), "app-key")
 	if err != nil {
@@ -496,8 +496,8 @@ func TestAnAccountNamesTheRightsItsAppLacks(t *testing.T) {
 	r.saveApp()
 	r.read()
 	known, err := r.st.Accounts(t.Context())
-	if err != nil || len(known) != 2 || !slices.Equal(known[0].Missing, []string{"administration:write", "actions_variables:write"}) || len(known[1].Missing) != 0 {
-		t.Errorf("accounts %+v, %v; want acme without its repositories' runners and variables, and alice with all", known, err)
+	if err != nil || len(known) != 2 || !slices.Equal(known[0].Missing, []string{"organization_plan:read", "actions_variables:write"}) || len(known[1].Missing) != 0 {
+		t.Errorf("accounts %+v, %v; want acme without its plan and variables, and alice with all", known, err)
 	}
 }
 
@@ -516,7 +516,8 @@ func TestWhichOrganizationsAreServedByGroups(t *testing.T) {
 		"an App on a paid plan":             {plan: "team", held: map[string]string{plan: "read", runners: "write"}, want: serving.GroupsUsed, missing: usually[1:]},
 		"an App without the right":          {plan: "team", held: map[string]string{plan: "read", runners: "read"}, want: serving.GroupsNoRight, missing: usually},
 		"an App on the free plan":           {plan: "free", held: map[string]string{plan: "read", runners: "write"}, want: serving.GroupsNotInPlan, missing: usually},
-		"an App that may not read the plan": {plan: "team", held: map[string]string{runners: "write"}, want: serving.GroupsUnknown, missing: usually},
+		"an App that may not read the plan": {plan: "team", held: map[string]string{runners: "write"}, want: serving.GroupsUnknown, missing: append([]string{plan + ":read"}, usually[1:]...)},
+		"an App that needs no groups":       {plan: "team", held: map[string]string{runners: "write", "administration": "write"}, want: serving.GroupsUnknown, missing: usually[1:]},
 		"a token on a paid plan":            {plan: "enterprise", want: serving.GroupsUsed},
 		"a token on the free plan":          {plan: "free", want: serving.GroupsNotInPlan},
 		"a token of somebody else":          {plan: "", want: serving.GroupsUnknown},
@@ -552,16 +553,25 @@ func TestWhichOrganizationsAreServedByGroups(t *testing.T) {
 // A plan that cannot be read for a while changes nothing: an organization that went from one
 // way to the other and back would lose the jobs that wait at the first.
 func TestAPlanThatCannotBeReadChangesNothing(t *testing.T) {
-	r := newRig(t)
-	r.gh.Owners.Add(acmeOwner)
-	r.gh.Owners.SetPlan("acme", "team")
-	r.gh.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 1, Name: "Default", Visibility: "all", Default: true})
-	r.saveToken()
-	r.read()
-	r.gh.Answer("GET /orgs/acme", http.StatusInternalServerError, nil, `{}`)
-	r.read()
-	if known, err := r.st.Accounts(t.Context()); err != nil || known[0].Groups != serving.GroupsUsed || known[0].Problem == "" {
-		t.Errorf("accounts %+v, %v; want acme served by groups as before, with the reason", known, err)
+	for name, save := range map[string]func(*rig){"a token": (*rig).saveToken, "an App": (*rig).saveApp} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.gh.Owners.Add(acmeOwner)
+			r.gh.Owners.SetPlan("acme", "team")
+			r.gh.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 1, Name: "Default", Visibility: "all", Default: true})
+			r.gh.Apps.AddInstallation(&githubtest.Installation{ID: 102, Account: acmeOwner, Permissions: map[string]string{"organization_plan": "read", "organization_self_hosted_runners": "write", "actions": "read"}})
+			save(r)
+			r.read()
+			was, err := r.st.Accounts(t.Context())
+			if err != nil || was[0].Groups != serving.GroupsUsed || was[0].Problem != "" {
+				t.Fatalf("accounts %+v, %v; want acme served by groups", was, err)
+			}
+			r.gh.Answer("GET /orgs/acme", http.StatusInternalServerError, nil, `{}`)
+			r.read()
+			if now, err := r.st.Accounts(t.Context()); err != nil || now[0].Groups != serving.GroupsUsed || now[0].Problem == "" || !slices.Equal(now[0].Missing, was[0].Missing) {
+				t.Errorf("accounts %+v, %v; want acme served by groups as before, lacking %v, with the reason", now, err, was[0].Missing)
+			}
+		})
 	}
 }
 

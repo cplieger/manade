@@ -3,6 +3,7 @@ package pool
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -610,7 +611,11 @@ func (r *Registry) prune(ctx context.Context, g *generation) {
 		}
 		r.rmu.Lock()
 		k := keyOf(ss)
-		if err != nil && !r.undeleted[k] {
+		switch {
+		case err == nil || r.undeleted[k]:
+		case errors.Is(err, github.ErrHasJobs):
+			r.d.Log.Info("A scale set that nobody needs any more has jobs, so it stays until GitHub has taken them back", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
+		default:
 			r.d.Log.Warn("Deleting a scale set that nobody needs any more failed, so the pool tries again every minute", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID, "error", err)
 		}
 		if r.undeleted[k] = err != nil; err == nil {

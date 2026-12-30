@@ -4,9 +4,11 @@ package hostit
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -88,6 +90,20 @@ func TestTheStartFile(t *testing.T) {
 	}
 	docker(t, compose("up", "-d", "--wait", "--wait-timeout", "300")...)
 	connected() // for the same person, who is still signed in
+}
+
+// Without its data folder manade would forget everything with the next update, so it does not
+// start, and says what to mount.
+func TestNoStartWithoutTheDataFolder(t *testing.T) {
+	needImage(t, appImage())
+	name := "manadetest-" + randHex(t)
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", "-v", name).Run() })
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "docker", "run", "--name", name, appImage(), "control-plane").CombinedOutput()
+	if e, ok := errors.AsType[*exec.ExitError](err); !ok || e.ExitCode() != 1 || !strings.Contains(string(out), "the data folder is not mounted") {
+		t.Errorf("without a data folder it ends with %v and says %s; want 1, and what is missing", err, out)
+	}
 }
 
 // person answers what calls manade's API as a browser does, with the root in the file at

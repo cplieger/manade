@@ -44,13 +44,15 @@ type RepositoryView struct {
 	// Invalid are the fields of value that this version cannot read.
 	Invalid []string `json:"invalid,omitempty"`
 	ID      GitHubID `json:"id"`
-	// ByAccount says that manade serves every repository of its account (accounts.save), so
-	// also this one, whatever served says.
+	// ByAccount says that manade serves this one because it serves every private repository
+	// of the account (accounts.save), whatever served says.
 	ByAccount bool `json:"by_account"`
 	// Reached says that a key for GitHub reaches it. Private is false for one that is
 	// not, whose jobs never run here.
 	Reached bool `json:"reached"`
 	Private bool `json:"private"`
+	// Archived is one at GitHub that starts no jobs, so it is not served either.
+	Archived bool `json:"archived"`
 	// Running says that the pool works by these settings already.
 	Running bool                              `json:"running"`
 	Offers  httpwire.Offers[RepositoryOffers] `json:"offers,omitzero"`

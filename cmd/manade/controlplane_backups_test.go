@@ -10,12 +10,14 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -25,6 +27,7 @@ import (
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // variable reads the runner variable that the settings below dataDir have, after it has
@@ -99,17 +102,20 @@ func makeOwner(t *testing.T, out *syncBuffer, dataDir string) *caller {
 func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 	was := backupPlace
 	defer func() { backupPlace = was }()
+	another, _ := aBackup(t, t.TempDir())
+	of, err := another.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, tc := range map[string]struct {
 		put  func(dir, share string) error
 		code bool
 	}{
-		"nothing":        {put: func(_, share string) error { return os.Remove(share) }},
-		"an empty share": {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "lost+found"), 0o700) }},
-		"a share in use": {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "manade"), 0o700) }, code: true},
-		"a broken share": {put: func(_, share string) error { return errors.Join(os.Remove(share), os.WriteFile(share, nil, 0o600)) }, code: true},
-		"a backup": {put: func(dir, _ string) error {
-			return errors.Join(os.Mkdir(filepath.Join(dir, "backups"), 0o700), os.WriteFile(filepath.Join(dir, "backups", "manade-1.db"), nil, 0o600))
-		}, code: true},
+		"nothing":          {put: func(_, share string) error { return os.Remove(share) }},
+		"an empty share":   {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "lost+found"), 0o700) }},
+		"a share in use":   {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "manade"), 0o700) }, code: true},
+		"a broken share":   {put: func(_, share string) error { return errors.Join(os.Remove(share), os.WriteFile(share, nil, 0o600)) }, code: true},
+		"a backup":         {put: func(dir, _ string) error { return os.CopyFS(filepath.Join(dir, "backups"), os.DirFS(of.Dir)) }, code: true},
 		"a replaced store": {put: func(string, string) error { return resetStore() }, code: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -219,6 +225,7 @@ func TestAPersonBringsABackupBack(t *testing.T) {
 	if made.Run == "" {
 		t.Fatalf("the backup is not made: %+v; log:\n%s", made, out)
 	}
+	first := made.Run
 	was := read[poolView](t, ask(http.MethodGet, poolPath, nil), http.StatusOK)
 	next := was.Value
 	next.Name = "shed"
@@ -255,6 +262,19 @@ func TestAPersonBringsABackupBack(t *testing.T) {
 	}
 	if made.Failed != backupapi.TroubleNotKept {
 		t.Errorf("a backup by hand is %+v, want none, as it was set before", made)
+	}
+	// Who did what to the backups stands in the journal.
+	if a := ask(http.MethodDelete, "/api/backups/runs/"+string(first), nil); a.status != http.StatusNoContent {
+		t.Fatalf("a backup deleted: %d %s", a.status, a.body)
+	}
+	var acts []string
+	for _, l := range read[httpwire.List[wire.JournalLine]](t, ask(http.MethodGet, "/api/journal", nil), http.StatusOK).Items {
+		if strings.HasPrefix(l.Action, "backup_") {
+			acts = append(acts, l.Action+" "+l.Subject+" by "+l.By.Name)
+		}
+	}
+	if want := []string{"backup_delete " + string(first) + " by alice@home.example", "backup_restore " + string(first) + " by alice@home.example"}; !slices.Equal(acts, want) {
+		t.Errorf("the journal has %q, want %q", acts, want)
 	}
 	if code := stop(); code != 0 {
 		t.Errorf("the control plane ended with %d", code)

@@ -293,11 +293,15 @@ func named(set *scaleset.RunnerScaleSet, name string) bool {
 
 // Delete deletes ss, which manade made at scope, and then its runner group, where it
 // has one that no other scale set stands in. What is gone already counts as deleted.
-// A failure is counted as a scale set error.
+// A failure is counted as a scale set error, and [ErrHasJobs] is none.
 func (s *ScaleSets) Delete(ctx context.Context, scope *config.Scope, ss ScaleSet) error {
 	err := s.renamed(ctx, scope)
 	if err == nil {
-		if err = s.remove(ctx, scope, ss); err != nil {
+		err = s.remove(ctx, scope, ss)
+		switch {
+		case errors.Is(err, ErrHasJobs):
+			return ErrHasJobs
+		case err != nil:
 			err = failed("deleting scale set "+strconv.Itoa(ss.ID)+" of "+scope.Name, err)
 		}
 	}
@@ -306,6 +310,11 @@ func (s *ScaleSets) Delete(ctx context.Context, scope *config.Scope, ss ScaleSet
 	}
 	return err
 }
+
+// ErrHasJobs is a scale set that GitHub has given jobs, which would wait for good if it were
+// deleted. GitHub takes one back that nobody starts and gives it to another scale set of the
+// name, or cancels it after a day.
+var ErrHasJobs = errors.New("jobs wait at the scale set")
 
 // renamed answers an error where scope's name can be another repository's or
 // organization's now, at which a scale set's number would be one of that.
@@ -330,8 +339,13 @@ func (s *ScaleSets) remove(ctx context.Context, scope *config.Scope, ss ScaleSet
 		return err
 	}
 	if ss.ID != 0 {
-		var found bool
-		if found, err = still(ctx, c, ss.ID); found {
+		var set *scaleset.RunnerScaleSet
+		set, err = setAt(ctx, c, ss.ID)
+		switch {
+		case set == nil:
+		case set.Statistics != nil && set.Statistics.TotalAssignedJobs > 0:
+			err = ErrHasJobs
+		default:
 			err = c.DeleteRunnerScaleSet(ctx, ss.ID)
 		}
 		if err != nil {
@@ -355,11 +369,17 @@ func (s *ScaleSets) remove(ctx context.Context, scope *config.Scope, ss ScaleSet
 // still reports whether GitHub has scale set id. For a deleted one it answers not
 // found, or 200 with nothing in it.
 func still(ctx context.Context, c *scaleset.Client, id int) (bool, error) {
+	got, err := setAt(ctx, c, id)
+	return got != nil, err
+}
+
+// setAt is scale set id at GitHub, nil for one that is not there.
+func setAt(ctx context.Context, c *scaleset.Client, id int) (*scaleset.RunnerScaleSet, error) {
 	got, err := c.GetRunnerScaleSetByID(ctx, id)
-	if errors.Is(err, scaleset.NotFoundError) || errors.Is(err, io.EOF) {
-		return false, nil
+	if errors.Is(err, scaleset.NotFoundError) || errors.Is(err, io.EOF) || got != nil && got.ID != id {
+		return nil, nil
 	}
-	return got != nil && got.ID == id, err
+	return got, err
 }
 
 // JIT registers runner name in ss, a scale set of scope. A failure is

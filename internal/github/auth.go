@@ -21,8 +21,8 @@ type Key struct {
 }
 
 // The REST grants per scope kind. Administration is a repository
-// permission; an organization's runner groups answer to Self-hosted runners, and its
-// App needs no Administration.
+// permission; an organization's runner groups answer to Self-hosted runners, and an App
+// that serves it by them needs no Administration.
 const (
 	read           = "read"
 	write          = "write"
