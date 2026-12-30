@@ -15,7 +15,7 @@ This page lists the metrics that manade serves, the alert rules that ship with i
 
 ## Metrics
 
-The control plane serves `/metrics` on its ops port, `7465` unless `OPS_LISTEN_ADDR` says otherwise. The page has no login, so keep the port on your network. Add the name by which your scraper calls manade to `ALLOWED_HOSTS`. An address in numbers passes without it. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. The machines serve no page of their own: the control plane tells what they report.
+The control plane serves `/metrics` on its ops port, `29261` unless `OPS_LISTEN_ADDR` says otherwise. The page has no login, so keep the port on your network. Add the name by which your scraper calls manade to `ALLOWED_HOSTS`. An address in numbers passes without it. [Reaching an app's metrics page](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#reaching-an-apps-metrics-page) shows how to scrape it. The machines serve no page of their own: the control plane tells what they report.
 
 The labels `scope`, `profile` and `host` carry names: a repository as `owner/name` or an organization, a kind of job, and a machine. `id` carries a number of GitHub or a name from your settings. No job and no runner is ever a label. The page also carries the Go runtime and process families (`go_*`, `process_*`) under the names of Go's official Prometheus client.
 
@@ -79,8 +79,8 @@ The labels `scope`, `profile` and `host` carry names: a repository as `owner/nam
 | `manade_scale_sets_orphaned` | gauge | `scope` | Scale sets the pool recorded that the current settings would not ensure |
 | `manade_scope_serving` | gauge | `scope` | 1 while the scope is served, every profile of an organization |
 | `manade_store_free_bytes` | gauge |  | Free space on the volume that holds the control plane's store |
-| `manade_store_size_bytes` | gauge |  | The size of the control plane's store file |
-| `manade_store_write_failures_total` | counter |  | Writes to the control plane's store whose commit failed |
+| `manade_store_size_bytes` | gauge |  | The size of the files of the control plane's store |
+| `manade_store_write_failures_total` | counter |  | Saves in the files of the control plane's store that the disk refused |
 
 ## Alerting
 
@@ -130,8 +130,12 @@ Jobs run nowhere, or manade cannot repair something by itself, until somebody ac
 | `name_taken` | `repository:` or `organization:` with GitHub's number, and the kind of job | Something that manade did not make has the name at GitHub | If it is a scale set or a runner group of an earlier installation, have manade take it over. Otherwise rename or delete it at GitHub. |
 | `settings_unreadable` | none | This version cannot read some of the settings | Open what `GET /api/settings` names, and save it. |
 | `store_unreadable` | none | The store cannot be read. Only the metric says so, because the API cannot answer then | The log says why. Look at the disk and at who owns the data folder. |
+| `store_saves_failing` | the file of the store | The disk has refused every save for two minutes or longer | The log says why. Look at the disk: whether it is full, broken or read-only. |
 | `store_end_unknown` | the file of the store | Nobody knows how a save ended | Nothing: manade starts anew by itself. When it comes back, look at the disk. |
 | `store_limit_reached` | the file of the store | The file is full | Keep finished jobs for fewer days, or delete some of them. |
+| `backup_folder_gone` | none | The folder chosen for the backups is not there, so none is made | Mount the network drive again, or choose another folder with `POST /api/backups/move`. |
+| `backup_late` | none | The nightly backup is over two hours late | `GET /api/backups/state` says what failed last. Make one by hand with `POST /api/backups/make`. |
+| `api_closed` | none | Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. Only the metric says so, because the API cannot answer then | The log says which one to repair. Then restart the control plane. |
 | `tls_reissue_failed` | none | The certificate could not be made anew, so the one before is still used | The log says why. Until it is repaired, a new name or address is not in the certificate. |
 | `trusted_proxies_refused` | the entry | An entry of the trusted proxies is no address or network, or means everybody | Correct the entry in the settings of the sign-in: an address or a network. |
 | `trusted_proxies_unverifiable` | none | The machine's own addresses cannot be read, so a trusted network does not count | Name each proxy by its address in place of a network. |
@@ -149,10 +153,13 @@ Something is not as it should be, and other jobs still run.
 | `account_rights_missing` | GitHub's number of the account | The App lacks rights at the account | Give the App the rights that the fact `rights` names, and accept them at the account. |
 | `runner_variable_not_set` | GitHub's number of the repository | The runner variable of the repository is not what it should be | Set the variable to a kind of job that the repository may use, or let manade write it. |
 | `jobs_without_profile` | GitHub's number of the repository | Jobs have waited over 10 minutes for a kind that is not there, or that may not serve the repository | Correct the words after `runs-on` in the workflow, or make a kind of job with that name for the repository. |
+| `runner_outdated` | the kind of job | GitHub soon sends no more jobs to the runner in the image of the kind | The fact says on which day. Have the machines look for a newer image with `POST /api/profiles/{name}/pull`. An image of your own you build anew. |
+| `backup_failed` | none | The last backup failed. manade tries again in an hour | The log says why. Look at the room on the disk of the backups. |
+| `backup_old_stay` | none | A backup that is too old could not be deleted, so the folder grows | Look at who owns the files in the folder of the backups, and delete the old ones by hand. |
 | `store_limit_near` | the file of the store | The file holds over four fifths of its limit | Keep finished jobs for fewer days, before the file is full. |
 | `store_disk_low` | the file of the store | The disk has less room than the file is large | Make room on the disk that holds the data folder. |
 | `store_log_long` | the file of the store | The log of the file does not get shorter | Look whether the disk is slow. A restart shortens the log. |
-| `data_reach_wide` | the folder | Every user of the server can get at the data, or nobody can tell | `store:folder` is `sqlite-live` in the data folder: give it the mode 700. `data:folder` is the data folder itself: take the right to write from everybody. On a share that keeps no modes nobody can tell, so move the data to a disk of the server. |
+| `data_reach_wide` | the folder | Every user of the server can get at the data, or nobody can tell | `store:folder` is `sqlite-live` in the data folder: give it the mode 700. `data:folder` is the data folder itself: take the right to write from everybody. `backups:folder` is the folder of the backups: give it the mode 700, or leave it if everybody there may read them. On a share that keeps no modes nobody can tell, so move the data to a disk of the server. |
 | `tls_root_expiring` | none | The root certificate ends within 90 days | Make a new root certificate, and give it to the browsers and proxies that trust the old one. |
 | `tls_leaf_file_unwritten` | none | The certificate in use could not be written to its file | Look at the disk and at who owns the data folder. |
 | `tls_candidate_root_invalid` | none | The file of the new root certificate cannot be read | Make the new root certificate once more. |
@@ -169,12 +176,12 @@ A critical alert can mean that no job runs. Until manade is repaired, let the jo
 
 | Route | Method | Port | Login | Answers |
 | --- | --- | --- | --- | --- |
-| `/healthz` | `GET`, `HEAD` | the ops port, `7465` by default | none; `ALLOWED_HOSTS` applies | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
+| `/healthz` | `GET`, `HEAD` | the ops port, `29261` by default | none; `ALLOWED_HOSTS` applies | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
 | `/metrics` | `GET` | the same port | none; keep the port on your network | Prometheus text format |
 
 **What healthy means.** The control plane has finished its start, its store takes saves, and it lets machines connect. Its loops have ended their work in time, and a change of the settings does not hang. It is not shutting down. GitHub being unreachable never makes manade unhealthy: it shows on `/metrics` as `manade_github_errors_total` and as a condition of the repositories that it touches.
 
-**Docker health.** The image of the control plane checks itself every 30 seconds with `manade health`, and the image of a machine with `manade host health`. A machine is healthy once it runs by its settings, with its firewall loaded and its Docker answering. Docker marks a container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
+**Docker health.** The image of the control plane checks itself every 30 seconds with `manade control-plane health`, and the image of a machine with `manade host health`. A machine is healthy once it runs by its settings, with its firewall loaded and its Docker answering. Docker marks a container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
 
 **Who is told.**
 
@@ -183,4 +190,4 @@ A critical alert can mean that no job runs. Until manade is repaired, let the jo
 | Prometheus with these rules | `ManadeDown` | The rules whose name ends in `Stalled` or `Stale`, and `/healthz` turns 503 | `ManadeProblem` with `host_disconnected` |
 | Docker or Unraid only | An uptime prober on `/healthz`, or something that watches Docker health | The same | `GET /api/status` |
 
-**Probing from outside.** Check `GET http://<host>:7465/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds, alert after 3 failures, and wait 5 minutes after a first start. Address manade by a name in `ALLOWED_HOSTS` or by its address in numbers, or it refuses the request (403). A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.
+**Probing from outside.** Check `GET http://<host>:29261/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds, alert after 3 failures, and wait 5 minutes after a first start. Address manade by a name in `ALLOWED_HOSTS` or by its address in numbers, or it refuses the request (403). A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.
