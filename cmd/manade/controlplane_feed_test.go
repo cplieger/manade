@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"log/slog"
 	"slices"
@@ -453,6 +457,40 @@ func TestAnAccountWithoutTheAppHasNoSide(t *testing.T) {
 		}
 		if s, _, err := a.settings(t.Context()); err != nil || len(s.Sides) != want || len(s.Config.Repos) != 1 {
 			t.Errorf("with the problem %q: %d sides, %d repositories, %v; want %d and the repository kept", problem, len(s.Sides), len(s.Config.Repos), err, want)
+		}
+	}
+}
+
+func isGone(err error) bool {
+	fe, ok := errors.AsType[*forgeapi.Error](err)
+	return ok && fe.Code == forgeapi.CodeGone
+}
+
+// A code from GitHub's form for an App is turned in without any key, and once.
+func TestACodeForAnApp(t *testing.T) {
+	gh := fakeAt(t)
+	connectTo(t, gh)
+	block, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(block)}))
+	gh.Apps.AddManifest("code", &githubtest.Manifest{PEM: key, App: githubtest.App{ID: 77, Slug: "manade-home"}})
+	st, err := openStoreAt(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	f, _ := feedOver(t, st, nil)
+	if m, err := f.FetchApp(t.Context(), masked.NewSecret("code")); err != nil || m.App.ID != 77 || m.Key.Reveal() != key {
+		t.Errorf("the App %+v, %v; want number 77 with its key", m.App, err)
+	}
+	if _, err := f.FetchApp(t.Context(), masked.NewSecret("code")); !isGone(err) {
+		t.Errorf("the code once more: %v, want it gone", err)
+	}
+	for _, r := range gh.Requests() {
+		if r.Authorized {
+			t.Errorf("%s was sent with a credential", r.Route)
 		}
 	}
 }

@@ -15,6 +15,8 @@ import (
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/forgeapi/v3/github/apps"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
@@ -290,6 +292,17 @@ func (a *feed) Connection() forgeapi.Connection { return a.conn }
 
 // Connector answers what checks and saves a key that somebody connects.
 func (a *feed) Connector() *forgewire.Connector { return a.connector }
+
+// FetchApp turns code, which GitHub's form for an App has given, into the App and its key.
+func (a *feed) FetchApp(ctx context.Context, code masked.Secret) (apps.Manifest, error) {
+	conn := a.conn
+	conn.Anonymous = true // the code is the credential
+	c, err := forgeapi.Open(ctx, conn, a.opts...)
+	if err != nil {
+		return apps.Manifest{}, err
+	}
+	return apps.ConvertManifest(ctx, c, code)
+}
 
 // SaveConnection saves the key that s holds, called name, for by.
 func (a *feed) SaveConnection(ctx context.Context, by *store.Actor, s *forgewire.Saving, name string) error {
