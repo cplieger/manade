@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/hostlink"
 )
 
 const trueProfile = `"tiny": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/true"]}`
@@ -167,10 +169,10 @@ func TestControlPlaneImageSocket(t *testing.T) {
 				_ = exec.Command("docker", "volume", "rm", sock, data).Run()
 			})
 			runCP := func() {
-				docker(t, "run", "-d", "--name", cpCtr, "-v", sock+":/run/manade", "-v", data+":/data", appImage(), "control-plane")
+				docker(t, "run", "-d", "--name", cpCtr, "-v", sock+":"+filepath.Dir(hostlink.SocketPath), "-v", data+":/data", appImage(), "control-plane")
 			}
 			runHost := func() {
-				docker(t, "run", "-d", "--name", hostCtr, "--privileged", cgroupns(t), "-v", sock+":/run/manade", "-v", "/var/lib/docker", baked("host"))
+				docker(t, "run", "-d", "--name", hostCtr, "--privileged", cgroupns(t), "-v", sock+":"+filepath.Dir(hostlink.SocketPath), "-v", "/var/lib/docker", baked("host"))
 			}
 			if hostFirst {
 				runHost()

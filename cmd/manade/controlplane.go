@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	stdlog "log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
@@ -36,10 +38,15 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-const controlPlaneUsage = "usage: manade control-plane"
+const controlPlaneUsage = "usage: manade control-plane [health]"
 
-// runControlPlane runs `manade control-plane`.
+// runControlPlane runs `manade control-plane`, or `manade control-plane health`, its
+// container healthcheck.
 func runControlPlane(args []string, stderr io.Writer) int {
+	if len(args) == 1 && args[0] == verbHealth {
+		stdlog.SetOutput(io.Discard) // net/http writes what it read there
+		return probe.CheckSetting(stderr, probe.DefaultTimeout, "OPS_LISTEN_ADDR", config.OpsAddr(), "/healthz")
+	}
 	if len(args) != 0 {
 		_, _ = fmt.Fprintln(stderr, controlPlaneUsage)
 		return 2
