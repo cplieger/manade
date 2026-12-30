@@ -31,7 +31,8 @@ func open(t *testing.T, db *sqlitestore.DB, key *sealed.Sealer) error {
 	return err
 }
 
-// A password alone signs nobody in, and none can hold the name of the app.
+// A password alone signs nobody in, none can hold the name of the app, and manade is for
+// one person.
 func TestWhatTheSignInAsksFor(t *testing.T) {
 	s, err := signin.Open(t.Context(), &signin.Options{DB: newDB(t), Secrets: settings.NewSecrets(sealed.NewEphemeral()), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
@@ -41,6 +42,9 @@ func TestWhatTheSignInAsksFor(t *testing.T) {
 	home := account.Client{Host: "192.168.177.2:29260", Secure: true, Direct: true, Peer: netip.MustParseAddr("192.168.177.20")}
 	if _, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("manade manade 2027")}); err == nil {
 		t.Error("the app's own name is a password")
+	}
+	if _, err := s.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: "bob@home.example"}); !errors.Is(err, account.ErrPolicyRefused) {
+		t.Errorf("somebody beside the owner: %v, want ErrPolicyRefused", err)
 	}
 	in, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase")})
 	if err != nil || in.Pending == nil || in.Pending.Next != account.NextEnrol {

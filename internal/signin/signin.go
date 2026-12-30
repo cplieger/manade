@@ -1,5 +1,5 @@
-// Package signin is who may use manade: the people, their sessions and their keys for
-// programs, as access keeps and judges them.
+// Package signin is who may use manade: its one owner, the owner's sessions and the keys
+// for programs, as access keeps and judges them.
 package signin
 
 import (
@@ -19,7 +19,7 @@ import (
 	"github.com/cplieger/manade/internal/settings"
 )
 
-// What a person or a key may do in manade beside what means the same in every app.
+// What a key may do in manade beside what means the same in every app.
 const (
 	RightJobs     = "jobs"
 	RightLogs     = "logs"
@@ -27,7 +27,8 @@ const (
 	RightHistory  = "history"
 )
 
-// Rights are what a person or a key may do in manade, in the order a form shows them.
+// Rights are what a key may do in manade, in the order a form shows them. The owner may
+// do all of it.
 func Rights() []account.Right {
 	return []account.Right{
 		{Name: access.RightView},
@@ -38,7 +39,6 @@ func Rights() []account.Right {
 		{Name: access.RightConnections},
 		{Name: access.RightCommands, Allows: "Give a kind of job the rights of the machine it runs on: its Docker, its folders, or all of it."},
 		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, for a person who has just signed in, and set how long they are kept."},
-		{Name: access.RightUsers},
 		{Name: access.RightAPIKeys},
 	}
 }
@@ -90,7 +90,7 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 		RequireSecondFactor: true, MaxSessionsPerUser: 50, ForbiddenWords: []string{"manade"},
 	}
 	s, err := account.New(ctx, account.Config{
-		Store: people, Policy: account.RightsPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
+		Store: people, Policy: account.SingleOwnerPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
 		Rules: func() account.Rules { return rules }, TOTP: account.TOTPConfig{Sealer: codes, Issuer: "manade"},
 		Rights: Rights(), FailureKey: keys.failures, Logger: o.Log,
 	})

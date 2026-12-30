@@ -236,8 +236,8 @@ func joinCode(ctx context.Context, o *Options, name string) (wire.JoinCode, erro
 		By: *actor(ctx), Name: name, Address: now.Settings.Installation.HostAddress,
 		Save: func(ctx context.Context, with func(*store.EnrolTx) error) error {
 			return o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error {
-				if has, err := tx.HasHost(name); err != nil || !has {
-					return cmp.Or(err, missing(hostEntry(name)))
+				if has, hasErr := tx.HasHost(name); hasErr != nil || !has {
+					return cmp.Or(hasErr, missing(hostEntry(name)))
 				}
 				return with(tx)
 			})

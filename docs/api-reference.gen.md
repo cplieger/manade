@@ -3318,9 +3318,9 @@ Go back to an earlier state
 
 Replaces all data of the app with that of an earlier state, as bringing a backup back does.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3366,9 +3366,9 @@ Read the folders to choose from
 
 Answers the folders that can hold the backups, by name, whether each lies on the disk of the data, and which one is chosen.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3444,9 +3444,9 @@ Choose the folder for the backups
 
 Sends the backups to another folder from now on. Those that are there already stay where they are.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3526,9 +3526,9 @@ Bring a backup back
 
 Replaces all data of the app with that of the backup. The app starts again for it. What was there before stays among the earlier states. The state of the backups says how it went, under the time that this call answers.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3608,9 +3608,9 @@ Delete a backup
 
 Deletes a backup with all its files, for good.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3687,9 +3687,9 @@ Take back what waits for the restart
 
 Takes back a wish for a backup or an earlier state that waits because the app has not started again. It names the one it means, and is refused when that one does not wait any more.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -5795,9 +5795,9 @@ Read the settings Backups
 
 Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
 
-Access\: an API key with scope `users`
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users` or `key` (HTTP bearer) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -5831,9 +5831,9 @@ Save the settings Backups
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -5885,9 +5885,9 @@ Check settings.backups.save
 
 Takes what settings.backups.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
 
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
+Access\: a signed-in session with scope `settings`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 

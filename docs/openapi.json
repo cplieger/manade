@@ -27421,7 +27421,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -27433,7 +27433,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
@@ -27752,7 +27752,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -27764,7 +27764,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-person-only": {
@@ -28538,7 +28538,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -28550,7 +28550,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
@@ -29307,7 +29307,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -29319,7 +29319,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
@@ -30020,7 +30020,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -30032,7 +30032,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-person-only": {
@@ -30779,7 +30779,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -30791,7 +30791,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
@@ -49695,12 +49695,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           },
           {
             "key": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -49710,7 +49710,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "settingsapi"
       },
@@ -50172,7 +50172,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -50184,7 +50184,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-check": {
@@ -50624,7 +50624,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -50635,7 +50635,7 @@
         "x-access": {
           "class": "session",
           "person_only": true,
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
