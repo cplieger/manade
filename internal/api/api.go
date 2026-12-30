@@ -80,7 +80,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
 	var bindings []httpwire.Binding
-	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, jobs, runs, counted, state} {
+	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, appForms, jobs, runs, counted, state} {
 		rows, own := part(o)
 		t.Endpoints, bindings = append(t.Endpoints, rows...), append(bindings, own...)
 	}
