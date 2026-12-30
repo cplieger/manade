@@ -155,5 +155,5 @@ type DoerKind string
 // Values are a person, a program with a key, a machine, a command on the server, and
 // manade itself.
 func (DoerKind) Values() []string {
-	return []string{"person", "api_key", "host", "admin_socket", "pool"}
+	return []string{"person", "api_key", "host", "pool"}
 }

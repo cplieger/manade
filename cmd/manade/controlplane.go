@@ -9,7 +9,6 @@ import (
 	stdlog "log"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -25,7 +24,6 @@ import (
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
-	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
@@ -200,7 +198,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		r.log.Error("controlplane.accounts.failed", "detail", "manade could not work out whom it serves", "error", err)
 		return 1
 	}
-	hostsSocket, adminSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath), cmp.Or(r.cfg.AdminSocket, admin.SocketPath)
+	hostsSocket, adminSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath), r.cfg.AdminSocket
 	ln, err := listenHosts(hostsSocket)
 	if err != nil {
 		r.log.Error("controlplane.hosts_socket.open_failed", "socket", hostsSocket, "error", err)
@@ -249,12 +247,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	defer ports.end(ctx, r.log)
 	keeper := history.NewHousekeeper(st, source.config.Load, r.log)
-	onServer := http.NewServeMux()
-	onServer.Handle("/", admin.Handler(&admin.Options{
-		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return source.config.Load().Installation.HostAddress }, Log: r.log,
-	}))
-	onServer.Handle(accessadmin.Path, accessadmin.Handler(accessadmin.Config{Program: "manade", Accounts: ports.accounts, Logger: r.log}))
-	adm := httpserver.New(onServer)
+	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: "manade", Accounts: ports.accounts, Logger: r.log}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.All, Housekeeping: keeper.Due})
 	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})

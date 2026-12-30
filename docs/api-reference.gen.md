@@ -7456,7 +7456,7 @@ Members of Doer
 
 ### Shape `DoerKind`
 
-Type\: one of `"person"`, `"api_key"`, `"host"`, `"admin_socket"`, `"pool"`
+Type\: one of `"person"`, `"api_key"`, `"host"`, `"pool"`
 
 ### Shape `DraftRequest_Connection`
 

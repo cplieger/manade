@@ -14,8 +14,10 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 )
 
-// AdminSocket is ADMIN_SOCKET, "" for the usual place.
-func AdminSocket() string { return envx.String(envx.K("ADMIN_SOCKET")) }
+// AdminSocket is ADMIN_SOCKET, or its usual place, in the directory the image makes for it.
+func AdminSocket() string {
+	return cmp.Or(envx.String(envx.K("ADMIN_SOCKET")), "/run/manade/admin.sock")
+}
 
 // The listeners' addresses while nothing sets them, of manade's block in cplieger/ci's
 // ports.yaml.

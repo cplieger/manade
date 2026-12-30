@@ -25,7 +25,6 @@ var documents = []struct {
 	path, html, markdown string
 }{
 	{wirespec.Host, wirespec.HostDocument, wirespec.HostReferenceHTML, wirespec.HostReferenceMD},
-	{wirespec.Admin, wirespec.AdminDocument, wirespec.AdminReferenceHTML, wirespec.AdminReferenceMD},
 }
 
 func run() (err error) {

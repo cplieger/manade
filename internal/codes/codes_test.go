@@ -32,7 +32,6 @@ var wantStatus = map[errcode.Code]int{
 	"waiting_for_section":   http.StatusServiceUnavailable,
 	"starting":              http.StatusServiceUnavailable,
 	"applying":              http.StatusServiceUnavailable,
-	"join_token_refused":    http.StatusUnprocessableEntity,
 	"host_address_unusable": http.StatusConflict,
 	"host_listener_down":    http.StatusConflict,
 }

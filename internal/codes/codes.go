@@ -31,9 +31,9 @@ const (
 	RequestSignature errcode.Code = "request_signature"
 )
 
-// The admin socket's codes.
+// The codes of a join code that cannot be made: the address that a machine would dial is
+// none, or nobody listens there.
 const (
-	JoinTokenRefused    errcode.Code = "join_token_refused" //nolint:gosec // G101: an error code, not a credential
 	HostAddressUnusable errcode.Code = "host_address_unusable"
 	HostListenerDown    errcode.Code = "host_listener_down"
 )
@@ -165,7 +165,6 @@ var own = map[errcode.Code]httpwire.Spec{
 	WaitingForSection:   {Status: http.StatusServiceUnavailable, Remediation: "Deliver the host its section first.", NoEffect: true},
 	Starting:            {Status: http.StatusServiceUnavailable, Remediation: "Retry once the host has brought its section up.", NoEffect: true},
 	Applying:            {Status: http.StatusServiceUnavailable, Remediation: "Deliver the section again once the host has applied the one before.", NoEffect: true},
-	JoinTokenRefused:    {Status: http.StatusUnprocessableEntity, Remediation: "Fix each field the refusal names, then ask for the join token again.", NoEffect: true},
 	HostAddressUnusable: {Status: http.StatusConflict, Remediation: "Set installation.host_address as the message says, then ask for the join token again.", NoEffect: true},
 	HostListenerDown:    {Status: http.StatusConflict, Remediation: "Bring the host listener up as the message says, then ask for the join token again.", NoEffect: true},
 }
