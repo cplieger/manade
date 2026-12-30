@@ -73,8 +73,8 @@ func TestAnOrganizationGoesOnWithoutGroups(t *testing.T) {
 	r.apply(cfg)
 	r.pass()
 	for _, repo := range []string{orgAPI, orgCLI} {
-		if made := r.book(repo, "small").ss; made.ID == 0 || made.ID == old.ID || r.storedSet(repo, "small").ID != made.ID {
-			t.Errorf("%s has the scale set %+v, want one of its own", repo, made)
+		if made := r.book(repo, "small").ss; made.ID == 0 || made.Group != 0 || r.storedSet(repo, "small") != made {
+			t.Errorf("%s has the scale set %+v, want one of its own, outside every group", repo, made)
 		}
 	}
 	r.minute()
@@ -87,7 +87,7 @@ func TestAnOrganizationGoesOnWithoutGroups(t *testing.T) {
 	}
 	r.gh.set(func(g *fakeGitHub) { delete(g.deleteErr, old.Scope) })
 	r.minute()
-	if got := r.deletions(); len(got) == 0 || got[len(got)-1] != old || r.storedSet(old.Scope, "small") != (github.ScaleSet{}) {
+	if got := r.deletions(); len(got) == 0 || got[len(got)-1].Scope != old.Scope || got[len(got)-1].Group != old.Group || r.storedSet(old.Scope, "small") != (github.ScaleSet{}) {
 		t.Errorf("deletions %+v, want %+v at last", got, old)
 	}
 }
