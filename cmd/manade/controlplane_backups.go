@@ -47,11 +47,20 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 }
 
 // carryOut brings back what somebody has asked for while the control plane ran, before the
-// store opens. Where that cannot be, the store is as it was, and the answer to who asked
-// says why.
+// store opens. Where that cannot be, the control plane goes on with the store it finds, and
+// the answer to who asked says why.
 func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 	if err := c.CarryOut(ctx); err != nil {
-		log.Error("What somebody asked to bring back was not brought back, so the store is as it was", "error", err)
+		log.Error("What somebody asked to bring back was not brought back", "error", err)
+	}
+}
+
+// opened takes the open store, which also shows what became of a restore that a power cut
+// ended: the log and the answer to who asked say it from now on.
+func (c *copies) opened(ctx context.Context, set *sqlitestore.Set, log *slog.Logger) {
+	c.set.Store(set)
+	if _, _, err := c.Last(ctx); err != nil {
+		log.Warn("Nobody can say whether what somebody asked to bring back was brought back", "error", err)
 	}
 }
 
@@ -62,8 +71,9 @@ func runStore(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	cfg, err := config.LoadControlPlane()
 	var conf backup.Config
-	if err == nil { // the command says itself what happens, so nothing goes to the log
-		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: slog.New(slog.DiscardHandler), Build: version})
+	if err == nil { // the command itself says what it does, and the log only what it cannot
+		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version})
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "manade store:", err)

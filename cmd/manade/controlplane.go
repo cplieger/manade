@@ -144,7 +144,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 	case err != nil:
 		return outage(ctx, r, folder, err)
 	}
-	saved.set.Store(st.Set())
+	saved.opened(ctx, st.Set(), r.log)
 	code := serveStore(ctx, r, st, saved)
 	if err := st.Close(); err != nil {
 		r.log.Error("The control plane's store did not close cleanly", "folder", folder, "error", err)

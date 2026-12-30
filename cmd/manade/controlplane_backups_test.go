@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -49,20 +50,22 @@ func aBackup(t *testing.T, dataDir string) (*copies, []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, stop := startControlPlane(t)
-	var names []string
-	for wait := time.Now().Add(30 * time.Second); len(names) < 2; time.Sleep(50 * time.Millisecond) {
-		names = nil
-		f, err := saved.List(t.Context())
-		if err != nil || time.Now().After(wait) {
-			t.Fatalf("the backups are %+v, %v; want one of each file", f, err)
-		}
-		for _, b := range f.Backups {
-			names = append(names, b.Name)
+	out, stop := startControlPlane(t)
+	for wait := time.Now().Add(30 * time.Second); strings.Count(out.String(), "backup.made") < 2; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(wait) {
+			t.Fatalf("no backup of each file after 30 seconds: %s", out)
 		}
 	}
 	if code := stop(); code != 0 {
 		t.Fatalf("the control plane ended with %d", code)
+	}
+	f, err := saved.List(t.Context())
+	if err != nil || len(f.Backups) != 2 {
+		t.Fatalf("the backups are %+v, %v; want one of each file", f, err)
+	}
+	var names []string
+	for _, b := range f.Backups {
+		names = append(names, b.Name)
 	}
 	return saved, names
 }
@@ -84,6 +87,38 @@ func TestABackupIsMadeAndComesBack(t *testing.T) {
 	}
 	if last, ok, err := saved.Last(t.Context()); err != nil || !ok || last.Refused != "" || last.Ended.IsZero() || last.Who != "alice" {
 		t.Errorf("the last change is %+v, %v, %v; want it done, for alice", last, ok, err)
+	}
+}
+
+// A restore that a power cut ended is told at the next start, and not tried again.
+func TestARestoreThatWasCutIsTold(t *testing.T) {
+	dir := t.TempDir()
+	variable(t, dir, "BEFORE")
+	saved, names := aBackup(t, dir)
+	variable(t, dir, "AFTER")
+	if err := saved.Ask(t.Context(), backup.Choice{Names: names, Who: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, store.Folder, "restore.json")
+	var asked map[string]any
+	b, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(b, &asked)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked["Begun"] = asked["Asked"]
+	if b, err = json.Marshal(asked); err == nil {
+		err = os.WriteFile(path, b, 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, stop := startControlPlane(t)
+	stop()
+	if got := variable(t, dir, ""); got != "AFTER" || !strings.Contains(out.String(), "refused="+string(backup.RefusedCut)) {
+		t.Errorf("the settings are of %s and the log is %s; want nothing brought back, and that told", got, out)
 	}
 }
 

@@ -179,7 +179,7 @@ var Codes = slices.Concat(health.Codes{
 	code(codeStoreLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.",
 		reading(number(factLog, "How long the log is."))),
 	code(codeBackupFolderGone, "", health.LevelProblem, "The folder chosen for the backups was not there at the last try, so none is made. A share that is not mounted is the usual reason.", goodAt),
-	code(codeBackupFailed, "", health.LevelProblem, "The last backup of the store has failed. It is tried again in an hour, and the log says why.", goodAt),
+	code(codeBackupFailed, "", health.LevelWarning, "The last backup of the store has failed. It is tried again in an hour, and the log says why.", goodAt),
 	code(codeBackupLate, "", health.LevelProblem, "The nightly backup of the store is two hours late.", goodAt),
 	code(codeBackupOldStay, "", health.LevelWarning, "A backup that is too old could not be deleted, so the folder grows. The log says why.", goodAt),
 	codeDataReach,
