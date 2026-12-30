@@ -111,12 +111,15 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 		put  func(dir, share string) error
 		code bool
 	}{
-		"nothing":          {put: func(_, share string) error { return os.Remove(share) }},
-		"an empty share":   {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "lost+found"), 0o700) }},
-		"a share in use":   {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "manade"), 0o700) }, code: true},
-		"a broken share":   {put: func(_, share string) error { return errors.Join(os.Remove(share), os.WriteFile(share, nil, 0o600)) }, code: true},
-		"a backup":         {put: func(dir, _ string) error { return os.CopyFS(filepath.Join(dir, "backups"), os.DirFS(of.Dir)) }, code: true},
-		"a replaced store": {put: func(string, string) error { return resetStore() }, code: true},
+		"nothing":        {put: func(_, share string) error { return os.Remove(share) }},
+		"an empty share": {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "lost+found"), 0o700) }},
+		"a share of others": {put: func(_, share string) error {
+			return errors.Join(os.Mkdir(filepath.Join(share, "photos"), 0o700), os.WriteFile(filepath.Join(share, "readme.txt"), nil, 0o600))
+		}},
+		"an old backup on the share": {put: func(_, share string) error { return os.CopyFS(filepath.Join(share, "nas"), os.DirFS(of.Dir)) }, code: true},
+		"a broken share":             {put: func(_, share string) error { return errors.Join(os.Remove(share), os.WriteFile(share, nil, 0o600)) }, code: true},
+		"a backup":                   {put: func(dir, _ string) error { return os.CopyFS(filepath.Join(dir, "backups"), os.DirFS(of.Dir)) }, code: true},
+		"a replaced store":           {put: func(string, string) error { return resetStore() }, code: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, share := t.TempDir(), filepath.Join(t.TempDir(), "share")

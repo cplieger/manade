@@ -5122,6 +5122,7 @@
           "foreign",
           "today_unreadable",
           "no_room",
+          "folder_gone",
           "withdrawn",
           "failed"
         ],
@@ -6937,6 +6938,21 @@
       "Sections": {
         "additionalProperties": true,
         "properties": {
+          "missing": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "sections": {
             "items": {
               "$ref": "#/components/schemas/SectionState"
@@ -6948,7 +6964,8 @@
           }
         },
         "required": [
-          "sections"
+          "sections",
+          "missing"
         ],
         "type": "object"
       },
@@ -57657,7 +57674,7 @@
     },
     "/api/settings/sections": {
       "get": {
-        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.",
+        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.",
         "operationId": "settings.sections",
         "responses": {
           "200": {

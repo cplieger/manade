@@ -6617,7 +6617,7 @@ Errors of settings.pool.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
 
 Access\: an API key with scope `view`
 
@@ -9105,7 +9105,7 @@ Members of NotReached
 
 ### Shape `Outcome`
 
-Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"today_unreadable"`, `"no_room"`, `"withdrawn"`, `"failed"`
+Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"today_unreadable"`, `"no_room"`, `"folder_gone"`, `"withdrawn"`, `"failed"`
 
 ### Shape `Owner`
 
@@ -9943,6 +9943,7 @@ Members of Sections
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `missing` | array of array of string or null or null | yes | |
 | `sections` | array of [`SectionState`](#shape-sectionstate) or null | yes | |
 
 ### Shape `SecurityLogView`
