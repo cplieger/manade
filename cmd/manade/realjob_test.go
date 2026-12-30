@@ -126,6 +126,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	code, _ := onTheServer(t, out, "setup-token")
 	me := setUp(t, out, dir, code)
 	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
+	for _, a := range read[httpwire.List[wire.GitHubAccountView]](t, me.call(t, http.MethodGet, "/api/accounts", nil), http.StatusOK).Items {
+		t.Logf("the key reaches %d private repositories of its account, an organization %v, served by groups: %q", a.Private, a.Organization, a.RunnerGroups)
+	}
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
 
 	me.takesOver(t, gh.number(t), "manade-closed", there)
