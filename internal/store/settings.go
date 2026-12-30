@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"

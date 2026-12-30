@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/pathinside"
-	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/pathinside"
+	"github.com/cplieger/go/core/urlform"
 )
 
 const (

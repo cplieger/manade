@@ -13,8 +13,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/filesafe"
-	"github.com/cplieger/go/filesafe/filesafetest"
+	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/filesafe/filesafetest"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"

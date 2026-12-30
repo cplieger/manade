@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/core/masked/maskedtest"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/store"

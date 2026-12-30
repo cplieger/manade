@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/jsonx/v2"
-	"github.com/cplieger/go/pathinside"
-	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/jsonx"
+	"github.com/cplieger/go/core/pathinside"
+	"github.com/cplieger/go/core/urlform"
 )
 
 // Codes are those a finding can have beside the ones every field knows.

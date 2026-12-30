@@ -10,8 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/host"
 )

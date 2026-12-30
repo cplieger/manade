@@ -23,9 +23,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/docker"
 	"github.com/cplieger/manade/internal/r5/github"

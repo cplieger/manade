@@ -3,7 +3,7 @@ package history
 import (
 	"strings"
 
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 )
 
 // The log tail a run keeps.

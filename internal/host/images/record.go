@@ -11,7 +11,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/core/filesafe"
 )
 
 // recordLimit caps the record file: a list of image references.

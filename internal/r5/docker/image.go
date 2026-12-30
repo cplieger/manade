@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/textsafe"
 )
 
 // ErrNotOwned is returned by RemoveOwned and RemoveOwnedImage for an object
