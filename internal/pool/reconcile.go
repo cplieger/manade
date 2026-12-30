@@ -444,7 +444,7 @@ func (g *generation) planUnheld(i int, b *book, lr *hostapi.Runner, inst string,
 	case lr.State == hostapi.StateExited || lr.State == hostapi.StateFailed || st.ending:
 		return &action{kind: actStray, lr: *lr}
 	case g.now().Sub(st.created) > g.lifetime(st.profile):
-		g.log.Warn("pool.runner.outlived", "detail", "no scale set of the settings holds it and it passed its max_lifetime, so it is removed", "host", g.hosts[i].cfg.Name,
+		g.log.Warn("pool.runner.outlived", "detail", "no scale set of the settings holds it and it passed its max_lifetime_ms, so it is removed", "host", g.hosts[i].cfg.Name,
 			"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
 		return &action{kind: actStray, lr: *lr}
 	case st.recheck && (!st.busy || g.scopeConfig(lr.Scope) != nil) && lr.State == hostapi.StateRunning:
@@ -711,7 +711,7 @@ func (g *generation) expire(ctx context.Context, a *action) {
 		g.log.Info("job.run.stopped", "detail", "somebody asked for it", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 		return
 	}
-	g.log.Warn("pool.runner.outlived", "detail", "it passed the max_lifetime of its profile, so it was removed", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
+	g.log.Warn("pool.runner.outlived", "detail", "it passed the max_lifetime_ms of its profile, so it was removed", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 }
 
 // exited hands a runner's end to the run history; an idle runner held no

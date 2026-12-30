@@ -112,7 +112,7 @@ func TestAScaleSetNobodyNeedsIsDeleted(t *testing.T) {
 	if got := r.takeGone(); len(r.deletions()) != 2 || got != nil || r.storedSet(app, "small").ID != made.ID {
 		t.Errorf("%d tries, gone %+v, record %+v; want two tries that failed and all of it kept", len(r.deletions()), got, r.storedSet(app, "small"))
 	}
-	if n := strings.Count(r.log.String(), "pool.scale_set.delete_failed"); n > 1 {
+	if n := strings.Count(r.log.String(), "pool.scale_set.delete_failed"); n != 1 {
 		t.Errorf("the failure is logged %d times while it lasts, want once", n)
 	}
 	r.gh.set(func(g *fakeGitHub) { delete(g.deleteErr, app) })
