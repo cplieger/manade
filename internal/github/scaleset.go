@@ -343,7 +343,7 @@ func (s *ScaleSets) remove(ctx context.Context, scope *config.Scope, ss ScaleSet
 		set, err = setAt(ctx, c, ss.ID)
 		switch {
 		case set == nil:
-		case set.Statistics != nil && set.Statistics.TotalAssignedJobs > 0:
+		case set.Statistics == nil || set.Statistics.TotalAssignedJobs > 0: // GitHub has always said it so far
 			err = ErrHasJobs
 		default:
 			err = c.DeleteRunnerScaleSet(ctx, ss.ID)
