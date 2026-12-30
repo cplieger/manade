@@ -206,7 +206,7 @@ func awaitOps(t *testing.T, ctr string) {
 	t.Helper()
 	get := func(path string) (string, error) {
 		out, err := exec.CommandContext(t.Context(), "docker", "run", "--rm", "--network", "container:"+ctr, "--entrypoint", "wget",
-			baked("host"), "-q", "-O", "-", "http://127.0.0.1:7465"+path).CombinedOutput()
+			baked("host"), "-q", "-O", "-", "http://127.0.0.1:29261"+path).CombinedOutput()
 		return string(out), err
 	}
 	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(2 * time.Second) {
