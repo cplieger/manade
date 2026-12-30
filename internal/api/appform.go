@@ -164,7 +164,7 @@ var keepWaits = []time.Duration{time.Second, 5 * time.Second, 15 * time.Second}
 // App's short name at GitHub.
 func keepApp(ctx context.Context, o *Options, who forgewire.Caller, m *apps.Manifest) (key string, err error) {
 	key = m.App.Slug
-	if _, taken, err := o.Store.Credential(ctx, key); err != nil || taken || !health.ValidID(key) {
+	if _, taken, unread := o.Store.Credential(ctx, key); unread != nil || taken || !health.ValidID(key) {
 		key = "app-" + strconv.FormatInt(m.App.ID, 10)
 	}
 	d := &forgewire.Draft{
