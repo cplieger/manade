@@ -121,7 +121,7 @@ func putRepos(ctx context.Context, c *forgeapi.Client, org string, number int64,
 func groupRepos(ctx context.Context, c *forgeapi.Client, org string, number int64) ([]forgeapi.Repository, error) {
 	return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
 		return actions.ListRunnerGroupRepos(ctx, c, org, number, opts...)
-	}, func(repo forgeapi.Repository) int64 { return repo.ForgeID }) //nolint:gocritic // hugeParam: ListAll hands rows by value
+	}, func(repo forgeapi.Repository) int64 { return repo.ForgeID })
 }
 
 // Private reports whether only private repositories of the scope's account

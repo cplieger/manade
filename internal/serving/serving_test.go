@@ -188,8 +188,8 @@ func TestOut(t *testing.T) {
 
 func TestAPlaceNobodyKnows(t *testing.T) {
 	t.Parallel()
-	p := NewPlaces(accounts, repos, "manade")
-	for _, key := range []string{"", "repo/11", "repo/1/99", "repo/1/x", "repo/2/11", "repo/9/11", "org/1/build", "org/99/build", "user/11", "acme/app"} {
+	p := NewPlaces(accounts, append(slices.Clone(repos), Repository{ID: 98, Account: alice, Name: "old", Private: true, Archived: true}), "manade")
+	for _, key := range []string{"", "repo/1/98", "repo/11", "repo/1/99", "repo/1/x", "repo/2/11", "repo/9/11", "org/1/build", "org/99/build", "user/11", "acme/app"} {
 		if sc, ok := p.Scope(key); ok {
 			t.Errorf("Scope(%q) = %+v, want none", key, sc)
 		}

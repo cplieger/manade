@@ -69,7 +69,7 @@ func newOwnAddresses(ctx context.Context, path string, log *slog.Logger) *ownAdd
 		err = json.Unmarshal(b, &o.seen)
 	}
 	if err != nil {
-		log.Warn("The machine's own addresses could not be read; the host asks for them again", "error", err)
+		log.Warn("host.own_address.read_failed", "detail", "the machine asks for its own addresses again", "error", err)
 		o.seen = nil
 	}
 	o.seen = slices.DeleteFunc(o.seen, func(a ownAddress) bool { return !public4(a.Address) })
@@ -133,7 +133,7 @@ func (o *ownAddresses) save(ctx context.Context) {
 		_, err = filesafe.WriteFile(ctx, o.path, b, filesafe.WithMode(0o600), filesafe.WithMkdirAll(true))
 	}
 	if err != nil {
-		o.log.Warn("The machine's own address could not be saved; after a restart the host asks for it before it starts a job", "error", err)
+		o.log.Warn("host.own_address.save_failed", "detail", "after a restart the host asks for it before it starts a job", "error", err)
 	}
 }
 
@@ -146,7 +146,7 @@ func (o *ownAddresses) ended(err error) {
 	switch {
 	case err == nil:
 		if o.told {
-			o.log.Info("The machine's own address is known again")
+			o.log.Info("host.own_address.recovered")
 		}
 		o.failing, o.told = time.Time{}, false
 		return
@@ -158,13 +158,13 @@ func (o *ownAddresses) ended(err error) {
 	}
 	o.told = true
 	if o.known {
-		o.log.Warn("The machine's own address could not be asked for in the last hour; the ones known stay blocked for jobs", "cause", err)
+		o.log.Warn("host.own_address.outdated", "detail", "the machine's own address could not be asked for in the last hour; the ones known stay blocked for jobs", "error", err)
 	} else {
-		o.log.Warn("The machine's own address is not known, so the host starts no job", "cause", err, "remedy", ownRemedy)
+		o.log.Warn("host.own_address.unknown", "detail", "the host starts no job until it knows the address that the internet sees", "error", err, "remedy", ownRemedy)
 	}
 }
 
-const ownRemedy = "let the host reach MANADE_ADDRESS_ECHO over IPv4, or set it to none and list this machine's public addresses in MANADE_BLOCK, which then keeps the host itself from them too"
+const ownRemedy = "let the host reach ADDRESS_ECHO over IPv4, or set it to none and list this machine's public addresses in BLOCK, which then keeps the host itself from them too"
 
 // hold answers why no job may start yet, "" for no reason: the posture has
 // not asked, or no address is known, one kept from longer ago than ownKept
@@ -220,7 +220,7 @@ type askError struct{ error }
 func (n *hostNet) learnOwnOnce(ctx context.Context, p *posture) error {
 	a, err := askEcho(ctx, n.echo, "tcp4", n.echoURL)
 	if err == nil && !public4(a) {
-		err = errors.New("MANADE_ADDRESS_ECHO answered an address that is not a public IPv4 address")
+		err = errors.New("ADDRESS_ECHO answered an address that is not a public IPv4 address")
 	}
 	if ctx.Err() != nil {
 		return nil
@@ -235,7 +235,7 @@ func (n *hostNet) learnOwnOnce(ctx context.Context, p *posture) error {
 	} else if err := p.guard.refresh(ctx, func() { n.own.add(a, now) }); err != nil {
 		return err
 	} else {
-		n.log.Info("Jobs are kept from the addresses this machine was seen at", "addresses", n.own.held())
+		n.log.Info("host.own_address.blocked", "detail", "jobs cannot reach the addresses that this machine was seen at", "addresses", n.own.held())
 	}
 	n.own.ended(nil)
 	n.own.save(ctx)

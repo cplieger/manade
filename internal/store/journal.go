@@ -24,10 +24,6 @@ type JournalEntry struct {
 // ID, with the name that people know them by.
 type Actor struct{ Kind, ID, Name string }
 
-// ActorAdminSocket is a change asked for on the admin socket, which names
-// no principal.
-const ActorAdminSocket = "admin_socket"
-
 // The actors who have signed in, each by the number of the person: with a session, or
 // with an API key.
 const (
@@ -48,7 +44,7 @@ const (
 	// whose record the pool dropped: subject the scope, facts profile and
 	// scale_set_id.
 	actionScaleSetRecordDropped = "scale_set_record_dropped"
-	// actionJoinTokenCreated is a join token made: subject the host's
+	// actionJoinTokenCreated is a join code made: subject the host's
 	// name, fact expires_at.
 	actionJoinTokenCreated = "join_token_created" //nolint:gosec // G101: an action code, not a credential
 	// actionJoinTokenCancelled is one that somebody ended before its use: subject the
@@ -89,12 +85,21 @@ const (
 // The journal's outcomes.
 const (
 	outcomeDone = "done"
+	// outcomeAsked is an act that can still be refused or fail.
+	outcomeAsked = "asked"
 )
 
 // Note journals act, which by has asked the pool for: such an act changes no row.
 func (s *Store) Note(ctx context.Context, by *Actor, act, subject string, facts map[string]string) error {
 	return s.save(ctx, func(t tx) error {
 		return write(t, &JournalEntry{At: now(), Actor: *by, Action: act, Subject: subject, Outcome: outcomeDone, Facts: facts})
+	})
+}
+
+// NoteAsked journals that by has asked for act on subject, before anybody knows how it ends.
+func (s *Store) NoteAsked(ctx context.Context, by *Actor, act, subject string) error {
+	return s.save(ctx, func(t tx) error {
+		return write(t, &JournalEntry{At: now(), Actor: *by, Action: act, Subject: subject, Outcome: outcomeAsked, Facts: map[string]string{}})
 	})
 }
 

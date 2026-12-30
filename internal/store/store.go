@@ -107,7 +107,7 @@ func first(ctx context.Context, c *sqlitestore.Config, backups string, missing e
 	case errors.Is(err, sqlitestore.ErrExists): // something of a store is still there
 		return nil, missing
 	case err == nil:
-		c.Logger.Info("A new store was made", "folder", c.Dir)
+		c.Logger.Info("store.files.created", "folder", c.Dir)
 	}
 	return set, err
 }

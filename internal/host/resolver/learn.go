@@ -160,7 +160,7 @@ func (l *Learner) drain(ctx context.Context) {
 			b := l.take()
 			l.draining = false
 			l.mu.Unlock()
-			l.log.Warn("Learned GitHub addresses were not added: the resolver stopped before they were written", "addresses", len(b.recs), "err", err)
+			l.log.Warn("resolver.addresses.not_added", "detail", "the resolver stopped before they were written", "addresses", len(b.recs), "error", err)
 			b.end(err)
 			return
 		}
@@ -175,7 +175,7 @@ func (l *Learner) drain(ctx context.Context) {
 		err := l.writeBounded(ctx, ls)
 		l.load.Unlock()
 		if err != nil {
-			l.log.Warn("Adding learned GitHub addresses to the rules failed; jobs' connections to them are refused", "addresses", len(ls), "err", err)
+			l.log.Warn("resolver.addresses.add_failed", "detail", "the connections of jobs to them are refused", "addresses", len(ls), "error", err)
 		}
 		if retired {
 			err = errRetired
@@ -245,7 +245,7 @@ func (l *Learner) refuse(a netip.Addr, now time.Time) {
 		return
 	}
 	l.warned = now
-	l.log.Warn("The learned GitHub address set is full, so jobs' connections to this address are dropped until entries expire",
+	l.log.Warn("resolver.addresses.full", "detail", "connections of jobs to this address are dropped until entries expire",
 		"addr", a, "max", egress.LearnedMax, "refused_total", n)
 }
 

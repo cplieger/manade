@@ -91,9 +91,9 @@ func TestLearn64(t *testing.T) {
 			e := &echoes{replies: []func() ([]byte, error){tc.reply}}
 			p, err := ask64(t.Context(), e.echo, url)
 			if tc.err != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.err) || !strings.Contains(err.Error(), "MANADE_ADDRESS_ECHO") ||
+				if err == nil || !strings.Contains(err.Error(), tc.err) || !strings.Contains(err.Error(), "ADDRESS_ECHO") ||
 					strings.Contains(err.Error(), "cloudflare") || strings.Contains(err.Error(), "nope") || strings.Contains(err.Error(), "82.65") {
-					t.Errorf("Learn64 = %v, %v, want an error naming %q and MANADE_ADDRESS_ECHO, with no URL or answer text", p, err, tc.err)
+					t.Errorf("Learn64 = %v, %v, want an error naming %q and ADDRESS_ECHO, with no URL or answer text", p, err, tc.err)
 				}
 				return
 			}
@@ -189,7 +189,7 @@ func TestHoldLearns64(t *testing.T) {
 		done := make(chan error)
 		go func() { done <- n.hold(ctx) }()
 		synctest.Wait()
-		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_ADDRESS_ECHO") {
+		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "ADDRESS_ECHO") {
 			t.Errorf("IPv6Status after a failed ask = %+v, want the failure", st)
 		}
 		time.Sleep(echoInterval)
@@ -213,7 +213,7 @@ func TestHoldLearns64(t *testing.T) {
 		}
 		time.Sleep(echoInterval)
 		synctest.Wait()
-		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "MANADE_ADDRESS_ECHO") {
+		if st := n.iPv6Status(); st.Prefix.IsValid() || !strings.Contains(st.Reason, "ADDRESS_ECHO") {
 			t.Errorf("IPv6Status after a failed ask = %+v, want the failure, no /64 kept", st)
 		}
 		if passes6(fwd6(f)) {
@@ -224,7 +224,7 @@ func TestHoldLearns64(t *testing.T) {
 			t.Errorf("Hold = %v", err)
 		}
 		if !slices.Equal(slices.Compact(slices.Clone(e.urls)), []string{testEcho}) {
-			t.Errorf("asked %q, want MANADE_ADDRESS_ECHO", e.urls)
+			t.Errorf("asked %q, want ADDRESS_ECHO", e.urls)
 		}
 	})
 }

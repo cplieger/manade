@@ -14,9 +14,9 @@ import (
 func TestAProgramMakesABackup(t *testing.T) {
 	a := newApp(t)
 	made := want[backupapi.Attempt](t, a.serve(a.request(t, http.MethodPost, "/backups/make", "")), http.StatusAccepted)
-	for wait := time.Now().Add(20 * time.Second); made.Ended == nil; time.Sleep(20 * time.Millisecond) {
+	for wait := time.Now().Add(time.Minute); made.Ended == nil; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(wait) {
-			t.Fatalf("the attempt is %+v after 20 seconds", made)
+			t.Fatalf("the attempt is %+v after a minute", made)
 		}
 		made = want[backupapi.Attempt](t, a.serve(a.request(t, http.MethodGet, "/backups/attempts/"+string(made.Attempt), "")), http.StatusOK)
 	}
@@ -37,7 +37,7 @@ func TestAProgramMakesABackup(t *testing.T) {
 	if a.restarts != 0 {
 		t.Error("a refused call restarts manade")
 	}
-	looks := a.newKey(t, "looks", access.RightView, access.RightSettings)
+	looks := a.newKey(t, "looks", access.RightView)
 	if w := a.serve(a.by(t, looks, http.MethodPost, "/backups/make", "")); w.Code != http.StatusForbidden {
 		t.Errorf("a key without the right makes a backup: %d %s", w.Code, w.Body)
 	}

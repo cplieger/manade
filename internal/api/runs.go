@@ -33,7 +33,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	rows := []httpwire.Endpoint{
 		{
 			Name: "runs.list", Method: http.MethodGet, Path: "/runs", Access: scoped(access.RightView), List: true, Changes: []string{store.ListRuns},
-			Summary: "List the finished jobs", Description: "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.",
+			Summary: "List the finished jobs", Description: "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended_from and ended_to narrow the list.",
 			Query: reflect.TypeFor[wire.RunsQuery](), Response: reflect.TypeFor[httpwire.List[wire.RunView]](),
 		},
 		{
@@ -57,7 +57,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Response: reflect.TypeFor[wire.BlockedNames](), Codes: unknown,
 		},
 		{
-			Name: "runs.clear", Method: http.MethodPost, Path: "/runs/clear", Access: scoped(signin.RightHistory),
+			Name: "runs.clear", Method: http.MethodPost, Path: "/runs/clear", Access: confirmed(signin.RightHistory),
 			Summary: "Delete finished jobs", Description: "Deletes the jobs that ended before a time, with what they left, and answers how many they were. They do not come back. A repeat deletes those that ended before that time and were not there yet.",
 			Request: reflect.TypeFor[wire.ClearRuns](), Response: reflect.TypeFor[wire.RunsCleared](),
 		},

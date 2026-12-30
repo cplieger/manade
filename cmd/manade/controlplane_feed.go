@@ -151,7 +151,7 @@ func (a *feed) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		next := readAccountsEvery
 		if err := a.read(ctx); err != nil && ctx.Err() == nil {
-			a.r.log.Error("The store failed while the accounts at GitHub were read, so they are read again in a minute", "error", err)
+			a.r.log.Error("accounts.reading.store_failed", "detail", "the accounts at GitHub are read again in a minute", "error", err)
 			next = readAccountsRetry
 		}
 		a.wait(ctx, next)
@@ -177,7 +177,7 @@ func (a *feed) wait(ctx context.Context, next time.Duration) {
 	for {
 		var retry <-chan time.Time
 		if err := a.settle(ctx); err != nil && ctx.Err() == nil {
-			a.r.log.Error("The store failed while the end of a repository's jobs was saved, so it is saved again in a minute", "error", err)
+			a.r.log.Error("repository.leaving.store_failed", "detail", "it is tried again in a minute", "error", err)
 			retry = time.After(readAccountsRetry)
 		}
 		a.goesOn()
@@ -234,10 +234,10 @@ func (a *feed) saveEnded(ctx context.Context) (saved bool, err error) {
 	a.ended = ended{}
 	a.endedMu.Unlock()
 	for _, o := range e.ran {
-		a.r.log.Info("The last job of a repository that leaves a profile has ended, so GitHub takes it out now", "repository", a.nameOf(&o), "profile", o.Profile)
+		a.r.log.Info("repository.leaving.jobs_ended", "detail", "GitHub takes the repository out of the profile now", "repository", a.nameOf(&o), "profile", o.Profile)
 	}
 	for _, o := range e.gone {
-		a.r.log.Info("A repository has left a profile", "repository", a.nameOf(&o), "profile", o.Profile)
+		a.r.log.Info("repository.leaving.finished", "repository", a.nameOf(&o), "profile", o.Profile)
 	}
 	return true, nil
 }
@@ -376,7 +376,7 @@ func (a *feed) follow(ctx context.Context) (stop func()) {
 			return
 		}
 		if _, err := a.publish(ctx); err != nil && ctx.Err() == nil {
-			a.r.log.Error("The store failed while the pool took over a change of the settings, so it is read again", "error", err)
+			a.r.log.Error("pool.settings.read_failed", "detail", "the change is read again", "error", err)
 			a.signal() // which publishes again
 		}
 	})
@@ -395,7 +395,7 @@ func (a *feed) publish(ctx context.Context) (<-chan struct{}, error) {
 		a.turn++
 		s.Turn = a.turn
 		a.running = a.apply(s)
-		a.r.log.Info("The pool takes over what changed", "revision", s.Revision, "accounts", len(s.Sides), "repositories", len(s.Config.Repos))
+		a.r.log.Info("pool.settings.taken_over", "revision", s.Revision, "accounts", len(s.Sides), "repositories", len(s.Config.Repos))
 	}
 	return a.running, nil
 }
@@ -502,6 +502,6 @@ func (a *feed) close(ctx context.Context) {
 	defer cancel()
 	a.connector.Close()
 	if err := a.custody.Shutdown(ctx); err != nil {
-		a.r.log.Error("A key for GitHub was not saved to the end, so it may have to be connected again", "error", err)
+		a.r.log.Error("connection.key.save_failed", "detail", "the key may have to be connected again", "error", err)
 	}
 }

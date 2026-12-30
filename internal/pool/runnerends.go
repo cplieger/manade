@@ -99,7 +99,7 @@ func (r *Registry) noteEnd(ctx context.Context, g *generation, version string) {
 	e := r.ends[version]
 	if err != nil {
 		if !e.failed {
-			g.log.Warn("GitHub does not say until when it sends jobs to the runner in an image, so it is asked again every ten minutes", "runner", version, "error", err)
+			g.log.Warn("github.runner_end.unknown", "detail", "GitHub does not say until when it sends jobs to the runner in an image, so it is asked again every ten minutes", "runner", version, "error", err)
 		}
 		e.failed, e.next = true, g.now().Add(endsRetry)
 	} else {

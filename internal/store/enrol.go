@@ -19,7 +19,7 @@ type CA struct {
 	Cert      []byte
 }
 
-// Join is a join token's record, keyed by the SHA-256 of the token's random
+// Join is a join code's record, keyed by the SHA-256 of the token's random
 // part. A used token is kept, so a retry with the key it pinned is answered
 // again and any other is refused as spent.
 type Join struct {
@@ -69,7 +69,7 @@ func (e *EnrolView) CA() (CA, bool, error) {
 	}, `select created_at, certificate, sealed_key from ca`)
 }
 
-// Join answers the join token keyed hash.
+// Join answers the join code keyed hash.
 func (e *EnrolView) Join(hash []byte) (Join, bool, error) {
 	return sqlitestore.One(e.t.ctx, e.t, func(rows *sql.Rows) (j Join, err error) {
 		var created, expires, used sql.NullInt64
@@ -79,7 +79,7 @@ func (e *EnrolView) Join(hash []byte) (Join, bool, error) {
 	}, `select host, created_at, expires_at, used_at from joins where hash = ?`, hash)
 }
 
-// PendingJoin reports a join token for the host named name that is neither
+// PendingJoin reports a join code for the host named name that is neither
 // used nor expired at now.
 func (e *EnrolView) PendingJoin(name string, now time.Time) (bool, error) {
 	var held bool
@@ -108,7 +108,7 @@ func pins(t tx) (map[string]Pin, error) {
 	return out, err
 }
 
-// joins answers when the join token of each host ends that nobody has used at now.
+// joins answers when the join code of each host ends that nobody has used at now.
 func joins(t tx, now time.Time) (map[string]time.Time, error) {
 	type row struct {
 		host string
@@ -139,7 +139,7 @@ func (e *EnrolTx) PutJoin(hash []byte, j *Join) error {
 		hash, j.Name, ms(j.CreatedAt), ms(j.ExpiresAt), ms(j.UsedAt))
 }
 
-// DropJoins ends the join tokens of the host named name that nobody has used.
+// DropJoins ends the join codes of the host named name that nobody has used.
 func (e *EnrolTx) DropJoins(name string) error {
 	return e.t.exec(`delete from joins where host = ? and used_at is null`, name)
 }

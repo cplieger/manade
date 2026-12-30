@@ -60,9 +60,9 @@ func (c *caller) arrange(t *testing.T, address, key string, repo int64) (joins m
 		host, job := usual.Value, kind.Value
 		host.Network.Egress.Internet = name == "open"
 		job.Hosts, job.MilliCPUs, job.Memory = []string{name}, 1000, 2<<30
-		added := read[wire.HostAdded](t, c.call(t, http.MethodPost, "/api/hosts", wire.NewHost{Name: wire.HostName(name), Value: &host, Join: true}), http.StatusCreated)
+		read[wire.HostView](t, c.call(t, http.MethodPost, "/api/hosts", wire.NewHost{Name: wire.HostName(name), Value: &host}), http.StatusCreated)
 		read[wire.ProfileView](t, c.call(t, http.MethodPost, "/api/profiles", wire.NewProfile{Name: wire.ProfileName("manade-" + name), Value: &job}), http.StatusCreated)
-		joins[name] = added.Join.Code
+		joins[name] = c.joinCode(t, name)
 	}
 	c.remove(t, "/api/profiles/default", kind.Tag)
 	c.remove(t, "/api/hosts/default", usual.Tag)
@@ -196,6 +196,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if maskedtest.Leak(out.String(), gh.key) {
 		t.Error("the control plane's log shows the key")
 	}
+	gh.counts(t, "after the jobs")
 	if n := len(gh.sets(t)); n != 2 {
 		t.Errorf("the repository has %d scale sets of the test after a stop, want both kept", n)
 	}
@@ -213,7 +214,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	me.serve(t, gh.number, wire.RepositorySettings{})
 	left := func() (sets, kinds int) {
-		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg="A repository has left a profile"`)
+		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg=repository.leaving.finished`)
 	}
 	sets, kinds := left()
 	for deadline := time.Now().Add(6 * time.Minute); sets+kinds > 0 && time.Now().Before(deadline); sets, kinds = left() {
@@ -413,6 +414,7 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	if id == "" {
 		t.Fatalf("%s never ran", name)
 	}
+	gh.counts(t, "while "+name+" runs")
 	if j := read[wire.JobView](t, c.call(t, http.MethodPost, "/api/jobs/"+id+"/stop", nil), http.StatusAccepted); j.State != wire.JobEnding {
 		t.Errorf("%+v, want it ending", j)
 	}
@@ -502,7 +504,7 @@ func realHost(t *testing.T, name, code string) string {
 	// Jobs get the memory of the container's limit, and Docker starts a host
 	// again that ends to restart.
 	dockerRun(t, "run", "-d", "--name", ctr, "--privileged", "--cgroupns=private", "--memory=3g", "--restart=unless-stopped",
-		"-e", "MANADE_JOIN_TOKEN="+code, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
+		"-e", "JOIN_CODE="+code, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
 	return ctr
 }
 
@@ -615,6 +617,23 @@ func (g *realGitHub) makeSet(t *testing.T, name, label string) int {
 		t.Fatalf("making a scale set: %v", err)
 	}
 	return s.ID
+}
+
+// counts logs what GitHub says of the jobs at each of the test's scale sets, asked for by its
+// number.
+func (g *realGitHub) counts(t *testing.T, when string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	c, sets := g.read(ctx, t)
+	for i := range sets {
+		s, err := c.GetRunnerScaleSetByID(ctx, sets[i].ID)
+		if err != nil || s == nil || s.Statistics == nil {
+			t.Errorf("%s: the scale set %s has no word on its jobs: %+v, %v", when, sets[i].Name, s, err)
+			continue
+		}
+		t.Logf("%s: %s has %+v", when, s.Name, *s.Statistics)
+	}
 }
 
 // dropVariable deletes the repository's runner variable. One that is there before

@@ -70,12 +70,12 @@ type seams struct {
 	// resolver.Upstreams in production.
 	Upstreams func(dns []netip.Addr) []netip.AddrPort
 	Echo      echoFunc
-	// EchoURL is the endpoint Echo asks, the host's MANADE_ADDRESS_ECHO;
+	// EchoURL is the endpoint Echo asks, the host's ADDRESS_ECHO;
 	// empty asks none.
 	EchoURL string
 	Log     *slog.Logger
 	Root    platform.Root
-	// Block is the host's MANADE_BLOCK.
+	// Block is the host's BLOCK.
 	Block []netip.Prefix
 	// Dials answers the host's dial targets and whether it is enrolled;
 	// nil is a socket host.
@@ -196,7 +196,7 @@ func bringUp(ctx context.Context, h *config.Host, p *seams, hooks guardHooks) (*
 	n, err := bring(ctx, h, p, hooks)
 	if _, refused := errors.AsType[*hostapi.SectionRefusedError](err); err != nil && !refused && h.Egress.IPv6 {
 		if ferr := netsetup.DisableIPv6Forwarding(p.Root); ferr != nil {
-			p.Log.Error("IPv6 forwarding was left on after a failed boot", "error", ferr)
+			p.Log.Error("host.ipv6_forwarding.reset_failed", "detail", "IPv6 forwarding was left on after a failed boot", "error", ferr)
 		}
 	}
 	return n, err

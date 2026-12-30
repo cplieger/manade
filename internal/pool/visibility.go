@@ -152,7 +152,7 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 			sc.failed = at
 			g.d.Reread()
 			g.repair(sc)
-			g.log.Warn("Reading a scope's visibility failed, so the pool funds nothing for it until a read succeeds",
+			g.log.Warn("pool.visibility.read_failed", "detail", "the pool funds nothing for the scope until a read succeeds",
 				"scope", sc.cfg.Name, "error", err)
 		}
 	case !private:
@@ -161,7 +161,7 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 		}
 		sc.public = true
 		g.d.Reread()
-		g.log.Error("A scope's repository is public or its runner group admits public repositories, so the pool stops serving it",
+		g.log.Error("pool.visibility.public", "detail", "its repository is public or its runner group admits public ones, so the pool stops serving it",
 			"scope", sc.cfg.Name)
 		g.reg.closeScope(sc.cfg.Key)
 		// The variables are deleted at once, so no new job is routed to it.
@@ -172,11 +172,11 @@ func (g *generation) verdict(sc *scope, private bool, err error, at time.Time) {
 	default:
 		if sc.public {
 			sc.public = false
-			g.log.Info("A scope is private again, so the pool serves it", "scope", sc.cfg.Name)
+			g.log.Info("pool.visibility.private_again", "scope", sc.cfg.Name)
 			wake(g.reensure) // which opens its sessions
 		}
 		if !sc.failed.IsZero() {
-			g.log.Info("A scope's visibility read succeeded again, so the pool serves it", "scope", sc.cfg.Name, "after", at.Sub(sc.failed).String())
+			g.log.Info("pool.visibility.recovered", "scope", sc.cfg.Name, "after", at.Sub(sc.failed).String())
 		}
 		sc.failed, sc.proof = time.Time{}, at
 		if sc.off.IsZero() && !at.Before(g.offFrom(sc)) {

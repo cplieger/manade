@@ -96,7 +96,7 @@ func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
 		problem, err = r.save(ctx, key, found, began)
 	}
 	if err == nil && problem != key.Problem {
-		r.log.Info("What a key for GitHub reaches was read", "key", key.Name, "problem", problem)
+		r.log.Info("connection.key.read", "key", key.Name, "problem", problem)
 	}
 	return err
 }
@@ -173,7 +173,7 @@ func (r *Reader) Take(ctx context.Context, by *store.Actor, key *store.Credentia
 	}
 	switch {
 	case err != nil:
-		r.log.Warn("A key for GitHub was to serve an account and could not be read", "key", key.Name, "error", err)
+		r.log.Warn("connection.key.read_failed", "detail", "the key was to serve an account and could not be read", "key", key.Name, "error", err)
 		return false, ProblemOf(err), nil
 	case i < 0:
 		return false, "", nil
@@ -211,8 +211,12 @@ func (f *reached) read(ctx context.Context) (repos []serving.Repository, err err
 // has what groups need, and not what else serves an organization, lacks the plan alone.
 func missing(use serving.GroupUse, held map[string]string) []string {
 	if use == serving.GroupsUnknown && github.Holds(held, github.RunnersRight, "write") {
-		if by := github.Missing(true, held); len(by) < len(github.Missing(false, held)) {
-			return append([]string{github.PlanRight + ":read"}, by...)
+		by := github.Missing(true, held)
+		if !github.Holds(held, github.PlanRight, "read") {
+			by = append([]string{github.PlanRight + ":read"}, by...)
+		}
+		if other := github.Missing(false, held); len(by) <= len(other) {
+			return by
 		}
 	}
 	return github.Missing(use == serving.GroupsUsed, held)
@@ -423,7 +427,7 @@ func (r *Reader) ask(ctx context.Context, src forgeapi.CredentialSource, do func
 	return do(ctx, c)
 }
 
-func repositoryID(repo forgeapi.Repository) int64 { return repo.ForgeID } //nolint:gocritic // hugeParam: ListAll hands rows by value
+func repositoryID(repo forgeapi.Repository) int64 { return repo.ForgeID }
 
 func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 	out := make([]serving.Repository, 0, len(found))

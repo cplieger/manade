@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/wire"
 )
 
@@ -31,6 +32,16 @@ import (
 type caller struct {
 	*http.Client
 	base, key string
+	// owner is who made the key, in their browser, and hint is what a call of theirs names
+	// them by.
+	owner *caller
+	hint  string
+}
+
+// joinCode is a code for the machine name, as the owner makes it.
+func (c *caller) joinCode(t *testing.T, name string) string {
+	t.Helper()
+	return read[wire.JoinCode](t, c.owner.call(t, http.MethodPost, "/api/hosts/"+name+"/join", nil, "Account-Expect", c.hint), http.StatusOK).Code
 }
 
 // reply is what a call answered.
@@ -103,7 +114,7 @@ func refusal(t *testing.T, a reply, status int, code errcode.Code) httpwire.Enve
 	return e
 }
 
-var portsRe = regexp.MustCompile(`msg="The control plane is running" .*\bhttps=(\S+) http=(\S+)`)
+var portsRe = regexp.MustCompile(`msg=controlplane.service.ready .*\bhttps=(\S+) http=(\S+)`)
 
 // ports answers a caller on each of the API's ports, over HTTPS with the control
 // plane's own root and nothing else.
@@ -136,7 +147,7 @@ type poolView = settingsapi.View[config.Pool]
 
 const poolPath = "/api/settings/pool"
 
-var adminSocketRe = regexp.MustCompile(`msg="The control plane is running" .*\badmin_socket=(\S+)`)
+var adminSocketRe = regexp.MustCompile(`msg=controlplane.service.ready .*\badmin_socket=(\S+)`)
 
 // onTheServer runs `manade admin` beside the control plane whose log out is, and answers
 // the secret it prints, and what it says.
@@ -170,7 +181,7 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 	first := map[string]string{"username": "alice@home.example", "password": "a long enough passphrase"}
 	refusal(t, person.call(t, http.MethodPost, "/api/auth/setup/password", first, "Account-Expect", ""), http.StatusUnauthorized, "auth_setup_token_required")
 	first["token"] = code
-	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", first, "Account-Expect", ""), http.StatusOK)
+	person.twoFactors(t, person.call(t, http.MethodPost, "/api/auth/setup/password", first, "Account-Expect", ""))
 	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
 	key := func(label string, rights ...string) *caller {
 		made := read[accesshttp.KeyCreatedResponse](t, person.call(t, http.MethodPost, "/api/auth/apikeys", map[string]any{"label": label, "rights": rights}, "Account-Expect", hint), http.StatusCreated)
@@ -190,7 +201,7 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 	if saved.Value.Name != "shed" || saved.Tag == was.Tag || saved.Saved.By != "alice@home.example (setup script)" {
 		t.Errorf("saved %+v, want the new name under a new tag, by the key", saved)
 	}
-	waitFor(t, "the pool to take over the change", out, `msg="The pool takes over what changed" revision=2`)
+	waitFor(t, "the pool to take over the change", out, `msg=pool.settings.taken_over revision=2`)
 	next.Value.Name = "barn"
 	refusal(t, program.call(t, http.MethodPut, poolPath, map[string]any{"value": next.Value}, "If-Match", `"`+was.Tag+`"`), http.StatusPreconditionFailed, "stale_version")
 	next.Value.Name = "No Name"
@@ -215,15 +226,17 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 			t.Errorf("said %q, want whom to give it to", said)
 		}
 		anew := &caller{Client: withoutCookies(person.Client), base: person.base}
+		anew.Jar, _ = cookiejar.New(nil) // never fails
 		signIn := func(password string) reply {
 			return anew.call(t, http.MethodPost, "/api/auth/login/password", map[string]string{"username": "alice@home.example", "password": password}, "Account-Expect", "")
 		}
 		if a := signIn("a long enough passphrase"); a.status == http.StatusOK {
 			t.Error("the password from before still signs in")
 		}
-		if a := signIn(once); a.status != http.StatusOK {
-			t.Errorf("the temporary password: %d %s, want it to sign in", a.status, a.body)
+		if in := read[accesshttp.SignInOutcome](t, signIn(once), http.StatusOK); in.Pending == nil {
+			t.Error("the temporary password signs in without the second factor")
 		}
+		refusal(t, anew.call(t, http.MethodGet, poolPath, nil), http.StatusUnauthorized, "auth_required")
 		refusal(t, program.call(t, http.MethodGet, poolPath, nil), http.StatusUnauthorized, "auth_key_invalid")
 	})
 	if err := stop(); err != nil {
@@ -266,11 +279,11 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 			if err := stop(); err != nil {
 				t.Fatal(err)
 			}
-			b, err := os.ReadFile(filepath.Join(other, "keys", "key"))
+			b, err := os.ReadFile(filepath.Join(other, "keys", "manade.key"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(dir, "keys", "key"), b, 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "keys", "manade.key"), b, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -337,7 +350,7 @@ func TestAPageHearsThatAListHasChanged(t *testing.T) {
 		return nil
 	}
 	was := word()
-	if a := program.call(t, http.MethodPost, "/api/hosts", map[string]any{"name": "nas", "join": false}); a.status != http.StatusCreated {
+	if a := program.call(t, http.MethodPost, "/api/hosts", map[string]any{"name": "nas"}); a.status != http.StatusCreated {
 		t.Fatalf("answered %d %s", a.status, a.body)
 	}
 	now := word()
@@ -353,19 +366,31 @@ func TestAPageHearsThatAListHasChanged(t *testing.T) {
 	}
 }
 
+// twoFactors goes on from a's sign-in with a password: manade asks for a second factor, and
+// the person's authenticator app shows its first code.
+func (c *caller) twoFactors(t *testing.T, a reply) {
+	t.Helper()
+	in := read[accesshttp.SignInOutcome](t, a, http.StatusOK)
+	if in.Pending == nil {
+		t.Fatalf("the password alone signs in: %s", a.body)
+	}
+	app := read[accesshttp.PendingTOTPBeginResponse](t, c.call(t, http.MethodPost, "/api/auth/pending/totp/begin", map[string]string{"ticket": in.Pending.Ticket}, "Account-Expect", ""), http.StatusOK)
+	read[any](t, c.call(t, http.MethodPost, "/api/auth/pending/totp/finish", map[string]string{"ticket": in.Pending.Ticket, "code": signintest.Code(t, app.URI, time.Now())}, "Account-Expect", ""), http.StatusOK)
+}
+
 // setUp makes the control plane somebody's, by the code from the server, and answers a
 // program of theirs that may do everything.
 func setUp(t *testing.T, out *syncBuffer, dir, code string) *caller {
 	t.Helper()
 	person, _ := ports(t, out, dir)
-	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""), http.StatusOK)
+	person.twoFactors(t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""))
 	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
 	var rights []string
 	for _, r := range signin.Rights() {
 		rights = append(rights, r.Name)
 	}
 	made := read[accesshttp.KeyCreatedResponse](t, person.call(t, http.MethodPost, "/api/auth/apikeys", map[string]any{"label": "test", "rights": rights}, "Account-Expect", hint), http.StatusCreated)
-	return &caller{Client: withoutCookies(person.Client), base: person.base, key: made.Key}
+	return &caller{Client: withoutCookies(person.Client), base: person.base, key: made.Key, owner: person, hint: hint}
 }
 
 // connect checks a pasted key for GitHub and saves it.

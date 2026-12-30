@@ -82,8 +82,14 @@ func TestAnOrganizationGoesOnWithoutGroups(t *testing.T) {
 	if r.storedSet(old.Scope, "small").ID != old.ID {
 		t.Error("the group's scale set is forgotten under jobs that wait")
 	}
-	if n := strings.Count(r.log.String(), "it stays until GitHub has taken them back"); n != 1 || strings.Contains(r.log.String(), "nobody needs any more failed") {
+	if n := strings.Count(r.log.String(), "pool.scale_set.still_needed"); n != 1 || strings.Contains(r.log.String(), "pool.scale_set.delete_failed") {
 		t.Errorf("the log says %d times that it stays, want once and no failure:\n%s", n, r.log)
+	}
+	r.gh.set(func(g *fakeGitHub) { g.deleteErr[old.Scope] = errors.New("test: refused") })
+	r.minute()
+	r.minute()
+	if n := strings.Count(r.log.String(), "pool.scale_set.delete_failed"); n != 1 {
+		t.Errorf("the log says %d times that the deletion fails now, want once:\n%s", n, r.log)
 	}
 	r.gh.set(func(g *fakeGitHub) { delete(g.deleteErr, old.Scope) })
 	r.minute()
@@ -96,7 +102,7 @@ func TestAnOrganizationGoesOnWithoutGroups(t *testing.T) {
 // deleted at GitHub and its record goes, and only then is it gone.
 func TestAScaleSetNobodyNeedsIsDeleted(t *testing.T) {
 	t.Parallel()
-	r := quietRig(t, oneHost())
+	r := newRig(t, oneHost())
 	made := r.small().ss
 	r.out = []serving.Out{outOf(app)}
 	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
@@ -106,7 +112,7 @@ func TestAScaleSetNobodyNeedsIsDeleted(t *testing.T) {
 	if got := r.takeGone(); len(r.deletions()) != 2 || got != nil || r.storedSet(app, "small").ID != made.ID {
 		t.Errorf("%d tries, gone %+v, record %+v; want two tries that failed and all of it kept", len(r.deletions()), got, r.storedSet(app, "small"))
 	}
-	if n := strings.Count(r.log.String(), "Deleting a scale set that nobody needs any more failed"); n > 1 {
+	if n := strings.Count(r.log.String(), "pool.scale_set.delete_failed"); n != 1 {
 		t.Errorf("the failure is logged %d times while it lasts, want once", n)
 	}
 	r.gh.set(func(g *fakeGitHub) { delete(g.deleteErr, app) })

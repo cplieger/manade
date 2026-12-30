@@ -113,7 +113,7 @@ func (g *generation) job(b *book, s *set, e *github.Event) {
 		if !e.Queued.IsZero() && !e.RunnerAssigned.IsZero() {
 			g.d.Metrics.JobAssigned(ss.Profile, e.RunnerAssigned.Sub(e.Queued))
 		}
-		g.log.Info("Job started", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
+		g.log.Info("job.run.started", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
 			"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128))
 	case github.Completed:
 		if e.Runner == "" {
@@ -123,7 +123,7 @@ func (g *generation) job(b *book, s *set, e *github.Event) {
 		if !e.RunnerAssigned.IsZero() && !e.Finished.IsZero() {
 			g.d.Metrics.JobFinished(ss.Profile, jobResult(e.Result), e.Finished.Sub(e.RunnerAssigned))
 		}
-		g.log.Info("Job finished", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
+		g.log.Info("job.run.finished", "scope", ss.Name, "profile", ss.Profile, "runner", textsafe.SanitizeSingleLineBounded(e.Runner, 64),
 			"run_id", e.RunID, "job", textsafe.SanitizeSingleLineBounded(e.Name, 128), "result", textsafe.SanitizeSingleLineBounded(e.Result, 32))
 	}
 }
@@ -238,7 +238,7 @@ func (g *generation) queued(ended time.Time, qs []github.Queue) {
 		}
 		jobs, unsure := sc.jobsOf(b.ss.Profile)
 		for _, sk := range g.l.reread(b, jobs, ended, unsure...) {
-			g.log.Warn("GitHub did not assign a queued job, so the pool skips it until its retry time",
+			g.log.Warn("job.run.not_assigned", "detail", "GitHub did not assign the queued job, so the pool skips it until its retry time",
 				"scope", b.ss.Name, "profile", b.ss.Profile, "run_id", sk.job.RunID,
 				"job", textsafe.SanitizeSingleLineBounded(sk.job.Name, 128), "retry", sk.until.UTC().Format(time.RFC3339))
 		}

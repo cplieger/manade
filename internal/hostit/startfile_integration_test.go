@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cplieger/manade/internal/signin/signintest"
 )
 
 // The start file as somebody copies it, which is to be the one beside the README once this
@@ -58,7 +60,11 @@ func TestTheStartFile(t *testing.T) {
 	}
 	docker(t, "cp", "manade:/data/tls-public/bundle.pem", dir)
 	call := person(t, filepath.Join(dir, "bundle.pem"))
-	call(http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": strings.TrimSpace(string(code))}, nil)
+	var in struct{ Pending struct{ Ticket string } }
+	call(http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": strings.TrimSpace(string(code))}, &in)
+	var app struct{ URI string }
+	call(http.MethodPost, "/api/auth/pending/totp/begin", map[string]string{"ticket": in.Pending.Ticket}, &app)
+	call(http.MethodPost, "/api/auth/pending/totp/finish", map[string]string{"ticket": in.Pending.Ticket, "code": signintest.Code(t, app.URI, time.Now())}, nil)
 
 	connected := func() {
 		t.Helper()

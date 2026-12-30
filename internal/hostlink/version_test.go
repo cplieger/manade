@@ -64,7 +64,7 @@ func TestAnOlderHostIsRefusedBeforeAnyHostWork(t *testing.T) {
 			if _, ok := tc.srv.Link("nas"); ok {
 				t.Error("the refused host holds a link")
 			}
-			if tc.log != nil && !strings.Contains(tc.log.String(), `msg="A host of another version was refused" host=nas host_speaks=manade-host/0 speaks=manade-host/1 update="the host"`) {
+			if tc.log != nil && !strings.Contains(tc.log.String(), `msg=link.host.version_refused host=nas host_speaks=manade-host/0 speaks=manade-host/1 update="the host"`) {
 				t.Errorf("the log does not say which side to update:\n%s", tc.log)
 			}
 		})

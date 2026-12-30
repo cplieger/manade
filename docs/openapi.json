@@ -1293,7 +1293,6 @@
           "person",
           "api_key",
           "host",
-          "admin_socket",
           "pool"
         ],
         "type": "string"
@@ -2079,51 +2078,6 @@
         ],
         "type": "object"
       },
-      "Envelope.host_address_unusable": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "host_address_unusable",
-            "type": "string"
-          },
-          "detail": {
-            "not": {}
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
       "Envelope.host_in_use": {
         "additionalProperties": true,
         "properties": {
@@ -2133,51 +2087,6 @@
           },
           "detail": {
             "$ref": "#/components/schemas/InUse"
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.host_listener_down": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "host_listener_down",
-            "type": "string"
-          },
-          "detail": {
-            "not": {}
           },
           "fields": {
             "items": {
@@ -2961,21 +2870,6 @@
         "required": [
           "runs_days",
           "evidence_days"
-        ],
-        "type": "object"
-      },
-      "HostAdded": {
-        "additionalProperties": true,
-        "properties": {
-          "host": {
-            "$ref": "#/components/schemas/HostView"
-          },
-          "join": {
-            "$ref": "#/components/schemas/JoinCode"
-          }
-        },
-        "required": [
-          "host"
         ],
         "type": "object"
       },
@@ -5011,9 +4905,6 @@
       "NewHost": {
         "additionalProperties": false,
         "properties": {
-          "join": {
-            "type": "boolean"
-          },
           "name": {
             "maxLength": 63,
             "type": "string",
@@ -5025,8 +4916,7 @@
           }
         },
         "required": [
-          "name",
-          "join"
+          "name"
         ],
         "type": "object"
       },
@@ -5122,6 +5012,7 @@
           "foreign",
           "today_unreadable",
           "no_room",
+          "folder_gone",
           "withdrawn",
           "failed"
         ],
@@ -6937,6 +6828,21 @@
       "Sections": {
         "additionalProperties": true,
         "properties": {
+          "missing": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "sections": {
             "items": {
               "$ref": "#/components/schemas/SectionState"
@@ -6948,7 +6854,8 @@
           }
         },
         "required": [
-          "sections"
+          "sections",
+          "missing"
         ],
         "type": "object"
       },
@@ -27096,12 +27003,12 @@
         "security": [
           {
             "session": [
-              "backups"
+              "settings"
             ]
           },
           {
             "key": [
-              "backups"
+              "settings"
             ]
           }
         ],
@@ -27111,7 +27018,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "backups"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-changes": [
@@ -27513,7 +27420,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -27525,7 +27432,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
@@ -27844,7 +27751,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -27856,7 +27763,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-person-only": {
@@ -28220,12 +28127,12 @@
         "security": [
           {
             "session": [
-              "backups"
+              "settings"
             ]
           },
           {
             "key": [
-              "backups"
+              "settings"
             ]
           }
         ],
@@ -28235,7 +28142,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "backups"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-resend": {
@@ -28630,7 +28537,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -28642,7 +28549,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
@@ -29399,7 +29306,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -29411,7 +29318,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
@@ -30112,7 +30019,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -30124,7 +30031,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-person-only": {
@@ -30871,7 +30778,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -30883,7 +30790,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
@@ -35626,7 +35533,7 @@
         ]
       },
       "post": {
-        "description": "Adds a machine by name, with the settings given or the usual ones. With join it answers a join code too, which another computer joins with once, within a day; the code is shown in this answer alone. After a lost answer the machine is there, and hosts.join gives a new code. A name that is taken is refused: a machine that is replaced keeps its entry and gets a new code by hosts.join.",
+        "description": "Adds a machine by name, with the settings given or the usual ones. One on the computer of the control plane joins by itself. Another computer needs a code from hosts.join. A name that is there is refused.",
         "operationId": "hosts.create",
         "parameters": [
           {
@@ -35667,7 +35574,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HostAdded"
+                  "$ref": "#/components/schemas/HostView"
                 }
               }
             },
@@ -35834,9 +35741,7 @@
                   "discriminator": {
                     "mapping": {
                       "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "host_address_unusable": "#/components/schemas/Envelope.host_address_unusable",
                       "host_in_use": "#/components/schemas/Envelope.host_in_use",
-                      "host_listener_down": "#/components/schemas/Envelope.host_listener_down",
                       "host_name_in_use": "#/components/schemas/Envelope.host_name_in_use",
                       "profile_in_use": "#/components/schemas/Envelope.profile_in_use",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
@@ -35849,12 +35754,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.profile_in_use"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.host_address_unusable"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.host_listener_down"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.host_name_in_use"
@@ -35873,8 +35772,6 @@
             "x-error-codes": [
               "host_in_use",
               "profile_in_use",
-              "host_address_unusable",
-              "host_listener_down",
               "host_name_in_use",
               "wire_mismatch",
               "account_mismatch"
@@ -36143,12 +36040,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "add_runners"
             ]
           },
           {
             "key": [
-              "machines"
+              "add_runners"
             ]
           }
         ],
@@ -36158,13 +36055,12 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "scope": "add_runners"
         },
         "x-max-body-bytes": 65536,
         "x-resend": {
           "by": "never"
-        },
-        "x-shown-once": true
+        }
       }
     },
     "/api/hosts/{name}": {
@@ -36601,12 +36497,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "runners"
             ]
           },
           {
             "key": [
-              "machines"
+              "runners"
             ]
           }
         ],
@@ -36616,7 +36512,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "scope": "runners"
         },
         "x-resend": {
           "by": "tag",
@@ -37570,12 +37466,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "runners"
             ]
           },
           {
             "key": [
-              "machines"
+              "runners"
             ]
           }
         ],
@@ -37585,7 +37481,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "scope": "runners"
         },
         "x-max-body-bytes": 65536,
         "x-resend": {
@@ -38417,12 +38313,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "add_runners"
             ]
           },
           {
             "key": [
-              "machines"
+              "add_runners"
             ]
           }
         ],
@@ -38432,7 +38328,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "scope": "add_runners"
         },
         "x-resend": {
           "by": "never"
@@ -38865,7 +38761,7 @@
     },
     "/api/hosts/{name}/join": {
       "post": {
-        "description": "Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
+        "description": "Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
         "operationId": "hosts.join",
         "parameters": [
           {
@@ -38992,6 +38888,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "auth_recent_auth_required",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
@@ -39009,6 +38906,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "auth_recent_auth_required",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",
@@ -39267,12 +39165,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "add_runners"
             ]
           },
           {
             "key": [
-              "machines"
+              "add_runners"
             ]
           }
         ],
@@ -39282,7 +39180,8 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "recent_auth": "full_sign_in",
+          "scope": "add_runners"
         },
         "x-resend": {
           "by": "never"
@@ -47223,7 +47122,7 @@
     },
     "/api/runs": {
       "get": {
-        "description": "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.",
+        "description": "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended_from and ended_to narrow the list.",
         "operationId": "runs.list",
         "parameters": [
           {
@@ -47779,6 +47678,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "auth_recent_auth_required",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
@@ -47796,6 +47696,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "auth_recent_auth_required",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",
@@ -48061,6 +47962,7 @@
         ],
         "x-access": {
           "class": "scoped",
+          "recent_auth": "full_sign_in",
           "scope": "history"
         },
         "x-max-body-bytes": 65536,
@@ -49838,12 +49740,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           },
           {
             "key": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -49853,7 +49755,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "settingsapi"
       },
@@ -50315,7 +50217,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -50327,7 +50229,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-check": {
@@ -50767,7 +50669,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -50778,7 +50680,7 @@
         "x-access": {
           "class": "session",
           "person_only": true,
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
@@ -57657,7 +57559,7 @@
     },
     "/api/settings/sections": {
       "get": {
-        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.",
+        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.",
         "operationId": "settings.sections",
         "responses": {
           "200": {
@@ -60204,7 +60106,7 @@
     },
     "host_address_unusable": {
       "no_effect": true,
-      "remediation": "Set installation.host_address as the message says, then ask for the join token again.",
+      "remediation": "Set installation.host_address as the message says, then ask for the join code again.",
       "status": 409
     },
     "host_blocks": {
@@ -60224,7 +60126,7 @@
     },
     "host_listener_down": {
       "no_effect": true,
-      "remediation": "Bring the host listener up as the message says, then ask for the join token again.",
+      "remediation": "Bring the host listener up as the message says, then ask for the join code again.",
       "status": 409
     },
     "host_name_in_use": {

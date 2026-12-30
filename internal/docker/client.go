@@ -29,6 +29,7 @@ import (
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/core/urlform"
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/manade/internal/connerr"
 )
 
 // CallTimeout bounds each daemon call. Inside a host under load a create
@@ -224,7 +225,7 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 	u := url.URL{Scheme: "http", Host: "docker", Path: c.path(path), RawQuery: query.Encode()}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), rd)
 	if err != nil {
-		return nil, fmt.Errorf("docker %s: %w", op, httpclient.LogSafeError(err))
+		return nil, connerr.Wrap("docker "+op, err)
 	}
 	maps.Copy(req.Header, header)
 	if contentType != "" {
@@ -234,9 +235,9 @@ func (c *Client) request(ctx context.Context, hc *http.Client, op, method, path 
 	resp, err := hc.Do(req)
 	c.observe(op, time.Since(start))
 	if err != nil {
-		// LogSafeError drops the URL, whose path and query carry container
-		// names and image references.
-		return nil, fmt.Errorf("docker %s: %w", op, httpclient.LogSafeError(err))
+		// Wrap drops the URL, whose path and query carry container names and
+		// image references.
+		return nil, connerr.Wrap("docker "+op, err)
 	}
 	if status := httpclient.CheckStatus(resp); status != nil {
 		return nil, apiError(op, resp, status)

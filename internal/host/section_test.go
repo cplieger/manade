@@ -597,7 +597,7 @@ func TestARefusalIsLoggedClean(t *testing.T) {
 	if err := json.Unmarshal(logs.Bytes(), &rec); err != nil || strings.Count(logs.String(), "\n") != 1 {
 		t.Fatalf("logs = %q (%v), want one JSON line", logs.String(), err)
 	}
-	if rec.Msg != "The host refused a section and runs the one it had" || rec.Error != "the host refused the section: network: unknown" {
+	if rec.Msg != "host.section.refused" || rec.Error != "the host refused the section: network: unknown" {
 		t.Errorf("logged %+v, want the refusal at the object, with no key", rec)
 	}
 }
@@ -635,7 +635,7 @@ func TestAFailedRebuildIsRetried(t *testing.T) {
 	t.Run("failed, it names why and when it tries again", func(t *testing.T) {
 		s, _, _ := failing(t)
 		st := s.sectionStatus()
-		if st.Failure != domainsFailed+": there is no saved copy, and the read failed: the connection was refused" || st.RetryAt.Sub(st.FailedAt) != time.Minute || st.Revision != 1 || st.PendingRevision != 2 {
+		if st.Failure != domainsFailed+": there is no saved copy, and the read failed: Nothing answers at the server's address and port." || st.RetryAt.Sub(st.FailedAt) != time.Minute || st.Revision != 1 || st.PendingRevision != 2 {
 			t.Errorf("section status = %+v", st)
 		}
 		if p := s.runners.profileStatus(); p[0].Ready || p[0].Reason != hostapi.ReasonEgressChangeFailed || !strings.Contains(p[0].Detail, domainsFailed) || strings.Contains(p[0].Detail, "canary") {

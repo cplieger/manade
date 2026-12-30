@@ -205,7 +205,7 @@ func (g *guard) settings() []setting {
 }
 
 func (g *guard) restored(what string, why error) {
-	g.log.Error("A host setting changed from outside and was restored", "what", what, "err", why)
+	g.log.Error("host.system_setting.restored", "detail", "it was changed from outside", "what", what, "error", why)
 	if g.hooks.Restored != nil {
 		g.hooks.Restored(what)
 	}

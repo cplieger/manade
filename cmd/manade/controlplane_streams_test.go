@@ -66,7 +66,7 @@ func startProgram(t *testing.T, dataDir string, env ...string) (stdout, stderr *
 			_ = cmd.Wait()
 		}
 	})
-	waitFor(t, "the control plane to start", stderr, "The control plane is running")
+	waitFor(t, "the control plane to start", stderr, "controlplane.service.ready")
 	return stdout, stderr, stop
 }
 

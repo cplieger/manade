@@ -8,27 +8,21 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/manade/internal/wirespec"
 )
 
 func main() {
-	if err := run(); err != nil {
+	if err := run("."); err != nil {
 		fmt.Fprintln(os.Stderr, "wiregen:", err)
 		os.Exit(1)
 	}
 }
 
-var documents = []struct {
-	registry             func() (*wiregen.Registry, error)
-	path, html, markdown string
-}{
-	{wirespec.Host, wirespec.HostDocument, wirespec.HostReferenceHTML, wirespec.HostReferenceMD},
-	{wirespec.Admin, wirespec.AdminDocument, wirespec.AdminReferenceHTML, wirespec.AdminReferenceMD},
-}
-
-func run() (err error) {
+// run writes the documents below root.
+func run(root string) (err error) {
 	dir, err := os.MkdirTemp("", "manade-wiregen-")
 	if err != nil {
 		return err
@@ -38,18 +32,16 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	if err := product.Generate(context.Background(), wiregen.WithOpenAPIFiles(wirespec.ProductDocument, wirespec.ProductPublicDocument),
-		wiregen.WithReferenceFiles(wirespec.ProductReferenceHTML, wirespec.ProductReferenceMD)); err != nil {
+	host, err := wirespec.Host()
+	if err != nil {
 		return err
 	}
-	for _, d := range documents {
-		r, err := d.registry()
-		if err != nil {
-			return err
-		}
-		if err := r.Generate(context.Background(), wiregen.WithOpenAPIFiles(d.path), wiregen.WithReferenceFiles(d.html, d.markdown)); err != nil {
-			return err
-		}
+	write := func(r *wiregen.Registry, document, html, markdown string) error {
+		return r.Generate(context.Background(), wiregen.WithOpenAPIFiles(filepath.Join(root, document)),
+			wiregen.WithReferenceFiles(filepath.Join(root, html), filepath.Join(root, markdown)))
 	}
-	return nil
+	return errors.Join(
+		write(product, wirespec.ProductDocument, wirespec.ProductReferenceHTML, wirespec.ProductReferenceMD),
+		write(host, wirespec.HostDocument, wirespec.HostReferenceHTML, wirespec.HostReferenceMD),
+	)
 }

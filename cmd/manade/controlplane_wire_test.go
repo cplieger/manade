@@ -154,9 +154,9 @@ func TestAProfileARuleStopsRunsNowhere(t *testing.T) {
 		t.Error("the pool leaves out a profile no rule stops")
 	}
 	for _, want := range []string{
-		`level=ERROR msg="A profile runs nowhere until its settings are repaired" profile=escapes finding="profiles[escapes].container.privileged: needs_open_host"`,
-		`level=ERROR msg="A host takes no job until its settings are repaired" finding="installation.host_address: pattern"`,
-		`level=WARN msg="A setting is outside what this version takes, so somebody should look at it" finding="profiles[long].container.max_lifetime_ms: range"`,
+		`level=ERROR msg=settings.profile.invalid detail="the profile runs nowhere until its settings are repaired" profile=escapes finding="profiles[escapes].container.privileged: needs_open_host"`,
+		`level=ERROR msg=settings.host.invalid detail="the host takes no job until its settings are repaired" finding="installation.host_address: pattern"`,
+		`level=WARN msg=settings.value.outside detail="the setting is outside what this version takes, so somebody should look at it" finding="profiles[long].container.max_lifetime_ms: range"`,
 	} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("the log lacks %s:\n%s", want, log)

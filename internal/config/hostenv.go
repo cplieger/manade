@@ -17,7 +17,7 @@ import (
 )
 
 // defaultAddressEcho is the endpoint a host learns the machine's public
-// addresses from when MANADE_ADDRESS_ECHO is unset; noAddressEcho asks none.
+// addresses from when ADDRESS_ECHO is unset; noAddressEcho asks none.
 const (
 	schemeHTTPS        = "https"
 	defaultAddressEcho = "https://cloudflare.com/cdn-cgi/trace"
@@ -26,18 +26,18 @@ const (
 
 // Self is a host's own environment.
 type Self struct {
-	// Name is the hosts key whose section the host serves: MANADE_HOST, or
+	// Name is the hosts key whose section the host serves: HOST_NAME, or
 	// "default" while it is unset, until the host's naming rule decides.
 	Name string
-	// JoinToken is MANADE_JOIN_TOKEN or its file's content, opaque here.
+	// JoinToken is JOIN_CODE or its file's content, opaque here.
 	JoinToken masked.Secret
-	// JoinTokenFile is MANADE_JOIN_TOKEN_FILE, empty when unset.
+	// JoinTokenFile is JOIN_CODE_FILE, empty when unset.
 	JoinTokenFile string
 	// JoinTokenProblem says why the setting gave no token, a file that is
 	// gone or a variable left blank. It ends no start: a host that has joined
 	// needs none.
 	JoinTokenProblem string
-	// ControlPlane is MANADE_CONTROL_PLANE, zero when unset.
+	// ControlPlane is CONTROL_PLANE, zero when unset.
 	ControlPlane ControlPlaneAddr
 	// AddressEcho is where the host learns the machine's public IPv4 address
 	// and IPv6 /64, empty for nowhere: host-side, since the drop of the
@@ -48,7 +48,7 @@ type Self struct {
 	// Ceiling bounds every section the host accepts.
 	Ceiling  Ceiling
 	LogLevel slog.Level
-	// NameSet reports MANADE_HOST set.
+	// NameSet reports HOST_NAME set.
 	NameSet bool
 	// LogLevelInvalid reports a LOG_LEVEL that did not parse, so LogLevel is
 	// the default; the caller warns once its handler is installed.
@@ -86,22 +86,22 @@ func LoadSelf() (*Self, error) {
 
 func readSelf() (*Self, []error) {
 	var errs []error
-	s := &Self{Name: cmp.Or(envx.String(envx.K("MANADE_HOST")), "default"), NameSet: envx.String(envx.K("MANADE_HOST")) != ""}
+	s := &Self{Name: cmp.Or(envx.String(envx.K("HOST_NAME")), "default"), NameSet: envx.String(envx.K("HOST_NAME")) != ""}
 	var ok bool
 	s.LogLevel, ok = slogx.ParseLevel(envx.String(envx.K("LOG_LEVEL")), slog.LevelInfo)
 	s.LogLevelInvalid = !ok
 	if !IsHostName(s.Name) {
-		errs = append(errs, errors.New("MANADE_HOST: want a lowercase DNS label: letters, digits and dashes, at most 63, not starting or ending with a dash"))
+		errs = append(errs, errors.New("HOST_NAME: want a lowercase DNS label: letters, digits and dashes, at most 63, not starting or ending with a dash"))
 	}
 	var err error
-	if s.AddressEcho, err = parseEcho(cmp.Or(envx.String(envx.K("MANADE_ADDRESS_ECHO")), defaultAddressEcho)); err != nil {
-		errs = append(errs, fmt.Errorf("MANADE_ADDRESS_ECHO: %w", err))
+	if s.AddressEcho, err = parseEcho(cmp.Or(envx.String(envx.K("ADDRESS_ECHO")), defaultAddressEcho)); err != nil {
+		errs = append(errs, fmt.Errorf("ADDRESS_ECHO: %w", err))
 	}
 	if s.RegistryAuth, err = readRegistryAuth(); err != nil {
 		errs = append(errs, err)
 	}
-	if s.ControlPlane, err = parseControlPlane(envx.String(envx.K("MANADE_CONTROL_PLANE"))); err != nil {
-		errs = append(errs, fmt.Errorf("MANADE_CONTROL_PLANE: %w", err))
+	if s.ControlPlane, err = parseControlPlane(envx.String(envx.K("CONTROL_PLANE"))); err != nil {
+		errs = append(errs, fmt.Errorf("CONTROL_PLANE: %w", err))
 	}
 	if err = s.readJoinToken(); err != nil {
 		errs = append(errs, err)
@@ -122,17 +122,17 @@ func readSelf() (*Self, []error) {
 	return s, errs
 }
 
-// readJoinToken reads MANADE_JOIN_TOKEN or its _FILE form; no error quotes
+// readJoinToken reads JOIN_CODE or its _FILE form; no error quotes
 // the value.
 func (s *Self) readJoinToken() error {
-	key := envx.K("MANADE_JOIN_TOKEN")
+	key := envx.K("JOIN_CODE")
 	file, ok, err := envx.SecretFilePath(key)
 	if err != nil {
 		s.JoinTokenProblem = err.Error()
 		return nil
 	}
 	if ok && !filepath.IsAbs(file) {
-		return errors.New("MANADE_JOIN_TOKEN_FILE: want an absolute path")
+		return errors.New("JOIN_CODE_FILE: want an absolute path")
 	}
 	s.JoinTokenFile = file
 	if s.JoinToken, _, err = envx.OptionalSecret(key); err != nil {
@@ -141,7 +141,7 @@ func (s *Self) readJoinToken() error {
 	return nil
 }
 
-// parseControlPlane reads MANADE_CONTROL_PLANE: an IP literal and port, or
+// parseControlPlane reads CONTROL_PLANE: an IP literal and port, or
 // unix:// and an absolute, clean path. The error quotes nothing of raw.
 func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 	if raw == "" {
@@ -157,18 +157,18 @@ func parseControlPlane(raw string) (ControlPlaneAddr, error) {
 	return ControlPlaneAddr{}, errors.New("want ip:port or unix://path, not a host name")
 }
 
-// readRegistryAuth reads MANADE_REGISTRY_AUTH or MANADE_REGISTRY_AUTH_FILE,
+// readRegistryAuth reads REGISTRY_AUTH or REGISTRY_AUTH_FILE,
 // the file when both are set. The file form keeps its path, not its content:
 // the image manager reads it at each pull. The path must be absolute, because
 // mount checks compare it as written. No error quotes the value or the path.
 func readRegistryAuth() (RegistryAuth, error) {
-	key := envx.K("MANADE_REGISTRY_AUTH")
+	key := envx.K("REGISTRY_AUTH")
 	file, ok, err := envx.SecretFilePath(key)
 	if err != nil {
 		return RegistryAuth{}, err
 	}
 	if ok && !filepath.IsAbs(file) {
-		return RegistryAuth{}, errors.New("MANADE_REGISTRY_AUTH_FILE: want an absolute path")
+		return RegistryAuth{}, errors.New("REGISTRY_AUTH_FILE: want an absolute path")
 	}
 	value, _, err := envx.Source{Open: openLinked}.OptionalSecret(key)
 	if ok {

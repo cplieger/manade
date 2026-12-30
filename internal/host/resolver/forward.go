@@ -244,7 +244,7 @@ func (f *Forwarder) learn(ctx, budget context.Context, l *Learner, resp []byte) 
 		recs, err = addresses(resp, rq)
 	}
 	if err != nil {
-		f.log.Warn("An upstream answer for a GitHub name did not parse; nothing learned", "name", rq.name, "err", err)
+		f.log.Warn("resolver.answer.invalid", "detail", "nothing is learned from it", "name", rq.name, "error", err)
 		return true
 	}
 	written, drain := l.Learn(recs)

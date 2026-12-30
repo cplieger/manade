@@ -9,7 +9,6 @@ import (
 	stdlog "log"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -19,14 +18,12 @@ import (
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
-	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
-	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
@@ -74,16 +71,16 @@ var (
 // listener binds first and stops last, so /healthz and /readyz answer
 // starting while the store opens and draining until the pool has shut down.
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
-	level := slogx.Setup(slogx.Options{Output: stderr})
+	level := logTo(stderr)
 	log := slog.Default()
 	cfg, err := config.LoadControlPlane()
 	if err != nil {
-		log.Error("The control plane's environment does not validate", "error", err)
+		log.Error("controlplane.env.invalid", "error", err)
 		return 1
 	}
 	m, err := obs.New(version, log)
 	if err != nil {
-		log.Error("The control plane's metrics did not register", "error", err)
+		log.Error("controlplane.metrics.failed", "error", err)
 		return 1
 	}
 	hc := &cpHealth{}
@@ -94,13 +91,13 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 		Setting: "OPS_LISTEN_ADDR", Addr: cfg.OpsAddr, HostPolicy: hostcheck.New(cfg.AllowedHosts, log).Policy,
 	})
 	if err != nil {
-		log.Error("The control plane could not open its ops listener", "error", err)
+		log.Error("controlplane.ops_listener.open_failed", "error", err)
 		return 1
 	}
 	var tln net.Listener
 	if cfg.HostsAddr != "" {
 		if tln, err = listenTLS(ctx, httpserver.ListenSetting{Name: "HOSTS_LISTEN_ADDR", Addr: cfg.HostsAddr}); err != nil {
-			log.Error("The control plane could not open its TLS host listener", "error", err)
+			log.Error("controlplane.host_listener.open_failed", "error", err)
 			return 1
 		}
 		// ServeTLS closes it too; a second Close is harmless.
@@ -116,7 +113,7 @@ func serveControlPlane(ctx context.Context, stderr io.Writer) int {
 	code := servePool(runCtx, &cpRun{cfg: cfg, metrics: m, health: hc, ops: ops.Addr(), tls: tln, log: log, level: level})
 	stopOps()
 	if err := <-opsDone; err != nil {
-		log.Error("The control plane's ops listener stopped on a failure", "error", err)
+		log.Error("controlplane.ops_listener.failed", "error", err)
 		code = 1
 	}
 	return code
@@ -141,17 +138,17 @@ func servePool(ctx context.Context, r *cpRun) int {
 	folder := filepath.Join(r.cfg.DataDir, store.Folder)
 	saved, err := newCopies(r.cfg.DataDir, r.log)
 	if err != nil {
-		r.log.Error("The control plane could not prepare its backups", "error", err)
+		r.log.Error("backup.setup.failed", "error", err)
 		return 1
 	}
 	saved.carryOut(ctx, r.log)
 	st, err := store.Open(ctx, r.cfg.DataDir, store.Options{Log: r.log, Build: version})
 	switch {
 	case errors.Is(err, sqlitestore.ErrLocked):
-		r.log.Error("Another program has the control plane's store open", "folder", folder, "error", err)
+		r.log.Error("store.files.in_use", "detail", "another program has the store open, so this one does not start", "folder", folder, "error", err)
 		return 1
 	case errors.Is(err, sqlitestore.ErrNotMounted):
-		r.log.Error("The control plane does not start without its data folder", "folder", r.cfg.DataDir, "help", storecmd.Explain("manade", err))
+		r.log.Error("store.folder.not_mounted", "folder", r.cfg.DataDir, "detail", storecmd.Explain("manade", err))
 		return 1
 	case err != nil && ctx.Err() != nil: // a stop says nothing about the files
 		return 0
@@ -161,7 +158,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 	saved.opened(ctx, st, r.log)
 	code := serveStore(ctx, r, st, saved)
 	if err := st.Close(); err != nil {
-		r.log.Error("The control plane's store did not close cleanly", "folder", folder, "error", err)
+		r.log.Error("store.files.close_failed", "folder", folder, "error", err)
 		return 1
 	}
 	return code
@@ -171,7 +168,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 // ends: /healthz names the reason, the log the error, and the files are left
 // as they were.
 func outage(ctx context.Context, r *cpRun, folder string, err error) int {
-	r.log.Error("The control plane's store cannot open, so the control plane serves nothing until the store is repaired or replaced and it restarts",
+	r.log.Error("store.files.open_failed", "detail", "nothing is served until the store is repaired or replaced and the control plane restarts",
 		"folder", folder, "error", err, "ops", r.ops.String(), "help", storecmd.Explain("manade", err))
 	r.health.outage(err)
 	<-ctx.Done()
@@ -192,24 +189,24 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	secrets := secretsOf(keys)
 	source, err := newFeed(r, st, secrets)
 	if err != nil {
-		r.log.Error("The control plane could not build its way to GitHub", "error", err)
+		r.log.Error("controlplane.github.failed", "detail", "the way to GitHub could not be built", "error", err)
 		return 1
 	}
 	defer source.close(ctx)
 	first, err := source.first(ctx)
 	if err != nil {
-		r.log.Error("The control plane could not work out whom it serves", "error", err)
+		r.log.Error("controlplane.accounts.failed", "detail", "manade could not work out whom it serves", "error", err)
 		return 1
 	}
-	hostsSocket, adminSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath), cmp.Or(r.cfg.AdminSocket, admin.SocketPath)
+	hostsSocket, adminSocket := cmp.Or(r.cfg.HostsSocket, hostlink.SocketPath), r.cfg.AdminSocket
 	ln, err := listenHosts(hostsSocket)
 	if err != nil {
-		r.log.Error("The control plane could not listen for its hosts", "socket", hostsSocket, "error", err)
+		r.log.Error("controlplane.hosts_socket.open_failed", "socket", hostsSocket, "error", err)
 		return 1
 	}
 	aln, err := listenAdmin(ownersock.Config{Path: adminSocket, Logger: r.log})
 	if err != nil {
-		r.log.Error("The control plane could not open its admin socket", "socket", adminSocket, "error", err)
+		r.log.Error("controlplane.admin_socket.open_failed", "socket", adminSocket, "error", err)
 		return 1
 	}
 	// httpserver.Run closes it too; a second Close is harmless.
@@ -221,14 +218,14 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	poolCtx, stopPool := context.WithCancel(ctx)
 	defer stopPool()
 	saved.restart.Store(new(func() {
-		r.log.Info("The control plane ends, and its next start brings back what somebody has asked for")
+		r.log.Info("controlplane.service.restarting", "detail", "somebody has asked to bring something back, which the next start tries")
 		stopPool()
 	}))
 	after, stopAfter := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopAfter()
 	hosts, err := startHosts(ctx, r, st, secrets)
 	if err != nil {
-		r.log.Error("The control plane could not start its enrolment", "error", err)
+		r.log.Error("enrol.service.failed", "error", err)
 		return 1
 	}
 	srv := hosts.srv
@@ -245,17 +242,12 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}}
 	ports, err = openAPI(ctx, r, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
 	if err != nil {
-		r.log.Error("The control plane could not open its API", "error", err)
+		r.log.Error("api.service.failed", "error", err)
 		return 1
 	}
 	defer ports.end(ctx, r.log)
 	keeper := history.NewHousekeeper(st, source.config.Load, r.log)
-	onServer := http.NewServeMux()
-	onServer.Handle("/", admin.Handler(&admin.Options{
-		CreateToken: hosts.enrol.CreateToken, HostAddress: func() string { return source.config.Load().Installation.HostAddress }, Log: r.log,
-	}))
-	onServer.Handle(accessadmin.Path, accessadmin.Handler(accessadmin.Config{Program: "manade", Accounts: ports.accounts, Logger: r.log}))
-	adm := httpserver.New(onServer)
+	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: "manade", Accounts: ports.accounts, Logger: r.log}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.All, Housekeeping: keeper.Due})
 	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})
@@ -301,7 +293,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 		running = append(running, "hosts_listen", r.tls.Addr().String())
 	}
 	running = append(running, ports.where()...)
-	r.log.Info("The control plane is running", running...)
+	r.log.Info("controlplane.service.ready", running...)
 	<-poolCtx.Done()
 	r.health.beginDrain()
 	drainHook()
@@ -328,7 +320,7 @@ func (l *loops) start(what string, run func() error) {
 	l.wg.Go(func() {
 		defer l.open.Delete(what)
 		if err := run(); err != nil {
-			l.log.Error("The control plane's "+what+" stopped on a failure", "error", err)
+			l.log.Error("controlplane.part.failed", "part", what, "error", err)
 			l.failed.Store(true)
 			l.stop()
 		}
@@ -350,7 +342,7 @@ func (l *loops) wait() int {
 	case <-done:
 	case <-time.After(endWait):
 		l.open.Range(func(what, _ any) bool {
-			l.log.Error("A part of the control plane did not end, so it ends without that", "part", what, "after", endWait)
+			l.log.Error("controlplane.part.not_ended", "detail", "the control plane ends without waiting for it any longer", "part", what, "after", endWait)
 			return true
 		})
 		return 1

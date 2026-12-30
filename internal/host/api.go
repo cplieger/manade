@@ -170,11 +170,11 @@ func (s *supervisor) status(ctx context.Context) hostapi.Status {
 	if u, err := platform.DataUsage(dataRoot); err == nil {
 		st.Data = hostapi.DataStatus{Size: hostapi.BytesOf(u.Size), Free: hostapi.BytesOf(u.Free)}
 	} else {
-		s.log.Warn("Reading the data volume's usage failed", "error", err)
+		s.log.Warn("host.disk_usage.read_failed", "error", err)
 	}
 	cg, err := platform.Read(platform.System)
 	if err != nil {
-		s.log.Warn("Reading the host's cgroup failed", "error", err)
+		s.log.Warn("host.cgroup.read_failed", "error", err)
 		return st
 	}
 	st.Limits = hostapi.HostLimits{
@@ -194,7 +194,7 @@ func (s *supervisor) oomStatus(ctx context.Context, cg *platform.Cgroup) hostapi
 	}
 	total, err := s.oom.Observe(ctx, cg.OOMKills)
 	if err != nil {
-		s.log.Warn("Saving the OOM kill total failed; the next status saves it", "error", err)
+		s.log.Warn("host.oom_total.save_failed", "detail", "the next status saves it", "error", err)
 	}
 	kills := hostapi.CountOf(total)
 	st.Kills = &kills

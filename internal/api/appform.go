@@ -154,7 +154,7 @@ func notFetched(ctx context.Context, o *Options, err error, form *appform.Taken)
 
 // keyLost is what somebody hears whose App stands at GitHub, perhaps, and has no key here.
 func keyLost(ctx context.Context, o *Options, err error, page string) error {
-	cmp.Or(o.Log, slog.Default()).ErrorContext(ctx, "The key of a new GitHub App is lost, so somebody has to make another one on the App's page", "page", page, "error", err)
+	cmp.Or(o.Log, slog.Default()).ErrorContext(ctx, "connection.app_key.lost", "detail", "somebody has to make another key on the App's page", "page", page, "error", err)
 	at := codes.AppAt{Page: page}
 	if _, atGitHub := errors.AsType[*forgeapi.Error](err); atGitHub {
 		at.Problem = accounts.ProblemOf(err)

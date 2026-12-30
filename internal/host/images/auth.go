@@ -31,7 +31,7 @@ var errAuth = errors.New("registry credentials")
 // registry.
 func (m *Manager) auth(ctx context.Context, ref string) (string, error) {
 	if v := m.regAuth.Value.Reveal(); v != "" {
-		return encodeAuth([]byte(v), ref, "MANADE_REGISTRY_AUTH")
+		return encodeAuth([]byte(v), ref, "REGISTRY_AUTH")
 	}
 	path := m.regAuth.File
 	if path == "" {
@@ -39,9 +39,9 @@ func (m *Manager) auth(ctx context.Context, ref string) (string, error) {
 	}
 	b, err := filesafe.ReadBounded(ctx, path, authLimit)
 	if err != nil {
-		return "", fmt.Errorf("%w: MANADE_REGISTRY_AUTH_FILE could not be read", errAuth)
+		return "", fmt.Errorf("%w: REGISTRY_AUTH_FILE could not be read", errAuth)
 	}
-	return encodeAuth(b, ref, "MANADE_REGISTRY_AUTH_FILE")
+	return encodeAuth(b, ref, "REGISTRY_AUTH_FILE")
 }
 
 // clientConfig is the part of a Docker client config (~/.docker/config.json)

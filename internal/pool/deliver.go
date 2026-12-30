@@ -44,11 +44,11 @@ func (g *generation) deliver(ctx context.Context, i int, st *hostapi.Status) {
 	case err != nil:
 		g.d.Metrics.HostLinkError(h.cfg.Name)
 		if news(&h.undelivered, err.Error()) {
-			g.log.Warn("Sending a host its settings failed, so they are sent again at the next pass", "host", h.cfg.Name, "error", err)
+			g.log.Warn("pool.host_settings.send_failed", "detail", "they are sent again at the next pass", "host", h.cfg.Name, "error", err)
 		}
 	default:
 		h.judgedAt, h.undelivered = g.now(), ""
-		g.log.Info("Sent a host its settings", "host", h.cfg.Name, "revision", int64(want.Body.Revision), "applies", string(ans.Applies))
+		g.log.Info("pool.host_settings.sent", "host", h.cfg.Name, "revision", int64(want.Body.Revision), "applies", string(ans.Applies))
 		wake(h.wake)
 	}
 }
@@ -71,7 +71,7 @@ func (g *generation) tellRefusal(h *host, held *hostapi.SectionStatus, want stri
 	case r != nil && r.Hash == want:
 		why := &hostapi.SectionRefusedError{Errors: r.Errors}
 		if news(&h.refusal, why.Error()) {
-			g.log.Error("A host refuses its settings, so it takes no job; they are sent again every few minutes", "host", h.cfg.Name, "error", textsafe.NewUntrusted(why.Error()))
+			g.log.Error("pool.host_settings.refused", "detail", "the host takes no job; the settings are sent again every few minutes", "host", h.cfg.Name, "error", textsafe.NewUntrusted(why.Error()))
 		}
 	case r == nil && held.State == hostapi.SectionRunning && held.Hash == want:
 		h.refusal = ""

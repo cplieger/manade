@@ -176,7 +176,7 @@ func (s *supervisor) save(ctx context.Context) error {
 		return nil
 	}
 	s.saveFailures.Add(1)
-	s.log.Error("The host's state was not saved", "error", err)
+	s.log.Error("host.state.save_failed", "error", err)
 	if errors.Is(err, errNotDurable) {
 		return nil
 	}
@@ -216,10 +216,10 @@ func (s *supervisor) keepSaving(ctx context.Context) {
 		if s.unsaved {
 			err := s.save(ctx)
 			if !s.unsaved {
-				s.log.Info("The host's state was saved")
+				s.log.Info("host.state.saved")
 			}
 			if err == nil && s.restartOwed {
-				s.log.Warn("The host saved the state its failed boot left, so it restarts into a fresh namespace")
+				s.log.Warn("host.state.restart_needed", "detail", "the failed boot left the network changed, so the host restarts with a fresh one")
 				s.restartOwed = false
 				s.cancelRun(s.restart())
 			}
@@ -336,7 +336,7 @@ func (s *supervisor) deliverFirst(ctx context.Context, next *accepted) (hostapi.
 	s.phase.Store(phaseBooting)
 	s.publish()
 	s.arrived <- next
-	s.log.Info("The host received its first section and boots on it", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
+	s.log.Info("host.section.first_received", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 	return s.answer(), nil
 }
 
@@ -348,7 +348,7 @@ func (s *supervisor) deliverFirst(ctx context.Context, next *accepted) (hostapi.
 func (s *supervisor) firstRefusals(ctx context.Context, h *config.Host) ([]hostapi.SectionProblem, error) {
 	out, err := bootRefusals(ctx, s.seams, h)
 	if err != nil {
-		s.log.Warn("The host could not read its network's facts, so its boot judges the section", "error", err)
+		s.log.Warn("host.network_facts.read_failed", "detail", "the boot that follows now judges the section", "error", err)
 		return nil, nil
 	}
 	if len(out) > 0 {
@@ -421,7 +421,7 @@ func (s *supervisor) keepHeld(next *accepted) {
 	if p := s.pending; p != nil && p.next.hash == next.hash {
 		p.next = next
 		if p.failure != "" {
-			s.log.Info("The section whose apply failed was delivered again, so the host tries it now", "hash", next.hash)
+			s.log.Info("host.section.tried_again", "detail", "it was delivered once more after it could not be applied", "hash", next.hash)
 			p.retryAt = time.Now()
 			s.wake()
 		}
@@ -429,7 +429,7 @@ func (s *supervisor) keepHeld(next *accepted) {
 	}
 	s.running = next
 	if s.pending != nil {
-		s.log.Info("The section delivered is the one the host runs, so the section left pending is dropped", "hash", next.hash)
+		s.log.Info("host.section.pending_dropped", "detail", "the section delivered is the one that runs", "hash", next.hash)
 		s.clearPending()
 	}
 }
@@ -462,7 +462,7 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 			reason, why = hostapi.ReasonRestartPending, "the host restarts to apply a change of dns, egress.open, egress.ipv6, network.subnet or a dial address in an address family its namespace lacks"
 		}
 		s.runners.holdEgress(reason, why+" once every runner on it has exited or been removed")
-		s.log.Warn("The host takes no start until its runners have ended, then applies the new section", "hash", next.hash, "reason", reason)
+		s.log.Warn("host.section.waiting", "detail", "the host takes no start until its runners have ended, then applies the new section", "hash", next.hash, "reason", reason)
 		s.wake()
 	}
 	return nil
@@ -472,7 +472,7 @@ func (s *supervisor) applyRow(ctx context.Context, next *accepted, r row) error 
 func (s *supervisor) applyNow(next *accepted) {
 	s.running = next
 	s.apply(next.cfg, next.host)
-	s.log.Info("The host applied its section", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
+	s.log.Info("host.section.applied", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 }
 
 // wake wakes changes.
@@ -515,7 +515,7 @@ func (s *supervisor) applyPending(ctx context.Context) error {
 		return nil
 	}
 	if p.row == rowRestart {
-		s.log.Warn("The host is restarting to apply settings", "hash", p.next.hash, "revision", slog.Int64Value(int64(p.next.raw.Revision)))
+		s.log.Warn("host.section.restarting", "detail", "the host restarts to apply its settings", "hash", p.next.hash, "revision", slog.Int64Value(int64(p.next.raw.Revision)))
 		return s.restart()
 	}
 	// The rebuild may wait out a running probe and GitHub's domain list, so
@@ -580,7 +580,7 @@ func (s *supervisor) failed(p *pendingSection, err error) {
 	p.retry = time.AfterFunc(wait, s.wake)
 	s.pending = p
 	s.runners.failEgress("the section's egress failed to apply, so the host kept its old egress and takes no start until it applies: " + p.failure)
-	s.log.Error("The host kept its old egress after the section failed to apply, and tries again", "error", p.failure, "retry_in", wait, "fails", p.fails)
+	s.log.Error("host.section.apply_failed", "detail", "the host keeps the egress it had, and tries again", "error", p.failure, "retry_in", wait, "fails", p.fails)
 }
 
 // clearPending drops the pending section and takes starts again;
@@ -609,7 +609,11 @@ func (s *supervisor) refuse(sec *hostapi.Section, sr *hostapi.SectionRefusedErro
 	hash, _ := sec.Hash()
 	s.refused = &hostapi.SectionRefusal{At: time.Now(), Hash: hash, Errors: sr.Errors}
 	s.publish()
-	s.log.Warn("The host refused a section and runs the one it had", "error", textsafe.NewUntrusted(sr.Error()))
+	goesOn := "the host waits for another section"
+	if s.running != nil {
+		goesOn = "the host runs the section it had"
+	}
+	s.log.Warn("host.section.refused", "detail", goesOn, "error", textsafe.NewUntrusted(sr.Error()))
 }
 
 // publish stores the section's status for status reads; sectionMu is held.

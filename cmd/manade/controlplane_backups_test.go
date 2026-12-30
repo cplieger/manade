@@ -92,7 +92,7 @@ func makeOwner(t *testing.T, out *syncBuffer, dataDir string) *caller {
 	t.Helper()
 	code, _ := onTheServer(t, out, "setup-token")
 	person, _ := ports(t, out, dataDir)
-	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""), http.StatusOK)
+	person.twoFactors(t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""))
 	return person
 }
 
@@ -111,12 +111,15 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 		put  func(dir, share string) error
 		code bool
 	}{
-		"nothing":          {put: func(_, share string) error { return os.Remove(share) }},
-		"an empty share":   {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "lost+found"), 0o700) }},
-		"a share in use":   {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "manade"), 0o700) }, code: true},
-		"a broken share":   {put: func(_, share string) error { return errors.Join(os.Remove(share), os.WriteFile(share, nil, 0o600)) }, code: true},
-		"a backup":         {put: func(dir, _ string) error { return os.CopyFS(filepath.Join(dir, "backups"), os.DirFS(of.Dir)) }, code: true},
-		"a replaced store": {put: func(string, string) error { return resetStore() }, code: true},
+		"nothing":        {put: func(_, share string) error { return os.Remove(share) }},
+		"an empty share": {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "lost+found"), 0o700) }},
+		"a share of others": {put: func(_, share string) error {
+			return errors.Join(os.Mkdir(filepath.Join(share, "photos"), 0o700), os.WriteFile(filepath.Join(share, "readme.txt"), nil, 0o600))
+		}},
+		"an old backup on the share": {put: func(_, share string) error { return os.CopyFS(filepath.Join(share, "nas"), os.DirFS(of.Dir)) }, code: true},
+		"a broken share":             {put: func(_, share string) error { return errors.Join(os.Remove(share), os.WriteFile(share, nil, 0o600)) }, code: true},
+		"a backup":                   {put: func(dir, _ string) error { return os.CopyFS(filepath.Join(dir, "backups"), os.DirFS(of.Dir)) }, code: true},
+		"a replaced store":           {put: func(string, string) error { return resetStore() }, code: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, share := t.TempDir(), filepath.Join(t.TempDir(), "share")
@@ -137,6 +140,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			saved.opened(t.Context(), st, slog.New(slog.DiscardHandler))
 			run, secrets, p := &cpRun{cfg: &config.ControlPlane{DataDir: dir}, log: slog.New(slog.DiscardHandler)}, settings.NewSecrets(sealed.NewEphemeral()), &apiPorts{}
 			source, err := newFeed(run, st, secrets)
 			if err != nil {
@@ -148,10 +152,22 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			}
 			defer func() { _ = p.close(t.Context()) }()
 			home := account.Client{Host: "192.168.177.2:29260", Secure: true, Direct: true, Peer: netip.MustParseAddr("192.168.177.20")}
-			for range 2 {
-				if s, err := p.people.State(t.Context(), home); err != nil || !s.SetupRequired || s.SetupTokenRequired != tc.code {
-					t.Errorf("at home the setup says %+v, %v; want the code asked for: %v", s, err, tc.code)
+			asks := func(want bool) {
+				t.Helper()
+				if s, err := p.people.State(t.Context(), home); err != nil || !s.SetupRequired || s.SetupTokenRequired != want {
+					t.Errorf("at home the setup says %+v, %v; want the code asked for: %v", s, err, want)
 				}
+			}
+			asks(tc.code)
+			if _, err := saved.Run(t.Context(), backup.Nightly, ""); err != nil {
+				t.Fatal(err)
+			}
+			asks(tc.code)                                     // whatever manade has kept itself by now
+			if err := os.MkdirAll(share, 0o700); err == nil { // somebody copies an old one there meanwhile
+				if err := os.WriteFile(filepath.Join(share, "manade-20260101T000000Z.db"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				asks(true)
 			}
 		})
 	}
@@ -270,10 +286,10 @@ func TestAPersonBringsABackupBack(t *testing.T) {
 	var acts []string
 	for _, l := range read[httpwire.List[wire.JournalLine]](t, ask(http.MethodGet, "/api/journal", nil), http.StatusOK).Items {
 		if strings.HasPrefix(l.Action, "backup_") {
-			acts = append(acts, l.Action+" "+l.Subject+" by "+l.By.Name)
+			acts = append(acts, l.Action+" "+l.Outcome+" "+l.Subject+" by "+l.By.Name)
 		}
 	}
-	if want := []string{"backup_delete " + string(first) + " by alice@home.example", "backup_restore " + string(first) + " by alice@home.example"}; !slices.Equal(acts, want) {
+	if want := []string{"backup_delete asked " + string(first) + " by alice@home.example", "backup_restore asked " + string(first) + " by alice@home.example"}; !slices.Equal(acts, want) {
 		t.Errorf("the journal has %q, want %q", acts, want)
 	}
 	if code := stop(); code != 0 {

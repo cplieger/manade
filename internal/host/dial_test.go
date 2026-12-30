@@ -99,7 +99,7 @@ func TestTheHostsSocketIsDialledForOneUserAlone(t *testing.T) {
 		if got := received(t, ln); got != "" {
 			t.Errorf("the socket's server read %q, want nothing", got)
 		}
-		if got := connerr.Wrap("dialing the control plane", err).Error(); !strings.Contains(got, "not opened by user 65532") || !strings.Contains(got, "join token") {
+		if got := connerr.Wrap("dialing the control plane", err).Error(); !strings.Contains(got, "not opened by user 65532") || !strings.Contains(got, "join code") {
 			t.Errorf("the log's error = %q, want the user it asks for and the other way in", got)
 		}
 	})

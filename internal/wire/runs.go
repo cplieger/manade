@@ -136,6 +136,8 @@ type JournalLine struct {
 	// Action is a code, such as settings_saved, and Subject what it was done to.
 	Action  string `json:"action"`
 	Subject string `json:"subject"`
+	// Outcome is done, or asked for an act that could still be refused or fail then, such as
+	// those on the backups: backups.state and the lists say what came of it.
 	Outcome string `json:"outcome"`
 	ID      RunID  `json:"id"`
 }
@@ -150,8 +152,7 @@ type Doer struct {
 // DoerKind is what somebody is who did something.
 type DoerKind string
 
-// Values are a person, a program with a key, a machine, a command on the server, and
-// manade itself.
+// Values are a person, a program with a key, a machine, and manade itself.
 func (DoerKind) Values() []string {
-	return []string{"person", "api_key", "host", "admin_socket", "pool"}
+	return []string{"person", "api_key", "host", "pool"}
 }

@@ -23,7 +23,7 @@ func controlPlaneDialer() *net.Dialer {
 
 // errSocketServer is a hosts socket the control plane may not have opened.
 var errSocketServer = connerr.Fixed("the hosts socket was not opened by user " + strconv.Itoa(hostlink.SocketUID) +
-	"; run the control plane as its image's own user, without user remapping, or connect this host with a join token")
+	"; run the control plane as its image's own user, without user remapping, or connect this host with a join code")
 
 // dialSocket dials the control plane's socket at path. It closes the
 // connection before the first byte unless the kernel names serverUID as the

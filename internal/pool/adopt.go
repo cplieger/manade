@@ -22,7 +22,7 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 	if sc == nil && lr.State != hostapi.StateExited && lr.State != hostapi.StateFailed {
 		// GitHub cannot be asked whether it has a job, and its next would be a
 		// stranger's.
-		g.log.Warn("A runner's repository is not to be seen any more, so it is removed",
+		g.log.Warn("pool.runner.repository_gone", "detail", "the repository is not to be seen any more, so the runner is removed",
 			"host", g.hosts[i].cfg.Name, "scope", lr.Scope, "profile", lr.Profile, "runner", lr.Name)
 		return g.remove(ctx, i, lr.Name)
 	}
@@ -102,7 +102,7 @@ func (g *generation) holdUnread(ctx context.Context, i int, a *action, err error
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if _, held := g.l.strays[a.lr.Name]; !held {
-		g.log.Warn("GitHub did not answer for a runner no record holds, so its room is kept and each pass asks again",
+		g.log.Warn("pool.runner.unknown", "detail", "GitHub did not answer for a runner that no record holds, so its room is kept and each pass asks again",
 			"host", g.hosts[i].cfg.Name, "scope", g.nameOf(a.lr.Scope), "runner", a.lr.Name, "error", err)
 	}
 	g.holdStray(i, &a.lr, true)
@@ -129,7 +129,7 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 	rr.id, rr.instance, rr.answered, rr.counted, rr.created = int64(lr.RunnerID), a.inst, a.begin, state == busy, g.now()
 	rr.repository = g.reg.before.of(lr.Name)
 	g.l.settle(g.now())
-	g.log.Info("Adopted a runner", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name, "state", string(lr.State))
+	g.log.Info("pool.runner.adopted", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name, "state", string(lr.State))
 }
 
 // holdStray gives a runner no scale set holds its reservation, and with recheck
