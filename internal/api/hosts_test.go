@@ -170,7 +170,15 @@ func TestTheLimitsOfAMachine(t *testing.T) {
 	if h.Limits == nil || !h.Limits.Internet || h.Limits.Open || h.Limits.IPv6 || !slices.Equal(h.Limits.Private, []netip.Prefix{private}) || h.Limits.Blocked == nil {
 		t.Fatalf("limits %+v, want the internet and one private network", h.Limits)
 	}
-	w := a.serve(a.tagged(t, http.MethodPut, "/hosts/default", h.Tag, `{"value":{"network":{"subnet":"","dns":["192.168.1.1","192.168.2.1"],"egress":{"internet":true,"ipv6":false,"open":false,"allow":[],"block6":[]}}}}`))
+	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+		return h.PutHostSeen("default", &store.HostSeen{Ceiling: &config.Ceiling{Open: true, NoInternet: true, Private: []netip.Prefix{private}}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if l := a.host(t, "default").Limits; l == nil || l.Open || l.Internet {
+		t.Errorf("limits %+v, want no open network where the internet is not allowed", l)
+	}
+	w := a.serve(a.tagged(t, http.MethodPut, "/hosts/default", h.Tag, `{"value":{"network":{"subnet":"","dns":["192.168.1.1","192.168.2.1"],"egress":{"internet":false,"ipv6":false,"open":false,"allow":[],"block6":[]}}}}`))
 	if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || len(e.Fields) != 1 || e.Fields[0].Path != "value.network.dns[1]" || e.Fields[0].Code != "host_forbids" {
 		t.Errorf("a network beyond them: %d %s, want its field refused", w.Code, w.Body)
 	}

@@ -125,7 +125,7 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 	if err != nil {
 		return nil, err
 	}
-	limits, err := ceilings(ctx, q)
+	limits, err := ceilings(ctx, q, now())
 	if err != nil {
 		return nil, err
 	}

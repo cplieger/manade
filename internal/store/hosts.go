@@ -149,7 +149,9 @@ func (h *HistoryTx) HostSeen(host string) (HostSeen, bool, error) {
 }
 
 // ceilings answers what each host that has ever said so lets the settings give its jobs.
-func ceilings(ctx context.Context, q sqlitestore.Queryer) (map[string]*config.Ceiling, error) {
+// Under a name with an open join code another computer is about to come, so what the one
+// before had said counts no more.
+func ceilings(ctx context.Context, q sqlitestore.Queryer, now time.Time) (map[string]*config.Ceiling, error) {
 	type row struct {
 		host    string
 		ceiling config.Ceiling
@@ -160,7 +162,8 @@ func ceilings(ctx context.Context, q sqlitestore.Queryer) (map[string]*config.Ce
 			err = json.Unmarshal([]byte(text), &r.ceiling)
 		}
 		return r, err
-	}, `select host, seen -> '$.ceiling' from host_seen where seen -> '$.ceiling' is not null`)
+	}, `select host, seen -> '$.ceiling' from host_seen
+		where seen -> '$.ceiling' is not null and host not in (select host from joins where used_at is null and expires_at > ?)`, ms(now))
 	out := make(map[string]*config.Ceiling, len(all))
 	for i := range all {
 		out[all[i].host] = &all[i].ceiling

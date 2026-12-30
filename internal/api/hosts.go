@@ -380,7 +380,7 @@ func hostViews(ctx context.Context, o *Options) ([]host, error) {
 			State: wire.HostState{Is: "disconnected", Profiles: []string{}, JoinedAt: known.Pins[name].EnrolledAt, JoinEndsAt: known.Joins[name]},
 		}
 		if c := known.Limits[name]; c != nil {
-			v.Limits = &wire.HostLimits{Private: append([]netip.Prefix{}, c.Private...), Blocked: append([]netip.Prefix{}, c.Block...), Internet: !c.NoInternet, IPv6: c.IPv6, Open: c.Open}
+			v.Limits = &wire.HostLimits{Private: append([]netip.Prefix{}, c.Private...), Blocked: append([]netip.Prefix{}, c.Block...), Internet: !c.NoInternet, IPv6: c.IPv6, Open: c.Open && !c.NoInternet}
 		}
 		if i := slices.IndexFunc(snap.Hosts, func(h pool.HostView) bool { return h.Host == name }); i >= 0 {
 			stateOf(&v.State, &snap.Hosts[i])

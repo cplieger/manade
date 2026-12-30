@@ -88,7 +88,7 @@ type Overview struct {
 	Pins  map[string]Pin
 	Joins map[string]time.Time
 	// Limits are what the start file of each host lets the settings give its jobs, of
-	// those that have ever said so.
+	// those that have said so and that no other computer is about to replace.
 	Limits map[string]*config.Ceiling
 	GitHub
 }
@@ -108,7 +108,7 @@ func (s *Store) Overview(ctx context.Context) (o Overview, err error) {
 		if o.Joins, err = joins(t, now()); err != nil {
 			return err
 		}
-		o.Limits, err = ceilings(t.ctx, t)
+		o.Limits, err = ceilings(t.ctx, t, now())
 		return err
 	})
 	return o, err

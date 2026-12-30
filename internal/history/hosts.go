@@ -57,12 +57,13 @@ func factsOf(st *hostapi.Status) facts {
 	return f
 }
 
-// ceilingOf answers what c lets the settings give the host's jobs.
+// ceilingOf answers what c lets the settings give the host's jobs, nil where that is more
+// than a row keeps: judged by half of it, a save could be refused for nothing.
 func ceilingOf(c *hostapi.Ceiling) *config.Ceiling {
-	return &config.Ceiling{
-		Private: c.AllowPrivate[:min(len(c.AllowPrivate), checksMax)], Block: c.Block[:min(len(c.Block), checksMax)],
-		Open: c.AllowOpen, NoInternet: !c.AllowInternet, IPv6: c.AllowIPv6,
+	if max(len(c.AllowPrivate), len(c.Block)) > checksMax {
+		return nil
 	}
+	return &config.Ceiling{Private: c.AllowPrivate, Block: c.Block, Open: c.AllowOpen, NoInternet: !c.AllowInternet, IPv6: c.AllowIPv6}
 }
 
 // State queues host's state for its write.

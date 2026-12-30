@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/core/errcode"
 	library "github.com/cplieger/go/sqlitestore/settings"
@@ -127,6 +128,15 @@ func TestASaveBeyondAHostsLimits(t *testing.T) {
 	}
 	if o, err := s.Overview(t.Context()); err != nil || !reflect.DeepEqual(o.Limits, map[string]*config.Ceiling{"default": {}}) {
 		t.Errorf("the limits are %+v, %v; want those of default", o.Limits, err)
+	}
+
+	if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
+		return e.PutJoin([]byte("code"), &Join{Name: "default", CreatedAt: now(), ExpiresAt: now().Add(time.Hour)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if bad := change(t, s, set("default", true)); bad != nil {
+		t.Errorf("while another computer is about to take its name: %q, want it saved", bad)
 	}
 
 	history(t, s, func(h *HistoryTx) error { return h.PutHostSeen("nas", &HostSeen{Ceiling: &config.Ceiling{}}) })
