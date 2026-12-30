@@ -347,7 +347,7 @@ func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding, ex
 		if len(stopped[name]) > 0 || !used {
 			continue
 		}
-		if why := unready(&f.Pool, name, excused); why != "" {
+		if why := f.unready(name, excused); why != "" {
 			cs.add(codeProfileNotReady, name, time.Time{}).SetText(factReason, health.Text(why))
 		}
 		if runner, ends := f.endingRunner(name, excused); !ends.IsZero() && time.Until(ends) < runnerNotice {
@@ -383,25 +383,40 @@ func (f *Facts) endingRunner(name string, excused map[string]bool) (runner strin
 
 // unready is why no host can start a job of the profile name, empty where one can, or
 // where all that could are excused.
-func unready(snap *pool.Snapshot, name string, excused map[string]bool) string {
-	why := reasonNoHost
-	for i := range snap.Hosts {
-		h := &snap.Hosts[i]
-		if !slices.Contains(h.Profiles, name) {
-			continue
-		}
+func (f *Facts) unready(name string, excused map[string]bool) string {
+	hosts := f.hostsOf(name)
+	if len(hosts) == 0 {
+		return reasonNoHost
+	}
+	needs := f.Known.Settings.Settings.Profiles[name].Architecture
+	hosts = slices.DeleteFunc(hosts, func(h *pool.HostView) bool { return h.Seen != nil && !needs.Fits(h.Seen.Architecture) })
+	if len(hosts) == 0 {
+		return string(hostapi.ReasonOtherArchitecture)
+	}
+	why := ""
+	for _, h := range hosts {
 		reason := unreadyOn(h, name)
 		if reason == "" {
 			return ""
 		}
 		if excused[h.Host] {
-			reason = ""
+			continue
 		}
-		if why == reasonNoHost || why == "" || why == reasonNoHostReady && reason != "" {
+		if why == "" || why == reasonNoHostReady {
 			why = reason
 		}
 	}
 	return why
+}
+
+// hostsOf are the hosts that the profile name names.
+func (f *Facts) hostsOf(name string) (out []*pool.HostView) {
+	for i := range f.Pool.Hosts {
+		if h := &f.Pool.Hosts[i]; slices.Contains(h.Profiles, name) {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // unreadyOn is why h can start no job of the profile name, empty where it can.

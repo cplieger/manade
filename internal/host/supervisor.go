@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -608,7 +609,7 @@ func (s *supervisor) build(ctx context.Context, h *config.Host, sv *served, ms [
 	s.images = images.New(&images.Config{
 		Daemon: s.dk, Host: h, Refresh: sv.Config.Pool.ImageRefresh.Duration(), RegistryAuth: s.self.RegistryAuth, Lookup: lookupRegistry, ByName: s.net.gitHubName, Log: s.log,
 		Keep:    images.Keep{Runner: func(n string) bool { return s.runners.holds(n) }, ProbeLeftover: func(r string) bool { return s.prober.Leftover(r) }},
-		Version: s.opts.Version, StateDir: stateDir, Binary: binaryPath, Profiles: sv.Profiles,
+		Version: s.opts.Version, Architecture: runtime.GOARCH, StateDir: stateDir, Binary: binaryPath, Profiles: sv.Profiles,
 		Tidied: func() { s.runners.tidied() },
 	})
 	runnerCgroups, err := platform.OpenRunnerCgroups(platform.System, ms, jobspec.CgroupDir)

@@ -85,6 +85,8 @@ type Config struct {
 	Profiles []*config.Profile
 	// Refresh is how often a moving tag is asked for again, above 0.
 	Refresh time.Duration
+	// Architecture is the machine's processor, as Go names it.
+	Architecture string
 }
 
 // Manager holds each profile's image in service. Its methods are safe for
@@ -101,6 +103,7 @@ type Manager struct {
 	regAuth  config.RegistryAuth
 	refs     map[string]*ref
 	version  string
+	arch     string
 	binary   string
 	rec      record
 	probeID  string
@@ -140,6 +143,8 @@ type profile struct {
 	// missing is an image the daemon lost, until another comes into
 	// service.
 	missing bool
+	// other is a profile whose jobs need another processor. Nothing is asked for it.
+	other bool
 }
 
 func (p *profile) ready() bool { return p.id != "" && p.ref.refused == nil }
@@ -148,7 +153,7 @@ func (p *profile) ready() bool { return p.id != "" && p.ref.refused == nil }
 func New(cfg *Config) *Manager {
 	m := &Manager{
 		daemon: cfg.Daemon, lookup: cfg.Lookup, byName: cfg.ByName, log: cfg.Log, keep: cfg.Keep, tidied: cfg.Tidied,
-		version: cfg.Version, binary: cfg.Binary, wake: make(chan struct{}, 1), regAuth: cfg.RegistryAuth,
+		version: cfg.Version, arch: cfg.Architecture, binary: cfg.Binary, wake: make(chan struct{}, 1), regAuth: cfg.RegistryAuth,
 		rec: record{path: recordPath(cfg.StateDir)}, checking: map[string]int{},
 	}
 	m.set(cfg.Host, cfg.Refresh, cfg.Profiles)
@@ -166,6 +171,10 @@ func (m *Manager) set(h *config.Host, refresh time.Duration, profiles []*config.
 	m.profiles = m.profiles[:0:0]
 	for _, c := range profiles {
 		name := jobspec.ImageRef(c, m.version)
+		if !c.Architecture.Fits(m.arch) {
+			m.profiles = append(m.profiles, &profile{cfg: c, ref: &ref{name: name}, other: true})
+			continue
+		}
 		r, ok := refs[name]
 		if !ok {
 			r = m.refs[name]
@@ -341,6 +350,8 @@ func (m *Manager) Status() []hostapi.ProfileStatus {
 			Runner: p.agent.runner, CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: hostapi.CountOf(p.failures),
 		}
 		switch {
+		case p.other:
+			s.Reason, s.Detail = hostapi.ReasonOtherArchitecture, "the jobs need "+string(p.cfg.Architecture)+", and the machine is "+m.arch
 		case p.ref.refused != nil:
 			s.Reason, s.Detail = hostapi.ReasonRefused, p.ref.refused.detail
 		case s.Ready:

@@ -127,6 +127,8 @@ type HostState struct {
 	// Detail is a code for the cause of a reason that has several.
 	Detail  string `json:"detail,omitempty"`
 	Version string `json:"version,omitempty"`
+	// Architecture is its processor, such as amd64, left out until it has said so.
+	Architecture string `json:"architecture,omitempty"`
 	// Profiles are the kinds of job that name it.
 	Profiles []string `json:"profiles"`
 	// NotPassed are the checks that did not pass, beside check_not_passed.
