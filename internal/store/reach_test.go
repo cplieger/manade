@@ -11,6 +11,13 @@ import (
 func TestWhoCanGetAtTheFolders(t *testing.T) {
 	s := newStore(t)
 	folder := filepath.Join(s.dir, Folder)
+	if r := s.Reach()[folderBackups]; r != nil {
+		t.Errorf("a folder of backups that nobody has made yet is reached by %v", r)
+	}
+	copies := filepath.Join(s.dir, backups)
+	if err := os.Mkdir(copies, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for _, x := range []struct {
 		what, folder string
 		path         string
@@ -20,6 +27,8 @@ func TestWhoCanGetAtTheFolders(t *testing.T) {
 		{"a new one", folderStore, folder, 0o700, false, false},
 		{"one for a group", folderStore, folder, 0o750, true, false},
 		{"one for all", folderStore, folder, 0o755, true, true},
+		{"the backups", folderBackups, copies, 0o700, false, false},
+		{"the backups, for all", folderBackups, copies, 0o755, true, true},
 		{"what holds it, for all to read", folderData, s.dir, 0o755, false, false},
 		{"what holds it, for a group to write", folderData, s.dir, 0o770, false, false},
 		{"what holds it, for all to write", folderData, s.dir, 0o777, true, true},

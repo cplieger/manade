@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -77,15 +78,17 @@ func (s *Store) Space(ctx context.Context) (size, free int64, err error) {
 	return st.Bytes, st.DiskBytes, err
 }
 
-// The folders as Reach names them: DATA_DIR, and the one in it that holds the store.
+// The folders as Reach names them: DATA_DIR, and those in it that hold the store and its
+// backups.
 const (
-	folderData  = "data"
-	folderStore = "store"
+	folderData    = "data"
+	folderStore   = "store"
+	folderBackups = "backups"
 )
 
 // Reach answers for each folder who besides manade's own user can get at it, nil for
 // nobody. DATA_DIR may be read by others, since the store's folder may not, but whoever
-// writes in it can put another folder in the place of that one. Both lie where the store
+// writes in it can put another folder in the place of that one. All lie where the store
 // does, so a look at them waits for nothing that the store does not wait for.
 func (s *Store) Reach() map[string]*filesafe.Reach {
 	unknown := &filesafe.Reach{Kind: filesafe.ReachUnproven}
@@ -96,10 +99,15 @@ func (s *Store) Reach() map[string]*filesafe.Reach {
 	case fi.Mode()&0o002 != 0 && fi.Mode()&os.ModeSticky == 0:
 		out[folderData] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits}
 	}
-	r, err := filesafe.CheckDataDir(filepath.Join(s.dir, Folder))
-	if err != nil {
-		r = unknown
+	for name, folder := range map[string]string{folderStore: Folder, folderBackups: backups} {
+		r, err := filesafe.CheckDataDir(filepath.Join(s.dir, folder))
+		switch {
+		case name == folderBackups && errors.Is(err, fs.ErrNotExist): // none was made yet
+			r = nil
+		case err != nil:
+			r = unknown
+		}
+		out[name] = r
 	}
-	out[folderStore] = r
 	return out
 }

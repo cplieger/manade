@@ -8,6 +8,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/manade/internal/pool"
 )
 
@@ -46,6 +47,10 @@ const (
 	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
 	codeStoreDiskLow         ConditionCode = sqlitestore.CondDiskLow
 	codeStoreLogLong         ConditionCode = sqlitestore.CondLogLong
+	codeBackupFolderGone     ConditionCode = backup.CondFolderGone
+	codeBackupFailed         ConditionCode = backup.CondFailed
+	codeBackupLate           ConditionCode = backup.CondLate
+	codeBackupOldStay        ConditionCode = backup.CondOldStay
 	codeRootExpiring         ConditionCode = "tls_root_expiring"
 	codeReissueFailed        ConditionCode = "tls_reissue_failed"
 	codeLeafUnwritten        ConditionCode = "tls_leaf_file_unwritten"
@@ -82,6 +87,7 @@ const (
 	factMax         = "max_bytes"
 	factFree        = "free_bytes"
 	factLog         = "log_bytes"
+	factGoodAt      = "last_good_at"
 )
 
 // The reasons of codeProfileNotReady beside a host's own.
@@ -115,6 +121,9 @@ func urgent(c health.Code) health.Code {
 
 // codeDataReach is the one that all apps have for a folder that others can get at.
 var codeDataReach = health.DataReachWide()
+
+// goodAt is the fact of each code about the backups.
+var goodAt = health.FactSpec{Name: factGoodAt, Kind: health.FactInstant, Optional: true, Meaning: "When the last good backup of the file was made that has waited longest. Absent where there is none."}
 
 // Codes is the closed list of what can be wrong.
 var Codes = slices.Concat(health.Codes{
@@ -169,5 +178,9 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factFree, "The room left on the disk."))),
 	code(codeStoreLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.",
 		reading(number(factLog, "How long the log is."))),
+	code(codeBackupFolderGone, "", health.LevelProblem, "The folder chosen for the backups was not there at the last try, so none is made. A share that is not mounted is the usual reason.", goodAt),
+	code(codeBackupFailed, "", health.LevelProblem, "The last backup of the store has failed. It is tried again in an hour, and the log says why.", goodAt),
+	code(codeBackupLate, "", health.LevelProblem, "The nightly backup of the store is two hours late.", goodAt),
+	code(codeBackupOldStay, "", health.LevelWarning, "A backup that is too old could not be deleted, so the folder grows. The log says why.", goodAt),
 	codeDataReach,
 }, httpserver.ConditionCodes())

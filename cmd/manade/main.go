@@ -47,7 +47,7 @@ const dockerTimeout = 30 * time.Second
 
 func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
 
-const usage = "usage: manade [health | host [health] | control-plane | admin <verb> | probe [listen] | storage-driver <dir>]"
+const usage = "usage: manade [health | host [health] | control-plane | store <command> | admin <verb> | probe [listen] | storage-driver <dir>]"
 
 // run dispatches one command and returns the exit code: 0 after a clean
 // shutdown, 1 when the pool cannot start or stops on a failure, 2 on a usage
@@ -63,6 +63,8 @@ func run(args []string, stderr io.Writer) int {
 		return runHost(args[1:], stderr)
 	case args[0] == "control-plane":
 		return runControlPlane(args[1:], stderr)
+	case args[0] == "store":
+		return runStore(args[1:], os.Stdout, stderr)
 	case args[0] == "admin":
 		return runAdmin(args[1:], os.Stdout, stderr)
 	case args[0] == "probe":

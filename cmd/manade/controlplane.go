@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
@@ -129,6 +130,12 @@ type cpRun struct {
 // its history and its housekeeping over the open store until ctx ends.
 func servePool(ctx context.Context, r *cpRun) int {
 	folder := filepath.Join(r.cfg.DataDir, store.Folder)
+	saved, err := newCopies(r.cfg.DataDir, r.log)
+	if err != nil {
+		r.log.Error("The control plane could not prepare its backups", "error", err)
+		return 1
+	}
+	saved.carryOut(ctx, r.log)
 	st, err := store.Open(ctx, r.cfg.DataDir, store.Options{Log: r.log, Build: version})
 	switch {
 	case errors.Is(err, sqlitestore.ErrLocked):
@@ -137,7 +144,8 @@ func servePool(ctx context.Context, r *cpRun) int {
 	case err != nil:
 		return outage(ctx, r, folder, err)
 	}
-	code := serveStore(ctx, r, st)
+	saved.set.Store(st.Set())
+	code := serveStore(ctx, r, st, saved)
 	if err := st.Close(); err != nil {
 		r.log.Error("The control plane's store did not close cleanly", "folder", folder, "error", err)
 		return 1
@@ -150,7 +158,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 // as they were.
 func outage(ctx context.Context, r *cpRun, folder string, err error) int {
 	r.log.Error("The control plane's store cannot open, so the control plane serves nothing until the store is repaired or replaced and it restarts",
-		"folder", folder, "error", err, "ops", r.ops.String())
+		"folder", folder, "error", err, "ops", r.ops.String(), "help", storecmd.Explain("manade", err))
 	r.health.outage(err)
 	<-ctx.Done()
 	r.health.beginDrain()
@@ -163,9 +171,10 @@ var stopped, peopleStopped = (*store.Store).Stopped, (*store.Store).PeopleStoppe
 
 // serveStore runs the pool and its loops over st until ctx ends or the store
 // stops.
-func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
+func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) int {
 	keys := openKeys(ctx, r.cfg.KeyPath, st, r.log)
 	defer closeKeys(keys, r.log)
+	saved.keys.Store(keys)
 	secrets := secretsOf(keys)
 	source, err := newFeed(r, st, secrets)
 	if err != nil {
@@ -212,7 +221,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	})
 	var ports *apiPorts
 	watch := &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
-		return factsNow(ctx, st, &status.Facts{Certs: ports.facts(), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving()})
+		return factsNow(ctx, st, &status.Facts{Certs: ports.facts(), Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving()})
 	}}
 	ports, err = openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
 	if err != nil {
@@ -254,6 +263,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	})
 	run.start("status", func() error { watch.Run(poolCtx); return nil })
 	run.start("recorder", func() error { rec.Run(after); return nil })
+	run.start("backups", func() error { saved.Nights(poolCtx, func() int { return backupHour }); return nil })
 	run.start("housekeeping", func() error { keeper.Run(after); return nil })
 	source.apply = reg.Apply
 	defer source.follow(poolCtx)()
