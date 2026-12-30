@@ -21,11 +21,11 @@ import (
 
 // What a key may do in manade beside what means the same in every app.
 const (
-	RightJobs     = "jobs"
-	RightLogs     = "logs"
-	RightRunners  = "runners"
-	RightAdd      = "add_runners"
-	RightHistory  = "history"
+	RightJobs    = "jobs"
+	RightLogs    = "logs"
+	RightRunners = "runners"
+	RightAdd     = "add_runners"
+	RightHistory = "history"
 )
 
 // Rights are what a key may do in manade, in the order a form shows them. The owner may
@@ -33,11 +33,11 @@ const (
 func Rights() []account.Right {
 	return []account.Right{
 		{Name: access.RightView},
-		{Name: RightJobs, Label: "Stop jobs and pause machines", Allows: "End a job that runs, and keep a machine from taking new ones."},
+		{Name: RightJobs, Label: "Stop jobs and pause runners", Allows: "End a job that runs, and keep a runner from taking new ones."},
 		{Name: RightLogs, Label: "Read job logs", Allows: "Read what a failed job printed, which can hold what the job works with."},
 		{Name: access.RightSettings},
-		{Name: RightRunners, Label: "Change and remove runners", Allows: "Set what a machine gives its jobs and what they can reach, and take it away."},
-		{Name: RightAdd, Label: "Add new runners", Allows: "Name a new machine and make the code that it joins with. Your jobs run there, with their secrets, so whoever has such a code can read them."},
+		{Name: RightRunners, Label: "Change and remove runners", Allows: "Set what a runner gives its jobs and what they can reach, and take it away."},
+		{Name: RightAdd, Label: "Add new runners", Allows: "Name a new runner and make the code that its machine joins with. Your jobs run there, with their secrets, so whoever has such a code can read them."},
 		{Name: access.RightConnections},
 		{Name: access.RightCommands, Allows: "Give a kind of job the rights of the machine it runs on: its Docker, its folders, or all of it."},
 		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, and set how long they are kept."},
