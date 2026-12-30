@@ -19,9 +19,9 @@ type Moment = time.Time
 // RunsQuery is a page of the finished jobs, newest first. What is left out narrows
 // nothing.
 type RunsQuery struct {
-	// Since and Until are the times that a job has ended between.
-	Since      Moment    `json:"since,omitzero"`
-	Until      Moment    `json:"until,omitzero"`
+	// EndedFrom and EndedTo are the times that a job has ended between.
+	EndedFrom  Moment    `json:"ended_from,omitzero"`
+	EndedTo    Moment    `json:"ended_to,omitzero"`
 	Repository Text      `json:"repository,omitempty"`
 	Profile    Text      `json:"profile,omitempty"`
 	Host       Text      `json:"host,omitempty"`
@@ -136,6 +136,8 @@ type JournalLine struct {
 	// Action is a code, such as settings_saved, and Subject what it was done to.
 	Action  string `json:"action"`
 	Subject string `json:"subject"`
+	// Outcome is done, or asked for an act that could still be refused or fail then, such as
+	// those on the backups: backups.state and the lists say what came of it.
 	Outcome string `json:"outcome"`
 	ID      RunID  `json:"id"`
 }

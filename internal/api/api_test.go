@@ -141,7 +141,9 @@ func (a *app) start(t *testing.T) {
 	conf.Open, conf.Changed = a.store.Set, func() { a.backups.Changed() }
 	saved, err := backup.New(conf)
 	if err == nil {
-		a.backups, err = api.NewBackups(saved, &conf, "/backups", func() { a.restarts++ })
+		a.backups, err = api.NewBackups(saved, &conf, &api.BackupsOn{Place: "/backups", Restart: func() { a.restarts++ }, Note: func(ctx context.Context, by *store.Actor, act, subject string) error {
+			return a.store.NoteAsked(ctx, by, act, subject)
+		}, Log: log})
 	}
 	if err == nil {
 		err = a.backups.Apply(t.Context())

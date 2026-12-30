@@ -149,12 +149,15 @@ func servePool(ctx context.Context, r *cpRun) int {
 	case errors.Is(err, sqlitestore.ErrLocked):
 		r.log.Error("Another program has the control plane's store open", "folder", folder, "error", err)
 		return 1
+	case errors.Is(err, sqlitestore.ErrNotMounted):
+		r.log.Error("The control plane does not start without its data folder", "folder", r.cfg.DataDir, "help", storecmd.Explain("manade", err))
+		return 1
 	case err != nil && ctx.Err() != nil: // a stop says nothing about the files
 		return 0
 	case err != nil:
 		return outage(ctx, r, folder, err)
 	}
-	saved.opened(ctx, st.Set(), r.log)
+	saved.opened(ctx, st, r.log)
 	code := serveStore(ctx, r, st, saved)
 	if err := st.Close(); err != nil {
 		r.log.Error("The control plane's store did not close cleanly", "folder", folder, "error", err)
@@ -282,7 +285,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	})
 	run.start("status", func() error { watch.Run(poolCtx); return nil })
 	run.start("recorder", func() error { rec.Run(after); return nil })
-	run.start("backups", func() error { saved.nights(poolCtx, ports.owned); return nil })
+	run.start("backups", func() error { saved.Nights(poolCtx, saved.calls.Hour); return nil })
 	run.start("housekeeping", func() error { keeper.Run(after); return nil })
 	source.apply = reg.Apply
 	defer source.follow(poolCtx)()

@@ -13,20 +13,20 @@ Version\: `1.4`
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `events`](#area-events)
-  - [`GET /events` events.stream](#get-events-eventsstream)
+  - [`GET /events` events.stream](#get-events-eventsstream) - Stream runner changes
 - [Area `images`](#area-images)
-  - [`POST /images/pull` images.pull](#post-imagespull-imagespull)
+  - [`POST /images/pull` images.pull](#post-imagespull-imagespull) - Look for a newer image
 - [Area `probe`](#area-probe)
-  - [`POST /probe/run` probe.run](#post-proberun-proberun)
+  - [`POST /probe/run` probe.run](#post-proberun-proberun) - Run the egress probe
 - [Area `runners`](#area-runners)
-  - [`GET /runners/all` runners.all](#get-runnersall-runnersall)
-  - [`DELETE /runners/{name}` runners.delete](#delete-runnersname-runnersdelete)
-  - [`POST /runners/launch` runners.launch](#post-runnerslaunch-runnerslaunch)
-  - [`GET /runners/{name}/logs` runners.logs](#get-runnersnamelogs-runnerslogs)
+  - [`GET /runners/all` runners.all](#get-runnersall-runnersall) - List the runners
+  - [`DELETE /runners/{name}` runners.delete](#delete-runnersname-runnersdelete) - Remove a runner
+  - [`POST /runners/launch` runners.launch](#post-runnerslaunch-runnerslaunch) - Launch a runner
+  - [`GET /runners/{name}/logs` runners.logs](#get-runnersnamelogs-runnerslogs) - Read a runner's log
 - [Area `section`](#area-section)
-  - [`POST /section/deliver` section.deliver](#post-sectiondeliver-sectiondeliver)
+  - [`POST /section/deliver` section.deliver](#post-sectiondeliver-sectiondeliver) - Deliver the host's section
 - [Area `status`](#area-status)
-  - [`GET /status` status.get](#get-status-statusget)
+  - [`GET /status` status.get](#get-status-statusget) - Read the host's status
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `Agent`](#shape-agent)

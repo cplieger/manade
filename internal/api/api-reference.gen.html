@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="733e8a0d2b258b8a">
+<meta name="document-digest" content="696696d5d4b4dd9d">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -84,197 +84,197 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaAccounts">Area <code>accounts</code></a>
 <ul>
-<li><a href="#opAccountsGet"><code>GET /api/accounts/{id}</code> accounts.get</a></li>
-<li><a href="#opAccountsList"><code>GET /api/accounts</code> accounts.list</a></li>
-<li><a href="#opAccountsSave"><code>PUT /api/accounts/{id}</code> accounts.save</a></li>
+<li><a href="#opAccountsGet"><code>GET /api/accounts/{id}</code> accounts.get</a> - Read an account at GitHub</li>
+<li><a href="#opAccountsList"><code>GET /api/accounts</code> accounts.list</a> - List the accounts at GitHub</li>
+<li><a href="#opAccountsSave"><code>PUT /api/accounts/{id}</code> accounts.save</a> - Save an account at GitHub</li>
 </ul>
 </li>
 <li><a href="#areaAuth">Area <code>auth</code></a>
 <ul>
-<li><a href="#opAuthAdminApikeys"><code>GET /api/auth/admin/apikeys</code> auth.admin.apikeys</a></li>
-<li><a href="#opAuthAdminApikeysDelete"><code>DELETE /api/auth/admin/apikeys/{id}</code> auth.admin.apikeys.delete</a></li>
-<li><a href="#opAuthApikeys"><code>GET /api/auth/apikeys</code> auth.apikeys</a></li>
-<li><a href="#opAuthApikeysCreate"><code>POST /api/auth/apikeys</code> auth.apikeys.create</a></li>
-<li><a href="#opAuthApikeysDelete"><code>DELETE /api/auth/apikeys/{id}</code> auth.apikeys.delete</a></li>
-<li><a href="#opAuthApikeysPause"><code>POST /api/auth/apikeys/{id}/pause</code> auth.apikeys.pause</a></li>
-<li><a href="#opAuthApikeysRename"><code>POST /api/auth/apikeys/{id}/rename</code> auth.apikeys.rename</a></li>
-<li><a href="#opAuthApikeysResume"><code>POST /api/auth/apikeys/{id}/resume</code> auth.apikeys.resume</a></li>
-<li><a href="#opAuthApikeysRights"><code>POST /api/auth/apikeys/{id}/rights</code> auth.apikeys.rights</a></li>
-<li><a href="#opAuthApikeysRotate"><code>POST /api/auth/apikeys/{id}/rotate</code> auth.apikeys.rotate</a></li>
-<li><a href="#opAuthInvitePassword"><code>POST /api/auth/invite/password</code> auth.invite.password</a></li>
-<li><a href="#opAuthInvitesCreate"><code>POST /api/auth/invites</code> auth.invites.create</a></li>
-<li><a href="#opAuthInvitesDelete"><code>DELETE /api/auth/invites/{id}</code> auth.invites.delete</a></li>
-<li><a href="#opAuthLoginCode"><code>POST /api/auth/login/code</code> auth.login.code</a></li>
-<li><a href="#opAuthLoginPassword"><code>POST /api/auth/login/password</code> auth.login.password</a></li>
-<li><a href="#opAuthLoginRecoveryCode"><code>POST /api/auth/login/recovery-code</code> auth.login.recovery_code</a></li>
-<li><a href="#opAuthLoginSetPassword"><code>POST /api/auth/login/set-password</code> auth.login.set_password</a></li>
-<li><a href="#opAuthLogout"><code>POST /api/auth/logout</code> auth.logout</a></li>
-<li><a href="#opAuthMe"><code>GET /api/auth/me</code> auth.me</a></li>
-<li><a href="#opAuthPasswordRemove"><code>POST /api/auth/password/remove</code> auth.password.remove</a></li>
-<li><a href="#opAuthPasswordSet"><code>POST /api/auth/password/set</code> auth.password.set</a></li>
-<li><a href="#opAuthPendingTotpBegin"><code>POST /api/auth/pending/totp/begin</code> auth.pending.totp.begin</a></li>
-<li><a href="#opAuthPendingTotpFinish"><code>POST /api/auth/pending/totp/finish</code> auth.pending.totp.finish</a></li>
-<li><a href="#opAuthProfileSetDisplayName"><code>POST /api/auth/profile/set-display-name</code> auth.profile.set_display_name</a></li>
-<li><a href="#opAuthRecoveryCode"><code>POST /api/auth/recovery-code</code> auth.recovery_code</a></li>
-<li><a href="#opAuthRegisterPassword"><code>POST /api/auth/register/password</code> auth.register.password</a></li>
-<li><a href="#opAuthRights"><code>GET /api/auth/rights</code> auth.rights</a></li>
-<li><a href="#opAuthSecurityLog"><code>GET /api/auth/security-log</code> auth.security_log</a></li>
-<li><a href="#opAuthSessionRenew"><code>POST /api/auth/session/renew</code> auth.session.renew</a></li>
-<li><a href="#opAuthSessions"><code>GET /api/auth/sessions</code> auth.sessions</a></li>
-<li><a href="#opAuthSessionsDelete"><code>DELETE /api/auth/sessions/{id}</code> auth.sessions.delete</a></li>
-<li><a href="#opAuthSessionsRename"><code>POST /api/auth/sessions/{id}/rename</code> auth.sessions.rename</a></li>
-<li><a href="#opAuthSessionsRevokeOthers"><code>POST /api/auth/sessions/revoke-others</code> auth.sessions.revoke_others</a></li>
-<li><a href="#opAuthSetupPassword"><code>POST /api/auth/setup/password</code> auth.setup.password</a></li>
-<li><a href="#opAuthState"><code>GET /api/auth/state</code> auth.state</a></li>
-<li><a href="#opAuthStepupCode"><code>POST /api/auth/stepup/code</code> auth.stepup.code</a></li>
-<li><a href="#opAuthStepupPassword"><code>POST /api/auth/stepup/password</code> auth.stepup.password</a></li>
-<li><a href="#opAuthTokens"><code>GET /api/auth/tokens</code> auth.tokens</a></li>
-<li><a href="#opAuthTotpBegin"><code>POST /api/auth/totp/begin</code> auth.totp.begin</a></li>
-<li><a href="#opAuthTotpFinish"><code>POST /api/auth/totp/finish</code> auth.totp.finish</a></li>
-<li><a href="#opAuthTotpRemove"><code>POST /api/auth/totp/remove</code> auth.totp.remove</a></li>
-<li><a href="#opAuthUsers"><code>GET /api/auth/users</code> auth.users</a></li>
-<li><a href="#opAuthUsersCreate"><code>POST /api/auth/users</code> auth.users.create</a></li>
-<li><a href="#opAuthUsersDelete"><code>DELETE /api/auth/users/{id}</code> auth.users.delete</a></li>
-<li><a href="#opAuthUsersSetOwner"><code>POST /api/auth/users/{id}/set-owner</code> auth.users.set_owner</a></li>
-<li><a href="#opAuthUsersTemporaryPassword"><code>POST /api/auth/users/{id}/temporary-password</code> auth.users.temporary_password</a></li>
-<li><a href="#opAuthUsersUpdate"><code>POST /api/auth/users/{id}/update</code> auth.users.update</a></li>
+<li><a href="#opAuthAdminApikeys"><code>GET /api/auth/admin/apikeys</code> auth.admin.apikeys</a> - Lists every account&#39;s API keys</li>
+<li><a href="#opAuthAdminApikeysDelete"><code>DELETE /api/auth/admin/apikeys/{id}</code> auth.admin.apikeys.delete</a> - Revokes an account&#39;s API key; the keys of somebody who manages users are for an owner&#39;s session to revoke, and for their own</li>
+<li><a href="#opAuthApikeys"><code>GET /api/auth/apikeys</code> auth.apikeys</a> - Lists the account&#39;s API keys, which a person needs no permission for and an API key needs api_keys for</li>
+<li><a href="#opAuthApikeysCreate"><code>POST /api/auth/apikeys</code> auth.apikeys.create</a> - Creates an API key and answers its secret once</li>
+<li><a href="#opAuthApikeysDelete"><code>DELETE /api/auth/apikeys/{id}</code> auth.apikeys.delete</a> - Revokes one of the account&#39;s API keys, which a person needs no permission for and an API key needs api_keys for</li>
+<li><a href="#opAuthApikeysPause"><code>POST /api/auth/apikeys/{id}/pause</code> auth.apikeys.pause</a> - Switches one of the account&#39;s API keys off, with every key below it, until it is resumed</li>
+<li><a href="#opAuthApikeysRename"><code>POST /api/auth/apikeys/{id}/rename</code> auth.apikeys.rename</a> - Renames one of the account&#39;s API keys, which a person needs no permission for and an API key needs api_keys for</li>
+<li><a href="#opAuthApikeysResume"><code>POST /api/auth/apikeys/{id}/resume</code> auth.apikeys.resume</a> - Switches a paused API key on again, with the keys below it that were off for its sake</li>
+<li><a href="#opAuthApikeysRights"><code>POST /api/auth/apikeys/{id}/rights</code> auth.apikeys.rights</a> - Changes what one of the account&#39;s API keys may do, without a new secret</li>
+<li><a href="#opAuthApikeysRotate"><code>POST /api/auth/apikeys/{id}/rotate</code> auth.apikeys.rotate</a> - Replaces an API key&#39;s secret and answers the new one once</li>
+<li><a href="#opAuthInvitePassword"><code>POST /api/auth/invite/password</code> auth.invite.password</a> - Accepts an invite with a password and answers a session or a pending sign-in</li>
+<li><a href="#opAuthInvitesCreate"><code>POST /api/auth/invites</code> auth.invites.create</a> - Creates an invite for a named account and answers its token once</li>
+<li><a href="#opAuthInvitesDelete"><code>DELETE /api/auth/invites/{id}</code> auth.invites.delete</a> - Withdraws one live invite, by its listed ID</li>
+<li><a href="#opAuthLoginCode"><code>POST /api/auth/login/code</code> auth.login.code</a> - Completes a pending sign-in with an authenticator app code or, after a temporary password, answers the step that sets a new credential</li>
+<li><a href="#opAuthLoginPassword"><code>POST /api/auth/login/password</code> auth.login.password</a> - Signs in with a password and answers a session or a pending sign-in</li>
+<li><a href="#opAuthLoginRecoveryCode"><code>POST /api/auth/login/recovery-code</code> auth.login.recovery_code</a> - Checks a recovery code on a pending sign-in and answers the next step: enrolling a new second factor or, after a temporary password, setting a new credential</li>
+<li><a href="#opAuthLoginSetPassword"><code>POST /api/auth/login/set-password</code> auth.login.set_password</a> - Sets the password chosen after a temporary password and answers the credential set, with no session, or a pending sign-in</li>
+<li><a href="#opAuthLogout"><code>POST /api/auth/logout</code> auth.logout</a> - Ends the presented session and clears its cookie</li>
+<li><a href="#opAuthMe"><code>GET /api/auth/me</code> auth.me</a> - Answers the signed-in account, its session and its sign-in methods</li>
+<li><a href="#opAuthPasswordRemove"><code>POST /api/auth/password/remove</code> auth.password.remove</a> - Removes the account&#39;s password</li>
+<li><a href="#opAuthPasswordSet"><code>POST /api/auth/password/set</code> auth.password.set</a> - Sets or changes the account&#39;s password and answers any new recovery code</li>
+<li><a href="#opAuthPendingTotpBegin"><code>POST /api/auth/pending/totp/begin</code> auth.pending.totp.begin</a> - Draws an authenticator app secret for a pending sign-in to enrol</li>
+<li><a href="#opAuthPendingTotpFinish"><code>POST /api/auth/pending/totp/finish</code> auth.pending.totp.finish</a> - Enrols a pending sign-in&#39;s authenticator app with its first code and signs in, or answers a temporary password&#39;s replacement set, with no session</li>
+<li><a href="#opAuthProfileSetDisplayName"><code>POST /api/auth/profile/set-display-name</code> auth.profile.set_display_name</a> - Updates the signed-in account&#39;s profile</li>
+<li><a href="#opAuthRecoveryCode"><code>POST /api/auth/recovery-code</code> auth.recovery_code</a> - Replaces the account&#39;s recovery code after a second-factor proof</li>
+<li><a href="#opAuthRegisterPassword"><code>POST /api/auth/register/password</code> auth.register.password</a> - Creates an account with a password where sign-ups are open and answers a session, a pending sign-in or that the account waits for approval</li>
+<li><a href="#opAuthRights"><code>GET /api/auth/rights</code> auth.rights</a> - Lists what people and API keys may do in this app, as a form shows it</li>
+<li><a href="#opAuthSecurityLog"><code>GET /api/auth/security-log</code> auth.security_log</a> - Answers a page of the security log</li>
+<li><a href="#opAuthSessionRenew"><code>POST /api/auth/session/renew</code> auth.session.renew</a> - Gives the current session another cookie once its own is an hour old, when the page of somebody using it asks</li>
+<li><a href="#opAuthSessions"><code>GET /api/auth/sessions</code> auth.sessions</a> - Lists the account&#39;s sessions</li>
+<li><a href="#opAuthSessionsDelete"><code>DELETE /api/auth/sessions/{id}</code> auth.sessions.delete</a> - Ends one of the account&#39;s sessions</li>
+<li><a href="#opAuthSessionsRename"><code>POST /api/auth/sessions/{id}/rename</code> auth.sessions.rename</a> - Renames one of the account&#39;s sessions</li>
+<li><a href="#opAuthSessionsRevokeOthers"><code>POST /api/auth/sessions/revoke-others</code> auth.sessions.revoke_others</a> - Ends every session of the account but the current one</li>
+<li><a href="#opAuthSetupPassword"><code>POST /api/auth/setup/password</code> auth.setup.password</a> - Creates the first account with a password and answers a session or a pending sign-in</li>
+<li><a href="#opAuthState"><code>GET /api/auth/state</code> auth.state</a> - Answers what the sign-in screen offers: setup, the sign-in methods and what needs HTTPS</li>
+<li><a href="#opAuthStepupCode"><code>POST /api/auth/stepup/code</code> auth.stepup.code</a> - Steps up the current session with an authenticator app code</li>
+<li><a href="#opAuthStepupPassword"><code>POST /api/auth/stepup/password</code> auth.stepup.password</a> - Steps up the current session with the account&#39;s password</li>
+<li><a href="#opAuthTokens"><code>GET /api/auth/tokens</code> auth.tokens</a> - Lists the unspent one-time tokens, such as invites</li>
+<li><a href="#opAuthTotpBegin"><code>POST /api/auth/totp/begin</code> auth.totp.begin</a> - Draws a new authenticator app secret for the account to enrol</li>
+<li><a href="#opAuthTotpFinish"><code>POST /api/auth/totp/finish</code> auth.totp.finish</a> - Enrols or replaces the account&#39;s authenticator app and answers any new recovery code</li>
+<li><a href="#opAuthTotpRemove"><code>POST /api/auth/totp/remove</code> auth.totp.remove</a> - Removes the account&#39;s authenticator app</li>
+<li><a href="#opAuthUsers"><code>GET /api/auth/users</code> auth.users</a> - Lists the app&#39;s accounts with their sign-in methods</li>
+<li><a href="#opAuthUsersCreate"><code>POST /api/auth/users</code> auth.users.create</a> - Creates an account with no sign-in method</li>
+<li><a href="#opAuthUsersDelete"><code>DELETE /api/auth/users/{id}</code> auth.users.delete</a> - Deletes an account</li>
+<li><a href="#opAuthUsersSetOwner"><code>POST /api/auth/users/{id}/set-owner</code> auth.users.set_owner</a> - Makes an account an owner or removes its owner flag</li>
+<li><a href="#opAuthUsersTemporaryPassword"><code>POST /api/auth/users/{id}/temporary-password</code> auth.users.temporary_password</a> - Gives an account that forgot its password a temporary one, for the admin to hand over</li>
+<li><a href="#opAuthUsersUpdate"><code>POST /api/auth/users/{id}/update</code> auth.users.update</a> - Changes an account&#39;s rights, whether it is enabled, or its username</li>
 </ul>
 </li>
 <li><a href="#areaBackups">Area <code>backups</code></a>
 <ul>
-<li><a href="#opBackupsAttemptsGet"><code>GET /api/backups/attempts/{attempt}</code> backups.attempts.get</a></li>
-<li><a href="#opBackupsBack"><code>POST /api/backups/back</code> backups.back</a></li>
-<li><a href="#opBackupsFolders"><code>GET /api/backups/folders</code> backups.folders</a></li>
-<li><a href="#opBackupsMake"><code>POST /api/backups/make</code> backups.make</a></li>
-<li><a href="#opBackupsMove"><code>POST /api/backups/move</code> backups.move</a></li>
-<li><a href="#opBackupsReplaced"><code>GET /api/backups/replaced</code> backups.replaced</a></li>
-<li><a href="#opBackupsRestore"><code>POST /api/backups/restore</code> backups.restore</a></li>
-<li><a href="#opBackupsRuns"><code>GET /api/backups/runs</code> backups.runs</a></li>
-<li><a href="#opBackupsRunsDelete"><code>DELETE /api/backups/runs/{run}</code> backups.runs.delete</a></li>
-<li><a href="#opBackupsState"><code>GET /api/backups/state</code> backups.state</a></li>
-<li><a href="#opBackupsWithdraw"><code>POST /api/backups/withdraw</code> backups.withdraw</a></li>
+<li><a href="#opBackupsAttemptsGet"><code>GET /api/backups/attempts/{attempt}</code> backups.attempts.get</a> - Read how an attempt went</li>
+<li><a href="#opBackupsBack"><code>POST /api/backups/back</code> backups.back</a> - Go back to an earlier state</li>
+<li><a href="#opBackupsFolders"><code>GET /api/backups/folders</code> backups.folders</a> - Read the folders to choose from</li>
+<li><a href="#opBackupsMake"><code>POST /api/backups/make</code> backups.make</a> - Make a backup now</li>
+<li><a href="#opBackupsMove"><code>POST /api/backups/move</code> backups.move</a> - Choose the folder for the backups</li>
+<li><a href="#opBackupsReplaced"><code>GET /api/backups/replaced</code> backups.replaced</a> - Read the earlier states of the app</li>
+<li><a href="#opBackupsRestore"><code>POST /api/backups/restore</code> backups.restore</a> - Bring a backup back</li>
+<li><a href="#opBackupsRuns"><code>GET /api/backups/runs</code> backups.runs</a> - Read which backups there are</li>
+<li><a href="#opBackupsRunsDelete"><code>DELETE /api/backups/runs/{run}</code> backups.runs.delete</a> - Delete a backup</li>
+<li><a href="#opBackupsState"><code>GET /api/backups/state</code> backups.state</a> - Read how the backups stand</li>
+<li><a href="#opBackupsWithdraw"><code>POST /api/backups/withdraw</code> backups.withdraw</a> - Take back what waits for the restart</li>
 </ul>
 </li>
 <li><a href="#areaConnections">Area <code>connections</code></a>
 <ul>
-<li><a href="#opConnectionsFinishApp"><code>POST /api/connections/finish-app</code> connections.finish_app</a></li>
-<li><a href="#opConnectionsGet"><code>GET /api/connections/{key}</code> connections.get</a></li>
-<li><a href="#opConnectionsList"><code>GET /api/connections</code> connections.list</a></li>
-<li><a href="#opConnectionsRead"><code>POST /api/connections/{key}/read</code> connections.read</a></li>
-<li><a href="#opConnectionsStartApp"><code>POST /api/connections/start-app</code> connections.start_app</a></li>
-<li><a href="#opConnectionsTakeAccount"><code>POST /api/connections/{key}/take-account</code> connections.take_account</a></li>
-<li><a href="#opConnectionsTakeOver"><code>POST /api/connections/take-over</code> connections.take_over</a></li>
+<li><a href="#opConnectionsFinishApp"><code>POST /api/connections/finish-app</code> connections.finish_app</a> - Take over a new GitHub App</li>
+<li><a href="#opConnectionsGet"><code>GET /api/connections/{key}</code> connections.get</a> - Read a key for GitHub</li>
+<li><a href="#opConnectionsList"><code>GET /api/connections</code> connections.list</a> - List the keys for GitHub</li>
+<li><a href="#opConnectionsRead"><code>POST /api/connections/{key}/read</code> connections.read</a> - Read what a key reaches</li>
+<li><a href="#opConnectionsStartApp"><code>POST /api/connections/start-app</code> connections.start_app</a> - Begin to make a GitHub App</li>
+<li><a href="#opConnectionsTakeAccount"><code>POST /api/connections/{key}/take-account</code> connections.take_account</a> - Serve an account with this key</li>
+<li><a href="#opConnectionsTakeOver"><code>POST /api/connections/take-over</code> connections.take_over</a> - Work with a scale set that manade did not make</li>
 </ul>
 </li>
 <li><a href="#areaDocument">Area <code>document</code></a>
 <ul>
-<li><a href="#opDocumentApiCatalog"><code>GET /.well-known/api-catalog</code> document.api_catalog</a></li>
-<li><a href="#opDocumentGet"><code>GET /api/openapi.json</code> document.get</a></li>
-<li><a href="#opDocumentReference"><code>GET /api/reference</code> document.reference</a></li>
-<li><a href="#opDocumentVersion"><code>GET /api/version</code> document.version</a></li>
+<li><a href="#opDocumentApiCatalog"><code>GET /.well-known/api-catalog</code> document.api_catalog</a> - Read the API catalog</li>
+<li><a href="#opDocumentGet"><code>GET /api/openapi.json</code> document.get</a> - Read the API document</li>
+<li><a href="#opDocumentReference"><code>GET /api/reference</code> document.reference</a> - Read the API reference</li>
+<li><a href="#opDocumentVersion"><code>GET /api/version</code> document.version</a> - Read the API version</li>
 </ul>
 </li>
 <li><a href="#areaForge">Area <code>forge</code></a>
 <ul>
-<li><a href="#opForgeCheck"><code>POST /api/forges/check</code> forge.check</a></li>
-<li><a href="#opForgeConnect"><code>POST /api/forges/connect</code> forge.connect</a></li>
-<li><a href="#opForgeDelete"><code>DELETE /api/forges/{key}</code> forge.delete</a></li>
+<li><a href="#opForgeCheck"><code>POST /api/forges/check</code> forge.check</a> - Check a connection&#39;s credential</li>
+<li><a href="#opForgeConnect"><code>POST /api/forges/connect</code> forge.connect</a> - Save a checked connection</li>
+<li><a href="#opForgeDelete"><code>DELETE /api/forges/{key}</code> forge.delete</a> - Remove a connection</li>
 </ul>
 </li>
 <li><a href="#areaHosts">Area <code>hosts</code></a>
 <ul>
-<li><a href="#opHostsApplyNow"><code>POST /api/hosts/{name}/apply-now</code> hosts.apply_now</a></li>
-<li><a href="#opHostsCancelJoin"><code>POST /api/hosts/{name}/cancel-join</code> hosts.cancel_join</a></li>
-<li><a href="#opHostsCheck"><code>POST /api/hosts/{name}/check</code> hosts.check</a></li>
-<li><a href="#opHostsCreate"><code>POST /api/hosts</code> hosts.create</a></li>
-<li><a href="#opHostsDelete"><code>DELETE /api/hosts/{name}</code> hosts.delete</a></li>
-<li><a href="#opHostsGet"><code>GET /api/hosts/{name}</code> hosts.get</a></li>
-<li><a href="#opHostsJoin"><code>POST /api/hosts/{name}/join</code> hosts.join</a></li>
-<li><a href="#opHostsList"><code>GET /api/hosts</code> hosts.list</a></li>
-<li><a href="#opHostsPause"><code>POST /api/hosts/{name}/pause</code> hosts.pause</a></li>
-<li><a href="#opHostsResume"><code>POST /api/hosts/{name}/resume</code> hosts.resume</a></li>
-<li><a href="#opHostsSave"><code>PUT /api/hosts/{name}</code> hosts.save</a></li>
+<li><a href="#opHostsApplyNow"><code>POST /api/hosts/{name}/apply-now</code> hosts.apply_now</a> - Apply a machine&#39;s settings now</li>
+<li><a href="#opHostsCancelJoin"><code>POST /api/hosts/{name}/cancel-join</code> hosts.cancel_join</a> - End a machine&#39;s join code</li>
+<li><a href="#opHostsCheck"><code>POST /api/hosts/{name}/check</code> hosts.check</a> - Check what a machine&#39;s jobs can reach</li>
+<li><a href="#opHostsCreate"><code>POST /api/hosts</code> hosts.create</a> - Add a machine</li>
+<li><a href="#opHostsDelete"><code>DELETE /api/hosts/{name}</code> hosts.delete</a> - Take a machine away</li>
+<li><a href="#opHostsGet"><code>GET /api/hosts/{name}</code> hosts.get</a> - Read a machine</li>
+<li><a href="#opHostsJoin"><code>POST /api/hosts/{name}/join</code> hosts.join</a> - Make a join code for a machine</li>
+<li><a href="#opHostsList"><code>GET /api/hosts</code> hosts.list</a> - List the machines</li>
+<li><a href="#opHostsPause"><code>POST /api/hosts/{name}/pause</code> hosts.pause</a> - Pause a machine</li>
+<li><a href="#opHostsResume"><code>POST /api/hosts/{name}/resume</code> hosts.resume</a> - Have a machine take jobs again</li>
+<li><a href="#opHostsSave"><code>PUT /api/hosts/{name}</code> hosts.save</a> - Save a machine&#39;s settings</li>
 </ul>
 </li>
 <li><a href="#areaJobs">Area <code>jobs</code></a>
 <ul>
-<li><a href="#opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</a></li>
-<li><a href="#opJobsList"><code>GET /api/jobs</code> jobs.list</a></li>
-<li><a href="#opJobsStop"><code>POST /api/jobs/{id}/stop</code> jobs.stop</a></li>
+<li><a href="#opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</a> - Read a job that runs or waits</li>
+<li><a href="#opJobsList"><code>GET /api/jobs</code> jobs.list</a> - List the jobs that run or wait</li>
+<li><a href="#opJobsStop"><code>POST /api/jobs/{id}/stop</code> jobs.stop</a> - End a job</li>
 </ul>
 </li>
 <li><a href="#areaJournal">Area <code>journal</code></a>
 <ul>
-<li><a href="#opJournalList"><code>GET /api/journal</code> journal.list</a></li>
+<li><a href="#opJournalList"><code>GET /api/journal</code> journal.list</a> - List who did what</li>
 </ul>
 </li>
 <li><a href="#areaLists">Area <code>lists</code></a>
 <ul>
-<li><a href="#opListsLive"><code>GET /api/lists/live</code> lists.live</a></li>
-<li><a href="#opListsNow"><code>GET /api/lists/now</code> lists.now</a></li>
+<li><a href="#opListsLive"><code>GET /api/lists/live</code> lists.live</a> - Hear when a list changes</li>
+<li><a href="#opListsNow"><code>GET /api/lists/now</code> lists.now</a> - Ask at which version lists are</li>
 </ul>
 </li>
 <li><a href="#areaProfiles">Area <code>profiles</code></a>
 <ul>
-<li><a href="#opProfilesCreate"><code>POST /api/profiles</code> profiles.create</a></li>
-<li><a href="#opProfilesDelete"><code>DELETE /api/profiles/{name}</code> profiles.delete</a></li>
-<li><a href="#opProfilesGet"><code>GET /api/profiles/{name}</code> profiles.get</a></li>
-<li><a href="#opProfilesList"><code>GET /api/profiles</code> profiles.list</a></li>
-<li><a href="#opProfilesPull"><code>POST /api/profiles/{name}/pull</code> profiles.pull</a></li>
-<li><a href="#opProfilesSave"><code>PUT /api/profiles/{name}</code> profiles.save</a></li>
+<li><a href="#opProfilesCreate"><code>POST /api/profiles</code> profiles.create</a> - Add a kind of job</li>
+<li><a href="#opProfilesDelete"><code>DELETE /api/profiles/{name}</code> profiles.delete</a> - Take a kind of job away</li>
+<li><a href="#opProfilesGet"><code>GET /api/profiles/{name}</code> profiles.get</a> - Read a kind of job</li>
+<li><a href="#opProfilesList"><code>GET /api/profiles</code> profiles.list</a> - List the kinds of job</li>
+<li><a href="#opProfilesPull"><code>POST /api/profiles/{name}/pull</code> profiles.pull</a> - Look for a newer image</li>
+<li><a href="#opProfilesSave"><code>PUT /api/profiles/{name}</code> profiles.save</a> - Save a kind of job</li>
 </ul>
 </li>
 <li><a href="#areaRepositories">Area <code>repositories</code></a>
 <ul>
-<li><a href="#opRepositoriesGet"><code>GET /api/repositories/{id}</code> repositories.get</a></li>
-<li><a href="#opRepositoriesList"><code>GET /api/repositories</code> repositories.list</a></li>
-<li><a href="#opRepositoriesSave"><code>PUT /api/repositories/{id}</code> repositories.save</a></li>
-<li><a href="#opRepositoriesStopNow"><code>POST /api/repositories/{id}/stop-now</code> repositories.stop_now</a></li>
+<li><a href="#opRepositoriesGet"><code>GET /api/repositories/{id}</code> repositories.get</a> - Read a repository</li>
+<li><a href="#opRepositoriesList"><code>GET /api/repositories</code> repositories.list</a> - List the repositories</li>
+<li><a href="#opRepositoriesSave"><code>PUT /api/repositories/{id}</code> repositories.save</a> - Save a repository</li>
+<li><a href="#opRepositoriesStopNow"><code>POST /api/repositories/{id}/stop-now</code> repositories.stop_now</a> - End the last jobs of a repository</li>
 </ul>
 </li>
 <li><a href="#areaRuns">Area <code>runs</code></a>
 <ul>
-<li><a href="#opRunsBlocked"><code>GET /api/runs/{id}/blocked</code> runs.blocked</a></li>
-<li><a href="#opRunsClear"><code>POST /api/runs/clear</code> runs.clear</a></li>
-<li><a href="#opRunsDiagnostics"><code>GET /api/runs/{id}/diagnostics</code> runs.diagnostics</a></li>
-<li><a href="#opRunsGet"><code>GET /api/runs/{id}</code> runs.get</a></li>
-<li><a href="#opRunsList"><code>GET /api/runs</code> runs.list</a></li>
-<li><a href="#opRunsLog"><code>GET /api/runs/{id}/log</code> runs.log</a></li>
+<li><a href="#opRunsBlocked"><code>GET /api/runs/{id}/blocked</code> runs.blocked</a> - List the names that a job was kept from</li>
+<li><a href="#opRunsClear"><code>POST /api/runs/clear</code> runs.clear</a> - Delete finished jobs</li>
+<li><a href="#opRunsDiagnostics"><code>GET /api/runs/{id}/diagnostics</code> runs.diagnostics</a> - Read what GitHub&#39;s runner wrote about a failed job</li>
+<li><a href="#opRunsGet"><code>GET /api/runs/{id}</code> runs.get</a> - Read a finished job</li>
+<li><a href="#opRunsList"><code>GET /api/runs</code> runs.list</a> - List the finished jobs</li>
+<li><a href="#opRunsLog"><code>GET /api/runs/{id}/log</code> runs.log</a> - Read the end of a failed job&#39;s log</li>
 </ul>
 </li>
 <li><a href="#areaSettings">Area <code>settings</code></a>
 <ul>
-<li><a href="#opSettingsBackupsGet"><code>GET /api/settings/backups</code> settings.backups.get</a></li>
-<li><a href="#opSettingsBackupsSave"><code>PUT /api/settings/backups</code> settings.backups.save</a></li>
-<li><a href="#opSettingsBackupsSaveCheck"><code>POST /api/settings/backups/check</code> settings.backups.save.check</a></li>
-<li><a href="#opSettingsChanges"><code>GET /api/settings/changes</code> settings.changes</a></li>
-<li><a href="#opSettingsExport"><code>GET /api/settings/export</code> settings.export</a></li>
-<li><a href="#opSettingsHistoryGet"><code>GET /api/settings/history</code> settings.history.get</a></li>
-<li><a href="#opSettingsHistorySave"><code>PUT /api/settings/history</code> settings.history.save</a></li>
-<li><a href="#opSettingsHistorySaveCheck"><code>POST /api/settings/history/check</code> settings.history.save.check</a></li>
-<li><a href="#opSettingsImport"><code>POST /api/settings/import</code> settings.import</a></li>
-<li><a href="#opSettingsInstallationGet"><code>GET /api/settings/installation</code> settings.installation.get</a></li>
-<li><a href="#opSettingsInstallationSave"><code>PUT /api/settings/installation</code> settings.installation.save</a></li>
-<li><a href="#opSettingsInstallationSaveCheck"><code>POST /api/settings/installation/check</code> settings.installation.save.check</a></li>
-<li><a href="#opSettingsLogGet"><code>GET /api/settings/log</code> settings.log.get</a></li>
-<li><a href="#opSettingsLogSave"><code>PUT /api/settings/log</code> settings.log.save</a></li>
-<li><a href="#opSettingsLogSaveCheck"><code>POST /api/settings/log/check</code> settings.log.save.check</a></li>
-<li><a href="#opSettingsPoolGet"><code>GET /api/settings/pool</code> settings.pool.get</a></li>
-<li><a href="#opSettingsPoolSave"><code>PUT /api/settings/pool</code> settings.pool.save</a></li>
-<li><a href="#opSettingsPoolSaveCheck"><code>POST /api/settings/pool/check</code> settings.pool.save.check</a></li>
-<li><a href="#opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</a></li>
+<li><a href="#opSettingsBackupsGet"><code>GET /api/settings/backups</code> settings.backups.get</a> - Read the settings Backups</li>
+<li><a href="#opSettingsBackupsSave"><code>PUT /api/settings/backups</code> settings.backups.save</a> - Save the settings Backups</li>
+<li><a href="#opSettingsBackupsSaveCheck"><code>POST /api/settings/backups/check</code> settings.backups.save.check</a> - Check settings.backups.save</li>
+<li><a href="#opSettingsChanges"><code>GET /api/settings/changes</code> settings.changes</a> - Page through the history of the settings</li>
+<li><a href="#opSettingsExport"><code>GET /api/settings/export</code> settings.export</a> - Take the settings away as a file</li>
+<li><a href="#opSettingsHistoryGet"><code>GET /api/settings/history</code> settings.history.get</a> - Read the settings History</li>
+<li><a href="#opSettingsHistorySave"><code>PUT /api/settings/history</code> settings.history.save</a> - Save the settings History</li>
+<li><a href="#opSettingsHistorySaveCheck"><code>POST /api/settings/history/check</code> settings.history.save.check</a> - Check settings.history.save</li>
+<li><a href="#opSettingsImport"><code>POST /api/settings/import</code> settings.import</a> - Bring a file of settings in</li>
+<li><a href="#opSettingsInstallationGet"><code>GET /api/settings/installation</code> settings.installation.get</a> - Read the settings This installation</li>
+<li><a href="#opSettingsInstallationSave"><code>PUT /api/settings/installation</code> settings.installation.save</a> - Save the settings This installation</li>
+<li><a href="#opSettingsInstallationSaveCheck"><code>POST /api/settings/installation/check</code> settings.installation.save.check</a> - Check settings.installation.save</li>
+<li><a href="#opSettingsLogGet"><code>GET /api/settings/log</code> settings.log.get</a> - Read the settings Log</li>
+<li><a href="#opSettingsLogSave"><code>PUT /api/settings/log</code> settings.log.save</a> - Save the settings Log</li>
+<li><a href="#opSettingsLogSaveCheck"><code>POST /api/settings/log/check</code> settings.log.save.check</a> - Check settings.log.save</li>
+<li><a href="#opSettingsPoolGet"><code>GET /api/settings/pool</code> settings.pool.get</a> - Read the settings Pool</li>
+<li><a href="#opSettingsPoolSave"><code>PUT /api/settings/pool</code> settings.pool.save</a> - Save the settings Pool</li>
+<li><a href="#opSettingsPoolSaveCheck"><code>POST /api/settings/pool/check</code> settings.pool.save.check</a> - Check settings.pool.save</li>
+<li><a href="#opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</a> - List the sections of the settings</li>
 </ul>
 </li>
 <li><a href="#areaStats">Area <code>stats</code></a>
 <ul>
-<li><a href="#opStatsDays"><code>GET /api/stats/days</code> stats.days</a></li>
-<li><a href="#opStatsJobs"><code>GET /api/stats/jobs</code> stats.jobs</a></li>
+<li><a href="#opStatsDays"><code>GET /api/stats/days</code> stats.days</a> - Count the finished jobs day by day</li>
+<li><a href="#opStatsJobs"><code>GET /api/stats/jobs</code> stats.jobs</a> - Count the finished jobs of each job</li>
 </ul>
 </li>
 <li><a href="#areaStatus">Area <code>status</code></a>
 <ul>
-<li><a href="#opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</a></li>
-<li><a href="#opStatusGet"><code>GET /api/status</code> status.get</a></li>
+<li><a href="#opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</a> - List what can be wrong</li>
+<li><a href="#opStatusGet"><code>GET /api/status</code> status.get</a> - Read what is wrong now</li>
 </ul>
 </li>
 <li><a href="#errors">Errors</a></li>
@@ -473,7 +473,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeReachedAccount">Shape <code>ReachedAccount</code></a></li>
 <li><a href="#shapeRead">Shape <code>Read</code></a></li>
 <li><a href="#shapeReadState">Shape <code>ReadState</code></a></li>
-<li><a href="#shapeReaders">Shape <code>Readers</code></a></li>
 <li><a href="#shapeReading">Shape <code>Reading</code></a></li>
 <li><a href="#shapeRecoveryCodeIssuedResponse">Shape <code>RecoveryCodeIssuedResponse</code></a></li>
 <li><a href="#shapeRecoveryCodeResponse">Shape <code>RecoveryCodeResponse</code></a></li>
@@ -569,6 +568,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewSettings">Shape <code>View_Settings</code></a></li>
 <li><a href="#shapeWaitReason">Shape <code>WaitReason</code></a></li>
 <li><a href="#shapeWhy">Shape <code>Why</code></a></li>
+<li><a href="#shapeWithdraw">Shape <code>Withdraw</code></a></li>
 </ul>
 </li>
 </ul>
@@ -614,7 +614,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>A List row&#39;s query takes <code>cursor</code> (at most 1,416 bytes) and <code>limit</code> (1 to 200, 50 when absent). Its answer is:</p>
 <pre><code>{&#34;items&#34;: [{&#34;id&#34;: &#34;j1&#34;}, {&#34;id&#34;: &#34;j2&#34;}], &#34;offset&#34;: 2, &#34;total&#34;: 5, &#34;next_cursor&#34;: &#34;...&#34;, &#34;prev_cursor&#34;: &#34;...&#34;}</code></pre>
 <p><code>offset</code> is the count of items before the page&#39;s first and <code>total</code> the count matching the query at this read, at most 999,999,999,999,999. <code>prev_cursor</code> is absent exactly when <code>offset</code> is 0, and <code>next_cursor</code> exactly when the page ends at <code>total</code>. A <code>prev_cursor</code> answers the <code>limit</code> items before the page in list order, or the first page when fewer precede it. The server refuses, as <code>internal_error</code>, a page that breaks these rules, a page holding more items than the request&#39;s <code>limit</code>, and a page with no items that names a <code>next_cursor</code>, which a client following cursors would read forever.</p>
-<p>A cursor is a <a href="https://github.com/cplieger/go/tree/dev/core/sealed">go/sealed</a> value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most <code>sealed.ExpiringLen(1 &#43; 1,024)</code>, 1,416 bytes. Its purpose binds it to the row&#39;s name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row&#39;s path wildcards as routed, the query parameters other than the page&#39;s as <code>url.ParseQuery</code> gives them, before they convert to the row&#39;s fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not <code>Public</code> the owner <code>WithCursorOwner</code> names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers <code>cursor_invalid</code>, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key (<a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer"><code>WithSealer</code></a>). A sealer that holds no key, such as the <code>Sealer</code> of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks <code>sealing_key_unavailable</code> (503) before its handler runs and before the cursor&#39;s length is checked. When the key is lost after that check, <a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor"><code>OpenCursor</code></a> answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is <code>no_effect</code> and <code>pre_lookup</code>, and every <code>List</code> row&#39;s union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes <code>SealNext</code> and <code>SealPrev</code> return an error. A handler that returns it answers <code>internal_error</code> unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a <code>cursor_invalid</code> or <code>sealing_key_unavailable</code> that <code>OpenCursor</code> did not issue, answers <code>internal_error</code>.</p>
+<p>A cursor is a <a href="https://github.com/cplieger/go/tree/dev/core/sealed">go/sealed</a> value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most <code>sealed.ExpiringLen(1 &#43; 1,024)</code>, 1,416 bytes. Its purpose binds it to the row&#39;s name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row&#39;s path wildcards as routed, the query parameters other than the page&#39;s and <code>counts</code> as <code>url.ParseQuery</code> gives them, before they convert to the row&#39;s fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not <code>Public</code> the owner <code>WithCursorOwner</code> names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers <code>cursor_invalid</code>, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key (<a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer"><code>WithSealer</code></a>). A sealer that holds no key, such as the <code>Sealer</code> of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks <code>sealing_key_unavailable</code> (503) before its handler runs and before the cursor&#39;s length is checked. When the key is lost after that check, <a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor"><code>OpenCursor</code></a> answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is <code>no_effect</code> and <code>pre_lookup</code>, and every <code>List</code> row&#39;s union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes <code>SealNext</code> and <code>SealPrev</code> return an error. A handler that returns it answers <code>internal_error</code> unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a <code>cursor_invalid</code> or <code>sealing_key_unavailable</code> that <code>OpenCursor</code> did not issue, answers <code>internal_error</code>.</p>
 <p><a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal"><code>Seal</code></a> and <a href="https://pkg.go.dev/github.com/cplieger/go/httpwire#Open"><code>Open</code></a> use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl <code>Seal</code> was given.</p>
 <h3 id="conceptIfMatch">Tags and If-Match</h3>
 <p>An <code>IfMatch</code> row takes one <code>If-Match</code> header holding one quoted tag: missing is <code>if_match_required</code> (428), malformed <code>if_match_invalid</code>, another tag <code>stale_version</code> (412).</p>
@@ -3884,7 +3884,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -3981,7 +3981,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
@@ -4031,7 +4031,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>backup_recent</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -4086,7 +4086,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_folder_closed</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_folder_closed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -4126,7 +4126,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -4221,7 +4221,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -4275,7 +4275,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
@@ -4313,7 +4313,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -4323,7 +4323,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opBackupsWithdraw"><code>POST /api/backups/withdraw</code> backups.withdraw</h3>
 <p>Take back what waits for the restart</p>
-<p>Takes back a wish for a backup or an earlier state that waits because the app has not started again. Without one it does nothing.</p>
+<p>Takes back a wish for a backup or an earlier state that waits because the app has not started again. It names the one it means, and is refused when that one does not wait any more.</p>
 <dl>
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
@@ -4335,6 +4335,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>backupapi</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeWithdraw"><code>Withdraw</code></a></dd>
 </dl>
 <table>
 <caption>Parameters of backups.withdraw</caption>
@@ -4361,12 +4363,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
 <tbody>
-<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_recent_auth_required</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
@@ -6707,7 +6711,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opRunsList"><code>GET /api/runs</code> runs.list</h3>
 <p>List the finished jobs</p>
-<p>Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.</p>
+<p>Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended_from and ended_to narrow the list.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -6720,8 +6724,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>since</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
-<tr><td><code>until</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
+<tr><td><code>ended_from</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
+<tr><td><code>ended_to</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td><td></td></tr>
 <tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>profile</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>host</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
@@ -7023,7 +7027,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSettingsExport"><code>GET /api/settings/export</code> settings.export</h3>
 <p>Take the settings away as a file</p>
-<p>Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section.</p>
+<p>Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -7224,7 +7228,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSettingsImport"><code>POST /api/settings/import</code> settings.import</h3>
 <p>Bring a file of settings in</p>
-<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.</p>
+<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
@@ -7758,7 +7762,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</h3>
 <p>List the sections of the settings</p>
-<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.</p>
+<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -8040,7 +8044,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>backup_other_app</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose a backup that this app has made.</td></tr>
 <tr><td><code>backup_recent</code></td><td>429</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use the backup that was made a moment ago, or wait for the time that is given.</td></tr>
 <tr><td><code>backup_running</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait until it is done. The state of the backups says when.</td></tr>
-<tr><td><code>backup_unknown</code></td><td>404</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list of the backups again.</td></tr>
+<tr><td><code>backup_unknown</code></td><td>404</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list and the state of the backups again.</td></tr>
 <tr><td><code>bad_body</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
 <tr><td><code>beside_open</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Take the rule away, or close the network again: an open network has no rules.</td></tr>
@@ -8282,6 +8286,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>agreed</code></td><td>array of string or null</td><td>no</td><td></td></tr>
 <tr><td><code>state</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>wish</code></td><td>string</td><td>no</td><td><code>16</code> to <code>64</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeBackupChange">Shape <code>BackupChange</code></h3>
@@ -8299,6 +8304,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>refused</code></td><td><a href="#shapeOutcome"><code>Outcome</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>run</code></td><td>string</td><td>no</td><td><code>1</code> to <code>255</code> bytes</td></tr>
 <tr><td><code>state</code></td><td>string</td><td>no</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>wish</code></td><td>string</td><td>no</td><td><code>16</code> to <code>64</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeBackupCondition">Shape <code>BackupCondition</code></h3>
@@ -10391,7 +10397,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeOutcome">Shape <code>Outcome</code></h3>
-<p>Type: one of <code>&#34;too_late&#34;</code>, <code>&#34;cut_short&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;newer&#34;</code>, <code>&#34;older&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;foreign&#34;</code>, <code>&#34;others_can_change&#34;</code>, <code>&#34;today_unreadable&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;withdrawn&#34;</code>, <code>&#34;failed&#34;</code></p>
+<p>Type: one of <code>&#34;too_late&#34;</code>, <code>&#34;cut_short&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;newer&#34;</code>, <code>&#34;older&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;foreign&#34;</code>, <code>&#34;today_unreadable&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;withdrawn&#34;</code>, <code>&#34;failed&#34;</code></p>
 <h3 id="shapeOwner">Shape <code>Owner</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10716,8 +10722,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeReadState">Shape <code>ReadState</code></h3>
 <p>Type: one of <code>&#34;complete&#34;</code>, <code>&#34;partial&#34;</code>, <code>&#34;blind&#34;</code>, <code>&#34;unread&#34;</code>, <code>&#34;unsupported&#34;</code>, <code>&#34;excluded&#34;</code></p>
-<h3 id="shapeReaders">Shape <code>Readers</code></h3>
-<p>Type: one of <code>&#34;others&#34;</code>, <code>&#34;unknown&#34;</code></p>
 <h3 id="shapeReading">Shape <code>Reading</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10918,6 +10922,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>agreed</code></td><td>array of string or null</td><td>no</td><td></td></tr>
 <tr><td><code>files</code></td><td>array of string</td><td>no</td><td><code>1</code> to <code>100</code> items</td></tr>
 <tr><td><code>run</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>wish</code></td><td>string</td><td>no</td><td><code>16</code> to <code>64</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeRight">Shape <code>Right</code></h3>
@@ -11064,6 +11069,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>others_can_change</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>others_can_read</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>runs</code></td><td>array of <a href="#shapeRun"><code>Run</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>same_disk</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
@@ -11267,6 +11274,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>missing</code></td><td>array of array of string or null or null</td><td>yes</td><td></td></tr>
 <tr><td><code>sections</code></td><td>array of <a href="#shapeSectionState"><code>SectionState</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -11432,7 +11440,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>counts</code></td><td>map of string to integer or null</td><td>yes</td><td></td></tr>
 <tr><td><code>last_failed</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>last_good</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
-<tr><td><code>readers</code></td><td><a href="#shapeReaders"><code>Readers</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>restart_note</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>running</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
@@ -11874,6 +11881,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Type: one of <code>&#34;starting&#34;</code>, <code>&#34;awaiting_assignment&#34;</code>, <code>&#34;unassignable&#34;</code>, <code>&#34;scope_not_served&#34;</code>, <code>&#34;profile_limit&#34;</code>, <code>&#34;held_for_older&#34;</code>, <code>&#34;waiting_for_slot&#34;</code>, <code>&#34;image_pulling&#34;</code>, <code>&#34;proving&#34;</code>, <code>&#34;host_not_ready&#34;</code>, <code>&#34;no_host_serving&#34;</code>, <code>&#34;too_large&#34;</code>, <code>&#34;other_architecture&#34;</code>, <code>&#34;profile_refuses&#34;</code>, <code>&#34;no_profile&#34;</code></p>
 <h3 id="shapeWhy">Shape <code>Why</code></h3>
 <p>Type: one of <code>&#34;nightly&#34;</code>, <code>&#34;by_hand&#34;</code>, <code>&#34;by_key&#34;</code>, <code>&#34;unknown&#34;</code></p>
+<h3 id="shapeWithdraw">Shape <code>Withdraw</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of Withdraw</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>asked</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
 </section>
 </main>
 <footer>
