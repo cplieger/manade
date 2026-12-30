@@ -16,152 +16,152 @@ Version\: `1.0`
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `accounts`](#area-accounts)
-  - [`GET /api/accounts/{id}` accounts.get](#get-apiaccountsid-accountsget)
-  - [`GET /api/accounts` accounts.list](#get-apiaccounts-accountslist)
-  - [`PUT /api/accounts/{id}` accounts.save](#put-apiaccountsid-accountssave)
+  - [`GET /api/accounts/{id}` accounts.get](#get-apiaccountsid-accountsget) - Read an account at GitHub
+  - [`GET /api/accounts` accounts.list](#get-apiaccounts-accountslist) - List the accounts at GitHub
+  - [`PUT /api/accounts/{id}` accounts.save](#put-apiaccountsid-accountssave) - Save an account at GitHub
 - [Area `auth`](#area-auth)
-  - [`GET /api/auth/admin/apikeys` auth.admin.apikeys](#get-apiauthadminapikeys-authadminapikeys)
-  - [`DELETE /api/auth/admin/apikeys/{id}` auth.admin.apikeys.delete](#delete-apiauthadminapikeysid-authadminapikeysdelete)
-  - [`GET /api/auth/apikeys` auth.apikeys](#get-apiauthapikeys-authapikeys)
-  - [`POST /api/auth/apikeys` auth.apikeys.create](#post-apiauthapikeys-authapikeyscreate)
-  - [`DELETE /api/auth/apikeys/{id}` auth.apikeys.delete](#delete-apiauthapikeysid-authapikeysdelete)
-  - [`POST /api/auth/apikeys/{id}/pause` auth.apikeys.pause](#post-apiauthapikeysidpause-authapikeyspause)
-  - [`POST /api/auth/apikeys/{id}/rename` auth.apikeys.rename](#post-apiauthapikeysidrename-authapikeysrename)
-  - [`POST /api/auth/apikeys/{id}/resume` auth.apikeys.resume](#post-apiauthapikeysidresume-authapikeysresume)
-  - [`POST /api/auth/apikeys/{id}/rights` auth.apikeys.rights](#post-apiauthapikeysidrights-authapikeysrights)
-  - [`POST /api/auth/apikeys/{id}/rotate` auth.apikeys.rotate](#post-apiauthapikeysidrotate-authapikeysrotate)
-  - [`POST /api/auth/invite/password` auth.invite.password](#post-apiauthinvitepassword-authinvitepassword)
-  - [`POST /api/auth/invites` auth.invites.create](#post-apiauthinvites-authinvitescreate)
-  - [`DELETE /api/auth/invites/{id}` auth.invites.delete](#delete-apiauthinvitesid-authinvitesdelete)
-  - [`POST /api/auth/login/code` auth.login.code](#post-apiauthlogincode-authlogincode)
-  - [`POST /api/auth/login/password` auth.login.password](#post-apiauthloginpassword-authloginpassword)
-  - [`POST /api/auth/login/recovery-code` auth.login.recovery\_code](#post-apiauthloginrecovery-code-authloginrecovery_code)
-  - [`POST /api/auth/login/set-password` auth.login.set\_password](#post-apiauthloginset-password-authloginset_password)
-  - [`POST /api/auth/logout` auth.logout](#post-apiauthlogout-authlogout)
-  - [`GET /api/auth/me` auth.me](#get-apiauthme-authme)
-  - [`POST /api/auth/password/remove` auth.password.remove](#post-apiauthpasswordremove-authpasswordremove)
-  - [`POST /api/auth/password/set` auth.password.set](#post-apiauthpasswordset-authpasswordset)
-  - [`POST /api/auth/pending/totp/begin` auth.pending.totp.begin](#post-apiauthpendingtotpbegin-authpendingtotpbegin)
-  - [`POST /api/auth/pending/totp/finish` auth.pending.totp.finish](#post-apiauthpendingtotpfinish-authpendingtotpfinish)
-  - [`POST /api/auth/profile/set-display-name` auth.profile.set\_display\_name](#post-apiauthprofileset-display-name-authprofileset_display_name)
-  - [`POST /api/auth/recovery-code` auth.recovery\_code](#post-apiauthrecovery-code-authrecovery_code)
-  - [`POST /api/auth/register/password` auth.register.password](#post-apiauthregisterpassword-authregisterpassword)
-  - [`GET /api/auth/rights` auth.rights](#get-apiauthrights-authrights)
-  - [`GET /api/auth/security-log` auth.security\_log](#get-apiauthsecurity-log-authsecurity_log)
-  - [`POST /api/auth/session/renew` auth.session.renew](#post-apiauthsessionrenew-authsessionrenew)
-  - [`GET /api/auth/sessions` auth.sessions](#get-apiauthsessions-authsessions)
-  - [`DELETE /api/auth/sessions/{id}` auth.sessions.delete](#delete-apiauthsessionsid-authsessionsdelete)
-  - [`POST /api/auth/sessions/{id}/rename` auth.sessions.rename](#post-apiauthsessionsidrename-authsessionsrename)
-  - [`POST /api/auth/sessions/revoke-others` auth.sessions.revoke\_others](#post-apiauthsessionsrevoke-others-authsessionsrevoke_others)
-  - [`POST /api/auth/setup/password` auth.setup.password](#post-apiauthsetuppassword-authsetuppassword)
-  - [`GET /api/auth/state` auth.state](#get-apiauthstate-authstate)
-  - [`POST /api/auth/stepup/code` auth.stepup.code](#post-apiauthstepupcode-authstepupcode)
-  - [`POST /api/auth/stepup/password` auth.stepup.password](#post-apiauthstepuppassword-authstepuppassword)
-  - [`GET /api/auth/tokens` auth.tokens](#get-apiauthtokens-authtokens)
-  - [`POST /api/auth/totp/begin` auth.totp.begin](#post-apiauthtotpbegin-authtotpbegin)
-  - [`POST /api/auth/totp/finish` auth.totp.finish](#post-apiauthtotpfinish-authtotpfinish)
-  - [`POST /api/auth/totp/remove` auth.totp.remove](#post-apiauthtotpremove-authtotpremove)
-  - [`GET /api/auth/users` auth.users](#get-apiauthusers-authusers)
-  - [`POST /api/auth/users` auth.users.create](#post-apiauthusers-authuserscreate)
-  - [`DELETE /api/auth/users/{id}` auth.users.delete](#delete-apiauthusersid-authusersdelete)
-  - [`POST /api/auth/users/{id}/set-owner` auth.users.set\_owner](#post-apiauthusersidset-owner-authusersset_owner)
-  - [`POST /api/auth/users/{id}/temporary-password` auth.users.temporary\_password](#post-apiauthusersidtemporary-password-authuserstemporary_password)
-  - [`POST /api/auth/users/{id}/update` auth.users.update](#post-apiauthusersidupdate-authusersupdate)
+  - [`GET /api/auth/admin/apikeys` auth.admin.apikeys](#get-apiauthadminapikeys-authadminapikeys) - Lists every account's API keys
+  - [`DELETE /api/auth/admin/apikeys/{id}` auth.admin.apikeys.delete](#delete-apiauthadminapikeysid-authadminapikeysdelete) - Revokes an account's API key; the keys of somebody who manages users are for an owner's session to revoke, and for their own
+  - [`GET /api/auth/apikeys` auth.apikeys](#get-apiauthapikeys-authapikeys) - Lists the account's API keys, which a person needs no permission for and an API key needs api\_keys for
+  - [`POST /api/auth/apikeys` auth.apikeys.create](#post-apiauthapikeys-authapikeyscreate) - Creates an API key and answers its secret once
+  - [`DELETE /api/auth/apikeys/{id}` auth.apikeys.delete](#delete-apiauthapikeysid-authapikeysdelete) - Revokes one of the account's API keys, which a person needs no permission for and an API key needs api\_keys for
+  - [`POST /api/auth/apikeys/{id}/pause` auth.apikeys.pause](#post-apiauthapikeysidpause-authapikeyspause) - Switches one of the account's API keys off, with every key below it, until it is resumed
+  - [`POST /api/auth/apikeys/{id}/rename` auth.apikeys.rename](#post-apiauthapikeysidrename-authapikeysrename) - Renames one of the account's API keys, which a person needs no permission for and an API key needs api\_keys for
+  - [`POST /api/auth/apikeys/{id}/resume` auth.apikeys.resume](#post-apiauthapikeysidresume-authapikeysresume) - Switches a paused API key on again, with the keys below it that were off for its sake
+  - [`POST /api/auth/apikeys/{id}/rights` auth.apikeys.rights](#post-apiauthapikeysidrights-authapikeysrights) - Changes what one of the account's API keys may do, without a new secret
+  - [`POST /api/auth/apikeys/{id}/rotate` auth.apikeys.rotate](#post-apiauthapikeysidrotate-authapikeysrotate) - Replaces an API key's secret and answers the new one once
+  - [`POST /api/auth/invite/password` auth.invite.password](#post-apiauthinvitepassword-authinvitepassword) - Accepts an invite with a password and answers a session or a pending sign-in
+  - [`POST /api/auth/invites` auth.invites.create](#post-apiauthinvites-authinvitescreate) - Creates an invite for a named account and answers its token once
+  - [`DELETE /api/auth/invites/{id}` auth.invites.delete](#delete-apiauthinvitesid-authinvitesdelete) - Withdraws one live invite, by its listed ID
+  - [`POST /api/auth/login/code` auth.login.code](#post-apiauthlogincode-authlogincode) - Completes a pending sign-in with an authenticator app code or, after a temporary password, answers the step that sets a new credential
+  - [`POST /api/auth/login/password` auth.login.password](#post-apiauthloginpassword-authloginpassword) - Signs in with a password and answers a session or a pending sign-in
+  - [`POST /api/auth/login/recovery-code` auth.login.recovery\_code](#post-apiauthloginrecovery-code-authloginrecovery_code) - Checks a recovery code on a pending sign-in and answers the next step\: enrolling a new second factor or, after a temporary password, setting a new credential
+  - [`POST /api/auth/login/set-password` auth.login.set\_password](#post-apiauthloginset-password-authloginset_password) - Sets the password chosen after a temporary password and answers the credential set, with no session, or a pending sign-in
+  - [`POST /api/auth/logout` auth.logout](#post-apiauthlogout-authlogout) - Ends the presented session and clears its cookie
+  - [`GET /api/auth/me` auth.me](#get-apiauthme-authme) - Answers the signed-in account, its session and its sign-in methods
+  - [`POST /api/auth/password/remove` auth.password.remove](#post-apiauthpasswordremove-authpasswordremove) - Removes the account's password
+  - [`POST /api/auth/password/set` auth.password.set](#post-apiauthpasswordset-authpasswordset) - Sets or changes the account's password and answers any new recovery code
+  - [`POST /api/auth/pending/totp/begin` auth.pending.totp.begin](#post-apiauthpendingtotpbegin-authpendingtotpbegin) - Draws an authenticator app secret for a pending sign-in to enrol
+  - [`POST /api/auth/pending/totp/finish` auth.pending.totp.finish](#post-apiauthpendingtotpfinish-authpendingtotpfinish) - Enrols a pending sign-in's authenticator app with its first code and signs in, or answers a temporary password's replacement set, with no session
+  - [`POST /api/auth/profile/set-display-name` auth.profile.set\_display\_name](#post-apiauthprofileset-display-name-authprofileset_display_name) - Updates the signed-in account's profile
+  - [`POST /api/auth/recovery-code` auth.recovery\_code](#post-apiauthrecovery-code-authrecovery_code) - Replaces the account's recovery code after a second-factor proof
+  - [`POST /api/auth/register/password` auth.register.password](#post-apiauthregisterpassword-authregisterpassword) - Creates an account with a password where sign-ups are open and answers a session, a pending sign-in or that the account waits for approval
+  - [`GET /api/auth/rights` auth.rights](#get-apiauthrights-authrights) - Lists what people and API keys may do in this app, as a form shows it
+  - [`GET /api/auth/security-log` auth.security\_log](#get-apiauthsecurity-log-authsecurity_log) - Answers a page of the security log
+  - [`POST /api/auth/session/renew` auth.session.renew](#post-apiauthsessionrenew-authsessionrenew) - Gives the current session another cookie once its own is an hour old, when the page of somebody using it asks
+  - [`GET /api/auth/sessions` auth.sessions](#get-apiauthsessions-authsessions) - Lists the account's sessions
+  - [`DELETE /api/auth/sessions/{id}` auth.sessions.delete](#delete-apiauthsessionsid-authsessionsdelete) - Ends one of the account's sessions
+  - [`POST /api/auth/sessions/{id}/rename` auth.sessions.rename](#post-apiauthsessionsidrename-authsessionsrename) - Renames one of the account's sessions
+  - [`POST /api/auth/sessions/revoke-others` auth.sessions.revoke\_others](#post-apiauthsessionsrevoke-others-authsessionsrevoke_others) - Ends every session of the account but the current one
+  - [`POST /api/auth/setup/password` auth.setup.password](#post-apiauthsetuppassword-authsetuppassword) - Creates the first account with a password and answers a session or a pending sign-in
+  - [`GET /api/auth/state` auth.state](#get-apiauthstate-authstate) - Answers what the sign-in screen offers\: setup, the sign-in methods and what needs HTTPS
+  - [`POST /api/auth/stepup/code` auth.stepup.code](#post-apiauthstepupcode-authstepupcode) - Steps up the current session with an authenticator app code
+  - [`POST /api/auth/stepup/password` auth.stepup.password](#post-apiauthstepuppassword-authstepuppassword) - Steps up the current session with the account's password
+  - [`GET /api/auth/tokens` auth.tokens](#get-apiauthtokens-authtokens) - Lists the unspent one-time tokens, such as invites
+  - [`POST /api/auth/totp/begin` auth.totp.begin](#post-apiauthtotpbegin-authtotpbegin) - Draws a new authenticator app secret for the account to enrol
+  - [`POST /api/auth/totp/finish` auth.totp.finish](#post-apiauthtotpfinish-authtotpfinish) - Enrols or replaces the account's authenticator app and answers any new recovery code
+  - [`POST /api/auth/totp/remove` auth.totp.remove](#post-apiauthtotpremove-authtotpremove) - Removes the account's authenticator app
+  - [`GET /api/auth/users` auth.users](#get-apiauthusers-authusers) - Lists the app's accounts with their sign-in methods
+  - [`POST /api/auth/users` auth.users.create](#post-apiauthusers-authuserscreate) - Creates an account with no sign-in method
+  - [`DELETE /api/auth/users/{id}` auth.users.delete](#delete-apiauthusersid-authusersdelete) - Deletes an account
+  - [`POST /api/auth/users/{id}/set-owner` auth.users.set\_owner](#post-apiauthusersidset-owner-authusersset_owner) - Makes an account an owner or removes its owner flag
+  - [`POST /api/auth/users/{id}/temporary-password` auth.users.temporary\_password](#post-apiauthusersidtemporary-password-authuserstemporary_password) - Gives an account that forgot its password a temporary one, for the admin to hand over
+  - [`POST /api/auth/users/{id}/update` auth.users.update](#post-apiauthusersidupdate-authusersupdate) - Changes an account's rights, whether it is enabled, or its username
 - [Area `backups`](#area-backups)
-  - [`GET /api/backups/attempts/{attempt}` backups.attempts.get](#get-apibackupsattemptsattempt-backupsattemptsget)
-  - [`POST /api/backups/back` backups.back](#post-apibackupsback-backupsback)
-  - [`GET /api/backups/folders` backups.folders](#get-apibackupsfolders-backupsfolders)
-  - [`POST /api/backups/make` backups.make](#post-apibackupsmake-backupsmake)
-  - [`POST /api/backups/move` backups.move](#post-apibackupsmove-backupsmove)
-  - [`GET /api/backups/replaced` backups.replaced](#get-apibackupsreplaced-backupsreplaced)
-  - [`POST /api/backups/restore` backups.restore](#post-apibackupsrestore-backupsrestore)
-  - [`GET /api/backups/runs` backups.runs](#get-apibackupsruns-backupsruns)
-  - [`DELETE /api/backups/runs/{run}` backups.runs.delete](#delete-apibackupsrunsrun-backupsrunsdelete)
-  - [`GET /api/backups/state` backups.state](#get-apibackupsstate-backupsstate)
-  - [`POST /api/backups/withdraw` backups.withdraw](#post-apibackupswithdraw-backupswithdraw)
+  - [`GET /api/backups/attempts/{attempt}` backups.attempts.get](#get-apibackupsattemptsattempt-backupsattemptsget) - Read how an attempt went
+  - [`POST /api/backups/back` backups.back](#post-apibackupsback-backupsback) - Go back to an earlier state
+  - [`GET /api/backups/folders` backups.folders](#get-apibackupsfolders-backupsfolders) - Read the folders to choose from
+  - [`POST /api/backups/make` backups.make](#post-apibackupsmake-backupsmake) - Make a backup now
+  - [`POST /api/backups/move` backups.move](#post-apibackupsmove-backupsmove) - Choose the folder for the backups
+  - [`GET /api/backups/replaced` backups.replaced](#get-apibackupsreplaced-backupsreplaced) - Read the earlier states of the app
+  - [`POST /api/backups/restore` backups.restore](#post-apibackupsrestore-backupsrestore) - Bring a backup back
+  - [`GET /api/backups/runs` backups.runs](#get-apibackupsruns-backupsruns) - Read which backups there are
+  - [`DELETE /api/backups/runs/{run}` backups.runs.delete](#delete-apibackupsrunsrun-backupsrunsdelete) - Delete a backup
+  - [`GET /api/backups/state` backups.state](#get-apibackupsstate-backupsstate) - Read how the backups stand
+  - [`POST /api/backups/withdraw` backups.withdraw](#post-apibackupswithdraw-backupswithdraw) - Take back what waits for the restart
 - [Area `connections`](#area-connections)
-  - [`POST /api/connections/finish-app` connections.finish\_app](#post-apiconnectionsfinish-app-connectionsfinish_app)
-  - [`GET /api/connections/{key}` connections.get](#get-apiconnectionskey-connectionsget)
-  - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist)
-  - [`POST /api/connections/{key}/read` connections.read](#post-apiconnectionskeyread-connectionsread)
-  - [`POST /api/connections/start-app` connections.start\_app](#post-apiconnectionsstart-app-connectionsstart_app)
-  - [`POST /api/connections/{key}/take-account` connections.take\_account](#post-apiconnectionskeytake-account-connectionstake_account)
-  - [`POST /api/connections/take-over` connections.take\_over](#post-apiconnectionstake-over-connectionstake_over)
+  - [`POST /api/connections/finish-app` connections.finish\_app](#post-apiconnectionsfinish-app-connectionsfinish_app) - Take over a new GitHub App
+  - [`GET /api/connections/{key}` connections.get](#get-apiconnectionskey-connectionsget) - Read a key for GitHub
+  - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist) - List the keys for GitHub
+  - [`POST /api/connections/{key}/read` connections.read](#post-apiconnectionskeyread-connectionsread) - Read what a key reaches
+  - [`POST /api/connections/start-app` connections.start\_app](#post-apiconnectionsstart-app-connectionsstart_app) - Begin to make a GitHub App
+  - [`POST /api/connections/{key}/take-account` connections.take\_account](#post-apiconnectionskeytake-account-connectionstake_account) - Serve an account with this key
+  - [`POST /api/connections/take-over` connections.take\_over](#post-apiconnectionstake-over-connectionstake_over) - Work with a scale set that manade did not make
 - [Area `document`](#area-document)
-  - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog)
-  - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget)
-  - [`GET /api/reference` document.reference](#get-apireference-documentreference)
-  - [`GET /api/version` document.version](#get-apiversion-documentversion)
+  - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog) - Read the API catalog
+  - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget) - Read the API document
+  - [`GET /api/reference` document.reference](#get-apireference-documentreference) - Read the API reference
+  - [`GET /api/version` document.version](#get-apiversion-documentversion) - Read the API version
 - [Area `forge`](#area-forge)
-  - [`POST /api/forges/check` forge.check](#post-apiforgescheck-forgecheck)
-  - [`POST /api/forges/connect` forge.connect](#post-apiforgesconnect-forgeconnect)
-  - [`DELETE /api/forges/{key}` forge.delete](#delete-apiforgeskey-forgedelete)
+  - [`POST /api/forges/check` forge.check](#post-apiforgescheck-forgecheck) - Check a connection's credential
+  - [`POST /api/forges/connect` forge.connect](#post-apiforgesconnect-forgeconnect) - Save a checked connection
+  - [`DELETE /api/forges/{key}` forge.delete](#delete-apiforgeskey-forgedelete) - Remove a connection
 - [Area `hosts`](#area-hosts)
-  - [`POST /api/hosts/{name}/apply-now` hosts.apply\_now](#post-apihostsnameapply-now-hostsapply_now)
-  - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join)
-  - [`POST /api/hosts/{name}/check` hosts.check](#post-apihostsnamecheck-hostscheck)
-  - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate)
-  - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete)
-  - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget)
-  - [`POST /api/hosts/{name}/join` hosts.join](#post-apihostsnamejoin-hostsjoin)
-  - [`GET /api/hosts` hosts.list](#get-apihosts-hostslist)
-  - [`POST /api/hosts/{name}/pause` hosts.pause](#post-apihostsnamepause-hostspause)
-  - [`POST /api/hosts/{name}/resume` hosts.resume](#post-apihostsnameresume-hostsresume)
-  - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave)
+  - [`POST /api/hosts/{name}/apply-now` hosts.apply\_now](#post-apihostsnameapply-now-hostsapply_now) - Apply a machine's settings now
+  - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join) - End a machine's join code
+  - [`POST /api/hosts/{name}/check` hosts.check](#post-apihostsnamecheck-hostscheck) - Check what a machine's jobs can reach
+  - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate) - Add a machine
+  - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete) - Take a machine away
+  - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget) - Read a machine
+  - [`POST /api/hosts/{name}/join` hosts.join](#post-apihostsnamejoin-hostsjoin) - Make a join code for a machine
+  - [`GET /api/hosts` hosts.list](#get-apihosts-hostslist) - List the machines
+  - [`POST /api/hosts/{name}/pause` hosts.pause](#post-apihostsnamepause-hostspause) - Pause a machine
+  - [`POST /api/hosts/{name}/resume` hosts.resume](#post-apihostsnameresume-hostsresume) - Have a machine take jobs again
+  - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave) - Save a machine's settings
 - [Area `jobs`](#area-jobs)
-  - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget)
-  - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist)
-  - [`POST /api/jobs/{id}/stop` jobs.stop](#post-apijobsidstop-jobsstop)
+  - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - Read a job that runs or waits
+  - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist) - List the jobs that run or wait
+  - [`POST /api/jobs/{id}/stop` jobs.stop](#post-apijobsidstop-jobsstop) - End a job
 - [Area `journal`](#area-journal)
-  - [`GET /api/journal` journal.list](#get-apijournal-journallist)
+  - [`GET /api/journal` journal.list](#get-apijournal-journallist) - List who did what
 - [Area `lists`](#area-lists)
-  - [`GET /api/lists/live` lists.live](#get-apilistslive-listslive)
-  - [`GET /api/lists/now` lists.now](#get-apilistsnow-listsnow)
+  - [`GET /api/lists/live` lists.live](#get-apilistslive-listslive) - Hear when a list changes
+  - [`GET /api/lists/now` lists.now](#get-apilistsnow-listsnow) - Ask at which version lists are
 - [Area `profiles`](#area-profiles)
-  - [`POST /api/profiles` profiles.create](#post-apiprofiles-profilescreate)
-  - [`DELETE /api/profiles/{name}` profiles.delete](#delete-apiprofilesname-profilesdelete)
-  - [`GET /api/profiles/{name}` profiles.get](#get-apiprofilesname-profilesget)
-  - [`GET /api/profiles` profiles.list](#get-apiprofiles-profileslist)
-  - [`POST /api/profiles/{name}/pull` profiles.pull](#post-apiprofilesnamepull-profilespull)
-  - [`PUT /api/profiles/{name}` profiles.save](#put-apiprofilesname-profilessave)
+  - [`POST /api/profiles` profiles.create](#post-apiprofiles-profilescreate) - Add a kind of job
+  - [`DELETE /api/profiles/{name}` profiles.delete](#delete-apiprofilesname-profilesdelete) - Take a kind of job away
+  - [`GET /api/profiles/{name}` profiles.get](#get-apiprofilesname-profilesget) - Read a kind of job
+  - [`GET /api/profiles` profiles.list](#get-apiprofiles-profileslist) - List the kinds of job
+  - [`POST /api/profiles/{name}/pull` profiles.pull](#post-apiprofilesnamepull-profilespull) - Look for a newer image
+  - [`PUT /api/profiles/{name}` profiles.save](#put-apiprofilesname-profilessave) - Save a kind of job
 - [Area `repositories`](#area-repositories)
-  - [`GET /api/repositories/{id}` repositories.get](#get-apirepositoriesid-repositoriesget)
-  - [`GET /api/repositories` repositories.list](#get-apirepositories-repositorieslist)
-  - [`PUT /api/repositories/{id}` repositories.save](#put-apirepositoriesid-repositoriessave)
-  - [`POST /api/repositories/{id}/stop-now` repositories.stop\_now](#post-apirepositoriesidstop-now-repositoriesstop_now)
+  - [`GET /api/repositories/{id}` repositories.get](#get-apirepositoriesid-repositoriesget) - Read a repository
+  - [`GET /api/repositories` repositories.list](#get-apirepositories-repositorieslist) - List the repositories
+  - [`PUT /api/repositories/{id}` repositories.save](#put-apirepositoriesid-repositoriessave) - Save a repository
+  - [`POST /api/repositories/{id}/stop-now` repositories.stop\_now](#post-apirepositoriesidstop-now-repositoriesstop_now) - End the last jobs of a repository
 - [Area `runs`](#area-runs)
-  - [`GET /api/runs/{id}/blocked` runs.blocked](#get-apirunsidblocked-runsblocked)
-  - [`POST /api/runs/clear` runs.clear](#post-apirunsclear-runsclear)
-  - [`GET /api/runs/{id}/diagnostics` runs.diagnostics](#get-apirunsiddiagnostics-runsdiagnostics)
-  - [`GET /api/runs/{id}` runs.get](#get-apirunsid-runsget)
-  - [`GET /api/runs` runs.list](#get-apiruns-runslist)
-  - [`GET /api/runs/{id}/log` runs.log](#get-apirunsidlog-runslog)
+  - [`GET /api/runs/{id}/blocked` runs.blocked](#get-apirunsidblocked-runsblocked) - List the names that a job was kept from
+  - [`POST /api/runs/clear` runs.clear](#post-apirunsclear-runsclear) - Delete finished jobs
+  - [`GET /api/runs/{id}/diagnostics` runs.diagnostics](#get-apirunsiddiagnostics-runsdiagnostics) - Read what GitHub's runner wrote about a failed job
+  - [`GET /api/runs/{id}` runs.get](#get-apirunsid-runsget) - Read a finished job
+  - [`GET /api/runs` runs.list](#get-apiruns-runslist) - List the finished jobs
+  - [`GET /api/runs/{id}/log` runs.log](#get-apirunsidlog-runslog) - Read the end of a failed job's log
 - [Area `settings`](#area-settings)
-  - [`GET /api/settings/backups` settings.backups.get](#get-apisettingsbackups-settingsbackupsget)
-  - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave)
-  - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck)
-  - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
-  - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport)
-  - [`GET /api/settings/history` settings.history.get](#get-apisettingshistory-settingshistoryget)
-  - [`PUT /api/settings/history` settings.history.save](#put-apisettingshistory-settingshistorysave)
-  - [`POST /api/settings/history/check` settings.history.save.check](#post-apisettingshistorycheck-settingshistorysavecheck)
-  - [`POST /api/settings/import` settings.import](#post-apisettingsimport-settingsimport)
-  - [`GET /api/settings/installation` settings.installation.get](#get-apisettingsinstallation-settingsinstallationget)
-  - [`PUT /api/settings/installation` settings.installation.save](#put-apisettingsinstallation-settingsinstallationsave)
-  - [`POST /api/settings/installation/check` settings.installation.save.check](#post-apisettingsinstallationcheck-settingsinstallationsavecheck)
-  - [`GET /api/settings/log` settings.log.get](#get-apisettingslog-settingslogget)
-  - [`PUT /api/settings/log` settings.log.save](#put-apisettingslog-settingslogsave)
-  - [`POST /api/settings/log/check` settings.log.save.check](#post-apisettingslogcheck-settingslogsavecheck)
-  - [`GET /api/settings/pool` settings.pool.get](#get-apisettingspool-settingspoolget)
-  - [`PUT /api/settings/pool` settings.pool.save](#put-apisettingspool-settingspoolsave)
-  - [`POST /api/settings/pool/check` settings.pool.save.check](#post-apisettingspoolcheck-settingspoolsavecheck)
-  - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
+  - [`GET /api/settings/backups` settings.backups.get](#get-apisettingsbackups-settingsbackupsget) - Read the settings Backups
+  - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave) - Save the settings Backups
+  - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck) - Check settings.backups.save
+  - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges) - Page through the history of the settings
+  - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport) - Take the settings away as a file
+  - [`GET /api/settings/history` settings.history.get](#get-apisettingshistory-settingshistoryget) - Read the settings History
+  - [`PUT /api/settings/history` settings.history.save](#put-apisettingshistory-settingshistorysave) - Save the settings History
+  - [`POST /api/settings/history/check` settings.history.save.check](#post-apisettingshistorycheck-settingshistorysavecheck) - Check settings.history.save
+  - [`POST /api/settings/import` settings.import](#post-apisettingsimport-settingsimport) - Bring a file of settings in
+  - [`GET /api/settings/installation` settings.installation.get](#get-apisettingsinstallation-settingsinstallationget) - Read the settings This installation
+  - [`PUT /api/settings/installation` settings.installation.save](#put-apisettingsinstallation-settingsinstallationsave) - Save the settings This installation
+  - [`POST /api/settings/installation/check` settings.installation.save.check](#post-apisettingsinstallationcheck-settingsinstallationsavecheck) - Check settings.installation.save
+  - [`GET /api/settings/log` settings.log.get](#get-apisettingslog-settingslogget) - Read the settings Log
+  - [`PUT /api/settings/log` settings.log.save](#put-apisettingslog-settingslogsave) - Save the settings Log
+  - [`POST /api/settings/log/check` settings.log.save.check](#post-apisettingslogcheck-settingslogsavecheck) - Check settings.log.save
+  - [`GET /api/settings/pool` settings.pool.get](#get-apisettingspool-settingspoolget) - Read the settings Pool
+  - [`PUT /api/settings/pool` settings.pool.save](#put-apisettingspool-settingspoolsave) - Save the settings Pool
+  - [`POST /api/settings/pool/check` settings.pool.save.check](#post-apisettingspoolcheck-settingspoolsavecheck) - Check settings.pool.save
+  - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections) - List the sections of the settings
 - [Area `stats`](#area-stats)
-  - [`GET /api/stats/days` stats.days](#get-apistatsdays-statsdays)
-  - [`GET /api/stats/jobs` stats.jobs](#get-apistatsjobs-statsjobs)
+  - [`GET /api/stats/days` stats.days](#get-apistatsdays-statsdays) - Count the finished jobs day by day
+  - [`GET /api/stats/jobs` stats.jobs](#get-apistatsjobs-statsjobs) - Count the finished jobs of each job
 - [Area `status`](#area-status)
-  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall)
-  - [`GET /api/status` status.get](#get-apistatus-statusget)
+  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall) - List what can be wrong
+  - [`GET /api/status` status.get](#get-apistatus-statusget) - Read what is wrong now
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `AccountDetail`](#shape-accountdetail)
@@ -357,7 +357,6 @@ Version\: `1.0`
   - [Shape `ReachedAccount`](#shape-reachedaccount)
   - [Shape `Read`](#shape-read)
   - [Shape `ReadState`](#shape-readstate)
-  - [Shape `Readers`](#shape-readers)
   - [Shape `Reading`](#shape-reading)
   - [Shape `RecoveryCodeIssuedResponse`](#shape-recoverycodeissuedresponse)
   - [Shape `RecoveryCodeResponse`](#shape-recoverycoderesponse)
@@ -453,6 +452,7 @@ Version\: `1.0`
   - [Shape `View_Settings`](#shape-view_settings)
   - [Shape `WaitReason`](#shape-waitreason)
   - [Shape `Why`](#shape-why)
+  - [Shape `Withdraw`](#shape-withdraw)
 
 ## Overview
 
@@ -518,7 +518,7 @@ A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 5
 
 `offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.
 
-A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
+A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's and `counts` as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
 
 [`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.
 
@@ -3308,7 +3308,7 @@ Errors of backups.attempts.get
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -3392,7 +3392,7 @@ Errors of backups.folders
 | 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
@@ -3434,7 +3434,7 @@ Errors of backups.make
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`backup_recent`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -3481,7 +3481,7 @@ Errors of backups.move
 | 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -3516,7 +3516,7 @@ Errors of backups.replaced
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -3598,7 +3598,7 @@ Errors of backups.runs
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -3644,7 +3644,7 @@ Errors of backups.runs.delete
 | 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
@@ -3677,7 +3677,7 @@ Errors of backups.state
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -3688,7 +3688,7 @@ Errors of backups.state
 
 Take back what waits for the restart
 
-Takes back a wish for a backup or an earlier state that waits because the app has not started again. Without one it does nothing.
+Takes back a wish for a backup or an earlier state that waits because the app has not started again. It names the one it means, and is refused when that one does not wait any more.
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
@@ -3699,6 +3699,8 @@ Person only\: Reachable only by a person's own session, stepped up where the row
 Adapter\: `backupapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Withdraw`](#shape-withdraw)
 
 Parameters of backups.withdraw
 
@@ -3717,12 +3719,14 @@ Errors of backups.withdraw
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
@@ -5714,8 +5718,8 @@ Parameters of runs.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `since` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
-| `until` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
+| `ended_from` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
+| `ended_to` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
 | `repository` | query | no | string | `1` to `256` bytes | |
 | `profile` | query | no | string | `1` to `256` bytes | |
 | `host` | query | no | string | `1` to `256` bytes | |
@@ -5975,7 +5979,7 @@ Errors of settings.changes
 
 Take the settings away as a file
 
-Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section.
+Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.
 
 Access\: an API key with scope `view`
 
@@ -6150,7 +6154,7 @@ Errors of settings.history.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
 
 Access\: an API key with scope `settings`
 
@@ -6859,7 +6863,7 @@ Every error code
 | `backup_other_app` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Choose a backup that this app has made. |
 | `backup_recent` | 429 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Use the backup that was made a moment ago, or wait for the time that is given. |
 | `backup_running` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Wait until it is done. The state of the backups says when. |
-| `backup_unknown` | 404 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Read the list of the backups again. |
+| `backup_unknown` | 404 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Read the list and the state of the backups again. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `beside_open` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the rule away, or close the network again\: an open network has no rules. |
@@ -7091,6 +7095,7 @@ Members of Back
 | --- | --- | --- | --- |
 | `agreed` | array of string or null | no | |
 | `state` | string | yes | `1` to `255` bytes |
+| `wish` | string | no | `16` to `64` bytes |
 
 ### Shape `BackupChange`
 
@@ -7107,6 +7112,7 @@ Members of BackupChange
 | `refused` | [`Outcome`](#shape-outcome) | no | |
 | `run` | string | no | `1` to `255` bytes |
 | `state` | string | no | `1` to `255` bytes |
+| `wish` | string | no | `16` to `64` bytes |
 
 ### Shape `BackupCondition`
 
@@ -9099,7 +9105,7 @@ Members of NotReached
 
 ### Shape `Outcome`
 
-Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"others_can_change"`, `"today_unreadable"`, `"no_room"`, `"withdrawn"`, `"failed"`
+Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"today_unreadable"`, `"no_room"`, `"withdrawn"`, `"failed"`
 
 ### Shape `Owner`
 
@@ -9412,10 +9418,6 @@ Members of Read
 
 Type\: one of `"complete"`, `"partial"`, `"blind"`, `"unread"`, `"unsupported"`, `"excluded"`
 
-### Shape `Readers`
-
-Type\: one of `"others"`, `"unknown"`
-
 ### Shape `Reading`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9607,6 +9609,7 @@ Members of Restore
 | `agreed` | array of string or null | no | |
 | `files` | array of string | no | `1` to `100` items |
 | `run` | string | yes | `1` to `255` bytes |
+| `wish` | string | no | `16` to `64` bytes |
 
 ### Shape `Right`
 
@@ -9748,6 +9751,8 @@ Members of Runs
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `others_can_change` | boolean | yes | |
+| `others_can_read` | boolean | yes | |
 | `runs` | array of [`Run`](#shape-run) or null | yes | |
 | `same_disk` | boolean | yes | |
 
@@ -10093,7 +10098,6 @@ Members of State
 | `counts` | map of string to integer or null | yes | |
 | `last_failed` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `last_good` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-| `readers` | [`Readers`](#shape-readers) | no | |
 | `restart_note` | string | no | |
 | `running` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
@@ -10517,5 +10521,15 @@ Type\: one of `"starting"`, `"awaiting_assignment"`, `"unassignable"`, `"scope_n
 ### Shape `Why`
 
 Type\: one of `"nightly"`, `"by_hand"`, `"by_key"`, `"unknown"`
+
+### Shape `Withdraw`
+
+A member not listed here is refused.
+
+Members of Withdraw
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `asked` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 Generated by wiregen from the OpenAPI document of version `1.0`.

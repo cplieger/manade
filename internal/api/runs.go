@@ -74,7 +74,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		httpwire.Bind("runs.list", func(ctx context.Context, c runsCall) (httpwire.List[wire.RunView], error) {
 			q := &store.RunsQuery{
 				Repository: string(c.Query.Repository), Profile: string(c.Query.Profile), Host: string(c.Query.Host), Result: string(c.Query.Result),
-				From: c.Query.Since, To: c.Query.Until,
+				From: c.Query.EndedFrom, To: c.Query.EndedTo,
 			}
 			return listed(c, "runs.list", (*store.Run).Place, runView, func(from *store.Place, backward bool) (store.Listed[store.Run], error) {
 				return o.Store.Runs(ctx, q, from, backward, c.Limit+1)

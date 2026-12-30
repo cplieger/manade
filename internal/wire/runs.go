@@ -19,9 +19,9 @@ type Moment = time.Time
 // RunsQuery is a page of the finished jobs, newest first. What is left out narrows
 // nothing.
 type RunsQuery struct {
-	// Since and Until are the times that a job has ended between.
-	Since      Moment    `json:"since,omitzero"`
-	Until      Moment    `json:"until,omitzero"`
+	// EndedFrom and EndedTo are the times that a job has ended between.
+	EndedFrom  Moment    `json:"ended_from,omitzero"`
+	EndedTo    Moment    `json:"ended_to,omitzero"`
 	Repository Text      `json:"repository,omitempty"`
 	Profile    Text      `json:"profile,omitempty"`
 	Host       Text      `json:"host,omitempty"`

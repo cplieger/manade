@@ -28,9 +28,8 @@ import (
 // backupPlace is where somebody mounts other folders for the backups, such as a share.
 var backupPlace = "/backups"
 
-// shareWait is how long the setup waits for a share that does not answer, and ownerEach
-// how often the backups ask whether manade has an owner.
-var shareWait, ownerEach = 5 * time.Second, 2 * time.Second
+// shareWait is how long the setup waits for a share that does not answer.
+const shareWait = 5 * time.Second
 
 // copies are the backups of the control plane's store, which knows neither that store nor
 // the key of its secrets before they are open.
@@ -42,7 +41,7 @@ type copies struct {
 	calls *backupapi.Calls
 	// restart begins to end the control plane, nil until there is something to end.
 	restart atomic.Pointer[func()]
-	set     atomic.Pointer[sqlitestore.Set]
+	st      atomic.Pointer[store.Store]
 	keys    atomic.Pointer[sealed.KeyFile]
 }
 
@@ -52,7 +51,12 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 	if err != nil {
 		return nil, err
 	}
-	conf.Open = c.set.Load
+	conf.Open = func() *sqlitestore.Set {
+		if st := c.st.Load(); st != nil {
+			return st.Set()
+		}
+		return nil
+	}
 	conf.KeyID = func() string {
 		if k := c.keys.Load(); k != nil {
 			return k.Sealer().KeyIDs().Current
@@ -64,10 +68,16 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 		return nil, err
 	}
 	c.conf = conf
-	c.calls, err = api.NewBackups(c.Backups, &conf, backupPlace, func() {
-		if end := c.restart.Load(); end != nil {
-			(*end)()
-		}
+	c.calls, err = api.NewBackups(c.Backups, &conf, &api.BackupsOn{
+		Place: backupPlace, Log: log,
+		Restart: func() {
+			if end := c.restart.Load(); end != nil {
+				(*end)()
+			}
+		},
+		Note: func(ctx context.Context, by *store.Actor, act, subject string) error {
+			return c.st.Load().Note(ctx, by, act, subject, nil)
+		},
 	})
 	return c, err
 }
@@ -80,7 +90,7 @@ func (c *copies) older(ctx context.Context) bool {
 		longer := context.WithoutCancel(ctx)
 		go func() {
 			replaced, err := sqlitestore.Earlier(longer, c.conf.Store)
-			c.found <- err != nil || len(replaced) > 0 || filled(c.conf.Dir) || filled(backupPlace)
+			c.found <- err != nil || len(replaced) > 0 || c.calls.Found(longer) || filled(backupPlace)
 		}()
 	})
 	select {
@@ -100,22 +110,6 @@ func filled(dir string) bool {
 		slices.ContainsFunc(all, func(e fs.DirEntry) bool { return e.Name() != "lost+found" }) // which each new disk has
 }
 
-// nights makes the backup of each night from the day on which manade has an owner, which
-// owned reports. Before that there is nothing to keep, and a backup would pass for an older
-// one.
-func (c *copies) nights(ctx context.Context, owned func(context.Context) bool) {
-	each := time.NewTicker(ownerEach)
-	defer each.Stop()
-	for !owned(ctx) {
-		select {
-		case <-ctx.Done():
-			return
-		case <-each.C:
-		}
-	}
-	c.Nights(ctx, c.calls.Hour)
-}
-
 // carryOut brings back what somebody has asked for while the control plane ran, before the
 // store opens. Where that cannot be, the control plane goes on with the store it finds, and
 // the answer to who asked says why.
@@ -131,8 +125,8 @@ func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 
 // opened takes the open store with what is set for the backups. It also shows what became of
 // a restore that a power cut ended: the log and the answer to who asked say it from now on.
-func (c *copies) opened(ctx context.Context, set *sqlitestore.Set, log *slog.Logger) {
-	c.set.Store(set)
+func (c *copies) opened(ctx context.Context, st *store.Store, log *slog.Logger) {
+	c.st.Store(st)
 	if _, _, err := c.Last(ctx); err != nil {
 		log.Warn("Nobody can say whether what somebody asked to bring back was brought back", "error", err)
 	}

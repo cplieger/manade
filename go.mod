@@ -7,8 +7,8 @@ require (
 	github.com/cplieger/access v1.0.0-dev.78
 	github.com/cplieger/access/accessdb v1.0.0-dev.2
 	github.com/cplieger/access/accesswire v1.0.0-dev.7
-	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.9
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.134
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.10
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.135
 	github.com/cplieger/go/apptest v1.0.0-dev.31
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.19
 	github.com/cplieger/go/core v1.0.0-dev.7
@@ -16,14 +16,14 @@ require (
 	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.48
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.92
-	github.com/cplieger/go/httpwire v1.0.0-dev.126
+	github.com/cplieger/go/httpwire v1.0.0-dev.129
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
 	github.com/cplieger/go/ownersock v1.1.0-dev.23
 	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.37
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.20
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.23
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.53
-	github.com/cplieger/go/storewire v1.0.0-dev.12
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.105
+	github.com/cplieger/go/storewire v1.0.0-dev.14
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 )
 
@@ -33,6 +33,7 @@ require (
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.4 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.27 // indirect
+	github.com/cplieger/go/textfold v1.0.0-dev.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect

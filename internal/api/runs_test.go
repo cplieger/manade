@@ -82,7 +82,7 @@ func TestTheFinishedJobs(t *testing.T) {
 	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error { return h.DeleteRun(7) }); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(read("&since=2026-12-29T03:01:00Z&until=2026-12-29T03:02:00Z")); !slices.Equal(got, []wire.RunID{2}) {
+	if got := ids(read("&ended_from=2026-12-29T03:01:00Z&ended_to=2026-12-29T03:02:00Z")); !slices.Equal(got, []wire.RunID{2}) {
 		t.Errorf("in one minute %v, want 2", got)
 	}
 

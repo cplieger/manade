@@ -161,53 +161,6 @@ func resetStore() error {
 	return nil
 }
 
-// There is no backup before manade has an owner, and one at once from then on.
-func TestTheBackupsWaitForAnOwner(t *testing.T) {
-	was := ownerEach
-	defer func() { ownerEach = was }()
-	ownerEach = time.Millisecond
-	dir := t.TempDir()
-	st, err := store.Open(t.Context(), dir, store.Options{Log: slog.New(slog.DiscardHandler)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	saved, err := newCopies(dir, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved.set.Store(st.Set())
-	made := func(ctx context.Context) int {
-		f, err := saved.List(ctx)
-		if err != nil {
-			t.Error(err)
-		}
-		return len(f.Backups)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	asked, ended := 0, make(chan struct{})
-	go func() {
-		defer close(ended)
-		saved.nights(ctx, func(ctx context.Context) bool {
-			if n := made(ctx); n != 0 {
-				t.Errorf("%d backups before manade has an owner", n)
-			}
-			asked++
-			return asked == 3
-		})
-	}()
-	for wait := time.Now().Add(30 * time.Second); made(t.Context()) < 2; time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(wait) {
-			t.Fatal("no backup 30 seconds after manade had an owner")
-		}
-	}
-	cancel()
-	if <-ended; asked != 3 {
-		t.Errorf("asked %d times for an owner, want until there is one, at the third time", asked)
-	}
-}
-
 // A share that does not answer holds the backups up, and the end does not wait for them.
 func TestTheEndWaitsForNoShare(t *testing.T) {
 	was := endWait

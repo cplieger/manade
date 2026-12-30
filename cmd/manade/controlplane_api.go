@@ -139,15 +139,6 @@ func (p *apiPorts) accounts() *account.Service {
 	return p.people.Service
 }
 
-// owned reports that somebody has set manade up, or that nobody can say.
-func (p *apiPorts) owned(ctx context.Context) bool {
-	if p.people == nil {
-		return true
-	}
-	s, err := p.people.State(ctx, account.Client{})
-	return err != nil || !s.SetupRequired
-}
-
 // serving reports that people and programs can use the API.
 func (p *apiPorts) serving() bool { return p.people != nil && p.https.Server != nil }
 

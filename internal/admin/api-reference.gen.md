@@ -12,7 +12,7 @@ Version\: `1.0`
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `hosts`](#area-hosts)
-  - [`POST /hosts/issue-token` hosts.issue\_token](#post-hostsissue-token-hostsissue_token)
+  - [`POST /hosts/issue-token` hosts.issue\_token](#post-hostsissue-token-hostsissue_token) - Issue a host's join token
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `Envelope`](#shape-envelope)
