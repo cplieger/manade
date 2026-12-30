@@ -293,7 +293,7 @@ func profileViews(ctx context.Context, o *Options) ([]profile, error) {
 		}
 		out = append(out, profile{ProfileView: v, by: users(&known, name)})
 	}
-	return out, nil
+	return saw(o, listProfiles, out), nil
 }
 
 // faults is, by kind of job, why it runs nowhere until its settings are repaired.

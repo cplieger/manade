@@ -3,133 +3,177 @@ package api_test
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/http"
 	"slices"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/store"
 )
 
-// every are all lists that a page can hear of.
-const every = "/lists/now?kind=hosts&kind=profiles&kind=repositories&kind=connections&kind=jobs&kind=status&kind=runs&kind=journal"
+// lists is an app whose lists are looked at, and where they were.
+type lists struct {
+	*app
+	t   *testing.T
+	was map[string]httpwire.ListVersion
+}
+
+// now answers where each list is.
+func (l *lists) now() map[string]httpwire.ListVersion {
+	l.t.Helper()
+	const every = "/lists/now?kind=hosts&kind=profiles&kind=repositories&kind=connections&kind=jobs&kind=status&kind=runs&kind=journal&kind=today"
+	at := want[httpwire.ListsWord](l.t, l.serve(l.request(l.t, http.MethodGet, every, "")), http.StatusOK).At
+	if len(at) != 9 {
+		l.t.Fatalf("the lists are %v, want nine", at)
+	}
+	return at
+}
+
+// moved are the lists that have changed since was.
+func (l *lists) moved() []string {
+	l.t.Helper()
+	var out []string
+	for list, at := range l.now() {
+		if at != l.was[list] {
+			out = append(out, list)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (l *lists) looks() int {
+	l.pool.mu.Lock()
+	defer l.pool.mu.Unlock()
+	return l.pool.looks
+}
+
+// looked waits until each list was looked at some times more, by an app that listens.
+func (l *lists) looked() {
+	l.t.Helper()
+	from := l.looks()
+	for wait := time.Now().Add(20 * time.Second); l.looks() < from+30; time.Sleep(5 * time.Millisecond) {
+		if l.now(); time.Now().After(wait) {
+			l.t.Fatal("nobody looks at the lists")
+		}
+	}
+}
+
+// expect waits until want have changed, and sees that no other list does.
+func (l *lists) expect(what string, want ...string) {
+	l.t.Helper()
+	for wait := time.Now().Add(10 * time.Second); !slices.Equal(l.moved(), want) && time.Now().Before(wait); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	l.looked()
+	if got := l.moved(); !slices.Equal(got, want) {
+		l.t.Errorf("%s: %q have changed, want %q", what, got, want)
+	}
+	l.was = l.now()
+}
+
+func newLists(t *testing.T) *lists {
+	t.Helper()
+	api.LookOften(t)
+	l := &lists{app: newApp(t), t: t}
+	l.pool.now.Booted = true
+	ctx, stop := context.WithCancel(t.Context())
+	over := make(chan struct{})
+	go func() { l.api.Watch(ctx); close(over) }()
+	t.Cleanup(func() { stop(); <-over })
+	l.looked()
+	l.was = l.now()
+	return l
+}
+
+func (l *lists) waits(jobs ...pool.Waiting) {
+	l.pool.mu.Lock()
+	defer l.pool.mu.Unlock()
+	l.pool.now.Waiting = jobs
+}
+
+var waitingJob = pool.Waiting{Repo: "repo/5/12", Name: "test", RunID: 4, Reason: pool.JobWaitingForSlot, Created: ended}
 
 // What a page shows is read again when it has changed, and only then: each change moves the
 // lists that show it, whoever or whatever has made it.
 func TestAListSaysThatItHasChanged(t *testing.T) {
-	a := newApp(t)
-	a.pool.now.Booted = true
-	history := func(t *testing.T, fn func(*store.HistoryTx) error) {
+	l := newLists(t)
+	history := func(fn func(*store.HistoryTx) error) {
 		t.Helper()
-		if err := a.store.UpdateHistory(t.Context(), fn); err != nil {
+		if err := l.store.UpdateHistory(t.Context(), fn); err != nil {
 			t.Fatal(err)
 		}
 	}
-	synctest.Test(t, func(t *testing.T) {
-		ctx, stop := context.WithCancel(t.Context())
-		over := make(chan struct{})
-		go func() { a.api.Watch(ctx); close(over) }()
-		defer func() { stop(); <-over }()
-		where := func() map[string]httpwire.ListVersion {
-			t.Helper()
-			time.Sleep(2 * time.Second)
-			synctest.Wait()
-			at := want[httpwire.ListsWord](t, a.serve(a.request(t, http.MethodGet, every, "")), http.StatusOK).At
-			if len(at) != 8 {
-				t.Fatalf("the lists are %v, want eight", at)
-			}
-			return at
+	asks := func(path, body string, status int) {
+		t.Helper()
+		if w := l.serve(l.request(t, http.MethodPost, path, body)); w.Code != status {
+			t.Fatalf("answered %d %s", w.Code, w.Body)
 		}
-		where()
-		was := where()
-		for range 30 {
-			if now := where(); !maps.Equal(now, was) {
-				t.Fatalf("the lists are at %v and were at %v, though nothing has changed", now, was)
-			}
-		}
-		for _, step := range []struct {
-			name string
-			do   func()
-			want []string
-		}{
-			{"a job waits", func() {
-				a.pool.mu.Lock()
-				a.pool.now.Waiting = []pool.Waiting{{Repo: "repo/5/12", Name: "test", RunID: 4, Reason: pool.JobWaitingForSlot, Created: ended}}
-				a.pool.mu.Unlock()
-			}, []string{"jobs", "status"}},
-			{"a machine is added", func() {
-				if w := a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"nas","join":false}`)); w.Code != http.StatusCreated {
-					t.Fatalf("answered %d %s", w.Code, w.Body)
-				}
-			}, []string{"hosts", "journal"}},
-			{"a job runs", func() {
-				history(t, func(h *store.HistoryTx) error {
-					return h.PutRun(&store.Run{ID: 1, Repository: "alice/app", Runner: "r1", SeenAt: time.Now()})
-				})
-			}, []string{"jobs"}},
-			{"it has ended", func() {
-				history(t, func(h *store.HistoryTx) error {
-					return h.PutRun(&store.Run{ID: 1, Repository: "alice/app", Runner: "r1", SeenAt: time.Now(), EndedAt: time.Now()})
-				})
-			}, []string{"jobs", "runs"}},
-			{"what it left is kept", func() {
-				history(t, func(h *store.HistoryTx) error {
-					return h.PutBlob(1, &store.Blob{StoredAt: time.Now(), Log: "text"})
-				})
-			}, []string{"runs"}},
-			{"the finished jobs are cleared", func() {
-				if w := a.serve(a.request(t, http.MethodPost, "/runs/clear", `{"before":"2100-01-01T00:00:00Z"}`)); w.Code != http.StatusOK {
-					t.Fatalf("answered %d %s", w.Code, w.Body)
-				}
-			}, []string{"journal", "runs"}},
-			{"a key is there", func() {
-				if err := a.store.PutCredential(t.Context(), &store.Credential{Key: "spare", Name: "Spare", Kind: store.CredentialToken, Binding: 9, Sealed: "sealed"}); err != nil {
-					t.Fatal(err)
-				}
-			}, []string{"connections", "status"}}, // which said that there is none
-			{"a moment in which nothing can be read", func() {
-				undo := storetest.FailReads(t, a.store.DB(), errors.New("test: the disk is gone"))
-				time.Sleep(3 * time.Second)
-				synctest.Wait()
-				undo()
-			}, nil},
-		} {
-			was = where()
-			step.do()
-			now := where()
-			var moved []string
-			for list, at := range now {
-				if at != was[list] {
-					moved = append(moved, list)
-				}
-			}
-			if slices.Sort(moved); !slices.Equal(moved, step.want) {
-				t.Errorf("%s: %q have changed, want %q", step.name, moved, step.want)
-			}
-		}
-		// Nobody listens for a while. A page can read a list then that is soon as it was before,
-		// so whoever listens again reads each one once more.
-		was = where()
-		time.Sleep(2 * time.Minute)
-		a.pool.mu.Lock()
-		looks := a.pool.looks
-		a.pool.mu.Unlock()
-		time.Sleep(10 * time.Minute)
-		a.pool.mu.Lock()
-		if a.pool.looks != looks {
-			t.Errorf("the pool was looked at %d times while nobody listened", a.pool.looks-looks)
-		}
-		a.pool.mu.Unlock()
-		where()
-		for list, at := range where() {
-			if at == was[list] && list != "runs" && list != "journal" {
-				t.Errorf("%s counts as read, though nobody has looked at it for a while", list)
-			}
-		}
-	})
+	}
+	l.expect("nothing happens")
+	first := waitingJob
+	first.Name, first.Created = "lint", ended.Add(-time.Hour)
+	l.waits(waitingJob, first) // the page sorts them, the pool does not
+	l.expect("two jobs wait", "jobs", "status")
+	if w := l.serve(l.request(t, http.MethodGet, "/jobs?offers=true", "")); w.Code != http.StatusOK {
+		t.Fatalf("answered %d %s", w.Code, w.Body)
+	}
+	l.expect("a page reads them")
+	asks("/hosts", `{"name":"nas","join":false}`, http.StatusCreated)
+	l.looked()
+	if got := l.moved(); !slices.Contains(got, "hosts") || !slices.Contains(got, "journal") || slices.Contains(got, "runs") {
+		t.Errorf("a machine is added: %q have changed, want hosts and the journal, and no finished job", got)
+	}
+	l.was = l.now() // others say for a moment that the pool does not run by this save yet
+	run := store.Run{ID: 1, Repository: "alice/app", Runner: "r1", SeenAt: ended}
+	history(func(h *store.HistoryTx) error { return h.PutRun(&run) })
+	l.expect("a job runs", "jobs")
+	run.EndedAt = ended
+	history(func(h *store.HistoryTx) error { return h.PutRun(&run) })
+	l.expect("it has ended", "jobs", "runs")
+	history(func(h *store.HistoryTx) error { return h.PutBlob(1, &store.Blob{StoredAt: ended, Log: "text"}) })
+	l.expect("what it left is kept", "runs")
+	asks("/runs/clear", `{"before":"2100-01-01T00:00:00Z"}`, http.StatusOK)
+	l.expect("the finished jobs are cleared", "journal", "runs")
+	if err := l.store.PutCredential(t.Context(), &store.Credential{Key: "spare", Name: "Spare", Kind: store.CredentialToken, Binding: 9, Sealed: "sealed"}); err != nil {
+		t.Fatal(err)
+	}
+	l.expect("a key is there", "connections", "status") // which said that there is none
+	undo := storetest.FailReads(t, l.store.DB(), errors.New("test: the disk is gone"))
+	all := []string{"connections", "hosts", "jobs", "profiles", "repositories", "status"}
+	l.expect("nothing can be read", all...)
+	undo()
+	l.expect("it can again", all...)
+}
+
+// A page can read what is over a moment later, before anybody looks. It hears that this is
+// not what is there any more.
+func TestAReadBetweenTwoLooks(t *testing.T) {
+	l := newLists(t)
+	l.waits(waitingJob)
+	l.expect("a job waits", "jobs", "status")
+	time.Sleep(time.Second) // nobody listens, so nobody looks
+	before := l.looks()
+	time.Sleep(100 * time.Millisecond)
+	if n := l.looks(); n != before {
+		t.Errorf("the pool was looked at %d times while nobody listened", n-before)
+	}
+	l.waits()
+	if at := l.now()["jobs"]; at == l.was["jobs"] {
+		t.Error("the first who listens again does not hear what has changed meanwhile")
+	}
+	l.waits(waitingJob)
+	l.looked()
+	time.Sleep(time.Second)
+	l.waits()
+	read := l.serve(l.request(t, http.MethodGet, "/jobs", "")).Header().Get("List-Version")
+	l.waits(waitingJob)
+	l.looked()
+	if now := `jobs="` + string(l.now()["jobs"]) + `"`; read == "" || read == now {
+		t.Errorf("a page that has read what is over is at %s, and the list is at %s", read, now)
+	}
 }

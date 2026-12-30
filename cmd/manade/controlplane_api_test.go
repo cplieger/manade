@@ -310,6 +310,7 @@ func TestAPageHearsThatAListHasChanged(t *testing.T) {
 	_, out, stop := startProgram(t, dir)
 	code, _ := onTheServer(t, out, "setup-token")
 	program := setUp(t, out, dir, code)
+	program.call(t, http.MethodGet, "/api/hosts", nil) // the first look at a list says that it is new
 	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, program.base+"/api/lists/live?kind=hosts&kind=runs", http.NoBody)
 	if err != nil {
 		t.Fatal(err)

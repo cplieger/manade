@@ -4,12 +4,13 @@ import (
 	"context"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/sqlitestore"
 )
 
 // The lists a page hears of when they change, beside those that the store says itself.
@@ -20,9 +21,12 @@ const (
 	listConnections  = "connections"
 	listJobs         = "jobs"
 	listStatus       = "status"
+	// listToday changes with each day, in every time zone.
+	listToday = "today"
 )
 
-const (
+// Test seams.
+var (
 	// lookEvery is how often Watch looks, and so how late a page can hear of a change.
 	lookEvery = time.Second
 	// listensFor is how long somebody who asks again and again, in place of holding a line
@@ -39,9 +43,13 @@ type API struct {
 	asked atomic.Int64
 }
 
-// ServeHTTP answers a call, and notes who listens.
+// ServeHTTP answers a call, and notes who listens. Whoever begins to hears of what has
+// changed while nobody did.
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, prefix+"/lists/") {
+		if !a.listening() {
+			a.look(r.Context())
+		}
 		a.open.Add(1)
 		defer func() {
 			a.asked.Store(time.Now().UnixNano())
@@ -55,25 +63,15 @@ func (a *API) listening() bool {
 	return a.open.Load() > 0 || time.Since(time.Unix(0, a.asked.Load())) < listensFor
 }
 
-// Watch tells the open pages which list has changed, until ctx ends. The history says so
-// itself with each save. What the other lists show comes from the settings, from GitHub,
-// from the machines and from the clock, so Watch reads each as its call does, and one that
-// shows something else than a moment ago has changed. It looks only while somebody listens:
-// whoever begins to then hears once that every list has changed.
+// Watch looks at the lists while somebody listens, until ctx ends. What they show comes from
+// the settings, from GitHub, from the machines and from the clock, so each is read as its
+// call reads it, which tells the open pages of a change.
 func (a *API) Watch(ctx context.Context) {
-	defer a.o.Store.DB().OnSaved(func(saved []sqlitestore.Change) {
-		for i := range saved {
-			a.Moved(saved[i].Kind)
-		}
-	})()
-	was := map[string]any{}
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	for {
 		if a.listening() {
-			a.look(ctx, was)
-		} else {
-			clear(was) // a list read from now on can be another one, and as before at the next look
+			a.look(ctx)
 		}
 		select {
 		case <-ctx.Done():
@@ -83,28 +81,48 @@ func (a *API) Watch(ctx context.Context) {
 	}
 }
 
-// look tells which list shows something else than was, and keeps what it shows now.
-func (a *API) look(ctx context.Context, was map[string]any) {
-	for list, read := range a.o.shown() {
-		now, err := read(ctx)
-		if err != nil { // whoever reads the list hears of it
-			continue
+// look reads each list. One that can be read no more has changed too: whoever has it open
+// reads it, and hears why.
+func (a *API) look(ctx context.Context) {
+	for list, err := range map[string]error{
+		listHosts:        fault(hostViews(ctx, a.o)),
+		listProfiles:     fault(profileViews(ctx, a.o)),
+		listRepositories: fault(repositoryViews(ctx, a.o)),
+		listConnections:  fault(views(ctx, a.o)),
+		listJobs:         fault(openJobs(ctx, a.o)),
+		listStatus:       fault(statusNow(ctx, a.o)),
+	} {
+		if err != nil && ctx.Err() == nil {
+			a.o.seen.look(list, "not to be read")
 		}
-		if !reflect.DeepEqual(was[list], now) {
-			a.Moved(list)
-			was[list] = now
-		}
+	}
+	a.o.seen.look(listToday, time.Now().Truncate(15*time.Minute)) // midnight is at one of these everywhere
+}
+
+func fault[T any](_ T, err error) error { return err }
+
+// seen is what each list showed when it was read last.
+type seen struct {
+	moved func(list string, persons ...string)
+	was   map[string]any
+	mu    sync.Mutex
+}
+
+// look tells the open pages that list has changed where now is something else than before.
+// Every read comes by here: one that shows what is over a moment later would else have the
+// version of what was before it and is there again.
+func (s *seen) look(list string, now any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !reflect.DeepEqual(s.was[list], now) {
+		s.was[list] = now
+		s.moved(list)
 	}
 }
 
-// shown is what each list shows, for whoever may do everything.
-func (o *Options) shown() map[string]func(context.Context) (any, error) {
-	return map[string]func(context.Context) (any, error){
-		listHosts:        func(ctx context.Context) (any, error) { return hostViews(ctx, o) },
-		listProfiles:     func(ctx context.Context) (any, error) { return profileViews(ctx, o) },
-		listRepositories: func(ctx context.Context) (any, error) { return repositoryViews(ctx, o) },
-		listConnections:  func(ctx context.Context) (any, error) { return views(ctx, o) },
-		listJobs:         func(ctx context.Context) (any, error) { return openJobs(ctx, o) },
-		listStatus:       func(ctx context.Context) (any, error) { return statusNow(ctx, o) },
-	}
+// saw is look for the rows of a list, of which the caller goes on to sort and change its
+// own.
+func saw[R any](o *Options, list string, rows []R) []R {
+	o.seen.look(list, slices.Clone(rows))
+	return rows
 }

@@ -44,6 +44,8 @@ type Options struct {
 	Version string
 	// Log is nil for slog.Default().
 	Log *slog.Logger
+	// seen is what New sets.
+	seen *seen
 	// KeyRate is how fast one key may call, zero for httpserver's own.
 	KeyRate httpserver.KeyedRate
 }

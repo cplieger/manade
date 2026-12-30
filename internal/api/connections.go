@@ -196,7 +196,7 @@ func views(ctx context.Context, o *Options) ([]wire.ConnectionView, error) {
 			out[i].Reading = &wire.Reading{AskedAt: asked, EndedAt: ended}
 		}
 	}
-	return out, nil
+	return saw(o, listConnections, out), nil
 }
 
 func view(c *store.Credential, known *store.Connections, serves map[int64]string) wire.ConnectionView {

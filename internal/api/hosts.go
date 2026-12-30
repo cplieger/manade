@@ -388,7 +388,7 @@ func hostViews(ctx context.Context, o *Options) ([]host, error) {
 		}
 		out = append(out, v)
 	}
-	return out, nil
+	return saw(o, listHosts, out), nil
 }
 
 func resources(r *pool.Resources) wire.Resources {

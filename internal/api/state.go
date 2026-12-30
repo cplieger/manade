@@ -49,8 +49,10 @@ func statusNow(ctx context.Context, o *Options) (wire.StatusView, error) {
 		return wire.StatusView{}, err
 	}
 	snap := o.Pool.Snapshot()
-	return wire.StatusView{
+	v := wire.StatusView{
 		StartedAt: o.Started, Version: o.Version, Conditions: now, Running: snap.Revision == set.Revision,
 		Jobs: wire.JobCounts{Running: count(len(snap.Busy)), Waiting: count(len(snap.Waiting))},
-	}, nil
+	}
+	o.seen.look(listStatus, v)
+	return v, nil
 }
