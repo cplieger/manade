@@ -12,7 +12,7 @@ import (
 	"github.com/cplieger/manade/internal/hostlink"
 )
 
-// tokenFor answers a join token string for name dialing address.
+// tokenFor answers a join code string for name dialing address.
 func tokenFor(t *testing.T, name, address string) (string, hostlink.Token) {
 	t.Helper()
 	tok := hostlink.Token{Name: name, Address: address}
@@ -59,16 +59,16 @@ func TestTheHostsNamingRule(t *testing.T) {
 		"a socket host named default":         {self: selfWith(t, "", "", ""), want: "default", socket: hostlink.SocketPath},
 		"a socket host named by HOST_NAME":    {self: selfWith(t, "lan", "", ""), want: "lan", socket: hostlink.SocketPath},
 		"a socket host on its own socket":     {self: selfWith(t, "", "", "unix:///run/manade/b.sock"), want: "default", socket: "/run/manade/b.sock"},
-		"a TCP address with no token":         {self: selfWith(t, "", "", "192.168.1.77:7464"), want: "default", problemHas: []string{"CONTROL_PLANE", "join token"}},
+		"a TCP address with no token":         {self: selfWith(t, "", "", "192.168.1.77:7464"), want: "default", problemHas: []string{"CONTROL_PLANE", "join code"}},
 		"a token that does not parse":         {self: selfWith(t, "", "manade-join-1.x", ""), want: "default", problemHas: []string{"JOIN_CODE"}},
 		"a first join takes the token's name": {self: selfWith(t, "", nasToken, ""), want: "nas", join: "nas"},
 		"a first join under its HOST_NAME":    {self: selfWith(t, "nas", nasToken, ""), want: "nas", join: "nas"},
-		"a first join under another name":     {self: selfWith(t, "lan", nasToken, ""), want: "lan", problemHas: []string{"HOST_NAME", "join token"}},
+		"a first join under another name":     {self: selfWith(t, "lan", nasToken, ""), want: "lan", problemHas: []string{"HOST_NAME", "join code"}},
 		"an identity":                         {self: selfWith(t, "", "", ""), id: id, want: "nas", connect: true},
 		"an identity under its HOST_NAME":     {self: selfWith(t, "nas", "", ""), id: id, want: "nas", connect: true},
 		"the spent token ignored":             {self: selfWith(t, "", nasToken, ""), id: &spent, want: "nas", connect: true},
 		"a re-join":                           {self: selfWith(t, "", nasToken, ""), id: id, want: "nas", connect: true, join: "nas"},
-		"another host's token":                {self: selfWith(t, "", lanToken, ""), id: id, want: "nas", connect: true, problemHas: []string{"join token", "enrolled"}},
+		"another host's token":                {self: selfWith(t, "", lanToken, ""), id: id, want: "nas", connect: true, problemHas: []string{"join code", "enrolled"}},
 		"an identity under another name":      {self: selfWith(t, "lan", "", ""), id: id, want: "lan", problemHas: []string{"HOST_NAME", "enrolled"}},
 		"a rename":                            {self: selfWith(t, "lan", lanToken, ""), id: id, want: "lan", join: "lan"},
 		"a rename's token for a third name":   {self: selfWith(t, "lan", nasToken, ""), id: id, want: "lan", problemHas: []string{"HOST_NAME", "a third"}},

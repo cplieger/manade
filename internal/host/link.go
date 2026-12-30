@@ -65,12 +65,12 @@ func decide(self *config.Self, id *identity) decision {
 	}
 	switch {
 	case self.ControlPlane.Socket != "" && (id != nil || tok != nil):
-		return decision{name: cmp.Or(nameOf(id), self.Name), problem: "CONTROL_PLANE names a socket, which only a host with no identity and no join token dials; unset it to dial the control plane over TLS"}
+		return decision{name: cmp.Or(nameOf(id), self.Name), problem: "CONTROL_PLANE names a socket, which only a host with no identity and no join code dials; unset it to dial the control plane over TLS"}
 	case id == nil && tok == nil:
 		return decideSocket(self, problem)
 	case id == nil:
 		if self.NameSet && self.Name != tok.Name {
-			return decision{name: self.Name, problem: "the join token names another host than HOST_NAME; give it a token for HOST_NAME, or unset HOST_NAME"}
+			return decision{name: self.Name, problem: "the join code names another host than HOST_NAME; give it a code for HOST_NAME, or unset HOST_NAME"}
 		}
 		return decision{name: tok.Name, join: tok}
 	}
@@ -80,7 +80,7 @@ func decide(self *config.Self, id *identity) decision {
 // decideSocket is rule 1: no identity and no usable token.
 func decideSocket(self *config.Self, problem string) decision {
 	if self.ControlPlane.Addr != "" {
-		return decision{name: self.Name, problem: cmp.Or(problem, "CONTROL_PLANE names a TCP address, which a host reaches only once enrolled: give it a join token")}
+		return decision{name: self.Name, problem: cmp.Or(problem, "CONTROL_PLANE names a TCP address, which a host reaches only once enrolled: give it a join code")}
 	}
 	if problem != "" {
 		return decision{name: self.Name, problem: problem}
@@ -100,15 +100,15 @@ func decideEnrolled(self *config.Self, id *identity, tok *hostlink.Token, proble
 		if tok != nil && tok.Name == id.Name {
 			d.join = tok
 		} else if tok != nil {
-			d.problem = "the join token names another host than the one this host is enrolled as; it keeps connecting as its enrolled name"
+			d.problem = "the join code names another host than the one this host is enrolled as; it keeps connecting as its enrolled name"
 		}
 		return d
 	case tok != nil && tok.Name == self.Name:
 		return decision{name: self.Name, join: tok}
 	case tok != nil:
-		return decision{name: self.Name, problem: "HOST_NAME names another host than the one this host is enrolled as, and the join token names a third; give it a token for HOST_NAME"}
+		return decision{name: self.Name, problem: "HOST_NAME names another host than the one this host is enrolled as, and the join code names a third; give it a code for HOST_NAME"}
 	}
-	return decision{name: self.Name, problem: "HOST_NAME names another host than the one this host is enrolled as; give it a join token for HOST_NAME to move it, or set HOST_NAME back" + aside(problem)}
+	return decision{name: self.Name, problem: "HOST_NAME names another host than the one this host is enrolled as; give it a join code for HOST_NAME to move it, or set HOST_NAME back" + aside(problem)}
 }
 
 // aside is a further problem in brackets, "" for none.
@@ -126,7 +126,7 @@ func nameOf(id *identity) string {
 	return id.Name
 }
 
-// tokenOf parses self's join token, nil with the reason when it does not
+// tokenOf parses self's join code, nil with the reason when it does not
 // parse.
 func tokenOf(self *config.Self) (tok *hostlink.Token, problem string) {
 	raw := self.JoinToken.Reveal()
@@ -536,7 +536,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 		cert, err = hostlink.CheckIssued(is.Certificate, ca, &key.PublicKey, tok.Name, l.now())
 	}
 	if err != nil {
-		l.joinRefused(fmt.Sprintf("the control plane's enrolment answer failed this host's check (%s); give it a new join token", reasonOf(err)))
+		l.joinRefused(fmt.Sprintf("the control plane's enrolment answer failed this host's check (%s); give it a new join code", reasonOf(err)))
 		return true, 0
 	}
 	der, err := x509.MarshalPKCS8PrivateKey(key)
@@ -549,7 +549,7 @@ func (l *link) enrolOnce(ctx context.Context, tok *hostlink.Token, key *ecdsa.Pr
 	l.mu.Lock()
 	if err := writeIdentity(ctx, l.path, next); err != nil && !errors.Is(err, errNotDurable) {
 		l.mu.Unlock()
-		l.joinRefused("the certificate from the join could not be written to the data volume; fix the volume, then give it a new join token")
+		l.joinRefused("the certificate from the join could not be written to the data volume; fix the volume, then give it a new join code")
 		return true, 0
 	}
 	l.id, l.joinProblem, l.joinWait, l.renewFail = next, "", "", nil
@@ -578,16 +578,16 @@ func (l *link) enrolFailed(ctx context.Context, err error) (refused bool, wait t
 		l.log.Warn("host.join.throttled", "detail", "it is tried again after the wait that the control plane asked for", "wait", ref.RetryAfter)
 		return false, ref.RetryAfter
 	case isRef && ref.Status >= 400 && ref.Status < 500:
-		l.joinRefused(fmt.Sprintf("the control plane refused this host's join token (%s: %s); give it a new join token", ref.Code, ref.Message))
+		l.joinRefused(fmt.Sprintf("the control plane refused this host's join code (%s: %s); give it a new join code", ref.Code, ref.Message))
 		return true, 0
 	case hostlink.ClassifyDial(err) == hostlink.OtherAuthority:
-		l.joinRefused("the control plane's certificate is not from this token's certificate authority; give it a new join token")
+		l.joinRefused("the control plane's certificate is not from this code's certificate authority; give it a new join code")
 		l.log.Warn("host.join.wrong_authority", "detail", "the certificate at the join code's address is not from the authority that the code names")
 		return true, 0
 	}
 	if ctx.Err() == nil {
 		l.mu.Lock()
-		l.joinWait = "the join got no answer from the token's address; the host tries again"
+		l.joinWait = "the join got no answer from the code's address; the host tries again"
 		l.mu.Unlock()
 		l.log.Warn("host.join.no_answer", "detail", "it is tried again")
 	}
@@ -650,14 +650,14 @@ func dialText(err error, cert *x509.Certificate, now time.Time) string {
 			return ""
 		}
 		if !now.Before(cert.NotAfter) {
-			return "this host's certificate expired on " + stamp(cert.NotAfter) + "; give it a new join token"
+			return "this host's certificate expired on " + stamp(cert.NotAfter) + "; give it a new join code"
 		}
-		return fmt.Sprintf("the control plane reads this host's certificate as outside its validity (%s to %s), though this machine's clock (%s) does not, so one of the two clocks is wrong: correct it; if this machine's clock was behind and the certificate has expired, or the host still cannot connect once both are right, give it a new join token",
+		return fmt.Sprintf("the control plane reads this host's certificate as outside its validity (%s to %s), though this machine's clock (%s) does not, so one of the two clocks is wrong: correct it; if this machine's clock was behind and the certificate has expired, or the host still cannot connect once both are right, give it a new join code",
 			stamp(cert.NotBefore), stamp(cert.NotAfter), stamp(now))
 	case hostlink.CertificateRefused:
-		return "the control plane refused this host's certificate: the host was taken away, another one has joined under its name, or the control plane was restored; give it a new join token to have it back"
+		return "the control plane refused this host's certificate: the host was taken away, another one has joined under its name, or the control plane was restored; give it a new join code to have it back"
 	case hostlink.OtherAuthority:
-		return "the control plane's certificate is not from this host's certificate authority; give it a new join token"
+		return "the control plane's certificate is not from this host's certificate authority; give it a new join code"
 	case hostlink.ClockOutside:
 		if ce, ok := errors.AsType[x509.CertificateInvalidError](err); ok && ce.Cert != nil {
 			return fmt.Sprintf("this machine's clock (%s) or the control plane's is outside the control plane's certificate validity (%s to %s); correct whichever is wrong",

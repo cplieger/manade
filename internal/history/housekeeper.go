@@ -84,7 +84,7 @@ func (k *Housekeeper) run(ctx context.Context) {
 }
 
 // keep applies the retention at now: runs, evidence, kept exits, host events,
-// probes, join tokens and journal rows past their time go, and the hosts the settings no
+// probes, join codes and journal rows past their time go, and the hosts the settings no
 // longer hold are forgotten.
 func (k *Housekeeper) keep(ctx context.Context, now time.Time) error {
 	cfg := k.settings()

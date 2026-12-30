@@ -103,7 +103,7 @@ func scenarios() []scenario {
 }
 
 // enrolledInput is an enrolled host with ipv6 off whose control plane is on
-// the LAN, with an allow entry for the /24 that holds it, no join token and
+// the LAN, with an allow entry for the /24 that holds it, no join code and
 // a newest address that repeats one in another family's form.
 func enrolledInput() Input {
 	return Input{

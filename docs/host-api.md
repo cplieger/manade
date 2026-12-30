@@ -1,6 +1,6 @@
 # The host API
 
-The host API is how the control plane drives a runner host. Its routes, bodies, answers and error codes are the host table's generated OpenAPI document, `docs/host-openapi.json`, which [the host API reference](../internal/hostapi/api-reference.gen.md) renders, and `internal/hostapi/hostapitest` holds the behaviour cases every host passes. This page holds what the document cannot: the channel the API runs on, its time bounds, the runner image labels and how a section applies.
+The host API is how the control plane drives a runner host. Its routes, bodies, answers and error codes are the host table's generated OpenAPI document, `docs/host-openapi.json`, which [the host API reference](host-api-reference.md) renders, and `internal/hostapi/hostapitest` holds the behaviour cases every host passes. This page holds what the document cannot: the channel the API runs on, its time bounds, the runner image labels and how a section applies.
 
 The API names no forge, no account and no repository. A start carries the runner agent's environment as the control plane built it, and the host sets it as given. A value marked `secret` is never logged, listed, sent in an event, a status or an error, and the host's record of the start never holds it. A repeated start of a runner the host holds answers that runner's record and starts nothing, so the control plane may retry a start whose answer it lost.
 
@@ -28,9 +28,9 @@ Every other refusal before the upgrade, and every answer of `/enrol` and `/renew
 | --- | --- | --- |
 | 400 | `bad_request` | A header names no valid host or version, or an enrolment's body is malformed |
 | 400 | `request_signature` | An enrolment's certificate request is not signed by the key it names |
-| 403 | `name_mismatch` | Over TLS, the upgrade's name differs from the host's certificate, or an enrolment's from its join token |
+| 403 | `name_mismatch` | Over TLS, the upgrade's name differs from the host's certificate, or an enrolment's from its join code |
 | 403 | `certificate_required` | Over TLS, the host presented no certificate on a route that needs one |
-| 403 | `token_unknown`, `token_expired`, `token_used` | The join token is unknown or cancelled, expired, or already spent |
+| 403 | `token_unknown`, `token_expired`, `token_used` | The join code is unknown or cancelled, expired, or already spent |
 | 404 | `not_found` | Nothing is served at the path |
 | 405 | `method_not_allowed` | The route takes `POST`, named in `Allow` |
 | 409 | `host_name_in_use` | Over the socket, the name belongs to an enrolled host or a pending join |

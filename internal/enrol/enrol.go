@@ -1,5 +1,5 @@
 // Package enrol is the pool's certificate authority and the enrolment of
-// hosts on other machines: join tokens, key pins and /enrol.
+// hosts on other machines: join codes, key pins and /enrol.
 package enrol
 
 import (
@@ -34,7 +34,7 @@ import (
 	"github.com/cplieger/manade/internal/store"
 )
 
-// tokenLife is how long a join token may be spent.
+// tokenLife is how long a join code may be spent.
 const tokenLife = 10 * time.Minute
 
 // maxBody caps an /enrol request; a P-256 request is under 1 KiB.
@@ -86,7 +86,7 @@ type Options struct {
 	Log *slog.Logger
 }
 
-// Enrol makes join tokens, answers /enrol and /renew, and admits the TLS
+// Enrol makes join codes, answers /enrol and /renew, and admits the TLS
 // host listener's connections by their key pins.
 type Enrol struct {
 	failures *httpserver.FailureLimiter
@@ -127,7 +127,7 @@ func (e *Enrol) now() time.Time { return e.o.Now() }
 // fieldName is the host name's field.
 const fieldName = "name"
 
-// TokenRequest asks for a join token.
+// TokenRequest asks for a join code.
 type TokenRequest struct {
 	// By is who asks, for the journal.
 	By store.Actor
@@ -140,13 +140,13 @@ type TokenRequest struct {
 	Save func(ctx context.Context, with func(*store.EnrolTx) error) error
 }
 
-// JoinToken is a join token as it is shown, once.
+// JoinToken is a join code as it is shown, once.
 type JoinToken struct {
 	ExpiresAt time.Time
 	Token     string
 }
 
-// CreateToken makes a join token for q.Name and answers it, the one time
+// CreateToken makes a join code for q.Name and answers it, the one time
 // it exists outside the host. It ends an earlier one that nobody has used, and a host
 // that has the name keeps it until the new one comes. A refusal of q's name is an
 // errcode.FieldErrors; an unusable installation.host_address or a host
@@ -250,7 +250,7 @@ func wrongMethod(path string) verdict {
 // unknownToken is the refusal of a token the store does not hold: never
 // made, or deleted by Cancel join.
 func unknownToken() verdict {
-	return refuse(tokenUnknown, "this join token is unknown or was cancelled")
+	return refuse(tokenUnknown, "this join code is unknown or was cancelled")
 }
 
 // errUnavailable is a request the control plane cannot decide now.
@@ -464,11 +464,11 @@ func (e *Enrol) spend(ctx context.Context, hash []byte, st *enrolState, key []by
 		now := e.now()
 		switch {
 		case !found || !j.UsedAt.IsZero():
-			v := refuse(tokenUsed, "this join token was already spent")
+			v := refuse(tokenUsed, "this join code was already spent")
 			refused = &v
 			return nil
 		case !now.Before(j.ExpiresAt):
-			v := refuse(tokenExpired, "this join token expired")
+			v := refuse(tokenExpired, "this join code expired")
 			refused = &v
 			return nil
 		}
@@ -513,11 +513,11 @@ func (st *enrolState) check(name string, key []byte, now time.Time) (verdict, bo
 	case st.lostAnswer(key):
 		return verdict{}, false
 	case !now.Before(st.join.ExpiresAt):
-		return refuse(tokenExpired, "this join token expired"), true
+		return refuse(tokenExpired, "this join code expired"), true
 	case !st.join.UsedAt.IsZero():
-		return refuse(tokenUsed, "this join token was already spent"), true
+		return refuse(tokenUsed, "this join code was already spent"), true
 	case name != st.join.Name:
-		return refuse(nameMismatch, "this join token is for another host's name"), true
+		return refuse(nameMismatch, "this join code is for another host's name"), true
 	}
 	return verdict{}, false
 }

@@ -44,7 +44,7 @@ const (
 	// whose record the pool dropped: subject the scope, facts profile and
 	// scale_set_id.
 	actionScaleSetRecordDropped = "scale_set_record_dropped"
-	// actionJoinTokenCreated is a join token made: subject the host's
+	// actionJoinTokenCreated is a join code made: subject the host's
 	// name, fact expires_at.
 	actionJoinTokenCreated = "join_token_created" //nolint:gosec // G101: an action code, not a credential
 	// actionJoinTokenCancelled is one that somebody ended before its use: subject the

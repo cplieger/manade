@@ -14,9 +14,9 @@ func TestARefusalIsReadByItsShape(t *testing.T) {
 		want   RefusedError
 	}{
 		"the envelope": {
-			`{"code":"token_used","message":"this join token was already spent","remediation":"Give the host a new join token.","request_id":"r1"}`,
+			`{"code":"token_used","message":"this join code was already spent","remediation":"Give the host a new join code.","request_id":"r1"}`,
 			http.StatusForbidden,
-			RefusedError{Status: 403, Code: "token_used", Message: "this join token was already spent", Remediation: "Give the host a new join token."},
+			RefusedError{Status: 403, Code: "token_used", Message: "this join code was already spent", Remediation: "Give the host a new join code."},
 		},
 		"a throttled enrolment": {
 			`{"code":"rate_limited","message":"too many failed enrolments from this address","remediation":"Wait, then try again.","request_id":"r1","retry_after_ms":40000}`,
@@ -44,7 +44,7 @@ func TestARefusalIsReadByItsShape(t *testing.T) {
 }
 
 func TestARefusalNamesItsRemediation(t *testing.T) {
-	e := &RefusedError{Status: 403, Code: "token_used", Message: "this join token was already spent", Remediation: "Give the host a new join token."}
+	e := &RefusedError{Status: 403, Code: "token_used", Message: "this join code was already spent", Remediation: "Give the host a new join code."}
 	for _, part := range []string{"403", "token_used", e.Message, e.Remediation} {
 		if !strings.Contains(e.Error(), part) {
 			t.Errorf("%q does not name %q", e.Error(), part)
