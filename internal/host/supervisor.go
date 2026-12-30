@@ -766,7 +766,7 @@ func (s *supervisor) dialsChanged() {
 
 // addressRestarts reports a section whose installation.host_address an enrolled
 // host dials in a family its namespace lacks, which only a restart gives
-// it; MANADE_CONTROL_PLANE, when set, is the only target.
+// it; CONTROL_PLANE, when set, is the only target.
 func (s *supervisor) addressRestarts(next *accepted) bool {
 	if s.link == nil || s.self.ControlPlane.Addr != "" {
 		return false
@@ -823,7 +823,7 @@ func (s *supervisor) outwardAddrs() hostapi.Outward {
 }
 
 // systemSeams is the real kernel and daemon, with host self's echo
-// endpoint and MANADE_BLOCK. It sets the process's net.DefaultResolver, so
+// endpoint and BLOCK. It sets the process's net.DefaultResolver, so
 // it comes before anything that looks a name up.
 func systemSeams(self *config.Self, log *slog.Logger) *seams {
 	net.DefaultResolver = netsetup.Resolver()

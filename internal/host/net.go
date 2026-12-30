@@ -70,12 +70,12 @@ type seams struct {
 	// resolver.Upstreams in production.
 	Upstreams func(dns []netip.Addr) []netip.AddrPort
 	Echo      echoFunc
-	// EchoURL is the endpoint Echo asks, the host's MANADE_ADDRESS_ECHO;
+	// EchoURL is the endpoint Echo asks, the host's ADDRESS_ECHO;
 	// empty asks none.
 	EchoURL string
 	Log     *slog.Logger
 	Root    platform.Root
-	// Block is the host's MANADE_BLOCK.
+	// Block is the host's BLOCK.
 	Block []netip.Prefix
 	// Dials answers the host's dial targets and whether it is enrolled;
 	// nil is a socket host.

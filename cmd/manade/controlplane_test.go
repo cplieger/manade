@@ -317,7 +317,7 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	t.Run("served", func(t *testing.T) {
 		dir := setProxy(t, "http")
 		connectTo(t, fakeAt(t, "app"))
-		saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), token, tick(11))
+		saveTokenAt(t, dir, filepath.Join(dir, "keys", "manade.key"), token, tick(11))
 		out, stop := startControlPlane(t)
 		waitFor(t, "the pool to serve what the key reaches", out, "accounts=1 repositories=1")
 		awaitHealthy(t, out)

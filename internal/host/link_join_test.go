@@ -163,7 +163,7 @@ func TestAFirstJoinEnrolsAndConnects(t *testing.T) {
 	}
 }
 
-// A join dials MANADE_CONTROL_PLANE when it is set: the last good address is
+// A join dials CONTROL_PLANE when it is set: the last good address is
 // then that variable's and the newest the token's.
 func TestAJoinDialsTheOverride(t *testing.T) {
 	cp := newControlPlane(t)

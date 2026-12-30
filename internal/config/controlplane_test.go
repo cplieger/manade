@@ -30,8 +30,8 @@ func TestLoadControlPlaneDefaults(t *testing.T) {
 	if cp.OpsAddr != ":29261" || len(cp.AllowedHosts) != 0 {
 		t.Errorf("OpsAddr, AllowedHosts = %q, %q; want :29261 and none", cp.OpsAddr, cp.AllowedHosts)
 	}
-	if cp.HostsAddr != ":29262" || cp.KeyPath != "/data/keys/key" {
-		t.Errorf("HostsAddr, KeyPath = %q, %q; want :29262 and /data/keys/key", cp.HostsAddr, cp.KeyPath)
+	if cp.HostsAddr != ":29262" || cp.KeyPath != "/data/keys/manade.key" {
+		t.Errorf("HostsAddr, KeyPath = %q, %q; want :29262 and /data/keys/manade.key", cp.HostsAddr, cp.KeyPath)
 	}
 }
 

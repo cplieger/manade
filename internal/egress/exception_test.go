@@ -40,7 +40,7 @@ func index(rules []rule, match func(*rule) bool) int {
 var exceptionSets = []string{setCP4, setCP6, setLast4, setLast6, setJoin4, setJoin6}
 
 // The forward chain drops the exception sets right after the established
-// and related accepts, ahead of the MANADE_BLOCK drops and every allow accept, so an
+// and related accepts, ahead of the BLOCK drops and every allow accept, so an
 // allow entry covering the control plane's address never reopens it; the
 // output chain accepts each target's marked dials right after the
 // established accept, ahead of the IPv6 drop.

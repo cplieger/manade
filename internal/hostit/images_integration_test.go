@@ -37,7 +37,7 @@ func smokeProfile(t *testing.T, image string) string {
 func TestImages(t *testing.T) {
 	images := []string{"base", "build", "browser"}
 	cp := newControlPlane(t)
-	h := startHost(t, cp, []string{"MANADE_ALLOW_OPEN=true"})
+	h := startHost(t, cp, []string{"ALLOW_OPEN=true"})
 	open := `{"egress": {"open": true, "internet": true}}`
 	if _, err := h.deliver(1, settings(open)); err != nil {
 		t.Fatal(err)

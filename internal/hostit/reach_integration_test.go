@@ -51,7 +51,7 @@ func TestAJobReachesOnlyWhatWasOpened(t *testing.T) {
 	profile := `"reach": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/bash", "-c", ` +
 		strconv.Quote(try("github", "github.com", "443")+try("public", public, publicPort)+try("home", home, homePort)) + `]}`
 
-	h := startHost(t, newControlPlane(t), []string{"MANADE_ALLOW_PRIVATE=" + home})
+	h := startHost(t, newControlPlane(t), []string{"ALLOW_PRIVATE=" + home})
 	if _, err := h.deliver(1, settings(`{}`)); err != nil {
 		t.Fatal(err)
 	}

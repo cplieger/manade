@@ -208,7 +208,7 @@ func startTLSHost(t *testing.T, cp *tlsControlPlane, name, vol, tok string, extr
 	args := []string{
 		"run", "-d", "--name", h.ctr, "--privileged", cgroupns(t),
 		"--memory=8g", "--add-host=ghcr.io:127.0.0.1", "-e", "LOG_LEVEL=debug",
-		"-e", "MANADE_JOIN_TOKEN=" + tok, "-v", vol + ":/var/lib/docker",
+		"-e", "JOIN_CODE=" + tok, "-v", vol + ":/var/lib/docker",
 	}
 	docker(t, append(append(args, extra...), baked("host"))...)
 	return h

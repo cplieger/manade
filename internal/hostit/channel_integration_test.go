@@ -38,7 +38,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 	_, err := h.deliver(2, settings(`{"egress": {"open": true, "internet": true}}`))
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
 	if !ok || !slices.ContainsFunc(sr.Errors, func(e hostapi.SectionProblem) bool { return e.Path == "network.egress.open" }) {
-		t.Fatalf("an open section on a host without MANADE_ALLOW_OPEN = %v, want refused at network.egress.open", err)
+		t.Fatalf("an open section on a host without ALLOW_OPEN = %v, want refused at network.egress.open", err)
 	}
 	after := h.await("the refusal in its status", time.Minute, func(st *hostapi.Status) bool { return st.Section.Refused != nil })
 	if after.Section.Hash != running.Section.Hash || after.PolicyHash != running.PolicyHash {
@@ -115,7 +115,7 @@ func TestSubnetChangeRestartsTheHost(t *testing.T) {
 // that needs it, the probe's and a runner's.
 func TestJobNetworkRecreated(t *testing.T) {
 	cp := newControlPlane(t)
-	h := startHost(t, cp, []string{"MANADE_ALLOW_OPEN=true"})
+	h := startHost(t, cp, []string{"ALLOW_OPEN=true"})
 	boot := settings(`{"egress": {"open": true, "internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)

@@ -103,7 +103,7 @@ func TestControlPlaneServesItsHostsOverTLS(t *testing.T) {
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 	}
-	key := filepath.Join(dir, "keys", "key")
+	key := filepath.Join(dir, "keys", "manade.key")
 	if fi, err := os.Lstat(key); err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("the key file %s = %v, %v; want a regular file of mode 0600", key, fi, err)
 	}
@@ -144,7 +144,7 @@ func TestControlPlaneCreatesItsKeyFileAtKeyPath(t *testing.T) {
 // holds its accept loop, names KEY_PATH in its log and stays healthy, and
 // the key file and the pool CA's sealed row stay.
 func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
-	other := filepath.Join(t.TempDir(), "keys", "key")
+	other := filepath.Join(t.TempDir(), "keys", "manade.key")
 	kf, err := sealed.OpenKeyFile(t.Context(), other)
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +179,7 @@ func TestControlPlaneHoldsItsTLSListenerWithoutItsKey(t *testing.T) {
 			if c := stop(); c != 0 {
 				t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
 			}
-			key := filepath.Join(dir, "keys", "key")
+			key := filepath.Join(dir, "keys", "manade.key")
 			tc.lose(t, key)
 			before, _ := os.ReadFile(key)
 			out, stop = startControlPlane(t)

@@ -50,7 +50,7 @@ type ControlPlane struct {
 	// HostsSocket and AdminSocket are the sockets for the hosts on this machine and
 	// for `manade admin`, "" for the usual place.
 	HostsSocket, AdminSocket string
-	// KeyPath is the key file's absolute path, DATA_DIR/keys/key unset.
+	// KeyPath is the key file's absolute path, DATA_DIR/keys/manade.key unset.
 	KeyPath string
 	// AllowedHosts are ALLOWED_HOSTS's entries, blanks kept so a position
 	// counts the operator's commas; internal/hostcheck parses them. They are for the
@@ -71,7 +71,7 @@ func LoadControlPlane() (*ControlPlane, error) {
 	}
 	// A directory of its own, which sealed's Create makes at 0700, whatever
 	// the mode of the volume.
-	cp.KeyPath = cmp.Or(envx.String(envx.K("KEY_PATH")), filepath.Join(cp.DataDir, "keys", "key"))
+	cp.KeyPath = cmp.Or(envx.String(envx.K("KEY_PATH")), filepath.Join(cp.DataDir, "keys", "manade.key"))
 	var errs []error
 	if !filepath.IsAbs(cp.DataDir) {
 		errs = append(errs, errors.New("config: DATA_DIR: want an absolute path"))

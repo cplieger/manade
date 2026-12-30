@@ -41,7 +41,7 @@ type dialTarget int
 
 // The dial targets; the zero dialTarget is none of them.
 const (
-	// targetNewest is the newest address, or MANADE_CONTROL_PLANE.
+	// targetNewest is the newest address, or CONTROL_PLANE.
 	targetNewest dialTarget = iota + 1
 	// targetLastGood is the address the last successful upgrade went over.
 	targetLastGood
@@ -123,7 +123,7 @@ type Input struct {
 	// Job6 is the job network's IPv6 /64, inside fc00::/7; required when
 	// the host's egress has IPv6, ignored otherwise.
 	Job6 netip.Prefix
-	// Block is the host's MANADE_BLOCK: prefixes dropped ahead of every
+	// Block is the host's BLOCK: prefixes dropped ahead of every
 	// accept the section controls, so no allow entry or resolver reopens
 	// them.
 	Block []netip.Prefix
@@ -551,7 +551,7 @@ func splitPrefixes(ps []netip.Prefix) (v4, v6 []netip.Prefix) {
 // forward is the forward chain. The refusal of own, the machine's public
 // addresses, comes ahead of the established accept, so one learned while a
 // job runs ends what the job already has open there. Then come dest: the
-// exception sets' drops and the MANADE_BLOCK drops, ahead of the allow
+// exception sets' drops and the BLOCK drops, ahead of the allow
 // accepts and the rest of what jobs share with the host.
 // What a job may not reach outside is rejected, so its connection ends at
 // once and not when the job's patience does.
@@ -583,7 +583,7 @@ type outputIn struct {
 	// marked are the exception sets' marked accepts, ahead of the IPv6 drop
 	// so an IPv6 dial target stays reachable on a host without ipv6.
 	marked []rule
-	// block are the MANADE_BLOCK drops, ahead of the resolver accepts and
+	// block are the BLOCK drops, ahead of the resolver accepts and
 	// dest's allow accepts.
 	block, dest []rule
 	v6          bool

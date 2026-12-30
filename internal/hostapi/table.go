@@ -1,7 +1,6 @@
 package hostapi
 
 import (
-	_ "embed"
 	"errors"
 	"net/http"
 	"reflect"
@@ -10,12 +9,6 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/codes"
 )
-
-// Document is the host table's OpenAPI document, which cmd/wiregen writes
-// from Table.
-//
-//go:embed openapi.gen.json
-var Document []byte
 
 // channel admits every row: the link the host opened is admitted by its
 // listener before any row runs, so no row carries a scheme of its own.

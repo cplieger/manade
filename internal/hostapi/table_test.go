@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/wiregen/v3/apiversion"
+	"github.com/cplieger/manade/docs"
 	"github.com/cplieger/manade/internal/hostapi"
 )
 
@@ -75,16 +76,16 @@ func TestTheVersionFitsTheDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := apiversion.Check(before, hostapi.Document); err != nil {
+	if err := apiversion.Check(before, docs.HostOpenAPI); err != nil {
 		t.Fatalf("raise hostapi.Version, write the document (go run ./cmd/wiregen) and record it (%s): %v", update, err)
 	}
-	if versionOf(t, before) == versionOf(t, hostapi.Document) {
+	if versionOf(t, before) == versionOf(t, docs.HostOpenAPI) {
 		return
 	}
 	if os.Getenv("UPDATE_GOLDEN") == "" {
 		t.Fatalf("%s holds version %s: record today's document (%s)", file, versionOf(t, before), update)
 	}
-	if err := os.WriteFile(file, hostapi.Document, 0o644); err != nil {
+	if err := os.WriteFile(file, docs.HostOpenAPI, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

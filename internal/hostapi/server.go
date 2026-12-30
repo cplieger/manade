@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
+	"github.com/cplieger/manade/docs"
 	"github.com/cplieger/manade/internal/codes"
 )
 
@@ -197,7 +198,7 @@ func NewServer(backend Backend, instanceID string, log *slog.Logger) *Server {
 // Handler answers every row of the host table, each bounded as its row's
 // wait needs.
 func (s *Server) Handler() http.Handler {
-	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(Document), httpwire.WithGuard(linkGuard{}), httpwire.WithHold(s.openStream), httpwire.WithLogger(s.log))
+	api, err := httpwire.New(Table(), s.bindings(), httpwire.WithSchema(docs.HostOpenAPI), httpwire.WithGuard(linkGuard{}), httpwire.WithHold(s.openStream), httpwire.WithLogger(s.log))
 	if err != nil {
 		panic("hostapi: the host table does not bind: " + err.Error())
 	}

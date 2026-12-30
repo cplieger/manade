@@ -14,45 +14,45 @@ import (
 // which no section exceeds. The zero Ceiling is the shipped default: no
 // open egress, the internet allowed, no IPv6 and no private destination.
 type Ceiling struct {
-	// Private is MANADE_ALLOW_PRIVATE: the private IPv4 and the IPv6
+	// Private is ALLOW_PRIVATE: the private IPv4 and the IPv6
 	// prefixes an allow entry or a resolver may lie inside.
 	Private []netip.Prefix `json:"private,omitempty"`
-	// Block is MANADE_BLOCK: addresses and prefixes of either family dropped
+	// Block is BLOCK: addresses and prefixes of either family dropped
 	// ahead of every accept a section controls.
 	Block []netip.Prefix `json:"block,omitempty"`
 	// Warnings name each value read as its narrower meaning.
 	Warnings []string `json:"-"`
-	// Open is MANADE_ALLOW_OPEN.
+	// Open is ALLOW_OPEN.
 	Open bool `json:"open,omitempty"`
-	// NoInternet is MANADE_ALLOW_INTERNET=false, which pins
+	// NoInternet is ALLOW_INTERNET=false, which pins
 	// egress.internet to false.
 	NoInternet bool `json:"no_internet,omitempty"`
-	// IPv6 is MANADE_ALLOW_IPV6.
+	// IPv6 is ALLOW_IPV6.
 	IPv6 bool `json:"ipv6,omitempty"`
 }
 
 // readCeiling reads the ceiling's variables. A toggle that is neither true
-// nor false, and a malformed MANADE_ALLOW_PRIVATE entry, read as the
-// narrower reach with a warning; a malformed MANADE_BLOCK entry is an
+// nor false, and a malformed ALLOW_PRIVATE entry, read as the
+// narrower reach with a warning; a malformed BLOCK entry is an
 // error, since skipping it would widen reach.
 func readCeiling() (Ceiling, error) {
 	var c Ceiling
-	c.Open = c.toggle(envx.K("MANADE_ALLOW_OPEN"), false)
-	c.NoInternet = !c.toggle(envx.K("MANADE_ALLOW_INTERNET"), true)
-	c.IPv6 = c.toggle(envx.K("MANADE_ALLOW_IPV6"), false)
-	for _, e := range listEnv(envx.K("MANADE_ALLOW_PRIVATE")) {
+	c.Open = c.toggle(envx.K("ALLOW_OPEN"), false)
+	c.NoInternet = !c.toggle(envx.K("ALLOW_INTERNET"), true)
+	c.IPv6 = c.toggle(envx.K("ALLOW_IPV6"), false)
+	for _, e := range listEnv(envx.K("ALLOW_PRIVATE")) {
 		pfx, err := parsePrefix(e.raw)
 		if err != nil {
-			c.Warnings = append(c.Warnings, fmt.Sprintf("MANADE_ALLOW_PRIVATE: skipped entry %d, which is not an address or a masked prefix", e.pos))
+			c.Warnings = append(c.Warnings, fmt.Sprintf("ALLOW_PRIVATE: skipped entry %d, which is not an address or a masked prefix", e.pos))
 			continue
 		}
 		c.Private = append(c.Private, pfx)
 	}
 	var errs []error
-	for _, e := range listEnv(envx.K("MANADE_BLOCK")) {
+	for _, e := range listEnv(envx.K("BLOCK")) {
 		pfx, err := parsePrefix(e.raw)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("MANADE_BLOCK: entry %d: %w", e.pos, err))
+			errs = append(errs, fmt.Errorf("BLOCK: entry %d: %w", e.pos, err))
 			continue
 		}
 		c.Block = append(c.Block, pfx)
@@ -61,7 +61,7 @@ func readCeiling() (Ceiling, error) {
 }
 
 // checkNamed holds a host told to learn none of the machine's addresses to
-// its MANADE_BLOCK: without an IPv4 entry a router may lead jobs home, which
+// its BLOCK: without an IPv4 entry a router may lead jobs home, which
 // is a warning; without an IPv6 one they would reach the machine's network
 // itself, which is an error.
 func (c *Ceiling) checkNamed() error {
@@ -69,10 +69,10 @@ func (c *Ceiling) checkNamed() error {
 		return slices.ContainsFunc(c.Block, func(p netip.Prefix) bool { return is(p.Addr()) })
 	}
 	if !names(netip.Addr.Is4) {
-		c.Warnings = append(c.Warnings, "MANADE_ADDRESS_ECHO=none: jobs with internet access can reach this machine's own public IPv4 address; list it in MANADE_BLOCK")
+		c.Warnings = append(c.Warnings, "ADDRESS_ECHO=none: jobs with internet access can reach this machine's own public IPv4 address; list it in BLOCK")
 	}
 	if c.IPv6 && !c.NoInternet && !names(netip.Addr.Is6) {
-		return errors.New("MANADE_ADDRESS_ECHO=none with MANADE_ALLOW_IPV6=true: list this machine's IPv6 network in MANADE_BLOCK, such as 2001:db8:1::/48")
+		return errors.New("ADDRESS_ECHO=none with ALLOW_IPV6=true: list this machine's IPv6 network in BLOCK, such as 2001:db8:1::/48")
 	}
 	return nil
 }

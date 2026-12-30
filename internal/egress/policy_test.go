@@ -121,8 +121,8 @@ func enrolledInput() Input {
 	}
 }
 
-// block6Input is a host whose MANADE_ALLOW_PRIVATE is 2001:db8:1::/48 and
-// MANADE_BLOCK 2001:db8:1:5::/64, with an allow entry for the /48 and a
+// block6Input is a host whose ALLOW_PRIVATE is 2001:db8:1::/48 and
+// BLOCK 2001:db8:1:5::/64, with an allow entry for the /48 and a
 // resolver inside it.
 func block6Input() Input {
 	return Input{
@@ -238,7 +238,7 @@ func TestGenerateLearnedLeavesBlockedOut(t *testing.T) {
 	}
 }
 
-// A MANADE_BLOCK drop comes ahead of the allow accepts in the forward and
+// A BLOCK drop comes ahead of the allow accepts in the forward and
 // output chains and ahead of the resolver accepts in the output chain, so an
 // allow entry for the /48 that holds it leaves the /64 unreached.
 func TestGenerateBlock6ComesFirst(t *testing.T) {
@@ -342,7 +342,7 @@ func TestGenerateDropsJobDNSOutsideTheResolvers(t *testing.T) {
 }
 
 // Every section a ceiling accepts renders rules in which the host's own
-// /64, its learned /64 and each MANADE_BLOCK prefix are dropped before any
+// /64, its learned /64 and each BLOCK prefix are dropped before any
 // accept reaches them: the ceiling lists none of them.
 func TestGenerateKeepsTheCeilingsDrops(t *testing.T) {
 	t.Parallel()

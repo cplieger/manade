@@ -164,7 +164,7 @@ func (o *ownAddresses) ended(err error) {
 	}
 }
 
-const ownRemedy = "let the host reach MANADE_ADDRESS_ECHO over IPv4, or set it to none and list this machine's public addresses in MANADE_BLOCK, which then keeps the host itself from them too"
+const ownRemedy = "let the host reach ADDRESS_ECHO over IPv4, or set it to none and list this machine's public addresses in BLOCK, which then keeps the host itself from them too"
 
 // hold answers why no job may start yet, "" for no reason: the posture has
 // not asked, or no address is known, one kept from longer ago than ownKept
@@ -220,7 +220,7 @@ type askError struct{ error }
 func (n *hostNet) learnOwnOnce(ctx context.Context, p *posture) error {
 	a, err := askEcho(ctx, n.echo, "tcp4", n.echoURL)
 	if err == nil && !public4(a) {
-		err = errors.New("MANADE_ADDRESS_ECHO answered an address that is not a public IPv4 address")
+		err = errors.New("ADDRESS_ECHO answered an address that is not a public IPv4 address")
 	}
 	if ctx.Err() != nil {
 		return nil

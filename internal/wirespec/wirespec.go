@@ -29,18 +29,15 @@ import (
 	"github.com/cplieger/manade/internal/wire"
 )
 
-// The tables' documents and reference pages, relative to the module root.
-// The .gen. names put them under CI's regenerate-and-diff.
+// The documents of the tables and their pages, relative to the module root.
 const (
-	HostDocument      = "internal/hostapi/openapi.gen.json"
-	HostReferenceHTML = "internal/hostapi/api-reference.gen.html"
-	HostReferenceMD   = "internal/hostapi/api-reference.gen.md"
+	HostDocument      = "docs/host-openapi.json"
+	HostReferenceHTML = "docs/host-api-reference.html"
+	HostReferenceMD   = "docs/host-api-reference.md"
 
-	// The product's document stands in docs too, where people look for it.
-	ProductDocument       = "internal/api/openapi.gen.json"
-	ProductPublicDocument = "docs/openapi.json"
-	ProductReferenceHTML  = "internal/api/api-reference.gen.html"
-	ProductReferenceMD    = "docs/api-reference.gen.md"
+	ProductDocument      = "docs/openapi.json"
+	ProductReferenceHTML = "docs/api-reference.html"
+	ProductReferenceMD   = "docs/api-reference.md"
 )
 
 // HostEnums are the lists of values the host API's types declare.

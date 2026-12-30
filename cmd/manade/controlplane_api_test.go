@@ -279,11 +279,11 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 			if err := stop(); err != nil {
 				t.Fatal(err)
 			}
-			b, err := os.ReadFile(filepath.Join(other, "keys", "key"))
+			b, err := os.ReadFile(filepath.Join(other, "keys", "manade.key"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(dir, "keys", "key"), b, 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "keys", "manade.key"), b, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},

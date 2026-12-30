@@ -79,7 +79,7 @@ func TestDeliverSection(t *testing.T) {
 			t.Fatalf("err = %#v", err)
 		}
 		for _, fe := range sr.Errors {
-			if fe.Message == "" || strings.Contains(fe.Message, "MANADE_ALLOW_PRIVATE") {
+			if fe.Message == "" || strings.Contains(fe.Message, "ALLOW_PRIVATE") {
 				t.Errorf("field %+v, want the wire's own sentence", fe)
 			}
 		}

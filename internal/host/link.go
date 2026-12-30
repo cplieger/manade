@@ -43,7 +43,7 @@ var joinMinWait = time.Second
 const joinMaxWait = 30 * time.Second
 
 // decision is what a host's start makes of its environment and identity
-// (the MANADE_HOST naming rule).
+// (the HOST_NAME naming rule).
 type decision struct {
 	// join is the token the host enrols with at this start, nil for none.
 	join *hostlink.Token
@@ -57,7 +57,7 @@ type decision struct {
 	connect bool
 }
 
-// decide applies the MANADE_HOST rule to self and id, nil for no identity.
+// decide applies the HOST_NAME rule to self and id, nil for no identity.
 func decide(self *config.Self, id *identity) decision {
 	tok, problem := tokenOf(self)
 	if tok != nil && id != nil && tok.Spent() == [32]byte(id.Token) {
@@ -65,12 +65,12 @@ func decide(self *config.Self, id *identity) decision {
 	}
 	switch {
 	case self.ControlPlane.Socket != "" && (id != nil || tok != nil):
-		return decision{name: cmp.Or(nameOf(id), self.Name), problem: "MANADE_CONTROL_PLANE names a socket, which only a host with no identity and no join token dials; unset it to dial the control plane over TLS"}
+		return decision{name: cmp.Or(nameOf(id), self.Name), problem: "CONTROL_PLANE names a socket, which only a host with no identity and no join token dials; unset it to dial the control plane over TLS"}
 	case id == nil && tok == nil:
 		return decideSocket(self, problem)
 	case id == nil:
 		if self.NameSet && self.Name != tok.Name {
-			return decision{name: self.Name, problem: "the join token names another host than MANADE_HOST; give it a token for MANADE_HOST, or unset MANADE_HOST"}
+			return decision{name: self.Name, problem: "the join token names another host than HOST_NAME; give it a token for HOST_NAME, or unset HOST_NAME"}
 		}
 		return decision{name: tok.Name, join: tok}
 	}
@@ -80,7 +80,7 @@ func decide(self *config.Self, id *identity) decision {
 // decideSocket is rule 1: no identity and no usable token.
 func decideSocket(self *config.Self, problem string) decision {
 	if self.ControlPlane.Addr != "" {
-		return decision{name: self.Name, problem: cmp.Or(problem, "MANADE_CONTROL_PLANE names a TCP address, which a host reaches only once enrolled: give it a join token")}
+		return decision{name: self.Name, problem: cmp.Or(problem, "CONTROL_PLANE names a TCP address, which a host reaches only once enrolled: give it a join token")}
 	}
 	if problem != "" {
 		return decision{name: self.Name, problem: problem}
@@ -106,9 +106,9 @@ func decideEnrolled(self *config.Self, id *identity, tok *hostlink.Token, proble
 	case tok != nil && tok.Name == self.Name:
 		return decision{name: self.Name, join: tok}
 	case tok != nil:
-		return decision{name: self.Name, problem: "MANADE_HOST names another host than the one this host is enrolled as, and the join token names a third; give it a token for MANADE_HOST"}
+		return decision{name: self.Name, problem: "HOST_NAME names another host than the one this host is enrolled as, and the join token names a third; give it a token for HOST_NAME"}
 	}
-	return decision{name: self.Name, problem: "MANADE_HOST names another host than the one this host is enrolled as; give it a join token for MANADE_HOST to move it, or set MANADE_HOST back" + aside(problem)}
+	return decision{name: self.Name, problem: "HOST_NAME names another host than the one this host is enrolled as; give it a join token for HOST_NAME to move it, or set HOST_NAME back" + aside(problem)}
 }
 
 // aside is a further problem in brackets, "" for none.
@@ -135,7 +135,7 @@ func tokenOf(self *config.Self) (tok *hostlink.Token, problem string) {
 	}
 	parsed, err := hostlink.ParseToken(raw)
 	if err != nil {
-		return nil, "MANADE_JOIN_TOKEN: " + err.Error()
+		return nil, "JOIN_CODE: " + err.Error()
 	}
 	return &parsed, ""
 }
@@ -227,7 +227,7 @@ func (l *link) wake() {
 }
 
 // targets answers what the next redial tries, in order: the socket, or
-// MANADE_CONTROL_PLANE alone, or the newest address then the last good one.
+// CONTROL_PLANE alone, or the newest address then the last good one.
 // A saved address that is not an IP literal is skipped, as the egress
 // rules' dial sets skip it, so the host never resolves a name.
 func (l *link) targets() []hostlink.Target {
@@ -255,7 +255,7 @@ func (l *link) targets() []hostlink.Target {
 
 // dials answers the dial targets that fill the exception sets and
 // whether the host is enrolled, which a socket host is not:
-// MANADE_CONTROL_PLANE alone when set, otherwise the newest and last good
+// CONTROL_PLANE alone when set, otherwise the newest and last good
 // addresses while the host connects over its identity and the join
 // token's address while it may enrol with it.
 func (l *link) dials() (egress.Dials, bool) {

@@ -157,7 +157,7 @@ func TestAnUpHostKeepsItsSectionWhenItsCeilingRefusesOne(t *testing.T) {
 // A host waiting for its first section reports its ceiling, with each
 // value it read narrower, so the control plane checks the first save.
 func TestAWaitingHostReportsItsCeiling(t *testing.T) {
-	c := config.Ceiling{NoInternet: true, Block: prefixes("2001:db8:1:5::/64"), Warnings: []string{`MANADE_ALLOW_OPEN: "yes" is neither true nor false, so it reads false`}}
+	c := config.Ceiling{NoInternet: true, Block: prefixes("2001:db8:1:5::/64"), Warnings: []string{`ALLOW_OPEN: "yes" is neither true nor false, so it reads false`}}
 	s := waitingAs(t, &config.Self{Name: "lan", Ceiling: c})
 	want := hostapi.Ceiling{Block: c.Block, Warnings: c.Warnings}
 	if got := statusOf(t, s).Ceiling; !reflect.DeepEqual(got, want) {
@@ -165,7 +165,7 @@ func TestAWaitingHostReportsItsCeiling(t *testing.T) {
 	}
 }
 
-// MANADE_BLOCK reaches the rules the host loads, ahead of the section's
+// BLOCK reaches the rules the host loads, ahead of the section's
 // allow entry for the /48 that holds it.
 func TestTheHostDropsItsBlock6AheadOfTheSection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -185,7 +185,7 @@ func TestTheHostDropsItsBlock6AheadOfTheSection(t *testing.T) {
 				return strings.Contains(r, "ip6 daddr 2001:db8:1::/48 tcp dport 443 accept")
 			})
 			if drop < 0 || allow < 0 || drop > allow {
-				t.Errorf("%s: MANADE_BLOCK drop at %d, allow accept at %d; want the drop first:\n%s", chain, drop, allow, strings.Join(rules, "\n"))
+				t.Errorf("%s: BLOCK drop at %d, allow accept at %d; want the drop first:\n%s", chain, drop, allow, strings.Join(rules, "\n"))
 			}
 		}
 	})

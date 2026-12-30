@@ -22,11 +22,11 @@ func tokenFor(t *testing.T, name, address string) (string, hostlink.Token) {
 	return s, tok
 }
 
-// selfWith answers the host environment LoadSelf reads from MANADE_HOST,
-// MANADE_JOIN_TOKEN and MANADE_CONTROL_PLANE, each unset when empty.
+// selfWith answers the host environment LoadSelf reads from HOST_NAME,
+// JOIN_CODE and CONTROL_PLANE, each unset when empty.
 func selfWith(t *testing.T, hostVar, token, cp string) *config.Self {
 	t.Helper()
-	for k, v := range map[string]string{"MANADE_HOST": hostVar, "MANADE_JOIN_TOKEN": token, "MANADE_CONTROL_PLANE": cp} {
+	for k, v := range map[string]string{"HOST_NAME": hostVar, "JOIN_CODE": token, "CONTROL_PLANE": cp} {
 		t.Setenv(k, v)
 		if v == "" {
 			_ = os.Unsetenv(k)
@@ -39,7 +39,7 @@ func selfWith(t *testing.T, hostVar, token, cp string) *config.Self {
 	return s
 }
 
-// The MANADE_HOST naming rule, one case per rule and arm.
+// The HOST_NAME naming rule, one case per rule and arm.
 func TestTheHostsNamingRule(t *testing.T) {
 	nasToken, nas := tokenFor(t, "nas", "192.0.2.1:7464")
 	lanToken, _ := tokenFor(t, "lan", "192.0.2.1:7464")
@@ -57,25 +57,25 @@ func TestTheHostsNamingRule(t *testing.T) {
 		problemHas []string
 	}{
 		"a socket host named default":         {self: selfWith(t, "", "", ""), want: "default", socket: hostlink.SocketPath},
-		"a socket host named by MANADE_HOST":  {self: selfWith(t, "lan", "", ""), want: "lan", socket: hostlink.SocketPath},
+		"a socket host named by HOST_NAME":    {self: selfWith(t, "lan", "", ""), want: "lan", socket: hostlink.SocketPath},
 		"a socket host on its own socket":     {self: selfWith(t, "", "", "unix:///run/manade/b.sock"), want: "default", socket: "/run/manade/b.sock"},
-		"a TCP address with no token":         {self: selfWith(t, "", "", "192.168.1.77:7464"), want: "default", problemHas: []string{"MANADE_CONTROL_PLANE", "join token"}},
-		"a token that does not parse":         {self: selfWith(t, "", "manade-join-1.x", ""), want: "default", problemHas: []string{"MANADE_JOIN_TOKEN"}},
+		"a TCP address with no token":         {self: selfWith(t, "", "", "192.168.1.77:7464"), want: "default", problemHas: []string{"CONTROL_PLANE", "join token"}},
+		"a token that does not parse":         {self: selfWith(t, "", "manade-join-1.x", ""), want: "default", problemHas: []string{"JOIN_CODE"}},
 		"a first join takes the token's name": {self: selfWith(t, "", nasToken, ""), want: "nas", join: "nas"},
-		"a first join under its MANADE_HOST":  {self: selfWith(t, "nas", nasToken, ""), want: "nas", join: "nas"},
-		"a first join under another name":     {self: selfWith(t, "lan", nasToken, ""), want: "lan", problemHas: []string{"MANADE_HOST", "join token"}},
+		"a first join under its HOST_NAME":    {self: selfWith(t, "nas", nasToken, ""), want: "nas", join: "nas"},
+		"a first join under another name":     {self: selfWith(t, "lan", nasToken, ""), want: "lan", problemHas: []string{"HOST_NAME", "join token"}},
 		"an identity":                         {self: selfWith(t, "", "", ""), id: id, want: "nas", connect: true},
-		"an identity under its MANADE_HOST":   {self: selfWith(t, "nas", "", ""), id: id, want: "nas", connect: true},
+		"an identity under its HOST_NAME":     {self: selfWith(t, "nas", "", ""), id: id, want: "nas", connect: true},
 		"the spent token ignored":             {self: selfWith(t, "", nasToken, ""), id: &spent, want: "nas", connect: true},
 		"a re-join":                           {self: selfWith(t, "", nasToken, ""), id: id, want: "nas", connect: true, join: "nas"},
 		"another host's token":                {self: selfWith(t, "", lanToken, ""), id: id, want: "nas", connect: true, problemHas: []string{"join token", "enrolled"}},
-		"an identity under another name":      {self: selfWith(t, "lan", "", ""), id: id, want: "lan", problemHas: []string{"MANADE_HOST", "enrolled"}},
+		"an identity under another name":      {self: selfWith(t, "lan", "", ""), id: id, want: "lan", problemHas: []string{"HOST_NAME", "enrolled"}},
 		"a rename":                            {self: selfWith(t, "lan", lanToken, ""), id: id, want: "lan", join: "lan"},
-		"a rename's token for a third name":   {self: selfWith(t, "lan", nasToken, ""), id: id, want: "lan", problemHas: []string{"MANADE_HOST", "a third"}},
-		"a token file that is gone":           {self: &config.Self{Name: "default", JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}, want: "default", problemHas: []string{"MANADE_JOIN_TOKEN_FILE"}},
-		"an identity and no token file":       {self: &config.Self{Name: "default", JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}, id: id, want: "nas", connect: true},
-		"a rename and no token file":          {self: &config.Self{Name: "lan", NameSet: true, JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}, id: id, want: "lan", problemHas: []string{"MANADE_HOST", "enrolled", "MANADE_JOIN_TOKEN_FILE: gone"}},
-		"an identity given a socket":          {self: selfWith(t, "", "", "unix:///run/manade/hosts.sock"), id: id, want: "nas", problemHas: []string{"MANADE_CONTROL_PLANE", "socket"}},
+		"a rename's token for a third name":   {self: selfWith(t, "lan", nasToken, ""), id: id, want: "lan", problemHas: []string{"HOST_NAME", "a third"}},
+		"a token file that is gone":           {self: &config.Self{Name: "default", JoinTokenProblem: "JOIN_CODE_FILE: gone"}, want: "default", problemHas: []string{"JOIN_CODE_FILE"}},
+		"an identity and no token file":       {self: &config.Self{Name: "default", JoinTokenProblem: "JOIN_CODE_FILE: gone"}, id: id, want: "nas", connect: true},
+		"a rename and no token file":          {self: &config.Self{Name: "lan", NameSet: true, JoinTokenProblem: "JOIN_CODE_FILE: gone"}, id: id, want: "lan", problemHas: []string{"HOST_NAME", "enrolled", "JOIN_CODE_FILE: gone"}},
+		"an identity given a socket":          {self: selfWith(t, "", "", "unix:///run/manade/hosts.sock"), id: id, want: "nas", problemHas: []string{"CONTROL_PLANE", "socket"}},
 	} {
 		t.Run(strings.ReplaceAll(name, "'", ""), func(t *testing.T) {
 			got := decide(tc.self, tc.id)
@@ -153,7 +153,7 @@ func TestAnEnrolledHostsDialOrder(t *testing.T) {
 	t.Run("theOverrideAlone", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "", "", "10.0.0.5:7464"), id)
 		if got := addrs(l.targets()); len(got) != 1 || got[0] != "10.0.0.5:7464" {
-			t.Errorf("targets = %q, want MANADE_CONTROL_PLANE alone", got)
+			t.Errorf("targets = %q, want CONTROL_PLANE alone", got)
 		}
 	})
 	t.Run("aSavedNameIsNeverDialled", func(t *testing.T) {
@@ -167,7 +167,7 @@ func TestAnEnrolledHostsDialOrder(t *testing.T) {
 	t.Run("noneWhileItDoesNotConnect", func(t *testing.T) {
 		l := linkOf(t, selfWith(t, "lan", "", ""), id)
 		if got := l.targets(); len(got) != 0 {
-			t.Errorf("targets = %q, want none under another MANADE_HOST", addrs(got))
+			t.Errorf("targets = %q, want none under another HOST_NAME", addrs(got))
 		}
 	})
 	t.Run("theSocket", func(t *testing.T) {
@@ -268,7 +268,7 @@ func TestTheRenewalTimerArmsFromTheIdentityFile(t *testing.T) {
 // dials nothing, one hint when it has joined and only its token file is gone.
 func TestTheHostSaysWhatATokenFileThatIsGoneMeans(t *testing.T) {
 	id, _ := testIdentity(t, "nas", time.Now().AddDate(1, 0, 0))
-	gone := &config.Self{Name: "default", JoinTokenProblem: "MANADE_JOIN_TOKEN_FILE: gone"}
+	gone := &config.Self{Name: "default", JoinTokenProblem: "JOIN_CODE_FILE: gone"}
 	renamed := *gone
 	renamed.Name, renamed.NameSet = "lan", true
 	for name, tc := range map[string]struct {
@@ -291,7 +291,7 @@ func TestTheHostSaysWhatATokenFileThatIsGoneMeans(t *testing.T) {
 			if _, err := newLink(t.Context(), tc.self, path, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 				t.Fatal(err)
 			}
-			if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, tc.want) || !strings.Contains(got, "MANADE_JOIN_TOKEN_FILE: gone") {
+			if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, tc.want) || !strings.Contains(got, "JOIN_CODE_FILE: gone") {
 				t.Errorf("logged %q, want one line with %q and the file's problem", got, tc.want)
 			}
 		})
