@@ -66,6 +66,7 @@ const (
 	HostNotFound       errcode.Code = "host_not_found"
 	ProfileNotFound    errcode.Code = "profile_not_found"
 	RepositoryNotFound errcode.Code = "repository_not_found"
+	AccountNotFound    errcode.Code = "account_not_found"
 	// RunNotFound is a finished job that is not there, or that left nothing.
 	RunNotFound errcode.Code = "run_not_found"
 	// JobNotFound is a job that neither runs nor waits, JobNotStarted one with no runner
@@ -135,6 +136,7 @@ var own = map[errcode.Code]httpwire.Spec{
 	HostNotFound:        {Status: http.StatusNotFound, Remediation: "List the machines, and name one of them.", NoEffect: true},
 	ProfileNotFound:     {Status: http.StatusNotFound, Remediation: "List the kinds of job, and name one of them.", NoEffect: true},
 	RepositoryNotFound:  {Status: http.StatusNotFound, Remediation: "List the repositories, and name one of them. One that is missing there is read once a key for GitHub reaches it.", NoEffect: true},
+	AccountNotFound:     {Status: http.StatusNotFound, Remediation: "List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it.", NoEffect: true},
 	RunNotFound:         {Status: http.StatusNotFound, Remediation: "List the finished jobs, and name one of them. What a failed one left goes earlier than its line.", NoEffect: true},
 	JobNotFound:         {Status: http.StatusNotFound, Remediation: "List the jobs that run or wait, or read the finished job of this number.", NoEffect: true},
 	JobNotStarted:       {Status: http.StatusConflict, Remediation: "Cancel its workflow run at GitHub, or try again once the job runs.", NoEffect: true},

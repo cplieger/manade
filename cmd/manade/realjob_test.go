@@ -126,6 +126,9 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	code, _ := onTheServer(t, out, "setup-token")
 	me := setUp(t, out, dir, code)
 	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
+	for _, a := range read[httpwire.List[wire.GitHubAccountView]](t, me.call(t, http.MethodGet, "/api/accounts", nil), http.StatusOK).Items {
+		t.Logf("the key reaches %d private repositories of its account, an organization %v, served by groups: %q", a.Private, a.Organization, a.RunnerGroups)
+	}
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
 
 	me.takesOver(t, gh.number(t), "manade-closed", there)
@@ -179,6 +182,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if maskedtest.Leak(out.String(), gh.key) {
 		t.Error("the control plane's log shows the key")
 	}
+	gh.counts(t, "after the jobs")
 	if n := len(gh.sets(t)); n != 2 {
 		t.Errorf("the repository has %d scale sets of the test after a stop, want both kept", n)
 	}
@@ -300,6 +304,7 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	if id == "" {
 		t.Fatalf("%s never ran", name)
 	}
+	gh.counts(t, "while "+name+" runs")
 	if j := read[wire.JobView](t, c.call(t, http.MethodPost, "/api/jobs/"+id+"/stop", nil), http.StatusAccepted); j.State != wire.JobEnding {
 		t.Errorf("%+v, want it ending", j)
 	}
@@ -423,6 +428,23 @@ func (g *realGitHub) makeSet(t *testing.T, name, label string) int {
 		t.Fatalf("making a scale set: %v", err)
 	}
 	return s.ID
+}
+
+// counts logs what GitHub says of the jobs at each of the test's scale sets, asked for by its
+// number.
+func (g *realGitHub) counts(t *testing.T, when string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	c, sets := g.read(ctx, t)
+	for i := range sets {
+		s, err := c.GetRunnerScaleSetByID(ctx, sets[i].ID)
+		if err != nil || s == nil || s.Statistics == nil {
+			t.Errorf("%s: the scale set %s has no word on its jobs: %+v, %v", when, sets[i].Name, s, err)
+			continue
+		}
+		t.Logf("%s: %s has %+v", when, s.Name, *s.Statistics)
+	}
 }
 
 // dropVariable deletes the repository's runner variable. One that is there before

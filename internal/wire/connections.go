@@ -117,6 +117,9 @@ type NewApp struct {
 	// Organization is the one at GitHub that is to own the App and that it then serves,
 	// left out for the account that the browser is signed in to there.
 	Organization GitHubLogin `json:"organization,omitempty"`
+	// RunnerGroups asks for the rights to serve an organization with a paid plan by runner
+	// groups: the App then manages its runners, and nothing in the repositories themselves.
+	RunnerGroups bool `json:"runner_groups,omitempty"`
 	// Name is what the App is called at GitHub, where no two Apps have the same name, left
 	// out for one that manade makes up. It can be changed in GitHub's form.
 	Name AppName `json:"name,omitempty"`

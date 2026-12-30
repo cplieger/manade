@@ -197,7 +197,8 @@ func (p *profile) pullable() error {
 }
 
 // users are the repositories that use the kind of job name, leave it, or have it as
-// their usual one: by name, or by their key where no key for GitHub reaches them.
+// their usual one: by name, or by their key where no key for GitHub reaches them. An
+// account that has it as the usual one for all is "name/*".
 func users(o *store.Overview, name string) []string {
 	names, by := namesOf(o), []string{}
 	add := func(id int64) { by = append(by, cmp.Or(names[id], config.RepositoryKey(id))) }
@@ -209,6 +210,13 @@ func users(o *store.Overview, name string) []string {
 	for _, id := range everyRepository(o) {
 		if r, ok := o.Settings.Settings.Repositories[config.RepositoryKey(id)]; ok && r.DefaultProfile == name {
 			add(id)
+		}
+	}
+	for key, a := range o.Settings.Settings.Accounts {
+		if i := slices.IndexFunc(o.Accounts, func(a store.Account) bool { return config.AccountKey(a.ID) == key }); a.DefaultProfile == name && i >= 0 {
+			by = append(by, o.Accounts[i].Name+"/*")
+		} else if a.DefaultProfile == name {
+			by = append(by, key+"/*")
 		}
 	}
 	slices.Sort(by)

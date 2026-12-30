@@ -477,7 +477,9 @@ func TestAnAccountGoesToAnotherKey(t *testing.T) {
 func TestAKeyAndWhatItReached(t *testing.T) {
 	s := newStore(t)
 	key := Credential{Key: "key", Name: "my App", Kind: CredentialApp, Binding: 7, Sealed: "sealed"}
-	if err := errors.Join(s.PutCredential(t.Context(), &key), saved(s.SaveReading(t.Context(), reading(1, "alice", at), nil)), s.NoteCredential(t.Context(), "key", 7, "reconnect")); err != nil {
+	a := reading(1, "alice", at)
+	a.Missing = []string{"actions:read", "administration:write"}
+	if err := errors.Join(s.PutCredential(t.Context(), &key), saved(s.SaveReading(t.Context(), a, nil)), s.NoteCredential(t.Context(), "key", 7, "reconnect")); err != nil {
 		t.Fatal(err)
 	}
 	key.Problem = "reconnect"
@@ -490,9 +492,10 @@ func TestAKeyAndWhatItReached(t *testing.T) {
 	if ok, err := s.ResealCredential(t.Context(), "key", 8, "other"); ok || err != nil {
 		t.Errorf("a text for another binding = %v, %v; want it refused", ok, err)
 	}
-	a := reading(1, "alice", at)
-	a.Problem, a.Installation, a.Missing = "not_installed", 5, []string{"actions:read", "administration:write"}
-	if err := errors.Join(saved(s.NoteAccount(t.Context(), a)), saved(s.RemoveConnection(t.Context(), &Actor{}, "key", key.Binding))); err != nil {
+	later := *a // nobody could read its rights then
+	later.Problem, later.Installation, later.Missing = "not_installed", 5, nil
+	a.Problem, a.Installation = later.Problem, later.Installation
+	if err := errors.Join(saved(s.NoteAccount(t.Context(), &later)), saved(s.RemoveConnection(t.Context(), &Actor{}, "key", key.Binding))); err != nil {
 		t.Fatal(err)
 	}
 	a.Binding, a.Credential = 0, "" // the reading's, and the key is gone

@@ -218,6 +218,9 @@ func ProfilePath(name string) string { return "profiles[" + name + "]" }
 // RepositoryPath is the path of the repository whose RepositoryKey is key.
 func RepositoryPath(key string) string { return "repositories[" + key + "]" }
 
+// AccountPath is the path of the account whose AccountKey is key.
+func AccountPath(key string) string { return "accounts[" + key + "]" }
+
 // The limits manade chose, which a later version may narrow.
 const (
 	maxBytes = jsonx.MaxSafeInteger
@@ -272,25 +275,28 @@ func Check(s *Settings, ceilings map[string]*Ceiling) []Finding {
 		f.nesting(hosts[name])
 	}
 	for _, key := range slices.Sorted(maps.Keys(s.Repositories)) {
-		f.repository(key, s)
+		f.served("repositories", key, s.Repositories[key].DefaultProfile, s, key)
+	}
+	for _, key := range slices.Sorted(maps.Keys(s.Accounts)) {
+		f.served("accounts", key, s.Accounts[key].DefaultProfile, s, every)
 	}
 	return f.all
 }
 
-func (f *findings) repository(key string, s *Settings) {
+// served judges the entry key of section, whose usual profile name has to serve whom.
+func (f *findings) served(section, key, name string, s *Settings, whom string) {
 	if !repositoryRe.MatchString(key) {
-		f.refuse("repositories", errcode.FieldPattern)
+		f.refuse(section, errcode.FieldPattern)
 		return
 	}
-	at := RepositoryPath(key) + ".default_profile"
-	name := s.Repositories[key].DefaultProfile
+	at := section + "[" + key + "].default_profile"
 	p, ok := s.Profiles[name]
 	switch {
 	case name == "":
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
 		f.refuse(at, codeProfileUnknown, ProfilePath(name))
-	case !slices.Contains(p.Access, every) && !slices.Contains(p.Access, key):
+	case !slices.Contains(p.Access, every) && !slices.Contains(p.Access, whom):
 		f.refuse(at, codeProfileRefuses, ProfilePath(name)+".access")
 	}
 }

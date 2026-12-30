@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -56,6 +57,47 @@ func (r *rig) takeGone() (gone []serving.Out) {
 	return gone
 }
 
+// An organization whose groups get no jobs any more goes on with a place for each of its
+// repositories at once. What stood in its group is taken away as soon as no job waits there,
+// so that none is lost.
+func TestAnOrganizationGoesOnWithoutGroups(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, twoRepos())
+	old := r.shared().ss
+	cfg := cloneConfig(r.cfg)
+	cfg.Scopes = nil
+	for i := range cfg.Repos {
+		cfg.Scopes = append(cfg.Scopes, config.Scope{Place: cfg.Repos[i].Place, Profiles: []string{"small"}, Repos: []string{cfg.Repos[i].Key}})
+	}
+	r.gh.set(func(g *fakeGitHub) { g.deleteErr[old.Scope] = github.ErrHasJobs })
+	r.apply(cfg)
+	r.pass()
+	for _, repo := range []string{orgAPI, orgCLI} {
+		if made := r.book(repo, "small").ss; made.ID == 0 || made.Group != 0 || r.storedSet(repo, "small") != made {
+			t.Errorf("%s has the scale set %+v, want one of its own, outside every group", repo, made)
+		}
+	}
+	r.minute()
+	r.minute()
+	if r.storedSet(old.Scope, "small").ID != old.ID {
+		t.Error("the group's scale set is forgotten under jobs that wait")
+	}
+	if n := strings.Count(r.log.String(), "it stays until GitHub has taken them back"); n != 1 || strings.Contains(r.log.String(), "nobody needs any more failed") {
+		t.Errorf("the log says %d times that it stays, want once and no failure:\n%s", n, r.log)
+	}
+	r.gh.set(func(g *fakeGitHub) { g.deleteErr[old.Scope] = errors.New("test: refused") })
+	r.minute()
+	r.minute()
+	if n := strings.Count(r.log.String(), "nobody needs any more failed"); n != 1 {
+		t.Errorf("the log says %d times that the deletion fails now, want once:\n%s", n, r.log)
+	}
+	r.gh.set(func(g *fakeGitHub) { delete(g.deleteErr, old.Scope) })
+	r.minute()
+	if got := r.deletions(); len(got) == 0 || got[len(got)-1].Scope != old.Scope || got[len(got)-1].Group != old.Group || r.storedSet(old.Scope, "small") != (github.ScaleSet{}) {
+		t.Errorf("deletions %+v, want %+v at last", got, old)
+	}
+}
+
 // A person's repository has scale sets of its own. Once it is out, its set is
 // deleted at GitHub and its record goes, and only then is it gone.
 func TestAScaleSetNobodyNeedsIsDeleted(t *testing.T) {
@@ -64,7 +106,7 @@ func TestAScaleSetNobodyNeedsIsDeleted(t *testing.T) {
 	made := r.small().ss
 	r.out = []serving.Out{outOf(app)}
 	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
-	r.gh.set(func(g *fakeGitHub) { g.deleteErr[app] = true })
+	r.gh.set(func(g *fakeGitHub) { g.deleteErr[app] = errors.New("test: refused") })
 	r.minute()
 	r.minute()
 	if got := r.takeGone(); len(r.deletions()) != 2 || got != nil || r.storedSet(app, "small").ID != made.ID {
@@ -73,7 +115,7 @@ func TestAScaleSetNobodyNeedsIsDeleted(t *testing.T) {
 	if n := strings.Count(r.log.String(), "Deleting a scale set that nobody needs any more failed"); n > 1 {
 		t.Errorf("the failure is logged %d times while it lasts, want once", n)
 	}
-	r.gh.set(func(g *fakeGitHub) { g.deleteErr[app] = false })
+	r.gh.set(func(g *fakeGitHub) { delete(g.deleteErr, app) })
 	r.minute()
 	if got := r.deletions(); len(got) != 3 || got[2] != made || r.storedSet(app, "small") != (github.ScaleSet{}) {
 		t.Errorf("deletions %+v, record %+v; want %+v deleted and its record gone", got, r.storedSet(app, "small"), made)
