@@ -52,7 +52,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Codes: unknown,
 		},
 		{
-			Name: "runs.blocked", Method: http.MethodGet, Path: one + "/blocked", Access: scoped(signin.RightLogs),
+			Name: "runs.blocked", Method: http.MethodGet, Path: one + "/blocked", Access: scoped(signin.RightLogs), Changes: []string{store.ListRuns},
 			Summary: "List the names that a job was kept from", Description: "Answers the names that a job's machine refused while it ran, since that machine has no internet. To let such jobs reach one, open the internet for the machine, or its address in the machine's network. The machine does not know which of its jobs asked for a name, so it can be that of another one that ran beside it. A job chooses the names, so it asks for the right logs.",
 			Params: params, Response: reflect.TypeFor[wire.BlockedNames](), Codes: unknown,
 		},

@@ -174,7 +174,7 @@ func repositoryViews(ctx context.Context, o *Options) ([]repository, error) {
 		uses(&v, &known, &snap)
 		out = append(out, v)
 	}
-	return out, nil
+	return saw(o, listRepositories, out), nil
 }
 
 // everyRepository is the number of each one that a key reaches, that the settings name

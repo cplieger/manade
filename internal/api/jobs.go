@@ -178,7 +178,7 @@ func openJobs(ctx context.Context, o *Options) ([]job, error) {
 		out[i].nth = same[p]
 		same[p]++
 	}
-	return out, nil
+	return saw(o, listJobs, out), nil
 }
 
 // lingers is how long a job without a runner is shown that the pool does not count: its
