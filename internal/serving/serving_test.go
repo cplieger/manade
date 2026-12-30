@@ -82,6 +82,8 @@ func TestNext(t *testing.T) {
 		"one that leaves keeps its time":     {[]Row{row(app, alice, "build", t0)}, ticked(all), repos, []Row{row(app, alice, "build", t0)}},
 		"one that leaves comes back":         {[]Row{row(app, alice, "build", t0)}, ticked(all, app), repos, serving},
 		"public":                             {serving, ticked(all, app), changed(app, func(r *Repository) { r.Private = false }), []Row{gone(t1, t1)}},
+		"archived":                           {serving, ticked(all, app), changed(app, func(r *Repository) { r.Archived = true }), []Row{gone(t1, t1)}},
+		"no archived one of an account":      {nil, whole(ticked(all), alice), changed(web, func(r *Repository) { r.Archived = true }), serving},
 		"public while it leaves":             {[]Row{row(app, alice, "build", t0)}, ticked(all), changed(app, func(r *Repository) { r.Private = false }), []Row{gone(t0, t1)}},
 		"one that is out keeps its times":    {[]Row{gone(t0, t0)}, ticked(all), repos, []Row{gone(t0, t0)}},
 		"one that is out comes back":         {[]Row{gone(t0, t0)}, ticked(all, app), repos, serving},
@@ -160,8 +162,8 @@ func TestAnOrganizationWithoutGroups(t *testing.T) {
 		if out := p.Out(rows); len(out) != 1 || out[0].Scope != "repo/2/99" {
 			t.Errorf("%q: out %+v, want the repository's own place", use, out)
 		}
-		if sc, ok := p.Scope("org/2/build"); ok {
-			t.Errorf("%q: the organization is the place %+v, want none", use, sc)
+		if sc, ok := p.Scope("org/2/build"); !ok || sc.Kind != config.ScopeOrg || sc.RunnerGroup != "manade-build" {
+			t.Errorf("%q: the place of its groups is %+v, %v; want it known, to take away what stands there", use, sc, ok)
 		}
 	}
 }

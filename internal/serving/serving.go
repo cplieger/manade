@@ -48,6 +48,8 @@ type Repository struct {
 	Name        string
 	ID, Account int64
 	Private     bool
+	// Archived is one that GitHub lets nobody change, and that starts no jobs.
+	Archived bool
 }
 
 // Row is a repository whose jobs of one profile the pool runs. The account
@@ -69,12 +71,12 @@ type pair struct {
 // Next answers the rows the settings and repos ask for now, before being the
 // last ones. A pair nobody asks for any more leaves, and is out once its last job
 // has run. It is out at once where no job of it may run: its repository is public,
-// elsewhere or not to be seen, or its profile is no more. The pool says when a row
+// archived, elsewhere or not to be seen, or its profile is no more. The pool says when a row
 // can go.
 func Next(before []Row, set *config.Settings, repos []Repository, now time.Time) []Row {
-	private := map[int64]int64{} // the account of each private repository
+	private := map[int64]int64{} // the account of each private repository in use
 	for _, r := range repos {
-		if r.Private {
+		if r.Private && !r.Archived {
 			private[r.ID] = r.Account
 		}
 	}
@@ -105,7 +107,7 @@ func Next(before []Row, set *config.Settings, repos []Repository, now time.Time)
 	return out
 }
 
-// asked answers the pairs set asks for among the private repositories: one the
+// asked answers the pairs set asks for among the private repositories in use: one the
 // settings serve, with a profile that may run its jobs.
 func asked(set *config.Settings, private map[int64]int64) map[pair]bool {
 	out := map[pair]bool{}
@@ -167,7 +169,7 @@ func (p *Places) Scope(key string) (config.Scope, bool) {
 		a, ok := p.accounts[account]
 		sc := config.Scope{Place: place(key, &a), RunnerGroup: p.pool + "-" + last}
 		sc.Kind = config.ScopeOrg
-		return sc, ok && a.Groups == GroupsUsed
+		return sc, ok && a.Organization // also of one that groups served before
 	}
 	id, err := strconv.ParseInt(last, 10, 64)
 	repo, ok := p.repo(account, id)

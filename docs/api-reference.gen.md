@@ -5446,7 +5446,7 @@ Errors of repositories.list
 
 Save a repository
 
-Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving.
+Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving. While its account has all\_repositories (accounts.save), it goes on being served.
 
 Access\: an API key with scope `settings`
 
@@ -9572,6 +9572,7 @@ Members of RepositoryView
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `archived` | boolean | yes | |
 | `by_account` | boolean | yes | |
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `invalid` | array of string | no | |

@@ -43,7 +43,7 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "repositories.save", Method: http.MethodPut, Path: one, Access: scoped(access.RightSettings), IfMatch: true,
-			Summary: "Save a repository", Description: "Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving.",
+			Summary: "Save a repository", Description: "Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving. While its account has all_repositories (accounts.save), it goes on being served.",
 			Params: params, Request: reflect.TypeFor[wire.SaveRepository](), Response: view, Codes: saves(codes.RepositoryNotFound),
 		},
 		{
@@ -170,7 +170,10 @@ func repositoryViews(ctx context.Context, o *Options) ([]repository, error) {
 		}
 		if r := reached[id]; r != nil {
 			v.Reached, v.Private = true, r.Private
-			_, v.ByAccount = known.Settings.Settings.Accounts[config.AccountKey(r.Account)]
+			if _, all := known.Settings.Settings.Accounts[config.AccountKey(r.Account)]; all && r.Private && !r.Archived {
+				v.ByAccount = true
+			}
+			v.Archived = r.Archived
 		}
 		uses(&v, &known, &snap)
 		out = append(out, v)

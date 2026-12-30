@@ -55,6 +55,7 @@ type fakeSet struct {
 	labels        []string
 	group         int
 	disableUpdate bool
+	assigned      int // jobs that GitHub has given it
 }
 
 // brokerPoll is one poll the queue received: its set, maxCapacity and
@@ -143,6 +144,7 @@ func (b *broker) setJSON(id int) map[string]any {
 	return map[string]any{
 		"id": id, "name": s.name, "runnerGroupId": s.group, "labels": labels,
 		"RunnerSetting": map[string]bool{"disableUpdate": s.disableUpdate},
+		"statistics":    map[string]int{"totalAssignedJobs": s.assigned},
 	}
 }
 

@@ -43,7 +43,7 @@ func mints(t *testing.T, f *fakeGitHub, path string) []tokenRequest {
 
 // What an App needs is by the manual's tables of the calls that manade makes
 // (https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps):
-// an organization's needs no Administration.
+// one that serves an organization by its runner groups needs no Administration.
 func TestTheRightsAnAppLacks(t *testing.T) {
 	for _, tc := range []struct {
 		organization bool

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="df8726856ea19991">
+<meta name="document-digest" content="733e8a0d2b258b8a">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -6401,7 +6401,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opRepositoriesSave"><code>PUT /api/repositories/{id}</code> repositories.save</h3>
 <p>Save a repository</p>
-<p>Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving.</p>
+<p>Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving. While its account has all_repositories (accounts.save), it goes on being served.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
@@ -10880,6 +10880,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>archived</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>by_account</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>invalid</code></td><td>array of string</td><td>no</td><td></td></tr>

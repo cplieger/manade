@@ -107,6 +107,9 @@ func TestAnAppFromGitHubsForm(t *testing.T) {
 	if missing := github.Missing(false, form.Rights); len(missing) != 0 || form.Rights["organization_plan"] != "read" || form.Rights["organization_self_hosted_runners"] != "" {
 		t.Errorf("the form asks for %v, which lacks %v; want what serves each repository by itself, and the plan", form.Rights, missing)
 	}
+	if w := a.serve(a.request(t, http.MethodPost, "/connections/start-app", `{"runner_groups":true,"return_to":"`+returnTo+`"}`)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"path":"organization"`) {
+		t.Errorf("groups for a person: %d %s, want the organization asked for", w.Code, w.Body)
+	}
 	paid := a.form(t, `{"organization":"acme","runner_groups":true,"return_to":"`+returnTo+`"}`)
 	form.Rights = nil
 	if err := json.Unmarshal([]byte(paid.Manifest), &form); err != nil {

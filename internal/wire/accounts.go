@@ -43,8 +43,8 @@ type GitHubAccountView struct {
 	Invalid      []string `json:"invalid,omitempty"`
 	ID           GitHubID `json:"id"`
 	Organization bool     `json:"organization"`
-	// Private is how many private repositories of it the key reaches, and Served how many
-	// of those manade serves.
+	// Private is how many private repositories of it the key reaches, without the archived
+	// ones, and Served how many of those manade serves.
 	Private int32 `json:"private"`
 	Served  int32 `json:"served"`
 	// Running says that the pool works by these settings already.

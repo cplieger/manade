@@ -543,7 +543,7 @@ type fakeGitHub struct {
 	// deleteErr, the scopes whose deletions of one fail. asked and
 	// deleted are every such call's scope and scale set.
 	gone      map[string]bool
-	deleteErr map[string]bool
+	deleteErr map[string]error
 	asked     []config.Scope
 	deleted   []github.ScaleSet
 	next      int64
@@ -576,7 +576,7 @@ type fakeGitHub struct {
 func newFakeGitHub(cfg *config.Config) *fakeGitHub {
 	return &fakeGitHub{
 		cfg: cfg, regs: map[int64]bool{}, busy: map[int64]bool{}, public: map[string]bool{}, vars: map[string]string{},
-		gone: map[string]bool{}, deleteErr: map[string]bool{}, ids: map[setKey]int{}, names: map[setKey]github.Taken{}, lists: map[string][]int64{},
+		gone: map[string]bool{}, deleteErr: map[string]error{}, ids: map[setKey]int{}, names: map[setKey]github.Taken{}, lists: map[string][]int64{},
 	}
 }
 
@@ -730,8 +730,8 @@ func (g *fakeGitHub) Delete(_ context.Context, s *config.Scope, ss github.ScaleS
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.asked, g.deleted = append(g.asked, *s), append(g.deleted, ss)
-	if g.deleteErr[s.Key] {
-		return errors.New("fake: GitHub refused the deletion")
+	if err := g.deleteErr[s.Key]; err != nil {
+		return err
 	}
 	g.gone[goneKey(s.Key, ss.ID)] = true
 	return nil

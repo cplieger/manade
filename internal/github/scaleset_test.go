@@ -215,6 +215,23 @@ func TestDelete(t *testing.T) {
 			}
 		})
 	})
+	t.Run("jobs wait there", func(t *testing.T) {
+		b, _, del := setup(t, "acme/app")
+		b.do(func(b *broker) { b.sets[1].assigned = 1 })
+		if err := del(1); !errors.Is(err, ErrHasJobs) {
+			t.Errorf("Delete under a job that waits = %v, want ErrHasJobs", err)
+		}
+		b.do(func(b *broker) {
+			if b.sets[1] == nil {
+				t.Error("the scale set is gone, and its job with it")
+			} else {
+				b.sets[1].assigned = 0
+			}
+		})
+		if err := del(1); err != nil {
+			t.Errorf("Delete once GitHub has taken the job back = %v, want it deleted", err)
+		}
+	})
 	t.Run("a failure", func(t *testing.T) {
 		_, f, del := setup(t, "acme/app")
 		f.route("/svc/_apis/runtime/runnerscalesets/1", reply(http.StatusForbidden, `{}`))

@@ -6083,6 +6083,9 @@
       "RepositoryView": {
         "additionalProperties": true,
         "properties": {
+          "archived": {
+            "type": "boolean"
+          },
           "by_account": {
             "type": "boolean"
           },
@@ -6130,6 +6133,7 @@
           "by_account",
           "reached",
           "private",
+          "archived",
           "running"
         ],
         "type": "object"
@@ -46149,7 +46153,7 @@
         ]
       },
       "put": {
-        "description": "Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving.",
+        "description": "Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving. While its account has all_repositories (accounts.save), it goes on being served.",
         "operationId": "repositories.save",
         "parameters": [
           {

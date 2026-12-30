@@ -202,9 +202,20 @@ func (f *reached) read(ctx context.Context) (repos []serving.Repository, err err
 		}
 	}
 	if f.held != nil {
-		f.Missing = github.Missing(f.Groups == serving.GroupsUsed, f.held)
+		f.Missing = missing(f.Groups, f.held)
 	}
 	return f.repositories(ctx)
+}
+
+// missing are the rights that an App with held lacks to serve an account by use. One that
+// has what groups need, and not what else serves an organization, lacks the plan alone.
+func missing(use serving.GroupUse, held map[string]string) []string {
+	if use == serving.GroupsUnknown && github.Holds(held, github.RunnersRight, "write") {
+		if by := github.Missing(true, held); len(by) < len(github.Missing(false, held)) {
+			return append([]string{github.PlanRight + ":read"}, by...)
+		}
+	}
+	return github.Missing(use == serving.GroupsUsed, held)
 }
 
 // reach answers the accounts that key reaches now, for the reading that began.
@@ -237,7 +248,7 @@ func (r *Reader) installations(ctx context.Context, key *store.Credential, began
 			continue
 		}
 		a := accountOf(key, &in.Owner, began)
-		if a.Installation = in.ID; !in.SuspendedAt.IsZero() {
+		if a.Installation, a.Missing = in.ID, missing(serving.GroupsUnknown, in.Permissions); !in.SuspendedAt.IsZero() {
 			a.Problem = problemSuspended
 		}
 		at := &installation{r: r, app: app, Installation: in}
@@ -421,7 +432,7 @@ func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 		_, name, _ := strings.Cut(r.Ref.Selector, "/")
 		// GitHub calls an enterprise's internal repository private too.
 		private := r.Visibility == forgeapi.VisibilityPrivate || r.Visibility == forgeapi.VisibilityInternal
-		out = append(out, serving.Repository{ID: r.ForgeID, Account: r.Owner.ForgeID, Name: name, Private: private})
+		out = append(out, serving.Repository{ID: r.ForgeID, Account: r.Owner.ForgeID, Name: name, Private: private, Archived: r.Archived})
 	}
 	return out
 }

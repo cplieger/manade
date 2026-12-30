@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/manade/internal/config"
@@ -22,6 +24,9 @@ func (a *app) account(t *testing.T, id string) wire.GitHubAccountView {
 func TestAnAccountWithAllItsRepositories(t *testing.T) {
 	a := newApp(t)
 	refused(t, a.serve(a.request(t, http.MethodGet, "/accounts/1", "")), http.StatusNotFound, "account_not_found")
+	alices := forgeapi.Owner{Login: "alice", ForgeID: 1, Kind: forgeapi.OwnerUser}
+	a.github.fake.AddRepo(&githubtest.Repo{ID: 12, Name: "web", Owner: alices}) // for everybody to see
+	a.github.fake.AddRepo(&githubtest.Repo{ID: 13, Name: "old", Owner: alices, Private: true, Archived: true})
 	a.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`)
 	list := want[httpwire.List[wire.GitHubAccountView]](t, a.serve(a.request(t, http.MethodGet, "/accounts", "")), http.StatusOK)
 	if len(list.Items) != 2 || list.Items[0].Name != "acme" || !list.Items[0].Organization || list.Items[0].RunnerGroups == "" || list.Items[1].Name != "alice" || list.Items[1].Organization || list.Items[1].RunnerGroups != "" {
@@ -41,6 +46,12 @@ func TestAnAccountWithAllItsRepositories(t *testing.T) {
 	}
 	if r := a.repository(t, "11"); r.Value.Served || !r.ByAccount || !slices.Equal(r.State.Profiles, []string{"default"}) {
 		t.Errorf("its repository %+v, want it served by the account's word alone", r)
+	}
+	if r := a.repository(t, "12"); r.Private || r.ByAccount || len(r.State.Profiles) != 0 {
+		t.Errorf("her public repository %+v, want it not served", r)
+	}
+	if r := a.repository(t, "13"); !r.Archived || r.ByAccount || len(r.State.Profiles) != 0 {
+		t.Errorf("her archived repository %+v, want it not served", r)
 	}
 	if r := a.repository(t, "21"); r.ByAccount || len(r.State.Profiles) != 0 {
 		t.Errorf("acme's repository %+v, want it left alone", r)

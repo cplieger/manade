@@ -10,7 +10,7 @@ joins: no rows
 journal: id, done_at, actor_kind, actor_id, actor_name, action, subject, outcome, facts
 probes: no rows
 reached: no rows
-repositories: number, account, name, private
+repositories: number, account, name, private, archived
 routes: repo, variable, value, written_at
 run_evidence: no rows
 runs: id, job_id, run_id, scope, repository, workflow_ref, job, event, profile, host, runner, result, result_text, exit, exit_code, wait_reason, wait_ms, duration_ms, queued_at, assigned_at, started_at, finished_at, exited_at, ended_at, seen_at, cpu_ms, ran_ms, peak_memory_bytes

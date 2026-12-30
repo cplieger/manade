@@ -107,22 +107,14 @@ func accountViews(ctx context.Context, o *Options) ([]wire.GitHubAccountView, er
 	for i := range known.Credentials {
 		keys[known.Credentials[i].Key] = true
 	}
-	private, served := map[int64]int{}, map[int64]int{}
-	for i := range known.Repositories {
-		if r := &known.Repositories[i]; r.Private {
-			private[r.Account]++
-			if _, ok := known.Settings.Settings.Serving(r.ID, r.Account); ok {
-				served[r.Account]++
-			}
-		}
-	}
+	private, serves := served(&known)
 	at := o.Pool.Snapshot().Revision == known.Settings.Revision
 	view := func(id int64) wire.GitHubAccountView {
 		key := config.AccountKey(id)
 		set, all := known.Settings.Settings.Accounts[key]
 		return wire.GitHubAccountView{
 			ID: wire.GitHubID(id), Tag: known.Tags[accountEntry(key)], Invalid: unread(&known, accountEntry(key)), Running: at,
-			Private: count(private[id]), Served: count(served[id]),
+			Private: count(private[id]), Served: count(serves[id]),
 			Value: wire.GitHubAccountSettings{AllRepositories: all, DefaultProfile: set.DefaultProfile, WriteVariable: set.WriteVariable},
 		}
 	}
@@ -143,4 +135,21 @@ func accountViews(ctx context.Context, o *Options) ([]wire.GitHubAccountView, er
 		}
 	}
 	return saw(o, listAccounts, out), nil
+}
+
+// served counts the private repositories in use of each account, and those that manade
+// serves.
+func served(o *store.Overview) (private, served map[int64]int) {
+	private, served = map[int64]int{}, map[int64]int{}
+	for i := range o.Repositories {
+		r := &o.Repositories[i]
+		if !r.Private || r.Archived {
+			continue
+		}
+		private[r.Account]++
+		if _, ok := o.Settings.Settings.Serving(r.ID, r.Account); ok {
+			served[r.Account]++
+		}
+	}
+	return private, served
 }

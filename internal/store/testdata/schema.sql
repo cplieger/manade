@@ -110,7 +110,8 @@ CREATE TABLE repositories(
 	number integer primary key, -- GitHub's
 	account integer not null references accounts(number),
 	name text not null,
-	private integer not null check(private in (0, 1))
+	private integer not null check(private in (0, 1)),
+	archived integer not null check(archived in (0, 1))
 ) strict;
 CREATE TABLE routes(
 	repo text not null primary key,
