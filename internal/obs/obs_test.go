@@ -13,6 +13,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"
@@ -115,17 +116,19 @@ func settings() *config.Config {
 	}
 }
 
-// fakeStore is the store's usage as a test sets it.
+// fakeStore is a store of two files as a test sets it, the second one of a byte with one
+// failure.
 type fakeStore struct {
 	err        error
 	size, free int64
 	failures   uint64
 }
 
-func (f *fakeStore) Space(context.Context) (size, free int64, err error) {
-	return f.size, f.free, f.err
+func (f *fakeStore) Files(context.Context) (map[string]sqlitestore.State, error) {
+	return map[string]sqlitestore.State{
+		"manade": {Bytes: f.size, DiskBytes: f.free, Failed: f.failures}, "accounts": {Bytes: 1, DiskBytes: f.free + 1, Failed: 1},
+	}, f.err
 }
-func (f *fakeStore) WriteFailures() uint64 { return f.failures }
 
 func nothing(context.Context) ([]health.Condition, map[string][]string) { return nil, nil }
 
@@ -244,7 +247,7 @@ func TestBeforeReadyTheControlPlaneReadsBooting(t *testing.T) {
 	})
 	fams = gather(t, m)
 	wantValue(t, fams, 0, "manade_booting")
-	wantValue(t, fams, 1<<20, "manade_store_size_bytes")
+	wantValue(t, fams, 1<<20+1, "manade_store_size_bytes")
 }
 
 // fixture is a booted pool over settings(): default serving with a status,
@@ -660,15 +663,15 @@ func TestStoreAndHousekeepingSeries(t *testing.T) {
 		Pool: func() pool.Snapshot { return pool.Snapshot{} }, Store: st, Conditions: nothing, Housekeeping: func() time.Time { return due },
 	})
 	fams := gather(t, m)
-	wantValue(t, fams, 3<<20, "manade_store_size_bytes")
+	wantValue(t, fams, 3<<20+1, "manade_store_size_bytes")
 	wantValue(t, fams, 40<<30, "manade_store_free_bytes")
-	wantValue(t, fams, 2, "manade_store_write_failures_total")
+	wantValue(t, fams, 3, "manade_store_write_failures_total")
 	wantValue(t, fams, unix(due), "manade_housekeeping_deadline_timestamp_seconds")
 	st.err = errors.New("test: the file is gone")
 	fams = gather(t, m)
 	wantAbsent(t, fams, "manade_store_size_bytes")
 	wantAbsent(t, fams, "manade_store_free_bytes")
-	wantValue(t, fams, 2, "manade_store_write_failures_total")
+	wantValue(t, fams, 3, "manade_store_write_failures_total")
 }
 
 // What is wrong has a series for each code and thing.

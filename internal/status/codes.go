@@ -8,6 +8,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/manade/internal/pool"
 )
 
@@ -47,6 +48,11 @@ const (
 	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
 	codeStoreDiskLow         ConditionCode = sqlitestore.CondDiskLow
 	codeStoreLogLong         ConditionCode = sqlitestore.CondLogLong
+	codeStoreFailing         ConditionCode = sqlitestore.CondFailing
+	codeBackupFolderGone     ConditionCode = backup.CondFolderGone
+	codeBackupFailed         ConditionCode = backup.CondFailed
+	codeBackupLate           ConditionCode = backup.CondLate
+	codeBackupOldStay        ConditionCode = backup.CondOldStay
 	codeRootExpiring         ConditionCode = "tls_root_expiring"
 	codeReissueFailed        ConditionCode = "tls_reissue_failed"
 	codeLeafUnwritten        ConditionCode = "tls_leaf_file_unwritten"
@@ -83,6 +89,7 @@ const (
 	factMax         = "max_bytes"
 	factFree        = "free_bytes"
 	factLog         = "log_bytes"
+	factGoodAt      = "last_good_at"
 )
 
 // The reasons of codeProfileNotReady beside a host's own.
@@ -116,6 +123,9 @@ func urgent(c health.Code) health.Code {
 
 // codeDataReach is the one that all apps have for a folder that others can get at.
 var codeDataReach = health.DataReachWide()
+
+// goodAt is the fact of each code about the backups.
+var goodAt = health.FactSpec{Name: factGoodAt, Kind: health.FactInstant, Optional: true, Meaning: "When the last good backup of the file was made that has waited longest. Absent where there is none."}
 
 // Codes is the closed list of what can be wrong.
 var Codes = slices.Concat(health.Codes{
@@ -163,6 +173,7 @@ var Codes = slices.Concat(health.Codes{
 	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
+	urgent(code(codeStoreFailing, subjectFile, health.LevelProblem, "The disk has refused every save in a file of the store for two minutes or longer. The log says why.")),
 	urgent(code(codeStoreFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.",
 		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit."))),
 	code(codeStoreNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.",
@@ -171,5 +182,9 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factFree, "The room left on the disk."))),
 	code(codeStoreLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.",
 		reading(number(factLog, "How long the log is."))),
+	code(codeBackupFolderGone, "", health.LevelProblem, "The folder chosen for the backups was not there at the last try, so none is made. A share that is not mounted is the usual reason.", goodAt),
+	code(codeBackupFailed, "", health.LevelWarning, "The last backup of the store has failed. It is tried again in an hour, and the log says why.", goodAt),
+	code(codeBackupLate, "", health.LevelProblem, "The nightly backup of the store is two hours late.", goodAt),
+	code(codeBackupOldStay, "", health.LevelWarning, "A backup that is too old could not be deleted, so the folder grows. The log says why.", goodAt),
 	codeDataReach,
 }, httpserver.ConditionCodes())

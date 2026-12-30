@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -29,6 +30,8 @@ type Facts struct {
 	Files map[string]sqlitestore.State
 	// Reach is who besides manade's own user can get at each folder that holds data.
 	Reach map[string]*filesafe.Reach
+	// Backups is how the backups of the store stand.
+	Backups backup.State
 	// Certs is nil where the API has none.
 	Certs *httpserver.CertFacts
 	Pool  pool.Snapshot
@@ -209,6 +212,7 @@ func derive(f *Facts) conditions {
 	cs.settings(f.Known, stopped)
 	cs.files(f.Files)
 	cs.folders(f.Reach)
+	cs.backups(&f.Backups)
 	if f.Certs != nil {
 		cs.certs(f.Certs)
 	}
@@ -219,6 +223,21 @@ func derive(f *Facts) conditions {
 		cs.add(codeAPIClosed, "", time.Time{})
 	}
 	return cs
+}
+
+// backups adds what is wrong with them, and when the last good ones were made.
+func (cs *conditions) backups(b *backup.State) {
+	good := make([]time.Time, 0, len(b.Files))
+	for _, f := range b.Files {
+		good = append(good, f.LastGood)
+	}
+	slices.SortFunc(good, time.Time.Compare)
+	for _, code := range b.Conditions {
+		c := cs.add(ConditionCode(code), "", time.Time{})
+		if len(good) > 0 && !good[0].IsZero() {
+			c.SetInstant(factGoodAt, good[0])
+		}
+	}
 }
 
 // folders adds those that every user of the server can get at, or where nobody can tell. A
