@@ -32,9 +32,6 @@ type Facts struct {
 	// Certs is nil where the API has none.
 	Certs *httpserver.CertFacts
 	Pool  pool.Snapshot
-	// Runners answers GitHub's newest runner, and when the first one came out that is
-	// newer than running, zero where none is or nobody knows.
-	Runners func(running string) (newest string, since time.Time)
 	// ListenerDown says that machines on other computers should be able to connect and
 	// cannot.
 	ListenerDown bool
@@ -348,49 +345,34 @@ func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding, ex
 		if why := unready(&f.Pool, name, excused); why != "" {
 			cs.add(codeProfileNotReady, name, time.Time{}).SetText(factReason, health.Text(why))
 		}
-		if old := f.oldestRunner(name, excused); !old.since.IsZero() && time.Since(old.since) > runnerGrace {
-			c := cs.add(codeRunnerOutdated, name, old.since.Add(runnerGrace))
-			c.SetText(factRunner, health.Text(old.version))
-			c.SetText(factNewest, health.Text(old.newest))
-			c.SetInstant(factNotAfter, old.since.Add(runnerEnd))
+		if runner, ends := f.endingRunner(name, excused); !ends.IsZero() && time.Until(ends) < runnerNotice {
+			c := cs.add(codeRunnerOutdated, name, time.Time{})
+			c.SetText(factRunner, health.Text(runner))
+			c.SetInstant(factNotAfter, ends)
 		}
 	}
 }
 
-const (
-	// runnerGrace is how long a newer runner may be out before an image without it is
-	// worth a word.
-	runnerGrace = 14 * 24 * time.Hour
-	// runnerEnd is when GitHub sends no more jobs to a runner after a newer one came out
-	// (https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
-	runnerEnd = 63 * 24 * time.Hour
-)
+// runnerNotice is how long before GitHub sends a runner no more jobs a new image is worth
+// a word. GitHub gives a runner 63 days from the first newer one on, so that is after two
+// weeks (https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
+const runnerNotice = 49 * 24 * time.Hour
 
-// runner is one in an image, and since when there is a newer one.
-type runner struct {
-	since           time.Time
-	version, newest string
-}
-
-// oldestRunner is the one that is furthest behind in the images of the profile name, on
-// the hosts that are not excused.
-func (f *Facts) oldestRunner(name string, excused map[string]bool) (old runner) {
+// endingRunner is the runner that ends first in the images of the profile name, on the
+// hosts that are not excused, and when GitHub sends it no more jobs.
+func (f *Facts) endingRunner(name string, excused map[string]bool) (runner string, ends time.Time) {
 	for i := range f.Pool.Hosts {
 		h := &f.Pool.Hosts[i]
 		if h.Status == nil || excused[h.Host] {
 			continue
 		}
 		for _, p := range h.Status.Profiles {
-			if p.Name != name || p.Runner == "" {
-				continue
-			}
-			newest, since := f.Runners(p.Runner)
-			if !since.IsZero() && (old.since.IsZero() || since.Before(old.since)) {
-				old = runner{since: since, version: p.Runner, newest: newest}
+			if at := f.Pool.Ends[p.Runner]; p.Name == name && !at.IsZero() && (ends.IsZero() || at.Before(ends)) {
+				runner, ends = p.Runner, at
 			}
 		}
 	}
-	return old
+	return runner, ends
 }
 
 // unready is why no host can start a job of the profile name, empty where one can, or

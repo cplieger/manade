@@ -84,6 +84,8 @@ type fakeDaemon struct {
 	parts      map[string]string
 	partsErr   error
 	partsReads int
+	// holdParts holds each reading of it until it closes.
+	holdParts  chan struct{}
 	pullErr    map[string]error
 	digestErr  map[string]error
 	containers map[string]docker.Summary
@@ -323,6 +325,9 @@ func (d *fakeDaemon) Create(_ context.Context, name string, req *docker.CreateRe
 }
 
 func (d *fakeDaemon) ReadFile(_ context.Context, id, p string, _ int64) ([]byte, bool, error) {
+	if d.holdParts != nil && strings.HasSuffix(p, ".json") {
+		<-d.holdParts
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	f := d.files[d.ctrImage[id]]

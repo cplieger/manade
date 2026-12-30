@@ -40,11 +40,9 @@ func well() *Facts {
 		Files: map[string]sqlitestore.State{"manade": {Bytes: 1, DiskBytes: 1 << 40}},
 		Reach: map[string]*filesafe.Reach{"data": nil, "store": nil},
 		Certs: &httpserver.CertFacts{},
-		Runners: func(running string) (string, time.Time) {
-			return "2.339.1", map[string]time.Time{"2.339.0": time.Now().Add(-13 * 24 * time.Hour), "2.338.2": time.Now().Add(-15 * 24 * time.Hour), "2.337.0": time.Now().Add(-90 * 24 * time.Hour)}[running]
-		},
 		Pool: pool.Snapshot{
 			At: at, Booted: true,
+			Ends: map[string]time.Time{"2.337.0": time.Now().Add(-time.Hour), "2.338.2": time.Now().Add(48 * 24 * time.Hour), "2.339.0": time.Now().Add(50 * 24 * time.Hour)},
 			Hosts: []pool.HostView{{
 				Host: "nas", State: pool.HostReady, StateSince: at, Accepting: true, Serving: true, Profiles: []string{"small"},
 				Status: &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Ready: true}}},
@@ -150,6 +148,9 @@ func TestWhatIsWrong(t *testing.T) {
 			f.Pool.Hosts[1].Status = &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Ready: true, Runner: "2.337.0"}}}
 			f.Known.Pins["pi"] = store.Pin{}
 		}, "runner_outdated:small:2.337.0"},
+		"an old runner of another kind": {func(f *Facts) {
+			host(f).Status.Profiles = append(host(f).Status.Profiles, hostapi.ProfileStatus{Name: "other", Ready: true, Runner: "2.337.0"})
+		}, ""},
 		"an old runner of a kind that nobody uses": {func(f *Facts) {
 			host(f).Status.Profiles[0].Runner, f.Known.Serves = "2.337.0", nil
 		}, ""},
@@ -222,21 +223,17 @@ func TestWhatIsWrong(t *testing.T) {
 	}
 }
 
-// An old runner is worth a word two weeks after the first newer one came out, and GitHub
-// stops 63 days after that.
+// Whoever hears of an old runner hears when GitHub sends it no more jobs.
 func TestWhenGitHubSendsAnOldRunnerNothingMore(t *testing.T) {
 	t.Parallel()
-	f, out := well(), time.Now().UTC().Truncate(time.Second).Add(-20*24*time.Hour)
-	f.Pool.Hosts[0].Status.Profiles[0].Runner = "2.338.2"
-	f.Runners = func(string) (string, time.Time) { return "2.339.1", out }
+	f, ends := well(), time.Now().UTC().Truncate(time.Second).Add(24*time.Hour)
+	f.Pool.Hosts[0].Status.Profiles[0].Runner, f.Pool.Ends = "2.338.2", map[string]time.Time{"2.338.2": ends}
 	got, err := (&Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}).Now(t.Context())
 	if err != nil || len(got) != 1 {
 		t.Fatalf("%+v, %v", got, err)
 	}
-	ends, _ := got[0].Facts.Instant("not_after_at")
-	newest, _ := got[0].Facts.Text("newest_runner")
-	if !got[0].Since.Equal(out.AddDate(0, 0, 14)) || !ends.Equal(out.AddDate(0, 0, 63)) || newest != "2.339.1" {
-		t.Errorf("since %v, until %v, newest %s; the newer one came out at %v", got[0].Since, ends, newest, out)
+	if at, _ := got[0].Facts.Instant("not_after_at"); !at.Equal(ends) || time.Since(got[0].Since) > time.Minute {
+		t.Errorf("%+v ends at %v, want %v, and since now", got[0], at, ends)
 	}
 }
 

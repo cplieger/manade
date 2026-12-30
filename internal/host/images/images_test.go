@@ -270,8 +270,8 @@ func TestTheRunnerOfAnImage(t *testing.T) {
 	}
 }
 
-// A look at the runner that fails keeps no image from serving, and comes again with the
-// next check of the image, until it has worked once.
+// A look at the runner that fails keeps no image from serving, and comes again after an
+// hour, until it has worked once.
 func TestTheRunnerIsLookedForAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		hs := newHarness(t, internetHost(), profileOf("small", "base"))
@@ -282,6 +282,12 @@ func TestTheRunnerIsLookedForAgain(t *testing.T) {
 		if s := hs.status(t, "small"); s.Runner != "" || !s.Ready || s.Failures != 0 {
 			t.Errorf("%+v, want it ready with no word on its runner", s)
 		}
+		time.Sleep(2 * time.Minute)
+		hs.forStart("small") // which has the image checked
+		synctest.Wait()
+		if hs.d.partsReads != 1 || hs.d.digestCalls() == 0 {
+			t.Errorf("read %d times within minutes, want once", hs.d.partsReads)
+		}
 		hs.d.mu.Lock()
 		hs.d.partsErr = nil
 		hs.d.mu.Unlock()
@@ -291,6 +297,25 @@ func TestTheRunnerIsLookedForAgain(t *testing.T) {
 			if s := hs.status(t, "small"); s.Runner != "2.339.1" || hs.d.partsReads != 2 {
 				t.Errorf("after %d more checks %+v, read %d times; want its runner, by the second read", i+1, s, hs.d.partsReads)
 			}
+		}
+	})
+}
+
+// An image serves before anybody has looked at its runner.
+func TestTheLookAtARunnerHoldsNothingUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hs := newHarness(t, internetHost(), profileOf("small", "base"))
+		hs.d.serve(baseRef, shipped("sha256:a1", "base", digest(1)))
+		hs.d.parts["sha256:a1"], hs.d.holdParts = `{"libraries":{"Runner.Listener/2.339.1":{}}}`, make(chan struct{})
+		hs.start()
+		defer hs.stop()
+		if _, ok := hs.forStart("small"); !ok {
+			t.Error("no job starts while the runner is looked for")
+		}
+		close(hs.d.holdParts)
+		synctest.Wait()
+		if s := hs.status(t, "small"); s.Runner != "2.339.1" {
+			t.Errorf("%+v, want its runner", s)
 		}
 	})
 }

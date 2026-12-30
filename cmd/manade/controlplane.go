@@ -210,10 +210,9 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		Links: hostLinks{srv: srv, enrol: hosts.enrol}, Metrics: r.metrics, Runs: rec, Hosts: rec, Settle: source,
 		Records: scaleSetRecords{st}, Routes: routeRecords{st}, Reread: source.signal, Log: r.log,
 	})
-	runners := github.NewReleases(&source.conn, source.opts, r.log)
 	var ports *apiPorts
 	watch := &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
-		return factsNow(ctx, st, &status.Facts{Runners: runners.Behind, Certs: ports.facts(), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving()})
+		return factsNow(ctx, st, &status.Facts{Certs: ports.facts(), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving()})
 	}}
 	ports, err = openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
 	if err != nil {
@@ -254,7 +253,6 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 		}
 	})
 	run.start("status", func() error { watch.Run(poolCtx); return nil })
-	run.start("runner versions", func() error { runners.Run(poolCtx); return nil })
 	run.start("recorder", func() error { rec.Run(after); return nil })
 	run.start("housekeeping", func() error { keeper.Run(after); return nil })
 	source.apply = reg.Apply
