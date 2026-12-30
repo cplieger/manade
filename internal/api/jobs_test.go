@@ -95,7 +95,7 @@ func TestAJobIsEnded(t *testing.T) {
 	refused(t, a.serve(a.by(t, a.newKey(t, "looks", access.RightView), http.MethodPost, "/jobs/1/stop", "")), http.StatusForbidden, "auth_right_required")
 	for id, code := range map[string]string{"2": "job_out_of_reach", "3": "job_not_started"} {
 		refused(t, a.serve(a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "")), http.StatusConflict, code)
-		httpwiretest.Offers(t, a.api, get(id).Offers, func(string) *http.Request { return a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "") })
+		httpwiretest.Offers(t, a.api.API, get(id).Offers, func(string) *http.Request { return a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "") })
 	}
 	if o, err := get("1").Offers.Read(); err != nil || !canDo(o.Stop) {
 		t.Errorf("%+v, %v; want that it can be ended", o, err)
@@ -137,7 +137,7 @@ func TestTheActsOnAMachine(t *testing.T) {
 	if len(h.State.NotPassed) != 1 || h.State.NotPassed[0].Name != "gateway" || h.State.Detail != "check_not_passed" || !h.State.Since.Equal(ended) {
 		t.Errorf("%+v, want the check that did not pass", h.State)
 	}
-	httpwiretest.Offers(t, a.api, h.Offers, func(call string) *http.Request {
+	httpwiretest.Offers(t, a.api.API, h.Offers, func(call string) *http.Request {
 		return a.request(t, http.MethodPost, "/hosts/default/"+strings.ReplaceAll(strings.TrimPrefix(call, "hosts."), "_", "-"), "")
 	})
 	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/default/check", "")), http.StatusConflict, "host_not_up")
@@ -223,7 +223,7 @@ func TestEveryAnswerAboutAJobHasItsShape(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
 	a.pool.now.Hosts = []pool.HostView{{Host: "default", State: pool.HostReady, Checkable: true, WaitedFor: 1, ToEnd: 1}}
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "jobs.list", Request: a.request(t, http.MethodGet, "/jobs?offers=true", "")},
 		{Row: "jobs.get", Request: a.request(t, http.MethodGet, "/jobs/3", "")},
 		{Row: "jobs.stop", Request: a.request(t, http.MethodPost, "/jobs/1/stop", "")},
@@ -294,7 +294,7 @@ func TestAnImageIsLookedFor(t *testing.T) {
 	if o, err := p.Offers.Read(); err != nil || canDo(o.Pull) {
 		t.Errorf("%+v, %v; want it blocked", o, err)
 	}
-	httpwiretest.Offers(t, a.api, p.Offers, pull)
+	httpwiretest.Offers(t, a.api.API, p.Offers, pull)
 	refused(t, a.serve(pull("")), http.StatusConflict, "profile_not_up")
 	a.pool.now.Hosts = []pool.HostView{{
 		Host: "default", State: pool.HostReady, Checkable: true, Profiles: []string{"default"},
@@ -307,7 +307,7 @@ func TestAnImageIsLookedFor(t *testing.T) {
 	if o, err := p.Offers.Read(); err != nil || !canDo(o.Pull) || !canDo(o.Delete) {
 		t.Errorf("%+v, %v; want it offered", o, err)
 	}
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{{Row: "profiles.pull", Request: pull("")}, {Row: "profiles.get", Request: a.request(t, http.MethodGet, "/profiles/default", "")}})
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{{Row: "profiles.pull", Request: pull("")}, {Row: "profiles.get", Request: a.request(t, http.MethodGet, "/profiles/default", "")}})
 }
 
 // A list that is at hand whole is read page by page, there and back, each row once, also

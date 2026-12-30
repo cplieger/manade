@@ -38,7 +38,8 @@ import (
 type app struct {
 	store  *store.Store
 	people *signin.Service
-	api    *httpwire.API
+	api    *api.API
+	watch  *status.Watch
 	keys   *sealed.KeyFile
 	github *gitHub
 	pool   *poolNow
@@ -126,6 +127,10 @@ func (a *app) start(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.pool = &poolNow{t: t, store: a.store}
+	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
+		known, err := a.store.Overview(ctx)
+		return &status.Facts{Known: &known, Pool: a.pool.Snapshot()}, err
+	}}
 	a.pool.Running(t.Context())
 	join, err := enrol.New(&enrol.Options{
 		Store: a.store, Secrets: secrets, Locks: keylock.New(strings.Compare), Record: noRecord{}, CloseHost: func(string) {}, TLSServing: func() bool { return true }, Log: log,
@@ -215,7 +220,7 @@ func TestEveryAnswerHasItsShape(t *testing.T) {
 	} {
 		cases = append(cases, httpwiretest.Case{Row: c.row, Request: a.request(t, c.method, c.path, c.body)})
 	}
-	httpwiretest.Contract(t, a.api, cases)
+	httpwiretest.Contract(t, a.api.API, cases)
 }
 
 // A save whose answer got lost is sent again, also after a restart.
@@ -229,7 +234,7 @@ func TestARepeatedSaveLandsOnce(t *testing.T) {
 				a.again(t)
 			}
 			first = false
-			return a.api
+			return a.api.API
 		},
 		Write:  a.request(t, http.MethodPut, "/settings/pool", strings.Replace(poolBody, "%", "shed", 1)),
 		Change: a.request(t, http.MethodPut, "/settings/pool", strings.Replace(poolBody, "%", "barn", 1)),
@@ -257,7 +262,7 @@ func TestTheCheckSaysWhatTheSaveSays(t *testing.T) {
 				tag := tagOf(t, a.serve(a.request(t, http.MethodGet, "/settings/"+section, "")))
 				save := a.request(t, http.MethodPut, "/settings/"+section, body)
 				save.Header.Set("If-Match", `"`+tag+`"`)
-				httpwiretest.Check(t, a.api, save)
+				httpwiretest.Check(t, a.api.API, save)
 			})
 		}
 	}
@@ -412,9 +417,4 @@ func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 }
 
 // Now answers what is wrong by the store and the pool of the test.
-func (a *app) Now(ctx context.Context) ([]health.Condition, error) {
-	return (&status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
-		known, err := a.store.Overview(ctx)
-		return &status.Facts{Known: &known, Pool: a.pool.Snapshot()}, err
-	}}).Now(ctx)
-}
+func (a *app) Now(ctx context.Context) ([]health.Condition, error) { return a.watch.Now(ctx) }

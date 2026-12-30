@@ -27,6 +27,8 @@ type poolNow struct {
 	now   pool.Snapshot
 	// named says that a code is being made, which holds the machine's name.
 	named bool
+	// looks counts the snapshots.
+	looks int
 	// behind is a pool that does not run by the newest settings.
 	behind bool
 	// mu guards now and named while requests run at the same time.
@@ -54,6 +56,7 @@ func (j *joining) CreateToken(ctx context.Context, q *enrol.TokenRequest) (enrol
 func (p *poolNow) Snapshot() pool.Snapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.looks++
 	return p.now
 }
 
@@ -251,7 +254,7 @@ func TestARightForEachActOnAMachine(t *testing.T) {
 func TestEveryAnswerAboutAMachineHasItsShape(t *testing.T) {
 	a := newApp(t)
 	tag := a.host(t, "default").Tag
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "hosts.list", Request: a.request(t, http.MethodGet, "/hosts?limit=1", "")},
 		{Row: "hosts.get", Request: a.request(t, http.MethodGet, "/hosts/default", "")},
 		{Row: "hosts.create", Request: a.request(t, http.MethodPost, "/hosts", `{"name":"nas","join":false}`)},
@@ -275,7 +278,7 @@ func TestARepeatedSaveOfAMachineLandsOnce(t *testing.T) {
 				a.again(t)
 			}
 			first = false
-			return a.api
+			return a.api.API
 		},
 		Write:  a.request(t, http.MethodPut, "/hosts/default", `{"value":{`+usualNetwork+`}}`),
 		Change: a.request(t, http.MethodPut, "/hosts/default", `{"value":{`+strings.Replace(usualNetwork, "1.1.1.1", "9.9.9.9", 1)+`}}`),

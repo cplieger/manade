@@ -167,6 +167,18 @@ func (t tx) exec(query string, args ...any) error {
 	return err
 }
 
+// The lists of the history, as a save says that one has changed ([sqlitestore.DB.OnSaved]).
+const (
+	ListRuns    = "runs"
+	ListJournal = "journal"
+)
+
+// moved says that the save changes list.
+func (t tx) moved(list string) error {
+	_, err := t.Changed(t.ctx, list)
+	return err
+}
+
 func (s *Store) read(ctx context.Context, fn func(tx) error) error {
 	return s.db.Read(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t}) })
 }
@@ -191,13 +203,15 @@ func (s *Store) save(ctx context.Context, fn func(tx) error) error {
 }
 
 // pieces runs the deletion query with args in saves of their own until one
-// deletes nothing, so that no other save waits long.
-func (s *Store) pieces(ctx context.Context, query string, args ...any) error {
+// deletes nothing, so that no other save waits long. Each changes list, "" for none.
+func (s *Store) pieces(ctx context.Context, list, query string, args ...any) error {
 	for {
 		var n int64
 		err := s.save(ctx, func(t tx) (err error) {
-			n, err = t.change(query, args...)
-			return err
+			if n, err = t.change(query, args...); err != nil || n == 0 || list == "" {
+				return err
+			}
+			return t.moved(list)
 		})
 		if err != nil || n == 0 {
 			return err

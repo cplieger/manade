@@ -24,12 +24,12 @@ func counted(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	owners, unknown := []*httpwire.Owner{storewire.Owner()}, []errcode.Code{codes.ZoneUnknown}
 	return []httpwire.Endpoint{
 		{
-			Name: "stats.days", Method: http.MethodGet, Path: "/stats/days", Access: scoped(access.RightView), Owners: owners,
+			Name: "stats.days", Method: http.MethodGet, Path: "/stats/days", Access: scoped(access.RightView), Owners: owners, Changes: []string{store.ListRuns},
 			Summary: "Count the finished jobs day by day", Description: "Answers four charts of the last days: how many jobs ended and how long they ran, told apart by result, repository, kind of job or machine, and how long a job waited and ran. The last day is today, which is not over yet. The history keeps a job as long as the settings say, so an older day is empty.",
 			Query: reflect.TypeFor[wire.DaysQuery](), Response: reflect.TypeFor[wire.DayStats](), Codes: unknown,
 		},
 		{
-			Name: "stats.jobs", Method: http.MethodGet, Path: "/stats/jobs", Access: scoped(access.RightView), Owners: owners, List: true,
+			Name: "stats.jobs", Method: http.MethodGet, Path: "/stats/jobs", Access: scoped(access.RightView), Owners: owners, List: true, Changes: []string{store.ListRuns, listProfiles},
 			Summary: "Count the finished jobs of each job", Description: "Answers each job of a workflow, the one that took the most time first: how often it ran and failed, how long it waited and ran, and what it used of the memory and the processors that its kind has. Memory is the highest of a look every second, and processors an average of each run, which says nothing on a short rush. A repository that was renamed is two. The order is that of the moment, so a job can change its place between two pages.",
 			Query: reflect.TypeFor[wire.JobStatsQuery](), Response: reflect.TypeFor[httpwire.List[wire.JobStats]](), Codes: unknown,
 		},

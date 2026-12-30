@@ -24,7 +24,7 @@ func state(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	owners := []*httpwire.Owner{storewire.Owner()}
 	return []httpwire.Endpoint{
 		{
-			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: scoped(access.RightView), Owners: owners,
+			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: scoped(access.RightView), Owners: owners, Changes: []string{listStatus},
 			Summary: "Read what is wrong now", Description: "Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.",
 			Response: reflect.TypeFor[wire.StatusView](),
 		},
@@ -34,21 +34,23 @@ func state(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Response: reflect.TypeFor[health.Codes](),
 		},
 	}, []httpwire.Binding{
-		httpwire.Bind("status.get", func(ctx context.Context, _ plainCall) (wire.StatusView, error) {
-			now, err := o.Status.Now(ctx)
-			if err != nil {
-				return wire.StatusView{}, err
-			}
-			set, err := o.Store.Settings(ctx)
-			if err != nil {
-				return wire.StatusView{}, err
-			}
-			snap := o.Pool.Snapshot()
-			return wire.StatusView{
-				StartedAt: o.Started, Version: o.Version, Conditions: now, Running: snap.Revision == set.Revision,
-				Jobs: wire.JobCounts{Running: count(len(snap.Busy)), Waiting: count(len(snap.Waiting))},
-			}, nil
-		}),
+		httpwire.Bind("status.get", func(ctx context.Context, _ plainCall) (wire.StatusView, error) { return statusNow(ctx, o) }),
 		httpwire.Bind("status.codes.all", func(context.Context, plainCall) (health.Codes, error) { return status.Codes, nil }),
 	}
+}
+
+func statusNow(ctx context.Context, o *Options) (wire.StatusView, error) {
+	now, err := o.Status.Now(ctx)
+	if err != nil {
+		return wire.StatusView{}, err
+	}
+	set, err := o.Store.Settings(ctx)
+	if err != nil {
+		return wire.StatusView{}, err
+	}
+	snap := o.Pool.Snapshot()
+	return wire.StatusView{
+		StartedAt: o.Started, Version: o.Version, Conditions: now, Running: snap.Revision == set.Revision,
+		Jobs: wire.JobCounts{Running: count(len(snap.Busy)), Waiting: count(len(snap.Waiting))},
+	}, nil
 }

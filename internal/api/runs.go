@@ -32,12 +32,12 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one = "/runs/{id}"
 	rows := []httpwire.Endpoint{
 		{
-			Name: "runs.list", Method: http.MethodGet, Path: "/runs", Access: scoped(access.RightView), List: true,
+			Name: "runs.list", Method: http.MethodGet, Path: "/runs", Access: scoped(access.RightView), List: true, Changes: []string{store.ListRuns},
 			Summary: "List the finished jobs", Description: "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.",
 			Query: reflect.TypeFor[wire.RunsQuery](), Response: reflect.TypeFor[httpwire.List[wire.RunView]](),
 		},
 		{
-			Name: "runs.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView),
+			Name: "runs.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{store.ListRuns},
 			Summary: "Read a finished job", Description: "Answers one job as runs.list does, with the sizes of what a failed one left.",
 			Params: params, Response: reflect.TypeFor[wire.RunView](), Codes: unknown,
 		},
@@ -62,7 +62,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Request: reflect.TypeFor[wire.ClearRuns](), Response: reflect.TypeFor[wire.RunsCleared](),
 		},
 		{
-			Name: "journal.list", Method: http.MethodGet, Path: "/journal", Access: scoped(access.RightView), List: true,
+			Name: "journal.list", Method: http.MethodGet, Path: "/journal", Access: scoped(access.RightView), List: true, Changes: []string{store.ListJournal},
 			Summary: "List who did what", Description: "Answers the acts on manade, newest first: each save of the settings, each act on a machine or a key for GitHub, and what manade did by itself. The fact change of settings_saved is the id of the line in settings.changes that names the fields.",
 			Query: reflect.TypeFor[wire.JournalQuery](), Response: reflect.TypeFor[httpwire.List[wire.JournalLine]](),
 		},

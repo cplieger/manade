@@ -19,7 +19,7 @@ var (
 
 // New answers the calls, and the names of the credentials the gates of its ports look
 // for.
-func New(o *Options) (*httpwire.API, httpserver.CredentialNames, error) {
+func New(o *Options) (*API, httpserver.CredentialNames, error) {
 	t, bindings, opts, _, err := Table(o)
 	if err != nil {
 		return nil, httpserver.CredentialNames{}, err
@@ -28,5 +28,5 @@ func New(o *Options) (*httpwire.API, httpserver.CredentialNames, error) {
 	if err != nil {
 		return nil, httpserver.CredentialNames{}, fmt.Errorf("api: %w", err)
 	}
-	return a, t.CredentialNames(), nil
+	return &API{API: a, o: o}, t.CredentialNames(), nil
 }

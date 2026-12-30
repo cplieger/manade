@@ -200,6 +200,9 @@ func (s *Store) clearSome(ctx context.Context, c *clearing) (more bool, err erro
 		if fault != nil || gone == 0 {
 			return fault
 		}
+		if untold := t.moved(ListRuns); untold != nil {
+			return untold
+		}
 		more, next.runs = gone == clearAtOnce, c.runs+gone
 		e := &JournalEntry{
 			ID: c.line, At: now(), Actor: *c.by, Action: actionRunsCleared, Outcome: outcomeDone,

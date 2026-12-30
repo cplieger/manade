@@ -33,12 +33,12 @@ func jobs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	params, view, owners := reflect.TypeFor[wire.JobParams](), reflect.TypeFor[wire.JobView](), []*httpwire.Owner{storewire.Owner()}
 	return []httpwire.Endpoint{
 		{
-			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: scoped(access.RightView), Owners: owners, List: true,
+			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: scoped(access.RightView), Owners: owners, List: true, Changes: []string{listJobs},
 			Summary: "List the jobs that run or wait", Description: "Answers each job that runs or waits, those that run first and then the oldest, and why each waits. Only the repositories that are served are read, so the jobs of another one are not there: repositories.list says which are served, and when the waiting jobs of each were read.",
 			Query: reflect.TypeFor[wire.JobsQuery](), Response: reflect.TypeFor[httpwire.List[wire.JobView]](),
 		},
 		{
-			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: scoped(access.RightView), Owners: owners,
+			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: scoped(access.RightView), Owners: owners, Changes: []string{listJobs},
 			Summary: "Read a job that runs or waits", Description: "Answers one job as jobs.list does. One that has ended is in runs.get under the same number. One that GitHub takes back from manade and gives again, since no runner came for it within minutes, has another number then.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.JobNotFound},
 		},

@@ -35,12 +35,12 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one, commands = "/profiles/{name}", " A kind whose jobs are as good as the machine needs the right commands too: one with all of its rights, its Docker, a folder of it, or a capability that no closed machine gives."
 	rows := []httpwire.Endpoint{
 		{
-			Name: "profiles.list", Method: http.MethodGet, Path: "/profiles", Access: scoped(access.RightView), List: true,
+			Name: "profiles.list", Method: http.MethodGet, Path: "/profiles", Access: scoped(access.RightView), List: true, Changes: []string{listProfiles},
 			Summary: "List the kinds of job", Description: "Answers each kind of job by name: its settings, the machines that can start one now, and the repositories that use it.",
 			Query: reflect.TypeFor[wire.ProfilesQuery](), Response: reflect.TypeFor[httpwire.List[wire.ProfileView]](),
 		},
 		{
-			Name: "profiles.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView),
+			Name: "profiles.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{listProfiles},
 			Summary: "Read a kind of job", Description: "Answers one kind of job as profiles.list does.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.ProfileNotFound},
 		},

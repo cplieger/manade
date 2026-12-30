@@ -108,7 +108,10 @@ func write(t tx, e *JournalEntry) error {
 		ms(e.At), e.Actor.Kind, e.Actor.ID, e.Actor.Name, e.Action, e.Subject, e.Outcome, facts); err != nil {
 		return err
 	}
-	return t.QueryRowContext(t.ctx, `select last_insert_rowid()`).Scan(&e.ID)
+	if err := t.QueryRowContext(t.ctx, `select last_insert_rowid()`).Scan(&e.ID); err != nil {
+		return err
+	}
+	return t.moved(ListJournal)
 }
 
 // rewrite gives the line of an act that goes on the facts of e.
@@ -117,5 +120,8 @@ func rewrite(t tx, e *JournalEntry) error {
 	if err != nil {
 		return err
 	}
-	return t.exec(`update journal set facts = ? where id = ?`, facts, e.ID)
+	if err := t.exec(`update journal set facts = ? where id = ?`, facts, e.ID); err != nil {
+		return err
+	}
+	return t.moved(ListJournal)
 }

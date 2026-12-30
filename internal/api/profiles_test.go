@@ -147,7 +147,7 @@ func TestWhereAKindOfJobRuns(t *testing.T) {
 func TestEveryAnswerAboutAKindOfJobHasItsShape(t *testing.T) {
 	a := newApp(t)
 	p := a.profile(t, "default")
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "profiles.list", Request: a.request(t, http.MethodGet, "/profiles?limit=1", "")},
 		{Row: "profiles.get", Request: a.request(t, http.MethodGet, "/profiles/default", "")},
 		{Row: "profiles.create", Request: a.request(t, http.MethodPost, "/profiles", `{"name":"large"}`)},

@@ -105,7 +105,7 @@ func TestTheRunsOfEachJob(t *testing.T) {
 	if one.Total != 4 || len(next.Items) != 1 || next.Items[0].Job != "test" {
 		t.Errorf("the second page %+v", next)
 	}
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "stats.days", Request: a.request(t, http.MethodGet, "/stats/days?by=host", "")},
 		{Row: "stats.jobs", Request: a.request(t, http.MethodGet, "/stats/jobs", "")},
 	})

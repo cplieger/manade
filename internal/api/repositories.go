@@ -32,12 +32,12 @@ func repositories(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one = "/repositories/{id}"
 	rows := []httpwire.Endpoint{
 		{
-			Name: "repositories.list", Method: http.MethodGet, Path: "/repositories", Access: scoped(access.RightView), List: true,
+			Name: "repositories.list", Method: http.MethodGet, Path: "/repositories", Access: scoped(access.RightView), List: true, Changes: []string{listRepositories},
 			Summary: "List the repositories", Description: "Answers each repository by name: every one that a key for GitHub reaches, and those that are served or still leaving though none reaches them any more. Each says whether manade runs its jobs, with which kinds of job, and what stands in the way.",
 			Query: reflect.TypeFor[wire.RepositoriesQuery](), Response: reflect.TypeFor[httpwire.List[wire.RepositoryView]](),
 		},
 		{
-			Name: "repositories.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView),
+			Name: "repositories.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{listRepositories},
 			Summary: "Read a repository", Description: "Answers one repository, by GitHub's number of it, as repositories.list does.",
 			Params: params, Response: view, Codes: []errcode.Code{codes.RepositoryNotFound},
 		},

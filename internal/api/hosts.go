@@ -41,12 +41,12 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	const one = "/hosts/{name}"
 	rows := []httpwire.Endpoint{
 		{
-			Name: "hosts.list", Method: http.MethodGet, Path: "/hosts", Access: scoped(access.RightView), List: true,
+			Name: "hosts.list", Method: http.MethodGet, Path: "/hosts", Access: scoped(access.RightView), List: true, Changes: []string{listHosts},
 			Summary: "List the machines", Description: "Answers each machine by name: its settings, whether it takes jobs and why not, and what its jobs have of it.",
 			Query: reflect.TypeFor[wire.HostsQuery](), Response: reflect.TypeFor[httpwire.List[wire.HostView]](),
 		},
 		{
-			Name: "hosts.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView),
+			Name: "hosts.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{listHosts},
 			Summary: "Read a machine", Description: "Answers one machine as hosts.list does.",
 			Params: params, Response: view, Codes: unknown,
 		},
