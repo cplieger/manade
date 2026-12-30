@@ -30,6 +30,7 @@ func TestRulesOfAContainer(t *testing.T) {
 		"no processors":           {func(_ *Host, p *Profile) { p.MilliCPUs = 0 }, "p! " + c + ".milli_cpus: range"},
 		"memory below Docker's":   {func(_ *Host, p *Profile) { p.Memory = 1 << 20 }, "p! " + c + ".memory_bytes: range"},
 		"memory past every bound": {func(h *Host, p *Profile) { h.Room = nil; p.Memory = 1 << 62 }, "p! " + c + ".memory_bytes: range"},
+		"swap past every bound":   {func(_ *Host, p *Profile) { p.Swap = 1 << 62 }, "p! " + c + ".swap_bytes: range"},
 		"negative swap":           {func(_ *Host, p *Profile) { p.Swap = -1 }, "p! " + c + ".swap_bytes: range"},
 		"no process":              {func(_ *Host, p *Profile) { p.PIDs = 0 }, "p! " + c + ".pids: range"},
 		"too many processes":      {func(_ *Host, p *Profile) { p.PIDs = 4194305 }, c + ".pids: range"},
@@ -110,6 +111,34 @@ func TestOnAHostWithJobRules(t *testing.T) {
 		s.Hosts["dev"] = dev
 		checkFindings(t, Check(s, nil), c+".privileged: needs_open_host")
 	})
+}
+
+// On a host with job rules a job may hold what Docker gives every container
+// (https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities)
+// and NET_ADMIN, and nothing else that Linux has.
+func TestTheCapabilitiesOnAHostWithJobRules(t *testing.T) {
+	t.Parallel()
+	docker := []string{
+		"AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "MKNOD", "NET_BIND_SERVICE",
+		"NET_RAW", "SETFCAP", "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT",
+	}
+	// The others of capabilities(7), https://man7.org/linux/man-pages/man7/capabilities.7.html.
+	others := []string{
+		"AUDIT_CONTROL", "AUDIT_READ", "BLOCK_SUSPEND", "BPF", "CHECKPOINT_RESTORE", "DAC_READ_SEARCH", "IPC_LOCK", "IPC_OWNER",
+		"LEASE", "LINUX_IMMUTABLE", "MAC_ADMIN", "MAC_OVERRIDE", "NET_BROADCAST", "PERFMON", "SYSLOG", "SYS_ADMIN", "SYS_BOOT",
+		"SYS_MODULE", "SYS_NICE", "SYS_PACCT", "SYS_PTRACE", "SYS_RAWIO", "SYS_RESOURCE", "SYS_TIME", "SYS_TTY_CONFIG", "WAKE_ALARM",
+	}
+	all := changed(func(_ *Host, p *Profile) { p.Capabilities = append([]string{"NET_ADMIN"}, docker...) })
+	checkFindings(t, Check(all, nil), "")
+	for _, name := range slices.Concat(others, linuxCapabilities) {
+		if name == "NET_ADMIN" || slices.Contains(docker, name) {
+			continue
+		}
+		s := changed(func(_ *Host, p *Profile) { p.Capabilities = []string{name} })
+		if got := lines(Check(s, nil)); got != "p! profiles[p].container.capabilities: needs_open_host" {
+			t.Errorf("%s: findings %q, want one that stops the profile", name, got)
+		}
+	}
 }
 
 func TestAnImageWithoutTheInternet(t *testing.T) {

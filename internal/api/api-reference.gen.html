@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="e5ee4931aab0eeac">
+<meta name="document-digest" content="8b69457f1351beb2">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -321,6 +321,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeHostAdded">Shape <code>HostAdded</code></a></li>
 <li><a href="#shapeHostCheck">Shape <code>HostCheck</code></a></li>
 <li><a href="#shapeHostCondition">Shape <code>HostCondition</code></a></li>
+<li><a href="#shapeHostLimits">Shape <code>HostLimits</code></a></li>
 <li><a href="#shapeHostOffers">Shape <code>HostOffers</code></a></li>
 <li><a href="#shapeHostOffersHostsApplyNow">Shape <code>HostOffers.hosts.apply_now</code></a></li>
 <li><a href="#shapeHostOffersHostsCancelJoin">Shape <code>HostOffers.hosts.cancel_join</code></a></li>
@@ -4737,7 +4738,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opHostsSave"><code>PUT /api/hosts/{name}</code> hosts.save</h3>
 <p>Save a machine&#39;s settings</p>
-<p>Saves the settings of a machine whole, under the tag they were read with. A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.</p>
+<p>Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>machines</code></dd>
@@ -8045,6 +8046,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeHostCondition">Shape <code>HostCondition</code></h3>
 <p>Type: one of <code>&#34;ready&#34;</code>, <code>&#34;disconnected&#34;</code>, <code>&#34;draining&#34;</code>, <code>&#34;settings_not_applied&#34;</code>, <code>&#34;proving&#34;</code>, <code>&#34;unproved&#34;</code>, <code>&#34;not_ready&#34;</code></p>
+<h3 id="shapeHostLimits">Shape <code>HostLimits</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostLimits</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>blocked</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>internet</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>ipv6</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>open</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>private</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeHostOffers">Shape <code>HostOffers</code></h3>
 <p>Type: array of one of <a href="#shapeHostOffersHostsPause"><code>HostOffers.hosts.pause</code></a>, <a href="#shapeHostOffersHostsResume"><code>HostOffers.hosts.resume</code></a>, <a href="#shapeHostOffersHostsCheck"><code>HostOffers.hosts.check</code></a>, <a href="#shapeHostOffersHostsApplyNow"><code>HostOffers.hosts.apply_now</code></a>, <a href="#shapeHostOffersHostsCancelJoin"><code>HostOffers.hosts.cancel_join</code></a>, <a href="#shapeHostOffersHostsDelete"><code>HostOffers.hosts.delete</code></a> by <code>call</code></p>
 <h3 id="shapeHostOffersHostsApplyNow">Shape <code>HostOffers.hosts.apply_now</code></h3>
@@ -8206,6 +8222,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>accepting</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>invalid</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>limits</code></td><td><a href="#shapeHostLimits"><code>HostLimits</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>63</code> bytes</td></tr>
 <tr><td><code>offers</code></td><td><a href="#shapeHostOffers"><code>HostOffers</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>running</code></td><td>boolean</td><td>yes</td><td></td></tr>

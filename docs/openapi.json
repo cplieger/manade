@@ -2466,6 +2466,46 @@
         ],
         "type": "string"
       },
+      "HostLimits": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "internet": {
+            "type": "boolean"
+          },
+          "ipv6": {
+            "type": "boolean"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "private": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "private",
+          "blocked",
+          "internet",
+          "ipv6",
+          "open"
+        ],
+        "type": "object"
+      },
       "HostOffers": {
         "items": {
           "discriminator": {
@@ -2824,6 +2864,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/HostLimits"
           },
           "name": {
             "maxLength": 63,
@@ -29414,7 +29457,7 @@
         }
       },
       "put": {
-        "description": "Saves the settings of a machine whole, under the tag they were read with. A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.",
+        "description": "Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.",
         "operationId": "hosts.save",
         "parameters": [
           {

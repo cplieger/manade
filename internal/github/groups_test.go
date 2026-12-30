@@ -304,6 +304,40 @@ func TestAnOrganizationsPlaceIsProven(t *testing.T) {
 	}
 }
 
+// GitHub gives its lists in pages of at most 100, and what counts can be behind
+// the first one.
+func TestALongListIsReadToItsEnd(t *testing.T) {
+	t.Parallel()
+	const pageful = 100
+	t.Run("the repositories of a group", func(t *testing.T) {
+		t.Parallel()
+		for last, want := range map[bool]error{true: nil, false: errGroupList} {
+			o := newOrg(t)
+			ss := o.ensure()
+			o.at.Repos = nil
+			for id := int64(1001); id <= 1001+pageful; id++ {
+				o.api.AddRepo(&githubtest.Repo{ID: id, Name: fmt.Sprintf("r%d", id), Owner: acmeOwner, Private: id <= 1000+pageful || last})
+				o.at.Repos = append(o.at.Repos, id)
+			}
+			o.byHand(ss.Group, nil, o.at.Repos)
+			if ok, err := o.Private(t.Context(), o.at); ok != last || !errors.Is(err, want) {
+				t.Errorf("the last of %d repositories private %v: Private = %v, %v; want %v", pageful+1, last, ok, err, want)
+			}
+		}
+	})
+	t.Run("the groups", func(t *testing.T) {
+		t.Parallel()
+		o := newOrg(t)
+		for id := int64(2); id <= 1+pageful; id++ {
+			o.api.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: id, Name: fmt.Sprintf("g%d", id), Visibility: "all"})
+		}
+		first := o.ensure()
+		if again := o.ensure(); again != first || len(o.saved) != 0 {
+			t.Errorf("behind %d groups: %+v, then %+v with %+v saved; want the same one, saved once", pageful, first, again, o.saved)
+		}
+	})
+}
+
 // Nothing is made on top of a group the store did not take: after a restart nobody
 // could say whose it is.
 func TestNothingFollowsAGroupTheStoreDidNotTake(t *testing.T) {
