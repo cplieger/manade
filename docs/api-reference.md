@@ -4386,9 +4386,9 @@ End a machine's join code
 
 Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.
 
-Access\: an API key with scope `add_machines`
+Access\: an API key with scope `add_runners`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_machines` or `key` (HTTP bearer) with scope `add_machines`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_runners` or `key` (HTTP bearer) with scope `add_runners`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -4474,9 +4474,9 @@ Add a machine
 
 Adds a machine by name, with the settings given or the usual ones. One on the computer of the control plane joins by itself. Another computer needs a code from hosts.join. A name that is there is refused.
 
-Access\: an API key with scope `add_machines`
+Access\: an API key with scope `add_runners`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_machines` or `key` (HTTP bearer) with scope `add_machines`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_runners` or `key` (HTTP bearer) with scope `add_runners`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -4521,9 +4521,9 @@ Take a machine away
 
 Takes a machine out of the settings, with its key and its join code, so it cannot come back without a new code. It gets no new job. Those that run there end by themselves, and the machine is let go after the last one. It is refused while a kind of job names the machine.
 
-Access\: an API key with scope `machines`
+Access\: an API key with scope `runners`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `runners` or `key` (HTTP bearer) with scope `runners`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `host_not_found` then means done
 
@@ -4607,9 +4607,9 @@ Make a join code for a machine
 
 Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel\_join.
 
-Access\: an API key with scope `add_machines`, after a recent full sign-in
+Access\: an API key with scope `add_runners`, after a recent full sign-in
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_machines` or `key` (HTTP bearer) with scope `add_machines`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_runners` or `key` (HTTP bearer) with scope `add_runners`
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 
@@ -4783,9 +4783,9 @@ Save a machine's settings
 
 Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.
 
-Access\: an API key with scope `machines`
+Access\: an API key with scope `runners`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `runners` or `key` (HTTP bearer) with scope `runners`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 

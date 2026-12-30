@@ -199,7 +199,7 @@ func TestAMachineOnAnotherComputer(t *testing.T) {
 	join := func(right string) *http.Request {
 		return a.by(t, a.newKey(t, right, access.RightView, right), http.MethodPost, "/hosts/shed/join", "")
 	}
-	refused(t, a.serve(join(signin.RightMachines)), http.StatusForbidden, "auth_right_required")
+	refused(t, a.serve(join(signin.RightRunners)), http.StatusForbidden, "auth_right_required")
 	want[wire.JoinCode](t, a.serve(join(signin.RightAdd)), http.StatusOK)
 	first := want[wire.JoinCode](t, a.serve(code("shed")), http.StatusOK)
 	if left := time.Until(first.EndsAt); first.Code == "" || left > 10*time.Minute || left < 9*time.Minute || !a.host(t, "shed").State.JoinEndsAt.Equal(first.EndsAt) {
@@ -253,7 +253,7 @@ func TestTheLargestMachineGoes(t *testing.T) {
 // Whoever may pause machines may not set or add one, and the other way round.
 func TestARightForEachActOnAMachine(t *testing.T) {
 	a := newApp(t)
-	jobs, machines := a.newKey(t, "jobs", signin.RightJobs), a.newKey(t, "machines", signin.RightMachines)
+	jobs, machines := a.newKey(t, "jobs", signin.RightJobs), a.newKey(t, "machines", signin.RightRunners)
 	refused(t, a.serve(a.by(t, jobs, http.MethodPost, "/hosts", `{"name":"nas"}`)), http.StatusForbidden, "auth_right_required")
 	refused(t, a.serve(a.by(t, machines, http.MethodPost, "/hosts/default/pause", "")), http.StatusForbidden, "auth_right_required")
 }
