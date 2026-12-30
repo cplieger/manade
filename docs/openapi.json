@@ -38314,12 +38314,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "join"
             ]
           },
           {
             "key": [
-              "machines"
+              "join"
             ]
           }
         ],
@@ -38329,7 +38329,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "scope": "join"
         },
         "x-resend": {
           "by": "never"
