@@ -8,6 +8,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
+COPY docs/ docs/
 # The release passes its tag; the host follows the job images' moving tags of
 # that tag's major and channel, a CI or local build's those of major 1, dev.
 ARG BUILD_VERSION=dev

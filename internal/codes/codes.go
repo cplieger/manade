@@ -122,7 +122,7 @@ type InUse struct {
 // StreamingUnsupported is sse's code for a response writer that cannot stream.
 const StreamingUnsupported errcode.Code = "streaming_unsupported"
 
-const rejoin = "Give the host a new join token."
+const rejoin = "Give the host a new join code."
 
 // The five codes without NoEffect answer a failed enrolment, which counts
 // against its sender (internal/enrol).
@@ -147,8 +147,8 @@ var own = map[errcode.Code]httpwire.Spec{
 	PoolBehind:          {Status: http.StatusConflict, Remediation: "Try again in a moment. running in the answer for the machine or repository says when it works by them.", NoEffect: true},
 	HostNotUp:           {Status: http.StatusConflict, Remediation: "Try again once the machine is connected and has its settings.", NoEffect: true},
 	HostVersionMismatch: {Status: http.StatusUpgradeRequired, Remediation: "Update the host or the control plane, whichever is behind.", NoEffect: true},
-	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join token first; only an enrolled host's certificate reaches this route.", NoEffect: true},
-	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join token was made for."},
+	CertificateRequired: {Status: http.StatusForbidden, Remediation: "Enrol the host with a join code first; only an enrolled host's certificate reaches this route.", NoEffect: true},
+	NameMismatch:        {Status: http.StatusForbidden, Remediation: "Run the host under the name its certificate or join code was made for."},
 	HostNameInUse:       {Status: http.StatusConflict, Remediation: "Give this host another name, or take away the host that has the name.", NoEffect: true},
 	Unavailable:         {Status: http.StatusServiceUnavailable, Remediation: "Retry; the host retries on its own.", NoEffect: true},
 	TokenUnknown:        {Status: http.StatusForbidden, Remediation: rejoin},
@@ -165,8 +165,8 @@ var own = map[errcode.Code]httpwire.Spec{
 	WaitingForSection:   {Status: http.StatusServiceUnavailable, Remediation: "Deliver the host its section first.", NoEffect: true},
 	Starting:            {Status: http.StatusServiceUnavailable, Remediation: "Retry once the host has brought its section up.", NoEffect: true},
 	Applying:            {Status: http.StatusServiceUnavailable, Remediation: "Deliver the section again once the host has applied the one before.", NoEffect: true},
-	HostAddressUnusable: {Status: http.StatusConflict, Remediation: "Set installation.host_address as the message says, then ask for the join token again.", NoEffect: true},
-	HostListenerDown:    {Status: http.StatusConflict, Remediation: "Bring the host listener up as the message says, then ask for the join token again.", NoEffect: true},
+	HostAddressUnusable: {Status: http.StatusConflict, Remediation: "Set installation.host_address as the message says, then ask for the join code again.", NoEffect: true},
+	HostListenerDown:    {Status: http.StatusConflict, Remediation: "Bring the host listener up as the message says, then ask for the join code again.", NoEffect: true},
 }
 
 // Catalog is the catalog every manade listener writes its errors through.

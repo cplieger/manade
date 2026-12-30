@@ -410,6 +410,10 @@ func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted
 	defer s.sectionMu.Unlock()
 	fb := s.fallback()
 	restart := b.written && (fb == nil || s.ipv6Lost(b, fb.host))
+	s.running = fb
+	if restart {
+		s.running = nil
+	}
 	s.refuse(&next.raw, &hostapi.SectionRefusedError{Errors: errs})
 	st := hostState{}
 	if fb != nil {
@@ -420,10 +424,6 @@ func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted
 	}
 	s.state = st
 	saved := s.save(ctx) == nil
-	s.running = fb
-	if restart {
-		s.running = nil
-	}
 	switch {
 	case restart && saved:
 		s.log.Warn("host.boot.restart_needed", "detail", "the failed boot left the network changed, so the host restarts with a fresh one", "hash", next.hash)

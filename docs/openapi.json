@@ -60106,7 +60106,7 @@
     },
     "host_address_unusable": {
       "no_effect": true,
-      "remediation": "Set installation.host_address as the message says, then ask for the join token again.",
+      "remediation": "Set installation.host_address as the message says, then ask for the join code again.",
       "status": 409
     },
     "host_blocks": {
@@ -60126,7 +60126,7 @@
     },
     "host_listener_down": {
       "no_effect": true,
-      "remediation": "Bring the host listener up as the message says, then ask for the join token again.",
+      "remediation": "Bring the host listener up as the message says, then ask for the join code again.",
       "status": 409
     },
     "host_name_in_use": {

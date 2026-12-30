@@ -251,7 +251,7 @@ type Retention struct {
 	Evidence, Exits time.Time
 	// Hosts are the events and proofs of machines.
 	Hosts time.Time
-	// Joins are the join tokens, by their expiry.
+	// Joins are the join codes, by their expiry.
 	Joins time.Time
 	// Journal rows go by Journal, and the oldest beyond JournalRows.
 	Journal     time.Time

@@ -45,7 +45,7 @@ const (
 	targetNewest dialTarget = iota + 1
 	// targetLastGood is the address the last successful upgrade went over.
 	targetLastGood
-	// targetJoin is an unspent join token's address.
+	// targetJoin is an unspent join code's address.
 	targetJoin
 )
 

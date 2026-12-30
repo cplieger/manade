@@ -509,10 +509,15 @@ func TestAFirstSectionsBootStepFailureWaits(t *testing.T) {
 	p := rebootable(f)
 	failingFirst(p, false)
 	s := waitingOn(t, lanSelf(), p)
+	var log syncBuffer
+	s.log = slog.New(slog.NewTextHandler(&log, nil))
 	done := bootAsync(t, s)
 	put(t, s, sectionOf(1, dnsHost, smallJSON))
 	select {
 	case b := <-done:
+		if !strings.Contains(log.String(), "the host waits for another section") {
+			t.Errorf("the log says that the host runs what it has not:\n%s", log.String())
+		}
 		if !errors.Is(b.err, ErrRestart) || !closed(s.restarting) {
 			t.Fatalf("boot = %v, announced %v; want ErrRestart announced", b.err, closed(s.restarting))
 		}

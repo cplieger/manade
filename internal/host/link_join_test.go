@@ -87,7 +87,7 @@ func newControlPlane(t *testing.T) *controlPlane {
 	return cp
 }
 
-// token makes a join token for name whose address is address.
+// token makes a join code for name whose address is address.
 func (cp *controlPlane) token(t *testing.T, name, address string) string {
 	t.Helper()
 	s, err := cp.e.CreateToken(t.Context(), &enrol.TokenRequest{By: store.Actor{Kind: "test"}, Name: name, Address: address})

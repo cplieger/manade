@@ -76,7 +76,7 @@ type tagRow struct{ tag, was, mark string }
 // Overview is what a person sees of the hosts, profiles, repositories and accounts.
 type Overview struct {
 	// Tags are of the entries of the settings, Pins of the hosts that have joined, and
-	// Joins are the ends of the join tokens that nobody has used, by host.
+	// Joins are the ends of the join codes that nobody has used, by host.
 	Tags  map[Entry]string
 	Pins  map[string]Pin
 	Joins map[string]time.Time
