@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -184,6 +185,24 @@ func TestSourceRunRefreshesEverySixHours(t *testing.T) {
 		cancel()
 		<-done
 	})
+}
+
+// GitHub counts the questions without a sign-in by address, which many can share. A machine
+// that starts for the first time then says so, and not that the cause is unknown.
+func TestGitHubsLimitIsNamed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"GitHub refuses":        {&forgeapi.Error{Kind: forgeapi.KindRateLimited}, "GitHub takes no more questions from this address for up to an hour"},
+		"the limit still holds": {&forgeapi.Error{Kind: forgeapi.KindDeferred}, "GitHub takes no more questions from this address for up to an hour"},
+		"nothing answers":       {os.NewSyscallError("connect", syscall.ECONNREFUSED), "Nothing answers at the server's address and port."},
+	} {
+		s := NewSource(func(context.Context) (Domains, error) { return Domains{}, crowded(tc.err) }, savedPath(t), slog.New(slog.DiscardHandler))
+		if err := s.Start(t.Context()); err == nil || err.Error() != "there is no saved copy, and the read failed: "+tc.want {
+			t.Errorf("%s: Start = %v, want %q", name, err, tc.want)
+		}
+	}
 }
 
 func TestFetchGitHub(t *testing.T) {

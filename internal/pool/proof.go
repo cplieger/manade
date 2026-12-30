@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -224,7 +225,7 @@ func (g *generation) unreachable(i int, err error) {
 	// A host not yet connected at a pass before any judged it is a start,
 	// not a loss.
 	if h.reachable || (!h.judged && !errors.Is(err, errDisconnected)) {
-		g.log.Warn("A host does not answer, so it takes no new jobs; its runners keep their reservations", "host", h.cfg.Name, "error", err)
+		g.log.Warn("A host does not answer, so it takes no new jobs; its runners keep their reservations", "host", h.cfg.Name, "error", err, "cause", httpclient.CauseOf(err))
 	}
 	h.reachable, h.judged = false, true
 	if !errors.Is(err, errDisconnected) {

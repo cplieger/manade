@@ -215,7 +215,7 @@ func TestUp(t *testing.T) {
 		f := newUpFixture(t)
 		f.lookupErr = &net.DNSError{Err: "i/o timeout", Name: "api.github.com", Server: "10.0.0.53:53", IsTimeout: true}
 		_, err := bringUp(t.Context(), section(), f.platform(), guardHooks{})
-		if se, ok := errors.AsType[*stepError](err); !ok || se.at != "dns" || err.Error() != "GitHub's API name did not resolve through the section's resolvers: the lookup: the name did not resolve" || slices.Contains(f.events, "daemon") || !f.dnsUDP.isClosed() {
+		if se, ok := errors.AsType[*stepError](err); !ok || se.at != "dns" || err.Error() != "GitHub's API name did not resolve through the section's resolvers: the lookup: The name server did not answer in time." || slices.Contains(f.events, "daemon") || !f.dnsUDP.isClosed() {
 			t.Errorf("Up = %v, events %q, resolver closed %v, want the refusal before any daemon with the resolver stopped", err, f.events, f.dnsUDP.isClosed())
 		}
 	})

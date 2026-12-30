@@ -41,6 +41,19 @@ type savedList struct {
 	Domains
 }
 
+// errCrowded is GitHub's refusal of a read without a sign-in, of which it allows 60 an hour
+// for each address, of whoever is behind it.
+var errCrowded = connerr.Fixed("GitHub takes no more questions from this address for up to an hour")
+
+// crowded names GitHub's limit where err is that, refused by GitHub or held back until it
+// ends.
+func crowded(err error) error {
+	if fe, ok := errors.AsType[*forgeapi.Error](err); ok && (fe.Kind == forgeapi.KindRateLimited || fe.Kind == forgeapi.KindDeferred) {
+		return fmt.Errorf("%w: %w", errCrowded, err)
+	}
+	return err
+}
+
 // Fetch answers GitHub's list of the names self-hosted runners reach.
 type Fetch func(ctx context.Context) (Domains, error)
 
@@ -56,7 +69,7 @@ func FetchGitHub(opts ...forgeapi.Option) Fetch {
 		}
 		d, err := actions.InboundDomains(ctx, c)
 		if err != nil {
-			return Domains{}, err
+			return Domains{}, crowded(err)
 		}
 		return Domains{Full: d.Full, Wildcard: d.Wildcard}, nil
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/urlform"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/manade/internal/connerr"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -155,7 +156,7 @@ func (u *Uplink) Run(ctx context.Context) {
 		} else if lasted > 0 {
 			u.opts.Log.Info("The host's connection to the control plane closed; the host dials again", "error", err, "connected_for", lasted.Round(time.Second), "wait", wait)
 		} else {
-			u.opts.Log.Warn("The host could not reach the control plane; it dials again", "error", err, "wait", wait)
+			u.opts.Log.Warn("The host could not reach the control plane; it dials again", "error", err, "cause", httpclient.CauseOf(err), "wait", wait)
 		}
 		t := time.NewTimer(wait)
 		select {

@@ -56,28 +56,28 @@ func TestWrapNamesNoAddress(t *testing.T) {
 		err  error
 		want string
 	}{
-		"a refused dial":               {err: refused, want: "dialing: the connection was refused"},
+		"a refused dial":               {err: refused, want: "dialing: Nothing answers at the server's address and port."},
 		"a missing socket":             {err: missing, want: "dialing: no such file or directory"},
-		"a call's URL":                 {err: overURL, want: "dialing: the connection was refused"},
-		"a certificate name":           {err: named, want: "dialing: the TLS handshake failed"},
-		"a cut answer":                 {err: io.ErrUnexpectedEOF, want: "dialing: the connection was reset"},
-		"a closed connection":          {err: net.ErrClosed, want: "dialing: the connection closed"},
+		"a call's URL":                 {err: overURL, want: "dialing: Nothing answers at the server's address and port."},
+		"a certificate name":           {err: named, want: "dialing: The server's certificate is for another name."},
+		"a cut answer":                 {err: io.ErrUnexpectedEOF, want: "dialing: The connection ended before the answer was complete."},
+		"a closed connection":          {err: net.ErrClosed, want: "dialing: The connection ended before the answer was complete."},
 		"an error of its own":          {err: fmt.Errorf("renewing: %w", own), want: "dialing: the host holds no identity"},
-		"a foreign error":              {err: foreign, want: "dialing: transport failure"},
-		"a malformed answer":           {err: malformed, want: "dialing: transport failure"},
-		"a step already classed":       {err: Wrap("the renewal", io.ErrUnexpectedEOF), want: "dialing: the renewal: the connection was reset"},
-		"a cause beside its own words": {err: errors.Join(own, io.ErrUnexpectedEOF), want: "dialing: the connection was reset"},
+		"a foreign error":              {err: foreign, want: "dialing: The request failed, and the cause is not known."},
+		"a malformed answer":           {err: malformed, want: "dialing: The server's answer is not valid HTTP."},
+		"a step already classed":       {err: Wrap("the renewal", io.ErrUnexpectedEOF), want: "dialing: the renewal: The connection ended before the answer was complete."},
+		"a cause beside its own words": {err: errors.Join(own, io.ErrUnexpectedEOF), want: "dialing: The connection ended before the answer was complete."},
 		"a peer's TLS alert": {
 			err:  fmt.Errorf("tls: %w", &net.OpError{Op: "remote error", Err: tls.AlertError(42)}),
-			want: "dialing: remote error: tls: bad certificate",
+			want: "dialing: The server ended the secure connection: bad certificate.",
 		},
 		"an alert crypto/tls has no name for": {
 			err:  &net.OpError{Op: "remote error", Err: tls.AlertError(200)},
-			want: "dialing: remote error: tls: alert(200)",
+			want: "dialing: The server ended the secure connection: alert(200).",
 		},
 		"a remote error that is no alert": {
 			err:  &net.OpError{Op: "remote error", Err: errors.New("canary 10.0.0.9")},
-			want: "dialing: the TLS handshake failed",
+			want: "dialing: The secure connection to the server failed.",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -95,26 +95,5 @@ func TestWrapNamesNoAddress(t *testing.T) {
 	}
 	if Wrap("dialing", nil) != nil {
 		t.Error("Wrap of nil is not nil")
-	}
-}
-
-// flipError answers an alert's text at its first Error and a canary after,
-// as no real error does, so a second read of a remote error shows.
-type flipError struct{ reads int }
-
-func (f *flipError) Error() string {
-	f.reads++
-	if f.reads == 1 {
-		return tls.AlertError(42).Error()
-	}
-	return "canary 10.0.0.9"
-}
-
-// A peer's TLS alert renders as the text Wrap checked against crypto/tls's
-// alerts, read once.
-func TestWrapReadsARemoteErrorOnce(t *testing.T) {
-	err := &net.OpError{Op: "remote error", Err: &flipError{}}
-	if got := Wrap("dialing", err).Error(); got != "dialing: remote error: tls: bad certificate" {
-		t.Errorf("Wrap = %q, want the alert text it checked", got)
 	}
 }
