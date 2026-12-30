@@ -265,7 +265,7 @@ func (c *caller) looksForImages(t *testing.T, profile string) {
 	asked := read[wire.ProfileView](t, a, http.StatusAccepted).State.PullAskedAt
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(2 * time.Second) {
 		images := read[wire.ProfileView](t, c.call(t, http.MethodGet, path, nil), http.StatusOK).State.Images
-		if len(images) == 1 && images[0].CheckedAt.After(asked) && images[0].Digest != "" {
+		if len(images) == 1 && images[0].CheckedAt.After(asked) && images[0].Digest != "" && images[0].Runner != "" {
 			return
 		}
 		if time.Now().After(deadline) {

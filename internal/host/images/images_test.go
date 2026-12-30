@@ -235,6 +235,114 @@ func TestIdleCheckEveryRefresh(t *testing.T) {
 	})
 }
 
+// An image says which version of GitHub's runner it holds, and one that says nothing, or
+// nonsense, serves all the same.
+func TestTheRunnerOfAnImage(t *testing.T) {
+	// As .NET writes it, cut short.
+	const parts = `{"runtimeTarget":{"name":".NETCoreApp,Version=v8.0/linux-x64"},"targets":{".NETCoreApp,Version=v8.0/linux-x64":{}},"libraries":{"Runner.Common/1.0.0":{"type":"project"},"Runner.Listener/2.339.1":{"type":"project","serviceable":false,"sha512":""}}}`
+	for name, tc := range map[string]struct{ parts, want string }{
+		"GitHub's own":    {parts, "2.339.1"},
+		"another program": {`{"libraries":{"Other/1.2.3":{}}}`, ""},
+		"no version":      {`{"libraries":{"Runner.Listener/<b>1</b>":{}}}`, ""},
+		"two of them":     {`{"libraries":{"Runner.Listener/2.1.0":{},"Runner.Listener/2.339.1":{}}}`, ""},
+		"no list":         {"nonsense", ""},
+		"no such file":    {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				hs := newHarness(t, internetHost(), profileOf("small", "base"), profileOf("medium", "base"))
+				hs.d.serve(baseRef, shipped("sha256:a1", "base", digest(1)))
+				if tc.parts != "" {
+					hs.d.parts["sha256:a1"] = tc.parts
+				}
+				hs.start()
+				defer hs.stop()
+				for _, p := range []string{"small", "medium"} {
+					if s := hs.status(t, p); s.Runner != tc.want || !s.Ready {
+						t.Errorf("%s: %+v, want it ready with the runner %q", p, s, tc.want)
+					}
+				}
+				if hs.d.partsReads != 1 {
+					t.Errorf("read %d times, want once for both", hs.d.partsReads)
+				}
+			})
+		})
+	}
+}
+
+// A look at the runner that fails keeps no image from serving, and comes again after an
+// hour, until it has worked once.
+func TestTheRunnerIsLookedForAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hs := newHarness(t, internetHost(), profileOf("small", "base"))
+		hs.d.serve(baseRef, shipped("sha256:a1", "base", digest(1)))
+		hs.d.parts["sha256:a1"], hs.d.partsErr = `{"libraries":{"Runner.Listener/2.339.1":{}}}`, errors.New("the daemon is busy")
+		hs.start()
+		defer hs.stop()
+		if s := hs.status(t, "small"); s.Runner != "" || !s.Ready || s.Failures != 0 {
+			t.Errorf("%+v, want it ready with no word on its runner", s)
+		}
+		time.Sleep(2 * time.Minute)
+		hs.forStart("small") // which has the image checked
+		synctest.Wait()
+		if hs.d.partsReads != 1 || hs.d.digestCalls() == 0 {
+			t.Errorf("read %d times within minutes, want once", hs.d.partsReads)
+		}
+		hs.d.mu.Lock()
+		hs.d.partsErr = nil
+		hs.d.mu.Unlock()
+		for i := range 2 {
+			time.Sleep(time.Hour)
+			synctest.Wait()
+			if s := hs.status(t, "small"); s.Runner != "2.339.1" || hs.d.partsReads != 2 {
+				t.Errorf("after %d more checks %+v, read %d times; want its runner, by the second read", i+1, s, hs.d.partsReads)
+			}
+		}
+	})
+}
+
+// The next look comes by itself, also where the image is not due for weeks.
+func TestTheNextLookAtARunnerWaitsForNoCheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ref := "registry.example/team/runner@" + digest(7)
+		hs := newHarness(t, internetHost(), &config.Profile{Name: "pinned", Image: ref})
+		hs.cfg.Refresh = 30 * 24 * time.Hour
+		r := shipped("sha256:p1", "", digest(7))
+		r.img.RepoDigests, r.img.Config.Labels = []string{ref}, agentLabels()
+		hs.d.serve(ref, r)
+		hs.d.parts["sha256:p1"], hs.d.partsErr = `{"libraries":{"Runner.Listener/2.339.1":{}}}`, errors.New("the daemon is busy")
+		hs.start()
+		defer hs.stop()
+		hs.d.mu.Lock()
+		hs.d.partsErr = nil
+		hs.d.mu.Unlock()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if s := hs.status(t, "pinned"); s.Runner != "2.339.1" || hs.d.partsReads != 2 {
+			t.Errorf("%+v, read %d times; want its runner after an hour", s, hs.d.partsReads)
+		}
+	})
+}
+
+// An image serves before anybody has looked at its runner.
+func TestTheLookAtARunnerHoldsNothingUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hs := newHarness(t, internetHost(), profileOf("small", "base"))
+		hs.d.serve(baseRef, shipped("sha256:a1", "base", digest(1)))
+		hs.d.parts["sha256:a1"], hs.d.holdParts = `{"libraries":{"Runner.Listener/2.339.1":{}}}`, make(chan struct{})
+		hs.start()
+		defer hs.stop()
+		if _, ok := hs.forStart("small"); !ok {
+			t.Error("no job starts while the runner is looked for")
+		}
+		close(hs.d.holdParts)
+		synctest.Wait()
+		if s := hs.status(t, "small"); s.Runner != "2.339.1" {
+			t.Errorf("%+v, want its runner", s)
+		}
+	})
+}
+
 func TestPinnedImageNeverAskedOfTheRegistry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ref := "registry.example/team/runner@" + digest(7)

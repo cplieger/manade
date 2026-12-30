@@ -345,7 +345,35 @@ func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding, ex
 		if why := unready(&f.Pool, name, excused); why != "" {
 			cs.add(codeProfileNotReady, name, time.Time{}).SetText(factReason, health.Text(why))
 		}
+		if runner, ends := f.endingRunner(name, excused); !ends.IsZero() && time.Until(ends) < runnerNotice {
+			c := cs.add(codeRunnerOutdated, name, time.Time{})
+			c.SetText(factRunner, health.Text(runner))
+			c.SetInstant(factNotAfter, ends)
+		}
 	}
+}
+
+// runnerNotice is how long before GitHub sends a runner no more jobs a new image is worth
+// a word. GitHub gives a runner 63 days, which begin once a newer one is ready for
+// everybody, some weeks after its release: so the word comes two weeks into them
+// (https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
+const runnerNotice = 49 * 24 * time.Hour
+
+// endingRunner is the runner that ends first in the images of the profile name, on the
+// hosts that are not excused, and when GitHub sends it no more jobs.
+func (f *Facts) endingRunner(name string, excused map[string]bool) (runner string, ends time.Time) {
+	for i := range f.Pool.Hosts {
+		h := &f.Pool.Hosts[i]
+		if h.Status == nil || excused[h.Host] {
+			continue
+		}
+		for _, p := range h.Status.Profiles {
+			if at := f.Pool.Ends[p.Runner]; p.Name == name && !at.IsZero() && (ends.IsZero() || at.Before(ends)) {
+				runner, ends = p.Runner, at
+			}
+		}
+	}
+	return runner, ends
 }
 
 // unready is why no host can start a job of the profile name, empty where one can, or
