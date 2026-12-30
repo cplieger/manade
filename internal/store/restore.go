@@ -2,12 +2,12 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/manade/internal/config"
-	"github.com/cplieger/manade/internal/settings"
 )
 
 // A backup says what people had decided: the settings. What stands at GitHub and on the
@@ -15,61 +15,84 @@ import (
 // happened, so today's file says that. takeOver runs before manade does, and Serve, at
 // each start, lets go what the restored settings serve no more.
 
-// ofToday are the tables that are today's whole.
-var ofToday = []string{
-	"scale_sets", "routes", "serves", // what manade made at GitHub, and which repositories have still to leave
-	"ca", "joins", "hosts", "host_seen", // who may connect as a machine: one let go since must not come back
-	"reached", "early_exits", "host_events", "probes",
-}
+// The tables that are today's whole. One that points at another stands after it.
+var (
+	// atGitHub is what the keys reach, what manade made there, and which repositories
+	// have still to leave.
+	atGitHub = []string{"credentials", "accounts", "reached", "repositories", "scale_sets", "routes", "serves"}
+	// ofMachines is who may connect as a machine, and how each was.
+	ofMachines = []string{"ca", "joins", "hosts", "host_seen", "early_exits", "host_events", "probes"}
+)
 
-// byKey are the tables of which today's rows take the place of the older ones with the
-// same key, the first column, while those that only the older state has stay.
-var byKey = []string{"credentials", "accounts", "repositories", "journal"}
-
-// takeOver puts into older, a state that act has brought back, what today's file
-// alone knows. today is nil where there is none, or where nobody can read it.
-func takeOver(ctx context.Context, sections *settings.Sections, act string, today, older *sqlitestore.Tx) error {
+// restored runs after a backup has come back. today is nil where there is no file of
+// today: then the machines join anew, and each key for GitHub has to be given again. A
+// file that somebody has made and not set up yet knows nothing of GitHub, and the
+// backup's word on that stands.
+func restored(ctx context.Context, today, older *sqlitestore.Tx) error {
 	t := tx{ctx: ctx, Tx: older, wrote: new(bool)}
-	if err := t.exec(`delete from runs where ended_at is null`); err != nil { // nobody would end them
+	if err := clean(t); err != nil {
 		return err
 	}
 	if today == nil {
-		// The certificate without its key signs nothing: the machines join anew.
-		if err := t.exec(`delete from ca where sealed_key is null`); err != nil {
-			return err
-		}
-		return noteRestored(t, act)
+		// The certificate without its key signs nothing.
+		return errors.Join(t.exec(`delete from ca where sealed_key is null`), note(t, actionRestored))
 	}
-	// A key for GitHub that somebody has removed since stays without its text.
-	if err := t.exec(`update credentials set sealed_text = null`); err != nil {
+	var keys, machines bool
+	if err := today.QueryRowContext(ctx, `select exists(select 1 from credentials) or exists(select 1 from accounts),
+		exists(select 1 from hosts) or exists(select 1 from joins)`).Scan(&keys, &machines); err != nil {
 		return err
 	}
-	for _, table := range byKey {
-		if err := copyRows(t, today, table, true); err != nil {
-			return err
-		}
+	return errors.Join(takeOver(t, today, keys, machines), note(t, actionRestored))
+}
+
+// wentBack runs after a state that a change had replaced has come back, whole and with its
+// keys. today is nil only where a person has agreed that what was taken away since, a key
+// or a machine, is there again.
+func wentBack(ctx context.Context, today, older *sqlitestore.Tx) error {
+	t := tx{ctx: ctx, Tx: older, wrote: new(bool)}
+	if err := clean(t); err != nil {
+		return err
 	}
-	for _, table := range ofToday {
+	if today == nil {
+		return errors.Join(t.exec(`delete from joins`), note(t, actionWentBack))
+	}
+	return errors.Join(takeOver(t, today, true, true), note(t, actionWentBack))
+}
+
+// clean takes what is true at no other time than its own.
+func clean(t tx) error {
+	return errors.Join(
+		t.exec(`delete from entries`),                     // Serve gives each a new tag, which no page has
+		t.exec(`delete from runs where ended_at is null`), // nobody would end them
+	)
+}
+
+// takeOver puts into the older state what today's file alone knows: of GitHub where it has
+// keys, and the settings of the machines where it has machines.
+func takeOver(t tx, today *sqlitestore.Tx, keys, machines bool) error {
+	tables := ofMachines
+	if keys {
+		tables = slices.Concat(atGitHub, ofMachines)
+	}
+	for _, table := range slices.Backward(tables) {
 		if err := t.exec(`delete from ` + table); err != nil {
 			return err
 		}
-		if err := copyRows(t, today, table, false); err != nil {
+	}
+	for _, table := range tables {
+		if err := copyRows(t, today, table, `select * from `+table); err != nil {
 			return err
 		}
 	}
-	if err := copyRuns(t, today); err != nil {
+	if err := copyHistory(t, today); err != nil || !machines {
 		return err
 	}
-	if err := keepHosts(t, sections, today); err != nil {
-		return err
-	}
-	return noteRestored(t, act)
+	return copyHosts(t, today)
 }
 
-// copyRows puts the rows of today's table into the older one. With over, a row takes the
-// place of the one that has its key; without, there must be none.
-func copyRows(t tx, today *sqlitestore.Tx, table string, over bool) error {
-	rows, err := today.QueryContext(t.ctx, `select * from `+table)
+// copyRows puts what query answers from today's file into table, whose columns it has.
+func copyRows(t tx, today *sqlitestore.Tx, table, query string) error {
+	rows, err := today.QueryContext(t.ctx, query)
 	if err != nil {
 		return err
 	}
@@ -79,13 +102,6 @@ func copyRows(t tx, today *sqlitestore.Tx, table string, over bool) error {
 		return err
 	}
 	insert := `insert into ` + table + `(` + strings.Join(names, ", ") + `) values(?` + strings.Repeat(", ?", len(names)-1) + `)`
-	if over {
-		set := make([]string, len(names))
-		for i, n := range names {
-			set[i] = n + ` = excluded.` + n
-		}
-		insert += ` on conflict(` + names[0] + `) do update set ` + strings.Join(set, ", ")
-	}
 	values, at := make([]any, len(names)), make([]any, len(names))
 	for i := range values {
 		at[i] = &values[i]
@@ -101,9 +117,10 @@ func copyRows(t tx, today *sqlitestore.Tx, table string, over bool) error {
 	return rows.Err()
 }
 
-// copyRuns takes the jobs of today with what the failed ones printed. A job that only the
-// older state knows stays, unless one of today has its number.
-func copyRuns(t tx, today *sqlitestore.Tx) error {
+// copyHistory takes the journal and the jobs of today, with what the failed ones printed.
+// What only the older state knows stays, such as jobs that somebody has deleted since,
+// unless one of today has its number.
+func copyHistory(t tx, today *sqlitestore.Tx) error {
 	rows, err := today.QueryContext(t.ctx, `select id, job_id, runner from runs`)
 	if err != nil {
 		return err
@@ -115,44 +132,40 @@ func copyRuns(t tx, today *sqlitestore.Tx) error {
 		if err := rows.Scan(&id, &job, &runner); err != nil {
 			return err
 		}
-		if err := errors.Join(
-			t.exec(`delete from runs where id = ?`, id),
-			t.exec(`delete from runs where job_id = ? and job_id <> ''`, job),
-			t.exec(`delete from runs where runner = ? and runner <> ''`, runner),
-		); err != nil {
+		if err := t.exec(`delete from runs where id = ?1 or job_id = ?2 and job_id <> '' or runner = ?3 and runner <> ''`, id, job, runner); err != nil {
 			return err
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if err := copyRows(t, today, "runs", false); err != nil {
+	var first sql.NullInt64
+	if err := today.QueryRowContext(t.ctx, `select min(id) from journal`).Scan(&first); err != nil {
 		return err
 	}
-	return copyRows(t, today, "run_evidence", false)
-}
-
-// keepHosts has each machine of today stay in the settings, as it is today where the
-// older state does not know it.
-func keepHosts(t tx, sections *settings.Sections, today *sqlitestore.Tx) error {
-	now, err := sections.Read(t.ctx, today)
-	if err != nil {
-		return err
-	}
-	_, _, _, err = sections.Edit(t.ctx, t.Tx, "", "", func(set *config.Settings) error {
-		for name, h := range now.Settings.Hosts {
-			if set.Hosts == nil {
-				set.Hosts = map[string]config.Host{}
-			}
-			if !in(set.Hosts, name) {
-				set.Hosts[name] = h
-			}
+	if first.Valid {
+		if err := t.exec(`delete from journal where id >= ?`, first.Int64); err != nil {
+			return err
 		}
-		return nil
-	})
-	return err
+	}
+	for _, table := range []string{"runs", "run_evidence", "journal"} {
+		if err := copyRows(t, today, table, `select * from `+table); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func noteRestored(t tx, act string) error {
+// copyHosts has the settings of the machines stay as they are today: what one may reach,
+// and whether it takes jobs. It copies the row as it is, with what this version cannot
+// read of it.
+func copyHosts(t tx, today *sqlitestore.Tx) error {
+	if err := t.exec(`delete from settings_sections where name = 'hosts'`); err != nil {
+		return err
+	}
+	return copyRows(t, today, "settings_sections", `select * from settings_sections where name = 'hosts'`)
+}
+
+func note(t tx, act string) error {
 	return write(t, &JournalEntry{At: now(), Actor: Actor{Kind: actorPool}, Action: act, Subject: file, Outcome: outcomeDone})
 }

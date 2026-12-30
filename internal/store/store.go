@@ -87,7 +87,7 @@ func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitesto
 		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()),
 		Files: []sqlitestore.File{
 			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part}},
-			{Name: file, Parts: []sqlitestore.Part{sections.Part(), partWith(sections)}},
+			{Name: file, Parts: []sqlitestore.Part{sections.Part(), part}},
 		},
 	}
 }

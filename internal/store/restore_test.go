@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -88,6 +89,7 @@ func today(t *testing.T, s *Store) {
 		saved(s.SaveReading(t.Context(), &Account{ID: 1, Name: "alice", Credential: "home", Binding: 2, ReadAt: at.Add(1)}, []serving.Repository{{ID: 11, Name: "renamed", Private: true}, {ID: 12, Name: "web", Private: true}})),
 		serve(t, s, 12), // the first one leaves
 		s.RecordScaleSets(t.Context(), []ScaleSet{{Scope: "repo/12", Profile: "default", ID: 4, EnsuredAt: at}}),
+		s.RecordRoute(t.Context(), &Route{Repo: "repo/11", Variable: "MANADE_RUNNER", Value: "today", WrittenAt: at}),
 		s.RecordRoute(t.Context(), &Route{Repo: "repo/12", Variable: "MANADE_RUNNER", Value: "default", WrittenAt: at}),
 		s.Edit(t.Context(), "alice", func(set *config.Settings) error {
 			set.Hosts["pi"], set.Pool.RunnerVariable = config.NewHost(), "TODAY"
@@ -118,7 +120,7 @@ var what = map[string]string{
 	"the keys for GitHub":       `select key || ' ' || name || ' ' || binding || ' ' || coalesce(sealed_text, 'none') from credentials order by key`,
 	"the names at GitHub":       `select number || ' ' || name from repositories order by number`,
 	"the scale sets":            `select scope || ' ' || github_id from scale_sets order by scope`,
-	"the variables":             `select repo from routes order by repo`,
+	"the variables":             `select repo || ' ' || value from routes order by repo`,
 	"whom it serves":            `select repository || iif(leaving_at is null, ' serves', ' leaves') from serves order by repository`,
 	"the jobs":                  `select id || ' ' || job || iif(ended_at is null, ' runs', ' ended') from runs order by id`,
 	"what a failed job printed": `select run || ' ' || log from run_evidence order by run`,
@@ -152,14 +154,14 @@ func TestABackupComesBackIntoARunningStore(t *testing.T) {
 	t.Cleanup(func() { mustClose(t, s) })
 	want := map[string][]string{
 		"the settings":              {"YESTERDAY"},
-		"the machines":              {"default", "nas", "pi"},
-		"whether nas takes jobs":    {"yes"},
+		"the machines":              {"nas", "pi"},
+		"whether nas takes jobs":    {"no"},
 		"what machines sign in by":  {"nas nas-1", "pi pi-1"},
 		"the certificate's key":     {"today"},
-		"the keys for GitHub":       {"added added 1 added", "gone leaked 1 none", "home by today's name 2 new"},
+		"the keys for GitHub":       {"added added 1 added", "home by today's name 2 new"},
 		"the names at GitHub":       {"11 renamed", "12 web"},
 		"the scale sets":            {"repo/11 3", "repo/12 4"},
-		"the variables":             {"repo/11", "repo/12"},
+		"the variables":             {"repo/11 today", "repo/12 default"},
 		"whom it serves":            {"11 leaves", "12 serves"},
 		"the jobs":                  {"1 ended ended", "2 running ended", "3 next runs"},
 		"what a failed job printed": {"1 what it printed"},
@@ -175,37 +177,73 @@ func TestABackupComesBackIntoARunningStore(t *testing.T) {
 	wantStore(t, s, want)
 }
 
-// Into an empty installation comes what the backup has. Nobody can sign with its
-// certificate, no key for GitHub has its text, and what ran then has ended somehow.
+// Into an installation that nobody has set up comes what the backup has. Nobody can sign
+// with its certificate, no key for GitHub has its text, and what ran then has ended
+// somehow. What manade made at GitHub it knows again.
 func TestABackupComesBackIntoAnEmptyInstallation(t *testing.T) {
-	dir, backup := t.TempDir(), filepath.Join(t.TempDir(), "backup.db")
+	backup := filepath.Join(t.TempDir(), "backup.db")
 	s := open(t, t.TempDir())
 	yesterday(t, s)
 	if err := s.db.Backup(t.Context(), backup); err != nil {
 		t.Fatal(err)
 	}
 	mustClose(t, s)
-	mustClose(t, open(t, dir)) // the people's file, and one of manade's with nothing in it
-	for _, p := range []string{file + ".db", file + ".db-wal", file + ".db-shm"} {
-		if err := os.Remove(filepath.Join(dir, Folder, p)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal(err)
+	want := func(more map[string][]string) map[string][]string {
+		out := map[string][]string{
+			"the settings":           {"YESTERDAY"},
+			"the machines":           {"default", "nas"},
+			"whether nas takes jobs": {"yes"},
+			"the keys for GitHub":    {"gone leaked 1 none", "home as before 1 none"},
+			"the names at GitHub":    {"11 app"},
+			"the scale sets":         {"repo/11 3"},
+			"the variables":          {"repo/11 default"},
+			"whom it serves":         {"11 serves"},
+			"the jobs":               {"1 ended ended"},
+			"the last act":           {"store_restored"},
 		}
+		maps.Copy(out, more)
+		return out
 	}
-	restoreInto(t, dir, backup)
-	s = open(t, dir)
-	t.Cleanup(func() { mustClose(t, s) })
-	wantStore(t, s, map[string][]string{
-		"the settings":           {"YESTERDAY"},
-		"the machines":           {"default", "nas"},
-		"whether nas takes jobs": {"yes"},
-		"the keys for GitHub":    {"gone leaked 1 none", "home as before 1 none"},
-		"the names at GitHub":    {"11 app"},
-		"the scale sets":         {"repo/11 3"},
-		"the variables":          {"repo/11"},
-		"whom it serves":         {"11 serves"},
-		"the jobs":               {"1 ended ended"},
-		"the last act":           {"store_restored"},
-	})
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, dir string)
+		want   map[string][]string
+	}{
+		"before its first start": {func(t *testing.T, dir string) {
+			for _, p := range []string{file + ".db", file + ".db-wal", file + ".db-shm"} {
+				if err := os.Remove(filepath.Join(dir, Folder, p)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					t.Fatal(err)
+				}
+			}
+		}, want(nil)},
+		"after its first start": {func(*testing.T, string) {}, want(nil)},
+		"with a machine that has joined": {func(t *testing.T, dir string) {
+			s := open(t, dir)
+			defer mustClose(t, s)
+			if err := errors.Join(
+				s.Edit(t.Context(), "alice", func(set *config.Settings) error {
+					set.Hosts = map[string]config.Host{"new": config.NewHost()}
+					return nil
+				}),
+				s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
+					return errors.Join(e.PutCA(&CA{CreatedAt: at, SealedKey: "its own", Cert: []byte("der")}), e.PutPin(&Pin{Name: "new", EnrolledAt: at, Key: []byte("new-1")}))
+				}),
+			); err != nil {
+				t.Fatal(err)
+			}
+		}, want(map[string][]string{
+			"the machines": {"new"}, "whether nas takes jobs": {"no"}, "what machines sign in by": {"new new-1"}, "the certificate's key": {"its own"},
+		})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			mustClose(t, open(t, dir))
+			tc.before(t, dir)
+			restoreInto(t, dir, backup)
+			s := open(t, dir)
+			defer mustClose(t, s)
+			wantStore(t, s, tc.want)
+		})
+	}
 }
 
 // A backup from another installation numbers its jobs by itself. Those of this one keep
@@ -255,14 +293,14 @@ func TestGoingBackBringsNobodyBack(t *testing.T) {
 	t.Cleanup(func() { mustClose(t, s) })
 	wantStore(t, s, map[string][]string{
 		"the settings":              {"YESTERDAY"},
-		"the machines":              {"default", "nas", "pi"},
-		"whether nas takes jobs":    {"yes"},
+		"the machines":              {"nas", "pi"},
+		"whether nas takes jobs":    {"no"},
 		"what machines sign in by":  {"nas nas-1", "pi pi-1"},
 		"the certificate's key":     {"today"},
-		"the keys for GitHub":       {"added added 1 added", "gone leaked 1 none", "home by today's name 2 new"},
+		"the keys for GitHub":       {"added added 1 added", "home by today's name 2 new"},
 		"the names at GitHub":       {"11 renamed", "12 web"},
 		"the scale sets":            {"repo/11 3", "repo/12 4"},
-		"the variables":             {"repo/11", "repo/12"},
+		"the variables":             {"repo/11 today", "repo/12 default"},
 		"whom it serves":            {"11 leaves", "12 serves"},
 		"the jobs":                  {"1 ended ended", "2 running ended", "3 next runs"},
 		"what a failed job printed": {"1 what it printed"},
@@ -272,12 +310,62 @@ func TestGoingBackBringsNobodyBack(t *testing.T) {
 	})
 }
 
+// Whoever has taken the last key away finds none after going back.
+func TestGoingBackToAKeyThatWasTakenAway(t *testing.T) {
+	dir, backup := t.TempDir(), filepath.Join(t.TempDir(), "backup.db")
+	s := open(t, dir)
+	if err := s.PutCredential(t.Context(), &Credential{Key: "only", Name: "only", Kind: CredentialToken, Binding: 1, Sealed: "leaked"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Backup(t.Context(), backup); err != nil {
+		t.Fatal(err)
+	}
+	mustClose(t, s)
+	restoreInto(t, dir, backup)
+	s = open(t, dir)
+	if err := saved(s.RemoveConnection(t.Context(), &Actor{Kind: ActorPerson, ID: "1"}, "only", 1)); err != nil {
+		t.Fatal(err)
+	}
+	mustClose(t, s)
+	if err := sqlitestore.Back(t.Context(), configBelow(t, dir), ""); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, dir)
+	t.Cleanup(func() { mustClose(t, s) })
+	if got := table(t, s, what["the keys for GitHub"]); len(got) != 0 {
+		t.Errorf("the keys are %q, want none", got)
+	}
+}
+
+// Where nobody can read today's file, going back brings the state whole, but no code to
+// join by.
+func TestGoingBackWithoutToday(t *testing.T) {
+	s := newStore(t)
+	yesterday(t, s)
+	if err := errors.Join(
+		s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
+			return e.PutJoin([]byte("hash"), &Join{Name: "nas", CreatedAt: at, ExpiresAt: at})
+		}),
+		s.save(t.Context(), func(t tx) error { return wentBack(t.ctx, nil, t.Tx) }),
+	); err != nil {
+		t.Fatal(err)
+	}
+	wantStore(t, s, map[string][]string{
+		"the settings": {"YESTERDAY"}, "the machines": {"default", "nas"}, "whether nas takes jobs": {"yes"},
+		"what machines sign in by": {"default default-1", "nas nas-1"}, "the certificate's key": {"yesterday"},
+		"the keys for GitHub": {"gone leaked 1 leaked", "home as before 1 old"}, "the names at GitHub": {"11 app"},
+		"the scale sets": {"repo/11 3"}, "the variables": {"repo/11 default"}, "whom it serves": {"11 serves"},
+		"the jobs": {"1 ended ended"}, "what a failed job printed": {"1 what it printed"}, "the last act": {"store_went_back"},
+	})
+	if n := count(t, s, "joins") + count(t, s, "entries"); n != 0 {
+		t.Errorf("%d join codes and tags are left, want none", n)
+	}
+}
+
 // Each table is decided: a new one has to say whether a restore brings it back.
 func TestEachTableIsDecided(t *testing.T) {
 	s := newStore(t)
-	decided := append([]string{"runs", "run_evidence"}, ofToday...) // copyRuns has the first two
-	decided = append(decided, byKey...)
-	decided = append(decided, "entries") // Serve gives each a new tag
+	decided := slices.Concat(atGitHub, ofMachines, []string{"runs", "run_evidence", "journal", "entries"}) // copyHistory and clean have the last
 	slices.Sort(decided)
 	have := table(t, s, `select name from sqlite_schema where type = 'table' and name not like 'sqlite%' and name not like 'settings%' order by name`)
 	if !slices.Equal(have, decided) {
