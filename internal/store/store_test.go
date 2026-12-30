@@ -154,6 +154,9 @@ func TestAStoreIsMadeOnceAndHeldByOne(t *testing.T) {
 	if err := s.RecordRoute(t.Context(), &Route{Repo: "repo/11"}); !errors.Is(err, ErrClosed) {
 		t.Errorf("a save after Close = %v, want ErrClosed", err)
 	}
+	if n := s.WriteFailures(); n != 0 {
+		t.Errorf("a save after Close counts as %d failures of the disk, want none", n)
+	}
 	again := open(t, dir)
 	defer mustClose(t, again)
 	if n := count(t, again, "runs"); n != 1 {
