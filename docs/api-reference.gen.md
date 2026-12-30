@@ -4386,9 +4386,9 @@ End a machine's join code
 
 Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.
 
-Access\: an API key with scope `join`
+Access\: an API key with scope `add_machines`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `join` or `key` (HTTP bearer) with scope `join`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_machines` or `key` (HTTP bearer) with scope `add_machines`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -4474,9 +4474,9 @@ Add a machine
 
 Adds a machine by name, with the settings given or the usual ones. One on the computer of the control plane joins by itself. Another computer needs a code from hosts.join. A name that is there is refused.
 
-Access\: an API key with scope `machines`
+Access\: an API key with scope `add_machines`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_machines` or `key` (HTTP bearer) with scope `add_machines`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -4605,11 +4605,11 @@ Errors of hosts.get
 
 Make a join code for a machine
 
-Answers a code that another computer joins with once, within ten minutes, under this name. Your jobs then run there with their secrets, so a key needs a right for this alone. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel\_join.
+Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel\_join.
 
-Access\: an API key with scope `join`, after a recent full sign-in
+Access\: an API key with scope `add_machines`, after a recent full sign-in
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `join` or `key` (HTTP bearer) with scope `join`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `add_machines` or `key` (HTTP bearer) with scope `add_machines`
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 

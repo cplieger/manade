@@ -200,7 +200,7 @@ func TestAMachineOnAnotherComputer(t *testing.T) {
 		return a.by(t, a.newKey(t, right, access.RightView, right), http.MethodPost, "/hosts/shed/join", "")
 	}
 	refused(t, a.serve(join(signin.RightMachines)), http.StatusForbidden, "auth_right_required")
-	want[wire.JoinCode](t, a.serve(join(signin.RightJoin)), http.StatusOK)
+	want[wire.JoinCode](t, a.serve(join(signin.RightAdd)), http.StatusOK)
 	first := want[wire.JoinCode](t, a.serve(code("shed")), http.StatusOK)
 	if left := time.Until(first.EndsAt); first.Code == "" || left > 10*time.Minute || left < 9*time.Minute || !a.host(t, "shed").State.JoinEndsAt.Equal(first.EndsAt) {
 		t.Fatalf("%+v, want a code for ten minutes, and its end at the machine", first)

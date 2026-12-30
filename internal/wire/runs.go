@@ -152,8 +152,7 @@ type Doer struct {
 // DoerKind is what somebody is who did something.
 type DoerKind string
 
-// Values are a person, a program with a key, a machine, a command on the server, and
-// manade itself.
+// Values are a person, a program with a key, a machine, and manade itself.
 func (DoerKind) Values() []string {
 	return []string{"person", "api_key", "host", "pool"}
 }

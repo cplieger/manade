@@ -47,8 +47,8 @@ type ControlPlane struct {
 	OpsAddr string
 	// HostsAddr is the TLS host listener's address, empty for none.
 	HostsAddr string
-	// HostsSocket and AdminSocket are the sockets for the hosts on this machine and
-	// for `manade admin`, "" for the usual place.
+	// HostsSocket is the socket for the hosts on this machine, "" for the usual place, and
+	// AdminSocket that of `manade admin`.
 	HostsSocket, AdminSocket string
 	// KeyPath is the key file's absolute path, DATA_DIR/keys/key unset.
 	KeyPath string
