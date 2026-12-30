@@ -158,7 +158,8 @@ type Registry struct {
 	pulls map[string]time.Time
 	// ends is what GitHub says of each version of its runner in use; rmu guards it.
 	ends map[string]runnerEnd
-	// undeleted holds the recorded scale sets whose last deletion failed.
+	// undeleted holds the recorded scale sets that could not be deleted last, and whether that
+	// was for jobs that wait there.
 	undeleted map[setKey]bool
 	// listed holds each host whose runners were listed in this process, which began
 	// at began.
