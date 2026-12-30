@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -35,10 +34,10 @@ const shareWait = 5 * time.Second
 // the key of its secrets before they are open.
 type copies struct {
 	*backup.Backups
-	conf  backup.Config
-	look  sync.Once
-	found chan bool // whether something older is there, once somebody has looked
-	calls *backupapi.Calls
+	conf backup.Config
+	// looking holds one while somebody looks for something older.
+	looking chan struct{}
+	calls   *backupapi.Calls
 	// restart begins to end the control plane, nil until there is something to end.
 	restart atomic.Pointer[func()]
 	st      atomic.Pointer[store.Store]
@@ -46,7 +45,7 @@ type copies struct {
 }
 
 func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
-	c := &copies{found: make(chan bool, 1)}
+	c := &copies{looking: make(chan struct{}, 1)}
 	conf, err := store.BackupConfig(dataDir, &store.Options{Log: log, Build: version})
 	if err != nil {
 		return nil, err
@@ -84,23 +83,27 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 
 // older reports that something from before lies beside the store: backups, a share for them
 // that is not empty or does not answer, or what a reset has replaced. Whoever sets manade
-// up could bring it back. It looks once, at the first question.
+// up could bring it back.
 func (c *copies) older(ctx context.Context) bool {
-	c.look.Do(func() {
-		longer := context.WithoutCancel(ctx)
-		go func() {
-			replaced, err := sqlitestore.Earlier(longer, c.conf.Store)
-			c.found <- err != nil || len(replaced) > 0 || c.calls.Found(longer) || filled(backupPlace)
-		}()
-	})
+	ctx, cancel := context.WithTimeout(ctx, shareWait)
+	defer cancel()
 	select {
-	case is := <-c.found:
-		c.found <- is
-		return is
-	case <-time.After(shareWait):
-	case <-ctx.Done():
+	case c.looking <- struct{}{}:
+	case <-ctx.Done(): // the look before this one hangs
+		return true
 	}
-	return true
+	found := make(chan bool, 1)
+	go func() {
+		defer func() { <-c.looking }()
+		replaced, err := sqlitestore.Earlier(ctx, c.conf.Store)
+		found <- err != nil || len(replaced) > 0 || c.calls.Found(ctx) || filled(backupPlace)
+	}()
+	select {
+	case is := <-found:
+		return is
+	case <-ctx.Done():
+		return true
+	}
 }
 
 // filled reports that something is in dir, or that nobody can say.

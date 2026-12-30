@@ -137,6 +137,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			saved.opened(t.Context(), st, slog.New(slog.DiscardHandler))
 			run, secrets, p := &cpRun{cfg: &config.ControlPlane{DataDir: dir}, log: slog.New(slog.DiscardHandler)}, settings.NewSecrets(sealed.NewEphemeral()), &apiPorts{}
 			source, err := newFeed(run, st, secrets)
 			if err != nil {
@@ -148,10 +149,22 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			}
 			defer func() { _ = p.close(t.Context()) }()
 			home := account.Client{Host: "192.168.177.2:29260", Secure: true, Direct: true, Peer: netip.MustParseAddr("192.168.177.20")}
-			for range 2 {
-				if s, err := p.people.State(t.Context(), home); err != nil || !s.SetupRequired || s.SetupTokenRequired != tc.code {
-					t.Errorf("at home the setup says %+v, %v; want the code asked for: %v", s, err, tc.code)
+			asks := func(want bool) {
+				t.Helper()
+				if s, err := p.people.State(t.Context(), home); err != nil || !s.SetupRequired || s.SetupTokenRequired != want {
+					t.Errorf("at home the setup says %+v, %v; want the code asked for: %v", s, err, want)
 				}
+			}
+			asks(tc.code)
+			if _, err := saved.Run(t.Context(), backup.Nightly, ""); err != nil {
+				t.Fatal(err)
+			}
+			asks(tc.code) // whatever manade has kept itself by now
+			if err := os.MkdirAll(share, 0o700); err == nil { // somebody copies an old one there meanwhile
+				if err := os.WriteFile(filepath.Join(share, "manade-20260101T000000Z.db"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				asks(true)
 			}
 		})
 	}
