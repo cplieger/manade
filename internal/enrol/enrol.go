@@ -35,7 +35,7 @@ import (
 )
 
 // tokenLife is how long a join token may be spent.
-const tokenLife = 24 * time.Hour
+const tokenLife = 10 * time.Minute
 
 // maxBody caps an /enrol request; a P-256 request is under 1 KiB.
 const maxBody = 16 << 10
@@ -135,8 +135,8 @@ type TokenRequest struct {
 	Name string
 	// Address is installation.host_address, which the host dials first.
 	Address string
-	// Save saves what with does in one step with something else, such as the entry of
-	// a new host. Nil saves with alone.
+	// Save saves what with does in one step with something else, such as a look at
+	// whether the host is there. Nil saves with alone.
 	Save func(ctx context.Context, with func(*store.EnrolTx) error) error
 }
 

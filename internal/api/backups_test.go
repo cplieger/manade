@@ -37,7 +37,7 @@ func TestAProgramMakesABackup(t *testing.T) {
 	if a.restarts != 0 {
 		t.Error("a refused call restarts manade")
 	}
-	looks := a.newKey(t, "looks", access.RightView, access.RightSettings)
+	looks := a.newKey(t, "looks", access.RightView)
 	if w := a.serve(a.by(t, looks, http.MethodPost, "/backups/make", "")); w.Code != http.StatusForbidden {
 		t.Errorf("a key without the right makes a backup: %d %s", w.Code, w.Body)
 	}

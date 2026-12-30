@@ -130,16 +130,3 @@ func TestATagIsOfOneHostAlone(t *testing.T) {
 		t.Errorf("a save after a file of settings changed the host: %v, want it refused", err)
 	}
 }
-
-// What is saved beside an entry is saved with it or not at all.
-func TestWhatIsSavedBesideAnEntry(t *testing.T) {
-	s := newStore(t)
-	refused := errors.New("refused")
-	edit := &EntryEdit{Entry: "hosts[nas]", By: Actor{Name: "test"}, With: func(e *EnrolTx) error {
-		return errors.Join(e.PutPin(&Pin{Name: "nas", EnrolledAt: at}), refused)
-	}}
-	add := func(set *config.Settings) error { set.Hosts["nas"] = set.Hosts["default"]; return nil }
-	if err := s.EditEntry(t.Context(), edit, add); !errors.Is(err, refused) || tagOf(t, s, "hosts[nas]") != "" || count(t, s, "hosts") != 0 {
-		t.Errorf("a save whose second half fails: %v; want nothing of it", err)
-	}
-}

@@ -1,5 +1,5 @@
-// Package signin is who may use manade: the people, their sessions and their keys for
-// programs, as access keeps and judges them.
+// Package signin is who may use manade: its one owner, the owner's sessions and the keys
+// for programs, as access keeps and judges them.
 package signin
 
 import (
@@ -19,28 +19,28 @@ import (
 	"github.com/cplieger/manade/internal/settings"
 )
 
-// What a person or a key may do in manade beside what means the same in every app.
+// What a key may do in manade beside what means the same in every app.
 const (
-	RightJobs     = "jobs"
-	RightLogs     = "logs"
-	RightMachines = "machines"
-	RightHistory  = "history"
-	RightBackups  = "backups"
+	RightJobs    = "jobs"
+	RightLogs    = "logs"
+	RightRunners = "runners"
+	RightAdd     = "add_runners"
+	RightHistory = "history"
 )
 
-// Rights are what a person or a key may do in manade, in the order a form shows them.
+// Rights are what a key may do in manade, in the order a form shows them. The owner may
+// do all of it.
 func Rights() []account.Right {
 	return []account.Right{
 		{Name: access.RightView},
-		{Name: RightJobs, Label: "Stop jobs and pause machines", Allows: "End a job that runs, and keep a machine from taking new ones."},
+		{Name: RightJobs, Label: "Stop jobs and pause runners", Allows: "End a job that runs, and keep a runner from taking new ones."},
 		{Name: RightLogs, Label: "Read job logs", Allows: "Read what a failed job printed, which can hold what the job works with."},
 		{Name: access.RightSettings},
-		{Name: RightMachines, Label: "Add and remove machines", Allows: "Let a machine run jobs, set what its jobs can reach, and take it away."},
+		{Name: RightRunners, Label: "Change and remove runners", Allows: "Set what a runner gives its jobs and what they can reach, and take it away."},
+		{Name: RightAdd, Label: "Add new runners", Allows: "Name a new runner and make the code that its machine joins with. Your jobs run there, with their secrets, so whoever has such a code can read them."},
 		{Name: access.RightConnections},
 		{Name: access.RightCommands, Allows: "Give a kind of job the rights of the machine it runs on: its Docker, its folders, or all of it."},
 		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, and set how long they are kept."},
-		{Name: RightBackups, Label: "Make backups", Allows: "Have manade make a backup now, as a script does before an update. The oldest one made this way goes once there are more than are kept."},
-		{Name: access.RightUsers},
 		{Name: access.RightAPIKeys},
 	}
 }
@@ -87,9 +87,12 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	rules := account.Rules{SetupTokenRequired: codeNeeded(o.Older), KeyPrefix: "manade_"}
+	rules := account.Rules{
+		SetupTokenRequired: codeNeeded(o.Older), KeyPrefix: "manade_",
+		RequireSecondFactor: true, MaxSessionsPerUser: 50, ForbiddenWords: []string{"manade"},
+	}
 	s, err := account.New(ctx, account.Config{
-		Store: people, Policy: account.RightsPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
+		Store: people, Policy: account.SingleOwnerPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
 		Rules: func() account.Rules { return rules }, TOTP: account.TOTPConfig{Sealer: codes, Issuer: "manade"},
 		Rights: Rights(), FailureKey: keys.failures, Logger: o.Log,
 	})

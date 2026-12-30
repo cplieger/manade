@@ -92,7 +92,7 @@ func makeOwner(t *testing.T, out *syncBuffer, dataDir string) *caller {
 	t.Helper()
 	code, _ := onTheServer(t, out, "setup-token")
 	person, _ := ports(t, out, dataDir)
-	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""), http.StatusOK)
+	person.twoFactors(t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""))
 	return person
 }
 

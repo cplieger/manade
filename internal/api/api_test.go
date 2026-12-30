@@ -35,6 +35,7 @@ import (
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -54,6 +55,7 @@ type app struct {
 	names    httpserver.CredentialNames
 	dir      string
 	key      string
+	session  string // of the owner, who has just signed in
 	owner    int64
 }
 
@@ -66,13 +68,22 @@ func newApp(t *testing.T) *app {
 			t.Error(err)
 		}
 	})
-	in, err := a.people.SetupWithPassword(t.Context(), account.Client{Secure: true, Peer: netip.MustParseAddr("192.0.2.1"), Direct: true}, account.SetupPassword{
+	at := account.Client{Secure: true, Peer: netip.MustParseAddr("192.0.2.1"), Direct: true}
+	in, err := a.people.SetupWithPassword(t.Context(), at, account.SetupPassword{
 		Token: a.setupToken(t), Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase"),
 	})
+	if err != nil || in.Pending == nil {
+		t.Fatalf("the setup answers %+v, %v; want a second factor asked for", in, err)
+	}
+	app, err := a.people.PendingTOTPBegin(t.Context(), at, in.Pending.Ticket)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.owner = in.SignedIn.User.ID
+	made, err := a.people.PendingTOTPFinish(t.Context(), at, in.Pending.Ticket, signintest.Code(t, app.URI.Reveal(), time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.owner, a.session = made.SignedIn.User.ID, made.SignedIn.Token.Reveal()
 	a.key = a.newKey(t, "all", rightNames()...)
 	return a
 }
@@ -207,6 +218,21 @@ func (a *app) by(t *testing.T, key, method, path, body string) *http.Request {
 	return r
 }
 
+// person is the request of the owner in their browser.
+func (a *app) person(t *testing.T, method, path, body string) *http.Request {
+	t.Helper()
+	r := a.request(t, method, path, body)
+	r.Header.Del("Authorization")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	for _, name := range a.names.Cookies {
+		r.AddCookie(&http.Cookie{Name: name, Value: a.session}) //nolint:gosec // a request's
+	}
+	if path != "/auth/me" {
+		r.Header.Set("Account-Expect", a.serve(a.person(t, http.MethodGet, "/auth/me", "")).Header().Get("Account-Hint"))
+	}
+	return r
+}
+
 func (a *app) serve(r *http.Request) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	a.api.ServeHTTP(w, r)
@@ -225,6 +251,24 @@ func TestEveryCallAsksForItsRight(t *testing.T) {
 	opts = append(opts, httpwire.WithSchema([]byte(`{"openapi":"3.1.0"}`)), httpwire.WithSealer(sealed.NewEphemeral()))
 	table.Adapters = table.Adapters[:len(table.Adapters)-1] // the description's rows are for everybody
 	httpwiretest.AccessMatrix(t, table, accesswiretest.Guard(t, signin.Rights()), accesswiretest.Credentials(t, signin.Rights()), accesswiretest.Expect, opts...)
+}
+
+// What lets a machine in or deletes jobs asks the owner for a new sign-in.
+func TestWhatAsksForANewSignIn(t *testing.T) {
+	a := newApp(t)
+	table, _, _, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github, Backups: a.backups, Pool: a.pool})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := []string{"hosts.join", "runs.clear"}
+	for i := range table.Endpoints {
+		if table.Endpoints[i].Access.RecentAuth == httpwire.RecentFullSignIn {
+			left = slices.DeleteFunc(left, func(name string) bool { return name == table.Endpoints[i].Name })
+		}
+	}
+	if len(left) != 0 {
+		t.Errorf("%q take an old sign-in", left)
+	}
 }
 
 func TestEveryAnswerHasItsShape(t *testing.T) {
@@ -415,7 +459,7 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	if paused == file {
 		t.Fatalf("the file holds no machine that takes jobs: %s", file)
 	}
-	for _, without := range []string{access.RightSettings, access.RightCommands, signin.RightMachines, signin.RightHistory, signin.RightJobs} {
+	for _, without := range []string{access.RightSettings, access.RightCommands, signin.RightRunners, signin.RightHistory, signin.RightJobs} {
 		key := a.newKey(t, "no "+without, slices.DeleteFunc(rightNames(), func(r string) bool { return r == without })...)
 		if w := a.serve(a.by(t, key, http.MethodPost, "/settings/import", paused)); w.Code != http.StatusForbidden {
 			t.Errorf("without %q the file was taken: %d %s", without, w.Code, w.Body)
