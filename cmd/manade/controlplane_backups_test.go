@@ -203,7 +203,9 @@ func TestTheBackupsWaitForAnOwner(t *testing.T) {
 		}
 	}
 	cancel()
-	<-ended
+	if <-ended; asked != 3 {
+		t.Errorf("asked %d times for an owner, want until there is one, at the third time", asked)
+	}
 }
 
 // A share that does not answer holds the backups up, and the end does not wait for them.
