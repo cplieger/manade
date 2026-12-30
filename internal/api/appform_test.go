@@ -122,11 +122,23 @@ func TestAnAppFromGitHubsForm(t *testing.T) {
 	if !strings.HasPrefix(again.URL, "https://github.com/settings/apps/new?state=") || !strings.Contains(again.Manifest, `"name":"home"`) || !strings.Contains(again.Manifest, `"administration":"write"`) {
 		t.Errorf("the form for a person %s at %s", again.Manifest, again.URL)
 	}
-	refused(t, a.serve(a.finish(t, again.State, "code-1")), http.StatusConflict, "app_form_ended") // GitHub has spent the code
+	refused(t, a.serve(a.finish(t, again.State, "code-1")), http.StatusConflict, "app_code_refused") // GitHub has spent it
 	a.anApp(t, "code-3", "manade-home")
 	// The form is open still, since the code before can have been cut short.
 	if made := want[wire.AppMade](t, a.serve(a.finish(t, again.State, "code-3")), http.StatusCreated); made.Connection.Key != "app-77" {
 		t.Errorf("under a name that a key has already, the new one is %q; want one of its own", made.Connection.Key)
+	}
+	fourth := a.form(t, `{"return_to":"`+returnTo+`"}`)
+	a.anApp(t, "code-4", "manade-home")
+	before, _, err := a.store.Credential(t.Context(), "app-77")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if made := want[wire.AppMade](t, a.serve(a.finish(t, fourth.State, "code-4")), http.StatusCreated); made.Connection.Key != "app-77-2" {
+		t.Errorf("with both names taken the new one is %q, want app-77-2", made.Connection.Key)
+	}
+	if after, _, err := a.store.Credential(t.Context(), "app-77"); err != nil || after.Sealed != before.Sealed {
+		t.Errorf("another key was written over, %v", err)
 	}
 }
 
@@ -152,10 +164,10 @@ func TestAnAppThatDoesNotArrive(t *testing.T) {
 		saves []error
 		page  string
 	}{
-		"the answer was lost":       {fetch: &forgeapi.Error{Code: forgeapi.CodeOutcomeUnknown}, page: "https://github.com/organizations/acme/settings/apps"},
-		"nothing can be saved":      {saves: []error{full, full, full, full}, page: "https://github.com/organizations/acme/settings/apps/manade-other"},
-		"the second save goes well": {saves: []error{full}},
-		"saved without a word":      {saves: []error{sqlitestore.ErrUnknown}},
+		"the answer was lost":     {fetch: &forgeapi.Error{Code: forgeapi.CodeOutcomeUnknown}, page: "https://github.com/organizations/acme/settings/apps"},
+		"nothing can be saved":    {saves: []error{full, full, full, full}, page: "https://github.com/organizations/acme/settings/apps/manade-other"},
+		"the last save goes well": {saves: []error{full, full, full}},
+		"saved without a word":    {saves: []error{sqlitestore.ErrUnknown}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newApp(t)

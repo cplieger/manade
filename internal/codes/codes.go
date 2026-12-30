@@ -88,8 +88,10 @@ const (
 
 // The codes of a GitHub App that is made through GitHub's form.
 const (
-	// AppFormEnded is a form that is not open, or a code that GitHub does not take.
+	// AppFormEnded is a form that is not open.
 	AppFormEnded errcode.Code = "app_form_ended"
+	// AppCodeRefused is a code that GitHub does not take.
+	AppCodeRefused errcode.Code = "app_code_refused"
 	// AppNotFetched is a code that could not be turned in now, and still can be.
 	AppNotFetched errcode.Code = "app_not_fetched"
 	// AppKeyLost is an App whose key is perhaps not kept, and nobody can fetch it again.
@@ -126,6 +128,7 @@ const rejoin = "Give the host a new join token."
 var own = map[errcode.Code]httpwire.Spec{
 	AccountNotReached:   {Status: http.StatusConflict, Detail: reflect.TypeFor[NotReached](), Remediation: "Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.", NoEffect: true},
 	AppFormEnded:        {Status: http.StatusConflict, Remediation: "See first whether the App stands at GitHub already. While the code counts, which is an hour, a new form takes it too: send the new state with the same code. Else delete the App there and start again.", NoEffect: true},
+	AppCodeRefused:      {Status: http.StatusConflict, Remediation: "Compare the code with the address in the browser: the form is open still, so the right one can be sent. A code counts once and for an hour. When it is over, see whether connections.list has the App, else delete it at GitHub and start again.", NoEffect: true},
 	AppNotFetched:       {Status: http.StatusBadGateway, Detail: reflect.TypeFor[NotReached](), Remediation: "Send the same state and code again: detail says what kept GitHub from answering.", NoEffect: true},
 	AppKeyLost:          {Status: http.StatusBadGateway, Detail: reflect.TypeFor[AppAt](), Remediation: "See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made: make a private key for it there and connect it with forge.connect, or delete it and start again."},
 	ProfileNameInUse:    {Status: http.StatusConflict, Remediation: "Choose another name, or save the kind of job that has this one.", NoEffect: true},

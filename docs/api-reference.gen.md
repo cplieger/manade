@@ -3114,7 +3114,7 @@ Errors of connections.finish\_app
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`app_form_ended`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`app_form_ended`](#errors), [`app_code_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -5937,6 +5937,7 @@ Every error code
 | `account_not_reached` | 409 | yes | no | | [`Envelope.account_not_reached`](#shape-envelopeaccount_not_reached) | Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also\_reaches. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_not_private` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give an address of a private network. |
+| `app_code_refused` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Compare the code with the address in the browser\: the form is open still, so the right one can be sent. A code counts once and for an hour. When it is over, see whether connections.list has the App, else delete it at GitHub and start again. |
 | `app_form_ended` | 409 | yes | no | | [the error envelope](#the-error-envelope) | See first whether the App stands at GitHub already. While the code counts, which is an hour, a new form takes it too\: send the new state with the same code. Else delete the App there and start again. |
 | `app_key_lost` | 502 | no | no | | [`Envelope.app_key_lost`](#shape-envelopeapp_key_lost) | See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made\: make a private key for it there and connect it with forge.connect, or delete it and start again. |
 | `app_not_fetched` | 502 | yes | no | | [`Envelope.app_not_fetched`](#shape-envelopeapp_not_fetched) | Send the same state and code again\: detail says what kept GitHub from answering. |

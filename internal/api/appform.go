@@ -6,11 +6,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,7 +54,7 @@ func appForms(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "connections.finish_app", Method: http.MethodPost, Path: "/connections/finish-app", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusCreated,
 			Summary: "Take over a new GitHub App", Description: "Turns the code that GitHub has given into the App and its key, and keeps the key as forge.connect does. Its owner then says at install_url which repositories the App may reach. After a lost answer the key is there under the App's name, or the form has ended: see connections.list.",
-			Request: reflect.TypeFor[wire.FinishApp](), Response: reflect.TypeFor[wire.AppMade](), Codes: []errcode.Code{codes.AppFormEnded, codes.AppNotFetched, codes.AppKeyLost},
+			Request: reflect.TypeFor[wire.FinishApp](), Response: reflect.TypeFor[wire.AppMade](), Codes: []errcode.Code{codes.AppFormEnded, codes.AppCodeRefused, codes.AppNotFetched, codes.AppKeyLost},
 		},
 	}, []httpwire.Binding{
 		httpwire.Bind("connections.start_app", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewApp, httpwire.None]) (wire.AppForm, error) {
@@ -141,7 +143,7 @@ func notFetched(ctx context.Context, o *Options, err error, form *appform.Taken)
 		return keyLost(ctx, o, err, pageOf(form.Organization))
 	case ok && fe.Code == forgeapi.CodeGone:
 		form.Back()
-		return &httpwire.Error{Code: codes.AppFormEnded, Message: "GitHub does not take this code"}
+		return &httpwire.Error{Code: codes.AppCodeRefused, Message: "GitHub does not take this code"}
 	}
 	form.Back()
 	return &httpwire.Error{Code: codes.AppNotFetched, Message: "GitHub did not answer with the App", Detail: codes.NotReached{Problem: accounts.ProblemOf(err)}}
@@ -160,19 +162,20 @@ func keyLost(ctx context.Context, o *Options, err error, page string) error {
 // keepWaits are the times between the tries to keep a key, which nobody can fetch again.
 var keepWaits = []time.Duration{time.Second, 5 * time.Second, 15 * time.Second}
 
-// keepApp checks the App's key and saves it as one that somebody gives by hand, under the
-// App's short name at GitHub.
+// keepApp checks the App's key and saves it as one that somebody gives by hand, under a
+// name of its own.
 func keepApp(ctx context.Context, o *Options, who forgewire.Caller, m *apps.Manifest) (key string, err error) {
-	key = m.App.Slug
-	if _, taken, unread := o.Store.Credential(ctx, key); unread != nil || taken || !health.ValidID(key) {
-		key = "app-" + strconv.FormatInt(m.App.ID, 10)
-	}
-	d := &forgewire.Draft{
-		Key: key, Connection: o.GitHub.Connection(),
-		Credential: forgewire.Credential{App: &forgewire.AppKey{Issuer: strconv.FormatInt(m.App.ID, 10), PEM: m.Key}},
-	}
-	for _, wait := range append(keepWaits, 0) {
-		if err = keepOnce(ctx, o, who, d, m.App.Name); err == nil {
+	var saved int64 // the binding that the last try sent to the store
+	for _, wait := range append(slices.Clone(keepWaits), 0) {
+		if saved != 0 { // it can have been saved although the try did not end well
+			if c, there, e := o.Store.Credential(ctx, key); e == nil && there && c.Binding == saved {
+				err = nil
+			}
+		}
+		if key == "" || err != nil {
+			key, err = keepOnce(ctx, o, who, m, &saved)
+		}
+		if err == nil {
 			o.GitHub.ReadAgain(key)
 			return key, nil
 		}
@@ -185,18 +188,40 @@ func keepApp(ctx context.Context, o *Options, who forgewire.Caller, m *apps.Mani
 	return key, err
 }
 
-// keepOnce checks the key of d and saves it, unless the try before has done that and could
-// not say so.
-func keepOnce(ctx context.Context, o *Options, who forgewire.Caller, d *forgewire.Draft, name string) error {
-	if _, there, err := o.Store.Credential(ctx, d.Key); err != nil || there {
-		return err
+// keepOnce is one try, which writes over no other key.
+func keepOnce(ctx context.Context, o *Options, who forgewire.Caller, m *apps.Manifest, saved *int64) (key string, err error) {
+	id := strconv.FormatInt(m.App.ID, 10)
+	if key, err = freeKey(ctx, o, m.App.Slug, "app-"+id); err != nil {
+		return key, err
+	}
+	d := &forgewire.Draft{
+		Key: key, Connection: o.GitHub.Connection(),
+		Credential: forgewire.Credential{App: &forgewire.AppKey{Issuer: id, PEM: m.Key}},
 	}
 	checked, err := o.GitHub.Connector().Check(ctx, who, d)
 	if err != nil {
-		return err
+		return key, err
 	}
 	_, err = o.GitHub.Connector().Save(ctx, who, d, checked.Ticket, func(ctx context.Context, s *forgewire.Saving) error {
-		return o.GitHub.SaveConnection(ctx, actor(ctx), s, name)
+		if s.Expected != 0 || s.Stored == nil {
+			return fmt.Errorf("%w: another key has the name %s now", forgewire.ErrNothingSaved, key)
+		}
+		*saved = s.Stored.Binding
+		return o.GitHub.SaveConnection(ctx, actor(ctx), s, m.App.Name)
 	})
-	return err
+	return key, err
+}
+
+// freeKey is slug where no key has that name, or the first of other, other-2 and so on
+// that is free.
+func freeKey(ctx context.Context, o *Options, slug, other string) (string, error) {
+	for n, key := 1, slug; ; n++ {
+		_, taken, err := o.Store.Credential(ctx, key)
+		if err != nil || !taken && health.ValidID(key) {
+			return key, err
+		}
+		if key = other; n > 1 {
+			key += "-" + strconv.Itoa(n)
+		}
+	}
 }

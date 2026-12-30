@@ -25014,6 +25014,7 @@
                     "code": {
                       "enum": [
                         "app_form_ended",
+                        "app_code_refused",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -25028,6 +25029,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "app_form_ended",
+              "app_code_refused",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -51357,6 +51359,11 @@
       "no_effect": true,
       "remediation": "Give an address of a private network.",
       "status": 422
+    },
+    "app_code_refused": {
+      "no_effect": true,
+      "remediation": "Compare the code with the address in the browser: the form is open still, so the right one can be sent. A code counts once and for an hour. When it is over, see whether connections.list has the App, else delete it at GitHub and start again.",
+      "status": 409
     },
     "app_form_ended": {
       "no_effect": true,
