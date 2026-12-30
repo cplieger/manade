@@ -42,6 +42,7 @@ const (
 	codeJobsUnmatched        ConditionCode = "jobs_without_profile"
 	codeSettingsUnreadable   ConditionCode = "settings_unreadable"
 	codeStoreUnreadable      ConditionCode = "store_unreadable"
+	codeAPIClosed            ConditionCode = "api_closed"
 	codeStoreEndUnknown      ConditionCode = sqlitestore.CondUnknown
 	codeStoreFull            ConditionCode = sqlitestore.CondFull
 	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
@@ -169,6 +170,7 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factWaiting, "How many jobs."))),
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
+	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
 	urgent(code(codeStoreFailing, subjectFile, health.LevelProblem, "The disk has refused every save in a file of the store for two minutes or longer. The log says why.")),

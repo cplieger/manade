@@ -286,6 +286,9 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 			if code, body := opsGet(t, out, http.MethodGet, "/readyz", ""); code != http.StatusServiceUnavailable || !strings.Contains(body, "the API is closed") {
 				t.Errorf("/readyz = %d %s, want it to say that the API is closed", code, body)
 			}
+			if _, body := opsGet(t, out, http.MethodGet, "/metrics", ""); !strings.Contains(body, `manade_condition{code="api_closed",id=""} 1`) {
+				t.Error("no condition says that the API is closed")
+			}
 			if tc.ports {
 				person, _ := ports(t, out, dir)
 				refusal(t, person.call(t, http.MethodGet, "/api/auth/state", nil), http.StatusServiceUnavailable, "accounts_unavailable")

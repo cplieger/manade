@@ -660,6 +660,7 @@
           "runner_variable_not_set",
           "jobs_without_profile",
           "settings_unreadable",
+          "api_closed",
           "store_unreadable",
           "store_end_unknown",
           "store_saves_failing",

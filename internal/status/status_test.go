@@ -221,6 +221,7 @@ func TestWhatIsWrong(t *testing.T) {
 			f.Backups = backup.State{Conditions: []string{backup.CondFailed, backup.CondOldStay}, Files: map[string]backup.FileState{"manade": {LastGood: at}, "accounts": {}}}
 		}, "backup_failed::0001-01-01T00:00:00Z backup_old_stay::0001-01-01T00:00:00Z"},
 		"a listener that is closed": {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
+		"an API that is closed":     {func(f *Facts) { f.APIClosed = true }, "api_closed::"},
 		"certificates near their end": {func(f *Facts) {
 			f.Certs = &httpserver.CertFacts{RootFinalWindowSince: at, RootNotAfter: at, ReissueFailedSince: at}
 		}, "tls_reissue_failed:: tls_root_expiring::2026-12-29T04:00:00Z"},
