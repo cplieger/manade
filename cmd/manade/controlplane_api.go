@@ -41,6 +41,8 @@ type apiPorts struct {
 	trusted      *httpserver.TrustedProxies
 	certs        *httpserver.Certs
 	https, plain httpserver.Served
+	// calls are nil where nobody can sign in.
+	calls *api.API
 }
 
 // openAPI opens both ports, for calls that act on what on holds beside the store. Where the file of the people or its key does not open they
@@ -83,7 +85,7 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 			codes.Catalog.WriteError(w, q, &httpwire.Error{Code: codeAccountsUnavailable})
 		})
 	} else {
-		gates.Errors = httpwire.ListenerResponder(codes.Catalog, a)
+		p.calls, gates.Errors = a, httpwire.ListenerResponder(codes.Catalog, a.API)
 	}
 	port, err := portOf(p.https.Listener)
 	if err != nil {
@@ -100,7 +102,7 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 
 // api answers the calls and the names of the credentials they take, no calls where
 // nobody can sign in.
-func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, on *api.Options) (*httpwire.API, httpserver.CredentialNames, error) {
+func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, on *api.Options) (*api.API, httpserver.CredentialNames, error) {
 	db, err := st.People()
 	var people *signin.Service
 	if err == nil {
@@ -164,11 +166,20 @@ func (p *apiPorts) run(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	var wg sync.WaitGroup
-	errs := make([]error, 2)
+	errs := make([]error, 3)
 	for i, s := range []httpserver.Served{p.https, p.plain} {
 		wg.Go(func() {
 			defer stop()
 			errs[i] = httpserver.Run(ctx, s.Server, s.Listener)
+		})
+	}
+	if p.calls != nil {
+		wg.Go(func() { p.calls.Watch(ctx) })
+		wg.Go(func() {
+			<-ctx.Done()
+			ends, cancel := context.WithTimeout(context.WithoutCancel(ctx), apiWait)
+			defer cancel()
+			errs[2] = p.calls.Shutdown(ends) // the lines that a page keeps open, for which the servers would wait
 		})
 	}
 	wg.Wait()

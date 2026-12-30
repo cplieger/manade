@@ -87,12 +87,12 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	unknown := []errcode.Code{httpwire.CodeNotFound}
 	return []httpwire.Endpoint{
 		{
-			Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: scoped(access.RightView), Owners: owners, List: true,
+			Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: scoped(access.RightView), Owners: owners, List: true, Changes: []string{listConnections},
 			Summary: "List the keys for GitHub", Description: "Answers each key by name, never its text: what is wrong with it, the accounts it serves, and those it reaches too.",
 			Query: reflect.TypeFor[wire.ConnectionsQuery](), Response: reflect.TypeFor[httpwire.List[wire.ConnectionView]](),
 		},
 		{
-			Name: "connections.get", Method: http.MethodGet, Path: "/connections/{key}", Access: scoped(access.RightView), Owners: owners,
+			Name: "connections.get", Method: http.MethodGet, Path: "/connections/{key}", Access: scoped(access.RightView), Owners: owners, Changes: []string{listConnections},
 			Summary: "Read a key for GitHub", Description: "Answers one key as connections.list does.",
 			Params: params, Response: view, Codes: unknown,
 		},
@@ -196,7 +196,7 @@ func views(ctx context.Context, o *Options) ([]wire.ConnectionView, error) {
 			out[i].Reading = &wire.Reading{AskedAt: asked, EndedAt: ended}
 		}
 	}
-	return out, nil
+	return saw(o, listConnections, out), nil
 }
 
 func view(c *store.Credential, known *store.Connections, serves map[int64]string) wire.ConnectionView {

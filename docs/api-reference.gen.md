@@ -12,6 +12,7 @@ Version\: `1.0`
   - [Pages](#pages)
   - [Tags and If-Match](#tags-and-if-match)
   - [Sending a write again](#sending-a-write-again)
+  - [Streams and live lists](#streams-and-live-lists)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `auth`](#area-auth)
@@ -97,6 +98,9 @@ Version\: `1.0`
   - [`POST /api/jobs/{id}/stop` jobs.stop](#post-apijobsidstop-jobsstop)
 - [Area `journal`](#area-journal)
   - [`GET /api/journal` journal.list](#get-apijournal-journallist)
+- [Area `lists`](#area-lists)
+  - [`GET /api/lists/live` lists.live](#get-apilistslive-listslive)
+  - [`GET /api/lists/now` lists.now](#get-apilistsnow-listsnow)
 - [Area `profiles`](#area-profiles)
   - [`POST /api/profiles` profiles.create](#post-apiprofiles-profilescreate)
   - [`DELETE /api/profiles/{name}` profiles.delete](#delete-apiprofilesname-profilesdelete)
@@ -269,6 +273,7 @@ Version\: `1.0`
   - [Shape `List_ProfileView`](#shape-list_profileview)
   - [Shape `List_RepositoryView`](#shape-list_repositoryview)
   - [Shape `List_RunView`](#shape-list_runview)
+  - [Shape `ListsWord`](#shape-listsword)
   - [Shape `Log`](#shape-log)
   - [Shape `LogActorView`](#shape-logactorview)
   - [Shape `LogClassView`](#shape-logclassview)
@@ -498,6 +503,12 @@ What came back says what the client does next with a write of `key` or `tag`\:
 
 A write that ended without a success, or whose time is over, did nothing only if every sending got a refusal with `no_effect` other than `idempotency_in_flight`. The client then shows the last one. In every other case the write may have run\: the client says so, and reads what is there now. The same holds for a write of `never` after its one sending.
 
+### Streams and live lists
+
+A `Stream` row answers `text/event-stream`, the [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) format. Its operation's 200 lists each event it sends under `x-events`, with the event's name and the schema of its `data`, one JSON value. httpwire does not write or check an event\: the server's publisher keeps each event's `data` within its schema's bounds and writes its sets sorted by wire text, repeats dropped.
+
+A page learns that a list changed by the list's version. Every 2xx, 404 and 410 of a read that names lists (`x-changes`) carries `List-Version`, an [RFC 9651](https://www.rfc-editor.org/rfc/rfc9651) dictionary with the version of each, such as `tasks="7KQ2M9XW4RTB.41"`, taken before the rows were read. `lists.live` says at which version each list the client asks for is\: when the stream opens, after each change, and at least every 15 seconds. `lists.now` answers the same once. A client compares the two versions, and reads the list again when they differ. The part of a version before the first dot names the run of the server. When a read has another one than the last word of the stream, that stream leads to a server that is gone, and the client opens a new one. A version says nothing else, and the higher of two is not the newer one. A list missing from what they say may not be read by the caller.
+
 ### Caching, waits and HTTP versions
 
 Every answer carries `Cache-Control: no-store`, refusals, replays and bodiless answers included, whatever a handler set; a stream its producer writes carries `Cache-Control: no-store, no-transform`, so no compliant proxy transforms its events; one may still buffer them.
@@ -506,7 +517,7 @@ A refusal that carries a wait carries `Retry-After` in whole seconds, rounded up
 
 A row may also take request headers of its own, each an `in: header` parameter of its operation. A header name matches in any case. Each takes one value, and a required one missing, one sent twice, or a value outside its schema answers `bad_header` (400) with no `fields`, since a header name is never a field path. A header the server's sign-in check reads is an `in: header` parameter too, and that check refuses it with a code of its own in the operation's `x-error-codes`. Where only some callers send it, `x-principal-kinds` names them\: a sign-in session, an API key, or both. No row takes `Wire-Version`, `Wire-Passive`, `Account-Expect`, `X-Request-Id`, `Idempotency-Key`, `If-Match`, `If-None-Match`, a credential, body framing or connection header, or `Client-Version` as its own.
 
-A client sends `Wire-Passive: ?1` on a read it starts on its own, such as the change feed's re-read after a `changed` frame or its catch-up, so the server counts the read as a poll, not as the person's activity. The first read when a view opens and a read the person asks for carry none. Only `?1` marks a read passive; the app's guard decides what counts as activity. Every row accepts it, and it changes nothing in the answer.
+A client sends `Wire-Passive: ?1` on a read it starts on its own, such as reading a list again because it changed, so the server counts the read as a poll, not as the person's activity. The first read when a view opens and a read the person asks for carry none. Only `?1` marks a read passive; the app's guard decides what counts as activity. Every row accepts it, and it changes nothing in the answer.
 
 A `Raw` row answers over HTTP/1.1 or HTTP/2 only\: an HTTP/1.0 request to one answers `http11_required` (426, `no_effect` and `pre_lookup`) with `Upgrade: HTTP/1.1` and `Connection: Upgrade, close`, since HTTP/1.0 reads a closed connection as the answer's end and a cut download would read as whole. Every other row serves HTTP/1.0.
 
@@ -4348,6 +4359,88 @@ Errors of journal.list
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `lists`
+
+Tells a page when a list it shows has changed, so that it reads the list again.
+
+### `GET /api/lists/live` lists.live
+
+Hear when a list changes
+
+Says at which version each of the lists is\: when the stream opens, after each change, and at least every 15 seconds. A list shown at another version than the one said is read again. A list that is missing may not be read by the caller.
+
+Access\: an API key with scope `view`, not counted as session activity
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of lists.live
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `kind` | query | yes | array of string | `1` to `64` items; one name=value per element | |
+
+Answers of lists.live
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | an event stream (`text/event-stream`) of the events below |
+
+Events of lists.live
+
+| Event | Data |
+| --- | --- |
+| `lists` | [`ListsWord`](#shape-listsword) |
+
+Errors of lists.live
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors), [`held_limit`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `GET /api/lists/now` lists.now
+
+Ask at which version lists are
+
+Answers once what lists.live says, for a client that cannot hold a stream open.
+
+Access\: an API key with scope `view`, not counted as session activity
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of lists.now
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `kind` | query | yes | array of string | `1` to `64` items; one name=value per element | |
+
+Answers of lists.now
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ListsWord`](#shape-listsword) |
+
+Errors of lists.now
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
 ## Area `profiles`
 
 The kinds of job\: what a job runs in, how much it gets, where it may run and for whom.
@@ -5997,6 +6090,7 @@ Every error code
 | `forge_unreachable` | 502 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Check that the forge is reachable from the app, then send the request again. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
 | `grant_consumed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection\: an earlier request saved this sign-in. |
+| `held_limit` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for an open request or stream to end, then retry. |
 | `holds_control_plane` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open a smaller range that leaves out manade's own address. |
 | `host_address_unusable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Set installation.host\_address as the message says, then ask for the join token again. |
 | `host_blocks` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the address out\: the machine's own start file blocks it. |
@@ -6288,6 +6382,7 @@ Members of CheckedWarning
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | string | yes | |
+| `count` | integer | no | `-2147483648` to `2147483647` |
 | `field` | string | no | |
 
 ### Shape `ClearRuns`
@@ -7771,6 +7866,16 @@ Members of List\_RunView
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `ListsWord`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ListsWord
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | map of string to string or null | yes | |
 
 ### Shape `Log`
 

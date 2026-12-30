@@ -205,7 +205,7 @@ func TestWhoMakesAnApp(t *testing.T) {
 			t.Errorf("back to %q: %d %s, want the address refused", to, w.Code, w.Body)
 		}
 	}
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "connections.start_app", Request: a.request(t, http.MethodPost, "/connections/start-app", `{"return_to":"`+returnTo+`"}`)},
 		{Row: "connections.finish_app", Request: a.finish(t, f.State, "code-1")},
 		{Row: "connections.finish_app", Request: a.finish(t, "none", "code-1")},

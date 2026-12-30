@@ -113,7 +113,7 @@ func TestEveryAnswerAboutARepositoryHasItsShape(t *testing.T) {
 	a := newApp(t)
 	a.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`)
 	tag := a.repository(t, "11").Tag
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "repositories.list", Request: a.request(t, http.MethodGet, "/repositories?limit=1", "")},
 		{Row: "repositories.get", Request: a.request(t, http.MethodGet, "/repositories/11", "")},
 		{Row: "repositories.save", Request: a.tagged(t, http.MethodPut, "/repositories/11", tag, `{"value":{"served":true,"default_profile":"default","write_variable":true}}`)},

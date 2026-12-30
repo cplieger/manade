@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
@@ -299,6 +300,56 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 				t.Errorf("stopped with %v; log:\n%s", err, out.String())
 			}
 		})
+	}
+}
+
+// A page that holds the line of the lists open hears of a change in a moment, and a stop does
+// not wait for the page to go.
+func TestAPageHearsThatAListHasChanged(t *testing.T) {
+	dir := t.TempDir()
+	_, out, stop := startProgram(t, dir)
+	code, _ := onTheServer(t, out, "setup-token")
+	program := setUp(t, out, dir, code)
+	program.call(t, http.MethodGet, "/api/hosts", nil) // the first look at a list says that it is new
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, program.base+"/api/lists/live?kind=hosts&kind=runs", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Authorization", "Bearer "+program.key)
+	line, err := program.Do(r)
+	if err != nil || line.StatusCode != http.StatusOK {
+		t.Fatalf("the line opens with %+v, %v", line, err)
+	}
+	defer line.Body.Close()
+	lines := bufio.NewScanner(line.Body)
+	word := func() (at map[string]httpwire.ListVersion) {
+		t.Helper()
+		for lines.Scan() {
+			if data, there := strings.CutPrefix(lines.Text(), "data: "); there {
+				var w httpwire.ListsWord
+				if err := json.Unmarshal([]byte(data), &w); err != nil {
+					t.Fatal(err)
+				}
+				return w.At
+			}
+		}
+		t.Fatalf("the line ended early: %v", lines.Err())
+		return nil
+	}
+	was := word()
+	if a := program.call(t, http.MethodPost, "/api/hosts", map[string]any{"name": "nas", "join": false}); a.status != http.StatusCreated {
+		t.Fatalf("answered %d %s", a.status, a.body)
+	}
+	now := word()
+	for now["hosts"] == was["hosts"] { // a word that only says that the line is there
+		now = word()
+	}
+	if len(was) != 2 || now["runs"] != was["runs"] {
+		t.Errorf("the lists were at %v and are at %v, want hosts alone to have moved", was, now)
+	}
+	from := time.Now()
+	if err := stop(); err != nil || time.Since(from) > 8*time.Second {
+		t.Errorf("stopped with %v after %s, want it at once; log:\n%s", err, time.Since(from), out)
 	}
 }
 

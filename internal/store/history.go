@@ -154,15 +154,26 @@ func (h *HistoryTx) PutRun(r *Run) error {
 		ended_at = excluded.ended_at, seen_at = excluded.seen_at, cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes`,
 		r.ID, r.Key, r.RunID, r.Scope, r.Repository, r.WorkflowRef, r.Job, r.Event, r.Profile, r.Host, r.Runner, r.Result, r.ResultText, r.Exit, r.ExitCode,
 		r.WaitReason, r.WaitMS, r.DurationMS, ms(r.QueuedAt), ms(r.AssignedAt), ms(r.StartedAt), ms(r.FinishedAt), ms(r.ExitedAt), ms(r.EndedAt), ms(r.SeenAt),
-		u.cpu, u.ran, u.memory); err != nil || r.ID != 0 {
+		u.cpu, u.ran, u.memory); err != nil {
 		return err
 	}
-	return h.t.QueryRowContext(h.t.ctx, `select last_insert_rowid()`).Scan(&r.ID)
+	if r.ID == 0 {
+		if err := h.t.QueryRowContext(h.t.ctx, `select last_insert_rowid()`).Scan(&r.ID); err != nil {
+			return err
+		}
+	}
+	if r.EndedAt.IsZero() { // which the list does not show yet
+		return nil
+	}
+	return h.t.moved(ListRuns)
 }
 
 // DeleteRun deletes run id's row and its evidence.
 func (h *HistoryTx) DeleteRun(id uint64) error {
-	return h.t.exec(`delete from runs where id = ?`, id)
+	if err := h.t.exec(`delete from runs where id = ?`, id); err != nil {
+		return err
+	}
+	return h.t.moved(ListRuns)
 }
 
 // RunOfRunner answers the run the runner named name took.
@@ -177,9 +188,12 @@ func (h *HistoryTx) OpenRuns(host string) ([]Run, error) {
 
 // PutBlob writes run id's evidence. The run has to be there.
 func (h *HistoryTx) PutBlob(id uint64, b *Blob) error {
-	return h.t.exec(`insert into run_evidence(run, stored_at, log, archive, blocked) values(?, ?, ?, ?, ?)
+	if err := h.t.exec(`insert into run_evidence(run, stored_at, log, archive, blocked) values(?, ?, ?, ?, ?)
 		on conflict(run) do update set stored_at = excluded.stored_at, log = excluded.log, archive = excluded.archive, blocked = excluded.blocked`,
-		id, ms(b.StoredAt), b.Log, b.Diag, strings.Join(b.Blocked, "\n"))
+		id, ms(b.StoredAt), b.Log, b.Diag, strings.Join(b.Blocked, "\n")); err != nil {
+		return err
+	}
+	return h.t.moved(ListRuns)
 }
 
 // Blob answers run id's evidence.
@@ -256,23 +270,23 @@ func (s *Store) Retain(ctx context.Context, r *Retention) error {
 		return err
 	}
 	for _, d := range []struct {
-		query string
-		args  []any
+		list, query string
+		args        []any
 	}{
-		{`delete from run_evidence where run = (select run from run_evidence where stored_at < ? order by stored_at limit 1)`, []any{ms(r.Evidence)}},
-		{`delete from run_evidence where run = (select e.run from runs r join run_evidence e on e.run = r.id
+		{ListRuns, `delete from run_evidence where run = (select run from run_evidence where stored_at < ? order by stored_at limit 1)`, []any{ms(r.Evidence)}},
+		{ListRuns, `delete from run_evidence where run = (select e.run from runs r join run_evidence e on e.run = r.id
 			where coalesce(r.ended_at, r.seen_at) < ? limit 1)`, []any{ms(r.Runs)}},
-		{`delete from early_exits where runner = (select runner from early_exits where exited_at < ? limit 1)`, []any{ms(r.Exits)}},
-		{`delete from runs where id in (select id from runs where ended_at is null and runner = '' and seen_at < ? limit 500)`, []any{ms(r.Never)}},
-		{`delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs)}},
-		{`delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
-		{`delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},
-		{`delete from joins where hash in (select hash from joins where expires_at < ? limit 500)`, []any{ms(r.Joins)}},
-		{`delete from journal where id in (select id from journal where done_at < ? order by done_at limit 500)`, []any{ms(r.Journal)}},
-		{`delete from journal where id in (select id from journal where id <= (select id from journal order by id desc limit 1 offset ?) order by id limit 500)`, []any{r.JournalRows}},
-		{`delete from host_seen where host not in (select value from json_each(?))`, []any{held}},
+		{"", `delete from early_exits where runner = (select runner from early_exits where exited_at < ? limit 1)`, []any{ms(r.Exits)}},
+		{ListRuns, `delete from runs where id in (select id from runs where ended_at is null and runner = '' and seen_at < ? limit 500)`, []any{ms(r.Never)}},
+		{ListRuns, `delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs)}},
+		{"", `delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
+		{"", `delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},
+		{"", `delete from joins where hash in (select hash from joins where expires_at < ? limit 500)`, []any{ms(r.Joins)}},
+		{ListJournal, `delete from journal where id in (select id from journal where done_at < ? order by done_at limit 500)`, []any{ms(r.Journal)}},
+		{ListJournal, `delete from journal where id in (select id from journal where id <= (select id from journal order by id desc limit 1 offset ?) order by id limit 500)`, []any{r.JournalRows}},
+		{"", `delete from host_seen where host not in (select value from json_each(?))`, []any{held}},
 	} {
-		if err := s.pieces(ctx, d.query, d.args...); err != nil {
+		if err := s.pieces(ctx, d.list, d.query, d.args...); err != nil {
 			return err
 		}
 	}

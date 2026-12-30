@@ -170,7 +170,7 @@ func TestEveryAnswerAboutAFinishedJobHasItsShape(t *testing.T) {
 	a := newApp(t)
 	a.ran(t)
 	a.saved(t, written)
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "runs.list", Request: a.request(t, http.MethodGet, "/runs?limit=1", "")},
 		{Row: "runs.get", Request: a.request(t, http.MethodGet, "/runs/5", "")},
 		{Row: "runs.log", Request: a.request(t, http.MethodGet, "/runs/5/log", "")},

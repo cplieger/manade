@@ -202,7 +202,7 @@ func TestAKeysTextIsNowhere(t *testing.T) {
 func TestEveryAnswerAboutAKeyHasItsShape(t *testing.T) {
 	a := newApp(t)
 	a.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`)
-	httpwiretest.Contract(t, a.api, []httpwiretest.Case{
+	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "connections.list", Request: a.request(t, http.MethodGet, "/connections?limit=1", "")},
 		{Row: "connections.get", Request: a.request(t, http.MethodGet, "/connections/home", "")},
 		{Row: "connections.get", Request: a.request(t, http.MethodGet, "/connections/nobody", "")},

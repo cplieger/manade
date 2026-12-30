@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
@@ -41,6 +42,8 @@ type Options struct {
 	Version string
 	// Log is nil for slog.Default().
 	Log *slog.Logger
+	// seen is what New sets.
+	seen *seen
 	// KeyRate is how fast one key may call, zero for httpserver's own.
 	KeyRate httpserver.KeyedRate
 }
@@ -65,7 +68,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 	}
 	self := httpwire.DescriptionAdapter()
 	t := &httpwire.Table{
-		Prefix: prefix, Catalog: codes.Catalog, Schemes: guard.Schemes(),
+		Prefix: prefix, Catalog: codes.Catalog, Schemes: guard.Schemes(), Lists: scoped(access.RightView),
 		Areas: []httpwire.Area{
 			{Name: "hosts", Description: "The machines that run the jobs, and the codes that they join with."},
 			{Name: "profiles", Description: "The kinds of job: what a job runs in, how much it gets, where it may run and for whom."},
