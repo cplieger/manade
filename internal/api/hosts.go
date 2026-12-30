@@ -419,7 +419,7 @@ func stateOf(s *wire.HostState, h *pool.HostView) {
 	if h.Seen == nil {
 		return
 	}
-	s.Version = h.Seen.Version
+	s.Version, s.Architecture = h.Seen.Version, h.Seen.Architecture
 	if r := h.Seen.Section.Refused; r != nil {
 		for _, e := range r.Errors {
 			s.Refused = append(s.Refused, wire.HostRefusal{Path: e.Path, Reason: e.Message})

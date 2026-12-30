@@ -94,6 +94,9 @@ func (f *findings) container(profile string, c *Container, at string) {
 	if c.User != "" && !userRe.MatchString(c.User) {
 		f.stop(profile, at+".user", errcode.FieldPattern)
 	}
+	if a := c.Architecture; a != "" && !slices.Contains(a.Values(), string(a)) {
+		f.refuse(at+".architecture", errcode.FieldEnum)
+	}
 	// The argv reaches Docker as a JSON list and no shell, so only the
 	// program's path has a shape to hold.
 	if len(c.Command) > 0 && !isHostPath(c.Command[0]) {

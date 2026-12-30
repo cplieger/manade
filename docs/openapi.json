@@ -202,6 +202,13 @@
         ],
         "type": "object"
       },
+      "Architecture": {
+        "enum": [
+          "amd64",
+          "arm64"
+        ],
+        "type": "string"
+      },
       "BinsFrame": {
         "additionalProperties": true,
         "properties": {
@@ -802,6 +809,9 @@
           "allow_root": {
             "type": "boolean"
           },
+          "architecture": {
+            "$ref": "#/components/schemas/Architecture"
+          },
           "capabilities": {
             "items": {
               "type": "string"
@@ -921,6 +931,9 @@
           },
           "allow_root": {
             "type": "boolean"
+          },
+          "architecture": {
+            "$ref": "#/components/schemas/Architecture"
           },
           "capabilities": {
             "items": {
@@ -2965,6 +2978,9 @@
       "HostState": {
         "additionalProperties": true,
         "properties": {
+          "architecture": {
+            "type": "string"
+          },
           "capacity": {
             "$ref": "#/components/schemas/Resources"
           },
@@ -3151,6 +3167,7 @@
       },
       "HostWaitReason": {
         "enum": [
+          "other_architecture",
           "too_small",
           "disconnected",
           "draining",
@@ -7342,6 +7359,7 @@
           "host_not_ready",
           "no_host_serving",
           "too_large",
+          "other_architecture",
           "profile_refuses",
           "no_profile"
         ],

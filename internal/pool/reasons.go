@@ -15,6 +15,7 @@ type HostReason string
 
 // The host reasons, in the order the first that holds is taken.
 const (
+	hostOtherArchitecture  HostReason = "other_architecture"
 	hostTooSmall           HostReason = "too_small"
 	HostDisconnected       HostReason = "disconnected"
 	hostDraining           HostReason = "draining"
@@ -45,6 +46,7 @@ const (
 	jobHostNotReady       JobReason = "host_not_ready"
 	JobNoHostServing      JobReason = "no_host_serving"
 	jobTooLarge           JobReason = "too_large"
+	jobOtherArchitecture  JobReason = "other_architecture"
 	// The two of a job that no profile takes: none has its labels, or the one that has
 	// them may not serve its repository.
 	JobNoProfile      JobReason = "no_profile"
@@ -55,7 +57,7 @@ const (
 // reason a job waited under longest goes to the one nearer running.
 var JobReasons = []JobReason{
 	JobStarting, jobAwaitingAssignment, jobUnassignable, jobScopeNotServed, JobProfileLimit, jobHeldForOlder,
-	JobWaitingForSlot, jobImagePulling, jobProving, jobHostNotReady, JobNoHostServing, jobTooLarge,
+	JobWaitingForSlot, jobImagePulling, jobProving, jobHostNotReady, JobNoHostServing, jobTooLarge, jobOtherArchitecture,
 	JobProfileRefuses, JobNoProfile,
 }
 
@@ -212,15 +214,26 @@ func (g *generation) slotReason(w *Waiting, bi int, a *allocation, used []int, n
 		w.Reason = jobHostNotReady
 	case has(HostDisconnected, hostDraining, HostUnproved):
 		w.Reason = JobNoHostServing
+	case has(hostOtherArchitecture) && !has(hostTooSmall):
+		w.Reason = jobOtherArchitecture
 	default:
 		w.Reason = jobTooLarge
 	}
 }
 
-// hostWait is host h's reason for a job of profile p that a holds no slot
-// for; claimant reports that a holds h for that job's book. A host whose
-// budget waits on its first report is never too small.
+// hostWait is host h's reason for a job of profile p that a holds no slot for. One whose
+// processor is another one never will have one, whatever else it lacks.
 func (g *generation) hostWait(p, h int, a *allocation, claimant bool, now time.Time) HostWait {
+	if ho := g.hosts[h]; ho.st != nil && !g.cfg.Profiles[p].Architecture.Fits(ho.st.Architecture) {
+		return HostWait{Host: ho.cfg.Name, Reason: hostOtherArchitecture}
+	}
+	return g.slotWait(p, h, a, claimant, now)
+}
+
+// slotWait is hostWait's for a host with the processor that p needs; claimant reports that
+// a holds h for that job's book. A host whose budget waits on its first report is never too
+// small.
+func (g *generation) slotWait(p, h int, a *allocation, claimant bool, now time.Time) HostWait {
 	ho, hb := g.hosts[h], &g.l.hosts[h]
 	w := HostWait{Host: ho.cfg.Name}
 	slot := g.l.slot(p, h)

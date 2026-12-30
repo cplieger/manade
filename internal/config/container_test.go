@@ -27,6 +27,8 @@ func TestRulesOfAContainer(t *testing.T) {
 			}
 			p.MaxRunners = 3
 		}, ""},
+		"an ARM machine":          {func(_ *Host, p *Profile) { p.Architecture = "arm64" }, ""},
+		"another machine":         {func(_ *Host, p *Profile) { p.Architecture = "x86_64" }, c + ".architecture: enum"},
 		"no processors":           {func(_ *Host, p *Profile) { p.MilliCPUs = 0 }, "p! " + c + ".milli_cpus: range"},
 		"memory below Docker's":   {func(_ *Host, p *Profile) { p.Memory = 1 << 20 }, "p! " + c + ".memory_bytes: range"},
 		"memory past every bound": {func(h *Host, p *Profile) { h.Room = nil; p.Memory = 1 << 62 }, "p! " + c + ".memory_bytes: range"},

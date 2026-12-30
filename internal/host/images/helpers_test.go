@@ -464,7 +464,8 @@ func newHarness(t *testing.T, h *config.Host, profiles ...*config.Profile) *harn
 	}
 	hs := &harness{d: newFake(), k: newKeep()}
 	hs.cfg = &Config{
-		Daemon: hs.d, Host: h, Refresh: testRefresh, Profiles: profiles, Version: testVersion, Binary: bin,
+		Architecture: "amd64",
+		Daemon:       hs.d, Host: h, Refresh: testRefresh, Profiles: profiles, Version: testVersion, Binary: bin,
 		StateDir: t.TempDir(), Log: slog.New(slog.DiscardHandler), Keep: hs.k.Keep(),
 		Lookup: func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no lookup") },
 	}
