@@ -71,7 +71,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Response: code, Codes: []errcode.Code{codes.HostNotFound, codes.HostAddressUnusable, codes.HostListenerDown},
 		},
 		{
-			Name: "hosts.cancel_join", Method: http.MethodPost, Path: one + "/cancel-join", Access: scoped(signin.RightMachines),
+			Name: "hosts.cancel_join", Method: http.MethodPost, Path: one + "/cancel-join", Access: scoped(signin.RightJoin),
 			Summary: "End a machine's join code", Description: "Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.",
 			Params: params, Response: view, Codes: unknown,
 		},

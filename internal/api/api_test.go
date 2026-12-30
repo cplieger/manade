@@ -253,6 +253,24 @@ func TestEveryCallAsksForItsRight(t *testing.T) {
 	httpwiretest.AccessMatrix(t, table, accesswiretest.Guard(t, signin.Rights()), accesswiretest.Credentials(t, signin.Rights()), accesswiretest.Expect, opts...)
 }
 
+// What lets a machine in or deletes jobs asks the owner for a new sign-in.
+func TestWhatAsksForANewSignIn(t *testing.T) {
+	a := newApp(t)
+	table, _, _, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github, Backups: a.backups, Pool: a.pool})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := []string{"hosts.join", "runs.clear"}
+	for i := range table.Endpoints {
+		if table.Endpoints[i].Access.RecentAuth == httpwire.RecentFullSignIn {
+			left = slices.DeleteFunc(left, func(name string) bool { return name == table.Endpoints[i].Name })
+		}
+	}
+	if len(left) != 0 {
+		t.Errorf("%q take an old sign-in", left)
+	}
+}
+
 func TestEveryAnswerHasItsShape(t *testing.T) {
 	a := newApp(t)
 	var cases []httpwiretest.Case
