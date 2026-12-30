@@ -609,6 +609,37 @@ func TestReloadKeepsAnUnchangedProfile(t *testing.T) {
 	})
 }
 
+// A profile for another processor is not ready, and nothing is asked for it, until its
+// settings say otherwise.
+func TestAProfileForAnotherProcessor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		arm := profileOf("small", "base")
+		arm.Architecture = "arm64"
+		hs := newHarness(t, internetHost(), arm, profileOf("build", "build"))
+		hs.d.serve(baseRef, shipped("sha256:a1", "base", digest(1)))
+		hs.d.serve(buildRef, shipped("sha256:b1", "build", digest(2)))
+		hs.start()
+		defer hs.stop()
+		if s := hs.status(t, "small"); s.Ready || s.Reason != hostapi.ReasonOtherArchitecture || s.Image != baseRef || !strings.Contains(s.Detail, "arm64") {
+			t.Errorf("status = %+v, want it not ready for its processor", s)
+		}
+		if _, ok := hs.forStart("small"); ok || !hs.m.Pull("small") {
+			t.Error("a runner of it starts here, or nobody knows it")
+		}
+		synctest.Wait()
+		if n := len(hs.d.pullsOf(baseRef)); n != 0 || !hs.status(t, "build").Ready {
+			t.Errorf("its image was pulled %d times, want none, and the other profile ready", n)
+		}
+		mine := profileOf("small", "base")
+		mine.Architecture = "amd64"
+		hs.m.Reload(internetHost(), testRefresh, []*config.Profile{mine})
+		synctest.Wait()
+		if s := hs.status(t, "small"); !s.Ready {
+			t.Errorf("status = %+v, want it ready on its own processor", s)
+		}
+	})
+}
+
 func TestACustomImageDeclaresItsAgent(t *testing.T) {
 	const ref = "registry.example/team/runner:1"
 	for name, labels := range map[string]map[string]string{"none": nil, "job process only": {docker.LabelAgentJobProcess: testAgentJob}} {

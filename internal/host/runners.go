@@ -824,7 +824,8 @@ func (r *runnerSet) held() (reason hostapi.Reason, detail string) {
 
 // profileStatus is each profile's readiness: the image manager's, with
 // every profile not ready while the host takes no start, a profile already
-// not ready keeping its own reason after the hold's.
+// not ready keeping its own reason after the hold's. No hold's end helps one for another
+// processor, so that keeps its reason alone.
 func (r *runnerSet) profileStatus() []hostapi.ProfileStatus {
 	st := r.images.Status()
 	r.mu.Lock()
@@ -834,6 +835,9 @@ func (r *runnerSet) profileStatus() []hostapi.ProfileStatus {
 		return st
 	}
 	for i := range st {
+		if st[i].Reason == hostapi.ReasonOtherArchitecture {
+			continue
+		}
 		d := detail
 		if !st[i].Ready {
 			d += "; and " + string(st[i].Reason) + ": " + st[i].Detail

@@ -108,14 +108,18 @@ type WaitReason string
 func (WaitReason) Values() []string {
 	return []string{
 		"starting", "awaiting_assignment", "unassignable", "scope_not_served", "profile_limit", "held_for_older",
-		"waiting_for_slot", "image_pulling", waitsForCheck, "host_not_ready", "no_host_serving", "too_large", "profile_refuses", "no_profile",
+		"waiting_for_slot", "image_pulling", waitsForCheck, "host_not_ready", "no_host_serving", "too_large", otherArchitecture, "profile_refuses", "no_profile",
 	}
 }
+
+// otherArchitecture is the reason of a machine whose processor is not the one that the kind
+// of job names, and of a job that has only such machines.
+const otherArchitecture = "other_architecture"
 
 // HostWaitReason is why a machine does not take a job, a code.
 type HostWaitReason string
 
 // Values are the reasons, the first that holds.
 func (HostWaitReason) Values() []string {
-	return []string{"too_small", "disconnected", "draining", "settings_not_applied", waitsForCheck, "unproved", "not_ready", "image_pulling", "held", "full"}
+	return []string{otherArchitecture, "too_small", "disconnected", "draining", "settings_not_applied", waitsForCheck, "unproved", "not_ready", "image_pulling", "held", "full"}
 }

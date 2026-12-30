@@ -121,6 +121,32 @@ func TestAHostLeavesOutANameNoProfileMayHave(t *testing.T) {
 	checkFindings(t, cfg.Findings, "containers: pattern")
 }
 
+// A key that this version does not know can be a protection, so its profile does not run
+// here. The other profiles do.
+func TestAHostLeavesOutAProfileItCannotRead(t *testing.T) {
+	t.Parallel()
+	good := string(partOf(t, valid()))
+	for name, tc := range map[string]struct{ container, want string }{
+		"a new key":           {`{"image": "base", "walled": true}`, "new! containers[new]: unknown"},
+		"a new key in a list": {`{"image": "base", "tmpfs": [{"path": "/t", "y": 1}]}`, "new! containers[new].tmpfs[0]: unknown"},
+		"another type":        {`{"image": "base", "memory_bytes": "4GiB"}`, "new! containers[new].memory_bytes: malformed"},
+		"no object":           {`"base"`, "new! containers[new]: malformed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			part := strings.Replace(good, `"containers":{`, `"containers":{"new":`+tc.container+`,`, 1)
+			cfg, err := ParsePart(&Self{Name: "h"}, []byte(part))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(cfg.Profiles) != 1 || cfg.Profiles[0].Name != "p" || cfg.Profiles[0].Memory != 4<<30 {
+				t.Errorf("profiles = %+v, want the one it can read", cfg.Profiles)
+			}
+			checkFindings(t, cfg.Findings, tc.want)
+		})
+	}
+}
+
 func TestAPartThatIsRefused(t *testing.T) {
 	t.Parallel()
 	const good = `"network": {"dns": ["1.1.1.1"]}, "image_refresh_ms": 3600000`
@@ -131,13 +157,11 @@ func TestAPartThatIsRefused(t *testing.T) {
 		"a key twice":        {`{"network": {}, "network": {}}`, "network: malformed"},
 		"nothing":            {`{}`, "network.dns: required"},
 		"a new key":          {`{"queue": {}, ` + good + `}`, ": unknown"},
-		"the pool's":         {`{` + good + `, "containers": {"p": {"access": []}}}`, "containers[p]: unknown"},
+		"a profile twice":    {`{` + good + `, "containers": {"p": {}, "p": {}}}`, "containers[p]: malformed"},
 		"a list for a map":   {`{"containers": []}`, "containers: malformed"},
 		"a text for a list":  {`{"network": {"dns": "1.1.1.1"}}`, "network.dns: malformed"},
 		"a name for an IP":   {`{"network": {"dns": ["one.one"]}}`, "network.dns[0]: malformed"},
-		"a unit":             {`{"containers": {"p": {"memory_bytes": "4GiB"}}}`, "containers[p].memory_bytes: malformed"},
-		"in a list":          {`{"containers": {"p": {"tmpfs": [{"path": "/t", "y": 1}]}}}`, "containers[p].tmpfs[0]: unknown"},
-		"under another name": {`{"containers": {"P Q": {"y": 1}}}`, "containers[*]: unknown"},
+		"under another name": {`{"containers": {"P Q": {}, "P Q": {}}}`, "containers[*]: malformed"},
 		"an address by name": {`{` + good + `, "host_address": "cp.example:7464"}`, "host_address: pattern"},
 		"an open port":       {`{` + good + `, "host_address": "10.0.0.50:7464", "network": {"dns": ["1.1.1.1"], "egress": {"allow": [{"to": "10.0.0.50", "protocol": "tcp", "ports": ["445"]}]}}}`, "network: malformed"},
 	} {
