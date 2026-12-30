@@ -73,6 +73,16 @@ func TestAdminUsage(t *testing.T) {
 	}
 }
 
+func TestTheListOfCommands(t *testing.T) {
+	var stderr bytes.Buffer
+	runAdmin(nil, io.Discard, &stderr)
+	for _, name := range []string{"host-token", "setup-token", "temporary-password", "reset-second-factor", "relink-oidc", "create-key"} {
+		if !strings.Contains(stderr.String(), "\n  manade admin "+name) {
+			t.Errorf("the list has no %s: %s", name, &stderr)
+		}
+	}
+}
+
 func TestAdminHostTokenPrintsTheTokenOnce(t *testing.T) {
 	a := &tokenAsks{}
 	serveAdmin(t, a)
@@ -126,9 +136,9 @@ func TestAdminWithNoControlPlane(t *testing.T) {
 	}
 }
 
-// The running control plane serves host-token on its admin socket. Its
-// first-boot settings carry no installation.host_address, so the token is refused
-// with the setting to set.
+// The running control plane serves host-token on its admin socket, and the commands for
+// the accounts beside it. Its first-boot settings carry no installation.host_address, so
+// the token is refused with the setting to set.
 func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	useSocket(t)
@@ -139,6 +149,9 @@ func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "host_address_unusable: installation.host_address is empty: set it to") {
 		t.Errorf("manade admin host-token = %d, stdout %q, stderr %q; want 1 asking to set installation.host_address", code, stdout.String(), stderr.String())
+	}
+	if code, said := onTheServer(t, out, "setup-token"); code == "" || strings.Contains(said, code) || strings.Contains(out.String(), code) {
+		t.Errorf("the code for the first setup is %q, with %q beside it; want it on the standard output alone", code, said)
 	}
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
