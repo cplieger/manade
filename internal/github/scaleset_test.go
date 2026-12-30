@@ -217,9 +217,11 @@ func TestDelete(t *testing.T) {
 	})
 	t.Run("jobs wait there", func(t *testing.T) {
 		b, _, del := setup(t, "acme/app")
-		b.do(func(b *broker) { b.sets[1].assigned = 1 })
-		if err := del(1); !errors.Is(err, ErrHasJobs) {
-			t.Errorf("Delete under a job that waits = %v, want ErrHasJobs", err)
+		for _, jobs := range []int{1, -1} {
+			b.do(func(b *broker) { b.sets[1].assigned = jobs })
+			if err := del(1); !errors.Is(err, ErrHasJobs) {
+				t.Errorf("Delete with %d jobs that wait, or no word on them = %v, want ErrHasJobs", jobs, err)
+			}
 		}
 		b.do(func(b *broker) {
 			if b.sets[1] == nil {
