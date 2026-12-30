@@ -151,7 +151,7 @@ func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 		t.Errorf("manade admin host-token = %d, stdout %q, stderr %q; want 1 asking to set installation.host_address", code, stdout.String(), stderr.String())
 	}
 	if code, said := onTheServer(t, out, "setup-token"); code == "" || strings.Contains(said, code) || strings.Contains(out.String(), code) {
-		t.Errorf("the code for the first setup is %q, with %q beside it; want it on the standard output alone", code, said)
+		t.Error("want the code for the first setup on the standard output, and nowhere else")
 	}
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())
