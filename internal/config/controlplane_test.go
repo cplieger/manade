@@ -42,8 +42,8 @@ func TestLoadControlPlaneKeyPath(t *testing.T) {
 		clearControlPlaneEnv(t)
 		t.Setenv("DATA_DIR", "/srv/manade")
 		cp, err := LoadControlPlane()
-		if err != nil || cp.KeyPath != "/srv/manade/keys/key" {
-			t.Errorf("KeyPath = %v, %v; want /srv/manade/keys/key", cp, err)
+		if err != nil || cp.KeyPath != "/srv/manade/keys/manade.key" {
+			t.Errorf("KeyPath = %v, %v; want /srv/manade/keys/manade.key", cp, err)
 		}
 	})
 	t.Run("set", func(t *testing.T) {

@@ -42,5 +42,6 @@ func run(root string) (err error) {
 	}
 	return errors.Join(
 		write(product, wirespec.ProductDocument, wirespec.ProductReferenceHTML, wirespec.ProductReferenceMD),
-		write(host, wirespec.HostDocument, wirespec.HostReferenceHTML, wirespec.HostReferenceMD))
+		write(host, wirespec.HostDocument, wirespec.HostReferenceHTML, wirespec.HostReferenceMD),
+	)
 }
