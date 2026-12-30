@@ -111,7 +111,7 @@ func CheckName(ctx context.Context, lookup Lookup) error {
 	if err == nil {
 		err = connerr.Fixed("no address")
 	}
-	return fmt.Errorf("netsetup: %s did not resolve through the host's resolver, which forwards to network.dns: %w; list resolvers the host can reach on port 53",
+	return fmt.Errorf("netsetup: %s did not resolve through the host's resolver, which forwards to network.dns, where resolvers have to stand that the host can reach on port 53: %w",
 		egress.GitHubAPI, connerr.Wrap("the lookup", err))
 }
 

@@ -158,9 +158,9 @@ func (o *ownAddresses) ended(err error) {
 	}
 	o.told = true
 	if o.known {
-		o.log.Warn("The machine's own address could not be asked for in the last hour; the ones known stay blocked for jobs", "cause", err)
+		o.log.Warn("The machine's own address could not be asked for in the last hour; the ones known stay blocked for jobs", "error", err)
 	} else {
-		o.log.Warn("The machine's own address is not known, so the host starts no job", "cause", err, "remedy", ownRemedy)
+		o.log.Warn("The machine's own address is not known, so the host starts no job", "error", err, "remedy", ownRemedy)
 	}
 }
 

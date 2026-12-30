@@ -186,6 +186,30 @@ func TestSourceRunRefreshesEverySixHours(t *testing.T) {
 	})
 }
 
+// GitHub counts the questions without a sign-in by address, which many can share. A machine
+// that starts for the first time then says so, and not that the cause is unknown.
+func TestGitHubsLimitIsNamed(t *testing.T) {
+	for i, tc := range []struct {
+		name string
+		wire metaWire
+	}{
+		{"GitHub refuses", metaWire{remaining: 50, refuses: true}},
+		{"nothing is left to ask with", metaWire{remaining: 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { // whose hour ends before that of the other tests begins
+				time.Sleep(time.Duration(i) * 2 * time.Hour)
+				fetch := FetchGitHub(forgeapi.WithRetries(0), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithWireTransport(&tc.wire))
+				err := NewSource(fetch, savedPath(t), slog.New(slog.DiscardHandler)).Start(t.Context())
+				const want = "there is no saved copy, and the read failed: GitHub takes no more questions from this address for up to an hour"
+				if asked := slices.Contains(tc.wire.sent, egress.GitHubAPI+" /meta"); err == nil || err.Error() != want || asked != tc.wire.refuses {
+					t.Errorf("Start = %v after %q, want %q", err, tc.wire.sent, want)
+				}
+			})
+		})
+	}
+}
+
 func TestFetchGitHub(t *testing.T) {
 	t.Run("reads the list anonymously over one client", func(t *testing.T) {
 		f := githubtest.New(t, forgeapi.ProductGitHubCom)
@@ -258,6 +282,8 @@ func TestFetchGitHub(t *testing.T) {
 type metaWire struct {
 	sent      []string
 	remaining int
+	// refuses has it answer the list with GitHub's word on the limit.
+	refuses bool
 }
 
 func (w *metaWire) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -270,12 +296,16 @@ func (w *metaWire) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		body = string(b)
 	}
+	status, left := http.StatusOK, w.remaining
+	if w.refuses && strings.HasSuffix(r.URL.Path, "/meta") {
+		status, left, body = http.StatusForbidden, 0, `{"message": "API rate limit exceeded for 203.0.113.7."}`
+	}
 	h := http.Header{}
 	h.Set("Content-Type", "application/json")
 	h.Set("X-GitHub-Request-Id", "1")
 	h.Set("X-RateLimit-Resource", "core")
 	h.Set("X-RateLimit-Limit", "60")
-	h.Set("X-RateLimit-Remaining", strconv.Itoa(w.remaining))
+	h.Set("X-RateLimit-Remaining", strconv.Itoa(left))
 	h.Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10))
-	return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	return &http.Response{StatusCode: status, Header: h, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }
