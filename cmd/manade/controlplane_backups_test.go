@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,6 +89,31 @@ func TestABackupIsMadeAndComesBack(t *testing.T) {
 	}
 	if last, ok, err := saved.Last(t.Context()); err != nil || !ok || last.Refused != "" || last.Ended.IsZero() || last.Who != "alice" {
 		t.Errorf("the last change is %+v, %v, %v; want it done, for alice", last, ok, err)
+	}
+}
+
+// The backups have what the store has, so a folder of theirs that everybody can read is told.
+func TestAFolderOfBackupsForAllIsTold(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	useSocket(t)
+	folder := filepath.Join(dir, "backups")
+	if err := errors.Join(os.Mkdir(folder, 0o700), os.Chmod(folder, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	out, stop := startControlPlane(t)
+	const told = `manade_condition{code="data_reach_wide",id="backups:folder"} 1`
+	for wait := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		_, got := opsGet(t, out, http.MethodGet, "/metrics", "")
+		if strings.Contains(got, told) {
+			break
+		}
+		if time.Now().After(wait) {
+			t.Fatalf("no %s among:\n%s", told, got)
+		}
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("the control plane ended with %d", code)
 	}
 }
 

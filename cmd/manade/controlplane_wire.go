@@ -101,6 +101,7 @@ func factsNow(ctx context.Context, st *store.Store, f *status.Facts) (*status.Fa
 		return nil, err
 	}
 	f.Known, f.Reach = &known, st.Reach()
+	f.Reach["backups"] = f.Backups.Reach
 	f.Files, err = st.Files(ctx)
 	return f, err
 }
