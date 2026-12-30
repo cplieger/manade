@@ -10,7 +10,7 @@ require (
 	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.9
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.133
 	github.com/cplieger/go/apptest v1.0.0-dev.31
-	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.18
+	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.19
 	github.com/cplieger/go/core v1.0.0-dev.4
 	github.com/cplieger/go/health/v2 v2.1.0-dev.19
 	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.2
