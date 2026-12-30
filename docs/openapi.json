@@ -27113,12 +27113,12 @@
         "security": [
           {
             "session": [
-              "backups"
+              "settings"
             ]
           },
           {
             "key": [
-              "backups"
+              "settings"
             ]
           }
         ],
@@ -27128,7 +27128,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "backups"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-changes": [
@@ -28237,12 +28237,12 @@
         "security": [
           {
             "session": [
-              "backups"
+              "settings"
             ]
           },
           {
             "key": [
-              "backups"
+              "settings"
             ]
           }
         ],
@@ -28252,7 +28252,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "backups"
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-resend": {
@@ -47796,9 +47796,10 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "auth_recent_auth_required",
+                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
-                        "auth_forbidden",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -47813,9 +47814,10 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "auth_recent_auth_required",
+              "person_required",
               "auth_right_required",
               "auth_https_required",
-              "auth_forbidden",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -47938,29 +47940,6 @@
               "unsupported_media_type"
             ]
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "rate_limited"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Too Many Requests",
-            "x-error-codes": [
-              "rate_limited"
-            ]
-          },
           "500": {
             "content": {
               "application/json": {
@@ -48065,11 +48044,6 @@
             "session": [
               "history"
             ]
-          },
-          {
-            "key": [
-              "history"
-            ]
           }
         ],
         "summary": "Delete finished jobs",
@@ -48077,10 +48051,16 @@
           "runs"
         ],
         "x-access": {
-          "class": "scoped",
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "full_sign_in",
           "scope": "history"
         },
         "x-max-body-bytes": 65536,
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
         "x-resend": {
           "by": "never"
         }

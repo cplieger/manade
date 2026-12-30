@@ -25,7 +25,6 @@ const (
 	RightLogs     = "logs"
 	RightMachines = "machines"
 	RightHistory  = "history"
-	RightBackups  = "backups"
 )
 
 // Rights are what a person or a key may do in manade, in the order a form shows them.
@@ -38,8 +37,7 @@ func Rights() []account.Right {
 		{Name: RightMachines, Label: "Add and remove machines", Allows: "Let a machine run jobs, set what its jobs can reach, and take it away."},
 		{Name: access.RightConnections},
 		{Name: access.RightCommands, Allows: "Give a kind of job the rights of the machine it runs on: its Docker, its folders, or all of it."},
-		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, and set how long they are kept."},
-		{Name: RightBackups, Label: "Make backups", Allows: "Have manade make a backup now, as a script does before an update. The oldest one made this way goes once there are more than are kept."},
+		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, for a person who has just signed in, and set how long they are kept."},
 		{Name: access.RightUsers},
 		{Name: access.RightAPIKeys},
 	}
@@ -87,7 +85,10 @@ func Open(ctx context.Context, o *Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	rules := account.Rules{SetupTokenRequired: codeNeeded(o.Older), KeyPrefix: "manade_"}
+	rules := account.Rules{
+		SetupTokenRequired: codeNeeded(o.Older), KeyPrefix: "manade_",
+		RequireSecondFactor: true, MaxSessionsPerUser: 50, ForbiddenWords: []string{"manade"},
+	}
 	s, err := account.New(ctx, account.Config{
 		Store: people, Policy: account.RightsPolicy{}, Authenticator: authn, Hasher: hasher, Limiter: limiter,
 		Rules: func() account.Rules { return rules }, TOTP: account.TOTPConfig{Sealer: codes, Issuer: "manade"},

@@ -35,6 +35,7 @@ import (
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -54,6 +55,7 @@ type app struct {
 	names    httpserver.CredentialNames
 	dir      string
 	key      string
+	session  string // of the owner, who has just signed in
 	owner    int64
 }
 
@@ -66,13 +68,22 @@ func newApp(t *testing.T) *app {
 			t.Error(err)
 		}
 	})
-	in, err := a.people.SetupWithPassword(t.Context(), account.Client{Secure: true, Peer: netip.MustParseAddr("192.0.2.1"), Direct: true}, account.SetupPassword{
+	at := account.Client{Secure: true, Peer: netip.MustParseAddr("192.0.2.1"), Direct: true}
+	in, err := a.people.SetupWithPassword(t.Context(), at, account.SetupPassword{
 		Token: a.setupToken(t), Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase"),
 	})
+	if err != nil || in.Pending == nil {
+		t.Fatalf("the setup answers %+v, %v; want a second factor asked for", in, err)
+	}
+	app, err := a.people.PendingTOTPBegin(t.Context(), at, in.Pending.Ticket)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.owner = in.SignedIn.User.ID
+	made, err := a.people.PendingTOTPFinish(t.Context(), at, in.Pending.Ticket, signintest.Code(t, app.URI.Reveal(), time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.owner, a.session = made.SignedIn.User.ID, made.SignedIn.Token.Reveal()
 	a.key = a.newKey(t, "all", rightNames()...)
 	return a
 }
@@ -203,6 +214,21 @@ func (a *app) by(t *testing.T, key, method, path, body string) *http.Request {
 	}
 	if method != http.MethodGet {
 		r.Header.Set("Wire-Version", "1.0")
+	}
+	return r
+}
+
+// person is the request of the owner in their browser.
+func (a *app) person(t *testing.T, method, path, body string) *http.Request {
+	t.Helper()
+	r := a.request(t, method, path, body)
+	r.Header.Del("Authorization")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	for _, name := range a.names.Cookies {
+		r.AddCookie(&http.Cookie{Name: name, Value: a.session}) //nolint:gosec // a request's
+	}
+	if path != "/auth/me" {
+		r.Header.Set("Account-Expect", a.serve(a.person(t, http.MethodGet, "/auth/me", "")).Header().Get("Account-Hint"))
 	}
 	return r
 }

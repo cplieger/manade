@@ -153,3 +153,9 @@ var everybody = []string{accesswire.SchemeSession, accesswire.SchemeKey}
 func scoped(right string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Scoped, Scope: right, Schemes: everybody}
 }
+
+// byPerson is for a person with right who has just signed in in full, and for no key: what
+// cannot be undone.
+func byPerson(right string) httpwire.Access {
+	return httpwire.Access{Class: httpwire.Session, Scope: right, PersonOnly: true, RecentAuth: httpwire.RecentFullSignIn, Schemes: []string{accesswire.SchemeSession}}
+}

@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/signin"
+	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/wire"
 )
 
@@ -170,7 +171,7 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 	first := map[string]string{"username": "alice@home.example", "password": "a long enough passphrase"}
 	refusal(t, person.call(t, http.MethodPost, "/api/auth/setup/password", first, "Account-Expect", ""), http.StatusUnauthorized, "auth_setup_token_required")
 	first["token"] = code
-	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", first, "Account-Expect", ""), http.StatusOK)
+	person.twoFactors(t, person.call(t, http.MethodPost, "/api/auth/setup/password", first, "Account-Expect", ""))
 	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
 	key := func(label string, rights ...string) *caller {
 		made := read[accesshttp.KeyCreatedResponse](t, person.call(t, http.MethodPost, "/api/auth/apikeys", map[string]any{"label": label, "rights": rights}, "Account-Expect", hint), http.StatusCreated)
@@ -353,12 +354,24 @@ func TestAPageHearsThatAListHasChanged(t *testing.T) {
 	}
 }
 
+// twoFactors goes on from a's sign-in with a password: manade asks for a second factor, and
+// the person's authenticator app shows its first code.
+func (c *caller) twoFactors(t *testing.T, a reply) {
+	t.Helper()
+	in := read[accesshttp.SignInOutcome](t, a, http.StatusOK)
+	if in.Pending == nil {
+		t.Fatalf("the password alone signs in: %s", a.body)
+	}
+	app := read[accesshttp.PendingTOTPBeginResponse](t, c.call(t, http.MethodPost, "/api/auth/pending/totp/begin", map[string]string{"ticket": in.Pending.Ticket}, "Account-Expect", ""), http.StatusOK)
+	read[any](t, c.call(t, http.MethodPost, "/api/auth/pending/totp/finish", map[string]string{"ticket": in.Pending.Ticket, "code": signintest.Code(t, app.URI, time.Now())}, "Account-Expect", ""), http.StatusOK)
+}
+
 // setUp makes the control plane somebody's, by the code from the server, and answers a
 // program of theirs that may do everything.
 func setUp(t *testing.T, out *syncBuffer, dir, code string) *caller {
 	t.Helper()
 	person, _ := ports(t, out, dir)
-	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""), http.StatusOK)
+	person.twoFactors(t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""))
 	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
 	var rights []string
 	for _, r := range signin.Rights() {

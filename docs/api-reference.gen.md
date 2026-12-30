@@ -3281,9 +3281,9 @@ Read how an attempt went
 
 Answers whether the backup is made. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made.
 
-Access\: an API key with scope `backups`
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `backups` or `key` (HTTP bearer) with scope `backups`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -3404,9 +3404,9 @@ Make a backup now
 
 Begins a backup and answers the name of the attempt. Read that attempt until it has ended. An API key makes one in five minutes.
 
-Access\: an API key with scope `backups`
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `backups` or `key` (HTTP bearer) with scope `backups`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -5588,9 +5588,11 @@ Delete finished jobs
 
 Deletes the jobs that ended before a time, with what they left, and answers how many they were. They do not come back. A repeat deletes those that ended before that time and were not there yet.
 
-Access\: an API key with scope `history`
+Access\: a signed-in session with scope `history`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `history` or `key` (HTTP bearer) with scope `history`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `history`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -5615,13 +5617,12 @@ Errors of runs.clear
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |

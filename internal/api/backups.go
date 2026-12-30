@@ -6,11 +6,8 @@ import (
 	"log/slog"
 
 	"github.com/cplieger/access"
-	"github.com/cplieger/access/accesswire"
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/backupapi"
-	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -31,10 +28,10 @@ func NewBackups(all *backup.Backups, c *backup.Config, on *BackupsOn) (*backupap
 	return backupapi.New(backupapi.Config{
 		Backups: all, Store: c.Store, Open: c.Open, Dir: c.Dir, Place: on.Place,
 		Section: backupapi.Section(), SettingsFile: c.App, // whose file has its name
-		Read: scoped(access.RightView), Make: scoped(signin.RightBackups),
+		Read: scoped(access.RightView), Make: scoped(access.RightSettings),
 		// It can give a kind of job any right and serve any repository, so it is for whoever
 		// may do everything.
-		Restore: httpwire.Access{Class: httpwire.Session, Scope: access.RightUsers, PersonOnly: true, RecentAuth: httpwire.RecentFullSignIn, Schemes: []string{accesswire.SchemeSession}},
+		Restore: byPerson(access.RightUsers),
 		Who:     who, Restart: on.Restart, Changes: "backups",
 		Before: func(ctx context.Context, a backupapi.Act) error {
 			by := actor(ctx)

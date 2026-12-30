@@ -137,7 +137,9 @@ func TestAListSaysThatItHasChanged(t *testing.T) {
 	l.expect("it has ended", "jobs", "runs")
 	history(func(h *store.HistoryTx) error { return h.PutBlob(1, &store.Blob{StoredAt: ended, Log: "text"}) })
 	l.expect("what it left is kept", "runs")
-	asks("/runs/clear", `{"before":"2100-01-01T00:00:00Z"}`, http.StatusOK)
+	if w := l.serve(l.person(t, http.MethodPost, "/runs/clear", `{"before":"2100-01-01T00:00:00Z"}`)); w.Code != http.StatusOK {
+		t.Fatalf("clearing the history: %d %s", w.Code, w.Body)
+	}
 	l.expect("the finished jobs are cleared", "journal", "runs")
 	if err := l.store.PutCredential(t.Context(), &store.Credential{Key: "spare", Name: "Spare", Kind: store.CredentialToken, Binding: 9, Sealed: "sealed"}); err != nil {
 		t.Fatal(err)

@@ -31,6 +31,23 @@ func open(t *testing.T, db *sqlitestore.DB, key *sealed.Sealer) error {
 	return err
 }
 
+// A password alone signs nobody in, and none can hold the name of the app.
+func TestWhatTheSignInAsksFor(t *testing.T) {
+	s, err := signin.Open(t.Context(), &signin.Options{DB: newDB(t), Secrets: settings.NewSecrets(sealed.NewEphemeral()), Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close(t.Context()) }()
+	home := account.Client{Host: "192.168.177.2:29260", Secure: true, Direct: true, Peer: netip.MustParseAddr("192.168.177.20")}
+	if _, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("manade manade 2027")}); err == nil {
+		t.Error("the app's own name is a password")
+	}
+	in, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase")})
+	if err != nil || in.Pending == nil || in.Pending.Next != account.NextEnrol {
+		t.Errorf("the setup answers %+v, %v; want a second factor asked for", in, err)
+	}
+}
+
 func TestTheTableAndItsQueries(t *testing.T) {
 	db := newDB(t)
 	storetest.Rules(t, signin.Part)
