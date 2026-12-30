@@ -139,6 +139,8 @@ var errLink = errors.New("fake: the link is down")
 type fakeHost struct {
 	// runner is the version of GitHub's runner in its images.
 	runner string
+	// arch is its processor.
+	arch string
 	// notUp, set, is a host waiting for its first section or booting it:
 	// its status says so and every other call answers notUp.
 	notUp    error
@@ -244,7 +246,8 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 		sec.Refused = &hostapi.SectionRefusal{Hash: f.refused}
 	}
 	st := hostapi.Status{
-		InstanceID: f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
+		Architecture: f.arch,
+		InstanceID:   f.instance(), PolicyHash: cmp.Or(f.policy, "policy"), PolicyNarrowedFrom: f.narrowed,
 		Section:       sec,
 		Limits:        hostapi.HostLimits{MilliCPUs: hostapi.Quantity(max(h.Budget().MilliCPUs, 64000)), Memory: 1 << 50},
 		Memory:        hostapi.MemoryStatus{Limit: 1 << 50, Admissible: 1 << 49, Reserve: 1 << 28},

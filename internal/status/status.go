@@ -342,7 +342,7 @@ func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding, ex
 		if len(stopped[name]) > 0 || !used {
 			continue
 		}
-		if why := unready(&f.Pool, name, excused); why != "" {
+		if why := f.unready(name, excused); why != "" {
 			cs.add(codeProfileNotReady, name, time.Time{}).SetText(factReason, health.Text(why))
 		}
 		if runner, ends := f.endingRunner(name, excused); !ends.IsZero() && time.Until(ends) < runnerNotice {
@@ -378,11 +378,16 @@ func (f *Facts) endingRunner(name string, excused map[string]bool) (runner strin
 
 // unready is why no host can start a job of the profile name, empty where one can, or
 // where all that could are excused.
-func unready(snap *pool.Snapshot, name string, excused map[string]bool) string {
-	why := reasonNoHost
-	for i := range snap.Hosts {
-		h := &snap.Hosts[i]
+func (f *Facts) unready(name string, excused map[string]bool) string {
+	why, needs := reasonNoHost, f.Known.Settings.Settings.Profiles[name].Architecture
+	other := false
+	for i := range f.Pool.Hosts {
+		h := &f.Pool.Hosts[i]
 		if !slices.Contains(h.Profiles, name) {
+			continue
+		}
+		if h.Seen != nil && h.Seen.Architecture != "" && !needs.Fits(h.Seen.Architecture) {
+			other = true
 			continue
 		}
 		reason := unreadyOn(h, name)
@@ -395,6 +400,9 @@ func unready(snap *pool.Snapshot, name string, excused map[string]bool) string {
 		if why == reasonNoHost || why == "" || why == reasonNoHostReady && reason != "" {
 			why = reason
 		}
+	}
+	if why == reasonNoHost && other {
+		return string(hostapi.ReasonOtherArchitecture)
 	}
 	return why
 }

@@ -79,6 +79,20 @@ func TestEachHostReasonAndTheJobReasonItGives(t *testing.T) {
 			cfg.Profiles[0].MilliCPUs = 16000
 			r.apply(cfg)
 		}},
+		{name: "otherArchitecture", host: hostOtherArchitecture, job: jobOtherArchitecture, set: func(_ *testing.T, r *rig) {
+			r.hosts[0].set(func(f *fakeHost) { f.arch, f.notReady["small"], f.reasons["small"] = "arm64", true, hostapi.ReasonOtherArchitecture })
+			cfg := cloneConfig(r.cfg)
+			cfg.Profiles[0].Architecture = "amd64"
+			r.apply(cfg)
+		}},
+		{name: "otherArchitectureAndGone", host: hostOtherArchitecture, job: jobOtherArchitecture, set: func(_ *testing.T, r *rig) {
+			r.hosts[0].set(func(f *fakeHost) { f.arch, f.notReady["small"], f.reasons["small"] = "arm64", true, hostapi.ReasonOtherArchitecture })
+			cfg := cloneConfig(r.cfg)
+			cfg.Profiles[0].Architecture = "amd64"
+			r.apply(cfg)
+			r.pass()
+			r.hosts[0].set(func(f *fakeHost) { f.disconnected = true })
+		}},
 		{name: "disconnected", host: HostDisconnected, job: JobNoHostServing, set: func(_ *testing.T, r *rig) {
 			r.hosts[0].set(func(f *fakeHost) { f.disconnected = true })
 		}},
