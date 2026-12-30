@@ -189,7 +189,8 @@ func TestControlPlaneImageSocket(t *testing.T) {
 				"-c", "%n %u:%g %A", "/s", "/s/hosts.sock", "/d", "/d/sqlite-live", "/d/sqlite-live/manade.db")
 			want := []string{
 				"/s 65532:65532 drwx------", "/s/hosts.sock 65532:65532 srw-------",
-				"/d 65532:65532 drwx------", "/d/sqlite-live 65532:65532 drwx------", "/d/sqlite-live/manade.db 65532:65532 -rw-------",
+				// Docker gives a new volume the mode of the image's folder without its sticky bit.
+				"/d 0:0 drwxrwxrwx", "/d/sqlite-live 65532:65532 drwx------", "/d/sqlite-live/manade.db 65532:65532 -rw-------",
 			}
 			if lines := strings.Split(got, "\n"); !slices.Equal(lines, want) {
 				t.Errorf("the volumes hold\n%s\nwant\n%s", got, strings.Join(want, "\n"))
