@@ -115,10 +115,20 @@ func TestAListSaysThatItHasChanged(t *testing.T) {
 		}
 	}
 	l.expect("nothing happens")
-	l.waits(waitingJob)
-	l.expect("a job waits", "jobs", "status")
+	first := waitingJob
+	first.Name, first.Created = "lint", ended.Add(-time.Hour)
+	l.waits(waitingJob, first) // the page sorts them, the pool does not
+	l.expect("two jobs wait", "jobs", "status")
+	if w := l.serve(l.request(t, http.MethodGet, "/jobs?offers=true", "")); w.Code != http.StatusOK {
+		t.Fatalf("answered %d %s", w.Code, w.Body)
+	}
+	l.expect("a page reads them")
 	asks("/hosts", `{"name":"nas","join":false}`, http.StatusCreated)
-	l.expect("a machine is added", "hosts", "journal")
+	l.looked()
+	if got := l.moved(); !slices.Contains(got, "hosts") || !slices.Contains(got, "journal") || slices.Contains(got, "runs") {
+		t.Errorf("a machine is added: %q have changed, want hosts and the journal, and no finished job", got)
+	}
+	l.was = l.now() // others say for a moment that the pool does not run by this save yet
 	run := store.Run{ID: 1, Repository: "alice/app", Runner: "r1", SeenAt: ended}
 	history(func(h *store.HistoryTx) error { return h.PutRun(&run) })
 	l.expect("a job runs", "jobs")
