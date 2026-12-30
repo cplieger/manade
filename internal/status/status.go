@@ -35,6 +35,8 @@ type Facts struct {
 	// ListenerDown says that machines on other computers should be able to connect and
 	// cannot.
 	ListenerDown bool
+	// APIClosed says that nobody can sign in and no key works.
+	APIClosed bool
 }
 
 // Watch answers the conditions. It is safe for concurrent use.
@@ -212,6 +214,9 @@ func derive(f *Facts) conditions {
 	}
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
+	}
+	if f.APIClosed {
+		cs.add(codeAPIClosed, "", time.Time{})
 	}
 	return cs
 }

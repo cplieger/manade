@@ -214,6 +214,7 @@ func TestWhatIsWrong(t *testing.T) {
 		"a variable that may not be set": {func(f *Facts) { f.Pool.Repos[0].Route.State = pool.RouteForbidden }, "runner_variable_not_set:12:forbidden"},
 		"a full store":                   {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 100, MaxBytes: 100, DiskBytes: 1 << 40} }, "store_limit_reached:manade:100"},
 		"a listener that is closed":      {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
+		"an API that is closed":          {func(f *Facts) { f.APIClosed = true }, "api_closed::"},
 		"certificates near their end": {func(f *Facts) {
 			f.Certs = &httpserver.CertFacts{RootFinalWindowSince: at, RootNotAfter: at, ReissueFailedSince: at}
 		}, "tls_reissue_failed:: tls_root_expiring::2026-12-29T04:00:00Z"},
