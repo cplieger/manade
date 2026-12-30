@@ -19,7 +19,7 @@ services:
     healthcheck:
       test: ["CMD", "/manade", "control-plane", "health"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       start_period: 2m
 
   # The machine that runs the jobs, with a Docker of its own inside. manade has no access to
@@ -29,11 +29,12 @@ services:
     container_name: manade-host
     restart: unless-stopped
     privileged: true  # for the Docker inside
-    cgroup: private
-    # A stop waits for the running jobs, up to three hours.
+    depends_on:
+      - manade  # so that a stop ends this one first, and its last jobs are still written down
+    # A stop waits for the running jobs, up to three hours. A restart of the computer does not.
     stop_grace_period: 3h5m
     volumes:
-      - "manade-hosts:/run/manade-hosts"
+      - "manade-hosts:/run/manade-hosts:ro"
       - "manade-docker:/var/lib/docker"
 
 volumes:

@@ -56,30 +56,36 @@ func TestTheStartFile(t *testing.T) {
 	call := person(t, filepath.Join(dir, "bundle.pem"))
 	call(http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": strings.TrimSpace(string(code))}, nil)
 
-	var hosts struct {
-		Items []struct {
-			Name  string
-			State struct {
-				Is, Detail string
-				Connected  bool
+	connected := func() {
+		t.Helper()
+		var hosts struct {
+			Items []struct {
+				Name  string
+				State struct {
+					Is, Detail string
+					Connected  bool
+				}
+			}
+		}
+		for wait := time.Now().Add(2 * time.Minute); ; time.Sleep(2 * time.Second) {
+			call(http.MethodGet, "/api/hosts", nil, &hosts)
+			if len(hosts.Items) == 1 && hosts.Items[0].State.Connected {
+				return
+			}
+			if time.Now().After(wait) {
+				t.Fatalf("the machines are %+v, want the one of the start file connected", hosts.Items)
 			}
 		}
 	}
-	for wait := time.Now().Add(2 * time.Minute); ; time.Sleep(2 * time.Second) {
-		call(http.MethodGet, "/api/hosts", nil, &hosts)
-		if len(hosts.Items) == 1 && hosts.Items[0].State.Connected {
-			break
-		}
-		if time.Now().After(wait) {
-			t.Fatalf("the machines are %+v, want the one of the start file connected", hosts.Items)
-		}
-	}
-	docker(t, compose("stop", "-t", "60")...)
+	connected()
+	docker(t, compose("stop")...) // with the times of the file, which a machine without a job does not need
 	for _, name := range []string{"manade", "manade-host"} {
 		if got := docker(t, "inspect", "-f", "{{.State.ExitCode}}", name); strings.TrimSpace(got) != "0" {
 			t.Errorf("%s stopped with %s, want 0", name, got)
 		}
 	}
+	docker(t, compose("up", "-d", "--wait", "--wait-timeout", "300")...)
+	connected() // for the same person, who is still signed in
 }
 
 // person answers what calls manade's API as a browser does, with the root in the file at
