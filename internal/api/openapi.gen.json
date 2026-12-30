@@ -51961,6 +51961,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "right_missing",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
@@ -51978,6 +51979,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "right_missing",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",
@@ -52458,6 +52460,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "right_missing",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
@@ -52475,6 +52478,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "right_missing",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",

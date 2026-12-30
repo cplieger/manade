@@ -31,8 +31,8 @@ func open(t *testing.T, db *sqlitestore.DB, key *sealed.Sealer) error {
 	return err
 }
 
-// A password alone signs nobody in, none can hold the name of the app, and manade is for
-// one person.
+// A password alone signs nobody in, the name of the app is none, and manade is for one
+// person.
 func TestWhatTheSignInAsksFor(t *testing.T) {
 	s, err := signin.Open(t.Context(), &signin.Options{DB: newDB(t), Secrets: settings.NewSecrets(sealed.NewEphemeral()), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {

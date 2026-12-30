@@ -1,10 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
@@ -24,8 +26,7 @@ func settingsSet(o *Options) settingsapi.Set {
 		Read: scoped(access.RightView), Save: scoped(access.RightSettings), May: may, Who: who,
 		Rows: []settingsapi.Row{
 			section(o.Store, s.Pool, func(c *config.Settings) *config.Pool { return &c.Pool }, settingsapi.Section[config.Pool, settingsapi.NoSecrets]{Title: "Pool"}),
-			// A shorter time deletes what is older.
-			section(o.Store, s.History, func(c *config.Settings) *config.History { return &c.History }, settingsapi.Section[config.History, settingsapi.NoSecrets]{Title: "History", SaveRight: signin.RightHistory}),
+			section(o.Store, s.History, func(c *config.Settings) *config.History { return &c.History }, settingsapi.Section[config.History, settingsapi.NoSecrets]{Title: "History", SaveRight: signin.RightHistory, Codes: []errcode.Code{settingsapi.CodeRightMissing}}),
 			section(o.Store, s.Installation, func(c *config.Settings) *config.Installation { return &c.Installation }, settingsapi.Section[config.Installation, settingsapi.NoSecrets]{Title: "This installation", Codes: store.Codes()}),
 			section(o.Store, s.Log, func(c *config.Settings) *config.Log { return &c.Log }, settingsapi.Section[config.Log, settingsapi.NoSecrets]{Title: "Log"}),
 			section(o.Store, s.Hosts, func(c *config.Settings) *map[string]config.Host { return &c.Hosts }, settingsapi.Section[map[string]config.Host, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: signin.RightMachines, Codes: store.Codes()}),
@@ -57,7 +58,7 @@ func section[T any](st *store.Store, sec *settings.Section[T], at func(*config.S
 			*at(&before) = *new(T)
 		}
 		*at(&after) = now
-		if e := mayPause(ctx, before.Hosts, after.Hosts); e != nil {
+		if e := cmp.Or(mayPause(ctx, before.Hosts, after.Hosts), mayDelete(ctx, before.History, after.History)); e != nil {
 			return e
 		}
 		found, err := st.Against(ctx, q, &before, &after)
@@ -119,6 +120,14 @@ func mayPause(ctx context.Context, before, after map[string]config.Host) error {
 		if h, had := before[name]; had && h.Accepting != after[name].Accepting && !may(ctx, signin.RightJobs) {
 			return &httpwire.Error{Code: settingsapi.CodeRightMissing, Message: `this file pauses a machine or lets it take jobs again, for which you need the right "` + signin.RightJobs + `"`}
 		}
+	}
+	return nil
+}
+
+// mayDelete refuses a shorter time from a key, since it deletes what is older.
+func mayDelete(ctx context.Context, before, after config.History) error {
+	if p, _ := accesswire.Principal(ctx); p.IsAPIKey() && (after.Runs < before.Runs || after.Evidence < before.Evidence) {
+		return &httpwire.Error{Code: settingsapi.CodeRightMissing, Message: "a shorter time deletes the jobs and logs that are older, which no API key may do: set it signed in"}
 	}
 	return nil
 }

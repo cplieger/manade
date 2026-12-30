@@ -232,9 +232,10 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 		if a := signIn("a long enough passphrase"); a.status == http.StatusOK {
 			t.Error("the password from before still signs in")
 		}
-		if a := signIn(once); a.status != http.StatusOK {
-			t.Errorf("the temporary password: %d %s, want it to sign in", a.status, a.body)
+		if in := read[accesshttp.SignInOutcome](t, signIn(once), http.StatusOK); in.Pending == nil {
+			t.Error("the temporary password signs in without the second factor")
 		}
+		refusal(t, anew.call(t, http.MethodGet, poolPath, nil), http.StatusUnauthorized, "auth_required")
 		refusal(t, program.call(t, http.MethodGet, poolPath, nil), http.StatusUnauthorized, "auth_key_invalid")
 	})
 	if err := stop(); err != nil {

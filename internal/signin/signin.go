@@ -38,7 +38,7 @@ func Rights() []account.Right {
 		{Name: RightMachines, Label: "Add and remove machines", Allows: "Let a machine run jobs, set what its jobs can reach, and take it away."},
 		{Name: access.RightConnections},
 		{Name: access.RightCommands, Allows: "Give a kind of job the rights of the machine it runs on: its Docker, its folders, or all of it."},
-		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, for a person who has just signed in, and set how long they are kept."},
+		{Name: RightHistory, Label: "Change how long runs are kept", Allows: "Set how long finished jobs and their logs are kept. A shorter time and deleting them at once take you, signed in."},
 		{Name: access.RightAPIKeys},
 	}
 }
