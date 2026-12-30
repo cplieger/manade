@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -58,7 +59,7 @@ func TestTheListOfCodesIsWhole(t *testing.T) {
 	if err := Codes.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range sqlitestore.Conditions() {
+	for _, name := range slices.Concat(sqlitestore.Conditions(), backup.Conditions()) {
 		if !slices.Contains(Codes.Names(), name) {
 			t.Errorf("the store's %s is not in the list", name)
 		}
@@ -213,7 +214,14 @@ func TestWhatIsWrong(t *testing.T) {
 		}, "name_taken:organization:7:small:runner_group"},
 		"a variable that may not be set": {func(f *Facts) { f.Pool.Repos[0].Route.State = pool.RouteForbidden }, "runner_variable_not_set:12:forbidden"},
 		"a full store":                   {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 100, MaxBytes: 100, DiskBytes: 1 << 40} }, "store_limit_reached:manade:100"},
-		"a listener that is closed":      {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
+		"a folder of backups that is gone": {func(f *Facts) {
+			f.Backups = backup.State{Conditions: []string{backup.CondFolderGone, backup.CondLate}, Files: map[string]backup.FileState{"manade": {LastGood: at.Add(time.Hour)}, "accounts": {LastGood: at}}}
+		}, "backup_folder_gone::2026-12-29T04:00:00Z backup_late::2026-12-29T04:00:00Z"},
+		"a first backup that failed": {func(f *Facts) {
+			f.Backups = backup.State{Conditions: []string{backup.CondFailed, backup.CondOldStay}, Files: map[string]backup.FileState{"manade": {LastGood: at}, "accounts": {}}}
+		}, "backup_failed::0001-01-01T00:00:00Z backup_old_stay::0001-01-01T00:00:00Z"},
+		"a listener that is closed": {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
+		"an API that is closed":     {func(f *Facts) { f.APIClosed = true }, "api_closed::"},
 		"certificates near their end": {func(f *Facts) {
 			f.Certs = &httpserver.CertFacts{RootFinalWindowSince: at, RootNotAfter: at, ReissueFailedSince: at}
 		}, "tls_reissue_failed:: tls_root_expiring::2026-12-29T04:00:00Z"},

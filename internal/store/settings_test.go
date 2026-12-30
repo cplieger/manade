@@ -239,8 +239,8 @@ func TestARefusedSaveIsNoFaultOfTheDisk(t *testing.T) {
 	}
 	stale := s.EditEntry(t.Context(), &EntryEdit{Entry: "repositories[github:11]", Tag: "old", By: Actor{Name: "test"}}, func(*config.Settings) error { return nil })
 	ruled := s.Edit(t.Context(), "test", func(set *config.Settings) error { set.History = config.History{}; return nil })
-	if !errors.Is(stale, library.ErrStale) || ruled == nil || s.WriteFailures() != 0 {
-		t.Errorf("%v and %v count as %d failures, want none", stale, ruled, s.WriteFailures())
+	if !errors.Is(stale, library.ErrStale) || ruled == nil || failed(t, s) != 0 {
+		t.Errorf("%v and %v count as %d failures, want none", stale, ruled, failed(t, s))
 	}
 }
 

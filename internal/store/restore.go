@@ -29,7 +29,7 @@ var (
 // file that somebody has made and not set up yet knows nothing of GitHub, and the
 // backup's word on that stands.
 func restored(ctx context.Context, today, older *sqlitestore.Tx) error {
-	t := tx{ctx: ctx, Tx: older, wrote: new(bool)}
+	t := tx{ctx: ctx, Tx: older}
 	if err := clean(t); err != nil {
 		return err
 	}
@@ -49,7 +49,7 @@ func restored(ctx context.Context, today, older *sqlitestore.Tx) error {
 // keys. today is nil only where a person has agreed that what was taken away since, a key
 // or a machine, is there again.
 func wentBack(ctx context.Context, today, older *sqlitestore.Tx) error {
-	t := tx{ctx: ctx, Tx: older, wrote: new(bool)}
+	t := tx{ctx: ctx, Tx: older}
 	if err := clean(t); err != nil {
 		return err
 	}

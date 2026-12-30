@@ -41,7 +41,6 @@ func (s *Store) edit(t tx, by *Actor, at string, whole bool, do func(*config.Set
 	if err != nil {
 		return err
 	}
-	*t.wrote = true
 	was, err := s.Against(t.ctx, t, before.Settings, before.Settings)
 	if err != nil {
 		return err
@@ -63,7 +62,7 @@ func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx, by *Actor, change
 	if err != nil {
 		return err
 	}
-	in := tx{ctx: ctx, Tx: t, wrote: new(bool)}
+	in := tx{ctx: ctx, Tx: t}
 	return errors.Join(s.follow(in, after.Settings, changed), journalSettings(in, by, "", after, changed))
 }
 
