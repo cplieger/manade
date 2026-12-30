@@ -66,6 +66,10 @@ const (
 	actionConnectionSaved   = "connection_saved"
 	actionConnectionRemoved = "connection_removed"
 	actionAccountTaken      = "account_taken"
+	// actionRestored is a backup brought back in place of what was there, and
+	// actionWentBack a state that a change had replaced: subject the file.
+	actionRestored = "store_restored"
+	actionWentBack = "store_went_back"
 )
 
 // The acts that a call asks the pool for.
