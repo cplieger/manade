@@ -286,10 +286,10 @@ func TestAPersonBringsABackupBack(t *testing.T) {
 	var acts []string
 	for _, l := range read[httpwire.List[wire.JournalLine]](t, ask(http.MethodGet, "/api/journal", nil), http.StatusOK).Items {
 		if strings.HasPrefix(l.Action, "backup_") {
-			acts = append(acts, l.Action+" "+l.Subject+" by "+l.By.Name)
+			acts = append(acts, l.Action+" "+l.Outcome+" "+l.Subject+" by "+l.By.Name)
 		}
 	}
-	if want := []string{"backup_delete " + string(first) + " by alice@home.example", "backup_restore " + string(first) + " by alice@home.example"}; !slices.Equal(acts, want) {
+	if want := []string{"backup_delete asked " + string(first) + " by alice@home.example", "backup_restore asked " + string(first) + " by alice@home.example"}; !slices.Equal(acts, want) {
 		t.Errorf("the journal has %q, want %q", acts, want)
 	}
 	if code := stop(); code != 0 {

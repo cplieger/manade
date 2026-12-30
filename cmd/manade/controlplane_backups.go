@@ -27,7 +27,6 @@ var backupPlace = "/backups"
 // the key of its secrets before they are open.
 type copies struct {
 	*backup.Backups
-	conf  backup.Config
 	calls *backupapi.Calls
 	// restart begins to end the control plane, nil until there is something to end.
 	restart atomic.Pointer[func()]
@@ -57,7 +56,6 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 	if c.Backups, err = backup.New(conf); err != nil {
 		return nil, err
 	}
-	c.conf = conf
 	c.calls, err = api.NewBackups(c.Backups, &conf, &api.BackupsOn{
 		Place: backupPlace, Log: log,
 		Restart: func() {
@@ -66,7 +64,7 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 			}
 		},
 		Note: func(ctx context.Context, by *store.Actor, act, subject string) error {
-			return c.st.Load().Note(ctx, by, act, subject, nil)
+			return c.st.Load().NoteAsked(ctx, by, act, subject)
 		},
 	})
 	return c, err

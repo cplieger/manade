@@ -136,6 +136,8 @@ type JournalLine struct {
 	// Action is a code, such as settings_saved, and Subject what it was done to.
 	Action  string `json:"action"`
 	Subject string `json:"subject"`
+	// Outcome is done, or asked for an act that could still be refused or fail then, such as
+	// those on the backups: backups.state and the lists say what came of it.
 	Outcome string `json:"outcome"`
 	ID      RunID  `json:"id"`
 }

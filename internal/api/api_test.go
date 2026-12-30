@@ -142,7 +142,7 @@ func (a *app) start(t *testing.T) {
 	saved, err := backup.New(conf)
 	if err == nil {
 		a.backups, err = api.NewBackups(saved, &conf, &api.BackupsOn{Place: "/backups", Restart: func() { a.restarts++ }, Note: func(ctx context.Context, by *store.Actor, act, subject string) error {
-			return a.store.Note(ctx, by, act, subject, nil)
+			return a.store.NoteAsked(ctx, by, act, subject)
 		}, Log: log})
 	}
 	if err == nil {

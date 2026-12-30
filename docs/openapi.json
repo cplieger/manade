@@ -47240,7 +47240,7 @@
     },
     "/api/runs": {
       "get": {
-        "description": "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.",
+        "description": "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended_from and ended_to narrow the list.",
         "operationId": "runs.list",
         "parameters": [
           {

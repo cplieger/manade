@@ -5708,7 +5708,7 @@ Errors of runs.get
 
 List the finished jobs
 
-Answers the jobs that have ended, newest first\: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.
+Answers the jobs that have ended, newest first\: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended\_from and ended\_to narrow the list.
 
 Access\: an API key with scope `view`
 

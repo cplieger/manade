@@ -21,7 +21,7 @@ type BackupsOn struct {
 	// Restart begins to end the control plane, whose next start brings back what somebody
 	// has asked for.
 	Restart func()
-	// Note writes down who did act to subject.
+	// Note writes down who asks for act on subject, before it is done.
 	Note func(ctx context.Context, by *store.Actor, act, subject string) error
 	Log  *slog.Logger
 }

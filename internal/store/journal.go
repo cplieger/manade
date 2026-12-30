@@ -89,12 +89,21 @@ const (
 // The journal's outcomes.
 const (
 	outcomeDone = "done"
+	// outcomeAsked is an act that can still be refused or fail.
+	outcomeAsked = "asked"
 )
 
 // Note journals act, which by has asked the pool for: such an act changes no row.
 func (s *Store) Note(ctx context.Context, by *Actor, act, subject string, facts map[string]string) error {
 	return s.save(ctx, func(t tx) error {
 		return write(t, &JournalEntry{At: now(), Actor: *by, Action: act, Subject: subject, Outcome: outcomeDone, Facts: facts})
+	})
+}
+
+// NoteAsked journals that by has asked for act on subject, before anybody knows how it ends.
+func (s *Store) NoteAsked(ctx context.Context, by *Actor, act, subject string) error {
+	return s.save(ctx, func(t tx) error {
+		return write(t, &JournalEntry{At: now(), Actor: *by, Action: act, Subject: subject, Outcome: outcomeAsked, Facts: map[string]string{}})
 	})
 }
 

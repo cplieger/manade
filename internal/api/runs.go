@@ -33,7 +33,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	rows := []httpwire.Endpoint{
 		{
 			Name: "runs.list", Method: http.MethodGet, Path: "/runs", Access: scoped(access.RightView), List: true, Changes: []string{store.ListRuns},
-			Summary: "List the finished jobs", Description: "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, since and until narrow the list.",
+			Summary: "List the finished jobs", Description: "Answers the jobs that have ended, newest first: where each ran, how it ended, how long it waited and for what. repository, profile, host, result, ended_from and ended_to narrow the list.",
 			Query: reflect.TypeFor[wire.RunsQuery](), Response: reflect.TypeFor[httpwire.List[wire.RunView]](),
 		},
 		{
