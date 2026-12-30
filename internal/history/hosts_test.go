@@ -3,6 +3,8 @@ package history
 import (
 	"context"
 	"log/slog"
+	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -205,6 +207,48 @@ func TestAStatusWritesWhatChanged(t *testing.T) {
 			t.Errorf("%d events, want %d: the restart recorded the same facts again", got, n)
 		}
 	})
+}
+
+// The limits of a host are kept as it says them, without an event, and read back.
+func TestTheLimitsOfAHostAreKept(t *testing.T) {
+	at := queued
+	rec, st := recorder(t, &at)
+	many := make([]netip.Prefix, checksMax+1)
+	for i := range many {
+		many[i] = netip.PrefixFrom(netip.AddrFrom4([4]byte{10, 0, byte(i >> 8), byte(i)}), 32)
+	}
+	home := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}
+	for name, tc := range map[string]struct {
+		says hostapi.Ceiling
+		want *config.Ceiling
+	}{
+		"the usual ones": {hostapi.Ceiling{AllowInternet: true, AllowPrivate: []netip.Prefix{}, Block: []netip.Prefix{}, Warnings: []string{"a word"}}, &config.Ceiling{}},
+		"all set":        {hostapi.Ceiling{AllowOpen: true, AllowIPv6: true, AllowPrivate: home, Block: many[:1]}, &config.Ceiling{Open: true, NoInternet: true, IPv6: true, Private: home, Block: many[:1]}},
+		"as many as fit": {hostapi.Ceiling{AllowPrivate: many[1:]}, &config.Ceiling{NoInternet: true, Private: many[1:]}},
+		"one too many":   {hostapi.Ceiling{Block: many}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			says := status("i1", "p1", 1)
+			says.Ceiling = tc.says
+			rec.writeStatus(t.Context(), "nas", at, new(factsOf(says)))
+			var seen store.HostSeen
+			if err := st.UpdateHistory(t.Context(), func(h *store.HistoryTx) (err error) {
+				seen, _, err = h.HostSeen("nas")
+				return err
+			}); err != nil || !reflect.DeepEqual(seen.Ceiling, tc.want) {
+				t.Errorf("kept %+v, %v; want %+v", seen.Ceiling, err, tc.want)
+			}
+			if _, evs, _, changed := apply(&seen, func(s *store.HostSeen) ([]store.HostEvent, *store.Probe) {
+				s.Ceiling = factsOf(says).ceiling
+				return nil, nil
+			}); changed || len(evs) != 0 {
+				t.Error("the same limits once more are written again")
+			}
+		})
+	}
+	if evs := hostEvents(t, st, "nas"); len(evs) != 0 {
+		t.Errorf("events %+v, want none", evs)
+	}
 }
 
 // Every completed proof is a probe row; a proof event marks each change of

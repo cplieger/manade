@@ -214,6 +214,7 @@ Version\: `1.0`
   - [Shape `HostAdded`](#shape-hostadded)
   - [Shape `HostCheck`](#shape-hostcheck)
   - [Shape `HostCondition`](#shape-hostcondition)
+  - [Shape `HostLimits`](#shape-hostlimits)
   - [Shape `HostOffers`](#shape-hostoffers)
   - [Shape `HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now)
   - [Shape `HostOffers.hosts.cancel_join`](#shape-hostoffershostscancel_join)
@@ -4027,7 +4028,7 @@ Errors of hosts.resume
 
 Save a machine's settings
 
-Saves the settings of a machine whole, under the tag they were read with. A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.
+Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.
 
 Access\: an API key with scope `machines`
 
@@ -6976,6 +6977,20 @@ Members of HostCheck
 
 Type\: one of `"ready"`, `"disconnected"`, `"draining"`, `"settings_not_applied"`, `"proving"`, `"unproved"`, `"not_ready"`
 
+### Shape `HostLimits`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostLimits
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | array of string or null | yes | |
+| `internet` | boolean | yes | |
+| `ipv6` | boolean | yes | |
+| `open` | boolean | yes | |
+| `private` | array of string or null | yes | |
+
 ### Shape `HostOffers`
 
 Type\: array of one of [`HostOffers.hosts.pause`](#shape-hostoffershostspause), [`HostOffers.hosts.resume`](#shape-hostoffershostsresume), [`HostOffers.hosts.check`](#shape-hostoffershostscheck), [`HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now), [`HostOffers.hosts.cancel_join`](#shape-hostoffershostscancel_join), [`HostOffers.hosts.delete`](#shape-hostoffershostsdelete) by `call`
@@ -7129,6 +7144,7 @@ Members of HostView
 | --- | --- | --- | --- |
 | `accepting` | boolean | yes | |
 | `invalid` | array of string | no | |
+| `limits` | [`HostLimits`](#shape-hostlimits) | no | |
 | `name` | string | yes | `1` to `63` bytes |
 | `offers` | [`HostOffers`](#shape-hostoffers) | no | |
 | `running` | boolean | yes | |
