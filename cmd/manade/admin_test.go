@@ -66,7 +66,7 @@ func TestAdminUsage(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if code := runAdmin(args, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), adminUsage) || stdout.Len() != 0 {
+			if code := runAdmin(args, &stdout, &stderr); code != 2 || stderr.String() != adminUsage() || stdout.Len() != 0 {
 				t.Errorf("manade admin %v = %d, stdout %q, stderr %q; want 2 with the usage", args, code, stdout.String(), stderr.String())
 			}
 		})
