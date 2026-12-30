@@ -47,6 +47,7 @@ const (
 	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
 	codeStoreDiskLow         ConditionCode = sqlitestore.CondDiskLow
 	codeStoreLogLong         ConditionCode = sqlitestore.CondLogLong
+	codeStoreFailing         ConditionCode = sqlitestore.CondFailing
 	codeBackupFolderGone     ConditionCode = backup.CondFolderGone
 	codeBackupFailed         ConditionCode = backup.CondFailed
 	codeBackupLate           ConditionCode = backup.CondLate
@@ -170,6 +171,7 @@ var Codes = slices.Concat(health.Codes{
 		number(factFields, "How many fields.")),
 	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
+	urgent(code(codeStoreFailing, subjectFile, health.LevelProblem, "The disk has refused every save in a file of the store for two minutes or longer. The log says why.")),
 	urgent(code(codeStoreFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.",
 		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit."))),
 	code(codeStoreNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.",

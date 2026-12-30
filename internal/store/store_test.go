@@ -154,7 +154,7 @@ func TestAStoreIsMadeOnceAndHeldByOne(t *testing.T) {
 	if err := s.RecordRoute(t.Context(), &Route{Repo: "repo/11"}); !errors.Is(err, ErrClosed) {
 		t.Errorf("a save after Close = %v, want ErrClosed", err)
 	}
-	if n := s.WriteFailures(); n != 0 {
+	if n := failed(t, s); n != 0 {
 		t.Errorf("a save after Close counts as %d failures of the disk, want none", n)
 	}
 	again := open(t, dir)
@@ -196,28 +196,34 @@ func TestWriteHealth(t *testing.T) {
 	save := func(ctx context.Context) error { return s.RecordRoute(ctx, &Route{Repo: "repo/11", WrittenAt: at}) }
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := save(gone); err == nil || s.WriteFailures() != 0 {
-		t.Errorf("a save whose caller left = %v with %d failures, want an error that counts as none", err, s.WriteFailures())
+	if err := save(gone); err == nil || failed(t, s) != 0 {
+		t.Errorf("a save whose caller left = %v with %d failures, want an error that counts as none", err, failed(t, s))
 	}
 	undo := storetest.RefuseSaves(t, s.db, sqlitestore.ErrFull)
-	if err := save(t.Context()); !errors.Is(err, sqlitestore.ErrFull) || s.WriteFailures() != 1 || !s.Healthy() {
-		t.Errorf("a full disk = %v, %d failures, healthy %v; want one failure inside the lease", err, s.WriteFailures(), s.Healthy())
+	if err := save(t.Context()); !errors.Is(err, sqlitestore.ErrFull) || failed(t, s) != 1 || !s.Healthy() {
+		t.Errorf("a full disk = %v, %d failures, healthy %v; want one failure inside the lease", err, failed(t, s), s.Healthy())
 	}
 	writeLease = 0
 	if s.Healthy() {
 		t.Error("healthy past the lease")
 	}
 	undo()
-	history(t, s, func(*HistoryTx) error { return nil })
-	if s.Healthy() {
-		t.Error("a save that changed nothing cleared the fault")
+	if err := save(t.Context()); err != nil || !s.Healthy() || failed(t, s) != 1 {
+		t.Errorf("a save after the fault = %v, healthy %v, %d failures", err, s.Healthy(), failed(t, s))
 	}
-	if err := save(t.Context()); err != nil || !s.Healthy() || s.WriteFailures() != 1 {
-		t.Errorf("a save after the fault = %v, healthy %v, %d failures", err, s.Healthy(), s.WriteFailures())
+}
+
+// failed counts the saves that the disk has refused.
+func failed(t *testing.T, s *Store) (n uint64) {
+	t.Helper()
+	files, err := s.Files(context.WithoutCancel(t.Context()))
+	if err != nil && !errors.Is(err, ErrClosed) {
+		t.Fatal(err)
 	}
-	if size, free, err := s.Space(t.Context()); err != nil || size <= 0 || free <= 0 {
-		t.Errorf("Space = %d, %d, %v", size, free, err)
+	for _, f := range files {
+		n += f.Failed
 	}
+	return n
 }
 
 func TestASaveNobodyKnowsOfStopsTheStore(t *testing.T) {

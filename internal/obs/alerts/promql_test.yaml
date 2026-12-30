@@ -129,6 +129,8 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="store_limit_reached", id="manade", job="manade", instance="manade:7465"}'
         values: 1x100
+      - series: 'manade_condition{code="store_saves_failing", id="manade", job="manade", instance="manade:7465"}'
+        values: 1x100
       - series: 'manade_condition{code="store_unreadable", job="manade", instance="manade:7465"}'
         values: 1x100
       - series: 'manade_condition{code="tls_reissue_failed", job="manade", instance="manade:7465"}'
@@ -408,6 +410,19 @@ tests:
               instance: manade:7465
             exp_annotations:
               summary: "manade: store_limit_reached manade"
+              description: >
+                Jobs run nowhere, or manade cannot repair something by itself,
+                until somebody acts. docs/monitoring.md says what the code
+                means and what to do, and GET /api/status or the log has the
+                details.
+          - exp_labels:
+              severity: critical
+              code: store_saves_failing
+              id: manade
+              job: manade
+              instance: manade:7465
+            exp_annotations:
+              summary: "manade: store_saves_failing manade"
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code

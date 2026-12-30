@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/github"
@@ -97,9 +98,8 @@ type Sources struct {
 
 // Store is the store's usage as the series read it.
 type Store interface {
-	// Space is the store's size and the room left on its disk, in bytes.
-	Space(ctx context.Context) (size, free int64, err error)
-	WriteFailures() uint64
+	// Files is how each of its files is. What was counted is there also with an error.
+	Files(ctx context.Context) (map[string]sqlitestore.State, error)
 }
 
 var (

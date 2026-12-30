@@ -5,76 +5,35 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/sqlitestore"
 )
 
-// writeLease is how long the store's saves may keep failing before it reads
-// unhealthy, so one failed save that the next one clears is no fault; a test
-// seam.
+// writeLease is how long the disk may refuse the store's saves before it reads
+// unhealthy, so one failed save that the next one clears is no fault; a test seam.
 var writeLease = 2 * time.Minute
 
-// writes is how the saves ended.
-type writes struct {
-	failing  time.Time
-	failures uint64
-	mu       sync.Mutex
-}
-
-func (w *writes) note(err error, now time.Time) {
-	if errors.Is(err, ErrClosed) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if err == nil {
-		w.failing = time.Time{}
-		return
-	}
-	w.failures++
-	if w.failing.IsZero() {
-		w.failing = now
-	}
-}
-
-// Healthy reports false once the store's saves have failed for longer than
-// writeLease with none done since.
+// Healthy reports false once the disk has refused the saves of manade's own rows for
+// longer than writeLease, with none done since.
 func (s *Store) Healthy() bool {
-	s.writes.mu.Lock()
-	defer s.writes.mu.Unlock()
-	return s.writes.failing.IsZero() || time.Since(s.writes.failing) <= writeLease
+	st, _ := s.db.State(context.Background()) // what it counts is there whatever the file says
+	return st.FailingSince.IsZero() || time.Since(st.FailingSince) <= writeLease
 }
 
-// WriteFailures counts the saves that failed since Open.
-func (s *Store) WriteFailures() uint64 {
-	s.writes.mu.Lock()
-	defer s.writes.mu.Unlock()
-	return s.writes.failures
-}
-
-// Files answers how each file of the store is, by its name.
-func (s *Store) Files(ctx context.Context) (map[string]sqlitestore.State, error) {
-	out := map[string]sqlitestore.State{}
+// Files answers how each file of the store is, by its name. Of one that cannot be read it
+// still has what was counted since it was opened.
+func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, err error) {
+	out = map[string]sqlitestore.State{}
 	for name, db := range map[string]*sqlitestore.DB{file: s.db, accountsFile: s.people} {
 		if db == nil {
 			continue
 		}
-		st, err := db.State(ctx)
-		if err != nil {
-			return nil, err
-		}
-		out[name] = st
+		st, e := db.State(ctx)
+		out[name], err = st, errors.Join(err, e)
 	}
-	return out, nil
-}
-
-// Space answers the store's size and the room left on its disk, in bytes.
-func (s *Store) Space(ctx context.Context) (size, free int64, err error) {
-	st, err := s.db.State(ctx)
-	return st.Bytes, st.DiskBytes, err
+	return out, err
 }
 
 // The folders as Reach names them: DATA_DIR, and the one in it that holds the store.
