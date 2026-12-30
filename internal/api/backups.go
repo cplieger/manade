@@ -8,6 +8,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/manade/internal/signin"
 )
 
 // backupPlace is where somebody mounts other folders for the backups, such as a share.
@@ -19,7 +20,7 @@ func NewBackups(all *backup.Backups, c *backup.Config, restart func()) (*backupa
 	return backupapi.New(backupapi.Config{
 		Backups: all, Store: c.Store, Open: c.Open, Dir: c.Dir, Place: backupPlace,
 		Section: backupapi.Section(), SettingsFile: c.App, // whose file has its name
-		Read: scoped(access.RightView), Make: scoped(access.RightSettings),
+		Read: scoped(access.RightView), Make: scoped(signin.RightBackups),
 		// It can give a kind of job any right and serve any repository, so it is for whoever
 		// may do everything.
 		Restore: httpwire.Access{Class: httpwire.Session, Scope: access.RightUsers, PersonOnly: true, RecentAuth: httpwire.RecentFullSignIn, Schemes: []string{accesswire.SchemeSession}},

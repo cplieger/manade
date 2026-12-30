@@ -3136,9 +3136,9 @@ Read how an attempt went
 
 Answers whether the backup is made. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made.
 
-Access\: an API key with scope `settings`
+Access\: an API key with scope `backups`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `backups` or `key` (HTTP bearer) with scope `backups`
 
 Adapter\: `backupapi`
 
@@ -3259,9 +3259,9 @@ Make a backup now
 
 Begins a backup and answers the name of the attempt. Read that attempt until it has ended. An API key makes one in five minutes.
 
-Access\: an API key with scope `settings`
+Access\: an API key with scope `backups`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `backups` or `key` (HTTP bearer) with scope `backups`
 
 Adapter\: `backupapi`
 

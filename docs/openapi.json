@@ -25522,12 +25522,12 @@
         "security": [
           {
             "session": [
-              "settings"
+              "backups"
             ]
           },
           {
             "key": [
-              "settings"
+              "backups"
             ]
           }
         ],
@@ -25537,7 +25537,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "settings"
+          "scope": "backups"
         },
         "x-adapter": "backupapi",
         "x-changes": [
@@ -26650,12 +26650,12 @@
         "security": [
           {
             "session": [
-              "settings"
+              "backups"
             ]
           },
           {
             "key": [
-              "settings"
+              "backups"
             ]
           }
         ],
@@ -26665,7 +26665,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "settings"
+          "scope": "backups"
         },
         "x-adapter": "backupapi",
         "x-resend": {

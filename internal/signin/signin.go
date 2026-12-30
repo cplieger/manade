@@ -25,6 +25,7 @@ const (
 	RightLogs     = "logs"
 	RightMachines = "machines"
 	RightHistory  = "history"
+	RightBackups  = "backups"
 )
 
 // Rights are what a person or a key may do in manade, in the order a form shows them.
@@ -38,6 +39,7 @@ func Rights() []account.Right {
 		{Name: access.RightConnections},
 		{Name: access.RightCommands, Allows: "Give a kind of job the rights of the machine it runs on: its Docker, its folders, or all of it."},
 		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, and set how long they are kept."},
+		{Name: RightBackups, Label: "Make backups", Allows: "Have manade make a backup now, as a script does before an update. It brings none back and deletes none."},
 		{Name: access.RightUsers},
 		{Name: access.RightAPIKeys},
 	}
