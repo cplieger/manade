@@ -353,7 +353,7 @@ func TestARejoinOverARunningRunnerEndsIt(t *testing.T) {
 	h.awaitRunner(name, func(r *hostapi.Runner, listed bool) bool { return listed && r.State == hostapi.StateRunning })
 	cp.unpin(t, "nas")
 	closed(t, first, "the pin cleared")
-	h.awaitLog("remote error: tls: bad certificate")
+	h.awaitLog("The server ended the secure connection: bad certificate.")
 	h.stop()
 	again := startTLSHost(t, cp, "nas", vol, cp.token(t, "nas", addr))
 	again.link(first.Instance)
