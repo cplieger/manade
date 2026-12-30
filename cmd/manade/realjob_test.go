@@ -140,7 +140,6 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if now["manade-closed"] != there || now["manade-open"] == others || now["manade-open"] == 0 {
 		t.Errorf("the scale sets are %v, want %d kept and %d made anew", now, there, others)
 	}
-	gh.counts(t, "with the jobs waiting")
 	me.looksForImages(t, "manade-closed")
 	me.ends(t, &gh, "stopped")
 	for name, runner := range gh.await(t, "closed", "open") {
@@ -305,6 +304,7 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	if id == "" {
 		t.Fatalf("%s never ran", name)
 	}
+	gh.counts(t, "while "+name+" runs")
 	if j := read[wire.JobView](t, c.call(t, http.MethodPost, "/api/jobs/"+id+"/stop", nil), http.StatusAccepted); j.State != wire.JobEnding {
 		t.Errorf("%+v, want it ending", j)
 	}
