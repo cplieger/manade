@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/jsonx/v2"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/jsonx"
 )
 
 // hostPart is what one host is sent of the settings, and all it applies: its own

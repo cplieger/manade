@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 )
 
 // codeRepositoryLeaving is a field that gives the jobs of a profile more, while a

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/cplieger/go/pathinside"
+	"github.com/cplieger/go/core/pathinside"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/docker"
 	"github.com/cplieger/manade/internal/host/platform"

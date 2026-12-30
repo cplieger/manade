@@ -9,9 +9,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/core/envx"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/masked"
 )
 
 // defaultOpsAddr is OPS_LISTEN_ADDR's default, the port after the product's

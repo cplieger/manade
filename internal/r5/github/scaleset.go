@@ -16,7 +16,7 @@ import (
 	"github.com/actions/scaleset"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/obs"
 )

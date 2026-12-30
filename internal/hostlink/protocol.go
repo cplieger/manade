@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"

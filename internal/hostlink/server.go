@@ -13,10 +13,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/slogx"
+	"github.com/cplieger/go/core/textsafe"
+	"github.com/cplieger/go/core/urlform"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/slogx"
-	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/connerr"

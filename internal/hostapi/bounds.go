@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/cplieger/go/jsonx/v2"
+	"github.com/cplieger/go/core/jsonx"
 )
 
 // Count is a non-negative counter or tally.

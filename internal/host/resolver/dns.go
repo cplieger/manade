@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/go/core/urlform"
 )
 
 // The DNS wire format's parts the forwarder reads (RFC 1035 §4.1).

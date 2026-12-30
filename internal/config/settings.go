@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/go/core/slogx"
 )
 
 // Settings are every setting, one member per section: what a person saves with

@@ -15,8 +15,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cplieger/go/filesafe"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/host/netsetup"
 	"github.com/cplieger/manade/internal/hostapi"

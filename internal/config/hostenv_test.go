@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/envx/v3"
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/envx"
+	"github.com/cplieger/go/core/slogx/capture"
 )
 
 // clearEnv unsets every variable LoadSelf reads, so the runner's own
