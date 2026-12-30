@@ -50,7 +50,11 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 // store opens. Where that cannot be, the control plane goes on with the store it finds, and
 // the answer to who asked says why.
 func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
-	if err := c.CarryOut(ctx); err != nil {
+	switch err := c.CarryOut(ctx); {
+	case err == nil:
+	case ctx.Err() != nil:
+		log.Info("A stop has ended what somebody asked to bring back", "error", err)
+	default:
 		log.Error("What somebody asked to bring back was not brought back", "error", err)
 	}
 }

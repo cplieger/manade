@@ -2,8 +2,8 @@
 // Docker daemon. With no argument it serves; `manade health` is the image's
 // healthcheck, which reads the health marker the server keeps. `manade host`
 // runs a runner host, `manade control-plane` the control plane that hosts
-// dial, `manade admin` the verbs of its admin socket, `manade probe` its
-// probe's in-container side, and
+// dial, `manade store` the commands for its stopped store, `manade admin` the
+// verbs of its admin socket, `manade probe` its probe's in-container side, and
 // `manade storage-driver <dir>` answers the graph driver a job's own daemon
 // runs on.
 package main

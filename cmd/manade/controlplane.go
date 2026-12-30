@@ -150,6 +150,8 @@ func servePool(ctx context.Context, r *cpRun) int {
 	case errors.Is(err, sqlitestore.ErrLocked):
 		r.log.Error("Another program has the control plane's store open", "folder", folder, "error", err)
 		return 1
+	case err != nil && ctx.Err() != nil: // a stop says nothing about the files
+		return 0
 	case err != nil:
 		return outage(ctx, r, folder, err)
 	}

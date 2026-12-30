@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -114,6 +115,33 @@ func TestAFolderOfBackupsForAllIsTold(t *testing.T) {
 	}
 	if code := stop(); code != 0 {
 		t.Errorf("the control plane ended with %d", code)
+	}
+}
+
+// A stop while the store opens, or while a backup comes back, says nothing about the files.
+// What was asked for is done at the next start.
+func TestAStopBeforeTheStoreIsOpen(t *testing.T) {
+	dir := t.TempDir()
+	variable(t, dir, "BEFORE")
+	saved, names := aBackup(t, dir)
+	variable(t, dir, "AFTER")
+	if err := saved.Ask(t.Context(), backup.Choice{Names: names, Who: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOSTS_LISTEN_ADDR", "") // which a stop would end before the store
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	out := &syncBuffer{}
+	if code := serveControlPlane(stopped, out); code != 0 || strings.Contains(out.String(), "level=ERROR") {
+		t.Errorf("a stop ended with %d, want 0 and no error; log:\n%s", code, out)
+	}
+	if got := variable(t, dir, ""); got != "AFTER" {
+		t.Errorf("the settings are of %s after the stop, want those of before it", got)
+	}
+	_, end := startControlPlane(t)
+	end()
+	if got := variable(t, dir, ""); got != "BEFORE" {
+		t.Errorf("the settings are of %s, want those of the backup", got)
 	}
 }
 
