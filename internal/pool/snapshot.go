@@ -34,6 +34,9 @@ type Snapshot struct {
 	Repos []RepoStatus
 	// Pulls is when somebody asked for a newer image of a profile last, by profile.
 	Pulls map[string]time.Time
+	// Ends is when GitHub sends a version of its runner no more jobs, for those in use of
+	// which it has set the day.
+	Ends map[string]time.Time
 	// Busy is each runner with a job, sorted by name.
 	Busy []BusyRunner
 	// Revision is the settings revision the generation serves.
@@ -164,14 +167,14 @@ func (g *generation) snapshot() Snapshot {
 	// g.mu is taken: holding g.mu there stalls the passes and Health.
 	orph := g.reg.orphaned(g.cfg)
 	g.reg.rmu.Lock()
-	pulls := maps.Clone(g.reg.pulls)
+	pulls, ends := maps.Clone(g.reg.pulls), g.reg.endsSet()
 	g.reg.rmu.Unlock()
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
 	snap := Snapshot{
 		At: now, Revision: g.rev, Booted: !g.booting, Stops: g.stops(), Orphaned: g.orphans(orph),
-		Scopes: g.scopeStatuses(), Repos: g.repoStatuses(), Pulls: pulls,
+		Scopes: g.scopeStatuses(), Repos: g.repoStatuses(), Pulls: pulls, Ends: ends,
 	}
 	for i := range g.cfg.Profiles {
 		snap.Profiles = append(snap.Profiles, g.cfg.Profiles[i].Name)
