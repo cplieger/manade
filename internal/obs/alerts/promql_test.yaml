@@ -7,7 +7,7 @@ tests:
   - name: ManadeDown on a failing scrape
     interval: 1m
     input_series:
-      - series: 'up{job="manade", instance="manade:7465"}'
+      - series: 'up{job="manade", instance="manade:29261"}'
         values: 1 1 1 0x10
     alert_rule_test:
       - eval_time: 7m
@@ -19,7 +19,7 @@ tests:
           - exp_labels:
               severity: critical
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade is not answering its metrics scrape"
               description: >
@@ -54,7 +54,7 @@ tests:
   - name: ManadeBootStalled over a start that fails again and again
     interval: 1m
     input_series:
-      - series: 'manade_booting{job="manade", instance="manade:7465"}'
+      - series: 'manade_booting{job="manade", instance="manade:29261"}'
         values: 1x20 _x5 1x20
     alert_rule_test:
       - eval_time: 29m
@@ -66,7 +66,7 @@ tests:
           - exp_labels:
               severity: critical
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade has not finished starting in 30 minutes"
               description: >
@@ -77,7 +77,7 @@ tests:
   - name: ManadeBootStalled not after a start
     interval: 1m
     input_series:
-      - series: 'manade_booting{job="manade", instance="manade:7465"}'
+      - series: 'manade_booting{job="manade", instance="manade:29261"}'
         values: 1x5 0x60
     alert_rule_test:
       - eval_time: 60m
@@ -87,59 +87,59 @@ tests:
   - name: ManadeProblem for each code
     interval: 1m
     input_series:
-      - series: 'manade_condition{code="account_unreadable", id="5", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="account_unreadable", id="5", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="account_without_key", id="5", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="account_without_key", id="5", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="backup_folder_gone", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="backup_folder_gone", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="backup_late", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="backup_late", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="connection_unusable", id="home", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="connection_unusable", id="home", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_certificate_not_renewed", id="nas", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_certificate_not_renewed", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_check_failed", id="nas", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_check_failed", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_disconnected", id="nas", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_disconnected", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_list_empty", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_list_empty", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_listener_down", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_listener_down", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_room_too_large", id="nas", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_room_too_large", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_settings_not_applied", id="nas", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_settings_not_applied", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_stopped", id="nas", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_stopped", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="name_taken", id="repository:12:small", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="name_taken", id="repository:12:small", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="no_connection", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="no_connection", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="place_not_served", id="repository:12", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="place_not_served", id="repository:12", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="profile_not_ready", id="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="profile_not_ready", id="small", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="profile_stopped", id="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="profile_stopped", id="small", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="settings_unreadable", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="settings_unreadable", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_end_unknown", id="manade", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="store_end_unknown", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_limit_reached", id="manade", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="store_limit_reached", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_saves_failing", id="manade", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="store_saves_failing", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_unreadable", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="store_unreadable", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="tls_reissue_failed", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="tls_reissue_failed", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="trusted_proxies_refused", id="proxy:1", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="trusted_proxies_refused", id="proxy:1", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="trusted_proxies_unverifiable", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="trusted_proxies_unverifiable", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="account_rights_missing", id="5", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="account_rights_missing", id="5", job="manade", instance="manade:29261"}'
         values: 1x100
     alert_rule_test:
       - eval_time: 9m
@@ -153,7 +153,7 @@ tests:
               code: account_unreadable
               id: 5
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: account_unreadable 5"
               description: >
@@ -166,7 +166,7 @@ tests:
               code: account_without_key
               id: 5
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: account_without_key 5"
               description: >
@@ -178,7 +178,7 @@ tests:
               severity: critical
               code: backup_folder_gone
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: backup_folder_gone "
               description: >
@@ -190,7 +190,7 @@ tests:
               severity: critical
               code: backup_late
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: backup_late "
               description: >
@@ -203,7 +203,7 @@ tests:
               code: connection_unusable
               id: home
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: connection_unusable home"
               description: >
@@ -216,7 +216,7 @@ tests:
               code: host_certificate_not_renewed
               id: nas
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_certificate_not_renewed nas"
               description: >
@@ -229,7 +229,7 @@ tests:
               code: host_check_failed
               id: nas
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_check_failed nas"
               description: >
@@ -242,7 +242,7 @@ tests:
               code: host_disconnected
               id: nas
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_disconnected nas"
               description: >
@@ -254,7 +254,7 @@ tests:
               severity: critical
               code: host_list_empty
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_list_empty "
               description: >
@@ -266,7 +266,7 @@ tests:
               severity: critical
               code: host_listener_down
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_listener_down "
               description: >
@@ -279,7 +279,7 @@ tests:
               code: host_room_too_large
               id: nas
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_room_too_large nas"
               description: >
@@ -292,7 +292,7 @@ tests:
               code: host_settings_not_applied
               id: nas
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_settings_not_applied nas"
               description: >
@@ -305,7 +305,7 @@ tests:
               code: host_stopped
               id: nas
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_stopped nas"
               description: >
@@ -318,7 +318,7 @@ tests:
               code: name_taken
               id: repository:12:small
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: name_taken repository:12:small"
               description: >
@@ -330,7 +330,7 @@ tests:
               severity: critical
               code: no_connection
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: no_connection "
               description: >
@@ -343,7 +343,7 @@ tests:
               code: place_not_served
               id: repository:12
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: place_not_served repository:12"
               description: >
@@ -356,7 +356,7 @@ tests:
               code: profile_not_ready
               id: small
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: profile_not_ready small"
               description: >
@@ -369,7 +369,7 @@ tests:
               code: profile_stopped
               id: small
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: profile_stopped small"
               description: >
@@ -381,7 +381,7 @@ tests:
               severity: critical
               code: settings_unreadable
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: settings_unreadable "
               description: >
@@ -394,7 +394,7 @@ tests:
               code: store_end_unknown
               id: manade
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: store_end_unknown manade"
               description: >
@@ -407,7 +407,7 @@ tests:
               code: store_limit_reached
               id: manade
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: store_limit_reached manade"
               description: >
@@ -420,7 +420,7 @@ tests:
               code: store_saves_failing
               id: manade
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: store_saves_failing manade"
               description: >
@@ -432,7 +432,7 @@ tests:
               severity: critical
               code: store_unreadable
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: store_unreadable "
               description: >
@@ -444,7 +444,7 @@ tests:
               severity: critical
               code: tls_reissue_failed
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: tls_reissue_failed "
               description: >
@@ -457,7 +457,7 @@ tests:
               code: trusted_proxies_refused
               id: proxy:1
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: trusted_proxies_refused proxy:1"
               description: >
@@ -469,7 +469,7 @@ tests:
               severity: critical
               code: trusted_proxies_unverifiable
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: trusted_proxies_unverifiable "
               description: >
@@ -481,39 +481,39 @@ tests:
   - name: ManadeWarning for each code
     interval: 1m
     input_series:
-      - series: 'manade_condition{code="account_rights_missing", id="5", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="account_rights_missing", id="5", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="backup_failed", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="backup_failed", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="backup_old_stay", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="backup_old_stay", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="data_reach_wide", id="store:folder", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="data_reach_wide", id="store:folder", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_list_refused", id="host:1", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_list_refused", id="host:1", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_setting_refused", id="host:1", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_setting_refused", id="host:1", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="jobs_without_profile", id="12", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="jobs_without_profile", id="12", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="runner_outdated", id="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="runner_outdated", id="small", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="runner_variable_not_set", id="12", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="runner_variable_not_set", id="12", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_disk_low", id="manade", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="store_disk_low", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_limit_near", id="manade", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="store_limit_near", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="store_log_long", id="manade", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="store_log_long", id="manade", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="tls_candidate_root_invalid", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="tls_candidate_root_invalid", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="tls_leaf_file_unwritten", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="tls_leaf_file_unwritten", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="tls_root_expiring", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="tls_root_expiring", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="account_unreadable", id="5", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="account_unreadable", id="5", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_waits_for_jobs", id="nas", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="host_waits_for_jobs", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
     alert_rule_test:
       - eval_time: 59m
@@ -527,7 +527,7 @@ tests:
               code: account_rights_missing
               id: 5
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: account_rights_missing 5"
               description: >
@@ -538,7 +538,7 @@ tests:
               severity: warning
               code: backup_failed
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: backup_failed "
               description: >
@@ -549,7 +549,7 @@ tests:
               severity: warning
               code: backup_old_stay
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: backup_old_stay "
               description: >
@@ -561,7 +561,7 @@ tests:
               code: data_reach_wide
               id: store:folder
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: data_reach_wide store:folder"
               description: >
@@ -573,7 +573,7 @@ tests:
               code: host_list_refused
               id: host:1
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_list_refused host:1"
               description: >
@@ -585,7 +585,7 @@ tests:
               code: host_setting_refused
               id: host:1
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: host_setting_refused host:1"
               description: >
@@ -597,7 +597,7 @@ tests:
               code: jobs_without_profile
               id: 12
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: jobs_without_profile 12"
               description: >
@@ -609,7 +609,7 @@ tests:
               code: runner_outdated
               id: small
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: runner_outdated small"
               description: >
@@ -621,7 +621,7 @@ tests:
               code: runner_variable_not_set
               id: 12
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: runner_variable_not_set 12"
               description: >
@@ -633,7 +633,7 @@ tests:
               code: store_disk_low
               id: manade
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: store_disk_low manade"
               description: >
@@ -645,7 +645,7 @@ tests:
               code: store_limit_near
               id: manade
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: store_limit_near manade"
               description: >
@@ -657,7 +657,7 @@ tests:
               code: store_log_long
               id: manade
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: store_log_long manade"
               description: >
@@ -668,7 +668,7 @@ tests:
               severity: warning
               code: tls_candidate_root_invalid
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: tls_candidate_root_invalid "
               description: >
@@ -679,7 +679,7 @@ tests:
               severity: warning
               code: tls_leaf_file_unwritten
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: tls_leaf_file_unwritten "
               description: >
@@ -690,7 +690,7 @@ tests:
               severity: warning
               code: tls_root_expiring
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade: tls_root_expiring "
               description: >
@@ -701,9 +701,9 @@ tests:
   - name: No alert for what is well
     interval: 1m
     input_series:
-      - series: 'manade_condition{code="no_connection", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="no_connection", job="manade", instance="manade:29261"}'
         values: 0x100
-      - series: 'manade_condition{code="tls_root_expiring", job="manade", instance="manade:7465"}'
+      - series: 'manade_condition{code="tls_root_expiring", job="manade", instance="manade:29261"}'
         values: 0x100
     alert_rule_test:
       - eval_time: 90m
@@ -716,15 +716,15 @@ tests:
   - name: ManadeRunnerStartsFailing
     interval: 1m
     input_series:
-      - series: 'manade_runner_starts_total{host="nas", scope="acme/app", profile="small", result="error", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_starts_total{host="nas", scope="acme/app", profile="small", result="error", job="manade", instance="manade:29261"}'
         values: 0x5 1x20
-      - series: 'manade_runner_starts_total{host="nas", scope="acme/app", profile="small", result="ok", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_starts_total{host="nas", scope="acme/app", profile="small", result="ok", job="manade", instance="manade:29261"}'
         values: 0x25
-      - series: 'manade_runner_starts_total{host="pi", scope="acme/app", profile="small", result="ok", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_starts_total{host="pi", scope="acme/app", profile="small", result="ok", job="manade", instance="manade:29261"}'
         values: 0+1x25
-      - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="error", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="error", job="manade", instance="manade:29261"}'
         values: 0x5 1x20
-      - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="ok", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_starts_total{host="nas", scope="acme/web", profile="small", result="ok", job="manade", instance="manade:29261"}'
         values: 0x7 1x18
     alert_rule_test:
       - eval_time: 9m
@@ -739,7 +739,7 @@ tests:
               scope: acme/app
               profile: small
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "nas cannot start small runners for acme/app"
               description: >
@@ -750,13 +750,13 @@ tests:
   - name: ManadeAssignedNotStarted
     interval: 1m
     input_series:
-      - series: 'manade_jobs_assigned_unstarted{scope="acme/app", profile="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_jobs_assigned_unstarted{scope="acme/app", profile="small", job="manade", instance="manade:29261"}'
         values: 2x30
-      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="completed", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="completed", job="manade", instance="manade:29261"}'
         values: 5x30
-      - series: 'manade_jobs_assigned_unstarted{scope="acme/busy", profile="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_jobs_assigned_unstarted{scope="acme/busy", profile="small", job="manade", instance="manade:29261"}'
         values: 1x30
-      - series: 'manade_runner_exits_total{host="nas", scope="acme/busy", profile="small", reason="completed", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/busy", profile="small", reason="completed", job="manade", instance="manade:29261"}'
         values: 0+1x30
     alert_rule_test:
       - eval_time: 14m
@@ -770,7 +770,7 @@ tests:
               scope: acme/app
               profile: small
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "No runner took jobs of acme/app for small"
               description: >
@@ -781,7 +781,7 @@ tests:
   - name: ManadeQueueBackedUp
     interval: 1m
     input_series:
-      - series: 'manade_queue_head_wait_seconds{job="manade", instance="manade:7465"}'
+      - series: 'manade_queue_head_wait_seconds{job="manade", instance="manade:29261"}'
         values: 0+60x40
     alert_rule_test:
       - eval_time: 30m
@@ -793,7 +793,7 @@ tests:
           - exp_labels:
               severity: warning
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "The oldest job has waited for a place for over 30 minutes"
               description: >
@@ -804,9 +804,9 @@ tests:
   - name: ManadeRunnerOOMKilled
     interval: 1m
     input_series:
-      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="oom", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="oom", job="manade", instance="manade:29261"}'
         values: 0x5 1x70
-      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="completed", job="manade", instance="manade:7465"}'
+      - series: 'manade_runner_exits_total{host="nas", scope="acme/app", profile="small", reason="completed", job="manade", instance="manade:29261"}'
         values: 0+1x75
     alert_rule_test:
       - eval_time: 4m
@@ -822,7 +822,7 @@ tests:
               profile: small
               reason: oom
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "A small job of acme/app ran out of memory"
               description: >
@@ -836,17 +836,17 @@ tests:
   - name: ManadeReconcileStalled
     interval: 1m
     input_series:
-      - series: 'manade_reconcile_deadline_timestamp_seconds{host="nas", job="manade", instance="manade:7465"}'
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="nas", job="manade", instance="manade:29261"}'
         values: 60x30
-      - series: 'manade_reconcile_deadline_timestamp_seconds{host="pi", job="manade", instance="manade:7465"}'
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="pi", job="manade", instance="manade:29261"}'
         values: 60+60x30
-      - series: 'manade_reconcile_deadline_timestamp_seconds{host="gone", job="manade", instance="manade:7465"}'
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="gone", job="manade", instance="manade:29261"}'
         values: 0x30
-      - series: 'manade_host_connected{host="gone", job="manade", instance="manade:7465"}'
+      - series: 'manade_host_connected{host="gone", job="manade", instance="manade:29261"}'
         values: 0x30
-      - series: 'manade_reconcile_deadline_timestamp_seconds{host="new", job="manade", instance="manade:7465"}'
+      - series: 'manade_reconcile_deadline_timestamp_seconds{host="new", job="manade", instance="manade:29261"}'
         values: 0x30
-      - series: 'manade_host_connected{host="new", job="manade", instance="manade:7465"}'
+      - series: 'manade_host_connected{host="new", job="manade", instance="manade:29261"}'
         values: 0x8 1x20
     alert_rule_test:
       - eval_time: 6m
@@ -859,7 +859,7 @@ tests:
               severity: warning
               host: nas
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade has not looked after machine nas for minutes"
               description: >
@@ -873,7 +873,7 @@ tests:
               severity: warning
               host: nas
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade has not looked after machine nas for minutes"
               description: >
@@ -884,7 +884,7 @@ tests:
               severity: warning
               host: new
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade has not looked after machine new for minutes"
               description: >
@@ -895,7 +895,7 @@ tests:
   - name: ManadeHousekeepingStalled
     interval: 1m
     input_series:
-      - series: 'manade_housekeeping_deadline_timestamp_seconds{job="manade", instance="manade:7465"}'
+      - series: 'manade_housekeeping_deadline_timestamp_seconds{job="manade", instance="manade:29261"}'
         values: 60x90
     alert_rule_test:
       - eval_time: 60m
@@ -907,7 +907,7 @@ tests:
           - exp_labels:
               severity: warning
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade has not cleaned up its history in time"
               description: >
@@ -917,7 +917,7 @@ tests:
   - name: ManadeHousekeepingStalled not before its first run
     interval: 1m
     input_series:
-      - series: 'manade_housekeeping_deadline_timestamp_seconds{job="manade", instance="manade:7465"}'
+      - series: 'manade_housekeeping_deadline_timestamp_seconds{job="manade", instance="manade:29261"}'
         values: 0x90
     alert_rule_test:
       - eval_time: 90m
@@ -927,9 +927,9 @@ tests:
   - name: ManadeImageStale
     interval: 1m
     input_series:
-      - series: 'manade_host_image_check_deadline_timestamp_seconds{host="nas", profile="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_host_image_check_deadline_timestamp_seconds{host="nas", profile="small", job="manade", instance="manade:29261"}'
         values: 60x3000
-      - series: 'manade_host_image_check_deadline_timestamp_seconds{host="pi", profile="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_host_image_check_deadline_timestamp_seconds{host="pi", profile="small", job="manade", instance="manade:29261"}'
         values: 0x45 6000000x2955
     alert_rule_test:
       - eval_time: 2881m
@@ -943,7 +943,7 @@ tests:
               host: nas
               profile: small
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "nas cannot check the small image"
               description: >
@@ -955,9 +955,9 @@ tests:
   - name: ManadePollStalled
     interval: 1m
     input_series:
-      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/app", profile="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/app", profile="small", job="manade", instance="manade:29261"}'
         values: 0x30
-      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/api", profile="small", job="manade", instance="manade:7465"}'
+      - series: 'manade_poll_last_success_timestamp_seconds{scope="acme/api", profile="small", job="manade", instance="manade:29261"}'
         values: 0+60x30
     alert_rule_test:
       - eval_time: 10m
@@ -971,7 +971,7 @@ tests:
               scope: acme/app
               profile: small
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade does not ask GitHub for small jobs of acme/app"
               description: >
@@ -983,13 +983,13 @@ tests:
   - name: ManadeQueueReadsStale after its time, and never read at all
     interval: 1m
     input_series:
-      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/app", job="manade", instance="manade:7465"}'
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/app", job="manade", instance="manade:29261"}'
         values: 60x30
-      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/web", job="manade", instance="manade:7465"}'
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/web", job="manade", instance="manade:29261"}'
         values: 0x30
-      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/api", job="manade", instance="manade:7465"}'
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/api", job="manade", instance="manade:29261"}'
         values: 60+60x30
-      - series: 'manade_booting{job="manade", instance="manade:7465"}'
+      - series: 'manade_booting{job="manade", instance="manade:29261"}'
         values: 0x30
     alert_rule_test:
       - eval_time: 14m
@@ -1002,7 +1002,7 @@ tests:
               severity: critical
               scope: acme/web
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade cannot read the waiting jobs of acme/web"
               description: >
@@ -1016,7 +1016,7 @@ tests:
               severity: critical
               scope: acme/app
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade cannot read the waiting jobs of acme/app"
               description: >
@@ -1027,7 +1027,7 @@ tests:
               severity: critical
               scope: acme/web
               job: manade
-              instance: manade:7465
+              instance: manade:29261
             exp_annotations:
               summary: "manade cannot read the waiting jobs of acme/web"
               description: >
@@ -1038,9 +1038,9 @@ tests:
   - name: ManadeQueueReadsStale not while manade starts
     interval: 1m
     input_series:
-      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/app", job="manade", instance="manade:7465"}'
+      - series: 'manade_queue_read_deadline_timestamp_seconds{scope="acme/app", job="manade", instance="manade:29261"}'
         values: 0x30
-      - series: 'manade_booting{job="manade", instance="manade:7465"}'
+      - series: 'manade_booting{job="manade", instance="manade:29261"}'
         values: 1x15 0x15
     alert_rule_test:
       - eval_time: 20m

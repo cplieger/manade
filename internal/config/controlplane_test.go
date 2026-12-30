@@ -27,11 +27,11 @@ func TestLoadControlPlaneDefaults(t *testing.T) {
 	if cp.DataDir != "/data" {
 		t.Errorf("LoadControlPlane() = %+v, want /data at info", cp)
 	}
-	if cp.OpsAddr != ":7465" || len(cp.AllowedHosts) != 0 {
-		t.Errorf("OpsAddr, AllowedHosts = %q, %q; want :7465 and none", cp.OpsAddr, cp.AllowedHosts)
+	if cp.OpsAddr != ":29261" || len(cp.AllowedHosts) != 0 {
+		t.Errorf("OpsAddr, AllowedHosts = %q, %q; want :29261 and none", cp.OpsAddr, cp.AllowedHosts)
 	}
-	if cp.HostsAddr != ":7464" || cp.KeyPath != "/data/keys/key" {
-		t.Errorf("HostsAddr, KeyPath = %q, %q; want :7464 and /data/keys/key", cp.HostsAddr, cp.KeyPath)
+	if cp.HostsAddr != ":29262" || cp.KeyPath != "/data/keys/key" {
+		t.Errorf("HostsAddr, KeyPath = %q, %q; want :29262 and /data/keys/key", cp.HostsAddr, cp.KeyPath)
 	}
 }
 
@@ -64,7 +64,7 @@ func TestLoadControlPlaneKeyPath(t *testing.T) {
 	})
 }
 
-// HOSTS_LISTEN_ADDR unset is :7464; set empty, it opens no TLS listener.
+// HOSTS_LISTEN_ADDR unset is :29262; set empty, it opens no TLS listener.
 func TestLoadControlPlaneHostsAddr(t *testing.T) {
 	for _, tc := range []struct{ name, value, want string }{
 		{"empty", "", ""},
@@ -97,10 +97,10 @@ func TestLoadControlPlaneRefusesAMalformedHostsAddr(t *testing.T) {
 }
 
 // Two listeners on one socket refuse start naming both variables, the unset
-// HOSTS_LISTEN_ADDR counted at :7464.
+// HOSTS_LISTEN_ADDR counted at :29262.
 func TestLoadControlPlaneRefusesTwoListenersOnOneSocket(t *testing.T) {
 	for _, tc := range []struct{ name, ops, hosts string }{
-		{"theDefaultHostsPort", ":7464", "unset"},
+		{"theDefaultHostsPort", ":29262", "unset"},
 		{"anUnspecifiedHost", "0.0.0.0:7000", "127.0.0.1:7000"},
 		{"oneAddress", "192.168.1.77:7000", "192.168.1.77:7000"},
 	} {
@@ -129,7 +129,7 @@ func TestLoadControlPlaneRefusesTwoListenersOnOneSocket(t *testing.T) {
 // OPS_LISTEN_ADDR is edge-trimmed and an empty value is the default, so
 // the ops listener cannot be turned off.
 func TestLoadControlPlaneOpsAddr(t *testing.T) {
-	for value, want := range map[string]string{"127.0.0.1:9000": "127.0.0.1:9000", " :9000\u200b\n": ":9000", "  ": ":7465"} {
+	for value, want := range map[string]string{"127.0.0.1:9000": "127.0.0.1:9000", " :9000\u200b\n": ":9000", "  ": ":29261"} {
 		t.Run(strings.TrimSpace(value), func(t *testing.T) {
 			clearControlPlaneEnv(t)
 			t.Setenv("OPS_LISTEN_ADDR", value)

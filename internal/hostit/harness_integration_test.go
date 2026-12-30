@@ -49,7 +49,7 @@ func appImage() string { return cmp.Or(os.Getenv("MANADE_APP_IMAGE"), "ci-smoke:
 const innerSocket = "unix:///run/docker.sock"
 
 // controlPlane is the test's side of the host channel: the volume that
-// holds the hosts socket, which each host mounts at /run/manade.
+// holds the hosts socket, which each host mounts where the control plane does.
 type controlPlane struct {
 	srv *hostlink.Server
 	vol string
@@ -127,7 +127,7 @@ func startHost(t *testing.T, cp *controlPlane, env []string, extra ...string) *h
 	args := []string{
 		"create", "--name", h.ctr, "--privileged", cgroupns(t),
 		"--memory=8g", "--add-host=ghcr.io:127.0.0.1", "-e", "LOG_LEVEL=debug",
-		"-v", cp.vol + ":/run/manade", "-v", "/var/lib/docker",
+		"-v", cp.vol + ":" + filepath.Dir(hostlink.SocketPath), "-v", "/var/lib/docker",
 	}
 	for _, e := range env {
 		args = append(args, "-e", e)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -244,4 +245,25 @@ func TestControlPlaneReadiness(t *testing.T) {
 			t.Errorf("/readyz after beginDrain = %d %q, want 503 draining", code, reasons)
 		}
 	})
+}
+
+// The container's healthcheck asks the running control plane, and says no where none runs.
+func TestTheHealthcheckOfAControlPlane(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	awaitHealthy(t, out)
+	m := opsRe.FindStringSubmatch(out.String())
+	if m == nil {
+		t.Fatalf("the running line names no ops port; log:\n%s", out)
+	}
+	t.Setenv("OPS_LISTEN_ADDR", m[1])
+	var said bytes.Buffer
+	if code := runControlPlane([]string{"health"}, &said); code != 0 || said.Len() != 0 {
+		t.Errorf("beside a running one: %d, %s; want 0 and nothing said", code, &said)
+	}
+	stop()
+	if code := runControlPlane([]string{"health"}, &said); code != 1 || !strings.Contains(said.String(), "OPS_LISTEN_ADDR") {
+		t.Errorf("with none: %d, %s; want 1 and the setting named", code, &said)
+	}
 }
