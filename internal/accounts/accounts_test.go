@@ -520,7 +520,7 @@ func TestWhichOrganizationsAreServedByGroups(t *testing.T) {
 		"a token on a paid plan":            {plan: "enterprise", want: serving.GroupsUsed},
 		"a token on the free plan":          {plan: "free", want: serving.GroupsNotInPlan},
 		"a token of somebody else":          {plan: "", want: serving.GroupsUnknown},
-		"a token that manages no runners":   {plan: "team", refused: "GET /orgs/{org}/actions/runner-groups", want: serving.GroupsNoRight},
+		"a token that manages no runners":   {plan: "team", refused: "GET /orgs/acme/actions/runner-groups", want: serving.GroupsNoRight},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
@@ -558,7 +558,7 @@ func TestAPlanThatCannotBeReadChangesNothing(t *testing.T) {
 	r.gh.Actions.AddRunnerGroup("acme", &githubtest.RunnerGroup{ID: 1, Name: "Default", Visibility: "all", Default: true})
 	r.saveToken()
 	r.read()
-	r.gh.Answer("GET /orgs/{org}", http.StatusInternalServerError, nil, `{}`)
+	r.gh.Answer("GET /orgs/acme", http.StatusInternalServerError, nil, `{}`)
 	r.read()
 	if known, err := r.st.Accounts(t.Context()); err != nil || known[0].Groups != serving.GroupsUsed || known[0].Problem == "" {
 		t.Errorf("accounts %+v, %v; want acme served by groups as before, with the reason", known, err)
