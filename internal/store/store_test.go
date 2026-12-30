@@ -105,7 +105,7 @@ func full(t *testing.T, s *Store) {
 
 func TestTheTablesAndWhatABackupHolds(t *testing.T) {
 	s := newStore(t)
-	storetest.Rules(t, part)
+	storetest.Rules(t, partWith(s.settings))
 	storetest.Schema(t, s.db, "testdata/schema.sql")
 	storetest.Queries(t, s.db, ".")
 	full(t, s)

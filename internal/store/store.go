@@ -61,18 +61,11 @@ type Store struct {
 // one is left and no backup lies: otherwise a missing file is a loss, and the
 // error is sqlitestore.ErrMissing. An error leaves the files as they were.
 func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
-	log := cmp.Or(o.Log, slog.Default())
 	sections, err := settings.NewSections()
 	if err != nil {
 		return nil, err
 	}
-	c := sqlitestore.Config{
-		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: log,
-		Files: []sqlitestore.File{
-			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part}},
-			{Name: file, Parts: []sqlitestore.Part{sections.Part(), part}},
-		},
-	}
+	c := configOf(dataDir, &o, sections)
 	set, err := sqlitestore.Open(ctx, c)
 	if errors.Is(err, sqlitestore.ErrMissing) {
 		set, err = first(ctx, &c, filepath.Join(dataDir, backups), err)
@@ -87,6 +80,16 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	s := &Store{set: set, db: db, settings: sections, dir: dataDir}
 	s.people, s.noPeople = set.DB(accountsFile)
 	return s, nil
+}
+
+func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitestore.Config {
+	return sqlitestore.Config{
+		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()),
+		Files: []sqlitestore.File{
+			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part}},
+			{Name: file, Parts: []sqlitestore.Part{sections.Part(), partWith(sections)}},
+		},
+	}
 }
 
 // first makes the store of a first start; missing is why it did not open.

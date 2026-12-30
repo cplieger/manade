@@ -1,21 +1,34 @@
 package store
 
-import "github.com/cplieger/go/sqlitestore"
+import (
+	"context"
 
-// part is manade's own tables of the file. A step that a file has gone
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/settings"
+)
+
+// partWith is manade's own tables of the file, which has the settings beside them. A step that a file has gone
 // through is never edited: a change is a new step.
 //
 // A time is a column "..._at" in whole milliseconds, UTC, NULL where nothing
 // happened yet. What a list, a sum or a check asks for is a column of its own;
 // what is only read together with its row is JSON. Every number of GitHub is
 // github.com's: manade talks to no other server.
-var part = sqlitestore.Part{
-	Name:  "manade",
-	Steps: []sqlitestore.Step{{SQL: tables}},
-	// A restore must not bring back a machine that was let go, a join code or
-	// what a failed job printed.
-	NoBackup: []string{"entries", "reached", "joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
-	Secret:   []string{"ca.sealed_key", "credentials.sealed_text"},
+func partWith(sections *settings.Sections) sqlitestore.Part {
+	return sqlitestore.Part{
+		Name:  "manade",
+		Steps: []sqlitestore.Step{{SQL: tables}},
+		// A restore must not bring back a machine that was let go, a join code or
+		// what a failed job printed.
+		NoBackup: []string{"entries", "reached", "joins", "hosts", "run_evidence", "early_exits", "host_events", "probes", "host_seen"},
+		Secret:   []string{"ca.sealed_key", "credentials.sealed_text"},
+		Restored: func(ctx context.Context, today, tx *sqlitestore.Tx) error {
+			return takeOver(ctx, sections, actionRestored, today, tx)
+		},
+		WentBack: func(ctx context.Context, today, tx *sqlitestore.Tx) error {
+			return takeOver(ctx, sections, actionWentBack, today, tx)
+		},
+	}
 }
 
 // A scope and a repository are named by GitHub's numbers (config.Place.Key),
