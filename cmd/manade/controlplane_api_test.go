@@ -348,7 +348,7 @@ func TestAPageHearsThatAListHasChanged(t *testing.T) {
 		return nil
 	}
 	was := word()
-	if a := program.call(t, http.MethodPost, "/api/hosts", map[string]any{"name": "nas", "join": false}); a.status != http.StatusCreated {
+	if a := program.call(t, http.MethodPost, "/api/hosts", map[string]any{"name": "nas"}); a.status != http.StatusCreated {
 		t.Fatalf("answered %d %s", a.status, a.body)
 	}
 	now := word()
