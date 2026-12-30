@@ -26,7 +26,9 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
@@ -39,17 +41,20 @@ import (
 
 // app is the API over a store of its own, with an owner who has a key.
 type app struct {
-	store  *store.Store
-	people *signin.Service
-	api    *api.API
-	watch  *status.Watch
-	keys   *sealed.KeyFile
-	github *gitHub
-	pool   *poolNow
-	names  httpserver.CredentialNames
-	dir    string
-	key    string
-	owner  int64
+	store   *store.Store
+	people  *signin.Service
+	api     *api.API
+	watch   *status.Watch
+	backups *backupapi.Calls
+	// restarts counts how often somebody has asked for a backup to come back.
+	restarts int
+	keys     *sealed.KeyFile
+	github   *gitHub
+	pool     *poolNow
+	names    httpserver.CredentialNames
+	dir      string
+	key      string
+	owner    int64
 }
 
 func newApp(t *testing.T) *app {
@@ -129,6 +134,21 @@ func (a *app) start(t *testing.T) {
 	if err := a.store.Serve(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	conf, err := store.BackupConfig(a.dir, &store.Options{Log: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf.Open, conf.Changed = a.store.Set, func() { a.backups.Changed() }
+	saved, err := backup.New(conf)
+	if err == nil {
+		a.backups, err = api.NewBackups(saved, &conf, func() { a.restarts++ })
+	}
+	if err == nil {
+		err = a.backups.Apply(t.Context())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 	a.pool = &poolNow{t: t, store: a.store}
 	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
 		known, err := a.store.Overview(ctx)
@@ -144,7 +164,7 @@ func (a *app) start(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: &joining{Enrol: join, pool: a.pool}, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}, Status: a, Started: ended, Version: "v0.0.0-test"}); err != nil {
+	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: &joining{Enrol: join, pool: a.pool}, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}, Status: a, Backups: a.backups, Started: ended, Version: "v0.0.0-test"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -421,6 +441,7 @@ func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 
 // Now answers what is wrong by the store and the pool of the test.
 func (a *app) Now(ctx context.Context) ([]health.Condition, error) { return a.watch.Now(ctx) }
+
 // A save that the disk refuses counts, also one that a library makes for a call.
 func TestASaveOverTheAPIThatTheDiskRefuses(t *testing.T) {
 	a := newApp(t)

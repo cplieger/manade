@@ -169,9 +169,9 @@ func TestAStoreIsMadeOnceAndHeldByOne(t *testing.T) {
 // as long as anything of it or a backup is there.
 func TestALostStoreIsNoFirstStart(t *testing.T) {
 	dir := t.TempDir()
-	lost := func(when string) {
+	lost := func(when string, o Options) {
 		t.Helper()
-		if _, err := Open(t.Context(), dir, Options{}); !errors.Is(err, sqlitestore.ErrMissing) {
+		if _, err := Open(t.Context(), dir, o); !errors.Is(err, sqlitestore.ErrMissing) {
 			t.Errorf("%s: Open = %v, want ErrMissing", when, err)
 		}
 	}
@@ -179,14 +179,12 @@ func TestALostStoreIsNoFirstStart(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, Folder, file+".db")); err != nil {
 		t.Fatal(err)
 	}
-	lost("the file alone gone")
-	if err := errors.Join(os.RemoveAll(filepath.Join(dir, Folder)), os.Mkdir(filepath.Join(dir, backups), 0o700), os.WriteFile(filepath.Join(dir, backups, "manade-1.db"), nil, 0o600)); err != nil {
+	lost("the file alone gone", Options{})
+	if err := os.RemoveAll(filepath.Join(dir, Folder)); err != nil {
 		t.Fatal(err)
 	}
-	lost("a backup there")
-	if err := os.Remove(filepath.Join(dir, backups, "manade-1.db")); err != nil {
-		t.Fatal(err)
-	}
+	lost("a backup there", Options{HasBackups: func(context.Context) (bool, error) { return true, nil }})
+	lost("a share that is away", Options{HasBackups: func(context.Context) (bool, error) { return false, errors.New("test: no answer") }})
 	mustClose(t, open(t, dir))
 }
 

@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/store"
 )
@@ -90,6 +92,69 @@ func TestABackupIsMadeAndComesBack(t *testing.T) {
 	}
 	if last, ok, err := saved.Last(t.Context()); err != nil || !ok || last.Refused != "" || last.Ended.IsZero() || last.Who != "alice" {
 		t.Errorf("the last change is %+v, %v, %v; want it done, for alice", last, ok, err)
+	}
+}
+
+// Somebody makes a backup in their browser, changes something, and brings the backup back.
+// The control plane ends for it, and its next start has what the backup has. The person is
+// still signed in then, and sees how it went.
+func TestAPersonBringsABackupBack(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	code, _ := onTheServer(t, out, "setup-token")
+	person, _ := ports(t, out, dir)
+	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""), http.StatusOK)
+	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	ask := func(method, path string, body any, more ...string) reply {
+		t.Helper()
+		return person.call(t, method, path, body, append([]string{"Account-Expect", hint}, more...)...)
+	}
+	for wait := time.Now().Add(30 * time.Second); strings.Count(out.String(), "backup.made") < 2 && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+	} // the first nightly one, which a start without any makes at once
+	made := read[backupapi.Attempt](t, ask(http.MethodPost, "/api/backups/make", nil), http.StatusAccepted)
+	for wait := time.Now().Add(30 * time.Second); made.Ended == nil && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+		made = read[backupapi.Attempt](t, ask(http.MethodGet, "/api/backups/attempts/"+string(made.Attempt), nil), http.StatusOK)
+	}
+	if made.Run == "" {
+		t.Fatalf("the backup is not made: %+v; log:\n%s", made, out)
+	}
+	was := read[poolView](t, ask(http.MethodGet, poolPath, nil), http.StatusOK)
+	next := was.Value
+	next.Name = "shed"
+	read[poolView](t, ask(http.MethodPut, poolPath, map[string]any{"value": next}, "If-Match", `"`+was.Tag+`"`), http.StatusOK)
+
+	keeps := read[settingsapi.View[backupapi.Settings]](t, ask(http.MethodGet, "/api/settings/backups", nil), http.StatusOK)
+	keeps.Value.ByHand = 0
+	read[any](t, ask(http.MethodPut, "/api/settings/backups", map[string]any{"value": keeps.Value}, "If-Match", `"`+keeps.Tag+`"`), http.StatusOK)
+
+	asked := read[backupapi.Asked](t, ask(http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: made.Run}), http.StatusAccepted)
+	waitFor(t, "the control plane to end by itself", out, "The pool stopped")
+	if code := stop(); code != 0 {
+		t.Fatalf("the control plane ended with %d; log:\n%s", code, out)
+	}
+
+	out, stop = startControlPlane(t)
+	again, _ := ports(t, out, dir)
+	again.Jar = person.Jar
+	person = again
+	if got := read[poolView](t, ask(http.MethodGet, poolPath, nil), http.StatusOK).Value.Name; got != was.Value.Name {
+		t.Errorf("the pool's name is %q, want %q of the backup", got, was.Value.Name)
+	}
+	if c := read[backupapi.State](t, ask(http.MethodGet, "/api/backups/state", nil), http.StatusOK).Change; c == nil || !c.Asked.Equal(asked.Asked) || c.Ended == nil || c.Refused != "" || c.By != "alice@home.example" || c.Run != made.Run {
+		t.Errorf("the last change is %+v, want what was asked at %v, done", c, asked.Asked)
+	}
+	// How many stay belongs to the installation, and no backup changes it.
+	made = read[backupapi.Attempt](t, ask(http.MethodPost, "/api/backups/make", nil), http.StatusAccepted)
+	for wait := time.Now().Add(30 * time.Second); made.Ended == nil && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+		made = read[backupapi.Attempt](t, ask(http.MethodGet, "/api/backups/attempts/"+string(made.Attempt), nil), http.StatusOK)
+	}
+	if made.Failed != backupapi.TroubleNotKept {
+		t.Errorf("a backup by hand is %+v, want none, as it was set before", made)
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("the control plane ended with %d", code)
 	}
 }
 

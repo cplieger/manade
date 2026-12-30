@@ -113,7 +113,7 @@ func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *
 		return nil, httpserver.CredentialNames{}, nil
 	}
 	p.people = people
-	return api.New(&api.Options{People: people, Store: st, Secrets: secrets, GitHub: on.GitHub, Pool: on.Pool, Joining: on.Joining, Status: on.Status, Started: on.Started, Version: version, Log: r.log})
+	return api.New(&api.Options{People: people, Store: st, Secrets: secrets, GitHub: on.GitHub, Pool: on.Pool, Joining: on.Joining, Status: on.Status, Backups: on.Backups, Started: on.Started, Version: version, Log: r.log})
 }
 
 func productServer(routes http.Handler, errs httpserver.ErrorResponder, gate httpserver.Middleware) *http.Server {

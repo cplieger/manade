@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 )
@@ -27,6 +28,8 @@ type Sections struct {
 	History      *settings.Section[config.History]
 	Installation *settings.Section[config.Installation]
 	Log          *settings.Section[config.Log]
+	// Backups is not in config.Settings: only the backups read it.
+	Backups *settings.Section[backupapi.Settings]
 }
 
 // NewSections answers the settings. None of them is a secret.
@@ -39,9 +42,10 @@ func NewSections() (*Sections, error) {
 		History:      &settings.Section[config.History]{Name: "history", Default: func() config.History { return config.Defaults().History }},
 		Installation: &settings.Section[config.Installation]{Name: "installation", Local: true},
 		Log:          &settings.Section[config.Log]{Name: "log", Local: true, Default: func() config.Log { return config.Defaults().Log }},
+		Backups:      backupapi.Section(),
 	}
 	var err error
-	s.All, err = settings.New("manade", nil, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.History, s.Installation, s.Log)
+	s.All, err = settings.New("manade", nil, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.History, s.Installation, s.Log, s.Backups)
 	return s, err
 }
 

@@ -145,7 +145,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 		return 1
 	}
 	saved.carryOut(ctx, r.log)
-	st, err := store.Open(ctx, r.cfg.DataDir, store.Options{Log: r.log, Build: version})
+	st, err := store.Open(ctx, r.cfg.DataDir, store.Options{Log: r.log, Build: version, HasBackups: saved.any})
 	switch {
 	case errors.Is(err, sqlitestore.ErrLocked):
 		r.log.Error("Another program has the control plane's store open", "folder", folder, "error", err)
@@ -217,6 +217,10 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	// once it has returned.
 	poolCtx, stopPool := context.WithCancel(ctx)
 	defer stopPool()
+	saved.restart.Store(new(func() {
+		r.log.Info("The control plane ends, and its next start brings back what somebody has asked for")
+		stopPool()
+	}))
 	after, stopAfter := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopAfter()
 	hosts, err := startHosts(ctx, r, st, secrets)
@@ -236,7 +240,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 			Certs: ports.facts(), Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(), APIClosed: !ports.serving(),
 		})
 	}}
-	ports, err = openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
+	ports, err = openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Backups: saved.calls, Started: time.Now()})
 	if err != nil {
 		r.log.Error("The control plane could not open its API", "error", err)
 		return 1
@@ -279,7 +283,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	})
 	run.start("status", func() error { watch.Run(poolCtx); return nil })
 	run.start("recorder", func() error { rec.Run(after); return nil })
-	run.start("backups", func() error { saved.Nights(poolCtx, func() int { return backupHour }); return nil })
+	run.start("backups", func() error { saved.Nights(poolCtx, saved.calls.Hour); return nil })
 	run.start("housekeeping", func() error { keeper.Run(after); return nil })
 	source.apply = reg.Apply
 	defer source.follow(poolCtx)()

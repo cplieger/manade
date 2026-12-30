@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/manade/internal/admin"
@@ -92,7 +93,20 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, people.Close(ctx)) }()
-	t, _, _, guard, err := api.Table(&api.Options{People: people, Store: st, GitHub: noGitHub{}})
+	conf, err := store.BackupConfig(dir, &store.Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		return nil, err
+	}
+	conf.Open = st.Set
+	saved, err := backup.New(conf)
+	if err != nil {
+		return nil, err
+	}
+	backups, err := api.NewBackups(saved, &conf, func() {})
+	if err != nil {
+		return nil, err
+	}
+	t, _, _, guard, err := api.Table(&api.Options{People: people, Store: st, GitHub: noGitHub{}, Backups: backups})
 	if err != nil {
 		return nil, err
 	}

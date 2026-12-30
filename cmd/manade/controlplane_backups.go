@@ -14,19 +14,21 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storecmd"
+	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/store"
 )
-
-// backupHour is when the nightly backup is made, by the clock of the container (TZ).
-const backupHour = 2
 
 // copies are the backups of the control plane's store, which knows neither that store nor
 // the key of its secrets before they are open.
 type copies struct {
 	*backup.Backups
-	set  atomic.Pointer[sqlitestore.Set]
-	keys atomic.Pointer[sealed.KeyFile]
+	calls *backupapi.Calls
+	// restart begins to end the control plane, nil until there is something to end.
+	restart atomic.Pointer[func()]
+	set     atomic.Pointer[sqlitestore.Set]
+	keys    atomic.Pointer[sealed.KeyFile]
 }
 
 func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
@@ -42,8 +44,21 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 		}
 		return ""
 	}
-	c.Backups, err = backup.New(conf)
+	conf.Changed = func() { c.calls.Changed() }
+	if c.Backups, err = backup.New(conf); err != nil {
+		return nil, err
+	}
+	c.calls, err = api.NewBackups(c.Backups, &conf, func() {
+		if end := c.restart.Load(); end != nil {
+			(*end)()
+		}
+	})
 	return c, err
+}
+
+func (c *copies) any(ctx context.Context) (bool, error) {
+	f, err := c.List(ctx)
+	return len(f.Backups) > 0, err
 }
 
 // carryOut brings back what somebody has asked for while the control plane ran, before the
@@ -59,12 +74,15 @@ func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 	}
 }
 
-// opened takes the open store, which also shows what became of a restore that a power cut
+// opened takes the open store with what is set for the backups. It also shows what became of a restore that a power cut
 // ended: the log and the answer to who asked say it from now on.
 func (c *copies) opened(ctx context.Context, set *sqlitestore.Set, log *slog.Logger) {
 	c.set.Store(set)
 	if _, _, err := c.Last(ctx); err != nil {
 		log.Warn("Nobody can say whether what somebody asked to bring back was brought back", "error", err)
+	}
+	if err := c.calls.Apply(ctx); err != nil {
+		log.Error("The settings of the backups could not be read, so the usual number of them stays", "error", err)
 	}
 }
 
