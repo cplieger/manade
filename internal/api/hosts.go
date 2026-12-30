@@ -56,12 +56,12 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Request: reflect.TypeFor[wire.NewHost](), Response: view, Codes: saves(codes.HostNameInUse),
 		},
 		{
-			Name: "hosts.save", Method: http.MethodPut, Path: one, Access: scoped(signin.RightMachines), IfMatch: true,
+			Name: "hosts.save", Method: http.MethodPut, Path: one, Access: scoped(signin.RightRunners), IfMatch: true,
 			Summary: "Save a machine's settings", Description: "Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.",
 			Params: params, Request: reflect.TypeFor[wire.SaveHost](), Response: view, Codes: saves(codes.HostNotFound),
 		},
 		{
-			Name: "hosts.delete", Method: http.MethodDelete, Path: one, Access: scoped(signin.RightMachines), IfMatch: true, Gone: codes.HostNotFound,
+			Name: "hosts.delete", Method: http.MethodDelete, Path: one, Access: scoped(signin.RightRunners), IfMatch: true, Gone: codes.HostNotFound,
 			Summary: "Take a machine away", Description: "Takes a machine out of the settings, with its key and its join code, so it cannot come back without a new code. It gets no new job. Those that run there end by themselves, and the machine is let go after the last one. It is refused while a kind of job names the machine.",
 			Params: params, Codes: []errcode.Code{codes.HostNotFound, codes.HostInUse},
 		},
