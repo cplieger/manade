@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"reflect"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access"
@@ -20,6 +22,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/manade/internal/accounts"
@@ -43,7 +46,7 @@ func appForms(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	return []httpwire.Endpoint{
 		{
 			Name: "connections.start_app", Method: http.MethodPost, Path: "/connections/start-app", Access: scoped(access.RightConnections), Owners: owners,
-			Summary: "Begin to make a GitHub App", Description: "Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return_to with a code and the state behind it, for connections.finish_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again.",
+			Summary: "Begin to make a GitHub App", Description: "Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return_to with a code and the state behind it, for connections.finish_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again. Whoever sees the code can fetch the key of the App until somebody has turned the code in.",
 			Request: reflect.TypeFor[wire.NewApp](), Response: reflect.TypeFor[wire.AppForm](), Codes: []errcode.Code{httpwire.CodeInvalidBody},
 		},
 		{
@@ -70,8 +73,8 @@ func startApp(ctx context.Context, forms *appform.Forms, b *wire.NewApp) (wire.A
 		return wire.AppForm{}, err
 	}
 	to, err := url.Parse(b.ReturnTo)
-	if err != nil || to.Scheme != "https" || to.Hostname() == "" || to.User != nil || to.RawQuery != "" || to.Fragment != "" {
-		return wire.AppForm{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "GitHub can send nobody there", Fields: errcode.FieldErrors{{Path: "return_to", Code: errcode.FieldPattern}}}
+	if err != nil || to.Scheme != "https" || to.Hostname() == "" || to.User != nil || to.RawQuery != "" || to.Fragment != "" || !calledAt(ctx, to.Hostname()) {
+		return wire.AppForm{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "GitHub sends the browser to a page over HTTPS at the address that manade was called at", Fields: errcode.FieldErrors{{Path: "return_to", Code: errcode.FieldPattern}}}
 	}
 	name := string(b.Name)
 	if name == "" { // no two Apps at GitHub have the same
@@ -89,27 +92,31 @@ func startApp(ctx context.Context, forms *appform.Forms, b *wire.NewApp) (wire.A
 	return wire.AppForm{EndsAt: f.EndsAt, URL: f.URL, Manifest: f.Manifest, State: f.State}, nil
 }
 
+// calledAt reports whether the call came to host: the code goes to no other computer.
+func calledAt(ctx context.Context, host string) bool {
+	at, ok := httpserver.MatchedAuthority(ctx)
+	if name, _, err := net.SplitHostPort(at); err == nil {
+		at = name
+	}
+	return ok && strings.EqualFold(strings.Trim(at, "[]"), host)
+}
+
 func finishApp(ctx context.Context, o *Options, forms *appform.Forms, b *wire.FinishApp) (made wire.AppMade, location string, err error) {
 	who, err := caller(ctx)
 	if err != nil {
 		return made, "", err
 	}
-	back, ok := forms.Take(who.Principal+" "+who.Session, string(b.State), time.Now())
+	form, ok := forms.Take(who.Principal+" "+who.Session, string(b.State), time.Now())
 	if !ok {
 		return made, "", &httpwire.Error{Code: codes.AppFormEnded, Message: "no form of yours with this state is open"}
 	}
 	app, err := o.GitHub.FetchApp(ctx, masked.NewSecret(string(b.Code)))
 	if err != nil {
-		return made, "", notFetched(err, back)
+		return made, "", notFetched(ctx, o, err, &form)
 	}
 	key, err := keepApp(ctx, o, who, &app)
 	if err != nil {
-		cmp.Or(o.Log, slog.Default()).ErrorContext(ctx, "The key of a new GitHub App was not kept, so somebody has to make another one on the App's page", "app", app.App.Slug, "error", err)
-		at := codes.AppAt{Page: cmp.Or(app.App.WebURL, pageOf(""))}
-		if _, atGitHub := errors.AsType[*forgeapi.Error](err); atGitHub {
-			at.Problem = accounts.ProblemOf(err)
-		}
-		return made, "", &httpwire.Error{Code: codes.AppKeyLost, Message: "the App was made, and its key could not be kept", Detail: at}
+		return made, "", keyLost(ctx, o, err, pageOf(ownerOf(&app.App))+"/"+url.PathEscape(app.App.Slug))
 	}
 	v, err := viewOf(ctx, o, wire.ConnectionKey(key))
 	return wire.AppMade{Connection: v, InstallURL: cmp.Or(app.App.InstallURL, "https://github.com/apps/"+url.PathEscape(app.App.Slug)+"/installations/new")}, prefix + "/connections/" + key, err
@@ -117,44 +124,79 @@ func finishApp(ctx context.Context, o *Options, forms *appform.Forms, b *wire.Fi
 
 func pageOf(organization string) string { return "https://github.com" + appform.Page(organization) }
 
-// notFetched is what somebody hears whose code gave no key, and gives the form back where
-// the code still counts.
-func notFetched(err error, back func()) error {
+// ownerOf is the organization that owns a, "" for a person.
+func ownerOf(a *apps.App) string {
+	if a.Owner.Kind == forgeapi.OwnerOrg {
+		return a.Owner.Login
+	}
+	return ""
+}
+
+// notFetched is what somebody hears whose code gave no key. The form is open again where
+// the code was not turned in, or can have been cut short on its way here.
+func notFetched(ctx context.Context, o *Options, err error, form *appform.Taken) error {
 	fe, ok := errors.AsType[*forgeapi.Error](err)
 	switch {
-	case ok && fe.Code == forgeapi.CodeGone:
-		return &httpwire.Error{Code: codes.AppFormEnded, Message: "GitHub takes this code no more"}
 	case ok && (fe.Code == forgeapi.CodeOutcomeUnknown || fe.Code == forgeapi.CodeAnswerMismatch || fe.Code == forgeapi.CodeAppKeyInvalid):
-		return &httpwire.Error{Code: codes.AppKeyLost, Message: "GitHub has made the App, and its key did not arrive", Detail: codes.AppAt{Page: pageOf(""), Problem: accounts.ProblemOf(err)}}
+		return keyLost(ctx, o, err, pageOf(form.Organization))
+	case ok && fe.Code == forgeapi.CodeGone:
+		form.Back()
+		return &httpwire.Error{Code: codes.AppFormEnded, Message: "GitHub does not take this code"}
 	}
-	back()
+	form.Back()
 	return &httpwire.Error{Code: codes.AppNotFetched, Message: "GitHub did not answer with the App", Detail: codes.NotReached{Problem: accounts.ProblemOf(err)}}
 }
+
+// keyLost is what somebody hears whose App stands at GitHub, perhaps, and has no key here.
+func keyLost(ctx context.Context, o *Options, err error, page string) error {
+	cmp.Or(o.Log, slog.Default()).ErrorContext(ctx, "The key of a new GitHub App is lost, so somebody has to make another one on the App's page", "page", page, "error", err)
+	at := codes.AppAt{Page: page}
+	if _, atGitHub := errors.AsType[*forgeapi.Error](err); atGitHub {
+		at.Problem = accounts.ProblemOf(err)
+	}
+	return &httpwire.Error{Code: codes.AppKeyLost, Message: "the key of the App is perhaps not kept", Detail: at}
+}
+
+// keepWaits are the times between the tries to keep a key, which nobody can fetch again.
+var keepWaits = []time.Duration{time.Second, 5 * time.Second, 15 * time.Second}
 
 // keepApp checks the App's key and saves it as one that somebody gives by hand, under the
 // App's short name at GitHub.
 func keepApp(ctx context.Context, o *Options, who forgewire.Caller, m *apps.Manifest) (key string, err error) {
 	key = m.App.Slug
-	_, taken, err := o.Store.Credential(ctx, key)
-	if err != nil {
-		return "", err
-	}
-	if taken || !health.ValidID(key) {
+	if _, taken, err := o.Store.Credential(ctx, key); err != nil || taken || !health.ValidID(key) {
 		key = "app-" + strconv.FormatInt(m.App.ID, 10)
 	}
 	d := &forgewire.Draft{
 		Key: key, Connection: o.GitHub.Connection(),
 		Credential: forgewire.Credential{App: &forgewire.AppKey{Issuer: strconv.FormatInt(m.App.ID, 10), PEM: m.Key}},
 	}
-	checked, err := o.GitHub.Connector().Check(ctx, who, d)
-	if err != nil {
-		return "", err
-	}
-	_, err = o.GitHub.Connector().Save(ctx, who, d, checked.Ticket, func(ctx context.Context, s *forgewire.Saving) error {
-		return o.GitHub.SaveConnection(ctx, actor(ctx), s, m.App.Name)
-	})
-	if err == nil {
-		o.GitHub.ReadAgain(key)
+	for _, wait := range append(keepWaits, 0) {
+		if err = keepOnce(ctx, o, who, d, m.App.Name); err == nil {
+			o.GitHub.ReadAgain(key)
+			return key, nil
+		}
+		select {
+		case <-ctx.Done():
+			return key, err
+		case <-time.After(wait):
+		}
 	}
 	return key, err
+}
+
+// keepOnce checks the key of d and saves it, unless the try before has done that and could
+// not say so.
+func keepOnce(ctx context.Context, o *Options, who forgewire.Caller, d *forgewire.Draft, name string) error {
+	if _, there, err := o.Store.Credential(ctx, d.Key); err != nil || there {
+		return err
+	}
+	checked, err := o.GitHub.Connector().Check(ctx, who, d)
+	if err != nil {
+		return err
+	}
+	_, err = o.GitHub.Connector().Save(ctx, who, d, checked.Ticket, func(ctx context.Context, s *forgewire.Saving) error {
+		return o.GitHub.SaveConnection(ctx, actor(ctx), s, name)
+	})
+	return err
 }

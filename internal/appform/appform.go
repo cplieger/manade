@@ -22,7 +22,8 @@ const most = 100
 
 // Asked is what somebody wants an App for.
 type Asked struct {
-	// Who is who asks. Nobody else can turn the code in.
+	// Who is who asks. Nobody else can end the form here. At GitHub the code alone is
+	// enough, whoever has it.
 	Who string
 	// Organization is who is to own the App, "" for the account that the browser is
 	// signed in to at GitHub.
@@ -52,8 +53,8 @@ type Forms struct {
 }
 
 type form struct {
-	ends time.Time
-	who  string
+	ends              time.Time
+	who, organization string
 }
 
 // Start opens a form.
@@ -89,27 +90,34 @@ func (f *Forms) Start(a *Asked, now time.Time) (*Form, error) {
 		}
 		delete(f.open, oldest)
 	}
-	f.open[sha256.Sum256([]byte(out.State))] = form{who: a.Who, ends: out.EndsAt}
+	f.open[sha256.Sum256([]byte(out.State))] = form{who: a.Who, organization: a.Organization, ends: out.EndsAt}
 	return out, nil
 }
 
-// Take closes the form of state for who and reports whether it was open. A code is good
-// for one try, so whoever could not use it gives the form back with the function that Take
-// answers.
-func (f *Forms) Take(who, state string, now time.Time) (back func(), ok bool) {
+// Taken is a form that Take has closed.
+type Taken struct {
+	// Organization is who was to own the App.
+	Organization string
+	// Back opens it again, for a code that was not turned in.
+	Back func()
+}
+
+// Take closes the form of state for who and reports whether it was open, so that nobody
+// turns one code in twice at the same time.
+func (f *Forms) Take(who, state string, now time.Time) (t Taken, ok bool) {
 	key := sha256.Sum256([]byte(state))
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	o, ok := f.open[key]
 	if !ok || o.who != who || !now.Before(o.ends) {
-		return nil, false
+		return Taken{}, false
 	}
 	delete(f.open, key)
-	return func() {
+	return Taken{Organization: o.organization, Back: func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.open[key] = o
-	}, true
+	}}, true
 }
 
 // Page is where GitHub lists the Apps that organization owns, or the person who looks,

@@ -58,18 +58,18 @@ func TestAFormCountsOnceForWhoAsked(t *testing.T) {
 	if _, ok := forms.Take("alice", "", began); ok {
 		t.Error("a state that nobody asked for is open")
 	}
-	f := start(t, &forms, "alice", "", began)
+	f := start(t, &forms, "alice", "acme", began)
 	if _, ok := forms.Take("bob", f.State, began); ok {
 		t.Error("somebody else took it")
 	}
-	back, ok := forms.Take("alice", f.State, began.Add(time.Hour-1))
-	if !ok {
-		t.Fatal("it is not open for who asked")
+	taken, ok := forms.Take("alice", f.State, began.Add(time.Hour-1))
+	if !ok || taken.Organization != "acme" {
+		t.Fatalf("for who asked it is open %v, for %q; want acme's", ok, taken.Organization)
 	}
 	if _, ok := forms.Take("alice", f.State, began); ok {
 		t.Error("it was taken twice")
 	}
-	back()
+	taken.Back()
 	if _, ok := forms.Take("alice", f.State, began.Add(time.Hour)); ok {
 		t.Error("it is open after an hour")
 	}

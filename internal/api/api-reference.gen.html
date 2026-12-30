@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="31611decd39fd97d">
+<meta name="document-digest" content="fab38d7e7e5cbe72">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -3815,7 +3815,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opConnectionsStartApp"><code>POST /api/connections/start-app</code> connections.start_app</h3>
 <p>Begin to make a GitHub App</p>
-<p>Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return_to with a code and the state behind it, for connections.finish_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again.</p>
+<p>Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return_to with a code and the state behind it, for connections.finish_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again. Whoever sees the code can fetch the key of the App until somebody has turned the code in.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -6972,8 +6972,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>account_not_reached</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeAccountNotReached"><code>Envelope.account_not_reached</code></a></td><td>Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.</td></tr>
 <tr><td><code>accounts_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The service is unavailable. Try again shortly.</td></tr>
 <tr><td><code>address_not_private</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give an address of a private network.</td></tr>
-<tr><td><code>app_form_ended</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Start again with connections.start_app: the form counts for an hour, once, and for who asked for it.</td></tr>
-<tr><td><code>app_key_lost</code></td><td>502</td><td>no</td><td>no</td><td></td><td><a href="#shapeEnvelopeAppKeyLost"><code>Envelope.app_key_lost</code></a></td><td>The App stands at GitHub, on the page that detail names. Make a private key for it there and connect it with forge.connect, or delete the App and start again.</td></tr>
+<tr><td><code>app_form_ended</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>See first whether the App stands at GitHub already. While the code counts, which is an hour, a new form takes it too: send the new state with the same code. Else delete the App there and start again.</td></tr>
+<tr><td><code>app_key_lost</code></td><td>502</td><td>no</td><td>no</td><td></td><td><a href="#shapeEnvelopeAppKeyLost"><code>Envelope.app_key_lost</code></a></td><td>See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made: make a private key for it there and connect it with forge.connect, or delete it and start again.</td></tr>
 <tr><td><code>app_not_fetched</code></td><td>502</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeAppNotFetched"><code>Envelope.app_not_fetched</code></a></td><td>Send the same state and code again: detail says what kept GitHub from answering.</td></tr>
 <tr><td><code>auth_assertion_failed</code></td><td>401</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The passkey could not be verified.</td></tr>
 <tr><td><code>auth_breach_check_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The password check is unavailable. Try again shortly.</td></tr>

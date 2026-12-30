@@ -121,7 +121,7 @@ type NewApp struct {
 	// out for one that manade makes up. It can be changed in GitHub's form.
 	Name AppName `json:"name,omitempty"`
 	// ReturnTo is the address that GitHub sends the browser to, with the code and the
-	// state behind it: a page of manade's, over HTTPS.
+	// state behind it: a page over HTTPS at the name or address that manade was called at.
 	ReturnTo string `json:"return_to"`
 }
 

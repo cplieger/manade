@@ -34,8 +34,10 @@ type gitHub struct {
 	connector *forgewire.Connector
 	store     *store.Store
 	asked     map[string]time.Time
-	// fetch is what turning a code in fails with, and save a save.
-	fetch, save error
+	// fetch is what turning a code in fails with, and saves what the saves fail with, in
+	// turn. One that fails with ErrUnknown has saved.
+	fetch error
+	saves []error
 	accounts.Keeper
 }
 

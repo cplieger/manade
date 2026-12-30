@@ -25238,7 +25238,7 @@
     },
     "/api/connections/start-app": {
       "post": {
-        "description": "Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return_to with a code and the state behind it, for connections.finish_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again.",
+        "description": "Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return_to with a code and the state behind it, for connections.finish_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again. Whoever sees the code can fetch the key of the App until somebody has turned the code in.",
         "operationId": "connections.start_app",
         "parameters": [
           {
@@ -51360,12 +51360,12 @@
     },
     "app_form_ended": {
       "no_effect": true,
-      "remediation": "Start again with connections.start_app: the form counts for an hour, once, and for who asked for it.",
+      "remediation": "See first whether the App stands at GitHub already. While the code counts, which is an hour, a new form takes it too: send the new state with the same code. Else delete the App there and start again.",
       "status": 409
     },
     "app_key_lost": {
       "no_effect": false,
-      "remediation": "The App stands at GitHub, on the page that detail names. Make a private key for it there and connect it with forge.connect, or delete the App and start again.",
+      "remediation": "See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made: make a private key for it there and connect it with forge.connect, or delete it and start again.",
       "status": 502
     },
     "app_not_fetched": {

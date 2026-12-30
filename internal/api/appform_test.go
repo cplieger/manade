@@ -7,10 +7,13 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forgeapi/forgewire"
@@ -20,6 +23,8 @@ import (
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/store"
@@ -39,12 +44,16 @@ func (g *gitHub) FetchApp(ctx context.Context, code masked.Secret) (apps.Manifes
 	return apps.ConvertManifest(ctx, c, code)
 }
 
-// SaveConnection fails with g.save, where that is set.
+// SaveConnection fails with the first of g.saves, where there is one.
 func (g *gitHub) SaveConnection(ctx context.Context, by *store.Actor, s *forgewire.Saving, name string) error {
-	if g.save != nil {
-		return g.save
+	var fails error
+	if len(g.saves) > 0 {
+		fails, g.saves = g.saves[0], g.saves[1:]
 	}
-	return g.Keeper.SaveConnection(ctx, by, s, name)
+	if fails != nil && !errors.Is(fails, sqlitestore.ErrUnknown) {
+		return fails
+	}
+	return errors.Join(g.Keeper.SaveConnection(ctx, by, s, name), fails)
 }
 
 func newAppKey(t *testing.T) string {
@@ -56,7 +65,7 @@ func newAppKey(t *testing.T) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
 }
 
-const returnTo = "https://manade.example/apps"
+const returnTo = "https://manade.internal:29260/apps"
 
 // anApp has GitHub turn code into an App that is called slug there and is not installed
 // yet, and answers the App's key.
@@ -114,9 +123,9 @@ func TestAnAppFromGitHubsForm(t *testing.T) {
 		t.Errorf("the form for a person %s at %s", again.Manifest, again.URL)
 	}
 	refused(t, a.serve(a.finish(t, again.State, "code-1")), http.StatusConflict, "app_form_ended") // GitHub has spent the code
-	third := a.form(t, `{"return_to":"`+returnTo+`"}`)
 	a.anApp(t, "code-3", "manade-home")
-	if made := want[wire.AppMade](t, a.serve(a.finish(t, third.State, "code-3")), http.StatusCreated); made.Connection.Key != "app-77" {
+	// The form is open still, since the code before can have been cut short.
+	if made := want[wire.AppMade](t, a.serve(a.finish(t, again.State, "code-3")), http.StatusCreated); made.Connection.Key != "app-77" {
 		t.Errorf("under a name that a key has already, the new one is %q; want one of its own", made.Connection.Key)
 	}
 }
@@ -124,6 +133,7 @@ func TestAnAppFromGitHubsForm(t *testing.T) {
 // A code that GitHub did not take counts still, and an App whose key did not come is told
 // with the page where another key can be made.
 func TestAnAppThatDoesNotArrive(t *testing.T) {
+	*api.KeepWaits = []time.Duration{0, 0, 0}
 	a := newApp(t)
 	f := a.form(t, `{"return_to":"`+returnTo+`"}`)
 	a.anApp(t, "code-1", "manade-home")
@@ -136,18 +146,32 @@ func TestAnAppThatDoesNotArrive(t *testing.T) {
 	a.github.fetch = nil
 	want[wire.AppMade](t, a.serve(a.finish(t, f.State, "code-1")), http.StatusCreated)
 
-	for name, breaks := range map[string]func(){
-		"the answer was lost":  func() { a.github.fetch = &forgeapi.Error{Code: forgeapi.CodeOutcomeUnknown} },
-		"nothing can be saved": func() { a.github.fetch, a.github.save = nil, context.DeadlineExceeded },
+	full := fmt.Errorf("%w: test: the disk is full", forgewire.ErrNothingSaved)
+	for name, tc := range map[string]struct {
+		fetch error
+		saves []error
+		page  string
+	}{
+		"the answer was lost":       {fetch: &forgeapi.Error{Code: forgeapi.CodeOutcomeUnknown}, page: "https://github.com/organizations/acme/settings/apps"},
+		"nothing can be saved":      {saves: []error{full, full, full, full}, page: "https://github.com/organizations/acme/settings/apps/manade-other"},
+		"the second save goes well": {saves: []error{full}},
+		"saved without a word":      {saves: []error{sqlitestore.ErrUnknown}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := a.form(t, `{"return_to":"`+returnTo+`"}`)
+			a := newApp(t)
+			f := a.form(t, `{"organization":"acme","return_to":"`+returnTo+`"}`)
 			a.anApp(t, "code-2", "manade-other")
-			breaks()
+			a.github.fetch, a.github.saves = tc.fetch, tc.saves
 			w := a.serve(a.finish(t, f.State, "code-2"))
+			if tc.page == "" {
+				if made := want[wire.AppMade](t, w, http.StatusCreated); made.Connection.Key != "manade-other" {
+					t.Errorf("made %+v, want its key kept", made)
+				}
+				return
+			}
 			refused(t, w, http.StatusBadGateway, string(codes.AppKeyLost))
-			if !strings.Contains(w.Body.String(), `"page":"https://github.com/`) {
-				t.Errorf("answered %s, want the page of the App", w.Body)
+			if !strings.Contains(w.Body.String(), `"page":"`+tc.page+`"`) {
+				t.Errorf("answered %s, want the page %s", w.Body, tc.page)
 			}
 			refused(t, a.serve(a.finish(t, f.State, "code-2")), http.StatusConflict, "app_form_ended")
 		})
@@ -163,7 +187,7 @@ func TestWhoMakesAnApp(t *testing.T) {
 	f := a.form(t, `{"return_to":"`+returnTo+`"}`)
 	a.anApp(t, "code-1", "manade-home")
 	refused(t, a.serve(a.by(t, connects, http.MethodPost, "/connections/finish-app", `{"state":"`+f.State+`","code":"code-1"}`)), http.StatusConflict, "app_form_ended")
-	for _, to := range []string{"", "http://manade.example/apps", "https:///apps", "https://u:p@manade.example", "https://manade.example/?a=b", "https://manade.example/#a", "javascript:alert(1)"} {
+	for _, to := range []string{"", "http://manade.internal/apps", "https:///apps", "https://u:p@manade.internal", "https://manade.internal/?a=b", "https://manade.internal/#a", "https://manade.example/apps", "javascript:alert(1)"} {
 		w := a.serve(a.request(t, http.MethodPost, "/connections/start-app", `{"return_to":"`+to+`"}`))
 		if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || w.Code != http.StatusBadRequest || !slices.ContainsFunc(e.Fields, func(f httpwire.EnvelopeField) bool { return f.Path == "return_to" }) {
 			t.Errorf("back to %q: %d %s, want the address refused", to, w.Code, w.Body)

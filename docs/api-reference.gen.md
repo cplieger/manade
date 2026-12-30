@@ -3246,7 +3246,7 @@ Errors of connections.read
 
 Begin to make a GitHub App
 
-Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return\_to with a code and the state behind it, for connections.finish\_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again.
+Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return\_to with a code and the state behind it, for connections.finish\_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again. Whoever sees the code can fetch the key of the App until somebody has turned the code in.
 
 Access\: an API key with scope `connections`
 
@@ -5937,8 +5937,8 @@ Every error code
 | `account_not_reached` | 409 | yes | no | | [`Envelope.account_not_reached`](#shape-envelopeaccount_not_reached) | Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also\_reaches. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_not_private` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give an address of a private network. |
-| `app_form_ended` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Start again with connections.start\_app\: the form counts for an hour, once, and for who asked for it. |
-| `app_key_lost` | 502 | no | no | | [`Envelope.app_key_lost`](#shape-envelopeapp_key_lost) | The App stands at GitHub, on the page that detail names. Make a private key for it there and connect it with forge.connect, or delete the App and start again. |
+| `app_form_ended` | 409 | yes | no | | [the error envelope](#the-error-envelope) | See first whether the App stands at GitHub already. While the code counts, which is an hour, a new form takes it too\: send the new state with the same code. Else delete the App there and start again. |
+| `app_key_lost` | 502 | no | no | | [`Envelope.app_key_lost`](#shape-envelopeapp_key_lost) | See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made\: make a private key for it there and connect it with forge.connect, or delete it and start again. |
 | `app_not_fetched` | 502 | yes | no | | [`Envelope.app_not_fetched`](#shape-envelopeapp_not_fetched) | Send the same state and code again\: detail says what kept GitHub from answering. |
 | `auth_assertion_failed` | 401 | no | no | | [the error envelope](#the-error-envelope) | The passkey could not be verified. |
 | `auth_breach_check_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The password check is unavailable. Try again shortly. |

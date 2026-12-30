@@ -88,15 +88,15 @@ const (
 
 // The codes of a GitHub App that is made through GitHub's form.
 const (
-	// AppFormEnded is a form that is not open any more, or a code that GitHub takes no more.
+	// AppFormEnded is a form that is not open, or a code that GitHub does not take.
 	AppFormEnded errcode.Code = "app_form_ended"
 	// AppNotFetched is a code that could not be turned in now, and still can be.
 	AppNotFetched errcode.Code = "app_not_fetched"
-	// AppKeyLost is an App that stands at GitHub and whose key did not come to be kept.
+	// AppKeyLost is an App whose key is perhaps not kept, and nobody can fetch it again.
 	AppKeyLost errcode.Code = "app_key_lost"
 )
 
-// AppAt says where the App is whose key was lost.
+// AppAt says where to look for the App whose key was lost.
 type AppAt struct {
 	// Page is where GitHub lists it, and Problem a code for what went wrong, left out where
 	// the log says it.
@@ -125,9 +125,9 @@ const rejoin = "Give the host a new join token."
 // against its sender (internal/enrol).
 var own = map[errcode.Code]httpwire.Spec{
 	AccountNotReached:   {Status: http.StatusConflict, Detail: reflect.TypeFor[NotReached](), Remediation: "Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.", NoEffect: true},
-	AppFormEnded:        {Status: http.StatusConflict, Remediation: "Start again with connections.start_app: the form counts for an hour, once, and for who asked for it.", NoEffect: true},
+	AppFormEnded:        {Status: http.StatusConflict, Remediation: "See first whether the App stands at GitHub already. While the code counts, which is an hour, a new form takes it too: send the new state with the same code. Else delete the App there and start again.", NoEffect: true},
 	AppNotFetched:       {Status: http.StatusBadGateway, Detail: reflect.TypeFor[NotReached](), Remediation: "Send the same state and code again: detail says what kept GitHub from answering.", NoEffect: true},
-	AppKeyLost:          {Status: http.StatusBadGateway, Detail: reflect.TypeFor[AppAt](), Remediation: "The App stands at GitHub, on the page that detail names. Make a private key for it there and connect it with forge.connect, or delete the App and start again."},
+	AppKeyLost:          {Status: http.StatusBadGateway, Detail: reflect.TypeFor[AppAt](), Remediation: "See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made: make a private key for it there and connect it with forge.connect, or delete it and start again."},
 	ProfileNameInUse:    {Status: http.StatusConflict, Remediation: "Choose another name, or save the kind of job that has this one.", NoEffect: true},
 	HostNotFound:        {Status: http.StatusNotFound, Remediation: "List the machines, and name one of them.", NoEffect: true},
 	ProfileNotFound:     {Status: http.StatusNotFound, Remediation: "List the kinds of job, and name one of them.", NoEffect: true},
