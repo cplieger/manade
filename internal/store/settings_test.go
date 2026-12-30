@@ -97,6 +97,47 @@ func TestAStoredFaultIsRefusedWhereItIsTouched(t *testing.T) {
 	}
 }
 
+// What a host's own start file does not allow is refused once the host has said so, and
+// what was saved before that stands in no other save's way.
+func TestASaveBeyondAHostsLimits(t *testing.T) {
+	s := newStore(t)
+	set := func(name string, ipv6 bool) func(*config.Settings) {
+		return func(set *config.Settings) {
+			h := set.Hosts[name]
+			h.DNS, h.Egress = config.NewHost().DNS, config.Egress{Internet: true, IPv6: ipv6}
+			set.Hosts[name] = h
+		}
+	}
+	if bad := change(t, s, set("default", true)); bad != nil {
+		t.Fatalf("before the host has said anything: %q, want it saved", bad)
+	}
+	history(t, s, func(h *HistoryTx) error { return h.PutHostSeen("default", &HostSeen{Ceiling: &config.Ceiling{}}) })
+	if bad := change(t, s, func(set *config.Settings) {
+		h := set.Hosts["default"]
+		h.Accepting = false
+		set.Hosts["default"] = h
+	}); bad != nil {
+		t.Errorf("a pause beside it: %q, want it saved", bad)
+	}
+	if bad := change(t, s, set("default", false)); bad != nil {
+		t.Errorf("within the limits: %q, want it saved", bad)
+	}
+	if bad := change(t, s, set("default", true)); !reflect.DeepEqual(bad, []string{"hosts[default].network.egress.ipv6: host_forbids"}) {
+		t.Errorf("beyond them: %q, want the field refused", bad)
+	}
+	if o, err := s.Overview(t.Context()); err != nil || !reflect.DeepEqual(o.Limits, map[string]*config.Ceiling{"default": {}}) {
+		t.Errorf("the limits are %+v, %v; want those of default", o.Limits, err)
+	}
+
+	history(t, s, func(h *HistoryTx) error { return h.PutHostSeen("nas", &HostSeen{Ceiling: &config.Ceiling{}}) })
+	if bad := change(t, s, set("nas", true)); bad != nil {
+		t.Errorf("a new host under the name of one that went: %q, want it saved", bad)
+	}
+	if bad := change(t, s, func(set *config.Settings) { delete(set.Hosts, "nas") }); bad != nil || count(t, s, "host_seen where host = 'nas'") != 0 {
+		t.Errorf("taken away: %q, and what it had said stays", bad)
+	}
+}
+
 // A field this version cannot read has its default, and its profile runs nowhere
 // until somebody saves it again.
 func TestAFieldThisVersionCannotRead(t *testing.T) {

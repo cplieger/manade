@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/textsafe"
+	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/store"
@@ -39,12 +40,14 @@ type facts struct {
 	digests, images  map[string]string
 	instance, policy string
 	restored         uint64
+	ceiling          *config.Ceiling
 }
 
 func factsOf(st *hostapi.Status) facts {
 	f := facts{
 		instance: clip(st.InstanceID), policy: clip(st.PolicyHash), restored: st.Rules.Restored.Uint64(),
 		digests: map[string]string{}, images: map[string]string{},
+		ceiling: ceilingOf(&st.Ceiling),
 	}
 	for i := range st.Profiles {
 		p := &st.Profiles[i]
@@ -52,6 +55,14 @@ func factsOf(st *hostapi.Status) facts {
 		f.digests[name], f.images[name] = clip(p.Digest), clip(p.Image)
 	}
 	return f
+}
+
+// ceilingOf answers what c lets the settings give the host's jobs.
+func ceilingOf(c *hostapi.Ceiling) *config.Ceiling {
+	return &config.Ceiling{
+		Private: c.AllowPrivate[:min(len(c.AllowPrivate), checksMax)], Block: c.Block[:min(len(c.Block), checksMax)],
+		Open: c.AllowOpen, NoInternet: !c.AllowInternet, IPv6: c.AllowIPv6,
+	}
 }
 
 // State queues host's state for its write.
@@ -112,7 +123,7 @@ func (rec *Recorder) writeStatus(ctx context.Context, host string, at time.Time,
 		for i := range evs {
 			evs[i].At, evs[i].Host, evs[i].Instance = at, host, f.instance
 		}
-		s.Instance, s.Restored = f.instance, f.restored
+		s.Instance, s.Restored, s.Ceiling = f.instance, f.restored, f.ceiling
 		if f.policy != "" {
 			s.Policy = f.policy
 		}
@@ -225,7 +236,14 @@ func apply(cur *store.HostSeen, fn observation) (next store.HostSeen, evs []stor
 
 func sameSeen(a, b *store.HostSeen) bool {
 	return a.Instance == b.Instance && a.Policy == b.Policy && a.State == b.State && a.Detail == b.Detail &&
-		a.Proof == b.Proof && a.ProofFailure == b.ProofFailure && a.Restored == b.Restored && maps.Equal(a.Digests, b.Digests)
+		a.Proof == b.Proof && a.ProofFailure == b.ProofFailure && a.Restored == b.Restored && maps.Equal(a.Digests, b.Digests) && sameCeiling(a.Ceiling, b.Ceiling)
+}
+
+func sameCeiling(a, b *config.Ceiling) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Open == b.Open && a.NoInternet == b.NoInternet && a.IPv6 == b.IPv6 && slices.Equal(a.Private, b.Private) && slices.Equal(a.Block, b.Block)
 }
 
 // stopped writes a gap at at for every host this process observed whose

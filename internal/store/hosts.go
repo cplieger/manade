@@ -1,11 +1,13 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/config"
 )
 
 // The host events' kinds.
@@ -88,6 +90,8 @@ type HostSeen struct {
 	Proof        string            `json:"proof,omitempty"`
 	ProofFailure string            `json:"proof_failure,omitempty"`
 	Restored     uint64            `json:"restored,omitempty"`
+	// Ceiling is what its start file lets the settings give its jobs.
+	Ceiling *config.Ceiling `json:"ceiling,omitempty"`
 }
 
 // PutHostEvent appends e to the host events.
@@ -142,6 +146,26 @@ func (h *HistoryTx) HostSeen(host string) (HostSeen, bool, error) {
 		}
 		return s, err
 	}, `select seen from host_seen where host = ?`, host)
+}
+
+// ceilings answers what each host that has ever said so lets the settings give its jobs.
+func ceilings(ctx context.Context, q sqlitestore.Queryer) (map[string]*config.Ceiling, error) {
+	type row struct {
+		host    string
+		ceiling config.Ceiling
+	}
+	all, err := sqlitestore.All(ctx, q, func(rows *sql.Rows) (r row, err error) {
+		var text string
+		if err = rows.Scan(&r.host, &text); err == nil {
+			err = json.Unmarshal([]byte(text), &r.ceiling)
+		}
+		return r, err
+	}, `select host, seen -> '$.ceiling' from host_seen where seen -> '$.ceiling' is not null`)
+	out := make(map[string]*config.Ceiling, len(all))
+	for i := range all {
+		out[all[i].host] = &all[i].ceiling
+	}
+	return out, err
 }
 
 // PutHostSeen records s as what the history last recorded of host.

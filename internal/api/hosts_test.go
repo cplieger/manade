@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -150,6 +151,28 @@ func TestAMachineFromAddingToTakingAway(t *testing.T) {
 	refused(t, a.serve(a.request(t, http.MethodGet, "/hosts/nas", "")), http.StatusNotFound, "host_not_found")
 	if l := want[httpwire.List[wire.HostView]](t, a.serve(a.request(t, http.MethodGet, "/hosts", "")), http.StatusOK); l.Total != 1 || l.Items[0].Name != "default" {
 		t.Errorf("the list %+v, want default alone", l)
+	}
+}
+
+// A machine shows what its own start file allows, and a save beyond that names the field.
+func TestTheLimitsOfAMachine(t *testing.T) {
+	a := newApp(t)
+	if h := a.host(t, "default"); h.Limits != nil {
+		t.Errorf("limits %+v before the machine has said any, want none", h.Limits)
+	}
+	private := netip.MustParsePrefix("192.168.1.0/24")
+	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+		return h.PutHostSeen("default", &store.HostSeen{Ceiling: &config.Ceiling{Private: []netip.Prefix{private}}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := a.host(t, "default")
+	if h.Limits == nil || !h.Limits.Internet || h.Limits.Open || h.Limits.IPv6 || !slices.Equal(h.Limits.Private, []netip.Prefix{private}) || h.Limits.Blocked == nil {
+		t.Fatalf("limits %+v, want the internet and one private network", h.Limits)
+	}
+	w := a.serve(a.tagged(t, http.MethodPut, "/hosts/default", h.Tag, `{"value":{"network":{"subnet":"","dns":["192.168.1.1","192.168.2.1"],"egress":{"internet":true,"ipv6":false,"open":false,"allow":[],"block6":[]}}}}`))
+	if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || len(e.Fields) != 1 || e.Fields[0].Path != "value.network.dns[1]" || e.Fields[0].Code != "host_forbids" {
+		t.Errorf("a network beyond them: %d %s, want its field refused", w.Code, w.Body)
 	}
 }
 
