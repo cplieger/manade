@@ -43,7 +43,7 @@ func TestWhatTheSignInAsksFor(t *testing.T) {
 	if _, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("manade manade 2027")}); err == nil {
 		t.Error("the app's own name is a password")
 	}
-	if _, err := s.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: "bob@home.example"}); !errors.Is(err, account.ErrPolicyRefused) {
+	if _, err := s.CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: "bob@home.example", Rights: []string{access.RightView}}); !errors.Is(err, account.ErrPolicyRefused) {
 		t.Errorf("somebody beside the owner: %v, want ErrPolicyRefused", err)
 	}
 	in, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase")})
