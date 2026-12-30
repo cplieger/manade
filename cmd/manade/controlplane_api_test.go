@@ -38,7 +38,7 @@ type caller struct {
 	hint  string
 }
 
-// joinCode is a code for the machine name, which only the owner in person can make.
+// joinCode is a code for the machine name, as the owner makes it.
 func (c *caller) joinCode(t *testing.T, name string) string {
 	t.Helper()
 	return read[wire.JoinCode](t, c.owner.call(t, http.MethodPost, "/api/hosts/"+name+"/join", nil, "Account-Expect", c.hint), http.StatusOK).Code

@@ -4386,9 +4386,9 @@ End a machine's join code
 
 Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.
 
-Access\: an API key with scope `machines`
+Access\: an API key with scope `join`
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `join` or `key` (HTTP bearer) with scope `join`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
