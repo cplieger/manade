@@ -106,7 +106,7 @@ func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *
 	db, err := st.People()
 	var people *signin.Service
 	if err == nil {
-		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Older: saved.older, Log: r.log})
+		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Older: saved.calls.Found, Log: r.log})
 	}
 	if err != nil {
 		r.log.Error("Nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)

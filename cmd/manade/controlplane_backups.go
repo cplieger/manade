@@ -72,13 +72,6 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 	return c, err
 }
 
-// older reports that something from before lies beside the store: a backup, a share that does
-// not answer, or what a reset has replaced. Whoever sets manade up could bring it back.
-func (c *copies) older(ctx context.Context) bool {
-	replaced, err := sqlitestore.Earlier(ctx, c.conf.Store)
-	return err != nil || len(replaced) > 0 || c.calls.Found(ctx)
-}
-
 // carryOut brings back what somebody has asked for while the control plane ran, before the
 // store opens. Where that cannot be, the control plane goes on with the store it finds, and
 // the answer to who asked says why.
