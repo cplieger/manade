@@ -46,29 +46,46 @@ var (
 	}
 )
 
-// Missing are the rights that an App whose installation holds held lacks to serve a
-// person or an organization, each as GitHub writes it with its level.
-func Missing(organization bool, held map[string]string) (out []string) {
-	for _, need := range needs(organization) {
-		if has := held[need[0]]; has != need[1] && has != write && has != "admin" {
+// Missing are the rights that an App whose installation holds held lacks to serve an
+// account, by runner groups or not, each as GitHub writes it with its level.
+func Missing(groups bool, held map[string]string) (out []string) {
+	for _, need := range needs(groups) {
+		if !Holds(held, need[0], need[1]) {
 			out = append(out, need[0]+":"+need[1])
 		}
 	}
 	return out
 }
 
-// Rights are what an App asks for to serve a person or an organization, by GitHub's names.
-func Rights(organization bool) map[string]string {
+// Holds reports whether held has right at level or above it.
+func Holds(held map[string]string, right, level string) bool {
+	has := held[right]
+	return has != "" && (has == level || has == write || has == "admin")
+}
+
+// The rights at an organization: PlanRight reads its plan, and RunnersRight manages its
+// runner groups.
+const (
+	PlanRight    = "organization_plan"
+	RunnersRight = orgRunners
+)
+
+// Rights are what an App asks for, by GitHub's names: to serve a person, or an organization
+// by runner groups or without them.
+func Rights(organization, groups bool) map[string]string {
 	out := map[string]string{metadata: read}
-	for _, need := range needs(organization) {
+	for _, need := range needs(groups) {
 		out[need[0]] = need[1]
+	}
+	if organization {
+		out[PlanRight] = read
 	}
 	return out
 }
 
-func needs(organization bool) [][2]string {
+func needs(groups bool) [][2]string {
 	runners := administration // which adds a repository's runners
-	if organization {
+	if groups {
 		runners = orgRunners
 	}
 	return [][2]string{{runners, write}, {actionsRight, read}, {variablesRight, write}}

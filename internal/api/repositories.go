@@ -108,7 +108,7 @@ func saveRepository(ctx context.Context, o *Options, id wire.GitHubID, tag strin
 
 func isMissing(err error) bool {
 	e, ok := errors.AsType[*httpwire.Error](err)
-	return ok && e.Code == codes.RepositoryNotFound
+	return ok && (e.Code == codes.RepositoryNotFound || e.Code == codes.AccountNotFound)
 }
 
 func repositoryEntry(key string) store.Entry { return store.Entry(config.RepositoryPath(key)) }
@@ -170,6 +170,7 @@ func repositoryViews(ctx context.Context, o *Options) ([]repository, error) {
 		}
 		if r := reached[id]; r != nil {
 			v.Reached, v.Private = true, r.Private
+			_, v.ByAccount = known.Settings.Settings.Accounts[config.AccountKey(r.Account)]
 		}
 		uses(&v, &known, &snap)
 		out = append(out, v)

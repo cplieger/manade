@@ -215,10 +215,10 @@ func accounts(t tx) ([]Account, error) {
 	return sqlitestore.All(t.ctx, t, func(rows *sql.Rows) (a Account, err error) {
 		var at sql.NullInt64
 		var missing string
-		err = rows.Scan(&a.ID, &a.Credential, &a.Name, &a.Organization, &a.Installation, &at, &missing, &a.Problem)
+		err = rows.Scan(&a.ID, &a.Credential, &a.Name, &a.Organization, &a.Groups, &a.Installation, &at, &missing, &a.Problem)
 		a.ReadAt, a.Missing = timeOf(at), rights(missing)
 		return a, err
-	}, `select number, credential, name, organization, installation, read_at, missing, problem from accounts order by name, number`)
+	}, `select number, credential, name, organization, groups, installation, read_at, missing, problem from accounts order by name, number`)
 }
 
 // rights is the list that a column holds with spaces between, nil for an empty one.
@@ -294,17 +294,17 @@ func one(rows *sql.Rows) (n int, err error) {
 // read of it before stays. It changes nothing and reports false where the
 // account has another key, or the key another text.
 func (s *Store) NoteAccount(ctx context.Context, a *Account) (own bool, err error) {
-	return s.own(ctx, a, func(t tx) error { return putAccount(t, a, time.Time{}) })
+	return s.own(ctx, a, func(t tx) error { return errors.Join(putAccount(t, a, time.Time{}), s.serveNow(t)) })
 }
 
 // putAccount saves a as its key's, read whole at the time read, zero for one that was
-// not.
+// not, whose way to be served stays what it was.
 func putAccount(t tx, a *Account, read time.Time) error {
 	return errors.Join(
-		t.exec(`insert into accounts(number, credential, name, organization, installation, read_at, taken, missing, problem) values(?, ?, ?, ?, ?, ?, 0, ?, ?)
+		t.exec(`insert into accounts(number, credential, name, organization, groups, installation, read_at, taken, missing, problem) values(?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
 			on conflict(number) do update set credential = excluded.credential, name = excluded.name, organization = excluded.organization,
-				installation = excluded.installation, read_at = coalesce(excluded.read_at, read_at), missing = excluded.missing, problem = excluded.problem`,
-			a.ID, a.Credential, a.Name, a.Organization, a.Installation, ms(read), strings.Join(a.Missing, " "), a.Problem),
+				groups = iif(excluded.read_at is null, groups, excluded.groups), installation = excluded.installation, read_at = coalesce(excluded.read_at, read_at), missing = excluded.missing, problem = excluded.problem`,
+			a.ID, a.Credential, a.Name, a.Organization, a.Groups, a.Installation, ms(read), strings.Join(a.Missing, " "), a.Problem),
 		t.exec(`delete from reached where credential = ? and account = ?`, a.Credential, a.ID),
 	)
 }

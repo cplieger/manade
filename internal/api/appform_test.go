@@ -104,8 +104,16 @@ func TestAnAppFromGitHubsForm(t *testing.T) {
 	if !strings.HasPrefix(f.URL, "https://github.com/organizations/acme/settings/apps/new?state=") || !strings.HasPrefix(form.Name, "manade-") || form.RedirectURL != returnTo {
 		t.Errorf("the form %+v at %s, want one for acme that comes back to %s", form, f.URL, returnTo)
 	}
-	if missing := github.Missing(true, form.Rights); len(missing) != 0 || form.Rights["administration"] != "" {
-		t.Errorf("the form asks for %v, which lacks %v; want what an organization needs", form.Rights, missing)
+	if missing := github.Missing(false, form.Rights); len(missing) != 0 || form.Rights["organization_plan"] != "read" || form.Rights["organization_self_hosted_runners"] != "" {
+		t.Errorf("the form asks for %v, which lacks %v; want what serves each repository by itself, and the plan", form.Rights, missing)
+	}
+	paid := a.form(t, `{"organization":"acme","runner_groups":true,"return_to":"`+returnTo+`"}`)
+	form.Rights = nil
+	if err := json.Unmarshal([]byte(paid.Manifest), &form); err != nil {
+		t.Fatal(err)
+	}
+	if missing := github.Missing(true, form.Rights); len(missing) != 0 || form.Rights["organization_plan"] != "read" || form.Rights["administration"] != "" {
+		t.Errorf("for groups the form asks for %v, which lacks %v; want nothing in the repositories themselves", form.Rights, missing)
 	}
 	key := a.anApp(t, "code-1", "manade-home")
 	w := a.serve(a.finish(t, f.State, "code-1"))

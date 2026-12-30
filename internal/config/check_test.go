@@ -129,6 +129,30 @@ func TestRulesOfTheRepositories(t *testing.T) {
 	}
 }
 
+func TestRulesOfTheAccounts(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		key, profile string
+		want         string
+	}{
+		"served by all":      {"github:7", "default", ""},
+		"for some alone":     {"github:7", "listed", "accounts[github:7].default_profile: profile_refuses"},
+		"no profile":         {"github:7", "", "accounts[github:7].default_profile: required"},
+		"an unknown profile": {"github:7", "gone", "accounts[github:7].default_profile: profile_unknown"},
+		"not a number":       {"acme", "default", "accounts: pattern"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := Defaults()
+			listed := s.Profiles["default"]
+			listed.Access = []string{"github:7"} // a repository with the account's number
+			s.Profiles["listed"] = listed
+			s.Accounts = map[string]Repository{tc.key: {DefaultProfile: tc.profile}}
+			checkFindings(t, Check(s, nil), tc.want)
+		})
+	}
+}
+
 func TestRulesOfThePool(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

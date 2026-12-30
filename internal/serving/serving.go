@@ -20,7 +20,27 @@ type Account struct {
 	ID           int64
 	Installation int64
 	Organization bool
+	// Groups is whether an organization is served by runner groups, "" for a person.
+	Groups GroupUse
 }
+
+// GroupUse is whether manade serves an organization by a runner group for each profile, which
+// needs a paid plan and a key that manages runners alone. Without one of them each
+// repository is a place of its own, as those of a person are.
+type GroupUse string
+
+// The answers.
+const (
+	// GroupsUsed is served by groups.
+	GroupsUsed GroupUse = "used"
+	// GroupsNoRight is a paid plan with a key that may not manage the organization's
+	// runners.
+	GroupsNoRight GroupUse = "key_lacks_right"
+	// GroupsNotInPlan is a free plan: GitHub gives its groups no jobs.
+	GroupsNotInPlan GroupUse = "not_in_plan"
+	// GroupsUnknown is a key that may not read the plan.
+	GroupsUnknown GroupUse = "plan_unknown"
+)
 
 // Repository is a repository as the last reading of its account saw it; Name is
 // without its owner.
@@ -90,7 +110,7 @@ func Next(before []Row, set *config.Settings, repos []Repository, now time.Time)
 func asked(set *config.Settings, private map[int64]int64) map[pair]bool {
 	out := map[pair]bool{}
 	for id, account := range private {
-		if _, ticked := set.Repositories[config.RepositoryKey(id)]; !ticked {
+		if _, ticked := set.Serving(id, account); !ticked {
 			continue
 		}
 		for name, p := range set.Profiles {
@@ -147,7 +167,7 @@ func (p *Places) Scope(key string) (config.Scope, bool) {
 		a, ok := p.accounts[account]
 		sc := config.Scope{Place: place(key, &a), RunnerGroup: p.pool + "-" + last}
 		sc.Kind = config.ScopeOrg
-		return sc, ok && a.Organization
+		return sc, ok && a.Groups == GroupsUsed
 	}
 	id, err := strconv.ParseInt(last, 10, 64)
 	repo, ok := p.repo(account, id)
@@ -170,9 +190,8 @@ func (p *Places) repo(account, id int64) (config.Place, bool) {
 
 // Serve answers rows as the pool reads them, those that are out left out, each by
 // key: the repositories, and
-// the scopes their jobs run at. A repository of a person is a scope of its own,
-// and an organization has one for each profile, since each has a runner group of
-// its own.
+// the scopes their jobs run at. A repository is a scope of its own, and an organization
+// that is served by groups has one for each profile, since each has a runner group.
 func (p *Places) Serve(rows []Row, set *config.Settings) ([]config.Scope, []config.Repo) {
 	scopes, repos := map[string]*config.Scope{}, map[string]*config.Repo{}
 	for _, r := range rows {
@@ -191,7 +210,7 @@ func (p *Places) Serve(rows []Row, set *config.Settings) ([]config.Scope, []conf
 			repo.Leaving = append(repo.Leaving, r.Profile)
 		}
 		key := at.Key
-		if p.accounts[r.Account].Organization {
+		if p.accounts[r.Account].Groups == GroupsUsed {
 			key = orgKey(r.Account, r.Profile)
 		}
 		scope := scopes[key]
@@ -220,7 +239,7 @@ func (p *Places) Out(rows []Row) []Out {
 			continue
 		}
 		o := Out{Profile: r.Profile, Scope: RepoKey(r.Account, r.Repository), Repository: r.Repository, Account: r.Account}
-		if p.accounts[r.Account].Organization {
+		if p.accounts[r.Account].Groups == GroupsUsed {
 			o.Scope = orgKey(r.Account, r.Profile)
 		}
 		out = append(out, o)
@@ -231,7 +250,7 @@ func (p *Places) Out(rows []Row) []Out {
 // repoOf is the repository at at with what the settings say of its variable,
 // which goes with a repository that leaves.
 func repoOf(at *config.Place, set *config.Settings) *config.Repo {
-	s, ticked := set.Repositories[config.RepositoryKey(at.Repository)]
+	s, ticked := set.Serving(at.Repository, at.Account)
 	return &config.Repo{Place: *at, DefaultProfile: s.DefaultProfile, WriteVariable: s.WriteVariable || !ticked}
 }
 

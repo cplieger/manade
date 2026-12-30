@@ -18,6 +18,7 @@ const (
 	listHosts        = "hosts"
 	listProfiles     = "profiles"
 	listRepositories = "repositories"
+	listAccounts     = "accounts"
 	listConnections  = "connections"
 	listJobs         = "jobs"
 	listStatus       = "status"
@@ -88,6 +89,7 @@ func (a *API) look(ctx context.Context) {
 		listHosts:        fault(hostViews(ctx, a.o)),
 		listProfiles:     fault(profileViews(ctx, a.o)),
 		listRepositories: fault(repositoryViews(ctx, a.o)),
+		listAccounts:     fault(accountViews(ctx, a.o)),
 		listConnections:  fault(views(ctx, a.o)),
 		listJobs:         fault(openJobs(ctx, a.o)),
 		listStatus:       fault(statusNow(ctx, a.o)),

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="0ce9f9926f43f348">
+<meta name="document-digest" content="df8726856ea19991">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -80,6 +80,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#conceptStreams">Streams and live lists</a></li>
 <li><a href="#conceptTransport">Caching, waits and HTTP versions</a></li>
 <li><a href="#conceptClientAnswers">How the TypeScript client reads an answer</a></li>
+</ul>
+</li>
+<li><a href="#areaAccounts">Area <code>accounts</code></a>
+<ul>
+<li><a href="#opAccountsGet"><code>GET /api/accounts/{id}</code> accounts.get</a></li>
+<li><a href="#opAccountsList"><code>GET /api/accounts</code> accounts.list</a></li>
+<li><a href="#opAccountsSave"><code>PUT /api/accounts/{id}</code> accounts.save</a></li>
 </ul>
 </li>
 <li><a href="#areaAuth">Area <code>auth</code></a>
@@ -359,6 +366,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeFrameRef">Shape <code>FrameRef</code></a></li>
 <li><a href="#shapeFrameSeries">Shape <code>FrameSeries</code></a></li>
 <li><a href="#shapeFrameType">Shape <code>FrameType</code></a></li>
+<li><a href="#shapeGitHubAccountSettings">Shape <code>GitHubAccountSettings</code></a></li>
+<li><a href="#shapeGitHubAccountSettingsInput">Shape <code>GitHubAccountSettingsInput</code></a></li>
+<li><a href="#shapeGitHubAccountView">Shape <code>GitHubAccountView</code></a></li>
 <li><a href="#shapeHistory">Shape <code>History</code></a></li>
 <li><a href="#shapeHistoryInput">Shape <code>HistoryInput</code></a></li>
 <li><a href="#shapeHostAdded">Shape <code>HostAdded</code></a></li>
@@ -402,6 +412,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeLevel">Shape <code>Level</code></a></li>
 <li><a href="#shapeListChange">Shape <code>List_Change</code></a></li>
 <li><a href="#shapeListConnectionView">Shape <code>List_ConnectionView</code></a></li>
+<li><a href="#shapeListGitHubAccountView">Shape <code>List_GitHubAccountView</code></a></li>
 <li><a href="#shapeListHostView">Shape <code>List_HostView</code></a></li>
 <li><a href="#shapeListJobStats">Shape <code>List_JobStats</code></a></li>
 <li><a href="#shapeListJobView">Shape <code>List_JobView</code></a></li>
@@ -490,8 +501,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRunResult">Shape <code>RunResult</code></a></li>
 <li><a href="#shapeRunUsage">Shape <code>RunUsage</code></a></li>
 <li><a href="#shapeRunView">Shape <code>RunView</code></a></li>
+<li><a href="#shapeRunnerGroups">Shape <code>RunnerGroups</code></a></li>
 <li><a href="#shapeRuns">Shape <code>Runs</code></a></li>
 <li><a href="#shapeRunsCleared">Shape <code>RunsCleared</code></a></li>
+<li><a href="#shapeSaveGitHubAccount">Shape <code>SaveGitHubAccount</code></a></li>
 <li><a href="#shapeSaveHost">Shape <code>SaveHost</code></a></li>
 <li><a href="#shapeSaveProfile">Shape <code>SaveProfile</code></a></li>
 <li><a href="#shapeSaveRepository">Shape <code>SaveRepository</code></a></li>
@@ -657,6 +670,165 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Anything else, such as an undeclared 2xx or a 300: <code>decode</code>.</p>
 <h4>Body reads that fail</h4>
 <p>A body read that fails after the headers, under rule 6 or 7, is <code>truncated</code>, or <code>cancelled</code> or <code>timeout</code> when the caller&#39;s signal or the timeout aborted it.</p>
+</section>
+<section aria-labelledby="areaAccounts">
+<h2 id="areaAccounts">Area <code>accounts</code></h2>
+<p>The people and organizations at GitHub whose repositories manade serves, all of them or the chosen ones.</p>
+<h3 id="opAccountsGet"><code>GET /api/accounts/{id}</code> accounts.get</h3>
+<p>Read an account at GitHub</p>
+<p>Answers one account, by GitHub&#39;s number of it, as accounts.list does.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of accounts.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of accounts.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeGitHubAccountView"><code>GitHubAccountView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of accounts.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>account_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opAccountsList"><code>GET /api/accounts</code> accounts.list</h3>
+<p>List the accounts at GitHub</p>
+<p>Answers each person and organization by name whose repositories a key for GitHub reaches, and whether manade serves all of them or the chosen ones.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of accounts.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of accounts.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListGitHubAccountView"><code>List_GitHubAccountView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of accounts.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opAccountsSave"><code>PUT /api/accounts/{id}</code> accounts.save</h3>
+<p>Save an account at GitHub</p>
+<p>Saves whether manade runs the jobs of every private repository of an account, with one usual kind of job. A new repository is served once the key has read it, within minutes. What somebody saved for a repository itself comes first, and stays when all_repositories is false again. The others leave then as with repositories.save.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveGitHubAccount"><code>SaveGitHubAccount</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of accounts.save</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of accounts.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeGitHubAccountView"><code>GitHubAccountView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of accounts.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>account_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>host_in_use</code></a>, <a href="#errors"><code>profile_in_use</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>access_all_elevated</code></a>, <a href="#errors"><code>address_not_private</code></a>, <a href="#errors"><code>beside_open</code></a>, <a href="#errors"><code>holds_control_plane</code></a>, <a href="#errors"><code>host_forbids</code></a>, <a href="#errors"><code>host_blocks</code></a>, <a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>image_needs</code></a>, <a href="#errors"><code>image_forbids</code></a>, <a href="#errors"><code>needs_ipv6</code></a>, <a href="#errors"><code>needs_open_host</code></a>, <a href="#errors"><code>needs_setuid</code></a>, <a href="#errors"><code>over_room</code></a>, <a href="#errors"><code>profile_refuses</code></a>, <a href="#errors"><code>profile_unknown</code></a>, <a href="#errors"><code>protected_path</code></a>, <a href="#errors"><code>registry_unreachable</code></a>, <a href="#errors"><code>star_alone</code></a>, <a href="#errors"><code>subnet_taken</code></a>, <a href="#errors"><code>writable_above</code></a>, <a href="#errors"><code>repository_leaving</code></a>, <a href="#errors"><code>part_too_large</code></a>, <a href="#errors"><code>repository_public</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
 </section>
 <section aria-labelledby="areaAuth">
 <h2 id="areaAuth">Area <code>auth</code></h2>
@@ -7819,6 +7991,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>access_all_elevated</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name the repositories one by one: a kind of job with more than the usual rights serves nobody else.</td></tr>
 <tr><td><code>account_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td><code>account_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it.</td></tr>
 <tr><td><code>account_not_reached</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeAccountNotReached"><code>Envelope.account_not_reached</code></a></td><td>Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also_reaches.</td></tr>
 <tr><td><code>accounts_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The service is unavailable. Try again shortly.</td></tr>
 <tr><td><code>address_not_private</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give an address of a private network.</td></tr>
@@ -9182,6 +9355,53 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeFrameType">Shape <code>FrameType</code></h3>
 <p>Type: one of <code>&#34;series&#34;</code>, <code>&#34;bins&#34;</code>, <code>&#34;categories&#34;</code>, <code>&#34;boxes&#34;</code>, <code>&#34;points&#34;</code>, <code>&#34;grid&#34;</code>, <code>&#34;calendar&#34;</code>, <code>&#34;tree&#34;</code>, <code>&#34;flow&#34;</code>, <code>&#34;events&#34;</code>, <code>&#34;states&#34;</code>, <code>&#34;value&#34;</code></p>
+<h3 id="shapeGitHubAccountSettings">Shape <code>GitHubAccountSettings</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of GitHubAccountSettings</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>all_repositories</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>default_profile</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>write_variable</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeGitHubAccountSettingsInput">Shape <code>GitHubAccountSettingsInput</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of GitHubAccountSettingsInput</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>all_repositories</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>default_profile</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>write_variable</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeGitHubAccountView">Shape <code>GitHubAccountView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of GitHubAccountView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>connection</code></td><td>string</td><td>no</td><td><code>1</code> to <code>256</code> bytes</td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>invalid</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>organization</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>private</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>runner_groups</code></td><td><a href="#shapeRunnerGroups"><code>RunnerGroups</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>running</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>served</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>value</code></td><td><a href="#shapeGitHubAccountSettings"><code>GitHubAccountSettings</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeHistory">Shape <code>History</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -9743,6 +9963,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeListGitHubAccountView">Shape <code>List_GitHubAccountView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_GitHubAccountView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeGitHubAccountView"><code>GitHubAccountView</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeListHostView">Shape <code>List_HostView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10089,6 +10324,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>name</code></td><td>string</td><td>no</td><td><code>1</code> to <code>34</code> bytes</td></tr>
 <tr><td><code>organization</code></td><td>string</td><td>no</td><td><code>1</code> to <code>39</code> bytes</td></tr>
 <tr><td><code>return_to</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>runner_groups</code></td><td>boolean</td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeNewHost">Shape <code>NewHost</code></h3>
@@ -10644,6 +10880,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>by_account</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>invalid</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>no</td><td></td></tr>
@@ -10816,6 +11053,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>workflow_run</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeRunnerGroups">Shape <code>RunnerGroups</code></h3>
+<p>Type: one of <code>&#34;used&#34;</code>, <code>&#34;key_lacks_right&#34;</code>, <code>&#34;not_in_plan&#34;</code>, <code>&#34;plan_unknown&#34;</code></p>
 <h3 id="shapeRuns">Shape <code>Runs</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10837,6 +11076,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>runs</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSaveGitHubAccount">Shape <code>SaveGitHubAccount</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of SaveGitHubAccount</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>value</code></td><td><a href="#shapeGitHubAccountSettingsInput"><code>GitHubAccountSettingsInput</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSaveHost">Shape <code>SaveHost</code></h3>

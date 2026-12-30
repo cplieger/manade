@@ -44,6 +44,9 @@ type RepositoryView struct {
 	// Invalid are the fields of value that this version cannot read.
 	Invalid []string `json:"invalid,omitempty"`
 	ID      GitHubID `json:"id"`
+	// ByAccount says that manade serves every repository of its account (accounts.save), so
+	// also this one, whatever served says.
+	ByAccount bool `json:"by_account"`
 	// Reached says that a key for GitHub reaches it. Private is false for one that is
 	// not, whose jobs never run here.
 	Reached bool `json:"reached"`

@@ -86,7 +86,7 @@ func startApp(ctx context.Context, forms *appform.Forms, b *wire.NewApp) (wire.A
 	}
 	f, err := forms.Start(&appform.Asked{
 		Who: who.Principal + " " + who.Session, Organization: string(b.Organization), Name: name, Homepage: homepage, ReturnTo: b.ReturnTo,
-		Rights: github.Rights(b.Organization != ""),
+		Rights: github.Rights(b.Organization != "", b.RunnerGroups),
 	}, time.Now())
 	if err != nil {
 		return wire.AppForm{}, err
