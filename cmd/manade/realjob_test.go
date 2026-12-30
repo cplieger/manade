@@ -20,9 +20,9 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
+	"github.com/cplieger/go/core/masked/maskedtest"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"

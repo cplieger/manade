@@ -16,7 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/core/sealed"
 )
 
 // keyFile answers a key file holding one key, in a directory of the test's.

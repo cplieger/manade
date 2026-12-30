@@ -11,8 +11,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/cplieger/go/core/urlform"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/urlform"
 )
 
 // Image is an image's inspect answer, in the Engine API's shape.

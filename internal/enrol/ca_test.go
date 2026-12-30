@@ -11,7 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
 )

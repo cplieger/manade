@@ -19,10 +19,10 @@ import (
 	"time"
 
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/envx/v3"
-	"github.com/cplieger/go/filesafe"
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/go/core/envx"
+	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/yamlenv"
 )
 

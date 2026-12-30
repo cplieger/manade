@@ -7,8 +7,8 @@ import (
 	"crypto/x509"
 	"fmt"
 
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/sealed"
 )
 
 // PurposePoolCAKey is the purpose the pool CA's key is sealed for.

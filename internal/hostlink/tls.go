@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/core/slogx"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/slogx"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/connerr"
 )

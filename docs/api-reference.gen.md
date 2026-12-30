@@ -20,7 +20,10 @@ Version\: `1.0`
   - [`GET /api/auth/apikeys` auth.apikeys](#get-apiauthapikeys-authapikeys)
   - [`POST /api/auth/apikeys` auth.apikeys.create](#post-apiauthapikeys-authapikeyscreate)
   - [`DELETE /api/auth/apikeys/{id}` auth.apikeys.delete](#delete-apiauthapikeysid-authapikeysdelete)
+  - [`POST /api/auth/apikeys/{id}/pause` auth.apikeys.pause](#post-apiauthapikeysidpause-authapikeyspause)
   - [`POST /api/auth/apikeys/{id}/rename` auth.apikeys.rename](#post-apiauthapikeysidrename-authapikeysrename)
+  - [`POST /api/auth/apikeys/{id}/resume` auth.apikeys.resume](#post-apiauthapikeysidresume-authapikeysresume)
+  - [`POST /api/auth/apikeys/{id}/rights` auth.apikeys.rights](#post-apiauthapikeysidrights-authapikeysrights)
   - [`POST /api/auth/apikeys/{id}/rotate` auth.apikeys.rotate](#post-apiauthapikeysidrotate-authapikeysrotate)
   - [`POST /api/auth/invite/password` auth.invite.password](#post-apiauthinvitepassword-authinvitepassword)
   - [`POST /api/auth/invites` auth.invites.create](#post-apiauthinvites-authinvitescreate)
@@ -40,6 +43,7 @@ Version\: `1.0`
   - [`POST /api/auth/register/password` auth.register.password](#post-apiauthregisterpassword-authregisterpassword)
   - [`GET /api/auth/rights` auth.rights](#get-apiauthrights-authrights)
   - [`GET /api/auth/security-log` auth.security\_log](#get-apiauthsecurity-log-authsecurity_log)
+  - [`POST /api/auth/session/renew` auth.session.renew](#post-apiauthsessionrenew-authsessionrenew)
   - [`GET /api/auth/sessions` auth.sessions](#get-apiauthsessions-authsessions)
   - [`DELETE /api/auth/sessions/{id}` auth.sessions.delete](#delete-apiauthsessionsid-authsessionsdelete)
   - [`POST /api/auth/sessions/{id}/rename` auth.sessions.rename](#post-apiauthsessionsidrename-authsessionsrename)
@@ -241,6 +245,7 @@ Version\: `1.0`
   - [Shape `JoinCode`](#shape-joincode)
   - [Shape `JournalLine`](#shape-journalline)
   - [Shape `KeyCreatedResponse`](#shape-keycreatedresponse)
+  - [Shape `KeyRightsRequest`](#shape-keyrightsrequest)
   - [Shape `KeyView`](#shape-keyview)
   - [Shape `Leaving`](#shape-leaving)
   - [Shape `Level`](#shape-level)
@@ -340,6 +345,7 @@ Version\: `1.0`
   - [Shape `Sections`](#shape-sections)
   - [Shape `SecurityLogView`](#shape-securitylogview)
   - [Shape `SeriesFrame`](#shape-seriesframe)
+  - [Shape `SessionRenewedResponse`](#shape-sessionrenewedresponse)
   - [Shape `SessionView`](#shape-sessionview)
   - [Shape `SetPasswordRequest`](#shape-setpasswordrequest)
   - [Shape `SetupPasswordRequest`](#shape-setuppasswordrequest)
@@ -445,7 +451,7 @@ A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 5
 
 `offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.
 
-A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
+A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
 
 [`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.
 
@@ -565,6 +571,7 @@ Reasons of auth.admin.apikeys
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `key_not_current`, and reasons not listed here |
+| `auth_session_expired` | `old_cookie` |
 
 Errors of auth.admin.apikeys
 
@@ -615,7 +622,7 @@ Reasons of auth.admin.apikeys.delete
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `admin_target`, `key_not_current`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.admin.apikeys.delete
 
@@ -656,6 +663,7 @@ Reasons of auth.apikeys
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `key_not_current`, and reasons not listed here |
+| `auth_session_expired` | `old_cookie` |
 
 Errors of auth.apikeys
 
@@ -710,7 +718,7 @@ Reasons of auth.apikeys.create
 | --- | --- |
 | `auth_forbidden` | `expiry_after_parent`, `key_not_current`, `key_retiring`, `lineage_too_deep`, `other_user`, `right_not_held`, `target_not_eligible`, and reasons not listed here |
 | `auth_recent_auth_required` | `full_sign_in` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `expiry_invalid`, `label_disallowed_character`, `label_empty`, `label_too_long`, `no_rights`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -766,7 +774,7 @@ Reasons of auth.apikeys.delete
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `key_not_current`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.apikeys.delete
 
@@ -779,6 +787,57 @@ Errors of auth.apikeys.delete
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/apikeys/{id}/pause` auth.apikeys.pause
+
+Switches one of the account's API keys off, with every key below it, until it is resumed
+
+Switches one of the account's API keys off, with every key below it, until it is resumed.
+
+Access\: a signed-in session, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of auth.apikeys.pause
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+
+Answers of auth.apikeys.pause
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of auth.apikeys.pause
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
+
+Errors of auth.apikeys.pause
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
@@ -819,7 +878,7 @@ Reasons of auth.apikeys.rename
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `key_not_current`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `label_disallowed_character`, `label_empty`, `label_too_long`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -837,6 +896,119 @@ Errors of auth.apikeys.rename
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/apikeys/{id}/resume` auth.apikeys.resume
+
+Switches a paused API key on again, with the keys below it that were off for its sake
+
+Switches a paused API key on again, with the keys below it that were off for its sake.
+
+Access\: a signed-in session, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of auth.apikeys.resume
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+
+Answers of auth.apikeys.resume
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of auth.apikeys.resume
+
+| Code | Reasons |
+| --- | --- |
+| `auth_forbidden` | , and reasons not listed here |
+| `auth_recent_auth_required` | `full_sign_in` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
+
+Errors of auth.apikeys.resume
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/apikeys/{id}/rights` auth.apikeys.rights
+
+Changes what one of the account's API keys may do, without a new secret
+
+Changes what one of the account's API keys may do, without a new secret.
+
+Access\: a signed-in session, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`KeyRightsRequest`](#shape-keyrightsrequest)
+
+Parameters of auth.apikeys.rights
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+
+Answers of auth.apikeys.rights
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of auth.apikeys.rights
+
+| Code | Reasons |
+| --- | --- |
+| `auth_forbidden` | `right_not_held`, and reasons not listed here |
+| `auth_recent_auth_required` | `full_sign_in` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
+| `bad_body` | `body`, `malformed_json`, `trailing_data` |
+| `invalid_body` | `body`, `no_rights`, `unknown_field` |
+| `unsupported_media_type` | `content_type` |
+
+Errors of auth.apikeys.rights
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_unknown_right`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
@@ -880,7 +1052,7 @@ Reasons of auth.apikeys.rotate
 | --- | --- |
 | `auth_forbidden` | `key_expired`, and reasons not listed here |
 | `auth_recent_auth_required` | `full_sign_in` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.apikeys.rotate
 
@@ -992,7 +1164,7 @@ Reasons of auth.invites.create
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `key_not_current`, `key_retiring`, `not_owner`, `right_not_held`, `single_owner`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `auth_username_invalid` | `disallowed_character`, `empty`, `not_an_address`, `too_long` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `no_rights`, `ttl_negative`, `ttl_too_long`, `unknown_field` |
@@ -1049,7 +1221,7 @@ Reasons of auth.invites.delete
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `key_not_current`, `single_owner`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.invites.delete
 
@@ -1361,7 +1533,7 @@ Reasons of auth.me
 
 | Code | Reasons |
 | --- | --- |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.me
 
@@ -1414,7 +1586,7 @@ Reasons of auth.password.remove
 | Code | Reasons |
 | --- | --- |
 | `auth_last_method` | `owner_needs_break_glass` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -1475,7 +1647,7 @@ Reasons of auth.password.set
 | Code | Reasons |
 | --- | --- |
 | `auth_password_rejected` | `breached`, `common`, `contains_forbidden_word`, `contains_username`, `too_long`, `too_short`, `unchanged` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `current_password_required`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -1647,7 +1819,7 @@ Reasons of auth.profile.set\_display\_name
 
 | Code | Reasons |
 | --- | --- |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `display_name_disallowed_character`, `display_name_too_long`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -1707,7 +1879,7 @@ Reasons of auth.recovery\_code
 | Code | Reasons |
 | --- | --- |
 | `auth_code_invalid` | `code_invalid`, `code_reused`, `method_locked` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `second_factor_proof_required`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -1807,6 +1979,12 @@ Answers of auth.rights
 | --- | --- |
 | 200 OK | JSON array of [`Right`](#shape-right) or null |
 
+Reasons of auth.rights
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie` |
+
 Errors of auth.rights
 
 | Status | Codes |
@@ -1858,6 +2036,7 @@ Reasons of auth.security\_log
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | , and reasons not listed here |
+| `auth_session_expired` | `old_cookie` |
 | `bad_query` | `log_id`, `log_kind`, `log_limit`, `log_range` |
 
 Errors of auth.security\_log
@@ -1871,6 +2050,56 @@ Errors of auth.security\_log
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/session/renew` auth.session.renew
+
+Gives the current session another cookie once its own is an hour old, when the page of somebody using it asks
+
+Gives the current session another cookie once its own is an hour old, when the page of somebody using it asks.
+
+Access\: a signed-in session, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of auth.session.renew
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+
+Answers of auth.session.renew
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SessionRenewedResponse`](#shape-sessionrenewedresponse) |
+
+Reasons of auth.session.renew
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
+
+Errors of auth.session.renew
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
@@ -1895,6 +2124,12 @@ Answers of auth.sessions
 | Status | Answer |
 | --- | --- |
 | 200 OK | JSON array of [`SessionView`](#shape-sessionview) or null |
+
+Reasons of auth.sessions
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie` |
 
 Errors of auth.sessions
 
@@ -1945,7 +2180,7 @@ Reasons of auth.sessions.delete
 
 | Code | Reasons |
 | --- | --- |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.sessions.delete
 
@@ -1998,7 +2233,7 @@ Reasons of auth.sessions.rename
 
 | Code | Reasons |
 | --- | --- |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `label_disallowed_character`, `label_too_long`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -2053,7 +2288,7 @@ Reasons of auth.sessions.revoke\_others
 
 | Code | Reasons |
 | --- | --- |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.sessions.revoke\_others
 
@@ -2195,7 +2430,7 @@ Reasons of auth.stepup.code
 | Code | Reasons |
 | --- | --- |
 | `auth_code_invalid` | `code_invalid`, `code_reused`, `method_locked` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -2254,7 +2489,7 @@ Reasons of auth.stepup.password
 | Code | Reasons |
 | --- | --- |
 | `auth_second_factor_required` | `second_factor_held` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -2300,6 +2535,7 @@ Reasons of auth.tokens
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | , and reasons not listed here |
+| `auth_session_expired` | `old_cookie` |
 
 Errors of auth.tokens
 
@@ -2353,7 +2589,7 @@ Reasons of auth.totp.begin
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `totp_needs_password` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.totp.begin
 
@@ -2410,7 +2646,7 @@ Reasons of auth.totp.finish
 | --- | --- |
 | `auth_code_invalid` | `code_invalid`, `code_reused`, `current_code_invalid`, `method_locked` |
 | `auth_forbidden` | `totp_needs_password` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `second_factor_proof_required`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -2470,7 +2706,7 @@ Reasons of auth.totp.remove
 | --- | --- |
 | `auth_code_invalid` | `code_invalid`, `code_reused`, `method_locked` |
 | `auth_last_method` | `last_second_factor`, `owner_needs_break_glass` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `second_factor_proof_required`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -2522,6 +2758,7 @@ Reasons of auth.users
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | , and reasons not listed here |
+| `auth_session_expired` | `old_cookie` |
 
 Errors of auth.users
 
@@ -2573,7 +2810,7 @@ Reasons of auth.users.create
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `key_not_current`, `key_retiring`, `not_owner`, `right_not_held`, `single_owner`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `auth_username_invalid` | `disallowed_character`, `empty`, `not_an_address`, `too_long` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `no_rights`, `unknown_field` |
@@ -2630,7 +2867,7 @@ Reasons of auth.users.delete
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `admin_target`, `key_not_current`, `last_owner`, `owner_target`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 
 Errors of auth.users.delete
 
@@ -2685,7 +2922,7 @@ Reasons of auth.users.set\_owner
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `admin_target`, `last_owner`, `not_owner`, `owner_needs_break_glass`, `owner_target`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -2747,7 +2984,7 @@ Reasons of auth.users.temporary\_password
 | --- | --- |
 | `auth_forbidden` | `admin_target`, `no_usable_method`, `not_enabled_user`, `out_of_band_only`, `owner_target`, `right_not_held`, and reasons not listed here |
 | `auth_recent_auth_required` | `full_sign_in` |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -2804,7 +3041,7 @@ Reasons of auth.users.update
 | Code | Reasons |
 | --- | --- |
 | `auth_forbidden` | `admin_target`, `key_not_current`, `key_retiring`, `last_owner`, `not_owner`, `owner_needs_break_glass`, `owner_rights`, `owner_target`, `right_not_held`, `single_owner`, and reasons not listed here |
-| `auth_session_expired` | `session_gone` |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
 | `auth_username_invalid` | `disallowed_character`, `empty`, `not_an_address`, `too_long` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `no_change`, `no_rights`, `unknown_field` |
@@ -5748,6 +5985,7 @@ Members of AccountView
 | `display_name` | string | no | |
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `oidc_linked` | boolean | yes | |
+| `oidc_name` | string | no | |
 | `owner` | boolean | yes | |
 | `rights` | array of [`RightView`](#shape-rightview) or null | yes | |
 | `username` | string | yes | |
@@ -7128,6 +7366,16 @@ Members of KeyCreatedResponse
 | `details` | [`KeyView`](#shape-keyview) | yes | |
 | `key` | string | yes | |
 
+### Shape `KeyRightsRequest`
+
+A member not listed here is refused.
+
+Members of KeyRightsRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `rights` | array of string or null | yes | |
+
 ### Shape `KeyView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7143,6 +7391,8 @@ Members of KeyView
 | `last_used_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `lineage_ids` | array of integer or null | yes | |
 | `parent_key_id` | integer | no | `1` to `9007199254740991` |
+| `paused` | boolean | yes | |
+| `paused_above` | boolean | yes | |
 | `prefix` | string | yes | |
 | `previous_until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `rights` | array of [`RightView`](#shape-rightview) or null | yes | |
@@ -8310,6 +8560,17 @@ Members of SeriesFrame
 | `unit` | string | yes | |
 | `x` | array of number or null | yes | |
 
+### Shape `SessionRenewedResponse`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SessionRenewedResponse
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `next_ms` | integer | yes | `0` to `9007199254740991` |
+| `renewed` | boolean | yes | |
+
 ### Shape `SessionView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8394,6 +8655,7 @@ Members of StateResponse
 | `https_origin` | string | no | |
 | `https_required` | array of string or null | yes | |
 | `oidc_provider` | string | no | |
+| `passkey_login` | boolean | yes | |
 | `passkeys` | boolean | yes | |
 | `password_length` | [`PasswordLengthView`](#shape-passwordlengthview) | yes | |
 | `password_login` | boolean | yes | |
@@ -8682,6 +8944,7 @@ Members of UserView
 | `key_lineage` | array of integer | no | |
 | `methods` | [`UserMethodsView`](#shape-usermethodsview) | no | |
 | `oidc_linked` | boolean | yes | |
+| `oidc_name` | string | no | |
 | `owner` | boolean | yes | |
 | `rights` | array of [`RightView`](#shape-rightview) or null | yes | |
 | `self` | boolean | no | |

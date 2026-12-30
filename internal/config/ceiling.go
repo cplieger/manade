@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/core/envx"
 )
 
 // Ceiling is what a host's own environment lets a delivered section set,

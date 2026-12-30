@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/go/storewire/settingsapi"

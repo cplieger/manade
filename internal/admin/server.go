@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/store"

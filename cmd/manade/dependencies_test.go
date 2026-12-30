@@ -52,12 +52,12 @@ func allowedModule(mod string) bool {
 
 func TestAllowedModule(t *testing.T) {
 	for mod, want := range map[string]bool{
-		"github.com/cplieger/go/jsonx": true,
-		"go.escarcelle.dev/x":          true,
-		"go.escarcelle.dev.evil/x":     false,
-		"github.com/cplieger-evil/x":   false,
-		"modernc.org/sqlite":           true,
-		"modernc.org/sqlite-evil":      false,
+		"github.com/cplieger/go/core": true,
+		"go.escarcelle.dev/x":         true,
+		"go.escarcelle.dev.evil/x":    false,
+		"github.com/cplieger-evil/x":  false,
+		"modernc.org/sqlite":          true,
+		"modernc.org/sqlite-evil":     false,
 	} {
 		if got := allowedModule(mod); got != want {
 			t.Errorf("allowedModule(%q) = %v, want %v", mod, got, want)

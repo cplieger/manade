@@ -15,11 +15,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sse/v3"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/connerr"
 )

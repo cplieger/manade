@@ -16,10 +16,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
-	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/api"

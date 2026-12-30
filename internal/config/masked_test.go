@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/masked/maskedtest"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked/maskedtest"
 )
 
 // The environment's and a section's types hold every credential masked.
