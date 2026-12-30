@@ -62,7 +62,7 @@ A runner image declares its agent in two labels, and the host checks both when i
 
 An image missing either label, or with a malformed value, stays out of service, and its profile reports the failure naming the label.
 
-The host also reads which version of GitHub's runner the image has, from the file `bin/Runner.Listener.deps.json` beside the folder of the first label, where GitHub's own image has it. manade then warns before GitHub stops sending jobs to that version. An image without the file works, but nobody is warned.
+The host also reads which version of GitHub's runner the image has, from the file `bin/Runner.Listener.deps.json` beside the folder of the first label, where GitHub's own image has it. GitHub sets a day from which it sends no more jobs to an old version, and manade warns as soon as that day is less than 49 days away. An image without the file works, but nobody is warned.
 
 ## How a section applies
 

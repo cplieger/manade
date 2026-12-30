@@ -354,8 +354,9 @@ func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding, ex
 }
 
 // runnerNotice is how long before GitHub sends a runner no more jobs a new image is worth
-// a word. GitHub gives a runner 63 days from the first newer one on, so that is after two
-// weeks (https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
+// a word. GitHub gives a runner 63 days, which begin once a newer one is ready for
+// everybody, some weeks after its release: so the word comes two weeks into them
+// (https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
 const runnerNotice = 49 * 24 * time.Hour
 
 // endingRunner is the runner that ends first in the images of the profile name, on the

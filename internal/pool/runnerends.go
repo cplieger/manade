@@ -26,7 +26,7 @@ type runnerEnd struct {
 	failed bool
 }
 
-var errNoKey = errors.New("pool: no key for GitHub can be asked")
+var errNoKey = errors.New("pool: GitHub answers no key now")
 
 // runEnds asks GitHub until when it sends jobs to the runners in the images, until ctx
 // ends.
@@ -114,14 +114,24 @@ func (r *Registry) noteEnd(ctx context.Context, g *generation, version string) {
 // endOf asks with one key after the other until one gets an answer.
 func (g *generation) endOf(ctx context.Context, version string) (at time.Time, err error) {
 	err = errNoKey
-	for _, gh := range g.distinct() {
-		i := slices.IndexFunc(g.cfg.Scopes, func(sc config.Scope) bool { return g.side(&sc.Place) == gh })
-		if i < 0 {
-			continue
-		}
-		if at, err = gh.REST.RunnerEnd(ctx, &g.cfg.Scopes[i].Place, version); err == nil || ctx.Err() != nil {
+	for _, p := range g.answering() {
+		if at, err = g.side(p).REST.RunnerEnd(ctx, p, version); err == nil || ctx.Err() != nil {
 			return at, err
 		}
 	}
 	return time.Time{}, err
+}
+
+// answering is one place for each key, at which GitHub answered that key the last time.
+func (g *generation) answering() (out []*config.Place) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for i := range g.cfg.Scopes {
+		p := &g.cfg.Scopes[i].Place
+		asked := slices.ContainsFunc(out, func(o *config.Place) bool { return g.side(o) == g.side(p) })
+		if !asked && g.connected(p) && g.scopes[p.Key].private() {
+			out = append(out, p)
+		}
+	}
+	return out
 }

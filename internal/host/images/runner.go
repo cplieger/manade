@@ -18,18 +18,18 @@ const (
 	runnerParts = "bin/Runner.Listener.deps.json"
 	runnerPart  = "Runner.Listener/"
 	partsLimit  = 1 << 20
-	// lookAgain spaces the looks at an image that fail.
+	// lookAgain is how long after a look at an image that failed the next one comes.
 	lookAgain = time.Hour
 )
 
 var runnerVersion = regexp.MustCompile(`^\d{1,6}(\.\d{1,6}){2}$`)
 
-// noteRunner reads the version of GitHub's runner in img for those of profiles that img
-// serves. They start jobs meanwhile, and a look that fails takes nothing from them.
+// noteRunner reads the version of GitHub's runner in img for those of profiles, which it
+// keeps, that img serves. They start jobs meanwhile, and a look that fails takes nothing from them.
 func (m *Manager) noteRunner(ctx context.Context, img *docker.Image, profiles []*profile) {
 	m.mu.Lock()
 	var diagnostics string
-	due := slices.DeleteFunc(slices.Clone(profiles), func(p *profile) bool {
+	due := slices.DeleteFunc(profiles, func(p *profile) bool {
 		if p.id != img.ID || p.agent.looked || time.Now().Before(p.agent.again) {
 			return true
 		}
