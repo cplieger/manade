@@ -188,8 +188,8 @@ func TestControlPlaneImageSocket(t *testing.T) {
 			got := docker(t, "run", "--rm", "--entrypoint", "stat", "-v", sock+":/s", "-v", data+":/d", baked("host"),
 				"-c", "%n %u:%g %A", "/s", "/s/hosts.sock", "/d", "/d/sqlite-live", "/d/sqlite-live/manade.db")
 			want := []string{
-				"/s 65532:65532 drwxr-xr-x", "/s/hosts.sock 65532:65532 srw-------",
-				"/d 65532:65532 drwxr-xr-x", "/d/sqlite-live 65532:65532 drwx------", "/d/sqlite-live/manade.db 65532:65532 -rw-------",
+				"/s 65532:65532 drwx------", "/s/hosts.sock 65532:65532 srw-------",
+				"/d 65532:65532 drwx------", "/d/sqlite-live 65532:65532 drwx------", "/d/sqlite-live/manade.db 65532:65532 -rw-------",
 			}
 			if lines := strings.Split(got, "\n"); !slices.Equal(lines, want) {
 				t.Errorf("the volumes hold\n%s\nwant\n%s", got, strings.Join(want, "\n"))
@@ -206,7 +206,7 @@ func awaitOps(t *testing.T, ctr string) {
 	t.Helper()
 	get := func(path string) (string, error) {
 		out, err := exec.CommandContext(t.Context(), "docker", "run", "--rm", "--network", "container:"+ctr, "--entrypoint", "wget",
-			baked("host"), "-q", "-O", "-", "http://127.0.0.1:7465"+path).CombinedOutput()
+			baked("host"), "-q", "-O", "-", "http://127.0.0.1:29261"+path).CombinedOutput()
 		return string(out), err
 	}
 	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(2 * time.Second) {

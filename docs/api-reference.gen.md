@@ -63,9 +63,11 @@ Version\: `1.0`
   - [`POST /api/auth/users/{id}/temporary-password` auth.users.temporary\_password](#post-apiauthusersidtemporary-password-authuserstemporary_password)
   - [`POST /api/auth/users/{id}/update` auth.users.update](#post-apiauthusersidupdate-authusersupdate)
 - [Area `connections`](#area-connections)
+  - [`POST /api/connections/finish-app` connections.finish\_app](#post-apiconnectionsfinish-app-connectionsfinish_app)
   - [`GET /api/connections/{key}` connections.get](#get-apiconnectionskey-connectionsget)
   - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist)
   - [`POST /api/connections/{key}/read` connections.read](#post-apiconnectionskeyread-connectionsread)
+  - [`POST /api/connections/start-app` connections.start\_app](#post-apiconnectionsstart-app-connectionsstart_app)
   - [`POST /api/connections/{key}/take-account` connections.take\_account](#post-apiconnectionskeytake-account-connectionstake_account)
   - [`POST /api/connections/take-over` connections.take\_over](#post-apiconnectionstake-over-connectionstake_over)
 - [Area `document`](#area-document)
@@ -143,6 +145,9 @@ Version\: `1.0`
   - [Shape `AccountView`](#shape-accountview)
   - [Shape `Allow`](#shape-allow)
   - [Shape `AllowInput`](#shape-allowinput)
+  - [Shape `AppAt`](#shape-appat)
+  - [Shape `AppForm`](#shape-appform)
+  - [Shape `AppMade`](#shape-appmade)
   - [Shape `AppRequest`](#shape-apprequest)
   - [Shape `BinsFrame`](#shape-binsframe)
   - [Shape `BlockedNames`](#shape-blockednames)
@@ -178,6 +183,8 @@ Version\: `1.0`
   - [Shape `Envelope`](#shape-envelope)
   - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
   - [Shape `Envelope.account_not_reached`](#shape-envelopeaccount_not_reached)
+  - [Shape `Envelope.app_key_lost`](#shape-envelopeapp_key_lost)
+  - [Shape `Envelope.app_not_fetched`](#shape-envelopeapp_not_fetched)
   - [Shape `Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed)
   - [Shape `Envelope.connection_changed`](#shape-envelopeconnection_changed)
   - [Shape `Envelope.connection_invalid`](#shape-envelopeconnection_invalid)
@@ -191,6 +198,7 @@ Version\: `1.0`
   - [Shape `Envelope.host_in_use`](#shape-envelopehost_in_use)
   - [Shape `Envelope.host_listener_down`](#shape-envelopehost_listener_down)
   - [Shape `Envelope.host_name_in_use`](#shape-envelopehost_name_in_use)
+  - [Shape `Envelope.outcome_unknown`](#shape-envelopeoutcome_unknown)
   - [Shape `Envelope.profile_in_use`](#shape-envelopeprofile_in_use)
   - [Shape `Envelope.profile_name_in_use`](#shape-envelopeprofile_name_in_use)
   - [Shape `Envelope.reconnect_required`](#shape-envelopereconnect_required)
@@ -204,6 +212,7 @@ Version\: `1.0`
   - [Shape `FactorRemovalRequest`](#shape-factorremovalrequest)
   - [Shape `Facts`](#shape-facts)
   - [Shape `Fault`](#shape-fault)
+  - [Shape `FinishApp`](#shape-finishapp)
   - [Shape `FrameAxis`](#shape-frameaxis)
   - [Shape `FrameNote`](#shape-framenote)
   - [Shape `FrameRef`](#shape-frameref)
@@ -214,6 +223,7 @@ Version\: `1.0`
   - [Shape `HostAdded`](#shape-hostadded)
   - [Shape `HostCheck`](#shape-hostcheck)
   - [Shape `HostCondition`](#shape-hostcondition)
+  - [Shape `HostLimits`](#shape-hostlimits)
   - [Shape `HostOffers`](#shape-hostoffers)
   - [Shape `HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now)
   - [Shape `HostOffers.hosts.cancel_join`](#shape-hostoffershostscancel_join)
@@ -273,6 +283,7 @@ Version\: `1.0`
   - [Shape `NameRequest`](#shape-namerequest)
   - [Shape `Network`](#shape-network)
   - [Shape `NetworkInput`](#shape-networkinput)
+  - [Shape `NewApp`](#shape-newapp)
   - [Shape `NewHost`](#shape-newhost)
   - [Shape `NewKeyRequest`](#shape-newkeyrequest)
   - [Shape `NewProfile`](#shape-newprofile)
@@ -3067,6 +3078,51 @@ Errors of auth.users.update
 
 The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve.
 
+### `POST /api/connections/finish-app` connections.finish\_app
+
+Take over a new GitHub App
+
+Turns the code that GitHub has given into the App and its key, and keeps the key as forge.connect does. Its owner then says at install\_url which repositories the App may reach. After a lost answer the key is there under the App's name, or the form has ended\: see connections.list.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`FinishApp`](#shape-finishapp)
+
+Parameters of connections.finish\_app
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.finish\_app
+
+| Status | Answer |
+| --- | --- |
+| 201 Created | JSON [`AppMade`](#shape-appmade) |
+
+Errors of connections.finish\_app
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`app_form_ended`](#errors), [`app_code_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`app_not_fetched`](#errors), [`app_key_lost`](#errors), [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `GET /api/connections/{key}` connections.get
 
 Read a key for GitHub
@@ -3180,6 +3236,51 @@ Errors of connections.read
 | 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/connections/start-app` connections.start\_app
+
+Begin to make a GitHub App
+
+Answers the form that makes a private GitHub App with the rights that manade needs, for a browser to send to GitHub. A person presses a button there, and GitHub sends the browser to return\_to with a code and the state behind it, for connections.finish\_app. One App serves one owner, so make one for each. The form counts for an hour, for who asked for it, and until manade starts again. Whoever sees the code can fetch the key of the App until somebody has turned the code in.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`NewApp`](#shape-newapp)
+
+Parameters of connections.start\_app
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.start\_app
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`AppForm`](#shape-appform) |
+
+Errors of connections.start\_app
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -4027,7 +4128,7 @@ Errors of hosts.resume
 
 Save a machine's settings
 
-Saves the settings of a machine whole, under the tag they were read with. A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.
+Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.
 
 Access\: an API key with scope `machines`
 
@@ -5836,6 +5937,10 @@ Every error code
 | `account_not_reached` | 409 | yes | no | | [`Envelope.account_not_reached`](#shape-envelopeaccount_not_reached) | Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also\_reaches. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_not_private` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give an address of a private network. |
+| `app_code_refused` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Compare the code with the address in the browser\: the form is open still, so the right one can be sent. A code counts once and for an hour. When it is over, see whether connections.list has the App, else delete it at GitHub and start again. |
+| `app_form_ended` | 409 | yes | no | | [the error envelope](#the-error-envelope) | See first whether the App stands at GitHub already. While the code counts, which is an hour, a new form takes it too\: send the new state with the same code. Else delete the App there and start again. |
+| `app_key_lost` | 502 | no | no | | [`Envelope.app_key_lost`](#shape-envelopeapp_key_lost) | See first whether connections.list has the App. If not, it stands at GitHub, on the page that detail names, or was never made\: make a private key for it there and connect it with forge.connect, or delete it and start again. |
+| `app_not_fetched` | 502 | yes | no | | [`Envelope.app_not_fetched`](#shape-envelopeapp_not_fetched) | Send the same state and code again\: detail says what kept GitHub from answering. |
 | `auth_assertion_failed` | 401 | no | no | | [the error envelope](#the-error-envelope) | The passkey could not be verified. |
 | `auth_breach_check_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The password check is unavailable. Try again shortly. |
 | `auth_busy` | 503 | no | no | | [the error envelope](#the-error-envelope) | The server is busy. Try again shortly. |
@@ -6013,6 +6118,41 @@ Members of AllowInput
 | `ports` | array of string or null | yes | |
 | `protocol` | [`Protocol`](#shape-protocol) | yes | |
 | `to` | string | yes | |
+
+### Shape `AppAt`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of AppAt
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `page` | string | yes | |
+| `problem` | string | no | |
+
+### Shape `AppForm`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of AppForm
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `ends_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `manifest` | string | yes | |
+| `state` | string | yes | |
+| `url` | string | yes | |
+
+### Shape `AppMade`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of AppMade
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `connection` | [`ConnectionView`](#shape-connectionview) | yes | |
+| `install_url` | string | yes | |
 
 ### Shape `AppRequest`
 
@@ -6489,6 +6629,42 @@ Members of Envelope.account\_not\_reached
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.app_key_lost`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.app\_key\_lost
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"app_key_lost"` | yes | |
+| `detail` | [`AppAt`](#shape-appat) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.app_not_fetched`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.app\_not\_fetched
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"app_not_fetched"` | yes | |
+| `detail` | [`NotReached`](#shape-notreached) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.connection_account_changed`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6723,6 +6899,24 @@ Members of Envelope.host\_name\_in\_use
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.outcome_unknown`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.outcome\_unknown
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"outcome_unknown"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.profile_in_use`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6885,6 +7079,17 @@ Members of Fault
 | `path` | string | yes | |
 | `range` | [`EnvelopeRange`](#shape-enveloperange) | no | |
 
+### Shape `FinishApp`
+
+A member not listed here is refused.
+
+Members of FinishApp
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | `1` to `256` bytes |
+| `state` | string | yes | `1` to `128` bytes |
+
 ### Shape `FrameAxis`
 
 Type\: one of `"time"`, `"value"`
@@ -6975,6 +7180,20 @@ Members of HostCheck
 ### Shape `HostCondition`
 
 Type\: one of `"ready"`, `"disconnected"`, `"draining"`, `"settings_not_applied"`, `"proving"`, `"unproved"`, `"not_ready"`
+
+### Shape `HostLimits`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostLimits
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | array of string or null | yes | |
+| `internet` | boolean | yes | |
+| `ipv6` | boolean | yes | |
+| `open` | boolean | yes | |
+| `private` | array of string or null | yes | |
 
 ### Shape `HostOffers`
 
@@ -7129,6 +7348,7 @@ Members of HostView
 | --- | --- | --- | --- |
 | `accepting` | boolean | yes | |
 | `invalid` | array of string | no | |
+| `limits` | [`HostLimits`](#shape-hostlimits) | no | |
 | `name` | string | yes | `1` to `63` bytes |
 | `offers` | [`HostOffers`](#shape-hostoffers) | no | |
 | `running` | boolean | yes | |
@@ -7739,6 +7959,18 @@ Members of NetworkInput
 | `dns` | array of string or null | yes | |
 | `egress` | [`EgressInput`](#shape-egressinput) | yes | |
 | `subnet` | string | yes | |
+
+### Shape `NewApp`
+
+A member not listed here is refused.
+
+Members of NewApp
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `name` | string | no | `1` to `34` bytes |
+| `organization` | string | no | `1` to `39` bytes |
+| `return_to` | string | yes | |
 
 ### Shape `NewHost`
 
