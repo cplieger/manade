@@ -135,7 +135,7 @@ func (n *hostNet) learnOnce(ctx context.Context, p *posture) error {
 	next := &learned64{prefix: got}
 	switch {
 	case err != nil:
-		n.log.Warn("The machine's IPv6 /64 was not learned; job IPv6 stays dropped until it is", "cause", err)
+		n.log.Warn("The machine's IPv6 /64 was not learned; job IPv6 stays dropped until it is", "error", err)
 		next = &learned64{err: err}
 		if !old.prefix.IsValid() {
 			p.self64.Store(next)

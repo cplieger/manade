@@ -10,7 +10,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/host"
@@ -37,7 +36,7 @@ func runHost(args []string, stderr io.Writer) int {
 const restartCode = 75
 
 func serveHost(stderr io.Writer) int {
-	level := slogx.Setup(slogx.Options{Output: stderr})
+	level := logTo(stderr)
 	log := slog.Default()
 	self, err := config.LoadSelf()
 	if err != nil {

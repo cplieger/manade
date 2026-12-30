@@ -427,7 +427,7 @@ func (r *Reader) ask(ctx context.Context, src forgeapi.CredentialSource, do func
 	return do(ctx, c)
 }
 
-func repositoryID(repo forgeapi.Repository) int64 { return repo.ForgeID } //nolint:gocritic // hugeParam: ListAll hands rows by value
+func repositoryID(repo forgeapi.Repository) int64 { return repo.ForgeID }
 
 func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 	out := make([]serving.Repository, 0, len(found))
