@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +28,14 @@ type poolNow struct {
 	named bool
 	// behind is a pool that does not run by the newest settings.
 	behind bool
+	// mu guards now and named while requests run at the same time.
+	mu sync.Mutex
+}
+
+func (p *poolNow) holds(name bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.named = name
 }
 
 // joining tells the pool while it holds a machine's name.
@@ -36,15 +45,21 @@ type joining struct {
 }
 
 func (j *joining) CreateToken(ctx context.Context, q *enrol.TokenRequest) (enrol.JoinToken, error) {
-	j.pool.named = true
-	defer func() { j.pool.named = false }()
+	j.pool.holds(true)
+	defer j.pool.holds(false)
 	return j.Enrol.CreateToken(ctx, q)
 }
 
-func (p *poolNow) Snapshot() pool.Snapshot { return p.now }
+func (p *poolNow) Snapshot() pool.Snapshot {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.now
+}
 
 // Running waits for a machine's name where the pool lets one of before go.
 func (p *poolNow) Running(ctx context.Context) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.named {
 		p.t.Error("the pool is waited for by who holds the name it waits for")
 	}
