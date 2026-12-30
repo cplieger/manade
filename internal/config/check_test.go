@@ -172,8 +172,9 @@ func TestRulesOfThePool(t *testing.T) {
 		"images too often":           {func(s *Settings) { s.Pool.ImageRefresh = 5 * 60 * 1000 }, "pool.image_refresh_ms: range"},
 		"runs too short":             {func(s *Settings) { s.History.Runs = 6 }, "history.runs_days: range"},
 		"runs too long":              {func(s *Settings) { s.History.Runs = 401 }, "history.runs_days: range"},
-		"the ends of the history":    {func(s *Settings) { s.History = History{Runs: 400, Evidence: 1} }, ""},
+		"the ends of the history":    {func(s *Settings) { s.History = History{Runs: 400, Evidence: 1, Journal: 90} }, ""},
 		"no evidence":                {func(s *Settings) { s.History.Evidence = 0 }, "history.evidence_days: range"},
+		"the journal too short":      {func(s *Settings) { s.History.Journal = 89 }, "history.journal_days: range"},
 		"evidence too long":          {func(s *Settings) { s.History.Evidence = 31 }, "history.evidence_days: range"},
 		"an address":                 {func(s *Settings) { s.Installation.HostAddress = "192.168.1.77:7464" }, ""},
 		"an address by name":         {func(s *Settings) { s.Installation.HostAddress = "cp.example:7464" }, "installation.host_address: pattern"},
@@ -215,7 +216,7 @@ func TestTheDefaults(t *testing.T) {
 	const minute = 60_000
 	want := &Settings{
 		Pool:    Pool{Name: "manade", RunnerVariable: "MANADE_RUNNER", HeadReserve: 2 * minute, ImageRefresh: 60 * minute},
-		History: History{Runs: 90, Evidence: 7},
+		History: History{Runs: 90, Evidence: 7, Journal: 400},
 		Log:     Log{Level: "info"},
 		Hosts:   map[string]Host{"default": {Accepting: true, DNS: addrs("1.1.1.1", "8.8.8.8")}},
 		Profiles: map[string]Profile{"default": {

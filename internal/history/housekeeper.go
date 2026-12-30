@@ -21,7 +21,6 @@ const (
 	queuedFor      = 24 * time.Hour
 	hostsFor       = 30 * 24 * time.Hour
 	joinsFor       = 24 * time.Hour
-	journalFor     = 400 * 24 * time.Hour
 	journalMaxRows = 20000
 )
 
@@ -94,7 +93,7 @@ func (k *Housekeeper) keep(ctx context.Context, now time.Time) error {
 	}
 	return k.st.Retain(ctx, &store.Retention{
 		Runs: before(now, cfg.History.Runs), Evidence: before(now, cfg.History.Evidence), Exits: now.Add(-exitsFor), Never: now.Add(-queuedFor),
-		Hosts: now.Add(-hostsFor), Joins: now.Add(-joinsFor), Journal: now.Add(-journalFor), JournalRows: journalMaxRows, Held: held,
+		Hosts: now.Add(-hostsFor), Joins: now.Add(-joinsFor), Journal: before(now, cfg.History.Journal), JournalRows: journalMaxRows, Held: held,
 	})
 }
 
