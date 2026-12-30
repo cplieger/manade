@@ -568,6 +568,14 @@ func TestAPlanThatCannotBeReadChangesNothing(t *testing.T) {
 			}
 			r.gh.Answer("GET /orgs/acme", http.StatusInternalServerError, nil, `{}`)
 			r.read()
+			fresh := newRig(t) // which has never read the plan
+			fresh.gh = r.gh
+			fresh.reader.conn, fresh.reader.opts = r.reader.conn, r.reader.opts
+			save(fresh)
+			fresh.read()
+			if first, err := fresh.st.Accounts(t.Context()); err != nil || !slices.Equal(first[0].Missing, was[0].Missing) {
+				t.Errorf("accounts %+v, %v; want acme lacking %v alone, since the key has the right to the plan", first, err, was[0].Missing)
+			}
 			if now, err := r.st.Accounts(t.Context()); err != nil || now[0].Groups != serving.GroupsUsed || now[0].Problem == "" || !slices.Equal(now[0].Missing, was[0].Missing) {
 				t.Errorf("accounts %+v, %v; want acme served by groups as before, lacking %v, with the reason", now, err, was[0].Missing)
 			}

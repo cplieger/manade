@@ -211,8 +211,12 @@ func (f *reached) read(ctx context.Context) (repos []serving.Repository, err err
 // has what groups need, and not what else serves an organization, lacks the plan alone.
 func missing(use serving.GroupUse, held map[string]string) []string {
 	if use == serving.GroupsUnknown && github.Holds(held, github.RunnersRight, "write") {
-		if by := github.Missing(true, held); len(by) < len(github.Missing(false, held)) {
-			return append([]string{github.PlanRight + ":read"}, by...)
+		by := github.Missing(true, held)
+		if !github.Holds(held, github.PlanRight, "read") {
+			by = append([]string{github.PlanRight + ":read"}, by...)
+		}
+		if other := github.Missing(false, held); len(by) <= len(other) {
+			return by
 		}
 	}
 	return github.Missing(use == serving.GroupsUsed, held)

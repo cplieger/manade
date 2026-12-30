@@ -142,7 +142,9 @@ func NewPlaces(accounts []Account, repos []Repository, pool string) *Places {
 		p.accounts[a.ID] = a
 	}
 	for _, r := range repos {
-		p.repos[r.ID] = r
+		if !r.Archived { // GitHub lets nobody take anything away there, and nothing runs
+			p.repos[r.ID] = r
+		}
 	}
 	return p
 }

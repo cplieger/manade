@@ -85,6 +85,12 @@ func TestAnOrganizationGoesOnWithoutGroups(t *testing.T) {
 	if n := strings.Count(r.log.String(), "it stays until GitHub has taken them back"); n != 1 || strings.Contains(r.log.String(), "nobody needs any more failed") {
 		t.Errorf("the log says %d times that it stays, want once and no failure:\n%s", n, r.log)
 	}
+	r.gh.set(func(g *fakeGitHub) { g.deleteErr[old.Scope] = errors.New("test: refused") })
+	r.minute()
+	r.minute()
+	if n := strings.Count(r.log.String(), "nobody needs any more failed"); n != 1 {
+		t.Errorf("the log says %d times that the deletion fails now, want once:\n%s", n, r.log)
+	}
 	r.gh.set(func(g *fakeGitHub) { delete(g.deleteErr, old.Scope) })
 	r.minute()
 	if got := r.deletions(); len(got) == 0 || got[len(got)-1].Scope != old.Scope || got[len(got)-1].Group != old.Group || r.storedSet(old.Scope, "small") != (github.ScaleSet{}) {
