@@ -102,7 +102,7 @@ func TestAnOrganizationGoesOnWithoutGroups(t *testing.T) {
 // deleted at GitHub and its record goes, and only then is it gone.
 func TestAScaleSetNobodyNeedsIsDeleted(t *testing.T) {
 	t.Parallel()
-	r := quietRig(t, oneHost())
+	r := newRig(t, oneHost())
 	made := r.small().ss
 	r.out = []serving.Out{outOf(app)}
 	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
