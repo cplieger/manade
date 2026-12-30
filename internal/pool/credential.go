@@ -51,6 +51,10 @@ func (refusing) Runner(context.Context, *config.Place, int64) (github.Runner, bo
 	return github.Runner{}, false, errNoCredential
 }
 
+func (refusing) RunnerEnd(context.Context, *config.Place, string) (time.Time, error) {
+	return time.Time{}, errNoCredential
+}
+
 func (refusing) Run(ctx context.Context, _ *config.Config, _ func() bool, _ func(time.Time, []github.Queue)) {
 	<-ctx.Done()
 }

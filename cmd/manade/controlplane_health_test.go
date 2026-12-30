@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ const (
 	reasonApplier     = "a settings change has been applying for more than 10 minutes"
 	reasonRecorder    = "the history has not written its queued messages for 2 minutes"
 	reasonHousekeeper = "the housekeeper has not finished a run for 2 hours"
+	reasonAccounts    = "the loop that reads the accounts at GitHub has made no step for an hour"
 )
 
 // The readiness checks' fixed reasons.
@@ -63,7 +65,7 @@ func answer(t *testing.T, handler http.Handler, path string) (int, []string) {
 func healthyParts() *cpParts {
 	ok := health.SignalFunc(func() bool { return true })
 	return &cpParts{
-		store: ok, hosts: ok, serving: ok, api: ok, recorder: ok, housekeeper: ok,
+		store: ok, hosts: ok, serving: ok, api: ok, recorder: ok, housekeeper: ok, accounts: ok,
 		pool: func() pool.Health { return pool.Health{Booted: true, Passing: true, Reconciling: true, Applied: true} },
 	}
 }
@@ -76,6 +78,7 @@ func TestControlPlaneHealth(t *testing.T) {
 		want string
 	}{
 		{name: "store", want: reasonStore, set: func(p *cpParts) { p.store = failing }},
+		{name: "accounts", want: reasonAccounts, set: func(p *cpParts) { p.accounts = failing }},
 		{name: "hostListener", want: reasonHosts, set: func(p *cpParts) { p.hosts = failing }},
 		{name: "pool", want: reasonPool, set: func(p *cpParts) {
 			p.pool = func() pool.Health { return pool.Health{Booted: true, Reconciling: true, Applied: true} }
@@ -242,4 +245,25 @@ func TestControlPlaneReadiness(t *testing.T) {
 			t.Errorf("/readyz after beginDrain = %d %q, want 503 draining", code, reasons)
 		}
 	})
+}
+
+// The container's healthcheck asks the running control plane, and says no where none runs.
+func TestTheHealthcheckOfAControlPlane(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	useSocket(t)
+	out, stop := startControlPlane(t)
+	awaitHealthy(t, out)
+	m := opsRe.FindStringSubmatch(out.String())
+	if m == nil {
+		t.Fatalf("the running line names no ops port; log:\n%s", out)
+	}
+	t.Setenv("OPS_LISTEN_ADDR", m[1])
+	var said bytes.Buffer
+	if code := runControlPlane([]string{"health"}, &said); code != 0 || said.Len() != 0 {
+		t.Errorf("beside a running one: %d, %s; want 0 and nothing said", code, &said)
+	}
+	stop()
+	if code := runControlPlane([]string{"health"}, &said); code != 1 || !strings.Contains(said.String(), "OPS_LISTEN_ADDR") {
+		t.Errorf("with none: %d, %s; want 1 and the setting named", code, &said)
+	}
 }

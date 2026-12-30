@@ -22,7 +22,7 @@ import (
 // work together whatever their Minors, so what came with a Minor is asked only
 // of a host that has it. TestTheVersionFitsTheDocument says when to raise
 // which; a new protection raises Major although no document shows it.
-var Version = httpwire.APIVersion{Major: 1, Minor: 2}
+var Version = httpwire.APIVersion{Major: 1, Minor: 4}
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -240,8 +240,10 @@ type Status struct {
 	// none runs.
 	ProbeRunningUntil time.Time `json:"probe_running_until,omitzero"`
 	InstanceID        string    `json:"instance_id"`
-	Version           string    `json:"version"`
-	PolicyHash        string    `json:"policy_hash,omitempty"`
+	// Architecture is the machine's processor, such as amd64.
+	Architecture string `json:"architecture,omitempty"`
+	Version      string `json:"version"`
+	PolicyHash   string `json:"policy_hash,omitempty"`
 	// PolicyNarrowedFrom is the policy hash before the last dial-target
 	// change when that change only removed targets: a proof that passed
 	// under it holds for PolicyHash. Empty otherwise.
@@ -414,13 +416,16 @@ const (
 	// ReasonStopping is every profile once the host was told to stop, while
 	// its running jobs finish; Detail names them.
 	ReasonStopping Reason = "stopping"
+	// ReasonOtherArchitecture is a profile whose jobs need another processor than the
+	// machine has. Its image is not pulled.
+	ReasonOtherArchitecture Reason = "other_architecture"
 )
 
 // Values are the reasons.
 func (Reason) Values() []string {
 	return []string{
 		string(ReasonPulling), string(ReasonImageMissing), string(ReasonRefused), string(ReasonDataFull), string(ReasonEgressChangePending),
-		string(ReasonEgressChangeFailed), string(ReasonRestartPending), string(ReasonOwnAddressUnknown), string(ReasonStopping),
+		string(ReasonEgressChangeFailed), string(ReasonRestartPending), string(ReasonOwnAddressUnknown), string(ReasonStopping), string(ReasonOtherArchitecture),
 	}
 }
 
@@ -447,6 +452,9 @@ type ProfileStatus struct {
 	Image   string `json:"image"`
 	Digest  string `json:"digest,omitempty"`
 	ImageID string `json:"image_id,omitempty"`
+	// Runner is the version of GitHub's runner in the image in service, left
+	// out where the image does not say it.
+	Runner string `json:"runner,omitempty"`
 	// Failure is the last failed pull or check; Failures counts them since
 	// the host started.
 	Failure  string `json:"failure,omitempty"`

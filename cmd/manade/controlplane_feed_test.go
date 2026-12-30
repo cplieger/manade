@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"log/slog"
 	"slices"
@@ -12,8 +16,8 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
@@ -457,6 +461,40 @@ func TestAnAccountWithoutTheAppHasNoSide(t *testing.T) {
 	}
 }
 
+func isGone(err error) bool {
+	fe, ok := errors.AsType[*forgeapi.Error](err)
+	return ok && fe.Code == forgeapi.CodeGone
+}
+
+// A code from GitHub's form for an App is turned in without any key, and once.
+func TestACodeForAnApp(t *testing.T) {
+	gh := fakeAt(t)
+	connectTo(t, gh)
+	block, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(block)}))
+	gh.Apps.AddManifest("code", &githubtest.Manifest{PEM: key, App: githubtest.App{ID: 77, Slug: "manade-home"}})
+	st, err := openStoreAt(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	f, _ := feedOver(t, st, nil)
+	if m, err := f.FetchApp(t.Context(), masked.NewSecret("code")); err != nil || m.App.ID != 77 || m.Key.Reveal() != key {
+		t.Errorf("the App %+v, %v; want number 77 with its key", m.App, err)
+	}
+	if _, err := f.FetchApp(t.Context(), masked.NewSecret("code")); !isGone(err) {
+		t.Errorf("the code once more: %v, want it gone", err)
+	}
+	for _, r := range gh.Requests() {
+		if r.Authorized {
+			t.Errorf("%s was sent with a credential", r.Route)
+		}
+	}
+}
+
 // A reading that somebody asks for ends with the next one of its key that began after
 // that.
 func TestAReadingSomebodyAskedForEnds(t *testing.T) {
@@ -481,6 +519,55 @@ func TestAReadingSomebodyAskedForEnds(t *testing.T) {
 	}
 	if len(a.again) != 1 {
 		t.Error("nothing was told to read")
+	}
+}
+
+// A reading of the accounts that hangs shows once its lease is over. Its first step
+// begins the lease, and each key, each account and each wait for the next reading renews it.
+func TestAHungReadingOfTheAccountsShows(t *testing.T) {
+	st, secrets := openStore(t), settings.NewSecrets(sealed.NewEphemeral())
+	connectTo(t, fakeAt(t, "app"))
+	saveToken(t, st, secrets, "key", "text")
+	a, _ := feedOver(t, st, secrets)
+	if !a.Healthy() {
+		t.Error("unhealthy before it began")
+	}
+	since := func(d time.Duration) {
+		at := time.Now().Add(-d)
+		a.beat.Store(&at)
+	}
+	if since(accountsLease - time.Minute); !a.Healthy() {
+		t.Error("unhealthy within its lease")
+	}
+	a.mu.Lock() // so that the first step hangs
+	ctx, stop := context.WithCancel(t.Context())
+	a.beat.Store(nil)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		a.run(ctx)
+	}()
+	for wait := time.Now().Add(5 * time.Second); a.beat.Load() == nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(wait) {
+			t.Fatal("the first step hangs without a lease")
+		}
+	}
+	stop()
+	a.mu.Unlock()
+	<-ended
+	for name, goOn := range map[string]func() error{
+		"the next key": func() error { return a.read(t.Context()) },
+		"the wait":     func() error { a.wait(t.Context(), 0); return nil },
+	} {
+		if since(accountsLease + time.Minute); a.Healthy() {
+			t.Errorf("%s: healthy past its lease", name)
+		}
+		if err := goOn(); err != nil {
+			t.Fatal(err)
+		}
+		if !a.Healthy() {
+			t.Errorf("%s: it did not renew the lease", name)
+		}
 	}
 }
 

@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/pathinside"
-	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/pathinside"
+	"github.com/cplieger/go/core/urlform"
 )
 
 const (
@@ -93,6 +93,9 @@ func (f *findings) container(profile string, c *Container, at string) {
 	f.image(c, at)
 	if c.User != "" && !userRe.MatchString(c.User) {
 		f.stop(profile, at+".user", errcode.FieldPattern)
+	}
+	if a := c.Architecture; a != "" && !slices.Contains(a.Values(), string(a)) {
+		f.refuse(at+".architecture", errcode.FieldEnum)
 	}
 	// The argv reaches Docker as a JSON list and no shell, so only the
 	// program's path has a shape to hold.

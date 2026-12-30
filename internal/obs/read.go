@@ -3,6 +3,7 @@ package obs
 import (
 	"cmp"
 	"context"
+	"math"
 	"slices"
 	"sync/atomic"
 
@@ -125,9 +126,9 @@ func newDescs() descs {
 		reconcileDue: gauge("reconcile_deadline_timestamp_seconds",
 			"When the host's reconcile loop is due to end its next pass, time inside host and GitHub calls left out; 0 before the first.",
 			measure.UnitSeconds, host...),
-		storeSize:     gauge("store_size_bytes", "The size of the control plane's store file.", measure.UnitBytes),
+		storeSize:     gauge("store_size_bytes", "The size of the files of the control plane's store.", measure.UnitBytes),
 		storeFree:     gauge("store_free_bytes", "Free space on the volume that holds the control plane's store.", measure.UnitBytes),
-		writeFailures: counter("store_write_failures_total", "Writes to the control plane's store whose commit failed."),
+		writeFailures: counter("store_write_failures_total", "Saves in the files of the control plane's store that the disk refused."),
 		housekeepingDue: gauge("housekeeping_deadline_timestamp_seconds",
 			"When the housekeeper's next finished run is due, 0 before it runs.", measure.UnitSeconds),
 		condition: gauge("condition",
@@ -313,7 +314,7 @@ func (m *Metrics) emitStatus(e *measure.Emitter, v *pool.HostView) {
 	e.Emit(d.waitingSection, b2f(state == hostapi.SectionWaiting), h)
 	for i := range st.Profiles {
 		ps := &st.Profiles[i]
-		if !slices.Contains(v.Profiles, ps.Name) {
+		if !slices.Contains(v.Profiles, ps.Name) || ps.Reason == hostapi.ReasonOtherArchitecture {
 			continue
 		}
 		e.Emit(d.profileReady, b2f(ps.Ready), h, ps.Name)
@@ -335,11 +336,16 @@ func (m *Metrics) emitStatus(e *measure.Emitter, v *pool.HostView) {
 // failing read leaves its series off the page, warned once while it fails.
 func (m *Metrics) emitStore(e *measure.Emitter, src *Sources) {
 	d := &m.d
-	if size, free, err := src.Store.Space(context.Background()); m.readOK(&m.spaceFailing, err) {
+	files, err := src.Store.Files(context.Background())
+	size, free, failed := int64(0), int64(math.MaxInt64), uint64(0)
+	for _, f := range files {
+		size, free, failed = size+f.Bytes, min(free, f.DiskBytes), failed+f.Failed
+	}
+	if m.readOK(&m.spaceFailing, err) {
 		e.Emit(d.storeSize, float64(size))
 		e.Emit(d.storeFree, float64(free))
 	}
-	e.Emit(d.writeFailures, float64(src.Store.WriteFailures()))
+	e.Emit(d.writeFailures, float64(failed))
 	e.Emit(d.housekeepingDue, unixSeconds(src.Housekeeping()))
 }
 

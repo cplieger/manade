@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/filesafe"
-	"github.com/cplieger/go/keylock"
-	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/keylock"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/hostlink"
 	"github.com/cplieger/manade/internal/settings"

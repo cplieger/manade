@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/enrol"
@@ -66,10 +66,20 @@ func TestAdminUsage(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if code := runAdmin(args, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), adminUsage) || stdout.Len() != 0 {
+			if code := runAdmin(args, &stdout, &stderr); code != 2 || stderr.String() != adminUsage() || stdout.Len() != 0 {
 				t.Errorf("manade admin %v = %d, stdout %q, stderr %q; want 2 with the usage", args, code, stdout.String(), stderr.String())
 			}
 		})
+	}
+}
+
+func TestTheListOfCommands(t *testing.T) {
+	var stderr bytes.Buffer
+	runAdmin(nil, io.Discard, &stderr)
+	for _, name := range []string{"host-token", "setup-token", "temporary-password", "reset-second-factor", "relink-oidc", "create-key"} {
+		if !strings.Contains(stderr.String(), "\n  manade admin "+name) {
+			t.Errorf("the list has no %s: %s", name, &stderr)
+		}
 	}
 }
 
@@ -126,9 +136,9 @@ func TestAdminWithNoControlPlane(t *testing.T) {
 	}
 }
 
-// The running control plane serves host-token on its admin socket. Its
-// first-boot settings carry no installation.host_address, so the token is refused
-// with the setting to set.
+// The running control plane serves host-token on its admin socket, and the commands for
+// the accounts beside it. Its first-boot settings carry no installation.host_address, so
+// the token is refused with the setting to set.
 func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	useSocket(t)
@@ -139,6 +149,9 @@ func TestControlPlaneAnswersHostTokenOnItsAdminSocket(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := runAdmin([]string{"host-token", "nas-1"}, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "host_address_unusable: installation.host_address is empty: set it to") {
 		t.Errorf("manade admin host-token = %d, stdout %q, stderr %q; want 1 asking to set installation.host_address", code, stdout.String(), stderr.String())
+	}
+	if code, said := onTheServer(t, out, "setup-token"); code == "" || strings.Contains(said, code) || strings.Contains(out.String(), code) {
+		t.Error("want the code for the first setup on the standard output, and nowhere else")
 	}
 	if c := stop(); c != 0 {
 		t.Fatalf("serveControlPlane = %d, want 0; log:\n%s", c, out.String())

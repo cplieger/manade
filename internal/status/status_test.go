@@ -11,10 +11,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -42,6 +43,7 @@ func well() *Facts {
 		Certs: &httpserver.CertFacts{},
 		Pool: pool.Snapshot{
 			At: at, Booted: true,
+			Ends: map[string]time.Time{"2.337.0": time.Now().Add(-time.Hour), "2.338.2": time.Now().Add(48 * 24 * time.Hour), "2.339.0": time.Now().Add(50 * 24 * time.Hour)},
 			Hosts: []pool.HostView{{
 				Host: "nas", State: pool.HostReady, StateSince: at, Accepting: true, Serving: true, Profiles: []string{"small"},
 				Status: &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Ready: true}}},
@@ -57,7 +59,7 @@ func TestTheListOfCodesIsWhole(t *testing.T) {
 	if err := Codes.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range sqlitestore.Conditions() {
+	for _, name := range slices.Concat(sqlitestore.Conditions(), backup.Conditions()) {
 		if !slices.Contains(Codes.Names(), name) {
 			t.Errorf("the store's %s is not in the list", name)
 		}
@@ -74,6 +76,11 @@ func TestWhatIsWrong(t *testing.T) {
 		h.State, h.Status, h.Serving = pool.HostState(pool.HostDisconnected), nil, false
 	}
 	const noneReady = " profile_not_ready:small:no_host_ready"
+	needs := func(f *Facts, a config.Architecture) {
+		p := f.Known.Settings.Settings.Profiles["small"]
+		p.Architecture = a
+		f.Known.Settings.Settings.Profiles["small"] = p
+	}
 	for name, tc := range map[string]struct {
 		do   func(*Facts)
 		want string
@@ -96,6 +103,20 @@ func TestWhatIsWrong(t *testing.T) {
 			off(f)
 			host(f).Accepting = false
 		}, " profile_not_ready:small:pulling"},
+		"a paused machine beside one of another kind": {func(f *Facts) {
+			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
+			f.Pool.Hosts[1].Host = "pi"
+			f.Pool.Hosts[1].Status = &hostapi.Status{Architecture: "arm64", Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Reason: "other_architecture"}}}
+			f.Pool.Hosts[1].Seen = f.Pool.Hosts[1].Status
+			f.Known.Pins["pi"] = store.Pin{}
+			needs(f, "amd64")
+			off(f)
+			host(f).Accepting = false
+		}, ""},
+		"no machine of the kind that the jobs need": {func(f *Facts) {
+			host(f).Seen = &hostapi.Status{Architecture: "arm64"}
+			needs(f, "amd64")
+		}, " profile_not_ready:small:other_architecture"},
 		"a machine with a warning beside one without the image": {func(f *Facts) {
 			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
 			f.Pool.Hosts[1].Host = "pi"
@@ -137,6 +158,25 @@ func TestWhatIsWrong(t *testing.T) {
 		"a kind whose image comes": {func(f *Facts) {
 			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: hostapi.ReasonPulling}}
 		}, "profile_not_ready:small:pulling"},
+		"a runner that is new enough": {func(f *Facts) { host(f).Status.Profiles[0].Runner = "2.339.0" }, ""},
+		"the newest runner":           {func(f *Facts) { host(f).Status.Profiles[0].Runner = "2.339.1" }, ""},
+		"a runner that is too old":    {func(f *Facts) { host(f).Status.Profiles[0].Runner = "2.338.2" }, "runner_outdated:small:2.338.2"},
+		"an old runner on two machines": {func(f *Facts) {
+			host(f).Status.Profiles[0].Runner = "2.338.2"
+			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
+			f.Pool.Hosts[1].Host = "pi"
+			f.Pool.Hosts[1].Status = &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Ready: true, Runner: "2.337.0"}}}
+			f.Known.Pins["pi"] = store.Pin{}
+		}, "runner_outdated:small:2.337.0"},
+		"an old runner of another kind": {func(f *Facts) {
+			host(f).Status.Profiles = append(host(f).Status.Profiles, hostapi.ProfileStatus{Name: "other", Ready: true, Runner: "2.337.0"})
+		}, ""},
+		"an old runner of a kind that nobody uses": {func(f *Facts) {
+			host(f).Status.Profiles[0].Runner, f.Known.Serves = "2.337.0", nil
+		}, ""},
+		"an old runner on a paused machine": {func(f *Facts) {
+			host(f).Status.Profiles[0].Runner, host(f).Accepting = "2.337.0", false
+		}, ""},
 		"a kind that no machine runs":  {func(f *Facts) { host(f).Profiles = nil }, "profile_not_ready:small:no_host"},
 		"a kind that nobody uses":      {func(f *Facts) { host(f).Profiles, f.Known.Serves = nil, nil }, ""},
 		"an account that lost its key": {func(f *Facts) { f.Known.Accounts[0].Credential = "" }, "account_without_key:5:"},
@@ -174,7 +214,14 @@ func TestWhatIsWrong(t *testing.T) {
 		}, "name_taken:organization:7:small:runner_group"},
 		"a variable that may not be set": {func(f *Facts) { f.Pool.Repos[0].Route.State = pool.RouteForbidden }, "runner_variable_not_set:12:forbidden"},
 		"a full store":                   {func(f *Facts) { f.Files["manade"] = sqlitestore.State{Bytes: 100, MaxBytes: 100, DiskBytes: 1 << 40} }, "store_limit_reached:manade:100"},
-		"a listener that is closed":      {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
+		"a folder of backups that is gone": {func(f *Facts) {
+			f.Backups = backup.State{Conditions: []string{backup.CondFolderGone, backup.CondLate}, Files: map[string]backup.FileState{"manade": {LastGood: at.Add(time.Hour)}, "accounts": {LastGood: at}}}
+		}, "backup_folder_gone::2026-12-29T04:00:00Z backup_late::2026-12-29T04:00:00Z"},
+		"a first backup that failed": {func(f *Facts) {
+			f.Backups = backup.State{Conditions: []string{backup.CondFailed, backup.CondOldStay}, Files: map[string]backup.FileState{"manade": {LastGood: at}, "accounts": {}}}
+		}, "backup_failed::0001-01-01T00:00:00Z backup_old_stay::0001-01-01T00:00:00Z"},
+		"a listener that is closed": {func(f *Facts) { f.ListenerDown = true }, "host_listener_down::"},
+		"an API that is closed":     {func(f *Facts) { f.APIClosed = true }, "api_closed::"},
 		"certificates near their end": {func(f *Facts) {
 			f.Certs = &httpserver.CertFacts{RootFinalWindowSince: at, RootNotAfter: at, ReissueFailedSince: at}
 		}, "tls_reissue_failed:: tls_root_expiring::2026-12-29T04:00:00Z"},
@@ -200,6 +247,20 @@ func TestWhatIsWrong(t *testing.T) {
 				t.Errorf("%q, want %q", text, tc.want)
 			}
 		})
+	}
+}
+
+// Whoever hears of an old runner hears when GitHub sends it no more jobs.
+func TestWhenGitHubSendsAnOldRunnerNothingMore(t *testing.T) {
+	t.Parallel()
+	f, ends := well(), time.Now().UTC().Truncate(time.Second).Add(24*time.Hour)
+	f.Pool.Hosts[0].Status.Profiles[0].Runner, f.Pool.Ends = "2.338.2", map[string]time.Time{"2.338.2": ends}
+	got, err := (&Watch{Read: func(context.Context) (*Facts, error) { return f, nil }}).Now(t.Context())
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if at, _ := got[0].Facts.Instant("not_after_at"); !at.Equal(ends) || time.Since(got[0].Since) > time.Minute {
+		t.Errorf("%+v ends at %v, want %v, and since now", got[0], at, ends)
 	}
 }
 

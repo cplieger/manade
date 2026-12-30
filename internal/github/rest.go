@@ -19,15 +19,16 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/urlform"
 	"github.com/cplieger/go/httpcache/v2"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/config"
 )
 
@@ -306,6 +307,31 @@ func (r *REST) organization(ctx context.Context, s *config.Scope) (int64, error)
 	return org.ID, err
 }
 
+// RunnerEnd answers when GitHub sends a runner of version no more jobs, asked at s: zero
+// while no day is set
+// (https://docs.github.com/en/rest/actions/self-hosted-runners#get-runner-version-end-of-life-schedule-for-a-repository).
+func (r *REST) RunnerEnd(ctx context.Context, s *config.Place, version string) (time.Time, error) {
+	var ends struct {
+		Joins *time.Time `json:"registration_deprecates_at"` // manade's runners are new for each job
+		Runs  *time.Time `json:"runtime_deprecates_at"`
+	}
+	found, err := r.getJSON(ctx, s, r.api+restPath(s)+"/actions/runners/deprecations/"+url.PathEscape(version), &ends)
+	if err == nil && !found {
+		err = errNoEnds
+	}
+	if err != nil {
+		r.failure(ctx, opRunnerEnd)
+		return time.Time{}, err
+	}
+	var end time.Time
+	for _, at := range []*time.Time{ends.Joins, ends.Runs} {
+		if at != nil && (end.IsZero() || at.Before(end)) {
+			end = *at
+		}
+	}
+	return end, nil
+}
+
 // Runner is a registration's state on GitHub.
 type Runner struct {
 	Busy bool
@@ -313,6 +339,7 @@ type Runner struct {
 
 var (
 	errUnseen = errors.New("github: the scope's runner list answers 404 too, so the token may not see the scope")
+	errNoEnds = errors.New("github: no answer to when a version of the runner ends")
 	errNoBusy = errors.New("github: the runner answer carries no busy flag")
 )
 

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/envx/v3"
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/envx"
+	"github.com/cplieger/go/core/slogx/capture"
 )
 
 // clearEnv unsets every variable LoadSelf reads, so the runner's own
@@ -136,6 +136,49 @@ func TestLoadSelf(t *testing.T) {
 				t.Errorf("err = %q quotes MANADE_CONTROL_PLANE's value", err)
 			}
 		})
+	}
+}
+
+// What a host says of its variables goes to its log, and an address or a path
+// can hold a key.
+func TestAHostQuotesNoValue(t *testing.T) {
+	for name, value := range map[string]string{
+		"MANADE_HOST":                 "SENTINEL/nas",
+		"MANADE_ADDRESS_ECHO":         "https://u:sentinel@echo.example",
+		"MANADE_BLOCK":                "10.0.0.0/8, sentinel",
+		"MANADE_ALLOW_PRIVATE":        "sentinel",
+		"MANADE_ALLOW_OPEN":           "sentinel",
+		"MANADE_ALLOW_INTERNET":       "sentinel",
+		"MANADE_ALLOW_IPV6":           "sentinel",
+		"MANADE_CONTROL_PLANE":        "https://sentinel.example:7464",
+		"MANADE_REGISTRY_AUTH_FILE":   "sentinel/auth.json",
+		"MANADE_JOIN_TOKEN_FILE":      "sentinel/join",
+		"GITHUB_TOKEN":                "sentinel",
+		"GITHUB_APP_PRIVATE_KEY_FILE": "/run/secrets/sentinel.pem",
+	} {
+		checkQuotesNothing(t, name, value)
+	}
+	for _, echo := range []string{"http://echo.example/?key=sentinel", "https://echo.example/%zz/sentinel", "https://echo.example/#sentinel"} {
+		checkQuotesNothing(t, "MANADE_ADDRESS_ECHO", echo)
+	}
+}
+
+func checkQuotesNothing(t *testing.T, name, value string) {
+	t.Helper()
+	self, err := loadSelf(t, map[string]string{name: value})
+	var said []string
+	if err != nil {
+		said = append(said, err.Error())
+	}
+	if self != nil {
+		said = append(append(said, self.Ceiling.Warnings...), self.JoinTokenProblem)
+	}
+	all := strings.Join(said, "\n")
+	if !strings.Contains(all, name) {
+		t.Errorf("%s=%q: said %q, want a fault that names the variable", name, value, all)
+	}
+	if strings.Contains(strings.ToLower(all), "sentinel") {
+		t.Errorf("%s: %q quotes the value", name, all)
 	}
 }
 

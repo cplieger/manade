@@ -1,0 +1,43 @@
+# Example compose for manade. See the README for all configuration options and hardening.
+services:
+  manade:
+    image: ghcr.io/cplieger/manade:dev
+    container_name: manade
+    command: ["control-plane"]
+    restart: unless-stopped
+    # A stop gives idle runners back to GitHub and waits for the last saves.
+    stop_grace_period: 60s
+    environment:
+      ALLOWED_HOSTS: "manade"  # the name a program that reads the metrics uses
+    ports:
+      - "29260:29260"  # HTTPS
+      - "29263:29263"  # plain HTTP, for a reverse proxy on this computer; it sends everybody else to HTTPS
+      - "127.0.0.1:29261:29261"  # metrics and health, without a sign-in
+    volumes:
+      - "manade-data:/data"
+      - "manade-hosts:/run/manade-hosts"
+    healthcheck:
+      test: ["CMD", "/manade", "control-plane", "health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+
+  # The machine that runs the jobs, with a Docker of its own inside. manade has no access to
+  # the Docker of this computer, and neither has a job.
+  manade-host:
+    image: ghcr.io/cplieger/manade-runner:host-dev
+    container_name: manade-host
+    restart: unless-stopped
+    privileged: true  # for the Docker inside
+    depends_on:
+      - manade  # so that a stop ends this one first, and its last jobs are still written down
+    # A stop waits for the running jobs, up to three hours. A restart of the computer does not.
+    stop_grace_period: 3h5m
+    volumes:
+      - "manade-hosts:/run/manade-hosts:ro"
+      - "manade-docker:/var/lib/docker"
+
+volumes:
+  manade-data:
+  manade-hosts:
+  manade-docker:

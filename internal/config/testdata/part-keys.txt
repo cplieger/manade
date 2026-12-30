@@ -1,7 +1,10 @@
-1.2
+1.4
 containers
 containers.*.allow_privilege_escalation
 containers.*.allow_root
+containers.*.architecture
+containers.*.architecture=amd64
+containers.*.architecture=arm64
 containers.*.capabilities
 containers.*.command
 containers.*.disk_bytes

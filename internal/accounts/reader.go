@@ -45,6 +45,7 @@ type Reader struct {
 	custody *creds.Custody
 	log     *slog.Logger
 	now     func() time.Time
+	step    func()
 	conn    forgeapi.Connection
 	opts    []forgeapi.Option
 }
@@ -57,11 +58,18 @@ type Options struct {
 	// Connection is GitHub, with no credential, and Options how it is reached.
 	Connection forgeapi.Connection
 	Options    []forgeapi.Option
+	// Step is called when Read begins and before each account, so that its caller sees a
+	// long reading go on. It may be nil.
+	Step func()
 }
 
 // NewReader answers a Reader over o. It reads nothing.
 func NewReader(o *Options) *Reader {
-	return &Reader{store: o.Store, custody: o.Custody, log: o.Log, now: time.Now, conn: o.Connection, opts: o.Options}
+	step := o.Step
+	if step == nil {
+		step = func() {}
+	}
+	return &Reader{store: o.Store, custody: o.Custody, log: o.Log, now: time.Now, step: step, conn: o.Connection, opts: o.Options}
 }
 
 // Read reads the accounts of key, and saves every one it read whole by itself.
@@ -69,6 +77,7 @@ func NewReader(o *Options) *Reader {
 // what was read before, with the reason. It answers an error only where the store
 // fails or ctx ends.
 func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
+	r.step()
 	began, err := r.begin(ctx)
 	if err != nil {
 		return err
@@ -79,7 +88,7 @@ func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
 	}
 	var problem string
 	if err != nil {
-		problem = problemOf(err)
+		problem = ProblemOf(err)
 		err = r.store.NoteCredential(ctx, key.Key, key.Binding, problem)
 	} else {
 		problem, err = r.save(ctx, key, found, began)
@@ -108,6 +117,7 @@ func (r *Reader) save(ctx context.Context, key *store.Credential, found []reache
 	seen, owns := map[int64]bool{}, false
 	var also []store.Account
 	for i := range found {
+		r.step()
 		a := &found[i].Account
 		own, err := r.saveAccount(ctx, &found[i])
 		if err != nil {
@@ -133,7 +143,7 @@ func (r *Reader) saveAccount(ctx context.Context, f *reached) (own bool, err err
 	var repos []serving.Repository
 	if f.Problem == "" {
 		if repos, err = f.repositories(ctx); err != nil {
-			f.Problem = problemOf(err)
+			f.Problem = ProblemOf(err)
 		}
 	}
 	switch {
@@ -162,7 +172,7 @@ func (r *Reader) Take(ctx context.Context, by *store.Actor, key *store.Credentia
 	switch {
 	case err != nil:
 		r.log.Warn("A key for GitHub was to serve an account and could not be read", "key", key.Name, "error", err)
-		return false, problemOf(err), nil
+		return false, ProblemOf(err), nil
 	case i < 0:
 		return false, "", nil
 	case found[i].Problem != "":
@@ -317,10 +327,10 @@ func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 }
 
 // NeedsReconnect reports whether err says that a key has no text to work with.
-func NeedsReconnect(err error) bool { return err != nil && problemOf(err) == problemReconnect }
+func NeedsReconnect(err error) bool { return err != nil && ProblemOf(err) == problemReconnect }
 
-// problemOf is the code of a refusal.
-func problemOf(err error) string {
+// ProblemOf is the code of a refusal.
+func ProblemOf(err error) string {
 	fe, ok := errors.AsType[*forgeapi.Error](err)
 	switch {
 	case errors.Is(err, creds.ErrRecordInvalid) || ok && fe.Code == forgeapi.CodeReconnectRequired:

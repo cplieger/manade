@@ -8,8 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	library "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
@@ -94,6 +95,56 @@ func TestAStoredFaultIsRefusedWhereItIsTouched(t *testing.T) {
 	}
 	if bad := change(t, s, history(2, 5)); !reflect.DeepEqual(bad, []string{"history.runs_days: range"}) {
 		t.Errorf("the field itself: %q, want it refused", bad)
+	}
+}
+
+// What a host's own start file does not allow is refused once the host has said so, and
+// what was saved before that stands in no other save's way.
+func TestASaveBeyondAHostsLimits(t *testing.T) {
+	s := newStore(t)
+	set := func(name string, ipv6 bool) func(*config.Settings) {
+		return func(set *config.Settings) {
+			h := set.Hosts[name]
+			h.DNS, h.Egress = config.NewHost().DNS, config.Egress{Internet: true, IPv6: ipv6}
+			set.Hosts[name] = h
+		}
+	}
+	if bad := change(t, s, set("default", true)); bad != nil {
+		t.Fatalf("before the host has said anything: %q, want it saved", bad)
+	}
+	history(t, s, func(h *HistoryTx) error { return h.PutHostSeen("default", &HostSeen{Ceiling: &config.Ceiling{}}) })
+	if bad := change(t, s, func(set *config.Settings) {
+		h := set.Hosts["default"]
+		h.Accepting = false
+		set.Hosts["default"] = h
+	}); bad != nil {
+		t.Errorf("a pause beside it: %q, want it saved", bad)
+	}
+	if bad := change(t, s, set("default", false)); bad != nil {
+		t.Errorf("within the limits: %q, want it saved", bad)
+	}
+	if bad := change(t, s, set("default", true)); !reflect.DeepEqual(bad, []string{"hosts[default].network.egress.ipv6: host_forbids"}) {
+		t.Errorf("beyond them: %q, want the field refused", bad)
+	}
+	if o, err := s.Overview(t.Context()); err != nil || !reflect.DeepEqual(o.Limits, map[string]*config.Ceiling{"default": {}}) {
+		t.Errorf("the limits are %+v, %v; want those of default", o.Limits, err)
+	}
+
+	if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
+		return e.PutJoin([]byte("code"), &Join{Name: "default", CreatedAt: now(), ExpiresAt: now().Add(time.Hour)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if bad := change(t, s, set("default", true)); bad != nil {
+		t.Errorf("while another computer is about to take its name: %q, want it saved", bad)
+	}
+
+	history(t, s, func(h *HistoryTx) error { return h.PutHostSeen("nas", &HostSeen{Ceiling: &config.Ceiling{}}) })
+	if bad := change(t, s, set("nas", true)); bad != nil {
+		t.Errorf("a new host under the name of one that went: %q, want it saved", bad)
+	}
+	if bad := change(t, s, func(set *config.Settings) { delete(set.Hosts, "nas") }); bad != nil || count(t, s, "host_seen where host = 'nas'") != 0 {
+		t.Errorf("taken away: %q, and what it had said stays", bad)
 	}
 }
 
@@ -188,8 +239,8 @@ func TestARefusedSaveIsNoFaultOfTheDisk(t *testing.T) {
 	}
 	stale := s.EditEntry(t.Context(), &EntryEdit{Entry: "repositories[github:11]", Tag: "old", By: Actor{Name: "test"}}, func(*config.Settings) error { return nil })
 	ruled := s.Edit(t.Context(), "test", func(set *config.Settings) error { set.History = config.History{}; return nil })
-	if !errors.Is(stale, library.ErrStale) || ruled == nil || s.WriteFailures() != 0 {
-		t.Errorf("%v and %v count as %d failures, want none", stale, ruled, s.WriteFailures())
+	if !errors.Is(stale, library.ErrStale) || ruled == nil || failed(t, s) != 0 {
+		t.Errorf("%v and %v count as %d failures, want none", stale, ruled, failed(t, s))
 	}
 }
 

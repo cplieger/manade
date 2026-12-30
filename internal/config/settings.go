@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/go/core/slogx"
 )
 
 // Settings are every setting, one member per section: what a person saves with
@@ -176,10 +176,13 @@ type Container struct {
 	Capabilities []string `json:"capabilities"`
 	Tmpfs        []Tmpfs  `json:"tmpfs"`
 	Mounts       []Mount  `json:"mounts"`
-	MilliCPUs    Amount   `json:"milli_cpus"`
-	Memory       Amount   `json:"memory_bytes"`
-	Swap         Amount   `json:"swap_bytes"`
-	PIDs         Amount   `json:"pids"`
+	// Architecture is the processor that a machine needs to run the jobs, left out for any:
+	// so a machine whose version does not know the field is sent it only where it counts.
+	Architecture Architecture `json:"architecture,omitzero"`
+	MilliCPUs    Amount       `json:"milli_cpus"`
+	Memory       Amount       `json:"memory_bytes"`
+	Swap         Amount       `json:"swap_bytes"`
+	PIDs         Amount       `json:"pids"`
 	// Disk and ShmSize are 0 for no limit and for Docker's default.
 	Disk                     Amount `json:"disk_bytes"`
 	ShmSize                  Amount `json:"shm_bytes"`
@@ -190,6 +193,18 @@ type Container struct {
 	Privileged               bool   `json:"privileged"`
 	// DockerSocket hands the job the host's Docker daemon.
 	DockerSocket bool `json:"docker_socket"`
+}
+
+// Architecture is a kind of processor, as Go and Docker name it, "" for any.
+type Architecture string
+
+// Values are those that manade's images are built for.
+func (Architecture) Values() []string { return []string{"amd64", "arm64"} }
+
+// Fits reports whether a machine with the processor machine runs jobs of a, or can as far
+// as anybody knows, where it has not said which one it has.
+func (a Architecture) Fits(machine string) bool {
+	return a == "" || machine == "" || string(a) == machine
 }
 
 // Tmpfs is an in-memory mount, counted against the container's memory.

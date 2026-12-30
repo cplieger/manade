@@ -11,7 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/api"
@@ -125,6 +126,15 @@ func portOf(l net.Listener) (int, error) {
 		return 0, err
 	}
 	return strconv.Atoi(port)
+}
+
+// accounts answers the people for the commands on the server, nil where their file or its
+// key does not open.
+func (p *apiPorts) accounts() *account.Service {
+	if p.people == nil {
+		return nil
+	}
+	return p.people.Service
 }
 
 // serving reports that people and programs can use the API.

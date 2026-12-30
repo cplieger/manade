@@ -9,13 +9,13 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/codes"
 )
 
 // SocketPath is the admin socket, in the directory the image makes for it.
-const SocketPath = "/run/manade-admin/admin.sock"
+const SocketPath = "/run/manade/admin.sock"
 
 // document is the admin table's OpenAPI document, which cmd/wiregen writes
 // from Table.

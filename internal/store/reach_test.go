@@ -17,14 +17,14 @@ func TestWhoCanGetAtTheFolders(t *testing.T) {
 		mode         os.FileMode
 		known, all   bool
 	}{
-		{"a new one", FolderStore, folder, 0o700, false, false},
-		{"one for a group", FolderStore, folder, 0o750, true, false},
-		{"one for all", FolderStore, folder, 0o755, true, true},
-		{"what holds it, for all to read", FolderData, s.dir, 0o755, false, false},
-		{"what holds it, for a group to write", FolderData, s.dir, 0o770, false, false},
-		{"what holds it, for all to write", FolderData, s.dir, 0o777, true, true},
-		{"what holds it, for all to add to", FolderData, s.dir, 0o777 | os.ModeSticky, false, false},
-		{"what holds it", FolderData, s.dir, 0o700, false, false},
+		{"a new one", folderStore, folder, 0o700, false, false},
+		{"one for a group", folderStore, folder, 0o750, true, false},
+		{"one for all", folderStore, folder, 0o755, true, true},
+		{"what holds it, for all to read", folderData, s.dir, 0o755, false, false},
+		{"what holds it, for a group to write", folderData, s.dir, 0o770, false, false},
+		{"what holds it, for all to write", folderData, s.dir, 0o777, true, true},
+		{"what holds it, for all to add to", folderData, s.dir, 0o777 | os.ModeSticky, false, false},
+		{"what holds it", folderData, s.dir, 0o700, false, false},
 	} {
 		if err := os.Chmod(x.path, x.mode); err != nil {
 			t.Fatal(err)
@@ -34,7 +34,7 @@ func TestWhoCanGetAtTheFolders(t *testing.T) {
 		}
 	}
 	gone := &Store{dir: filepath.Join(t.TempDir(), "gone")}
-	if r := gone.Reach(); !r[FolderData].Anyone() || !r[FolderStore].Anyone() {
+	if r := gone.Reach(); !r[folderData].Anyone() || !r[folderStore].Anyone() {
 		t.Errorf("folders that nobody can judge are reached by %v, want anyone", r)
 	}
 }

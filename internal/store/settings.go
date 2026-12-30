@@ -3,11 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
@@ -40,7 +41,6 @@ func (s *Store) edit(t tx, by *Actor, at string, whole bool, do func(*config.Set
 	if err != nil {
 		return err
 	}
-	*t.wrote = true
 	was, err := s.Against(t.ctx, t, before.Settings, before.Settings)
 	if err != nil {
 		return err
@@ -62,7 +62,7 @@ func (s *Store) Follow(ctx context.Context, t *sqlitestore.Tx, by *Actor, change
 	if err != nil {
 		return err
 	}
-	in := tx{ctx: ctx, Tx: t, wrote: new(bool)}
+	in := tx{ctx: ctx, Tx: t}
 	return errors.Join(s.follow(in, after.Settings, changed), journalSettings(in, by, "", after, changed))
 }
 
@@ -97,7 +97,7 @@ func (s *Store) follow(t tx, after *config.Settings, changed []string) error {
 		if _, stays := after.Hosts[name]; stays || !strings.HasPrefix(path, "hosts[") {
 			continue
 		}
-		if err := errors.Join(t.exec(`delete from hosts where name = ?`, name), t.exec(`delete from joins where host = ?`, name)); err != nil {
+		if err := errors.Join(t.exec(`delete from hosts where name = ?`, name), t.exec(`delete from joins where host = ?`, name), t.exec(`delete from host_seen where host = ?`, name)); err != nil {
 			return err
 		}
 	}
@@ -113,7 +113,8 @@ func Codes() []errcode.Code {
 }
 
 // Against answers what every rule has against after in the place of before, by the
-// repositories and the leavings q holds.
+// repositories, the leavings and the limits of the hosts that q holds. A host that is
+// added anew has none yet, whoever had its name.
 func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after *config.Settings) ([]config.Finding, error) {
 	known, err := repositories(ctx, q)
 	if err != nil {
@@ -123,6 +124,11 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 	if err != nil {
 		return nil, err
 	}
+	limits, err := ceilings(ctx, q, now())
+	if err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(limits, func(host string, _ *config.Ceiling) bool { return !in(before.Hosts, host) })
 	large, err := tooLarge(after)
 	if err != nil {
 		return nil, err
@@ -134,7 +140,7 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 			leaving = append(leaving, r.Profile)
 		}
 	}
-	found := append(config.Check(after, nil), large...)
+	found := append(config.Check(after, limits), large...)
 	for _, bad := range []errcode.FieldErrors{public(before, after, known), config.WhileLeaving(before, after, leaving, used)} {
 		for _, f := range bad {
 			found = append(found, config.Finding{Field: f, RestsOn: []string{f.Path}})

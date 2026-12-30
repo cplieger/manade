@@ -3,7 +3,7 @@ package config
 import (
 	"slices"
 
-	"github.com/cplieger/go/pathinside"
+	"github.com/cplieger/go/core/pathinside"
 )
 
 // fixedProtected are the paths in every host's container that hand a job
@@ -12,7 +12,7 @@ import (
 // interfaces.
 var fixedProtected = []string{
 	"/run/docker.sock", "/var/run/docker.sock", "/run/docker", "/var/lib/docker",
-	"/run/manade", "/tmp", "/proc", "/sys", "/dev",
+	"/run/manade", "/run/manade-hosts", "/tmp", "/proc", "/sys", "/dev",
 }
 
 // Protected answers the paths in a host's container that no job on a host that

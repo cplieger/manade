@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"maps"
@@ -8,23 +9,24 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/jsonx/v2"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/jsonx"
 )
 
 // hostPart is what one host is sent of the settings, and all it applies: its own
-// network and the container of each profile it serves.
-type hostPart struct {
+// network and the container of each profile it serves. The host reads each container
+// by itself, so that one it cannot read stops no other.
+type hostPart[C Container | jsontext.Value] struct {
 	// Containers are by profile name.
-	Containers   map[string]Container `json:"containers"`
-	HostAddress  string               `json:"host_address"`
-	Network      Network              `json:"network"`
-	ImageRefresh Millis               `json:"image_refresh_ms"`
+	Containers   map[string]C `json:"containers"`
+	HostAddress  string       `json:"host_address"`
+	Network      Network      `json:"network"`
+	ImageRefresh Millis       `json:"image_refresh_ms"`
 }
 
 // Part answers the part of host h of c, in one text for equal settings.
 func (c *Config) Part(h *Host) ([]byte, error) {
-	p := hostPart{Network: h.Network, Containers: map[string]Container{}, HostAddress: c.Installation.HostAddress, ImageRefresh: c.Pool.ImageRefresh}
+	p := hostPart[Container]{Network: h.Network, Containers: map[string]Container{}, HostAddress: c.Installation.HostAddress, ImageRefresh: c.Pool.ImageRefresh}
 	for i := range c.Profiles {
 		if pr := &c.Profiles[i]; slices.Contains(pr.Hosts, h.Name) {
 			p.Containers[pr.Name] = pr.Container
@@ -33,8 +35,8 @@ func (c *Config) Part(h *Host) ([]byte, error) {
 	return json.Marshal(&p, json.Deterministic(true))
 }
 
-// PartError is a part a host cannot run: one that does not decode, or whose
-// network a rule refuses.
+// PartError is a part a host cannot run: one that does not decode outside its
+// containers, or whose network a rule refuses.
 type PartError struct{ Findings []Finding }
 
 func (e *PartError) Error() string {
@@ -57,13 +59,14 @@ const (
 // ParsePart reads the part the control plane sent host self and judges it by
 // the rules of the settings and by what only the host knows, its ceiling and
 // its own folders. It answers the model holding that one host with the profiles
-// it serves, or a *PartError. A profile a rule stops is left out. The other
+// it serves, or a *PartError. A profile a rule stops is left out, and so is one with a
+// key that this version does not know, which can be a protection. The other
 // findings against a profile do not stop it, since a host cannot tell one that
 // was saved before its rule.
 func ParsePart(self *Self, data []byte) (*Config, error) {
-	var p hostPart
-	if err := decode(data, &p); err != nil {
-		return nil, err
+	var p hostPart[jsontext.Value]
+	if path, code := read(data, &p); code != "" {
+		return nil, &PartError{Findings: []Finding{{Path: path, Code: code}}}
 	}
 	var f findings
 	if p.HostAddress != "" && CheckDialAddress(p.HostAddress) != nil {
@@ -74,14 +77,19 @@ func ParsePart(self *Self, data []byte) (*Config, error) {
 	if len(f.all) > 0 {
 		return nil, &PartError{Findings: f.all}
 	}
-	names := slices.Sorted(maps.Keys(p.Containers))
+	names, containers := slices.Sorted(maps.Keys(p.Containers)), map[string]Container{}
 	for _, name := range names {
 		if !profileNameRe.MatchString(name) {
 			f.refuse(partContainers, errcode.FieldPattern)
 			continue
 		}
 		at := partContainers + "[" + name + "]"
-		c := p.Containers[name]
+		var c Container
+		if path, code := read(p.Containers[name], &c); code != "" {
+			f.stop(name, strings.TrimSuffix(at+"."+path, "."), code)
+			continue
+		}
+		containers[name] = c
 		f.container(name, &c, at)
 		f.placed(name, &c, at, pl, partContainers)
 	}
@@ -92,38 +100,36 @@ func ParsePart(self *Self, data []byte) (*Config, error) {
 	}
 	for _, name := range names {
 		if profileNameRe.MatchString(name) && !slices.ContainsFunc(f.all, func(x Finding) bool { return x.Stops == name }) {
-			cfg.Profiles = append(cfg.Profiles, Profile{Name: name, Hosts: []string{self.Name}, Container: p.Containers[name]})
+			cfg.Profiles = append(cfg.Profiles, Profile{Name: name, Hosts: []string{self.Name}, Container: containers[name]})
 		}
 	}
 	return cfg, nil
 }
 
-// decode reads a part, or answers its first mistake as the one refusal: a
-// decode stops there. No text of the part is in it but the valid name of a
-// profile, its only map.
-func decode(data []byte, p *hostPart) error {
-	err := jsonx.Unmarshal(data, p, jsonx.Limits{RefuseUnknownFields: true})
+// read decodes data into v, or answers where its first mistake is and which: a decode
+// stops there. No text of data is in it but the valid name of a profile, its only map.
+func read(data []byte, v any) (path string, code errcode.Code) {
+	err := jsonx.Unmarshal(data, v, jsonx.Limits{RefuseUnknownFields: true})
 	if err == nil {
-		return nil
+		return "", ""
 	}
 	e, ok := errors.AsType[*jsonx.Error](err)
 	if !ok {
-		return err
+		return "", errcode.FieldMalformed
 	}
-	code := errcode.FieldMalformed
+	code = errcode.FieldMalformed
 	switch e.Kind {
 	case jsonx.UnknownField:
 		code = errcode.FieldUnknown
 	case jsonx.TooLong, jsonx.TooManyElements, jsonx.TooDeep:
 		code = errcode.FieldRange
 	}
-	path := e.Path(func(name string) (string, bool) {
+	return e.Path(func(name string) (string, bool) {
 		if !profileNameRe.MatchString(name) {
 			name = "*"
 		}
 		return name, true
-	})
-	return &PartError{Findings: []Finding{{Path: path, Code: code}}}
+	}), code
 }
 
 // CheckDialAddress refuses an address a host could not dial without a

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/masked/maskedtest"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked/maskedtest"
 )
 
 // The environment's and a section's types hold every credential masked.
@@ -36,7 +36,7 @@ func TestNoSecretInClear(t *testing.T) {
 		field(reflect.TypeFor[Host](), "Name"),
 		field(reflect.TypeFor[Allow](), "Protocol"),
 		field(reflect.TypeFor[Profile](), "Access", "Hosts", "Name"),
-		field(reflect.TypeFor[Container](), "Capabilities", "Command", "Image", "User"),
+		field(reflect.TypeFor[Container](), "Architecture", "Capabilities", "Command", "Image", "User"),
 		field(reflect.TypeFor[Mount](), "Source", "Target"),
 		field(reflect.TypeFor[Tmpfs](), "Path"),
 		field(reflect.TypeFor[Finding](), "RestsOn", "Stops"),

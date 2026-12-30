@@ -5,82 +5,37 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sync"
-	"time"
+	"slices"
 
-	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/sqlitestore"
 )
 
-// writeLease is how long the store's saves may keep failing before it reads
-// unhealthy, so one failed save that the next one clears is no fault; a test
-// seam.
-var writeLease = 2 * time.Minute
-
-// writes is how the saves ended.
-type writes struct {
-	failing  time.Time
-	failures uint64
-	mu       sync.Mutex
-}
-
-func (w *writes) note(err error, now time.Time) {
-	if errors.Is(err, ErrClosed) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if err == nil {
-		w.failing = time.Time{}
-		return
-	}
-	w.failures++
-	if w.failing.IsZero() {
-		w.failing = now
-	}
-}
-
-// Healthy reports false once the store's saves have failed for longer than
-// writeLease with none done since.
+// Healthy reports false while the disk refuses the saves of manade's own rows, by the
+// library's rule: every one for two minutes or longer.
 func (s *Store) Healthy() bool {
-	s.writes.mu.Lock()
-	defer s.writes.mu.Unlock()
-	return s.writes.failing.IsZero() || time.Since(s.writes.failing) <= writeLease
+	st, _ := s.db.State(context.Background()) // what it counts is there whatever the file says
+	return !slices.Contains(st.Conditions(), sqlitestore.CondFailing)
 }
 
-// WriteFailures counts the saves that failed since Open.
-func (s *Store) WriteFailures() uint64 {
-	s.writes.mu.Lock()
-	defer s.writes.mu.Unlock()
-	return s.writes.failures
-}
-
-// Files answers how each file of the store is, by its name.
-func (s *Store) Files(ctx context.Context) (map[string]sqlitestore.State, error) {
-	out := map[string]sqlitestore.State{}
+// Files answers how each file of the store is, by its name. Of one that cannot be read it
+// still has what was counted since it was opened.
+func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, err error) {
+	out = map[string]sqlitestore.State{}
 	for name, db := range map[string]*sqlitestore.DB{file: s.db, accountsFile: s.people} {
 		if db == nil {
 			continue
 		}
-		st, err := db.State(ctx)
-		if err != nil {
-			return nil, err
-		}
-		out[name] = st
+		st, e := db.State(ctx)
+		out[name], err = st, errors.Join(err, e)
 	}
-	return out, nil
-}
-
-// Space answers the store's size and the room left on its disk, in bytes.
-func (s *Store) Space(ctx context.Context) (size, free int64, err error) {
-	st, err := s.db.State(ctx)
-	return st.Bytes, st.DiskBytes, err
+	return out, err
 }
 
 // The folders as Reach names them: DATA_DIR, and the one in it that holds the store.
 const (
-	FolderData  = "data"
-	FolderStore = "store"
+	folderData  = "data"
+	folderStore = "store"
 )
 
 // Reach answers for each folder who besides manade's own user can get at it, nil for
@@ -89,17 +44,17 @@ const (
 // does, so a look at them waits for nothing that the store does not wait for.
 func (s *Store) Reach() map[string]*filesafe.Reach {
 	unknown := &filesafe.Reach{Kind: filesafe.ReachUnproven}
-	out := map[string]*filesafe.Reach{FolderData: nil}
+	out := map[string]*filesafe.Reach{folderData: nil}
 	switch fi, err := os.Stat(s.dir); {
 	case err != nil:
-		out[FolderData] = unknown
+		out[folderData] = unknown
 	case fi.Mode()&0o002 != 0 && fi.Mode()&os.ModeSticky == 0:
-		out[FolderData] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits}
+		out[folderData] = &filesafe.Reach{Kind: filesafe.ReachDir, Principals: filesafe.PrincipalOtherBits}
 	}
 	r, err := filesafe.CheckDataDir(filepath.Join(s.dir, Folder))
 	if err != nil {
 		r = unknown
 	}
-	out[FolderStore] = r
+	out[folderStore] = r
 	return out
 }

@@ -388,18 +388,6 @@
         },
         "type": "object"
       },
-      "ImagePull": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "profile"
-        ],
-        "type": "object"
-      },
       "Limits": {
         "additionalProperties": true,
         "properties": {
@@ -708,6 +696,9 @@
           },
           "reason": {
             "$ref": "#/components/schemas/Reason"
+          },
+          "runner": {
+            "type": "string"
           }
         },
         "required": [
@@ -739,7 +730,8 @@
           "egress_change_failed",
           "restart_pending",
           "own_address_unknown",
-          "stopping"
+          "stopping",
+          "other_architecture"
         ],
         "x-max-bytes": 64,
         "x-min-bytes": 1
@@ -1085,6 +1077,9 @@
       "Status": {
         "additionalProperties": true,
         "properties": {
+          "architecture": {
+            "type": "string"
+          },
           "ceiling": {
             "$ref": "#/components/schemas/Ceiling"
           },
@@ -1230,13 +1225,25 @@
           "ran_ms"
         ],
         "type": "object"
+      },
+      "imagePull": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
       }
     }
   },
   "info": {
     "description": "The API a runner host serves to the control plane over the link it opened.",
     "title": "manade host API",
-    "version": "1.2"
+    "version": "1.4"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1486,7 +1493,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ImagePull"
+                "$ref": "#/components/schemas/imagePull"
               }
             }
           },
@@ -2522,7 +2529,8 @@
               "egress_change_failed",
               "restart_pending",
               "own_address_unknown",
-              "stopping"
+              "stopping",
+              "other_architecture"
             ],
             "open": true
           }

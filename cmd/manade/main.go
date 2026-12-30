@@ -2,8 +2,8 @@
 // Docker daemon. With no argument it serves; `manade health` is the image's
 // healthcheck, which reads the health marker the server keeps. `manade host`
 // runs a runner host, `manade control-plane` the control plane that hosts
-// dial, `manade admin` the verbs of its admin socket, `manade probe` its
-// probe's in-container side, and
+// dial, `manade store` the commands for its stopped store, `manade admin` the
+// verbs of its admin socket, `manade probe` its probe's in-container side, and
 // `manade storage-driver <dir>` answers the graph driver a job's own daemon
 // runs on.
 package main
@@ -23,9 +23,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/docker"
 	"github.com/cplieger/manade/internal/r5/github"
@@ -47,7 +47,10 @@ const dockerTimeout = 30 * time.Second
 
 func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
 
-const usage = "usage: manade [health | host [health] | control-plane | admin <verb> | probe [listen] | storage-driver <dir>]"
+// verbHealth is the container healthcheck of each role.
+const verbHealth = "health"
+
+const usage = "usage: manade [health | host [health] | control-plane [health] | store <command> | admin <verb> | probe [listen] | storage-driver <dir>]"
 
 // run dispatches one command and returns the exit code: 0 after a clean
 // shutdown, 1 when the pool cannot start or stops on a failure, 2 on a usage
@@ -56,13 +59,15 @@ func run(args []string, stderr io.Writer) int {
 	switch {
 	case len(args) == 0:
 		return serve(stderr)
-	case len(args) == 1 && args[0] == "health":
+	case len(args) == 1 && args[0] == verbHealth:
 		health.RunProbe(markerPath, health.WithMaxAge(markerLease.Duration()))
 		return 0
 	case args[0] == "host":
 		return runHost(args[1:], stderr)
 	case args[0] == "control-plane":
 		return runControlPlane(args[1:], stderr)
+	case args[0] == "store":
+		return runStore(args[1:], os.Stdout, stderr)
 	case args[0] == "admin":
 		return runAdmin(args[1:], os.Stdout, stderr)
 	case args[0] == "probe":

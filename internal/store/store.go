@@ -54,25 +54,17 @@ type Store struct {
 	people   *sqlitestore.DB
 	noPeople error
 	settings *settings.Sections
-	writes   writes
 }
 
 // Open opens the store under dataDir. It makes a new one only where nothing of
 // one is left and no backup lies: otherwise a missing file is a loss, and the
 // error is sqlitestore.ErrMissing. An error leaves the files as they were.
 func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
-	log := cmp.Or(o.Log, slog.Default())
 	sections, err := settings.NewSections()
 	if err != nil {
 		return nil, err
 	}
-	c := sqlitestore.Config{
-		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: log,
-		Files: []sqlitestore.File{
-			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part}},
-			{Name: file, Parts: []sqlitestore.Part{sections.Part(), part}},
-		},
-	}
+	c := configOf(dataDir, &o, sections)
 	set, err := sqlitestore.Open(ctx, c)
 	if errors.Is(err, sqlitestore.ErrMissing) {
 		set, err = first(ctx, &c, filepath.Join(dataDir, backups), err)
@@ -87,6 +79,16 @@ func Open(ctx context.Context, dataDir string, o Options) (*Store, error) {
 	s := &Store{set: set, db: db, settings: sections, dir: dataDir}
 	s.people, s.noPeople = set.DB(accountsFile)
 	return s, nil
+}
+
+func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitestore.Config {
+	return sqlitestore.Config{
+		Dir: filepath.Join(dataDir, Folder), Version: cmp.Or(o.Build, "unstamped"), Logger: cmp.Or(o.Log, slog.Default()),
+		Files: []sqlitestore.File{
+			{Name: accountsFile, Parts: []sqlitestore.Part{accessdb.Part(), signin.Part}},
+			{Name: file, Parts: []sqlitestore.Part{sections.Part(), part}},
+		},
+	}
 }
 
 // first makes the store of a first start; missing is why it did not open.
@@ -142,8 +144,6 @@ func (s *Store) PeopleStopped() <-chan struct{} {
 type tx struct {
 	ctx context.Context
 	*sqlitestore.Tx
-	// wrote is set once a statement has changed a row.
-	wrote *bool
 }
 
 // change runs a statement and answers how many rows it changed.
@@ -152,11 +152,7 @@ func (t tx) change(query string, args ...any) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, err := res.RowsAffected()
-	if n > 0 {
-		*t.wrote = true
-	}
-	return n, err
+	return res.RowsAffected()
 }
 
 func (t tx) exec(query string, args ...any) error {
@@ -168,23 +164,8 @@ func (s *Store) read(ctx context.Context, fn func(tx) error) error {
 	return s.db.Read(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t}) })
 }
 
-// save runs fn in one save and records how it ended. One that changed nothing
-// says nothing about the disk, nor does one that fn refused.
 func (s *Store) save(ctx context.Context, fn func(tx) error) error {
-	wrote, refused := false, false
-	err := s.db.Save(ctx, func(ctx context.Context, t *sqlitestore.Tx) error {
-		err := fn(tx{ctx: ctx, Tx: t, wrote: &wrote})
-		if err != nil {
-			// A transaction is dead once a statement of it has failed.
-			_, dead := t.ExecContext(context.WithoutCancel(ctx), `select 1`)
-			refused = dead == nil
-		}
-		return err
-	})
-	if !refused && (err != nil || wrote) {
-		s.writes.note(err, time.Now())
-	}
-	return err
+	return s.db.Save(ctx, func(ctx context.Context, t *sqlitestore.Tx) error { return fn(tx{ctx: ctx, Tx: t}) })
 }
 
 // pieces runs the deletion query with args in saves of their own until one

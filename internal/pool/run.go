@@ -52,6 +52,7 @@ func (g *generation) run(ctx context.Context) {
 	g.wg.Go(func() { g.runVisibility(loops) })
 	g.wg.Go(func() { g.runStep(loops) })
 	g.wg.Go(func() { g.runEnsure(loops) })
+	g.wg.Go(func() { g.runEnds(loops) })
 	for _, gh := range g.distinct() {
 		g.wg.Go(func() { gh.Sweep.Run(loops, g.under(gh), g.hot, g.queued) })
 	}

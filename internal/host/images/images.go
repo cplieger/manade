@@ -85,6 +85,8 @@ type Config struct {
 	Profiles []*config.Profile
 	// Refresh is how often a moving tag is asked for again, above 0.
 	Refresh time.Duration
+	// Architecture is the machine's processor, as Go names it.
+	Architecture string
 }
 
 // Manager holds each profile's image in service. Its methods are safe for
@@ -101,6 +103,7 @@ type Manager struct {
 	regAuth  config.RegistryAuth
 	refs     map[string]*ref
 	version  string
+	arch     string
 	binary   string
 	rec      record
 	probeID  string
@@ -140,6 +143,8 @@ type profile struct {
 	// missing is an image the daemon lost, until another comes into
 	// service.
 	missing bool
+	// other is a profile whose jobs need another processor. Nothing is asked for it.
+	other bool
 }
 
 func (p *profile) ready() bool { return p.id != "" && p.ref.refused == nil }
@@ -148,7 +153,7 @@ func (p *profile) ready() bool { return p.id != "" && p.ref.refused == nil }
 func New(cfg *Config) *Manager {
 	m := &Manager{
 		daemon: cfg.Daemon, lookup: cfg.Lookup, byName: cfg.ByName, log: cfg.Log, keep: cfg.Keep, tidied: cfg.Tidied,
-		version: cfg.Version, binary: cfg.Binary, wake: make(chan struct{}, 1), regAuth: cfg.RegistryAuth,
+		version: cfg.Version, arch: cfg.Architecture, binary: cfg.Binary, wake: make(chan struct{}, 1), regAuth: cfg.RegistryAuth,
 		rec: record{path: recordPath(cfg.StateDir)}, checking: map[string]int{},
 	}
 	m.set(cfg.Host, cfg.Refresh, cfg.Profiles)
@@ -166,6 +171,10 @@ func (m *Manager) set(h *config.Host, refresh time.Duration, profiles []*config.
 	m.profiles = m.profiles[:0:0]
 	for _, c := range profiles {
 		name := jobspec.ImageRef(c, m.version)
+		if !c.Architecture.Fits(m.arch) {
+			m.profiles = append(m.profiles, &profile{cfg: c, ref: &ref{name: name}, other: true})
+			continue
+		}
 		r, ok := refs[name]
 		if !ok {
 			r = m.refs[name]
@@ -261,7 +270,7 @@ func (m *Manager) Missing(name, id string) {
 	now := time.Now()
 	for _, q := range r.profiles {
 		if q.id == id {
-			q.id, q.digest, q.missing = "", "", true
+			q.id, q.digest, q.missing, q.agent = "", "", true, agent{}
 			q.fail(now, failureGone)
 		}
 	}
@@ -338,9 +347,11 @@ func (m *Manager) Status() []hostapi.ProfileStatus {
 	for i, p := range m.profiles {
 		s := hostapi.ProfileStatus{
 			Name: p.cfg.Name, Image: p.ref.name, Digest: p.digest, ImageID: p.id, Ready: p.ready(),
-			CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: hostapi.CountOf(p.failures),
+			Runner: p.agent.runner, CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: hostapi.CountOf(p.failures),
 		}
 		switch {
+		case p.other:
+			s.Reason, s.Detail = hostapi.ReasonOtherArchitecture, "the jobs need "+string(p.cfg.Architecture)+", and the machine is "+m.arch
 		case p.ref.refused != nil:
 			s.Reason, s.Detail = hostapi.ReasonRefused, p.ref.refused.detail
 		case s.Ready:
@@ -436,7 +447,13 @@ func (r *ref) dueAt(refresh time.Duration) time.Time {
 	case r.wait > 0 || slices.ContainsFunc(r.profiles, func(p *profile) bool { return p.id == "" }): // it failed, or was never there
 		return r.retry
 	}
-	return r.checked.Add(refresh)
+	at := r.checked.Add(refresh)
+	for _, p := range r.profiles {
+		if !p.agent.looked && !p.agent.again.IsZero() {
+			at = minTime(at, p.agent.again)
+		}
+	}
+	return at
 }
 
 func minTime(a, b time.Time) time.Time {

@@ -8,6 +8,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/manade/internal/pool"
 )
 
@@ -28,6 +29,7 @@ const (
 	codeHostListenerDown     ConditionCode = "host_listener_down"
 	codeProfileStopped       ConditionCode = "profile_stopped"
 	codeProfileNotReady      ConditionCode = "profile_not_ready"
+	codeRunnerOutdated       ConditionCode = "runner_outdated"
 	codeNoConnection         ConditionCode = "no_connection"
 	codeConnectionUnusable   ConditionCode = "connection_unusable"
 	codeAccountUnreadable    ConditionCode = "account_unreadable"
@@ -40,11 +42,17 @@ const (
 	codeJobsUnmatched        ConditionCode = "jobs_without_profile"
 	codeSettingsUnreadable   ConditionCode = "settings_unreadable"
 	codeStoreUnreadable      ConditionCode = "store_unreadable"
+	codeAPIClosed            ConditionCode = "api_closed"
 	codeStoreEndUnknown      ConditionCode = sqlitestore.CondUnknown
 	codeStoreFull            ConditionCode = sqlitestore.CondFull
 	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
 	codeStoreDiskLow         ConditionCode = sqlitestore.CondDiskLow
 	codeStoreLogLong         ConditionCode = sqlitestore.CondLogLong
+	codeStoreFailing         ConditionCode = sqlitestore.CondFailing
+	codeBackupFolderGone     ConditionCode = backup.CondFolderGone
+	codeBackupFailed         ConditionCode = backup.CondFailed
+	codeBackupLate           ConditionCode = backup.CondLate
+	codeBackupOldStay        ConditionCode = backup.CondOldStay
 	codeRootExpiring         ConditionCode = "tls_root_expiring"
 	codeReissueFailed        ConditionCode = "tls_reissue_failed"
 	codeLeafUnwritten        ConditionCode = "tls_leaf_file_unwritten"
@@ -75,11 +83,13 @@ const (
 	factNumber      = "number"
 	factReadAt      = "read_at"
 	factNotAfter    = "not_after_at"
+	factRunner      = "runner"
 	factFingerprint = "root_fingerprint"
 	factInUse       = "in_use_bytes"
 	factMax         = "max_bytes"
 	factFree        = "free_bytes"
 	factLog         = "log_bytes"
+	factGoodAt      = "last_good_at"
 )
 
 // The reasons of codeProfileNotReady beside a host's own.
@@ -114,6 +124,9 @@ func urgent(c health.Code) health.Code {
 // codeDataReach is the one that all apps have for a folder that others can get at.
 var codeDataReach = health.DataReachWide()
 
+// goodAt is the fact of each code about the backups.
+var goodAt = health.FactSpec{Name: factGoodAt, Kind: health.FactInstant, Optional: true, Meaning: "When the last good backup of the file was made that has waited longest. Absent where there is none."}
+
 // Codes is the closed list of what can be wrong.
 var Codes = slices.Concat(health.Codes{
 	code(codeHostDisconnected, subjectHost, health.LevelProblem, "A machine that should take jobs is not connected."),
@@ -132,7 +145,10 @@ var Codes = slices.Concat(health.Codes{
 	code(codeProfileStopped, subjectProfile, health.LevelProblem, "The settings of a kind of job break a rule that protects something, so its jobs run nowhere until somebody saves it.",
 		number(factFaults, "How many fields break a rule. profiles.get names them.")),
 	code(codeProfileNotReady, subjectProfile, health.LevelProblem, "No machine can start a job of a kind that repositories use.",
-		text(factReason, "no_host where it names none, no_host_ready where none of them takes jobs, else a code for what the first of them waits for.")),
+		text(factReason, "no_host where it names none, other_architecture where none has the processor that it needs, no_host_ready where none of them takes jobs, else a code for what the first of them waits for.")),
+	code(codeRunnerOutdated, subjectProfile, health.LevelWarning, "GitHub has set the day from which it sends no more jobs to the version of its runner in the image of a kind of job, and that is past or less than 49 days away. A newer image is needed.",
+		text(factRunner, "The version in the image."),
+		health.FactSpec{Name: factNotAfter, Kind: health.FactInstant, Meaning: "When GitHub sends it no more jobs."}),
 	urgent(code(codeNoConnection, "", health.LevelProblem, "There is no key for GitHub, so no job runs.")),
 	code(codeConnectionUnusable, subjectConnection, health.LevelProblem, "GitHub does not take a key any more, or the key's text is lost, so none of its accounts is served.",
 		text(factReason, "A code for what is wrong, as connections.get has it.")),
@@ -154,8 +170,10 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factWaiting, "How many jobs."))),
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
+	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
+	urgent(code(codeStoreFailing, subjectFile, health.LevelProblem, "The disk has refused every save in a file of the store for two minutes or longer. The log says why.")),
 	urgent(code(codeStoreFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.",
 		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit."))),
 	code(codeStoreNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.",
@@ -164,5 +182,9 @@ var Codes = slices.Concat(health.Codes{
 		reading(number(factFree, "The room left on the disk."))),
 	code(codeStoreLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.",
 		reading(number(factLog, "How long the log is."))),
+	code(codeBackupFolderGone, "", health.LevelProblem, "The folder chosen for the backups was not there at the last try, so none is made. A share that is not mounted is the usual reason.", goodAt),
+	code(codeBackupFailed, "", health.LevelWarning, "The last backup of the store has failed. It is tried again in an hour, and the log says why.", goodAt),
+	code(codeBackupLate, "", health.LevelProblem, "The nightly backup of the store is two hours late.", goodAt),
+	code(codeBackupOldStay, "", health.LevelWarning, "A backup that is too old could not be deleted, so the folder grows. The log says why.", goodAt),
 	codeDataReach,
 }, httpserver.ConditionCodes())

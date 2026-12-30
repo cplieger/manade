@@ -11,10 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -29,12 +30,16 @@ type Facts struct {
 	Files map[string]sqlitestore.State
 	// Reach is who besides manade's own user can get at each folder that holds data.
 	Reach map[string]*filesafe.Reach
+	// Backups is how the backups of the store stand.
+	Backups backup.State
 	// Certs is nil where the API has none.
 	Certs *httpserver.CertFacts
 	Pool  pool.Snapshot
 	// ListenerDown says that machines on other computers should be able to connect and
 	// cannot.
 	ListenerDown bool
+	// APIClosed says that nobody can sign in and no key works.
+	APIClosed bool
 }
 
 // Watch answers the conditions. It is safe for concurrent use.
@@ -207,13 +212,32 @@ func derive(f *Facts) conditions {
 	cs.settings(f.Known, stopped)
 	cs.files(f.Files)
 	cs.folders(f.Reach)
+	cs.backups(&f.Backups)
 	if f.Certs != nil {
 		cs.certs(f.Certs)
 	}
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
 	}
+	if f.APIClosed {
+		cs.add(codeAPIClosed, "", time.Time{})
+	}
 	return cs
+}
+
+// backups adds what is wrong with them, and when the last good ones were made.
+func (cs *conditions) backups(b *backup.State) {
+	good := make([]time.Time, 0, len(b.Files))
+	for _, f := range b.Files {
+		good = append(good, f.LastGood)
+	}
+	slices.SortFunc(good, time.Time.Compare)
+	for _, code := range b.Conditions {
+		c := cs.add(ConditionCode(code), "", time.Time{})
+		if len(good) > 0 && !good[0].IsZero() {
+			c.SetInstant(factGoodAt, good[0])
+		}
+	}
 }
 
 // folders adds those that every user of the server can get at, or where nobody can tell. A
@@ -342,33 +366,76 @@ func (cs *conditions) profiles(f *Facts, stopped map[string][]config.Finding, ex
 		if len(stopped[name]) > 0 || !used {
 			continue
 		}
-		if why := unready(&f.Pool, name, excused); why != "" {
+		if why := f.unready(name, excused); why != "" {
 			cs.add(codeProfileNotReady, name, time.Time{}).SetText(factReason, health.Text(why))
+		}
+		if runner, ends := f.endingRunner(name, excused); !ends.IsZero() && time.Until(ends) < runnerNotice {
+			c := cs.add(codeRunnerOutdated, name, time.Time{})
+			c.SetText(factRunner, health.Text(runner))
+			c.SetInstant(factNotAfter, ends)
 		}
 	}
 }
 
-// unready is why no host can start a job of the profile name, empty where one can, or
-// where all that could are excused.
-func unready(snap *pool.Snapshot, name string, excused map[string]bool) string {
-	why := reasonNoHost
-	for i := range snap.Hosts {
-		h := &snap.Hosts[i]
-		if !slices.Contains(h.Profiles, name) {
+// runnerNotice is how long before GitHub sends a runner no more jobs a new image is worth
+// a word. GitHub gives a runner 63 days, which begin once a newer one is ready for
+// everybody, some weeks after its release: so the word comes two weeks into them
+// (https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
+const runnerNotice = 49 * 24 * time.Hour
+
+// endingRunner is the runner that ends first in the images of the profile name, on the
+// hosts that are not excused, and when GitHub sends it no more jobs.
+func (f *Facts) endingRunner(name string, excused map[string]bool) (runner string, ends time.Time) {
+	for i := range f.Pool.Hosts {
+		h := &f.Pool.Hosts[i]
+		if h.Status == nil || excused[h.Host] {
 			continue
 		}
+		for _, p := range h.Status.Profiles {
+			if at := f.Pool.Ends[p.Runner]; p.Name == name && !at.IsZero() && (ends.IsZero() || at.Before(ends)) {
+				runner, ends = p.Runner, at
+			}
+		}
+	}
+	return runner, ends
+}
+
+// unready is why no host can start a job of the profile name, empty where one can, or
+// where all that could are excused.
+func (f *Facts) unready(name string, excused map[string]bool) string {
+	hosts := f.hostsOf(name)
+	if len(hosts) == 0 {
+		return reasonNoHost
+	}
+	needs := f.Known.Settings.Settings.Profiles[name].Architecture
+	hosts = slices.DeleteFunc(hosts, func(h *pool.HostView) bool { return h.Seen != nil && !needs.Fits(h.Seen.Architecture) })
+	if len(hosts) == 0 {
+		return string(hostapi.ReasonOtherArchitecture)
+	}
+	why := ""
+	for _, h := range hosts {
 		reason := unreadyOn(h, name)
 		if reason == "" {
 			return ""
 		}
 		if excused[h.Host] {
-			reason = ""
+			continue
 		}
-		if why == reasonNoHost || why == "" || why == reasonNoHostReady && reason != "" {
+		if why == "" || why == reasonNoHostReady {
 			why = reason
 		}
 	}
 	return why
+}
+
+// hostsOf are the hosts that the profile name names.
+func (f *Facts) hostsOf(name string) (out []*pool.HostView) {
+	for i := range f.Pool.Hosts {
+		if h := &f.Pool.Hosts[i]; slices.Contains(h.Profiles, name) {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // unreadyOn is why h can start no job of the profile name, empty where it can.

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/core/envx"
 )
 
 // Ceiling is what a host's own environment lets a delivered section set,
@@ -16,19 +16,19 @@ import (
 type Ceiling struct {
 	// Private is MANADE_ALLOW_PRIVATE: the private IPv4 and the IPv6
 	// prefixes an allow entry or a resolver may lie inside.
-	Private []netip.Prefix
+	Private []netip.Prefix `json:"private,omitempty"`
 	// Block is MANADE_BLOCK: addresses and prefixes of either family dropped
 	// ahead of every accept a section controls.
-	Block []netip.Prefix
+	Block []netip.Prefix `json:"block,omitempty"`
 	// Warnings name each value read as its narrower meaning.
-	Warnings []string
+	Warnings []string `json:"-"`
 	// Open is MANADE_ALLOW_OPEN.
-	Open bool
+	Open bool `json:"open,omitempty"`
 	// NoInternet is MANADE_ALLOW_INTERNET=false, which pins
 	// egress.internet to false.
-	NoInternet bool
+	NoInternet bool `json:"no_internet,omitempty"`
 	// IPv6 is MANADE_ALLOW_IPV6.
-	IPv6 bool
+	IPv6 bool `json:"ipv6,omitempty"`
 }
 
 // readCeiling reads the ceiling's variables. A toggle that is neither true

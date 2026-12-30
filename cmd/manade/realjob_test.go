@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/actions/scaleset"
+	"github.com/cplieger/go/core/masked/maskedtest"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/masked/maskedtest"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -111,7 +111,6 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	there, others := gh.makeSet(t, "manade-closed", "manade-closed"), gh.makeSet(t, "manade-open", "something-else")
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
-	code := setupCode(t, dir)
 	useSocket(t)
 	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
 	// Both hosts are one version behind, as after an update of the control
@@ -124,6 +123,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 			t.Logf("the control plane's log:\n%s", out.String())
 		}
 	})
+	code, _ := onTheServer(t, out, "setup-token")
 	me := setUp(t, out, dir, code)
 	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
@@ -265,7 +265,7 @@ func (c *caller) looksForImages(t *testing.T, profile string) {
 	asked := read[wire.ProfileView](t, a, http.StatusAccepted).State.PullAskedAt
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(2 * time.Second) {
 		images := read[wire.ProfileView](t, c.call(t, http.MethodGet, path, nil), http.StatusOK).State.Images
-		if len(images) == 1 && images[0].CheckedAt.After(asked) && images[0].Digest != "" {
+		if len(images) == 1 && images[0].CheckedAt.After(asked) && images[0].Digest != "" && images[0].Runner != "" {
 			return
 		}
 		if time.Now().After(deadline) {

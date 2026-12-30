@@ -62,6 +62,8 @@ A runner image declares its agent in two labels, and the host checks both when i
 
 An image missing either label, or with a malformed value, stays out of service, and its profile reports the failure naming the label.
 
+The host also reads which version of GitHub's runner the image has, from the file `bin/Runner.Listener.deps.json` beside the folder of the first label, where GitHub's own image has it. GitHub sets a day from which it sends no more jobs to an old version, and manade warns as soon as that day is less than 49 days away. An image without the file works, but nobody is warned.
+
 ## How a section applies
 
 A section, delivered with `POST /section/deliver`, holds `settings`: an object holding the host's network, the container of each profile it serves, how often it looks for newer images and the control plane's address. The host judges it by the same rules as the control plane, and by its own start file and folders. A profile that breaks a rule meant for protection is left out, and the host's log names it. A body with no `settings`, with a member the API does not define or with a `settings` that is no object is `invalid_body`. The section's hash is the SHA-256 of `settings` in its RFC 8785 canonical form, so neither key order, spacing nor `revision` changes it. A host checks the section against its own environment's ceiling and facts and answers how it applies:

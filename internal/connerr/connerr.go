@@ -10,8 +10,8 @@ import (
 	"net"
 	"net/url"
 
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/slogx"
 )
 
 // Wrap answers err rendered as prefix and its class, or nil for nil. It

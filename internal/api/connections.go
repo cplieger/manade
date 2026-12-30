@@ -14,7 +14,9 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/forgeapi/v3/github/apps"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
@@ -32,6 +34,8 @@ type GitHub interface {
 	// Connector checks a key and saves it.
 	Connector() *forgewire.Connector
 	SaveConnection(ctx context.Context, by *store.Actor, s *forgewire.Saving, name string) error
+	// FetchApp turns the code from GitHub's form into the App and its key.
+	FetchApp(ctx context.Context, code masked.Secret) (apps.Manifest, error)
 	RemoveConnection(ctx context.Context, by *store.Actor, r *forgewire.Removing) error
 	// TakeAccount has the key named key serve account number in the place of another one,
 	// and reports whether GitHub lets it reach the account now, or the problem.
@@ -42,18 +46,21 @@ type GitHub interface {
 	Reading(key string) (asked, ended time.Time)
 }
 
+// caller is who calls, by their number and what they signed in with.
+func caller(ctx context.Context) (forgewire.Caller, error) {
+	p, ok := accesswire.Principal(ctx)
+	if !ok || p.User == nil {
+		return forgewire.Caller{}, errors.New("api: nobody is signed in")
+	}
+	return forgewire.Caller{Principal: strconv.FormatInt(p.User.ID, 10), Session: httpwire.PrincipalOf(ctx).Credential()}, nil
+}
+
 // connector is the calls that check, save and remove a key for GitHub. manade names no
 // OAuth application, so nobody signs in from a device, and GitHub needs no detecting.
 func connector(o *Options) (*httpwire.Adapter, error) {
 	return forgewire.Adapter(o.GitHub.Connector(), forgewire.Rows[wire.Connection]{
 		Access: scoped(access.RightConnections), Change: scoped(access.RightConnections),
-		Caller: func(ctx context.Context) (forgewire.Caller, error) {
-			p, ok := accesswire.Principal(ctx)
-			if !ok || p.User == nil {
-				return forgewire.Caller{}, errors.New("api: nobody is signed in")
-			}
-			return forgewire.Caller{Principal: strconv.FormatInt(p.User.ID, 10), Session: httpwire.PrincipalOf(ctx).Credential()}, nil
-		},
+		Caller: caller,
 		Draft: func(_ context.Context, key string, c *wire.Connection) (*forgewire.Draft, error) {
 			if !health.ValidID(key) { // status.get names it by this
 				return nil, fmt.Errorf("%w: a key for GitHub is named by at most 128 small letters, digits, dots, colons, dashes and underscores", forgewire.ErrDraftInvalid)
