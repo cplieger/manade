@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -213,4 +214,47 @@ func TestTheCommandOnTheServer(t *testing.T) {
 		t.Errorf("the settings are of %s, want those from before the restore", got)
 	}
 	command(2, "nonsense")
+}
+
+// On a new server the command brings back what people had set. Who had joined and who had a
+// code comes with no backup, so each machine joins once more, and an old key or code opens
+// nothing.
+func TestABackupInAnEmptyInstallation(t *testing.T) {
+	old, dir := t.TempDir(), t.TempDir()
+	variable(t, old, "BEFORE")
+	st, err := store.Open(t.Context(), old, store.Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = errors.Join(
+		st.Edit(t.Context(), "test", func(set *config.Settings) error { set.Hosts["nas"] = config.NewHost(); return nil }),
+		st.UpdateEnrol(t.Context(), func(e *store.EnrolTx) error {
+			return errors.Join(e.PutPin(&store.Pin{Name: "nas", EnrolledAt: time.Now(), Key: []byte("the old machine's")}),
+				e.PutJoin([]byte("the old code's"), &store.Join{Name: "nas", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}))
+		}), st.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, names := aBackup(t, old)
+	t.Setenv("DATA_DIR", dir)
+	var out bytes.Buffer
+	if code := runStore(append([]string{"restore", "--from=" + filepath.Join(old, "backups")}, names...), &out, &out); code != 0 {
+		t.Fatalf("manade store restore ended with %d: %s", code, &out)
+	}
+	log, stop := startControlPlane(t)
+	awaitHealthy(t, log)
+	if code := stop(); code != 0 {
+		t.Fatalf("the control plane ended with %d; log:\n%s", code, log)
+	}
+	if got := variable(t, dir, ""); got != "BEFORE" {
+		t.Errorf("the settings are of %s, want those of the backup", got)
+	}
+	if st, err = store.Open(t.Context(), dir, store.Options{Log: slog.New(slog.DiscardHandler)}); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	o, err := st.Overview(t.Context())
+	if _, there := o.Settings.Settings.Hosts["nas"]; err != nil || !there || len(o.Pins) != 0 || len(o.Joins) != 0 {
+		t.Errorf("nas is there %v, who joined %v, who has a code %v, %v; want nas alone", there, o.Pins, o.Joins, err)
+	}
 }
