@@ -159,7 +159,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 			if _, err := saved.Run(t.Context(), backup.Nightly, ""); err != nil {
 				t.Fatal(err)
 			}
-			asks(tc.code) // whatever manade has kept itself by now
+			asks(tc.code)                                     // whatever manade has kept itself by now
 			if err := os.MkdirAll(share, 0o700); err == nil { // somebody copies an old one there meanwhile
 				if err := os.WriteFile(filepath.Join(share, "manade-20260101T000000Z.db"), nil, 0o600); err != nil {
 					t.Fatal(err)
