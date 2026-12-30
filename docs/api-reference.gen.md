@@ -223,9 +223,7 @@ Version\: `1.0`
   - [Shape `Envelope.forge_device_pending`](#shape-envelopeforge_device_pending)
   - [Shape `Envelope.forge_refused`](#shape-envelopeforge_refused)
   - [Shape `Envelope.grant_consumed`](#shape-envelopegrant_consumed)
-  - [Shape `Envelope.host_address_unusable`](#shape-envelopehost_address_unusable)
   - [Shape `Envelope.host_in_use`](#shape-envelopehost_in_use)
-  - [Shape `Envelope.host_listener_down`](#shape-envelopehost_listener_down)
   - [Shape `Envelope.host_name_in_use`](#shape-envelopehost_name_in_use)
   - [Shape `Envelope.outcome_unknown`](#shape-envelopeoutcome_unknown)
   - [Shape `Envelope.profile_in_use`](#shape-envelopeprofile_in_use)
@@ -255,7 +253,6 @@ Version\: `1.0`
   - [Shape `GitHubAccountView`](#shape-githubaccountview)
   - [Shape `History`](#shape-history)
   - [Shape `HistoryInput`](#shape-historyinput)
-  - [Shape `HostAdded`](#shape-hostadded)
   - [Shape `HostCheck`](#shape-hostcheck)
   - [Shape `HostCondition`](#shape-hostcondition)
   - [Shape `HostLimits`](#shape-hostlimits)
@@ -4475,13 +4472,11 @@ Errors of hosts.check
 
 Add a machine
 
-Adds a machine by name, with the settings given or the usual ones. With join it answers a join code too, which another computer joins with once, within a day; the code is shown in this answer alone. After a lost answer the machine is there, and hosts.join gives a new code. A name that is taken is refused\: a machine that is replaced keeps its entry and gets a new code by hosts.join.
+Adds a machine by name, with the settings given or the usual ones. One on the computer of the control plane joins by itself. Another computer needs a code from hosts.join. A name that is there is refused.
 
 Access\: an API key with scope `machines`
 
 Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
-
-Shown once\: the answer carries a secret shown once, which no later call answers again
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -4498,7 +4493,7 @@ Answers of hosts.create
 
 | Status | Answer |
 | --- | --- |
-| 201 Created | JSON [`HostAdded`](#shape-hostadded) |
+| 201 Created | JSON [`HostView`](#shape-hostview) |
 
 Errors of hosts.create
 
@@ -4509,7 +4504,7 @@ Errors of hosts.create
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`host_address_unusable`](#errors), [`host_listener_down`](#errors), [`host_name_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`host_name_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -4610,11 +4605,13 @@ Errors of hosts.get
 
 Make a join code for a machine
 
-Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel\_join.
+Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel\_join.
 
-Access\: an API key with scope `machines`
+Access\: a signed-in session with scope `machines`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines` or `key` (HTTP bearer) with scope `machines`
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `machines`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
 Shown once\: the answer carries a secret shown once, which no later call answers again
 
@@ -4640,13 +4637,12 @@ Errors of hosts.join
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`host_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`host_address_unusable`](#errors), [`host_listener_down`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
@@ -7784,24 +7780,6 @@ Members of Envelope.grant\_consumed
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
-### Shape `Envelope.host_address_unusable`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of Envelope.host\_address\_unusable
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `code` | `"host_address_unusable"` | yes | |
-| `detail` | never sent | no | |
-| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
-| `message` | string | yes | |
-| `reason` | string | no | |
-| `remediation` | string | yes | |
-| `request_id` | string | yes | |
-| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
-| `upstream` | [`Upstream`](#shape-upstream) | no | |
-
 ### Shape `Envelope.host_in_use`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7812,24 +7790,6 @@ Members of Envelope.host\_in\_use
 | --- | --- | --- | --- |
 | `code` | `"host_in_use"` | yes | |
 | `detail` | [`InUse`](#shape-inuse) | no | |
-| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
-| `message` | string | yes | |
-| `reason` | string | no | |
-| `remediation` | string | yes | |
-| `request_id` | string | yes | |
-| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
-| `upstream` | [`Upstream`](#shape-upstream) | no | |
-
-### Shape `Envelope.host_listener_down`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of Envelope.host\_listener\_down
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `code` | `"host_listener_down"` | yes | |
-| `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
 | `reason` | string | no | |
@@ -8188,17 +8148,6 @@ Members of HistoryInput
 | --- | --- | --- | --- |
 | `evidence_days` | integer | yes | `0` to `3650` |
 | `runs_days` | integer | yes | `0` to `3650` |
-
-### Shape `HostAdded`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of HostAdded
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `host` | [`HostView`](#shape-hostview) | yes | |
-| `join` | [`JoinCode`](#shape-joincode) | no | |
 
 ### Shape `HostCheck`
 
@@ -9052,7 +9001,6 @@ Members of NewHost
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `join` | boolean | yes | |
 | `name` | string | yes | `1` to `63` bytes |
 | `value` | [`HostSettingsInput`](#shape-hostsettingsinput) | no | |
 

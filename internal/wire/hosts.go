@@ -39,9 +39,6 @@ type NewHost struct {
 	// Value is left out for the usual settings.
 	Value *HostSettings `json:"value,omitempty"`
 	Name  HostName      `json:"name"`
-	// Join asks for a join code, which another computer needs. A machine on the control
-	// plane's own computer needs none.
-	Join bool `json:"join"`
 }
 
 // SaveHost is a machine's settings as somebody saves them.
@@ -165,12 +162,6 @@ type Resources struct {
 	MilliCPUs config.Amount `json:"milli_cpus"`
 	Memory    config.Amount `json:"memory_bytes"`
 	Disk      config.Amount `json:"disk_bytes"`
-}
-
-// HostAdded is a new machine, with its join code where one was asked for.
-type HostAdded struct {
-	Join *JoinCode `json:"join,omitempty"`
-	Host HostView  `json:"host"`
 }
 
 // JoinCode lets one machine join, once.

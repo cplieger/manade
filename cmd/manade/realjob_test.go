@@ -55,9 +55,9 @@ func (c *caller) arrange(t *testing.T, address, key string, repo int64) (joins m
 		host, job := usual.Value, kind.Value
 		host.Network.Egress.Internet = name == "open"
 		job.Hosts, job.MilliCPUs, job.Memory = []string{name}, 1000, 2<<30
-		added := read[wire.HostAdded](t, c.call(t, http.MethodPost, "/api/hosts", wire.NewHost{Name: wire.HostName(name), Value: &host, Join: true}), http.StatusCreated)
+		read[wire.HostView](t, c.call(t, http.MethodPost, "/api/hosts", wire.NewHost{Name: wire.HostName(name), Value: &host}), http.StatusCreated)
 		read[wire.ProfileView](t, c.call(t, http.MethodPost, "/api/profiles", wire.NewProfile{Name: wire.ProfileName("manade-" + name), Value: &job}), http.StatusCreated)
-		joins[name] = added.Join.Code
+		joins[name] = c.joinCode(t, name)
 	}
 	c.remove(t, "/api/profiles/default", kind.Tag)
 	c.remove(t, "/api/hosts/default", usual.Tag)

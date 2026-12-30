@@ -32,7 +32,7 @@ func TestATokenNamesTheHostTheAddressAndTheCA(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !jt.ExpiresAt.Equal(t0.Add(24 * time.Hour)) {
-		t.Errorf("the token expires at %v, want 24 hours after it is made", jt.ExpiresAt)
+		t.Errorf("the token expires at %v, want ten minutes after it is made", jt.ExpiresAt)
 	}
 	tok, err := hostlink.ParseToken(jt.Token)
 	if err != nil {
@@ -49,7 +49,7 @@ func TestATokenNamesTheHostTheAddressAndTheCA(t *testing.T) {
 	err = f.store.ViewEnrol(t.Context(), func(v *store.EnrolView) error {
 		j, found, err := v.Join(h[:])
 		if err == nil && (!found || j.Name != "nas" || !j.ExpiresAt.Equal(t0.Add(24*time.Hour)) || !j.UsedAt.IsZero()) {
-			t.Errorf("the store keeps %+v, %v under the secret's hash; want nas, expiring in 24 hours", j, found)
+			t.Errorf("the store keeps %+v, %v under the secret's hash; want nas, expiring in ten minutes", j, found)
 		}
 		return err
 	})

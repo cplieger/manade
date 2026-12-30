@@ -2079,51 +2079,6 @@
         ],
         "type": "object"
       },
-      "Envelope.host_address_unusable": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "host_address_unusable",
-            "type": "string"
-          },
-          "detail": {
-            "not": {}
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
       "Envelope.host_in_use": {
         "additionalProperties": true,
         "properties": {
@@ -2133,51 +2088,6 @@
           },
           "detail": {
             "$ref": "#/components/schemas/InUse"
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.host_listener_down": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "host_listener_down",
-            "type": "string"
-          },
-          "detail": {
-            "not": {}
           },
           "fields": {
             "items": {
@@ -2961,21 +2871,6 @@
         "required": [
           "runs_days",
           "evidence_days"
-        ],
-        "type": "object"
-      },
-      "HostAdded": {
-        "additionalProperties": true,
-        "properties": {
-          "host": {
-            "$ref": "#/components/schemas/HostView"
-          },
-          "join": {
-            "$ref": "#/components/schemas/JoinCode"
-          }
-        },
-        "required": [
-          "host"
         ],
         "type": "object"
       },
@@ -5011,9 +4906,6 @@
       "NewHost": {
         "additionalProperties": false,
         "properties": {
-          "join": {
-            "type": "boolean"
-          },
           "name": {
             "maxLength": 63,
             "type": "string",
@@ -5025,8 +4917,7 @@
           }
         },
         "required": [
-          "name",
-          "join"
+          "name"
         ],
         "type": "object"
       },
@@ -35643,7 +35534,7 @@
         ]
       },
       "post": {
-        "description": "Adds a machine by name, with the settings given or the usual ones. With join it answers a join code too, which another computer joins with once, within a day; the code is shown in this answer alone. After a lost answer the machine is there, and hosts.join gives a new code. A name that is taken is refused: a machine that is replaced keeps its entry and gets a new code by hosts.join.",
+        "description": "Adds a machine by name, with the settings given or the usual ones. One on the computer of the control plane joins by itself. Another computer needs a code from hosts.join. A name that is there is refused.",
         "operationId": "hosts.create",
         "parameters": [
           {
@@ -35684,7 +35575,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HostAdded"
+                  "$ref": "#/components/schemas/HostView"
                 }
               }
             },
@@ -35851,9 +35742,7 @@
                   "discriminator": {
                     "mapping": {
                       "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "host_address_unusable": "#/components/schemas/Envelope.host_address_unusable",
                       "host_in_use": "#/components/schemas/Envelope.host_in_use",
-                      "host_listener_down": "#/components/schemas/Envelope.host_listener_down",
                       "host_name_in_use": "#/components/schemas/Envelope.host_name_in_use",
                       "profile_in_use": "#/components/schemas/Envelope.profile_in_use",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
@@ -35866,12 +35755,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.profile_in_use"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.host_address_unusable"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.host_listener_down"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.host_name_in_use"
@@ -35890,8 +35773,6 @@
             "x-error-codes": [
               "host_in_use",
               "profile_in_use",
-              "host_address_unusable",
-              "host_listener_down",
               "host_name_in_use",
               "wire_mismatch",
               "account_mismatch"
@@ -36180,8 +36061,7 @@
         "x-max-body-bytes": 65536,
         "x-resend": {
           "by": "never"
-        },
-        "x-shown-once": true
+        }
       }
     },
     "/api/hosts/{name}": {
@@ -38882,7 +38762,7 @@
     },
     "/api/hosts/{name}/join": {
       "post": {
-        "description": "Answers a code that another computer joins with once, within a day, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
+        "description": "Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
         "operationId": "hosts.join",
         "parameters": [
           {
@@ -39009,9 +38889,10 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "auth_recent_auth_required",
+                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
-                        "auth_forbidden",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -39026,9 +38907,10 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "auth_recent_auth_required",
+              "person_required",
               "auth_right_required",
               "auth_https_required",
-              "auth_forbidden",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -39159,29 +39041,6 @@
               "settings_file_foreign"
             ]
           },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "rate_limited"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Too Many Requests",
-            "x-error-codes": [
-              "rate_limited"
-            ]
-          },
           "500": {
             "content": {
               "application/json": {
@@ -39286,11 +39145,6 @@
             "session": [
               "machines"
             ]
-          },
-          {
-            "key": [
-              "machines"
-            ]
           }
         ],
         "summary": "Make a join code for a machine",
@@ -39298,8 +39152,14 @@
           "hosts"
         ],
         "x-access": {
-          "class": "scoped",
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "full_sign_in",
           "scope": "machines"
+        },
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
         },
         "x-resend": {
           "by": "never"

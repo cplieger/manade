@@ -32,6 +32,16 @@ import (
 type caller struct {
 	*http.Client
 	base, key string
+	// owner is who made the key, in their browser, and hint is what a call of theirs names
+	// them by.
+	owner *caller
+	hint  string
+}
+
+// joinCode is a code for the machine name, which only the owner in person can make.
+func (c *caller) joinCode(t *testing.T, name string) string {
+	t.Helper()
+	return read[wire.JoinCode](t, c.owner.call(t, http.MethodPost, "/api/hosts/"+name+"/join", nil, "Account-Expect", c.hint), http.StatusOK).Code
 }
 
 // reply is what a call answered.
@@ -378,7 +388,7 @@ func setUp(t *testing.T, out *syncBuffer, dir, code string) *caller {
 		rights = append(rights, r.Name)
 	}
 	made := read[accesshttp.KeyCreatedResponse](t, person.call(t, http.MethodPost, "/api/auth/apikeys", map[string]any{"label": "test", "rights": rights}, "Account-Expect", hint), http.StatusCreated)
-	return &caller{Client: withoutCookies(person.Client), base: person.base, key: made.Key}
+	return &caller{Client: withoutCookies(person.Client), base: person.base, key: made.Key, owner: person, hint: hint}
 }
 
 // connect checks a pasted key for GitHub and saves it.

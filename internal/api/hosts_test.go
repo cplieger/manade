@@ -101,18 +101,18 @@ func (a *app) tagged(t *testing.T, method, path, tag, body string) *http.Request
 // Somebody adds a machine, sets it, pauses it, and takes it away.
 func TestAMachineFromAddingToTakingAway(t *testing.T) {
 	a := newApp(t)
-	w := a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"nas","join":false}`))
-	added := want[wire.HostAdded](t, w, http.StatusCreated)
-	if h := added.Host; h.Name != "nas" || h.Tag == "" || !h.Accepting || !h.Running || h.Value.Room != nil || h.State.Is != "disconnected" || h.State.Connected || added.Join != nil || w.Header().Get("Location") != "/api/hosts/nas" {
-		t.Fatalf("added %+v at %q, want nas with the usual settings and no code", added, w.Header().Get("Location"))
+	w := a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"nas"}`))
+	added := want[wire.HostView](t, w, http.StatusCreated)
+	if h := added; h.Name != "nas" || h.Tag == "" || !h.Accepting || !h.Running || h.Value.Room != nil || h.State.Is != "disconnected" || h.State.Connected || w.Header().Get("Location") != "/api/hosts/nas" {
+		t.Fatalf("added %+v at %q, want nas with the usual settings", added, w.Header().Get("Location"))
 	}
-	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"nas","join":false}`)), http.StatusConflict, "host_name_in_use")
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"nas"}`)), http.StatusConflict, "host_name_in_use")
 
-	saved := want[wire.HostView](t, a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", added.Host.Tag, `{"value":{"room":{"milli_cpus":4000,"memory_bytes":8589934592,"disk_bytes":0,"max_runners":2},`+usualNetwork+`}}`)), http.StatusOK)
-	if saved.Value.Room == nil || saved.Value.Room.MilliCPUs != 4000 || len(saved.Value.Network.DNS) != 1 || saved.Tag == added.Host.Tag || !saved.Accepting {
+	saved := want[wire.HostView](t, a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", added.Tag, `{"value":{"room":{"milli_cpus":4000,"memory_bytes":8589934592,"disk_bytes":0,"max_runners":2},`+usualNetwork+`}}`)), http.StatusOK)
+	if saved.Value.Room == nil || saved.Value.Room.MilliCPUs != 4000 || len(saved.Value.Network.DNS) != 1 || saved.Tag == added.Tag || !saved.Accepting {
 		t.Errorf("saved %+v, want the room and one resolver, under a new tag", saved)
 	}
-	refused(t, a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", added.Host.Tag, `{"value":{`+usualNetwork+`}}`)), http.StatusPreconditionFailed, "stale_version")
+	refused(t, a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", added.Tag, `{"value":{`+usualNetwork+`}}`)), http.StatusPreconditionFailed, "stale_version")
 	w = a.serve(a.tagged(t, http.MethodPut, "/hosts/nas", saved.Tag, `{"value":{"room":{"milli_cpus":0,"memory_bytes":1,"disk_bytes":0,"max_runners":0},`+usualNetwork+`}}`))
 	if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || e.Code != "invalid_body" || len(e.Fields) != 1 || e.Fields[0].Path != "value.room.milli_cpus" {
 		t.Errorf("a room with no processor: %d %s, want its field refused", w.Code, w.Body)
@@ -187,28 +187,30 @@ func TestTheLimitsOfAMachine(t *testing.T) {
 	}
 }
 
-// A machine on another computer gets a code with its entry, and both or neither.
+// A machine on another computer joins with a code, which only a person who has just signed in
+// can make: a key that somebody has stolen brings no machine in.
 func TestAMachineOnAnotherComputer(t *testing.T) {
 	a := newApp(t)
-	const add = `{"name":"shed","join":true}`
-	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts", add)), http.StatusConflict, "host_address_unusable")
-	refused(t, a.serve(a.request(t, http.MethodGet, "/hosts/shed", "")), http.StatusNotFound, "host_not_found")
+	want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"shed"}`)), http.StatusCreated)
+	code := func(name string) *http.Request { return a.person(t, http.MethodPost, "/hosts/"+name+"/join", "") }
+	refused(t, a.serve(code("shed")), http.StatusConflict, "host_address_unusable")
 	a.saved(t, func(s *config.Settings) { s.Installation.HostAddress = "192.0.2.1:7464" })
-	added := want[wire.HostAdded](t, a.serve(a.request(t, http.MethodPost, "/hosts", add)), http.StatusCreated)
-	if added.Join == nil || added.Join.Code == "" || !added.Host.State.JoinEndsAt.Equal(added.Join.EndsAt) {
-		t.Fatalf("added %+v, want a code, and its end at the machine", added)
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusForbidden, "person_required")
+	first := want[wire.JoinCode](t, a.serve(code("shed")), http.StatusOK)
+	if left := time.Until(first.EndsAt); first.Code == "" || left > 10*time.Minute || left < 9*time.Minute || !a.host(t, "shed").State.JoinEndsAt.Equal(first.EndsAt) {
+		t.Fatalf("%+v, want a code for ten minutes, and its end at the machine", first)
 	}
-	next := want[wire.JoinCode](t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusOK)
-	if next.Code == added.Join.Code || !a.host(t, "shed").State.JoinEndsAt.Equal(next.EndsAt) {
+	next := want[wire.JoinCode](t, a.serve(code("shed")), http.StatusOK)
+	if next.Code == first.Code || !a.host(t, "shed").State.JoinEndsAt.Equal(next.EndsAt) {
 		t.Errorf("a new code %+v, want another than the first", next)
 	}
-	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/nobody/join", "")), http.StatusNotFound, "host_not_found")
+	refused(t, a.serve(code("nobody")), http.StatusNotFound, "host_not_found")
 	if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/cancel-join", "")), http.StatusOK); !h.State.JoinEndsAt.IsZero() {
 		t.Errorf("%+v, want no code open any more", h.State)
 	}
 	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/nobody/cancel-join", "")), http.StatusNotFound, "host_not_found")
 	for _, name := range []string{"manade-control-plane", "-x"} {
-		w := a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"`+name+`","join":false}`))
+		w := a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"`+name+`"}`))
 		if e, err := httpwire.DecodeEnvelope(w.Body.Bytes()); err != nil || len(e.Fields) != 1 || e.Fields[0].Path != "name" {
 			t.Errorf("a machine called %q: %d %s, want its name refused", name, w.Code, w.Body)
 		}
@@ -222,7 +224,7 @@ func TestNoCodeForAMachineThatGoes(t *testing.T) {
 		s.Installation.HostAddress, s.Hosts["shed"] = "192.0.2.1:7464", s.Hosts["default"]
 	})
 	a.saved(t, func(s *config.Settings) { delete(s.Hosts, "shed") })
-	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusNotFound, "host_not_found")
+	refused(t, a.serve(a.person(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusNotFound, "host_not_found")
 	o, err := a.store.Overview(t.Context())
 	if err != nil || len(o.Joins) != 0 {
 		t.Errorf("codes %v, %v; want none", o.Joins, err)
@@ -247,7 +249,7 @@ func TestTheLargestMachineGoes(t *testing.T) {
 func TestARightForEachActOnAMachine(t *testing.T) {
 	a := newApp(t)
 	jobs, machines := a.newKey(t, "jobs", signin.RightJobs), a.newKey(t, "machines", signin.RightMachines)
-	refused(t, a.serve(a.by(t, jobs, http.MethodPost, "/hosts", `{"name":"nas","join":false}`)), http.StatusForbidden, "auth_right_required")
+	refused(t, a.serve(a.by(t, jobs, http.MethodPost, "/hosts", `{"name":"nas"}`)), http.StatusForbidden, "auth_right_required")
 	refused(t, a.serve(a.by(t, machines, http.MethodPost, "/hosts/default/pause", "")), http.StatusForbidden, "auth_right_required")
 }
 
@@ -257,11 +259,11 @@ func TestEveryAnswerAboutAMachineHasItsShape(t *testing.T) {
 	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "hosts.list", Request: a.request(t, http.MethodGet, "/hosts?limit=1", "")},
 		{Row: "hosts.get", Request: a.request(t, http.MethodGet, "/hosts/default", "")},
-		{Row: "hosts.create", Request: a.request(t, http.MethodPost, "/hosts", `{"name":"nas","join":false}`)},
+		{Row: "hosts.create", Request: a.request(t, http.MethodPost, "/hosts", `{"name":"nas"}`)},
 		{Row: "hosts.save", Request: a.tagged(t, http.MethodPut, "/hosts/default", tag, `{"value":{`+usualNetwork+`}}`)},
 		{Row: "hosts.pause", Request: a.request(t, http.MethodPost, "/hosts/default/pause", "")},
 		{Row: "hosts.resume", Request: a.request(t, http.MethodPost, "/hosts/default/resume", "")},
-		{Row: "hosts.join", Request: a.request(t, http.MethodPost, "/hosts/default/join", "")},
+		{Row: "hosts.join", Request: a.person(t, http.MethodPost, "/hosts/default/join", "")},
 		{Row: "hosts.cancel_join", Request: a.request(t, http.MethodPost, "/hosts/default/cancel-join", "")},
 		{Row: "hosts.delete", Request: a.tagged(t, http.MethodDelete, "/hosts/default", "old", "")},
 	})

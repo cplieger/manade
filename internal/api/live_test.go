@@ -123,7 +123,7 @@ func TestAListSaysThatItHasChanged(t *testing.T) {
 		t.Fatalf("answered %d %s", w.Code, w.Body)
 	}
 	l.expect("a page reads them")
-	asks("/hosts", `{"name":"nas","join":false}`, http.StatusCreated)
+	asks("/hosts", `{"name":"nas"}`, http.StatusCreated)
 	l.looked()
 	if got := l.moved(); !slices.Contains(got, "hosts") || !slices.Contains(got, "journal") || slices.Contains(got, "runs") {
 		t.Errorf("a machine is added: %q have changed, want hosts and the journal, and no finished job", got)

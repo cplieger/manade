@@ -32,8 +32,6 @@ type EntryEdit struct {
 	// Whole says that somebody saves all of the entry: what this version could not read
 	// of it counts as chosen from then on.
 	Whole bool
-	// With is saved in the same step, nil for nothing.
-	With func(*EnrolTx) error
 }
 
 // EditEntry is Edit for one entry, which do puts into the settings, changes or takes out.
@@ -61,11 +59,6 @@ func (s *Store) EditEntry(ctx context.Context, e *EntryEdit, do func(*config.Set
 		}
 		if err := s.edit(t, &e.By, string(e.Entry), e.Whole, do); err != nil {
 			return err
-		}
-		if e.With != nil {
-			if err := e.With(&EnrolTx{EnrolView{t}}); err != nil {
-				return err
-			}
 		}
 		// A save that changes nothing gives a new tag too.
 		return t.exec(`update entries set tag = ?, was = ?, mark = ? where path = ?`, rand.Text(), e.Tag, e.Attempt, e.Entry)

@@ -35,7 +35,7 @@ import (
 )
 
 // tokenLife is how long a join token may be spent.
-const tokenLife = 24 * time.Hour
+const tokenLife = 10 * time.Minute
 
 // maxBody caps an /enrol request; a P-256 request is under 1 KiB.
 const maxBody = 16 << 10
