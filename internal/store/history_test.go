@@ -165,6 +165,20 @@ func TestRetain(t *testing.T) {
 	}
 }
 
+// A journal that is too long loses its oldest lines, whatever their time.
+func TestTheJournalLosesItsOldest(t *testing.T) {
+	s := newStore(t)
+	history(t, s, func(h *HistoryTx) error {
+		return errors.Join(write(h.t, &JournalEntry{At: at.Add(time.Hour), Action: "first"}), write(h.t, &JournalEntry{At: at, Action: "second"}), write(h.t, &JournalEntry{At: at, Action: "third"}))
+	})
+	if err := s.Retain(t.Context(), &Retention{JournalRows: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if all, third := count(t, s, "journal"), count(t, s, "journal where action = 'third'"); all != 1 || third != 1 {
+		t.Errorf("%d lines stay, %d of them the newest; want the newest alone", all, third)
+	}
+}
+
 // A job that GitHub gave and took back unseen goes after a day, and one with a runner
 // stays.
 func TestAJobThatNeverRanGoes(t *testing.T) {
