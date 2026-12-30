@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/urlform"
+	"github.com/cplieger/go/core/urlform"
 )
 
 // The file's shape. Scalars decode as strings so every field is parsed here

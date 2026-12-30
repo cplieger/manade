@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/cplieger/go/apptest/alertrules"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/measure/v3"
-	"github.com/cplieger/go/slogx"
 )
 
 // shippedAlerts holds every alert name the rule files have carried: "" for

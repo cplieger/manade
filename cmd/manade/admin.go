@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/ownersock"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/config"
 )

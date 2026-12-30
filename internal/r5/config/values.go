@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/pathinside"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/pathinside"
+	"github.com/cplieger/go/core/textsafe"
 )
 
 // byteUnits are the IEC units a size accepts.

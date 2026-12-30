@@ -3,7 +3,7 @@ package config
 import (
 	"slices"
 
-	"github.com/cplieger/go/pathinside"
+	"github.com/cplieger/go/core/pathinside"
 )
 
 // fixedProtected are the paths in every host's container that hand a job

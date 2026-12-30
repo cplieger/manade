@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 )
 
 // The pool's Docker labels. CreateContainer and EnsureNetwork set the pool

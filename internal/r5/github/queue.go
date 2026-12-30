@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/go/core/urlform"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/urlform"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/obs"
 )

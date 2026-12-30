@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/settings"
 )

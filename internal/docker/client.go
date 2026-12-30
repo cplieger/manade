@@ -26,9 +26,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/core/textsafe"
+	"github.com/cplieger/go/core/urlform"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/go/urlform"
 )
 
 // CallTimeout bounds each daemon call. Inside a host under load a create
