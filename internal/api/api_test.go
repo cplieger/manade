@@ -459,7 +459,7 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	if paused == file {
 		t.Fatalf("the file holds no machine that takes jobs: %s", file)
 	}
-	for _, without := range []string{access.RightSettings, access.RightCommands, signin.RightMachines, signin.RightHistory, signin.RightJobs} {
+	for _, without := range []string{access.RightSettings, access.RightCommands, signin.RightRunners, signin.RightHistory, signin.RightJobs} {
 		key := a.newKey(t, "no "+without, slices.DeleteFunc(rightNames(), func(r string) bool { return r == without })...)
 		if w := a.serve(a.by(t, key, http.MethodPost, "/settings/import", paused)); w.Code != http.StatusForbidden {
 			t.Errorf("without %q the file was taken: %d %s", without, w.Code, w.Body)
