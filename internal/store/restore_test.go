@@ -46,7 +46,7 @@ func table(t *testing.T, s *Store, query string) (out []string) {
 }
 
 func jobOf(name string, id int64, ended bool) *Run {
-	r := &Run{ID: uint64(id), RunID: id, Scope: "repo/11", Repository: "alice/app", Job: name, Profile: "default", Host: "nas", Runner: "r-" + name, AssignedAt: at, SeenAt: at}
+	r := &Run{ID: uint64(id), Key: "job-" + name, RunID: id, Scope: "repo/11", Repository: "alice/app", Job: name, Profile: "default", Host: "nas", Runner: "r-" + name, AssignedAt: at, SeenAt: at}
 	if ended {
 		r.EndedAt, r.ExitedAt, r.Exit = at, at, "failed"
 	}
@@ -195,25 +195,28 @@ func TestABackupComesBackIntoAnEmptyInstallation(t *testing.T) {
 	s = open(t, dir)
 	t.Cleanup(func() { mustClose(t, s) })
 	wantStore(t, s, map[string][]string{
-		"the settings":        {"YESTERDAY"},
-		"the machines":        {"default", "nas"},
-		"the keys for GitHub": {"gone leaked 1 none", "home as before 1 none"},
-		"the names at GitHub": {"11 app"},
-		"the scale sets":      {"repo/11 3"},
-		"the variables":       {"repo/11"},
-		"whom it serves":      {"11 serves"},
-		"the jobs":            {"1 ended ended"},
-		"the last act":        {"store_restored"},
+		"the settings":           {"YESTERDAY"},
+		"the machines":           {"default", "nas"},
+		"whether nas takes jobs": {"yes"},
+		"the keys for GitHub":    {"gone leaked 1 none", "home as before 1 none"},
+		"the names at GitHub":    {"11 app"},
+		"the scale sets":         {"repo/11 3"},
+		"the variables":          {"repo/11"},
+		"whom it serves":         {"11 serves"},
+		"the jobs":               {"1 ended ended"},
+		"the last act":           {"store_restored"},
 	})
 }
 
 // A backup from another installation numbers its jobs by itself. Those of this one keep
-// their numbers.
+// their numbers, and one that both know stands there once.
 func TestTheJobsOfAnotherInstallation(t *testing.T) {
 	dir, backup := t.TempDir(), filepath.Join(t.TempDir(), "backup.db")
 	other := open(t, t.TempDir())
+	twin := jobOf("next", 5, true)
+	twin.Runner = "r-other"
 	history(t, other, func(h *HistoryTx) error {
-		return errors.Join(h.PutRun(jobOf("elsewhere", 91, true)), h.PutRun(jobOf("there", 92, true)), h.PutRun(jobOf("beyond", 93, true)), h.PutRun(jobOf("last", 94, true)))
+		return errors.Join(h.PutRun(jobOf("elsewhere", 1, true)), h.PutRun(jobOf("last", 4, true)), h.PutRun(twin))
 	})
 	if err := other.db.Backup(t.Context(), backup); err != nil {
 		t.Fatal(err)
@@ -273,9 +276,7 @@ func TestGoingBackBringsNobodyBack(t *testing.T) {
 func TestEachTableIsDecided(t *testing.T) {
 	s := newStore(t)
 	decided := append([]string{"runs", "run_evidence"}, ofToday...) // copyRuns has the first two
-	for _, of := range byKey {
-		decided = append(decided, of.table)
-	}
+	decided = append(decided, byKey...)
 	decided = append(decided, "entries") // Serve gives each a new tag
 	slices.Sort(decided)
 	have := table(t, s, `select name from sqlite_schema where type = 'table' and name not like 'sqlite%' and name not like 'settings%' order by name`)

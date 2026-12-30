@@ -23,10 +23,8 @@ var ofToday = []string{
 }
 
 // byKey are the tables of which today's rows take the place of the older ones with the
-// same key, while those that only the older state has stay.
-var byKey = []struct{ table, key string }{
-	{"credentials", "key"}, {"accounts", "number"}, {"repositories", "number"}, {"journal", "id"}, //nolint:goconst // a column's name each
-}
+// same key, the first column, while those that only the older state has stay.
+var byKey = []string{"credentials", "accounts", "repositories", "journal"}
 
 // takeOver puts into older, a state that act has brought back, what today's file
 // alone knows. today is nil where there is none, or where nobody can read it.
@@ -46,8 +44,8 @@ func takeOver(ctx context.Context, sections *settings.Sections, act string, toda
 	if err := t.exec(`update credentials set sealed_text = null`); err != nil {
 		return err
 	}
-	for _, of := range byKey {
-		if err := copyRows(t, today, of.table, of.key, `select * from `+of.table); err != nil {
+	for _, table := range byKey {
+		if err := copyRows(t, today, table, true); err != nil {
 			return err
 		}
 	}
@@ -55,7 +53,7 @@ func takeOver(ctx context.Context, sections *settings.Sections, act string, toda
 		if err := t.exec(`delete from ` + table); err != nil {
 			return err
 		}
-		if err := copyRows(t, today, table, "", `select * from `+table); err != nil {
+		if err := copyRows(t, today, table, false); err != nil {
 			return err
 		}
 	}
@@ -68,11 +66,10 @@ func takeOver(ctx context.Context, sections *settings.Sections, act string, toda
 	return noteRestored(t, act)
 }
 
-// copyRows puts what query answers from today's file into table, by the names of its
-// columns. A row with the same key gets today's values; without a key one that is there
-// stays.
-func copyRows(t tx, today *sqlitestore.Tx, table, key, query string) error {
-	rows, err := today.QueryContext(t.ctx, query)
+// copyRows puts the rows of today's table into the older one. With over, a row takes the
+// place of the one that has its key; without, there must be none.
+func copyRows(t tx, today *sqlitestore.Tx, table string, over bool) error {
+	rows, err := today.QueryContext(t.ctx, `select * from `+table)
 	if err != nil {
 		return err
 	}
@@ -81,15 +78,13 @@ func copyRows(t tx, today *sqlitestore.Tx, table, key, query string) error {
 	if err != nil {
 		return err
 	}
-	insert := `insert into ` + table + `(` + strings.Join(names, ", ") + `) values(?` + strings.Repeat(", ?", len(names)-1) + `) on conflict`
-	if key == "" {
-		insert += ` do nothing`
-	} else {
+	insert := `insert into ` + table + `(` + strings.Join(names, ", ") + `) values(?` + strings.Repeat(", ?", len(names)-1) + `)`
+	if over {
 		set := make([]string, len(names))
 		for i, n := range names {
 			set[i] = n + ` = excluded.` + n
 		}
-		insert += `(` + key + `) do update set ` + strings.Join(set, ", ")
+		insert += ` on conflict(` + names[0] + `) do update set ` + strings.Join(set, ", ")
 	}
 	values, at := make([]any, len(names)), make([]any, len(names))
 	for i := range values {
@@ -131,10 +126,10 @@ func copyRuns(t tx, today *sqlitestore.Tx) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if err := copyRows(t, today, "runs", "", `select * from runs`); err != nil {
+	if err := copyRows(t, today, "runs", false); err != nil {
 		return err
 	}
-	return copyRows(t, today, "run_evidence", "", `select * from run_evidence`)
+	return copyRows(t, today, "run_evidence", false)
 }
 
 // keepHosts has each machine of today stay in the settings, as it is today where the
