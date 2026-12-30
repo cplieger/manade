@@ -1293,7 +1293,6 @@
           "person",
           "api_key",
           "host",
-          "admin_socket",
           "pool"
         ],
         "type": "string"
