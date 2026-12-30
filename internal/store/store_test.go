@@ -184,21 +184,26 @@ func TestALostStoreIsNoFirstStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	lost("a backup there")
-	if err := os.Remove(filepath.Join(dir, backups, "manade-1.db")); err != nil {
+	// A person has chosen another folder for them, so none is here.
+	if err := os.Rename(filepath.Join(dir, backups, "manade-1.db"), filepath.Join(dir, backups, "elsewhere")); err != nil {
+		t.Fatal(err)
+	}
+	lost("the backups in another folder")
+	if err := errors.Join(os.Remove(filepath.Join(dir, backups, "elsewhere")), os.Mkdir(filepath.Join(dir, backups, "lost+found"), 0o700)); err != nil {
 		t.Fatal(err)
 	}
 	mustClose(t, open(t, dir))
 }
 
 func TestWriteHealth(t *testing.T) {
-	s := newStore(t)
-	save := func(ctx context.Context) error { return s.RecordRoute(ctx, &Route{Repo: "repo/11", WrittenAt: at}) }
-	gone, cancel := context.WithCancel(t.Context())
-	cancel()
-	if err := save(gone); err == nil || failed(t, s) != 0 {
-		t.Errorf("a save whose caller left = %v with %d failures, want an error that counts as none", err, failed(t, s))
-	}
 	synctest.Test(t, func(t *testing.T) {
+		s := newStore(t)
+		save := func(ctx context.Context) error { return s.RecordRoute(ctx, &Route{Repo: "repo/11", WrittenAt: at}) }
+		gone, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := save(gone); err == nil || failed(t, s) != 0 {
+			t.Errorf("a save whose caller left = %v with %d failures, want an error that counts as none", err, failed(t, s))
+		}
 		undo := storetest.RefuseSaves(t, s.db, sqlitestore.ErrFull)
 		if err := save(t.Context()); !errors.Is(err, sqlitestore.ErrFull) || failed(t, s) != 1 || !s.Healthy() {
 			t.Errorf("a full disk = %v, %d failures, healthy %v; want one failure that is no fault yet", err, failed(t, s), s.Healthy())

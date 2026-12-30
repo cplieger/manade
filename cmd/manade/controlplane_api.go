@@ -48,14 +48,14 @@ type apiPorts struct {
 // openAPI opens both ports, for calls that act on what on holds beside the store. Where the file of the people or its key does not open they
 // answer that nobody can sign in, and where the certificates do not there are none: a new
 // start would repair neither, and the jobs run all the same.
-func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, on *api.Options) (p *apiPorts, err error) {
+func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, saved *copies, on *api.Options) (p *apiPorts, err error) {
 	p = &apiPorts{}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, p.close(ctx))
 		}
 	}()
-	a, names, err := p.api(ctx, r, st, secrets, on)
+	a, names, err := p.api(ctx, r, st, secrets, saved, on)
 	if err != nil {
 		return p, err
 	}
@@ -102,18 +102,18 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 
 // api answers the calls and the names of the credentials they take, no calls where
 // nobody can sign in.
-func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, on *api.Options) (*api.API, httpserver.CredentialNames, error) {
+func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, saved *copies, on *api.Options) (*api.API, httpserver.CredentialNames, error) {
 	db, err := st.People()
 	var people *signin.Service
 	if err == nil {
-		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Log: r.log})
+		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Older: saved.older, Log: r.log})
 	}
 	if err != nil {
 		r.log.Error("Nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)
 		return nil, httpserver.CredentialNames{}, nil
 	}
 	p.people = people
-	return api.New(&api.Options{People: people, Store: st, Secrets: secrets, GitHub: on.GitHub, Pool: on.Pool, Joining: on.Joining, Status: on.Status, Started: on.Started, Version: version, Log: r.log})
+	return api.New(&api.Options{People: people, Store: st, Secrets: secrets, GitHub: on.GitHub, Pool: on.Pool, Joining: on.Joining, Status: on.Status, Backups: saved.calls, Started: on.Started, Version: version, Log: r.log})
 }
 
 func productServer(routes http.Handler, errs httpserver.ErrorResponder, gate httpserver.Middleware) *http.Server {
@@ -137,6 +137,15 @@ func (p *apiPorts) accounts() *account.Service {
 		return nil
 	}
 	return p.people.Service
+}
+
+// owned reports that somebody has set manade up, or that nobody can say.
+func (p *apiPorts) owned(ctx context.Context) bool {
+	if p.people == nil {
+		return true
+	}
+	s, err := p.people.State(ctx, account.Client{})
+	return err != nil || !s.SetupRequired
 }
 
 // serving reports that people and programs can use the API.

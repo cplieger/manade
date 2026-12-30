@@ -15,6 +15,8 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/manade/internal/admin"
@@ -72,6 +74,7 @@ func Admin() (*wiregen.Registry, error) {
 var productEnums = []wiregen.EnumRef{
 	wiregen.StringEnum[config.LogLevel](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wire.ConnectionKind](), wiregen.StringEnum[wire.TakenKind](), wiregen.StringEnum[wire.HostCondition](), wiregen.StringEnum[wire.VariableState](), wiregen.StringEnum[wire.RunResult](), wiregen.StringEnum[wire.DoerKind](), wiregen.StringEnum[wire.JobState](), wiregen.StringEnum[wire.WaitReason](), wiregen.StringEnum[wire.HostWaitReason](), wiregen.StringEnum[status.ConditionCode](), wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](), wiregen.StringEnum[config.Protocol](), wiregen.StringEnum[config.Architecture](),
 	wiregen.StringEnum[forgewire.Support](), wiregen.StringEnum[forgewire.TokenKind](), wiregen.StringEnum[forgewire.EvidenceSource](), wiregen.StringEnum[forgewire.OwnerKind](),
+	wiregen.StringEnum[backupapi.Why](), wiregen.StringEnum[backupapi.Refused](), wiregen.StringEnum[backupapi.Trouble](), wiregen.StringEnum[backupapi.Outcome](), wiregen.StringEnum[backupapi.Condition](), wiregen.StringEnum[backupapi.Readers](), wiregen.StringEnum[backupapi.Replacer](),
 	wiregen.StringEnum[wire.SplitBy](), wiregen.StringEnum[chartdata.FrameType](), wiregen.StringEnum[chartdata.FrameAxis](), wiregen.StringEnum[measure.ReadState](),
 }
 
@@ -92,7 +95,20 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, people.Close(ctx)) }()
-	t, _, _, guard, err := api.Table(&api.Options{People: people, Store: st, GitHub: noGitHub{}})
+	conf, err := store.BackupConfig(dir, &store.Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		return nil, err
+	}
+	conf.Open = st.Set
+	saved, err := backup.New(conf)
+	if err != nil {
+		return nil, err
+	}
+	backups, err := api.NewBackups(saved, &conf, "/backups", func() {})
+	if err != nil {
+		return nil, err
+	}
+	t, _, _, guard, err := api.Table(&api.Options{People: people, Store: st, GitHub: noGitHub{}, Backups: backups})
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +116,9 @@ func Product(ctx context.Context, dir string) (r *wiregen.Registry, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return &wiregen.Registry{Table: d, Enums: productEnums, OpenAPI: wiregen.OpenAPIInfo{
+	return &wiregen.Registry{Table: d, Enums: productEnums, TSNames: map[wiregen.Type]string{
+		wiregen.TypeRef[backupapi.Change](): "BackupChange", wiregen.TypeRef[backupapi.Condition](): "BackupCondition",
+	}, OpenAPI: wiregen.OpenAPIInfo{
 		Title:       "manade",
 		Description: "The API of manade: everything a person can do has a call, and a program does the same with an API key.",
 	}}, nil

@@ -15,6 +15,9 @@ services:
       - "127.0.0.1:29261:29261"  # metrics and health, without a sign-in
     volumes:
       - "manade-data:/data"
+      # A folder on another disk or on a network drive. Below it you choose one for the
+      # nightly backups, which lie on the disk of the data until then.
+      # - "/path/to/backups:/backups"
       - "manade-hosts:/run/manade-hosts"
     healthcheck:
       test: ["CMD", "/manade", "control-plane", "health"]
