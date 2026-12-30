@@ -58,6 +58,9 @@ func TestWrapNamesNoAddress(t *testing.T) {
 	}{
 		"a refused dial":               {err: refused, want: "dialing: Nothing answers at the server's address and port."},
 		"a missing socket":             {err: missing, want: "dialing: no such file or directory"},
+		"no way to the machine":        {err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.EHOSTUNREACH)}, want: "dialing: The server's machine cannot be reached over the network."},
+		"a socket of somebody else":    {err: &net.OpError{Op: "dial", Net: "unix", Err: os.NewSyscallError("connect", syscall.EACCES)}, want: "dialing: permission denied"},
+		"no file handle left":          {err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("socket", syscall.EMFILE)}, want: "dialing: too many open files"},
 		"a call's URL":                 {err: overURL, want: "dialing: Nothing answers at the server's address and port."},
 		"a certificate name":           {err: named, want: "dialing: The server's certificate is for another name."},
 		"a cut answer":                 {err: io.ErrUnexpectedEOF, want: "dialing: The connection ended before the answer was complete."},

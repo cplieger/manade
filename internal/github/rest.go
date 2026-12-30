@@ -30,6 +30,7 @@ import (
 	"github.com/cplieger/go/httpcache/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/connerr"
 )
 
 const (
@@ -179,7 +180,7 @@ func (*REST) send(ctx context.Context, c *http.Client, method, token, u string, 
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u, rd)
 	if err != nil {
-		return answer{}, fmt.Errorf("github: request: %w", httpclient.LogSafeError(err))
+		return answer{}, connerr.Wrap("github: request", err)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -189,12 +190,12 @@ func (*REST) send(ctx context.Context, c *http.Client, method, token, u string, 
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	resp, err := c.Do(req)
 	if err != nil {
-		return answer{}, fmt.Errorf("github: %w", httpclient.LogSafeError(err))
+		return answer{}, connerr.Wrap("github", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	got, err := httpclient.ReadLimitedBody(resp.Body, maxBody)
 	if err != nil {
-		return answer{}, fmt.Errorf("github: reading the answer: %w", httpclient.LogSafeError(err))
+		return answer{}, connerr.Wrap("github: reading the answer", err)
 	}
 	return answer{status: resp.StatusCode, header: resp.Header, body: got}, nil
 }
