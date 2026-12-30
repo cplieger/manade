@@ -231,7 +231,8 @@ func TestABackupInAnEmptyInstallation(t *testing.T) {
 		st.UpdateEnrol(t.Context(), func(e *store.EnrolTx) error {
 			return errors.Join(e.PutPin(&store.Pin{Name: "nas", EnrolledAt: time.Now(), Key: []byte("the old machine's")}),
 				e.PutJoin([]byte("the old code's"), &store.Join{Name: "nas", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}))
-		}), st.Close())
+		}), st.Close(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
