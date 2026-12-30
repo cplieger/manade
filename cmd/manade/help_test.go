@@ -6,20 +6,20 @@ import (
 	"testing"
 )
 
-// Each command of the list has its own help, and that names it.
+// Each command that people type stands in the list and has its own help.
 func TestHelp(t *testing.T) {
 	t.Setenv("DATA_DIR", t.TempDir())
 	var list bytes.Buffer
 	if code := help(nil, &list, &list); code != 0 {
 		t.Fatalf("manade help = %d: %s", code, &list)
 	}
-	for _, c := range commands {
-		if !strings.Contains(list.String(), "\n  "+c.name) {
-			t.Errorf("the list has no %s:\n%s", c.name, &list)
+	for _, name := range []string{"control-plane", "host", "store", "admin", "version", "help"} {
+		if !strings.Contains(list.String(), "\n  "+name) {
+			t.Errorf("the list has no %s:\n%s", name, &list)
 		}
 		var out, errs bytes.Buffer
-		if code := help([]string{c.name}, &out, &errs); code != 0 || !strings.Contains(out.String(), "manade "+c.name) && !strings.Contains(errs.String(), "manade "+c.name) {
-			t.Errorf("manade help %s = %d, %q, %q; want its use", c.name, code, &out, &errs)
+		if code := help([]string{name}, &out, &errs); code != 0 || !strings.Contains(out.String(), "manade "+name) && !strings.Contains(errs.String(), "manade "+name) {
+			t.Errorf("manade help %s = %d, %q, %q; want its use", name, code, &out, &errs)
 		}
 	}
 	for _, args := range [][]string{{"serve"}, {"host", "now"}} {
