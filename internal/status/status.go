@@ -222,7 +222,7 @@ func derive(f *Facts) conditions {
 
 // backups adds what is wrong with them, and when the last good ones were made.
 func (cs *conditions) backups(b *backup.State) {
-	var good []time.Time
+	good := make([]time.Time, 0, len(b.Files))
 	for _, f := range b.Files {
 		good = append(good, f.LastGood)
 	}
