@@ -43,6 +43,8 @@ func TestTheStartFile(t *testing.T) {
 			t.Errorf("taking it down: %v: %s", err, out)
 		}
 	})
+	docker(t, compose("create")...)
+	seedDomains(t, "manade-host")
 	docker(t, compose("up", "-d", "--wait", "--wait-timeout", "300")...)
 
 	if got := docker(t, "inspect", "-f", "{{.HostConfig.Privileged}} {{range .Mounts}}{{.Destination}} {{end}}", "manade"); !strings.HasPrefix(got, "false ") || strings.Contains(got, "docker") {
