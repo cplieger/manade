@@ -92,6 +92,8 @@ func missing(at store.Entry) error {
 		return &httpwire.Error{Code: codes.HostNotFound, Message: "there is no machine of this name"}
 	case "profiles":
 		return &httpwire.Error{Code: codes.ProfileNotFound, Message: "there is no kind of job of this name"}
+	case "accounts":
+		return &httpwire.Error{Code: codes.AccountNotFound, Message: "there is no account of this number"}
 	}
 	return &httpwire.Error{Code: codes.RepositoryNotFound, Message: "there is no repository of this number"}
 }

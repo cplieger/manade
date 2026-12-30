@@ -38,7 +38,11 @@ func (s *Store) serveNow(t tx, changed ...string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(tagEntries(t, st.Settings, known, changed), s.serve(t, st.Settings, known))
+	owners, err := accounts(t)
+	if err != nil {
+		return err
+	}
+	return errors.Join(tagEntries(t, st.Settings, known, owners, changed), s.serve(t, st.Settings, known))
 }
 
 // serve is Serve by set and the repositories known, inside the save of what changed.

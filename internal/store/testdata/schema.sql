@@ -3,6 +3,7 @@ CREATE TABLE accounts(
 	credential text not null, -- of credentials, '' where that one is gone
 	name text not null,
 	organization integer not null check(organization in (0, 1)),
+	groups text not null, -- whether runner groups serve an organization, '' for a person
 	installation integer not null,
 	read_at integer, -- when its last whole reading began
 	taken integer not null, -- a number that grows with each account a person hands over, 0 for none
@@ -36,7 +37,7 @@ CREATE TABLE early_exits(
 	archive blob,
 	blocked text not null
 ) strict;
-CREATE TABLE entries( -- the hosts, profiles and repositories
+CREATE TABLE entries( -- the hosts, profiles, repositories and accounts
 	path text not null primary key,
 	born text not null, -- stays for as long as the entry is there, so one added again has another
 	tag text not null, -- new with each save
@@ -109,7 +110,8 @@ CREATE TABLE repositories(
 	number integer primary key, -- GitHub's
 	account integer not null references accounts(number),
 	name text not null,
-	private integer not null check(private in (0, 1))
+	private integer not null check(private in (0, 1)),
+	archived integer not null check(archived in (0, 1))
 ) strict;
 CREATE TABLE routes(
 	repo text not null primary key,

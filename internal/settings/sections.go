@@ -25,6 +25,7 @@ type Sections struct {
 	Hosts        *settings.Section[map[string]config.Host]
 	Profiles     *settings.Section[map[string]config.Profile]
 	Repositories *settings.Section[map[string]config.Repository]
+	Accounts     *settings.Section[map[string]config.Repository]
 	History      *settings.Section[config.History]
 	Installation *settings.Section[config.Installation]
 	Log          *settings.Section[config.Log]
@@ -39,13 +40,14 @@ func NewSections() (*Sections, error) {
 		Hosts:        &settings.Section[map[string]config.Host]{Name: "hosts", Default: func() map[string]config.Host { return config.Defaults().Hosts }},
 		Profiles:     &settings.Section[map[string]config.Profile]{Name: "profiles", Default: func() map[string]config.Profile { return config.Defaults().Profiles }},
 		Repositories: &settings.Section[map[string]config.Repository]{Name: "repositories"},
+		Accounts:     &settings.Section[map[string]config.Repository]{Name: "accounts"},
 		History:      &settings.Section[config.History]{Name: "history", Default: func() config.History { return config.Defaults().History }},
 		Installation: &settings.Section[config.Installation]{Name: "installation", Local: true},
 		Log:          &settings.Section[config.Log]{Name: "log", Local: true, Default: func() config.Log { return config.Defaults().Log }},
 		Backups:      backupapi.Section(),
 	}
 	var err error
-	s.All, err = settings.New("manade", nil, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.History, s.Installation, s.Log, s.Backups)
+	s.All, err = settings.New("manade", nil, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.Accounts, s.History, s.Installation, s.Log, s.Backups)
 	return s, err
 }
 
@@ -70,6 +72,7 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 		func() error { return read(ctx, q, s.Hosts, &st.Settings.Hosts, st) },
 		func() error { return read(ctx, q, s.Profiles, &st.Settings.Profiles, st) },
 		func() error { return read(ctx, q, s.Repositories, &st.Settings.Repositories, st) },
+		func() error { return read(ctx, q, s.Accounts, &st.Settings.Accounts, st) },
 		func() error { return s.readHistory(ctx, q, st) },
 		func() error { return read(ctx, q, s.Installation, &st.Settings.Installation, st) },
 		func() error { return read(ctx, q, s.Log, &st.Settings.Log, st) },
@@ -136,6 +139,7 @@ func (s *Sections) Edit(ctx context.Context, tx *sqlitestore.Tx, who, at string,
 	put(w, s.Hosts, &was.Hosts, &now.Hosts)
 	put(w, s.Profiles, &was.Profiles, &now.Profiles)
 	put(w, s.Repositories, &was.Repositories, &now.Repositories)
+	put(w, s.Accounts, &was.Accounts, &now.Accounts)
 	put(w, s.History, &was.History, &now.History)
 	put(w, s.Installation, &was.Installation, &now.Installation)
 	put(w, s.Log, &was.Log, &now.Log)

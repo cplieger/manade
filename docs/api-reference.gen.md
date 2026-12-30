@@ -15,6 +15,10 @@ Version\: `1.0`
   - [Streams and live lists](#streams-and-live-lists)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
+- [Area `accounts`](#area-accounts)
+  - [`GET /api/accounts/{id}` accounts.get](#get-apiaccountsid-accountsget)
+  - [`GET /api/accounts` accounts.list](#get-apiaccounts-accountslist)
+  - [`PUT /api/accounts/{id}` accounts.save](#put-apiaccountsid-accountssave)
 - [Area `auth`](#area-auth)
   - [`GET /api/auth/admin/apikeys` auth.admin.apikeys](#get-apiauthadminapikeys-authadminapikeys)
   - [`DELETE /api/auth/admin/apikeys/{id}` auth.admin.apikeys.delete](#delete-apiauthadminapikeysid-authadminapikeysdelete)
@@ -246,6 +250,9 @@ Version\: `1.0`
   - [Shape `FrameRef`](#shape-frameref)
   - [Shape `FrameSeries`](#shape-frameseries)
   - [Shape `FrameType`](#shape-frametype)
+  - [Shape `GitHubAccountSettings`](#shape-githubaccountsettings)
+  - [Shape `GitHubAccountSettingsInput`](#shape-githubaccountsettingsinput)
+  - [Shape `GitHubAccountView`](#shape-githubaccountview)
   - [Shape `History`](#shape-history)
   - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `HostAdded`](#shape-hostadded)
@@ -289,6 +296,7 @@ Version\: `1.0`
   - [Shape `Level`](#shape-level)
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
+  - [Shape `List_GitHubAccountView`](#shape-list_githubaccountview)
   - [Shape `List_HostView`](#shape-list_hostview)
   - [Shape `List_JobStats`](#shape-list_jobstats)
   - [Shape `List_JobView`](#shape-list_jobview)
@@ -377,8 +385,10 @@ Version\: `1.0`
   - [Shape `RunResult`](#shape-runresult)
   - [Shape `RunUsage`](#shape-runusage)
   - [Shape `RunView`](#shape-runview)
+  - [Shape `RunnerGroups`](#shape-runnergroups)
   - [Shape `Runs`](#shape-runs)
   - [Shape `RunsCleared`](#shape-runscleared)
+  - [Shape `SaveGitHubAccount`](#shape-savegithubaccount)
   - [Shape `SaveHost`](#shape-savehost)
   - [Shape `SaveProfile`](#shape-saveprofile)
   - [Shape `SaveRepository`](#shape-saverepository)
@@ -604,6 +614,141 @@ Anything else, such as an undeclared 2xx or a 300\: `decode`.
 #### Body reads that fail
 
 A body read that fails after the headers, under rule 6 or 7, is `truncated`, or `cancelled` or `timeout` when the caller's signal or the timeout aborted it.
+
+## Area `accounts`
+
+The people and organizations at GitHub whose repositories manade serves, all of them or the chosen ones.
+
+### `GET /api/accounts/{id}` accounts.get
+
+Read an account at GitHub
+
+Answers one account, by GitHub's number of it, as accounts.list does.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of accounts.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of accounts.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`GitHubAccountView`](#shape-githubaccountview) |
+
+Errors of accounts.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`account_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/accounts` accounts.list
+
+List the accounts at GitHub
+
+Answers each person and organization by name whose repositories a key for GitHub reaches, and whether manade serves all of them or the chosen ones.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of accounts.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of accounts.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_GitHubAccountView`](#shape-list_githubaccountview) |
+
+Errors of accounts.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/accounts/{id}` accounts.save
+
+Save an account at GitHub
+
+Saves whether manade runs the jobs of every private repository of an account, with one usual kind of job. A new repository is served once the key has read it, within minutes. What somebody saved for a repository itself comes first, and stays when all\_repositories is false again. The others leave then as with repositories.save.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Request body\: JSON [`SaveGitHubAccount`](#shape-savegithubaccount)
+
+Parameters of accounts.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of accounts.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`GitHubAccountView`](#shape-githubaccountview) |
+
+Errors of accounts.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`account_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`host_in_use`](#errors), [`profile_in_use`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`access_all_elevated`](#errors), [`address_not_private`](#errors), [`beside_open`](#errors), [`holds_control_plane`](#errors), [`host_forbids`](#errors), [`host_blocks`](#errors), [`host_unknown`](#errors), [`image_needs`](#errors), [`image_forbids`](#errors), [`needs_ipv6`](#errors), [`needs_open_host`](#errors), [`needs_setuid`](#errors), [`over_room`](#errors), [`profile_refuses`](#errors), [`profile_unknown`](#errors), [`protected_path`](#errors), [`registry_unreachable`](#errors), [`star_alone`](#errors), [`subnet_taken`](#errors), [`writable_above`](#errors), [`repository_leaving`](#errors), [`part_too_large`](#errors), [`repository_public`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `auth`
 
@@ -5301,7 +5446,7 @@ Errors of repositories.list
 
 Save a repository
 
-Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving.
+Saves whether manade runs the jobs of a repository, its usual kind of job, and whether manade keeps the runner variable. A repository that is no longer served gets no new job here. Its last ones end by themselves, and until then it stands under leaving. While its account has all\_repositories (accounts.save), it goes on being served.
 
 Access\: an API key with scope `settings`
 
@@ -6665,6 +6810,7 @@ Every error code
 | --- | --- | --- | --- | --- | --- | --- |
 | `access_all_elevated` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Name the repositories one by one\: a kind of job with more than the usual rights serves nobody else. |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| `account_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `account_not_reached` | 409 | yes | no | | [`Envelope.account_not_reached`](#shape-envelopeaccount_not_reached) | Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also\_reaches. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_not_private` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give an address of a private network. |
@@ -7970,6 +8116,50 @@ Members of FrameSeries
 
 Type\: one of `"series"`, `"bins"`, `"categories"`, `"boxes"`, `"points"`, `"grid"`, `"calendar"`, `"tree"`, `"flow"`, `"events"`, `"states"`, `"value"`
 
+### Shape `GitHubAccountSettings`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of GitHubAccountSettings
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `all_repositories` | boolean | yes | |
+| `default_profile` | string | yes | |
+| `write_variable` | boolean | yes | |
+
+### Shape `GitHubAccountSettingsInput`
+
+A member not listed here is refused.
+
+Members of GitHubAccountSettingsInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `all_repositories` | boolean | yes | |
+| `default_profile` | string | yes | |
+| `write_variable` | boolean | yes | |
+
+### Shape `GitHubAccountView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of GitHubAccountView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `connection` | string | no | `1` to `256` bytes |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `invalid` | array of string | no | |
+| `name` | string | no | |
+| `organization` | boolean | yes | |
+| `private` | integer | yes | `-2147483648` to `2147483647` |
+| `runner_groups` | [`RunnerGroups`](#shape-runnergroups) | no | |
+| `running` | boolean | yes | |
+| `served` | integer | yes | `-2147483648` to `2147483647` |
+| `tag` | string | yes | |
+| `value` | [`GitHubAccountSettings`](#shape-githubaccountsettings) | yes | |
+
 ### Shape `History`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8506,6 +8696,20 @@ Members of List\_ConnectionView
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_GitHubAccountView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_GitHubAccountView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`GitHubAccountView`](#shape-githubaccountview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_HostView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8831,6 +9035,7 @@ Members of NewApp
 | `name` | string | no | `1` to `34` bytes |
 | `organization` | string | no | `1` to `39` bytes |
 | `return_to` | string | yes | |
+| `runner_groups` | boolean | no | |
 
 ### Shape `NewHost`
 
@@ -9367,6 +9572,8 @@ Members of RepositoryView
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `archived` | boolean | yes | |
+| `by_account` | boolean | yes | |
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `invalid` | array of string | no | |
 | `name` | string | no | |
@@ -9530,6 +9737,10 @@ Members of RunView
 | `workflow` | string | no | |
 | `workflow_run` | integer | no | `1` to `9007199254740991` |
 
+### Shape `RunnerGroups`
+
+Type\: one of `"used"`, `"key_lacks_right"`, `"not_in_plan"`, `"plan_unknown"`
+
 ### Shape `Runs`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9550,6 +9761,16 @@ Members of RunsCleared
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `runs` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `SaveGitHubAccount`
+
+A member not listed here is refused.
+
+Members of SaveGitHubAccount
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `value` | [`GitHubAccountSettingsInput`](#shape-githubaccountsettingsinput) | yes | |
 
 ### Shape `SaveHost`
 

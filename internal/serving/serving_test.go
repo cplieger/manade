@@ -17,7 +17,7 @@ const (
 var (
 	t0       = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	t1       = t0.Add(time.Hour)
-	accounts = []Account{{ID: alice, Name: "alice"}, {ID: acme, Name: "acme", Organization: true, Installation: 7}, {ID: zoo, Name: "zoo"}}
+	accounts = []Account{{ID: alice, Name: "alice"}, {ID: acme, Name: "acme", Organization: true, Groups: GroupsUsed, Installation: 7}, {ID: zoo, Name: "zoo"}}
 	repos    = []Repository{
 		{ID: app, Account: alice, Name: "app", Private: true},
 		{ID: web, Account: alice, Name: "web", Private: true},
@@ -35,6 +35,12 @@ func ticked(profiles map[string][]string, ids ...int64) *config.Settings {
 	for _, id := range ids {
 		s.Repositories[config.RepositoryKey(id)] = config.Repository{DefaultProfile: "build", WriteVariable: true}
 	}
+	return s
+}
+
+// whole is s that serves every repository of account too.
+func whole(s *config.Settings, account int64) *config.Settings {
+	s.Accounts = map[string]config.Repository{config.AccountKey(account): {DefaultProfile: "build", WriteVariable: true}}
 	return s
 }
 
@@ -67,12 +73,17 @@ func TestNext(t *testing.T) {
 	}{
 		"only a ticked repository":           {nil, ticked(all, app), repos, []Row{row(app, alice, "build", never)}},
 		"only a profile it may use":          {nil, ticked(map[string][]string{"build": {"*"}, "deploy": {"github:12"}}, app, web), repos, []Row{row(app, alice, "build", never), row(web, alice, "build", never), row(web, alice, "deploy", never)}},
+		"each of an account, new ones too":   {nil, whole(ticked(all), alice), repos, []Row{row(app, alice, "build", never), row(web, alice, "build", never)}},
+		"no public one of an account":        {serving, whole(ticked(all), alice), changed(web, func(r *Repository) { r.Private = false }), serving},
+		"an account that is not whole now":   {[]Row{row(app, alice, "build", never), row(web, alice, "build", never)}, ticked(all, app), repos, []Row{row(app, alice, "build", never), row(web, alice, "build", t1)}},
 		"one that is served stays":           {serving, ticked(all, app), repos, serving},
 		"one no longer ticked leaves":        {serving, ticked(all), repos, []Row{row(app, alice, "build", t1)}},
 		"one a profile lists no more leaves": {serving, ticked(map[string][]string{"build": {"github:12"}}, app), repos, []Row{row(app, alice, "build", t1)}},
 		"one that leaves keeps its time":     {[]Row{row(app, alice, "build", t0)}, ticked(all), repos, []Row{row(app, alice, "build", t0)}},
 		"one that leaves comes back":         {[]Row{row(app, alice, "build", t0)}, ticked(all, app), repos, serving},
 		"public":                             {serving, ticked(all, app), changed(app, func(r *Repository) { r.Private = false }), []Row{gone(t1, t1)}},
+		"archived":                           {serving, ticked(all, app), changed(app, func(r *Repository) { r.Archived = true }), []Row{gone(t1, t1)}},
+		"no archived one of an account":      {nil, whole(ticked(all), alice), changed(web, func(r *Repository) { r.Archived = true }), serving},
 		"public while it leaves":             {[]Row{row(app, alice, "build", t0)}, ticked(all), changed(app, func(r *Repository) { r.Private = false }), []Row{gone(t0, t1)}},
 		"one that is out keeps its times":    {[]Row{gone(t0, t0)}, ticked(all), repos, []Row{gone(t0, t0)}},
 		"one that is out comes back":         {[]Row{gone(t0, t0)}, ticked(all, app), repos, serving},
@@ -131,6 +142,32 @@ func TestServe(t *testing.T) {
 	}
 }
 
+// Without groups each repository of an organization is a place of its own, as those of a
+// person are, and what somebody set for a repository comes before what holds for all.
+func TestAnOrganizationWithoutGroups(t *testing.T) {
+	t.Parallel()
+	for _, use := range []GroupUse{"", GroupsNoRight, GroupsNotInPlan, GroupsUnknown} {
+		set := whole(ticked(map[string][]string{"build": {"*"}}), acme)
+		set.Repositories[config.RepositoryKey(cli)] = config.Repository{DefaultProfile: "deploy"}
+		var never time.Time
+		p := NewPlaces([]Account{{ID: acme, Name: "acme", Organization: true, Groups: use, Installation: 7}}, append(slices.Clone(repos), Repository{ID: cli, Account: acme, Name: "cli", Private: true}), "manade")
+		rows := []Row{row(api, acme, "build", never), row(cli, acme, "build", never), {Repository: 99, Account: acme, Profile: "build", Leaving: t0, Out: t1}}
+		scopes, served := p.Serve(rows, set)
+		if len(scopes) != 2 || scopes[0].Key != "repo/2/21" || scopes[0].Kind != config.ScopeRepo || scopes[0].RunnerGroup != "" || scopes[0].InstallationID != 7 || scopes[1].Key != "repo/2/22" {
+			t.Errorf("%q: scopes %+v, want one for each repository", use, scopes)
+		}
+		if len(served) != 2 || served[0].DefaultProfile != "build" || !served[0].WriteVariable || served[1].DefaultProfile != "deploy" || served[1].WriteVariable {
+			t.Errorf("%q: repositories %+v, want acme's word for api and its own for cli", use, served)
+		}
+		if out := p.Out(rows); len(out) != 1 || out[0].Scope != "repo/2/99" {
+			t.Errorf("%q: out %+v, want the repository's own place", use, out)
+		}
+		if sc, ok := p.Scope("org/2/build"); !ok || sc.Kind != config.ScopeOrg || sc.RunnerGroup != "manade-build" {
+			t.Errorf("%q: the place of its groups is %+v, %v; want it known, to take away what stands there", use, sc, ok)
+		}
+	}
+}
+
 func TestOut(t *testing.T) {
 	t.Parallel()
 	got := NewPlaces(accounts, repos, "manade").Out([]Row{
@@ -151,8 +188,8 @@ func TestOut(t *testing.T) {
 
 func TestAPlaceNobodyKnows(t *testing.T) {
 	t.Parallel()
-	p := NewPlaces(accounts, repos, "manade")
-	for _, key := range []string{"", "repo/11", "repo/1/99", "repo/1/x", "repo/2/11", "repo/9/11", "org/1/build", "org/99/build", "user/11", "acme/app"} {
+	p := NewPlaces(accounts, append(slices.Clone(repos), Repository{ID: 98, Account: alice, Name: "old", Private: true, Archived: true}), "manade")
+	for _, key := range []string{"", "repo/1/98", "repo/11", "repo/1/99", "repo/1/x", "repo/2/11", "repo/9/11", "org/1/build", "org/99/build", "user/11", "acme/app"} {
 		if sc, ok := p.Scope(key); ok {
 			t.Errorf("Scope(%q) = %+v, want none", key, sc)
 		}

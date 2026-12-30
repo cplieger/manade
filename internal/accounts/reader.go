@@ -10,7 +10,9 @@ import (
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
+	"github.com/cplieger/forgeapi/v3/github/actions"
 	"github.com/cplieger/forgeapi/v3/github/apps"
+	"github.com/cplieger/forgeapi/v3/github/owners"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/store"
@@ -142,7 +144,7 @@ func (r *Reader) save(ctx context.Context, key *store.Credential, found []reache
 func (r *Reader) saveAccount(ctx context.Context, f *reached) (own bool, err error) {
 	var repos []serving.Repository
 	if f.Problem == "" {
-		if repos, err = f.repositories(ctx); err != nil {
+		if repos, err = f.read(ctx); err != nil {
 			f.Problem = ProblemOf(err)
 		}
 	}
@@ -167,7 +169,7 @@ func (r *Reader) Take(ctx context.Context, by *store.Actor, key *store.Credentia
 	i := slices.IndexFunc(found, func(f reached) bool { return f.ID == number })
 	var repos []serving.Repository
 	if err == nil && i >= 0 && found[i].Problem == "" {
-		repos, err = found[i].repositories(ctx)
+		repos, err = found[i].read(ctx)
 	}
 	switch {
 	case err != nil:
@@ -185,7 +187,39 @@ func (r *Reader) Take(ctx context.Context, by *store.Actor, key *store.Credentia
 // reached is an account that a key reaches, and the way to its repositories.
 type reached struct {
 	repositories func(context.Context) ([]serving.Repository, error)
+	// groups answers whether runner groups serve an organization, nil for a person.
+	groups func(context.Context) (serving.GroupUse, error)
+	// held are the rights of an App there, nil for a token.
+	held map[string]string
 	store.Account
+}
+
+// read reads f whole.
+func (f *reached) read(ctx context.Context) (repos []serving.Repository, err error) {
+	if f.groups != nil {
+		if f.Groups, err = f.groups(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if f.held != nil {
+		f.Missing = missing(f.Groups, f.held)
+	}
+	return f.repositories(ctx)
+}
+
+// missing are the rights that an App with held lacks to serve an account by use. One that
+// has what groups need, and not what else serves an organization, lacks the plan alone.
+func missing(use serving.GroupUse, held map[string]string) []string {
+	if use == serving.GroupsUnknown && github.Holds(held, github.RunnersRight, "write") {
+		by := github.Missing(true, held)
+		if !github.Holds(held, github.PlanRight, "read") {
+			by = append([]string{github.PlanRight + ":read"}, by...)
+		}
+		if other := github.Missing(false, held); len(by) <= len(other) {
+			return by
+		}
+	}
+	return github.Missing(use == serving.GroupsUsed, held)
 }
 
 // reach answers the accounts that key reaches now, for the reading that began.
@@ -218,21 +252,53 @@ func (r *Reader) installations(ctx context.Context, key *store.Credential, began
 			continue
 		}
 		a := accountOf(key, &in.Owner, began)
-		if a.Installation, a.Missing = in.ID, github.Missing(a.Organization, in.Permissions); !in.SuspendedAt.IsZero() {
+		if a.Installation, a.Missing = in.ID, missing(serving.GroupsUnknown, in.Permissions); !in.SuspendedAt.IsZero() {
 			a.Problem = problemSuspended
 		}
-		out = append(out, reached{Account: a, repositories: func(ctx context.Context) ([]serving.Repository, error) {
-			src, err := creds.NewAppSource(r.conn, app, creds.AppSourceConfig{
-				Installation: creds.InstallationByID(in.ID), Grant: creds.AppGrant{Permissions: map[string]string{"metadata": "read"}},
-			}, r.opts...)
-			if err != nil {
-				return nil, err
-			}
-			repos, err := list(ctx, r, src, apps.ListInstallationRepos, repositoryID)
-			return repositoriesOf(repos), err
-		}})
+		at := &installation{r: r, app: app, Installation: in}
+		f := reached{Account: a, held: in.Permissions, repositories: at.repositories}
+		if a.Organization {
+			f.groups = at.groups
+		}
+		out = append(out, f)
 	}
 	return out, nil
+}
+
+// installation is where an App is installed.
+type installation struct {
+	r   *Reader
+	app *creds.AppKey
+	*apps.Installation
+}
+
+// source has right to read, and no other.
+func (i *installation) source(right string) (forgeapi.CredentialSource, error) {
+	return creds.NewAppSource(i.r.conn, i.app, creds.AppSourceConfig{
+		Installation: creds.InstallationByID(i.ID), Grant: creds.AppGrant{Permissions: map[string]string{right: "read"}},
+	}, i.r.opts...)
+}
+
+func (i *installation) repositories(ctx context.Context) ([]serving.Repository, error) {
+	src, err := i.source("metadata")
+	if err != nil {
+		return nil, err
+	}
+	repos, err := list(ctx, i.r, src, apps.ListInstallationRepos, repositoryID)
+	return repositoriesOf(repos), err
+}
+
+func (i *installation) groups(ctx context.Context) (serving.GroupUse, error) {
+	if !github.Holds(i.Permissions, github.PlanRight, "read") {
+		return serving.GroupsUnknown, nil
+	}
+	src, err := i.source(github.PlanRight)
+	if err != nil {
+		return "", err
+	}
+	return i.r.groups(ctx, src, i.Owner.Login, func(context.Context, *forgeapi.Client) (bool, error) {
+		return github.Holds(i.Permissions, github.RunnersRight, "write"), nil
+	})
 }
 
 // owners are those of the repositories that the token reaches.
@@ -253,11 +319,51 @@ func (r *Reader) owners(ctx context.Context, key *store.Credential, began beginn
 	}
 	var out []reached
 	for _, its := range repos {
-		out = append(out, reached{Account: accountOf(key, &its[0].Owner, began), repositories: func(context.Context) ([]serving.Repository, error) {
+		f := reached{Account: accountOf(key, &its[0].Owner, began), repositories: func(context.Context) ([]serving.Repository, error) {
 			return repositoriesOf(its), nil
-		}})
+		}}
+		if name := f.Name; f.Organization {
+			f.groups = func(ctx context.Context) (serving.GroupUse, error) {
+				return r.groups(ctx, src, name, func(ctx context.Context, c *forgeapi.Client) (bool, error) {
+					_, err := actions.ListRunnerGroups(ctx, c, name)
+					return err == nil, notAllowed(err)
+				})
+			}
+		}
+		out = append(out, f)
 	}
 	return out, nil
+}
+
+// groups answers whether manade serves organization by runner groups with the key of src.
+// manages reports whether the key may manage its runners.
+func (r *Reader) groups(ctx context.Context, src forgeapi.CredentialSource, organization string, manages func(context.Context, *forgeapi.Client) (bool, error)) (serving.GroupUse, error) {
+	var use serving.GroupUse
+	err := r.ask(ctx, src, func(ctx context.Context, c *forgeapi.Client) error {
+		plan, err := owners.ReadPlan(ctx, c, organization)
+		switch {
+		case err != nil:
+			use = serving.GroupsUnknown
+			return notAllowed(err)
+		case plan.Name == "free":
+			use = serving.GroupsNotInPlan
+			return nil
+		}
+		may, err := manages(ctx, c)
+		if use = serving.GroupsNoRight; may {
+			use = serving.GroupsUsed
+		}
+		return err
+	})
+	return use, err
+}
+
+// notAllowed is err, and nil where it says that the key may not ask.
+func notAllowed(err error) error {
+	if fe, ok := errors.AsType[*forgeapi.Error](err); ok && (fe.Kind == forgeapi.KindForbidden || fe.Kind == forgeapi.KindNotFound) {
+		return nil
+	}
+	return err
 }
 
 func accountOf(key *store.Credential, owner *forgeapi.Owner, began beginning) store.Account {
@@ -297,19 +403,28 @@ func (r *Reader) absent(ctx context.Context, key *store.Credential, seen map[int
 
 // list answers every row of call under src, or none: a list that broke off is an
 // error.
-func list[T any, K comparable](ctx context.Context, r *Reader, src forgeapi.CredentialSource, call func(context.Context, *forgeapi.Client, ...forgeapi.ListOption) (forgeapi.Page[T], error), key func(T) K) ([]T, error) {
+func list[T any, K comparable](ctx context.Context, r *Reader, src forgeapi.CredentialSource, call func(context.Context, *forgeapi.Client, ...forgeapi.ListOption) (forgeapi.Page[T], error), key func(T) K) (all []T, err error) {
+	err = r.ask(ctx, src, func(ctx context.Context, c *forgeapi.Client) (err error) {
+		all, err = forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[T], error) {
+			return call(ctx, c, opts...)
+		}, key)
+		return err
+	})
+	return all, err
+}
+
+// ask runs do with a client under src, for listWait at most.
+func (r *Reader) ask(ctx context.Context, src forgeapi.CredentialSource, do func(context.Context, *forgeapi.Client) error) error {
 	ctx, cancel := context.WithTimeout(ctx, listWait)
 	defer cancel()
 	conn := r.conn
 	conn.Credential = src
 	c, err := forgeapi.Open(ctx, conn, r.opts...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer c.Close()
-	return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[T], error) {
-		return call(ctx, c, opts...)
-	}, key)
+	return do(ctx, c)
 }
 
 func repositoryID(repo forgeapi.Repository) int64 { return repo.ForgeID } //nolint:gocritic // hugeParam: ListAll hands rows by value
@@ -321,7 +436,7 @@ func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 		_, name, _ := strings.Cut(r.Ref.Selector, "/")
 		// GitHub calls an enterprise's internal repository private too.
 		private := r.Visibility == forgeapi.VisibilityPrivate || r.Visibility == forgeapi.VisibilityInternal
-		out = append(out, serving.Repository{ID: r.ForgeID, Account: r.Owner.ForgeID, Name: name, Private: private})
+		out = append(out, serving.Repository{ID: r.ForgeID, Account: r.Owner.ForgeID, Name: name, Private: private, Archived: r.Archived})
 	}
 	return out
 }

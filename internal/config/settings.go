@@ -23,6 +23,9 @@ type Settings struct {
 	Profiles map[string]Profile `json:"profiles"`
 	// Repositories are the ones manade serves, each by its RepositoryKey.
 	Repositories map[string]Repository `json:"repositories"`
+	// Accounts are the people and organizations at GitHub of whom manade serves every
+	// private repository, those to come too, each by its AccountKey.
+	Accounts     map[string]Repository `json:"accounts"`
 	Pool         Pool                  `json:"pool"`
 	Installation Installation          `json:"installation"`
 	History      History               `json:"history"`
@@ -57,7 +60,7 @@ func (l LogLevel) Slog() slog.Level {
 	return level
 }
 
-// Repository is one repository manade serves.
+// Repository is one repository manade serves, or each one of an account.
 type Repository struct {
 	// DefaultProfile is the profile its runner variable names, for the jobs
 	// that name none themselves.
@@ -68,6 +71,20 @@ type Repository struct {
 
 // RepositoryKey names the repository GitHub knows by id.
 func RepositoryKey(id int64) string { return "github:" + strconv.FormatInt(id, 10) }
+
+// AccountKey names the person or organization GitHub knows by id.
+func AccountKey(id int64) string { return RepositoryKey(id) }
+
+// Serving answers what holds for the repository of account, and false where manade does not
+// serve it. What somebody set for the repository itself comes before what they set for the
+// account.
+func (s *Settings) Serving(repository, account int64) (Repository, bool) {
+	if r, ok := s.Repositories[RepositoryKey(repository)]; ok {
+		return r, true
+	}
+	r, ok := s.Accounts[AccountKey(account)]
+	return r, ok
+}
 
 // Pool is what holds for the whole pool.
 type Pool struct {
