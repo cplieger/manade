@@ -415,6 +415,6 @@ func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 func (a *app) Now(ctx context.Context) ([]health.Condition, error) {
 	return (&status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
 		known, err := a.store.Overview(ctx)
-		return &status.Facts{Known: &known, Pool: a.pool.now}, err
+		return &status.Facts{Known: &known, Pool: a.pool.Snapshot()}, err
 	}}).Now(ctx)
 }

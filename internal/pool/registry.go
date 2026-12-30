@@ -54,6 +54,7 @@ type restAPI interface {
 	Variable(ctx context.Context, s *config.Place, name string) (value string, found bool, err error)
 	SetVariable(ctx context.Context, s *config.Place, name, value string) error
 	DeleteVariable(ctx context.Context, s *config.Place, name string) error
+	RunnerEnd(ctx context.Context, s *config.Place, version string) (time.Time, error)
 }
 
 // scaleSetRecords is the store's record of every scale set the pool
@@ -154,6 +155,8 @@ type Registry struct {
 	attempts map[string]Route
 	// pulls is when somebody asked for a newer image of each profile last; rmu guards it.
 	pulls map[string]time.Time
+	// ends is what GitHub says of each version of its runner in use; rmu guards it.
+	ends map[string]runnerEnd
 	// undeleted holds the recorded scale sets whose last deletion failed.
 	undeleted map[setKey]bool
 	// listed holds each host whose runners were listed in this process, which began

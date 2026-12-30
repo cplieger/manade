@@ -259,7 +259,7 @@ func imagesOf(snap *pool.Snapshot, name string) []wire.ProfileImage {
 		for _, p := range h.Status.Profiles {
 			if p.Name == name {
 				out = append(out, wire.ProfileImage{
-					CheckedAt: p.CheckedAt, FailedAt: p.FailedAt, Failure: p.Failure, Host: h.Host, Image: p.Image, Digest: p.Digest, Reason: string(p.Reason), Detail: p.Detail, Ready: p.Ready,
+					CheckedAt: p.CheckedAt, FailedAt: p.FailedAt, Failure: p.Failure, Host: h.Host, Image: p.Image, Digest: p.Digest, Runner: p.Runner, Reason: string(p.Reason), Detail: p.Detail, Ready: p.Ready,
 				})
 			}
 		}

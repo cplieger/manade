@@ -137,6 +137,8 @@ var errLink = errors.New("fake: the link is down")
 // fakeHost is a host's API over an in-memory record of its runners, each
 // entry standing for its record and its container alike.
 type fakeHost struct {
+	// runner is the version of GitHub's runner in its images.
+	runner string
 	// notUp, set, is a host waiting for its first section or booting it:
 	// its status says so and every other call answers notUp.
 	notUp    error
@@ -251,7 +253,7 @@ func (f *fakeHost) Status(context.Context) (hostapi.Status, error) {
 	}
 	for i := range f.cfg.Profiles {
 		if pr := &f.cfg.Profiles[i]; slices.Contains(pr.Hosts, f.name) {
-			st.Profiles = append(st.Profiles, hostapi.ProfileStatus{Name: pr.Name, Ready: !f.notReady[pr.Name], Reason: f.reasons[pr.Name]})
+			st.Profiles = append(st.Profiles, hostapi.ProfileStatus{Name: pr.Name, Ready: !f.notReady[pr.Name], Reason: f.reasons[pr.Name], Runner: f.runner})
 		}
 	}
 	return st, nil
@@ -514,6 +516,11 @@ type fakeGitHub struct {
 	lists map[string][]int64
 	// refuses fails every read of a runner.
 	refuses bool
+	// ends is when each version of the runner gets no more jobs, endsErr fails the
+	// question, and endsAsked is each one asked.
+	ends      map[string]time.Time
+	endsErr   error
+	endsAsked []string
 	// renamed is the name of a repository that has another one now.
 	renamed string
 	cfg     *config.Config
@@ -756,6 +763,13 @@ func (g *fakeGitHub) Runner(_ context.Context, _ *config.Place, id int64) (githu
 		return github.Runner{}, false, errors.New("fake: the key is refused")
 	}
 	return github.Runner{Busy: g.busy[id]}, g.regs[id], nil
+}
+
+func (g *fakeGitHub) RunnerEnd(_ context.Context, s *config.Place, version string) (time.Time, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.endsAsked = append(g.endsAsked, s.Name+" "+version)
+	return g.ends[version], g.endsErr
 }
 
 func (*fakeGitHub) Run(ctx context.Context, _ *config.Config, _ func() bool, _ func(time.Time, []github.Queue)) {

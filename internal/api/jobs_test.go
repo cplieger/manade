@@ -298,10 +298,10 @@ func TestAnImageIsLookedFor(t *testing.T) {
 	refused(t, a.serve(pull("")), http.StatusConflict, "profile_not_up")
 	a.pool.now.Hosts = []pool.HostView{{
 		Host: "default", State: pool.HostReady, Checkable: true, Profiles: []string{"default"},
-		Status: &hostapi.Status{Profiles: []hostapi.ProfileStatus{{Name: "default", Image: "ghcr.io/x/y:1", Digest: "sha256:a", CheckedAt: ended, FailedAt: ended, Failure: "denied", Ready: true}}},
+		Status: &hostapi.Status{Profiles: []hostapi.ProfileStatus{{Name: "default", Image: "ghcr.io/x/y:1", Digest: "sha256:a", Runner: "2.339.1", CheckedAt: ended, FailedAt: ended, Failure: "denied", Ready: true}}},
 	}}
 	p = want[wire.ProfileView](t, a.serve(pull("")), http.StatusAccepted)
-	if len(p.State.Images) != 1 || p.State.Images[0].Host != "default" || p.State.Images[0].Failure != "denied" || !p.State.PullAskedAt.Equal(ended) {
+	if len(p.State.Images) != 1 || p.State.Images[0].Host != "default" || p.State.Images[0].Failure != "denied" || p.State.Images[0].Runner != "2.339.1" || !p.State.PullAskedAt.Equal(ended) {
 		t.Errorf("%+v, want its image and when it was asked for", p.State)
 	}
 	if o, err := p.Offers.Read(); err != nil || !canDo(o.Pull) || !canDo(o.Delete) {

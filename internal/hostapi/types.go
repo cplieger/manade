@@ -22,7 +22,7 @@ import (
 // work together whatever their Minors, so what came with a Minor is asked only
 // of a host that has it. TestTheVersionFitsTheDocument says when to raise
 // which; a new protection raises Major although no document shows it.
-var Version = httpwire.APIVersion{Major: 1, Minor: 2}
+var Version = httpwire.APIVersion{Major: 1, Minor: 3}
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -447,6 +447,9 @@ type ProfileStatus struct {
 	Image   string `json:"image"`
 	Digest  string `json:"digest,omitempty"`
 	ImageID string `json:"image_id,omitempty"`
+	// Runner is the version of GitHub's runner in the image in service, left
+	// out where the image does not say it.
+	Runner string `json:"runner,omitempty"`
 	// Failure is the last failed pull or check; Failures counts them since
 	// the host started.
 	Failure  string `json:"failure,omitempty"`

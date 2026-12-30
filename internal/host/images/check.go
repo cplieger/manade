@@ -1,6 +1,7 @@
 package images
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -31,6 +32,7 @@ var (
 	errJobProcess  = errors.New("the image's " + docker.LabelAgentJobProcess + " label is not a bare process name")
 	errDiagnostics = errors.New("the image's " + docker.LabelAgentDiagnostics + " label is not an absolute clean path")
 	errUser        = errors.New("the image's user does not resolve through its own passwd and group files")
+	errOutcome     = errors.New("the create's outcome is unknown")
 )
 
 // check brings r's current image into service: resolve a registry an
@@ -181,6 +183,7 @@ func (m *Manager) admit(ctx context.Context, r *ref, img *docker.Image, good boo
 		}
 		m.mu.Unlock()
 	}
+	m.noteRunner(ctx, img, profiles)
 }
 
 // userCheck is an image's user check, run once for every profile it serves
@@ -220,6 +223,11 @@ func shippedLabel(p *config.Profile, img *docker.Image) error {
 // agent is the runner agent an image declares in its labels.
 type agent struct {
 	diagnostics string
+	// runner is the version of GitHub's runner, "" where the image does not say it. It is
+	// read again from again on, until looked.
+	runner string
+	again  time.Time
+	looked bool
 }
 
 // agentOf reads img's agent, refusing an image that does not declare where
@@ -238,25 +246,34 @@ func agentOf(img *docker.Image) (agent, error) {
 // checkUser resolves img's user through its own passwd and group files,
 // read from a container created from it and never started.
 func (m *Manager) checkUser(ctx context.Context, img *docker.Image) error {
+	var f jobspec.Files
+	err := m.open(ctx, img, func(id string) error {
+		var errs [2]error
+		f.Passwd, _, errs[0] = m.daemon.ReadFile(ctx, id, jobspec.PasswdPath, jobspec.UserFileLimit)
+		f.Group, _, errs[1] = m.daemon.ReadFile(ctx, id, jobspec.GroupPath, jobspec.UserFileLimit)
+		return errors.Join(errs[:]...)
+	})
+	if err == nil {
+		err = jobspec.CheckUser(img.Config.User, f)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", errUser, err)
+	}
+	return nil
+}
+
+// open has read look at the files of img, in a container created from it and never
+// started.
+func (m *Manager) open(ctx context.Context, img *docker.Image, read func(id string) error) error {
 	res := m.daemon.Create(ctx, "manade-image-check-"+randHex(), jobspec.ImageCheck(img.ID))
 	if res.ID != "" {
 		defer m.removeQuietly(ctx, res.ID)
 	}
 	if res.Outcome != docker.Done {
-		if res.Err == nil {
-			res.Err = errors.New("the create's outcome is unknown")
-		}
-		return fmt.Errorf("%w: creating the check's container: %w", errUser, res.Err)
+		return fmt.Errorf("creating the check's container: %w", cmp.Or(res.Err, errOutcome))
 	}
-	var f jobspec.Files
-	var errs [2]error
-	f.Passwd, _, errs[0] = m.daemon.ReadFile(ctx, res.ID, jobspec.PasswdPath, jobspec.UserFileLimit)
-	f.Group, _, errs[1] = m.daemon.ReadFile(ctx, res.ID, jobspec.GroupPath, jobspec.UserFileLimit)
-	if err := errors.Join(errs[:]...); err != nil {
-		return fmt.Errorf("%w: reading its files: %w", errUser, err)
-	}
-	if err := jobspec.CheckUser(img.Config.User, f); err != nil {
-		return fmt.Errorf("%w: %w", errUser, err)
+	if err := read(res.ID); err != nil {
+		return fmt.Errorf("reading its files: %w", err)
 	}
 	return nil
 }
