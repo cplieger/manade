@@ -158,7 +158,8 @@ type Registry struct {
 	pulls map[string]time.Time
 	// ends is what GitHub says of each version of its runner in use; rmu guards it.
 	ends map[string]runnerEnd
-	// undeleted holds the recorded scale sets whose last deletion failed.
+	// undeleted holds the recorded scale sets that could not be deleted last, and whether that
+	// was for jobs that wait there.
 	undeleted map[setKey]bool
 	// listed holds each host whose runners were listed in this process, which began
 	// at began.
@@ -611,14 +612,16 @@ func (r *Registry) prune(ctx context.Context, g *generation) {
 		}
 		r.rmu.Lock()
 		k := keyOf(ss)
+		waits := errors.Is(err, github.ErrHasJobs)
+		told, before := r.undeleted[k]
 		switch {
-		case err == nil || r.undeleted[k]:
-		case errors.Is(err, github.ErrHasJobs):
+		case err == nil || before && told == waits:
+		case waits:
 			r.d.Log.Info("A scale set that nobody needs any more has jobs, so it stays until GitHub has taken them back", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
 		default:
 			r.d.Log.Warn("Deleting a scale set that nobody needs any more failed, so the pool tries again every minute", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID, "error", err)
 		}
-		if r.undeleted[k] = err != nil; err == nil {
+		if r.undeleted[k] = waits; err == nil {
 			delete(r.undeleted, k)
 		}
 		r.rmu.Unlock()

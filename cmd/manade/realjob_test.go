@@ -140,6 +140,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if now["manade-closed"] != there || now["manade-open"] == others || now["manade-open"] == 0 {
 		t.Errorf("the scale sets are %v, want %d kept and %d made anew", now, there, others)
 	}
+	gh.counts(t, "with the jobs waiting")
 	me.looksForImages(t, "manade-closed")
 	me.ends(t, &gh, "stopped")
 	for name, runner := range gh.await(t, "closed", "open") {
@@ -182,6 +183,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if maskedtest.Leak(out.String(), gh.key) {
 		t.Error("the control plane's log shows the key")
 	}
+	gh.counts(t, "after the jobs")
 	if n := len(gh.sets(t)); n != 2 {
 		t.Errorf("the repository has %d scale sets of the test after a stop, want both kept", n)
 	}
@@ -426,6 +428,23 @@ func (g *realGitHub) makeSet(t *testing.T, name, label string) int {
 		t.Fatalf("making a scale set: %v", err)
 	}
 	return s.ID
+}
+
+// counts logs what GitHub says of the jobs at each of the test's scale sets, asked for by its
+// number.
+func (g *realGitHub) counts(t *testing.T, when string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	c, sets := g.read(ctx, t)
+	for i := range sets {
+		s, err := c.GetRunnerScaleSetByID(ctx, sets[i].ID)
+		if err != nil || s == nil || s.Statistics == nil {
+			t.Errorf("%s: the scale set %s has no word on its jobs: %+v, %v", when, sets[i].Name, s, err)
+			continue
+		}
+		t.Logf("%s: %s has %+v", when, s.Name, *s.Statistics)
+	}
 }
 
 // dropVariable deletes the repository's runner variable. One that is there before
