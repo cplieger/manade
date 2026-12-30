@@ -151,7 +151,7 @@ func (a *feed) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		next := readAccountsEvery
 		if err := a.read(ctx); err != nil && ctx.Err() == nil {
-			a.r.log.Error("accounts.reading.save_failed", "detail", "the accounts at GitHub are read again in a minute", "error", err)
+			a.r.log.Error("accounts.reading.store_failed", "detail", "the accounts at GitHub are read again in a minute", "error", err)
 			next = readAccountsRetry
 		}
 		a.wait(ctx, next)
@@ -177,7 +177,7 @@ func (a *feed) wait(ctx context.Context, next time.Duration) {
 	for {
 		var retry <-chan time.Time
 		if err := a.settle(ctx); err != nil && ctx.Err() == nil {
-			a.r.log.Error("repository.leaving.save_failed", "detail", "it is saved again in a minute", "error", err)
+			a.r.log.Error("repository.leaving.store_failed", "detail", "it is tried again in a minute", "error", err)
 			retry = time.After(readAccountsRetry)
 		}
 		a.goesOn()

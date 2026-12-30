@@ -597,7 +597,7 @@ func (s *supervisor) warnNoMemoryLimit(sv *served, cg *platform.Cgroup) {
 		return
 	}
 	m := memoryStatus(cg, sv.Profiles)
-	s.log.Warn("host.memory_limit.missing", "detail", "the host runs no job that asks for memory: give its container a memory limit, of which jobs get all but the reserve",
+	s.log.Warn("host.memory_limit.missing", "detail", "the host takes no job: give its container a memory limit, of which jobs get all but the reserve",
 		"reserve_bytes", m.Reserve)
 }
 

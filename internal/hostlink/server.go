@@ -258,7 +258,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	conn, brw, err := http.NewResponseController(w).Hijack()
 	if err != nil {
-		s.log.Warn("link.upgrade.refused", "detail", "the connection could not be taken over", "host", textsafe.NewUntrusted(hello.Name), "error", err)
+		s.log.Warn("link.upgrade.takeover_failed", "host", textsafe.NewUntrusted(hello.Name), "error", err)
 		return
 	}
 	link, err := s.open(r.Context(), conn, brw.Reader.Buffered(), &hello)
