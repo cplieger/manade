@@ -79,7 +79,7 @@ func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 	case ctx.Err() != nil:
 		log.Info("backup.restore.stopped", "detail", "a stop has ended what somebody asked to bring back", "error", err)
 	default:
-		log.Error("backup.restore.failed", "detail", "manade goes on with the data it had", "error", err)
+		log.Error("backup.restore.failed", "detail", "what somebody asked to bring back was not brought back", "error", err)
 	}
 }
 

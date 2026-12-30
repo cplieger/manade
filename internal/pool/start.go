@@ -181,7 +181,7 @@ func (g *generation) giveUp(ctx context.Context, b *book, r *runner) {
 		g.l.end(b, r.name, g.now())
 	}
 	g.mu.Unlock()
-	g.log.Info("pool.runner.held_back", "detail", "its scope is not proven private, or a job of somebody else waits for it",
+	g.log.Info("pool.runner.held_back", "detail", "its scope is not proven private, or a job of a repository that is not served there waits for it",
 		"scope", b.ss.Scope, "profile", b.ss.Profile, "runner", r.name)
 	g.unregister(ctx, b.ss.Scope, r.name, r.id)
 	g.poke()

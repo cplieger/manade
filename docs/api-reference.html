@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="544c76775adf9527">
+<meta name="document-digest" content="041a0875571817e4">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5147,9 +5147,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>join</code></dd>
+<dd>an API key with scope <code>add_machines</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>join</code> or <code>key</code> (HTTP bearer) with scope <code>join</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_machines</code> or <code>key</code> (HTTP bearer) with scope <code>add_machines</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
@@ -5251,9 +5251,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Adds a machine by name, with the settings given or the usual ones. One on the computer of the control plane joins by itself. Another computer needs a code from hosts.join. A name that is there is refused.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>machines</code></dd>
+<dd>an API key with scope <code>add_machines</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>machines</code> or <code>key</code> (HTTP bearer) with scope <code>machines</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_machines</code> or <code>key</code> (HTTP bearer) with scope <code>add_machines</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -5405,12 +5405,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opHostsJoin"><code>POST /api/hosts/{name}/join</code> hosts.join</h3>
 <p>Make a join code for a machine</p>
-<p>Answers a code that another computer joins with once, within ten minutes, under this name. Your jobs then run there with their secrets, so a key needs a right for this alone. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane&#39;s own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.</p>
+<p>Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane&#39;s own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>join</code>, after a recent full sign-in</dd>
+<dd>an API key with scope <code>add_machines</code>, after a recent full sign-in</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>join</code> or <code>key</code> (HTTP bearer) with scope <code>join</code></dd>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>add_machines</code> or <code>key</code> (HTTP bearer) with scope <code>add_machines</code></dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>After a lost answer</dt>

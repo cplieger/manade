@@ -29,20 +29,29 @@ func TestEachLogLineHasAName(t *testing.T) {
 		if !ok || !slices.Contains(methods, s.Sel.Name) || len(c.Args) == 0 {
 			return true
 		}
-		at := files.Position(c.Pos())
-		for _, a := range c.Args {
-			l, ok := a.(*ast.BasicLit)
-			if !ok {
-				continue
-			}
-			lines++
-			if said, err := strconv.Unquote(l.Value); err != nil || !name.MatchString(said) {
-				t.Errorf("%s: %s is no name of the form area.object.event", at, l.Value)
-			}
+		if !strings.Contains(strings.ToLower(types.ExprString(c)), "log") {
 			return true
 		}
-		if strings.Contains(strings.ToLower(types.ExprString(s.X)), "log") {
-			t.Errorf("%s: the line has no fixed name", at)
+		at, on := files.Position(c.Pos()), 0
+		switch {
+		case strings.HasSuffix(s.Sel.Name, "Context"):
+			on = 1
+		case s.Sel.Name == "Log" && strings.HasSuffix(types.ExprString(s.X), "warned"): // once a window for each key
+			on = 4
+		case strings.HasPrefix(s.Sel.Name, "Log"):
+			on = 2
+		}
+		if on >= len(c.Args) {
+			return true
+		}
+		lines++
+		l, ok := c.Args[on].(*ast.BasicLit)
+		if !ok {
+			t.Errorf("%s: the name of the line is not fixed", at)
+			return true
+		}
+		if said, err := strconv.Unquote(l.Value); err != nil || !name.MatchString(said) {
+			t.Errorf("%s: %s is no name of the form area.object.event", at, l.Value)
 		}
 		return true
 	}

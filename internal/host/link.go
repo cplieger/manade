@@ -600,7 +600,7 @@ func (l *link) joinRefused(text string) {
 	l.d.join, l.joinProblem, l.joinWait = nil, text, ""
 	l.mu.Unlock()
 	l.tell()
-	l.log.Warn("host.join.refused", "problem", text)
+	l.log.Warn("host.join.failed", "problem", text)
 }
 
 func reasonOf(err error) string {

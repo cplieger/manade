@@ -348,7 +348,7 @@ func (s *supervisor) deliverFirst(ctx context.Context, next *accepted) (hostapi.
 func (s *supervisor) firstRefusals(ctx context.Context, h *config.Host) ([]hostapi.SectionProblem, error) {
 	out, err := bootRefusals(ctx, s.seams, h)
 	if err != nil {
-		s.log.Warn("host.network_facts.read_failed", "detail", "the next boot judges the section", "error", err)
+		s.log.Warn("host.network_facts.read_failed", "detail", "the boot that follows now judges the section", "error", err)
 		return nil, nil
 	}
 	if len(out) > 0 {
@@ -609,7 +609,11 @@ func (s *supervisor) refuse(sec *hostapi.Section, sr *hostapi.SectionRefusedErro
 	hash, _ := sec.Hash()
 	s.refused = &hostapi.SectionRefusal{At: time.Now(), Hash: hash, Errors: sr.Errors}
 	s.publish()
-	s.log.Warn("host.section.refused", "detail", "the host runs the section it had", "error", textsafe.NewUntrusted(sr.Error()))
+	goesOn := "the host waits for another section"
+	if s.running != nil {
+		goesOn = "the host runs the section it had"
+	}
+	s.log.Warn("host.section.refused", "detail", goesOn, "error", textsafe.NewUntrusted(sr.Error()))
 }
 
 // publish stores the section's status for status reads; sectionMu is held.

@@ -235,7 +235,7 @@ func (n *hostNet) learnOwnOnce(ctx context.Context, p *posture) error {
 	} else if err := p.guard.refresh(ctx, func() { n.own.add(a, now) }); err != nil {
 		return err
 	} else {
-		n.log.Info("host.own_address.blocked", "addresses", n.own.held())
+		n.log.Info("host.own_address.blocked", "detail", "jobs cannot reach the addresses that this machine was seen at", "addresses", n.own.held())
 	}
 	n.own.ended(nil)
 	n.own.save(ctx)

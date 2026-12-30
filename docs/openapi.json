@@ -36040,12 +36040,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "add_machines"
             ]
           },
           {
             "key": [
-              "machines"
+              "add_machines"
             ]
           }
         ],
@@ -36055,7 +36055,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "machines"
+          "scope": "add_machines"
         },
         "x-max-body-bytes": 65536,
         "x-resend": {
@@ -38313,12 +38313,12 @@
         "security": [
           {
             "session": [
-              "join"
+              "add_machines"
             ]
           },
           {
             "key": [
-              "join"
+              "add_machines"
             ]
           }
         ],
@@ -38328,7 +38328,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "join"
+          "scope": "add_machines"
         },
         "x-resend": {
           "by": "never"
@@ -38761,7 +38761,7 @@
     },
     "/api/hosts/{name}/join": {
       "post": {
-        "description": "Answers a code that another computer joins with once, within ten minutes, under this name. Your jobs then run there with their secrets, so a key needs a right for this alone. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
+        "description": "Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
         "operationId": "hosts.join",
         "parameters": [
           {
@@ -39165,12 +39165,12 @@
         "security": [
           {
             "session": [
-              "join"
+              "add_machines"
             ]
           },
           {
             "key": [
-              "join"
+              "add_machines"
             ]
           }
         ],
@@ -39181,7 +39181,7 @@
         "x-access": {
           "class": "scoped",
           "recent_auth": "full_sign_in",
-          "scope": "join"
+          "scope": "add_machines"
         },
         "x-resend": {
           "by": "never"

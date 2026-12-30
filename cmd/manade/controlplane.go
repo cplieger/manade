@@ -218,7 +218,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	poolCtx, stopPool := context.WithCancel(ctx)
 	defer stopPool()
 	saved.restart.Store(new(func() {
-		r.log.Info("backup.restore.begun", "detail", "the control plane ends, and its next start brings back what somebody has asked for")
+		r.log.Info("controlplane.service.restarting", "detail", "somebody has asked to bring something back, which the next start does")
 		stopPool()
 	}))
 	after, stopAfter := context.WithCancel(context.WithoutCancel(ctx))
