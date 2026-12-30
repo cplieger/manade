@@ -80,7 +80,7 @@ func TestTheEventsOfAHostThatIsNotUp(t *testing.T) {
 		if n := r.m.linkErrorsOf("default"); n != 0 {
 			t.Errorf("link errors = %d, want 0", n)
 		}
-		if log := r.log.String(); strings.Contains(log, "events stream failed") {
+		if log := r.log.String(); strings.Contains(log, "pool.host_events.failed") {
 			t.Errorf("log:\n%s\nwant no warning", log)
 		}
 	})
@@ -109,7 +109,7 @@ func TestAnEventsStreamTheHostEndsIsNoLinkFailure(t *testing.T) {
 		if n := r.m.linkErrorsOf("default"); n != 0 {
 			t.Errorf("link errors = %d, want 0", n)
 		}
-		if log := r.log.String(); strings.Contains(log, "events stream failed") {
+		if log := r.log.String(); strings.Contains(log, "pool.host_events.failed") {
 			t.Errorf("log:\n%s\nwant no warning", log)
 		}
 	})
@@ -142,7 +142,7 @@ func TestOnlyALostHostIsWarnedOf(t *testing.T) {
 	r.hosts[0].set(func(f *fakeHost) { f.disconnected = true })
 	r.restart()
 	r.pass()
-	const line = "A host does not answer"
+	const line = "pool.host.no_answer"
 	if log := r.log.String(); strings.Contains(log, line) {
 		t.Errorf("log after a pass before the host connected:\n%s", log)
 	}

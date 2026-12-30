@@ -142,7 +142,7 @@ func TestASkippedHousekeepingRunMovesNoDeadline(t *testing.T) {
 	if !k.Due().Equal(due) {
 		t.Errorf("Due = %v after a skipped run, want it kept at %v", k.Due(), due)
 	}
-	if rec.CountLevel(slog.LevelInfo, "Housekeeping was skipped") != 1 {
+	if rec.CountLevel(slog.LevelInfo, "history.housekeeping.skipped") != 1 {
 		t.Errorf("no skipped line; logged %v", rec.Messages())
 	}
 	if n := rec.CountLevel(slog.LevelWarn, ""); n != 0 {

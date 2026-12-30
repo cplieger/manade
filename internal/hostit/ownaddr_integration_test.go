@@ -74,7 +74,7 @@ func TestAJobDoesNotComeHomeOverThePublicAddress(t *testing.T) {
 		{"knowing its address", "https://" + at.String() + "/", "No route to host"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := startHost(t, newControlPlane(t), []string{"MANADE_ADDRESS_ECHO=" + tc.echo, "SSL_CERT_FILE=/etc/echo.pem"},
+			h := startHost(t, newControlPlane(t), []string{"ADDRESS_ECHO=" + tc.echo, "SSL_CERT_FILE=/etc/echo.pem"},
 				"-v", cert+":/etc/echo.pem:ro")
 			if _, err := h.deliver(1, settings(`{"egress": {"internet": true}}`)); err != nil {
 				t.Fatal(err)

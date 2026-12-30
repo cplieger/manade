@@ -32,7 +32,7 @@ func stoppedBy(st *settings.State, log *slog.Logger) (out stops) {
 		found = slices.DeleteFunc(found, func(other config.Finding) bool { return other.Path == f.Path })
 		for name := range st.Settings.Hosts {
 			if f.OfHost(name) {
-				log.Error("A host takes no job until somebody saves a setting of it that this version cannot read", "host", name, "finding", f.String())
+				log.Error("settings.host.unreadable", "detail", "the host takes no job until somebody saves the setting that this version cannot read", "host", name, "finding", f.String())
 				out.hosts[name], told = true, true
 			}
 		}
@@ -43,12 +43,12 @@ func stoppedBy(st *settings.State, log *slog.Logger) (out stops) {
 	for i := range found {
 		switch f := &found[i]; {
 		case f.Stops != "":
-			log.Error("A profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
+			log.Error("settings.profile.invalid", "detail", "the profile runs nowhere until its settings are repaired", "profile", f.Stops, "finding", f.String())
 			out.profiles[f.Stops] = true
 		case f.StopsHost():
-			log.Error("A host takes no job until its settings are repaired", "finding", f.String())
+			log.Error("settings.host.invalid", "detail", "the host takes no job until its settings are repaired", "finding", f.String())
 		default:
-			log.Warn("A setting is outside what this version takes, so somebody should look at it", "finding", f.String())
+			log.Warn("settings.value.outside", "detail", "the setting is outside what this version takes, so somebody should look at it", "finding", f.String())
 		}
 	}
 	return out

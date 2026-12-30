@@ -516,7 +516,7 @@ func TestWhatJoiningKeeps(t *testing.T) {
 	join := Join{Name: "nas", CreatedAt: at, ExpiresAt: at.Add(10 * time.Minute)}
 	pin := Pin{Name: "nas", EnrolledAt: at, Key: []byte("key")}
 	if err := s.UpdateEnrol(t.Context(), func(e *EnrolTx) error {
-		return errors.Join(e.PutCA(&ca), e.PutJoin([]byte{0, 1}, &join), e.PutPin(&Pin{Name: "nas", EnrolledAt: at}), e.PutPin(&pin), e.JournalJoinTokenCreated(Actor{Kind: ActorAdminSocket}, &join))
+		return errors.Join(e.PutCA(&ca), e.PutJoin([]byte{0, 1}, &join), e.PutPin(&Pin{Name: "nas", EnrolledAt: at}), e.PutPin(&pin), e.JournalJoinTokenCreated(Actor{Kind: ActorKey}, &join))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestWhatJoiningKeeps(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, s, `journal where (action = 'join_token_created' and actor_kind = 'admin_socket') or (action = 'host_enrolled' and actor_id = 'nas' and facts ->> 'rejoin' = 'false')`); n != 2 {
+	if n := count(t, s, `journal where (action = 'join_token_created' and actor_kind = 'api_key') or (action = 'host_enrolled' and actor_id = 'nas' and facts ->> 'rejoin' = 'false')`); n != 2 {
 		t.Errorf("%d of the two journal rows", n)
 	}
 }

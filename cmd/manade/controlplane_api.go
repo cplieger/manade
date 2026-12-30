@@ -65,7 +65,7 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 		Dir: filepath.Join(r.cfg.DataDir, "tls"), TrustBundleFile: filepath.Join(r.cfg.DataDir, "tls-public", "bundle.pem"),
 		FixedName: fixedName, Logger: r.log,
 	}, hosts); err != nil {
-		r.log.Error("Nobody reaches the API until its certificates in DATA_DIR/tls are repaired and the control plane restarts; the jobs run on", "error", err)
+		r.log.Error("api.certificates.open_failed", "detail", "nobody reaches the API until the certificates in DATA_DIR/tls are repaired and the control plane restarts; the jobs run on", "error", err)
 		return p, nil
 	}
 	if p.https.Listener, err = listenAPI(ctx, httpserver.ListenSetting{Name: "LISTEN_ADDR", Addr: r.cfg.Addr}, p.certs); err != nil {
@@ -109,7 +109,7 @@ func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *
 		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Older: saved.calls.Found, Log: r.log})
 	}
 	if err != nil {
-		r.log.Error("Nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)
+		r.log.Error("signin.accounts.open_failed", "detail", "nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)
 		return nil, httpserver.CredentialNames{}, nil
 	}
 	p.people = people
@@ -189,7 +189,7 @@ func (p *apiPorts) run(ctx context.Context) error {
 // end is close for a control plane that stops.
 func (p *apiPorts) end(ctx context.Context, log *slog.Logger) {
 	if err := p.close(ctx); err != nil {
-		log.Error("The control plane's API did not close cleanly", "error", err)
+		log.Error("api.service.close_failed", "error", err)
 	}
 }
 

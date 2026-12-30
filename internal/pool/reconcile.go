@@ -129,7 +129,7 @@ func (g *generation) watchEvents(ctx context.Context, i int) {
 		if err != nil && !errors.Is(err, errDisconnected) && !notUp(err) {
 			g.d.Metrics.HostLinkError(g.hosts[i].cfg.Name)
 			if !failing {
-				g.log.Warn("A host's events stream failed, so its exits wait for the next pass", "host", g.hosts[i].cfg.Name, "error", err)
+				g.log.Warn("pool.host_events.failed", "detail", "the ends of its runners wait for the next pass", "host", g.hosts[i].cfg.Name, "error", err)
 				failing = true
 			}
 		}
@@ -444,7 +444,7 @@ func (g *generation) planUnheld(i int, b *book, lr *hostapi.Runner, inst string,
 	case lr.State == hostapi.StateExited || lr.State == hostapi.StateFailed || st.ending:
 		return &action{kind: actStray, lr: *lr}
 	case g.now().Sub(st.created) > g.lifetime(st.profile):
-		g.log.Warn("A runner of no scale set the settings hold passed its max_lifetime, so it is removed", "host", g.hosts[i].cfg.Name,
+		g.log.Warn("pool.runner.outlived", "detail", "no scale set of the settings holds it and it passed its max_lifetime_ms, so it is removed", "host", g.hosts[i].cfg.Name,
 			"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
 		return &action{kind: actStray, lr: *lr}
 	case st.recheck && (!st.busy || g.scopeConfig(lr.Scope) != nil) && lr.State == hostapi.StateRunning:
@@ -581,7 +581,7 @@ func (g *generation) closeExited(ctx context.Context, a *action) {
 	if unclean(a.reason) {
 		level = slog.LevelWarn
 	}
-	g.log.Log(ctx, level, "A runner ended", "host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name,
+	g.log.Log(ctx, level, "pool.runner.ended", "host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name,
 		"reason", string(a.reason), "exit_code", code, "oom", a.lr.OOMKilled, "duration", a.lr.ExitedAt.Sub(a.lr.StartedAt).Round(time.Second).String())
 }
 
@@ -595,7 +595,7 @@ func (g *generation) failStart(ctx context.Context, a *action) {
 	g.mu.Unlock()
 	if first {
 		g.d.Metrics.RunnerStarted(g.hosts[h].cfg.Name, a.b.ss, false)
-		g.log.Warn("A host failed a runner's start, so its registration and entry are removed", "host", g.hosts[h].cfg.Name,
+		g.log.Warn("pool.runner.start_failed", "detail", "its registration and its entry are removed", "host", g.hosts[h].cfg.Name,
 			"scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "reason", textsafe.SanitizeSingleLineBounded(a.lr.Reason, 512))
 	}
 	g.unregister(ctx, a.b.ss.Scope, a.r.name, a.r.id)
@@ -620,13 +620,13 @@ func (g *generation) closeGone(ctx context.Context, a *action) {
 			g.d.Metrics.RunnerStarted(name, a.b.ss, false)
 		}
 		g.mu.Unlock()
-		g.log.Warn("A host restarted before it held a runner, so its registration is removed", "host", name,
+		g.log.Warn("pool.runner.never_held", "detail", "the host restarted before it held the runner, so its registration is removed", "host", name,
 			"scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 		g.unregister(ctx, a.b.ss.Scope, a.r.name, a.r.id)
 		return
 	}
 	g.closeRecord(ctx, a.b, a.r, a.reason, true, nil)
-	g.log.Warn("A host restarted and no longer lists a runner, so its record is closed", "host", name,
+	g.log.Warn("pool.runner.lost_in_restart", "detail", "the host no longer lists it, so its record is closed", "host", name,
 		"scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "reason", string(a.reason))
 }
 
@@ -642,7 +642,7 @@ func (g *generation) closeDropped(ctx context.Context, a *action) {
 	if !failed {
 		g.closeRecord(ctx, a.b, a.r, a.reason, a.reason != exitIdle, nil)
 	}
-	g.log.Info("A host no longer lists a runner, so its record is closed", "host", g.hosts[a.r.host].cfg.Name,
+	g.log.Info("pool.runner.gone", "detail", "the host no longer lists it, so its record is closed", "host", g.hosts[a.r.host].cfg.Name,
 		"scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "reason", string(a.reason))
 }
 
@@ -682,7 +682,7 @@ func (g *generation) retire(ctx context.Context, a *action) {
 		return
 	case err != nil:
 		if ctx.Err() == nil {
-			g.log.Warn("Removing an idle runner's registration failed, so the pass retries it", "scope", a.b.ss.Name, "runner", a.r.name, "error", err)
+			g.log.Warn("pool.runner.deregister_failed", "detail", "the next pass tries again", "scope", a.b.ss.Name, "runner", a.r.name, "error", err)
 		}
 		return
 	}
@@ -693,7 +693,7 @@ func (g *generation) retire(ctx context.Context, a *action) {
 		return
 	}
 	g.closeRecord(ctx, a.b, a.r, exitIdle, false, nil)
-	g.log.Info("Removed an idle runner", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
+	g.log.Info("pool.runner.idle_removed", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 }
 
 // expire removes a runner past its profile's max_lifetime, or one whose job somebody
@@ -708,10 +708,10 @@ func (g *generation) expire(ctx context.Context, a *action) {
 	}
 	g.closeRecord(ctx, a.b, a.r, reason, true, nil)
 	if reason == exitStopped {
-		g.log.Info("A job was ended as somebody asked", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
+		g.log.Info("job.run.stopped", "detail", "somebody asked for it", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 		return
 	}
-	g.log.Warn("A runner passed its profile's max_lifetime, so it was removed", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
+	g.log.Warn("pool.runner.outlived", "detail", "it passed the max_lifetime_ms of its profile, so it was removed", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 }
 
 // exited hands a runner's end to the run history; an idle runner held no
@@ -741,7 +741,7 @@ func (g *generation) endContainer(ctx context.Context, h int, lr *hostapi.Runner
 	if keep {
 		var err error
 		if ev.log, err = g.api(h).Logs(ctx, name, tailLines); err != nil && ctx.Err() == nil {
-			g.log.Warn("Reading an ended runner's log failed, so its run keeps no log tail", "host", g.hosts[h].cfg.Name, "runner", name, "error", err)
+			g.log.Warn("pool.runner.log_read_failed", "detail", "the run keeps no end of its log", "host", g.hosts[h].cfg.Name, "runner", name, "error", err)
 		}
 	}
 	diag, ok := g.removeKeeping(ctx, h, name, keep)
@@ -762,7 +762,7 @@ func (g *generation) removeKeeping(ctx context.Context, h int, name string, diag
 	if err != nil {
 		if ctx.Err() == nil && !errors.Is(err, errDisconnected) {
 			g.d.Metrics.HostLinkError(g.hosts[h].cfg.Name)
-			g.log.Warn("Removing a runner failed, so the pass retries it", "host", g.hosts[h].cfg.Name, "runner", name, "error", err)
+			g.log.Warn("pool.runner.remove_failed", "detail", "the next pass tries again", "host", g.hosts[h].cfg.Name, "runner", name, "error", err)
 		}
 		return nil, false
 	}

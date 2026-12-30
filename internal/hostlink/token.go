@@ -13,10 +13,10 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-// tokenPrefix names the join token's format.
+// tokenPrefix names the join code's format.
 const tokenPrefix = "manade-join-1." //nolint:gosec // G101: a format prefix, not a credential
 
-// Token is a join token: the host's name, the address it dials first, the
+// Token is a join code: the host's name, the address it dials first, the
 // SHA-256 of the pool CA's public key it checks the control plane by, and
 // the random secret it spends at /enrol.
 type Token struct {
@@ -50,7 +50,7 @@ func (t *Token) String() string {
 }
 
 // errToken is every refusal of a token string; it never quotes the input.
-var errToken = errors.New("not a manade join token")
+var errToken = errors.New("not a manade join code")
 
 // ParseToken parses a token String made, around any surrounding space.
 func ParseToken(s string) (Token, error) {

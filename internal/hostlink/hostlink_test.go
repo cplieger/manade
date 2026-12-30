@@ -216,11 +216,11 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	}
 	_ = r.link(t, "nas", replacing).Close()
 	want := map[string]map[string]string{
-		"A host connected": {"host": "nas", "build": "v1 gnp.exe", "instance": "i1 forged", "section": "7 x"},
+		"link.host.connected": {"host": "nas", "build": "v1 gnp.exe", "instance": "i1 forged", "section": "7 x"},
 		replacedMsg: {
 			"host": "nas", "instance": "i2 x", "replaced_instance": "i1 forged",
 		},
-		"A host disconnected": {"host": "nas", "instance": "i2 x"},
+		"link.host.disconnected": {"host": "nas", "instance": "i2 x"},
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for len(want) > 0 && time.Now().Before(deadline) {
@@ -248,7 +248,7 @@ func TestPeerTextIsLoggedClean(t *testing.T) {
 	}
 }
 
-const replacedMsg = "A host connected under a name that was already connected, and the newer connection replaces the older; two hosts holding one identity make it flap"
+const replacedMsg = "link.host.replaced"
 
 // TestReplacedConnectionWarnsOncePerNamePerWindow replaces one name's
 // connection three times in a window and once after it, and another name's
@@ -801,7 +801,7 @@ func TestTheUplinkLogsNoTarget(t *testing.T) {
 	})
 	r.link(t, "canaryhost", "i1")
 	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(logs.String(), "The host is connected to the control plane") {
+	for !strings.Contains(logs.String(), "link.controlplane.connected") {
 		if time.Now().After(deadline) {
 			t.Fatalf("no connected line in:\n%s", logs.String())
 		}

@@ -150,7 +150,7 @@ func (l *admitListener) loop(ctx context.Context) {
 			return
 		case err != nil:
 			pause = min(max(2*pause, 5*time.Millisecond), time.Second)
-			l.s.log.Warn("The TLS host listener could not accept a connection; it tries again", "cause", acceptCause(err))
+			l.s.log.Warn("link.listener.accept_failed", "detail", "it tries again", "cause", acceptCause(err))
 			t := time.NewTimer(pause)
 			select {
 			case <-t.C:
@@ -184,7 +184,7 @@ func (l *admitListener) admit(ctx context.Context, raw net.Conn) {
 	cancel()
 	if err != nil {
 		_ = c.Close()
-		l.s.log.Debug("A host's TLS handshake failed", "remote", raw.RemoteAddr().String(), "error", connerr.Wrap("the handshake", err))
+		l.s.log.Debug("link.handshake.failed", "remote", raw.RemoteAddr().String(), "error", connerr.Wrap("the handshake", err))
 		return
 	}
 	cs := c.ConnectionState()
@@ -198,7 +198,7 @@ func (l *admitListener) admit(ctx context.Context, raw net.Conn) {
 		}
 		if err != nil {
 			_ = c.Close()
-			l.s.log.Info("A host's connection was refused after its handshake", "host", textsafe.NewUntrusted(name), "error", err)
+			l.s.log.Info("link.host.refused", "host", textsafe.NewUntrusted(name), "error", err)
 			return
 		}
 	}
@@ -277,7 +277,7 @@ func (c *trackedConn) expire() {
 		return
 	}
 	_ = c.Close()
-	c.s.log.Info("A host's connection was closed at the expiry of the certificate it presented", "host", textsafe.NewUntrusted(c.name), "not_after", c.deadline)
+	c.s.log.Info("link.host.certificate_expired", "detail", "the connection was closed", "host", textsafe.NewUntrusted(c.name), "not_after", c.deadline)
 }
 
 func (c *trackedConn) Close() error {

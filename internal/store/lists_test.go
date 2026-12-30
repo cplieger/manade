@@ -126,7 +126,7 @@ func TestTheOpenRuns(t *testing.T) {
 	}
 }
 
-// A join token that somebody cancels is gone, and one that was used stays. The journal
+// A join code that somebody cancels is gone, and one that was used stays. The journal
 // has a line only where there was one.
 func TestAJoinTokenIsCancelled(t *testing.T) {
 	s := newStore(t)

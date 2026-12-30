@@ -59,9 +59,9 @@ func askEcho(ctx context.Context, echo echoFunc, network, url string) (netip.Add
 	body, err := echo(ctx, network, url)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return netip.Addr{}, errors.New("MANADE_ADDRESS_ECHO did not answer in time")
+			return netip.Addr{}, errors.New("ADDRESS_ECHO did not answer in time")
 		}
-		return netip.Addr{}, fmt.Errorf("MANADE_ADDRESS_ECHO could not be reached over %s", map[string]string{"tcp4": "IPv4", "tcp6": "IPv6"}[network])
+		return netip.Addr{}, fmt.Errorf("ADDRESS_ECHO could not be reached over %s", map[string]string{"tcp4": "IPv4", "tcp6": "IPv6"}[network])
 	}
 	sc := bufio.NewScanner(bytes.NewReader(body))
 	for sc.Scan() {
@@ -71,11 +71,11 @@ func askEcho(ctx context.Context, echo echoFunc, network, url string) (netip.Add
 		}
 		a, err := netip.ParseAddr(v)
 		if err != nil {
-			return netip.Addr{}, errors.New("MANADE_ADDRESS_ECHO answered an ip= line that is not an address")
+			return netip.Addr{}, errors.New("ADDRESS_ECHO answered an ip= line that is not an address")
 		}
 		return a.Unmap(), nil
 	}
-	return netip.Addr{}, errors.New("MANADE_ADDRESS_ECHO answered no ip= line")
+	return netip.Addr{}, errors.New("ADDRESS_ECHO answered no ip= line")
 }
 
 // ask64 asks echo at url over IPv6 and answers the /64 of the address it
@@ -86,9 +86,9 @@ func ask64(ctx context.Context, echo echoFunc, url string) (netip.Prefix, error)
 	case err != nil:
 		return netip.Prefix{}, err
 	case a.Is4():
-		return netip.Prefix{}, errors.New("MANADE_ADDRESS_ECHO answered an IPv4 address, so the machine's /64 is unknown; give the host IPv6 egress or set a MANADE_ADDRESS_ECHO that answers over IPv6")
+		return netip.Prefix{}, errors.New("ADDRESS_ECHO answered an IPv4 address, so the machine's /64 is unknown; give the host IPv6 egress or set an ADDRESS_ECHO that answers over IPv6")
 	case !globalUnicast6.Contains(a):
-		return netip.Prefix{}, errors.New("MANADE_ADDRESS_ECHO answered an address that is not a global IPv6 address")
+		return netip.Prefix{}, errors.New("ADDRESS_ECHO answered an address that is not a global IPv6 address")
 	}
 	return netip.PrefixFrom(a, 64).Masked(), nil
 }
@@ -135,7 +135,7 @@ func (n *hostNet) learnOnce(ctx context.Context, p *posture) error {
 	next := &learned64{prefix: got}
 	switch {
 	case err != nil:
-		n.log.Warn("The machine's IPv6 /64 was not learned; job IPv6 stays dropped until it is", "error", err)
+		n.log.Warn("host.ipv6_prefix.learn_failed", "detail", "the IPv6 of jobs stays dropped until the machine's /64 is known", "error", err)
 		next = &learned64{err: err}
 		if !old.prefix.IsValid() {
 			p.self64.Store(next)
@@ -144,7 +144,7 @@ func (n *hostNet) learnOnce(ctx context.Context, p *posture) error {
 	case got == old.prefix:
 		return nil
 	default:
-		n.log.Info("Learned the machine's IPv6 /64", "prefix", got, "was", old.prefix)
+		n.log.Info("host.ipv6_prefix.learned", "prefix", got, "was", old.prefix)
 	}
 	err = p.guard.refresh(ctx, func() { p.self64.Store(next) })
 	if ctx.Err() != nil {

@@ -14,8 +14,10 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 )
 
-// AdminSocket is ADMIN_SOCKET, "" for the usual place.
-func AdminSocket() string { return envx.String(envx.K("ADMIN_SOCKET")) }
+// AdminSocket is ADMIN_SOCKET, or its usual place, in the directory the image makes for it.
+func AdminSocket() string {
+	return cmp.Or(envx.String(envx.K("ADMIN_SOCKET")), "/run/manade/admin.sock")
+}
 
 // The listeners' addresses while nothing sets them, of manade's block in cplieger/ci's
 // ports.yaml.
@@ -45,10 +47,10 @@ type ControlPlane struct {
 	OpsAddr string
 	// HostsAddr is the TLS host listener's address, empty for none.
 	HostsAddr string
-	// HostsSocket and AdminSocket are the sockets for the hosts on this machine and
-	// for `manade admin`, "" for the usual place.
+	// HostsSocket is the socket for the hosts on this machine, "" for the usual place, and
+	// AdminSocket that of `manade admin`.
 	HostsSocket, AdminSocket string
-	// KeyPath is the key file's absolute path, DATA_DIR/keys/key unset.
+	// KeyPath is the key file's absolute path, DATA_DIR/keys/manade.key unset.
 	KeyPath string
 	// AllowedHosts are ALLOWED_HOSTS's entries, blanks kept so a position
 	// counts the operator's commas; internal/hostcheck parses them. They are for the
@@ -69,7 +71,7 @@ func LoadControlPlane() (*ControlPlane, error) {
 	}
 	// A directory of its own, which sealed's Create makes at 0700, whatever
 	// the mode of the volume.
-	cp.KeyPath = cmp.Or(envx.String(envx.K("KEY_PATH")), filepath.Join(cp.DataDir, "keys", "key"))
+	cp.KeyPath = cmp.Or(envx.String(envx.K("KEY_PATH")), filepath.Join(cp.DataDir, "keys", "manade.key"))
 	var errs []error
 	if !filepath.IsAbs(cp.DataDir) {
 		errs = append(errs, errors.New("config: DATA_DIR: want an absolute path"))

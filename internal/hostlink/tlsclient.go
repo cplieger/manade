@@ -66,7 +66,7 @@ func IssuedCA(der []byte, caKey [32]byte) (*x509.Certificate, error) {
 		return nil, &AnswerError{Reason: "its CA certificate does not parse"}
 	}
 	if !ca.IsCA || sha256.Sum256(ca.RawSubjectPublicKeyInfo) != caKey {
-		return nil, &AnswerError{Reason: "its CA certificate is not this token's certificate authority"}
+		return nil, &AnswerError{Reason: "its CA certificate is not this code's certificate authority"}
 	}
 	return ca, nil
 }

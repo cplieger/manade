@@ -371,7 +371,7 @@ func (r *runnerSet) follow(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		r.log.Warn("The host daemon's events stream ended; it is opened again", "error", err)
+		r.log.Warn("host.docker_events.ended", "detail", "the stream is opened again", "error", err)
 		if !sleep(ctx, eventsRetry) {
 			return
 		}
@@ -429,7 +429,7 @@ func (r *runnerSet) exited(ctx context.Context, id string) {
 	defer r.mu.Unlock()
 	defer r.endRead(begun)
 	if err != nil {
-		r.log.Warn("Reading an exited runner's container failed; the next list reads it", "container", id, "error", err)
+		r.log.Warn("runner.exit.read_failed", "detail", "the next list reads it", "container", id, "error", err)
 		return
 	}
 	if !ok || !r.putNewer(c, begun) {
@@ -513,7 +513,7 @@ func (r *runnerSet) endRead(begun uint64) {
 // whether the space hold's wait is over.
 func (r *runnerSet) sync(ctx context.Context) {
 	if err := r.refresh(ctx); err != nil {
-		r.log.Warn("Listing the host's runner containers failed", "error", err)
+		r.log.Warn("runner.containers.list_failed", "error", err)
 		return
 	}
 	r.publishAll()
@@ -665,7 +665,7 @@ func (r *runnerSet) liftOnExit() {
 
 // lift ends the space hold; r.mu is held.
 func (r *runnerSet) lift(why string) {
-	r.log.Info("The starts held for space go on", "why", why)
+	r.log.Info("host.space_hold.lifted", "why", why)
 	r.space = nil
 }
 
@@ -708,13 +708,13 @@ func (r *runnerSet) measure(h *spaceHold) {
 			base = baselineRead
 			break
 		}
-		r.log.Warn("Reading the data volume's free space failed", "error", err)
+		r.log.Warn("host.free_space.read_failed", "error", err)
 		if i < freeReads-1 && !sleep(r.base, freeReadGap) {
 			break
 		}
 	}
 	if base == baselineUnread {
-		r.log.Warn("The space hold has no free-space reading; the next tidy pass that ends with no runner running lifts it")
+		r.log.Warn("host.space_hold.unmeasured", "detail", "the next tidy pass that ends with no runner running lifts the hold")
 	}
 	r.mu.Lock()
 	h.free, h.base = free, base
@@ -744,7 +744,7 @@ func (r *runnerSet) tidied() {
 		return
 	}
 	if err := r.refresh(r.base); err != nil {
-		r.log.Warn("Listing the host's runner containers after the tidy pass failed; the last list decides", "error", err)
+		r.log.Warn("runner.containers.list_failed", "detail", "the last list decides", "error", err)
 	}
 	r.checkFreed(true)
 }
@@ -774,7 +774,7 @@ func (r *runnerSet) checkFreed(afterPass bool) {
 		}
 	case baselineRead:
 		if err != nil {
-			r.log.Warn("Reading the data volume's free space failed; the space hold stands", "error", err)
+			r.log.Warn("host.free_space.read_failed", "detail", "the space hold stands", "error", err)
 		} else if free >= h.free+r.spaceMargin() {
 			r.lift("the data volume has more free space, with no runner running")
 		}
@@ -1103,7 +1103,7 @@ func (r *runnerSet) notReady(profile string) error {
 // failRecord fails rr with reason; r.mu is held.
 func (r *runnerSet) failRecord(rr *record, reason string) {
 	rr.rec.State, rr.rec.Reason = hostapi.RecordFailed, reason
-	r.log.Warn("A runner failed to start", "runner", rr.rec.Request.RunnerName, "profile", rr.profile.Name, "reason", reason)
+	r.log.Warn("runner.start.failed", "runner", rr.rec.Request.RunnerName, "profile", rr.profile.Name, "reason", reason)
 }
 
 // setState moves rr on and publishes it, unless its DELETE dropped it.
@@ -1154,7 +1154,7 @@ func (r *runnerSet) build(ctx context.Context, rr *record, spec *jobspec.Host, r
 			r.failed(ctx, rr, res, "start")
 			return
 		default:
-			r.log.Warn("A runner's start has not answered; it is issued again if its container has not started", "runner", run.Name, "error", res.Err)
+			r.log.Warn("runner.start.no_answer", "detail", "it is issued again if its container has not started", "runner", run.Name, "error", res.Err)
 			if !r.awaitStart(ctx, rr, id) {
 				return
 			}
@@ -1184,7 +1184,7 @@ func (r *runnerSet) awaitStart(ctx context.Context, rr *record, id string) bool 
 		state, found, err := r.inspect(ctx, id)
 		switch {
 		case err != nil:
-			r.log.Warn("Reading a runner's container after a start that has not answered failed; it is read again", "runner", rr.rec.Request.RunnerName, "error", err)
+			r.log.Warn("runner.container.read_failed", "detail", "it is read again", "runner", rr.rec.Request.RunnerName, "error", err)
 		case !found:
 			r.mu.Lock()
 			r.drop(rr.rec.Request.RunnerName)
@@ -1219,7 +1219,7 @@ func (r *runnerSet) create(ctx context.Context, rr *record, req *docker.CreateRe
 			r.failed(ctx, rr, res, "create")
 			return "", false
 		default:
-			r.log.Warn("A runner's create has not answered; it is made again", "runner", run.Name, "error", res.Err)
+			r.log.Warn("runner.create.no_answer", "detail", "it is made again", "runner", run.Name, "error", res.Err)
 			if !sleep(ctx, pendingRetry) {
 				return "", false
 			}
@@ -1285,7 +1285,7 @@ func (r *runnerSet) removeFailed(ctx context.Context, rr *record, id string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), docker.CallTimeout)
 	defer cancel()
 	if err := r.daemon.RemoveOwned(ctx, id); err != nil {
-		r.log.Warn("Removing a failed runner's container failed; it is listed as an orphan", "runner", name, "error", err)
+		r.log.Warn("runner.container.remove_failed", "detail", "it is listed as an orphan", "runner", name, "error", err)
 		return
 	}
 	r.mu.Lock()
@@ -1329,7 +1329,7 @@ func (r *runnerSet) remove(ctx context.Context, name string, diag bool) ([]byte,
 	r.meter.forget(name)
 	if vol != "" {
 		if err := r.daemon.RemoveOwnedVolume(ctx, vol); err != nil {
-			r.log.Warn("Removing a deleted runner's docker volume failed; the tidy pass removes it", "runner", name, "error", err)
+			r.log.Warn("runner.volume.remove_failed", "detail", "the tidy pass removes it", "runner", name, "error", err)
 		}
 	}
 	return tar, nil
@@ -1366,13 +1366,13 @@ func (r *runnerSet) copyDiag(ctx context.Context, ctr *docker.Container) []byte 
 	name := ctr.Config.Labels[jobspec.LabelRunner]
 	dir := ctr.Config.Labels[docker.LabelAgentDiagnostics]
 	if dir == "" {
-		r.log.Warn("A deleted runner's container names no diagnostics directory, so none is copied", "runner", name)
+		r.log.Warn("runner.diagnostics.missing", "detail", "the container names no diagnostics directory, so none is copied", "runner", name)
 		return nil
 	}
 	var buf bytes.Buffer
 	found, err := r.daemon.CopyArchive(ctx, ctr.ID, dir, &buf, hostapi.DiagLimit)
 	if err != nil {
-		r.log.Warn("Copying a deleted runner's diagnostics directory failed", "runner", name, "error", err)
+		r.log.Warn("runner.diagnostics.copy_failed", "runner", name, "error", err)
 		return nil
 	}
 	if !found {

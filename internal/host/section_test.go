@@ -597,7 +597,7 @@ func TestARefusalIsLoggedClean(t *testing.T) {
 	if err := json.Unmarshal(logs.Bytes(), &rec); err != nil || strings.Count(logs.String(), "\n") != 1 {
 		t.Fatalf("logs = %q (%v), want one JSON line", logs.String(), err)
 	}
-	if rec.Msg != "The host refused a section and runs the one it had" || rec.Error != "the host refused the section: network: unknown" {
+	if rec.Msg != "host.section.refused" || rec.Error != "the host refused the section: network: unknown" {
 		t.Errorf("logged %+v, want the refusal at the object, with no key", rec)
 	}
 }

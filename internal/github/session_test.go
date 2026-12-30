@@ -187,7 +187,7 @@ func TestListenBootConflict(t *testing.T) {
 			if n := len(*lf.waits); n != tc.conflicts || slices.ContainsFunc(*lf.waits, func(d time.Duration) bool { return d != 5*time.Second }) {
 				t.Errorf("waits = %v, want %d of 5 seconds", *lf.waits, tc.conflicts)
 			}
-			if n := lf.rec.CountLevel(slog.LevelError, "holds the scale set's session"); n != errs {
+			if n := lf.rec.CountLevel(slog.LevelError, "github.session.held_elsewhere"); n != errs {
 				t.Errorf("held ERROR lines = %d, want %d", n, errs)
 			}
 			if v := sample(t, lf.m, `manade_github_errors_total{op="session"}`); v != float64(tc.conflicts) {
@@ -229,16 +229,16 @@ func TestListenReplacesAfterGap(t *testing.T) {
 				t.Errorf("creates, closes = %d, %d; want 4 (the first, two conflicts, the reopen) and 2", b.creates, b.closes)
 			}
 		})
-		if n := lf.rec.CountLevel(slog.LevelWarn, "already lapsed"); n != 2 {
+		if n := lf.rec.CountLevel(slog.LevelWarn, "github.session.lapsed"); n != 2 {
 			t.Errorf("lapsed-close WARN lines = %d, want 2", n)
 		}
 		if v := sample(t, lf.m, `manade_github_errors_total{op="session"}`); v != 2 {
 			t.Errorf("session errors = %v, want the 2 conflicts and no close", v)
 		}
-		if n := lf.rec.CountLevel(slog.LevelError, "holds the scale set's session"); n != 1 {
+		if n := lf.rec.CountLevel(slog.LevelError, "github.session.held_elsewhere"); n != 1 {
 			t.Errorf("held ERROR lines = %d, want 1", n)
 		}
-		if !lf.rec.HasAttr("no longer held elsewhere", "duration", "10s") {
+		if !lf.rec.HasAttr("github.session.taken_back", "duration", "10s") {
 			t.Errorf("logs = %v, want the held state's end line after its two 5-second retries", lf.rec.Messages())
 		}
 		if len(lf.h.opened) != 2 {
@@ -285,10 +285,10 @@ func TestListenPollFailure(t *testing.T) {
 	if v := sample(t, lf.m, `manade_github_errors_total{op="poll"}`); v != 2 {
 		t.Errorf("poll errors = %v, want 2", v)
 	}
-	if n := lf.rec.CountLevel(slog.LevelWarn, "Polls are failing"); n != 1 {
+	if n := lf.rec.CountLevel(slog.LevelWarn, "github.poll.failed"); n != 1 {
 		t.Errorf("failing WARN lines = %d, want 1 while the state stands", n)
 	}
-	if n := lf.rec.CountLevel(slog.LevelInfo, "Polls recovered"); n != 1 || !lf.rec.HasAttr("Polls recovered", "duration", "10s") {
+	if n := lf.rec.CountLevel(slog.LevelInfo, "github.poll.recovered"); n != 1 || !lf.rec.HasAttr("github.poll.recovered", "duration", "10s") {
 		t.Errorf("recovered INFO lines = %d, want 1 with the 10 seconds of failures", n)
 	}
 	if !slices.Equal(*lf.waits, []time.Duration{5 * time.Second, 5 * time.Second}) {
@@ -336,7 +336,7 @@ func TestListenDropsALatePoll(t *testing.T) {
 	if len(*lf.waits) != 0 {
 		t.Errorf("waits = %v, want the replacement at once", *lf.waits)
 	}
-	if !lf.rec.HasAttr("Polls recovered", "duration", "0s") || lf.rec.CountLevel(slog.LevelWarn, "Polls are failing") != 1 {
+	if !lf.rec.HasAttr("github.poll.recovered", "duration", "0s") || lf.rec.CountLevel(slog.LevelWarn, "github.poll.failed") != 1 {
 		t.Errorf("logs = %v, want the late poll logged as a failure, then recovered", lf.rec.Messages())
 	}
 }
@@ -644,7 +644,7 @@ func TestListenReportsALostScaleSet(t *testing.T) {
 	if len(*lf.waits) != 0 {
 		t.Errorf("waits = %v, want no retry of a lost scale set", *lf.waits)
 	}
-	if n := lf.rec.CountLevel(slog.LevelWarn, "no longer has the scale set"); n != 1 {
+	if n := lf.rec.CountLevel(slog.LevelWarn, "github.scale_set.gone"); n != 1 {
 		t.Errorf("lost WARN lines = %d, want 1", n)
 	}
 }

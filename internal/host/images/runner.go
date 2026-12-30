@@ -45,9 +45,9 @@ func (m *Manager) noteRunner(ctx context.Context, img *docker.Image, profiles []
 	case ctx.Err() != nil:
 		return
 	case err != nil:
-		m.log.Warn("The version of GitHub's runner in an image could not be read, so it is read again in an hour", "id", img.ID, "error", err)
+		m.log.Warn("image.runner_version.read_failed", "detail", "it is read again in an hour", "id", img.ID, "error", err)
 	case version == "":
-		m.log.Info("An image does not say which version of GitHub's runner it has, so nobody hears when GitHub takes that no more", "id", img.ID)
+		m.log.Info("image.runner_version.missing", "detail", "the image does not say which version of GitHub's runner it has, so nobody hears when GitHub takes that no more", "id", img.ID)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

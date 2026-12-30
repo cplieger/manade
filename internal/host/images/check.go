@@ -53,7 +53,7 @@ func (m *Manager) check(ctx context.Context, r *ref) {
 	now := time.Now()
 	if err != nil {
 		class := failureOf(err)
-		m.log.Warn("Bringing a profile's image into service failed, so any image already checked stays in service",
+		m.log.Warn("image.service.failed", "detail", "any image already checked stays in service",
 			"profiles", profileNames(r), "failure", class)
 		for _, p := range r.profiles {
 			p.fail(now, class)
@@ -117,7 +117,7 @@ func (m *Manager) gone(r *ref) {
 		if p.id != "" {
 			p.id, p.digest, p.missing, p.agent = "", "", true, agent{}
 			p.fail(now, failureGone)
-			m.log.Warn("A profile's image is gone from the host's daemon, so it is pulled again", "profile", p.cfg.Name)
+			m.log.Warn("image.file.gone", "detail", "it is pulled again", "profile", p.cfg.Name)
 		}
 	}
 }
@@ -171,12 +171,12 @@ func (m *Manager) admit(ctx context.Context, r *ref, img *docker.Image, good boo
 		case err != nil:
 			class := failureOf(err)
 			p.fail(time.Now(), class)
-			m.log.Warn("A profile's image failed its check, so the image already in service stays", "profile", p.cfg.Name, "id", img.ID, "failure", class)
+			m.log.Warn("image.check.failed", "detail", "the image already in service stays", "profile", p.cfg.Name, "id", img.ID, "failure", class)
 		case current == img.ID:
 			p.digest = digest
 		default:
 			p.id, p.digest, p.missing, p.agent = img.ID, digest, false, ag
-			m.log.Info("A profile's image is in service", "profile", p.cfg.Name, "id", img.ID)
+			m.log.Info("image.service.changed", "profile", p.cfg.Name, "id", img.ID)
 		}
 		if err == nil && good {
 			p.checkedAt = time.Now()
@@ -284,7 +284,7 @@ func (m *Manager) removeQuietly(ctx context.Context, id string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
 	if err := m.daemon.RemoveOwned(ctx, id); err != nil {
-		m.log.Warn("Removing an image check's container failed, so the tidy pass removes it", "container", id, "err", err)
+		m.log.Warn("image.check.remove_failed", "detail", "the tidy pass removes its container", "container", id, "error", err)
 	}
 }
 

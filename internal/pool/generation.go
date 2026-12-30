@@ -386,7 +386,7 @@ func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 	defer g.mu.Unlock()
 	if err != nil {
 		if sc.ensureErr == nil && ctx.Err() == nil && !errors.Is(err, errNoCredential) && !errors.Is(err, errUnproven) {
-			g.log.Warn("Ensuring a scope's scale sets failed, so the pool tries again every minute", "scope", sc.cfg.Name, "error", err)
+			g.log.Warn("pool.scale_sets.ensure_failed", "detail", "the pool tries again every minute", "scope", sc.cfg.Name, "error", err)
 		}
 		sc.ensureErr = err
 		return
@@ -411,7 +411,7 @@ func (g *generation) ensureScope(ctx, ectx context.Context, sc *scope) {
 func (g *generation) heldBack(sc *scope, taken map[string]github.Taken) {
 	for profile, other := range taken {
 		if sc.taken[profile] != other {
-			g.log.Error("Something manade did not make has the name of its scale set or runner group at GitHub, so the profile waits there",
+			g.log.Error("pool.scale_set.name_taken", "detail", "something that manade did not make has the name of its scale set or runner group at GitHub, so the profile waits there",
 				"scope", sc.cfg.Name, "profile", profile, "name", other.Name, "id", other.ID, "runner_group", other.Group)
 		}
 	}

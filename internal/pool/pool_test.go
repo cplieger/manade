@@ -709,7 +709,7 @@ func TestAProbeOfAnOldPolicyDecidesNothing(t *testing.T) {
 		if got := proofs(r); got != before {
 			t.Errorf("%d proofs recorded, want %d", got, before)
 		}
-		if strings.Contains(r.log.String(), "failed its egress proof") {
+		if strings.Contains(r.log.String(), "pool.host.proof_failed") {
 			t.Errorf("the log names a failed proof:\n%s", r.log.String())
 		}
 		r.p.passHost(t.Context(), 0)

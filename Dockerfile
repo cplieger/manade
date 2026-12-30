@@ -8,6 +8,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
+COPY docs/ docs/
 # The release passes its tag; a stable tag makes the pool run the stable
 # runner images, any other value their dev tags.
 ARG BUILD_VERSION=dev

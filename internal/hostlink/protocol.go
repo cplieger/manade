@@ -60,7 +60,7 @@ const refusalLimit = 4 << 10
 
 // Hello is what a host says about itself in its upgrade request.
 type Hello struct {
-	// Name is the host's name, MANADE_HOST.
+	// Name is the host's name, HOST_NAME.
 	Name string
 	// Build is the host's build version.
 	Build string

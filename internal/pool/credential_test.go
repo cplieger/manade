@@ -31,7 +31,7 @@ func TestNoCredentialBootsAndACredentialServes(t *testing.T) {
 	if n := len(r.p.servedSets()); n != 0 {
 		t.Errorf("sessions wanted = %d, want none with no credential", n)
 	}
-	if strings.Contains(r.log.String(), "Ensuring a scope's scale sets failed") {
+	if strings.Contains(r.log.String(), "pool.scale_sets.ensure_failed") {
 		t.Error("a missing credential was logged as a failed ensure")
 	}
 	r.side = sideOf(r.gh)

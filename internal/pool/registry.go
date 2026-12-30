@@ -255,7 +255,7 @@ func (r *Registry) Run(ctx context.Context) {
 	defer endSessions()
 	open, err := r.d.Runs.Open(calls)
 	if err != nil {
-		r.d.Log.Warn("Reading the open jobs from the history failed, so those that wait since before this start have no name", "error", err)
+		r.d.Log.Warn("pool.open_jobs.read_failed", "detail", "the jobs that wait since before this start have no name", "error", err)
 	}
 	r.before.read(open)
 	r.listenUnder(sessions)
@@ -563,7 +563,7 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) error {
 	if r.recorded == nil {
 		got, err := r.d.Records.ScaleSets(ctx)
 		if err != nil {
-			r.d.Log.Warn("Reading the recorded scale sets failed, so none reads as orphaned and none ensured is recorded until a read succeeds", "error", err)
+			r.d.Log.Warn("pool.scale_set_records.read_failed", "detail", "none reads as orphaned and none is recorded until a read succeeds", "error", err)
 			return err
 		}
 		r.recorded = map[setKey]github.ScaleSet{}
@@ -583,7 +583,7 @@ func (r *Registry) record(ctx context.Context, sets []github.ScaleSet) error {
 		return nil
 	}
 	if err := r.d.Records.RecordScaleSets(ctx, fresh, r.now()); err != nil {
-		r.d.Log.Warn("Recording ensured scale sets failed, so the ensure loop's next tick records them", "error", err)
+		r.d.Log.Warn("pool.scale_set_records.save_failed", "detail", "the next pass records them", "error", err)
 		return err
 	}
 	for _, ss := range fresh {
@@ -617,9 +617,9 @@ func (r *Registry) prune(ctx context.Context, g *generation) {
 		switch {
 		case err == nil || before && told == waits:
 		case waits:
-			r.d.Log.Info("A scale set that nobody needs any more has jobs, so it stays until GitHub has taken them back", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
+			r.d.Log.Info("pool.scale_set.still_needed", "detail", "nobody needs it any more, but it has jobs, so it stays until GitHub has taken them back", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
 		default:
-			r.d.Log.Warn("Deleting a scale set that nobody needs any more failed, so the pool tries again every minute", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID, "error", err)
+			r.d.Log.Warn("pool.scale_set.delete_failed", "detail", "the pool tries again every minute", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID, "error", err)
 		}
 		if r.undeleted[k] = waits; err == nil {
 			delete(r.undeleted, k)
@@ -702,11 +702,11 @@ func (r *Registry) drop(ctx context.Context, ss github.ScaleSet) {
 		return
 	}
 	if err := r.d.Records.DropScaleSet(ctx, ss, r.now()); err != nil {
-		r.d.Log.Warn("Dropping the record of a deleted scale set failed, so the next pass drops it", "scope", ss.Name, "profile", ss.Profile, "error", err)
+		r.d.Log.Warn("pool.scale_set_records.drop_failed", "detail", "the next pass drops it", "scope", ss.Name, "profile", ss.Profile, "error", err)
 		return
 	}
 	delete(r.recorded, keyOf(ss))
-	r.d.Log.Info("A scale set that nobody needs any more is deleted", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
+	r.d.Log.Info("pool.scale_set.deleted", "detail", "nobody needed it any more", "scope", ss.Name, "profile", ss.Profile, "id", ss.ID)
 }
 
 // orphaned answers the recorded scale sets cfg would not ensure, each

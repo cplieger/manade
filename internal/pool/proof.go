@@ -169,7 +169,7 @@ func (g *generation) applyStatus(i int, st *hostapi.Status) {
 	h := g.hosts[i]
 	was := h.serving(g.now())
 	if h.instance != "" && h.instance != st.InstanceID && g.busyOn(i) > 0 {
-		g.log.Warn("A host restarted with jobs running, which ends them", "host", h.cfg.Name, "jobs", g.busyOn(i))
+		g.log.Warn("pool.host.restarted", "detail", "jobs were running there, which ends them", "host", h.cfg.Name, "jobs", g.busyOn(i))
 	}
 	if h.instance != st.InstanceID {
 		h.settled = false
@@ -208,9 +208,9 @@ func (g *generation) judge(i int) {
 	err := admit(h.cfg, st)
 	switch {
 	case err != nil && (h.admit == nil || h.admit.Error() != err.Error()):
-		g.log.Error("A host's capacity is more than it reports it can give, so it serves nothing", "host", h.cfg.Name, "error", err)
+		g.log.Error("pool.host.capacity_too_large", "detail", "it is more than the host reports it can give, so the host serves nothing", "host", h.cfg.Name, "error", err)
 	case err == nil && h.admit != nil:
-		g.log.Info("A host's capacity fits what it reports again", "host", h.cfg.Name)
+		g.log.Info("pool.host.capacity_fits", "host", h.cfg.Name)
 	}
 	h.admit = err
 }
@@ -224,7 +224,7 @@ func (g *generation) unreachable(i int, err error) {
 	// A host not yet connected at a pass before any judged it is a start,
 	// not a loss.
 	if h.reachable || (!h.judged && !errors.Is(err, errDisconnected)) {
-		g.log.Warn("A host does not answer, so it takes no new jobs; its runners keep their reservations", "host", h.cfg.Name, "error", err)
+		g.log.Warn("pool.host.no_answer", "detail", "it takes no new jobs; its runners keep their reservations", "host", h.cfg.Name, "error", err)
 	}
 	h.reachable, h.judged = false, true
 	if !errors.Is(err, errDisconnected) {
@@ -238,7 +238,7 @@ func (g *generation) served(i int, was bool) {
 	h := g.hosts[i]
 	g.noteState(i)
 	if now := h.serving(g.now()); now && !was {
-		g.log.Info("A host serves jobs", "host", h.cfg.Name)
+		g.log.Info("pool.host.ready", "host", h.cfg.Name)
 	}
 }
 
@@ -312,7 +312,7 @@ func (g *generation) proveHost(ctx context.Context, i int) {
 	case why == "":
 	default:
 		if why != h.failure {
-			g.log.Error("A host failed its egress proof, so it takes no new jobs", "host", h.cfg.Name, "check", why)
+			g.log.Error("pool.host.proof_failed", "detail", "it takes no new jobs", "host", h.cfg.Name, "check", why)
 		}
 		h.proved, h.failed, h.failure, h.failedAs = "", fp, why, code
 	}

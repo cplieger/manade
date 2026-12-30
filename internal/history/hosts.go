@@ -105,7 +105,7 @@ func probeOf(host string, at time.Time, rep *hostapi.ProbeReport, failure string
 }
 
 func (rec *Recorder) writeState(ctx context.Context, host string, at time.Time, state, detail string) {
-	rec.observe(ctx, host, "Writing a host's state to the history failed", stateChange(host, at, state, detail))
+	rec.observe(ctx, host, "state", stateChange(host, at, state, detail))
 }
 
 func stateChange(host string, at time.Time, state, detail string) observation {
@@ -119,7 +119,7 @@ func stateChange(host string, at time.Time, state, detail string) observation {
 }
 
 func (rec *Recorder) writeStatus(ctx context.Context, host string, at time.Time, f *facts) {
-	rec.observe(ctx, host, "Writing a host's status to the history failed", func(s *store.HostSeen) ([]store.HostEvent, *store.Probe) {
+	rec.observe(ctx, host, "status", func(s *store.HostSeen) ([]store.HostEvent, *store.Probe) {
 		evs := statusEvents(s, f)
 		for i := range evs {
 			evs[i].At, evs[i].Host, evs[i].Instance = at, host, f.instance
@@ -164,7 +164,7 @@ func statusEvents(s *store.HostSeen, f *facts) []store.HostEvent {
 }
 
 func (rec *Recorder) writeProbe(ctx context.Context, p *store.Probe) {
-	rec.observe(ctx, p.Host, "Writing a host's proof to the history failed", func(s *store.HostSeen) ([]store.HostEvent, *store.Probe) {
+	rec.observe(ctx, p.Host, "proof", func(s *store.HostSeen) ([]store.HostEvent, *store.Probe) {
 		verdict := store.ProofPassed
 		if p.Failure != "" {
 			verdict = store.ProofFailed
@@ -181,10 +181,10 @@ func (rec *Recorder) writeProbe(ctx context.Context, p *store.Probe) {
 // observe applies fn to a copy of what the history last recorded of host
 // and writes, in one transaction, the events and the probe it answers and
 // the copy, when any of them is new.
-func (rec *Recorder) observe(ctx context.Context, host, failed string, fn observation) {
+func (rec *Recorder) observe(ctx context.Context, host, what string, fn observation) {
 	err := rec.observeErr(ctx, host, fn)
 	if err != nil && !skipped(ctx, err) {
-		rec.log.Warn(failed, "host", host, "error", err)
+		rec.log.Warn("history.host.save_failed", "what", what, "host", host, "error", err)
 	}
 }
 
@@ -252,7 +252,7 @@ func sameCeiling(a, b *config.Ceiling) bool {
 func (rec *Recorder) stopped(ctx context.Context, at time.Time) {
 	for _, host := range slices.Sorted(maps.Keys(rec.observed)) {
 		gap := stateChange(host, at, "", detailStopped)
-		rec.observe(ctx, host, "Writing a host's state to the history failed", func(s *store.HostSeen) ([]store.HostEvent, *store.Probe) {
+		rec.observe(ctx, host, "state", func(s *store.HostSeen) ([]store.HostEvent, *store.Probe) {
 			if s.State == "" {
 				return nil, nil
 			}

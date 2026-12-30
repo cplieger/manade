@@ -40,17 +40,17 @@ func serveHost(stderr io.Writer) int {
 	log := slog.Default()
 	self, err := config.LoadSelf()
 	if err != nil {
-		log.Error("The runner host's environment does not validate", "error", err)
+		log.Error("host.env.invalid", "error", err)
 		return 1
 	}
 	level.Set(self.LogLevel)
 	if self.LogLevelInvalid {
-		log.Warn("LOG_LEVEL is not a known level, so the host logs at info")
+		log.Warn("log.level.unknown", "detail", "LOG_LEVEL is not a known level, so the host logs at info")
 	}
 	for _, w := range self.Ceiling.Warnings {
-		log.Warn("The host reads a ceiling variable as its narrower reach", "detail", w)
+		log.Warn("host.ceiling.narrowed", "detail", w)
 	}
-	log.Info("The runner host is starting", "host", self.Name, "version", version)
+	log.Info("host.service.starting", "host", self.Name, "version", version)
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)
 	defer signal.Stop(signals)
@@ -71,7 +71,7 @@ func stopping(signals <-chan os.Signal, log *slog.Logger) (ctx context.Context, 
 		<-signals
 		close(first)
 		<-signals
-		log.Warn("The runner host was told to stop a second time, which ends the jobs still running")
+		log.Warn("host.stop.forced", "detail", "it was told to stop a second time, which ends the jobs still running")
 		cancel()
 	}()
 	return ctx, first
@@ -81,10 +81,10 @@ func stopping(signals <-chan os.Signal, log *slog.Logger) (ctx context.Context, 
 func hostExit(log *slog.Logger, err error) int {
 	switch {
 	case errors.Is(err, host.ErrRestart):
-		log.Info("The runner host exits to restart", "code", restartCode)
+		log.Info("host.service.restarting", "code", restartCode)
 		return restartCode
 	case err != nil:
-		log.Error("The runner host stopped on a failure", "error", err)
+		log.Error("host.service.failed", "error", err)
 		return 1
 	}
 	return 0

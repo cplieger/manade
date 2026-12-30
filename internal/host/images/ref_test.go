@@ -72,35 +72,35 @@ func TestEncodeAuth(t *testing.T) {
 		"https://token.example/v2/": {"identitytoken": "tok"}
 	}}`)
 	t.Run("dockerHubUnderTheCLIKey", func(t *testing.T) {
-		got, err := encodeAuth(file, "team/app:1", "MANADE_REGISTRY_AUTH_FILE")
+		got, err := encodeAuth(file, "team/app:1", "REGISTRY_AUTH_FILE")
 		a := decodeAuth(t, got)
 		if err != nil || a["username"] != "hubuser" || a["password"] != "hub:pass" || a["serveraddress"] != "https://index.docker.io/v1/" {
 			t.Errorf("auth = %v, %v", a, err)
 		}
 	})
 	t.Run("aRegistryWithAPort", func(t *testing.T) {
-		got, err := encodeAuth(file, "registry.lan:5000/ci/runner:1", "MANADE_REGISTRY_AUTH_FILE")
+		got, err := encodeAuth(file, "registry.lan:5000/ci/runner:1", "REGISTRY_AUTH_FILE")
 		a := decodeAuth(t, got)
 		if err != nil || a["username"] != "ci" || a["password"] != "s3cret" {
 			t.Errorf("auth = %v, %v", a, err)
 		}
 	})
 	t.Run("anIdentityToken", func(t *testing.T) {
-		got, err := encodeAuth(file, "token.example/app:1", "MANADE_REGISTRY_AUTH_FILE")
+		got, err := encodeAuth(file, "token.example/app:1", "REGISTRY_AUTH_FILE")
 		a := decodeAuth(t, got)
 		if err != nil || a["identitytoken"] != "tok" || a["password"] != "" {
 			t.Errorf("auth = %v, %v", a, err)
 		}
 	})
 	t.Run("noEntryIsNoAuth", func(t *testing.T) {
-		if got, err := encodeAuth(file, "ghcr.io/x/y:1", "MANADE_REGISTRY_AUTH_FILE"); got != "" || err != nil {
+		if got, err := encodeAuth(file, "ghcr.io/x/y:1", "REGISTRY_AUTH_FILE"); got != "" || err != nil {
 			t.Errorf("auth = %q, %v; want none", got, err)
 		}
 	})
 	t.Run("aBadFileNeverQuotesItself", func(t *testing.T) {
 		for _, bad := range []string{`not json s3cret`, `{"auths": {"registry.lan:5000": {"auth": "s3cret!"}}}`} {
-			_, err := encodeAuth([]byte(bad), "registry.lan:5000/x:1", "MANADE_REGISTRY_AUTH_FILE")
-			if !errors.Is(err, errAuth) || strings.Contains(err.Error(), "s3cret") || !strings.Contains(err.Error(), "MANADE_REGISTRY_AUTH_FILE") {
+			_, err := encodeAuth([]byte(bad), "registry.lan:5000/x:1", "REGISTRY_AUTH_FILE")
+			if !errors.Is(err, errAuth) || strings.Contains(err.Error(), "s3cret") || !strings.Contains(err.Error(), "REGISTRY_AUTH_FILE") {
 				t.Errorf("encodeAuth(%q) = %v; want errAuth naming the setting, never the content", bad, err)
 			}
 		}

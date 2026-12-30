@@ -35,7 +35,7 @@ func TestAForgedSenderReachesNoPrivateAddress(t *testing.T) {
 		{"internet", `{"egress": {"internet": true}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := startHost(t, newControlPlane(t), []string{"MANADE_ALLOW_OPEN=true"})
+			h := startHost(t, newControlPlane(t), []string{"ALLOW_OPEN=true"})
 			if _, err := h.deliver(1, settings(tc.host)); err != nil {
 				t.Fatal(err)
 			}

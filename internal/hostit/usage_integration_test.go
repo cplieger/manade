@@ -20,7 +20,7 @@ const holdProfile = `"hold": {"image": "base", "milli_cpus": 1000, "memory_bytes
 // container exited, and the cgroup goes with the runner's DELETE.
 func TestARunnersUsage(t *testing.T) {
 	cp := newControlPlane(t)
-	h := startHost(t, cp, []string{"MANADE_ALLOW_OPEN=true"})
+	h := startHost(t, cp, []string{"ALLOW_OPEN=true"})
 	boot := settings(`{"egress": {"open": true, "internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)

@@ -10,7 +10,7 @@ import (
 
 // Dials are an enrolled host's dial targets as given, each host:port or
 // empty for a target the host does not hold: the zero Dials on a socket
-// host. Newest is MANADE_CONTROL_PLANE when that is set.
+// host. Newest is CONTROL_PLANE when that is set.
 type Dials struct {
 	Newest, LastGood, Join string
 }

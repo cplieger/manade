@@ -131,7 +131,7 @@ func (nopRecorder) EnrolmentRefused(enrol.Reason) {}
 // at is the listener's address on ip.
 func (cp *tlsControlPlane) at(ip netip.Addr) string { return net.JoinHostPort(ip.String(), cp.port) }
 
-// token makes a join token for name whose address is address.
+// token makes a join code for name whose address is address.
 func (cp *tlsControlPlane) token(t *testing.T, name, address string) string {
 	t.Helper()
 	s, err := cp.e.CreateToken(t.Context(), &enrol.TokenRequest{By: testActor, Name: name, Address: address})
@@ -156,7 +156,7 @@ func (cp *tlsControlPlane) pin(t *testing.T, name string) []byte {
 }
 
 // unpin clears the pinned key of name's host and closes its connections, so
-// its next handshake is refused until a join token's /enrol pins a new key.
+// its next handshake is refused until a join code's /enrol pins a new key.
 func (cp *tlsControlPlane) unpin(t *testing.T, name string) {
 	t.Helper()
 	err := cp.st.UpdateEnrol(t.Context(), func(tx *store.EnrolTx) error {
@@ -197,7 +197,7 @@ func hostVolume(t *testing.T) string {
 	return v
 }
 
-// startTLSHost runs a host on volume vol given join token tok for name,
+// startTLSHost runs a host on volume vol given join code tok for name,
 // with no hosts socket, so it dials cp over TLS; extra are more docker run
 // flags.
 func startTLSHost(t *testing.T, cp *tlsControlPlane, name, vol, tok string, extra ...string) *host {
@@ -208,7 +208,7 @@ func startTLSHost(t *testing.T, cp *tlsControlPlane, name, vol, tok string, extr
 	args := []string{
 		"run", "-d", "--name", h.ctr, "--privileged", cgroupns(t),
 		"--memory=8g", "--add-host=ghcr.io:127.0.0.1", "-e", "LOG_LEVEL=debug",
-		"-e", "MANADE_JOIN_TOKEN=" + tok, "-v", vol + ":/var/lib/docker",
+		"-e", "JOIN_CODE=" + tok, "-v", vol + ":/var/lib/docker",
 	}
 	docker(t, append(append(args, extra...), baked("host"))...)
 	return h
@@ -282,7 +282,7 @@ func closed(t *testing.T, l *hostlink.Link, why string) {
 	}
 }
 
-// A host given a join token enrols with it and connects over TLS under the
+// A host given a join code enrols with it and connects over TLS under the
 // token's name, with both its addresses the token's, its pin
 // the key it keeps in a 0600 identity file, and the newest set holding the
 // address. Its rules accept only the supervisor's marked dials to the

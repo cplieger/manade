@@ -38,7 +38,7 @@ func TestSectionOverTheSocket(t *testing.T) {
 	_, err := h.deliver(2, settings(`{"egress": {"open": true, "internet": true}}`))
 	sr, ok := errors.AsType[*hostapi.SectionRefusedError](err)
 	if !ok || !slices.ContainsFunc(sr.Errors, func(e hostapi.SectionProblem) bool { return e.Path == "network.egress.open" }) {
-		t.Fatalf("an open section on a host without MANADE_ALLOW_OPEN = %v, want refused at network.egress.open", err)
+		t.Fatalf("an open section on a host without ALLOW_OPEN = %v, want refused at network.egress.open", err)
 	}
 	after := h.await("the refusal in its status", time.Minute, func(st *hostapi.Status) bool { return st.Section.Refused != nil })
 	if after.Section.Hash != running.Section.Hash || after.PolicyHash != running.PolicyHash {
@@ -115,7 +115,7 @@ func TestSubnetChangeRestartsTheHost(t *testing.T) {
 // that needs it, the probe's and a runner's.
 func TestJobNetworkRecreated(t *testing.T) {
 	cp := newControlPlane(t)
-	h := startHost(t, cp, []string{"MANADE_ALLOW_OPEN=true"})
+	h := startHost(t, cp, []string{"ALLOW_OPEN=true"})
 	boot := settings(`{"egress": {"open": true, "internet": true}}`)
 	if _, err := h.deliver(1, boot); err != nil {
 		t.Fatal(err)
@@ -176,13 +176,13 @@ func TestControlPlaneImageSocket(t *testing.T) {
 			}
 			if hostFirst {
 				runHost()
-				awaitLog(t, hostCtr, "The host could not reach the control plane")
+				awaitLog(t, hostCtr, "link.controlplane.unreachable")
 				runCP()
 			} else {
 				runCP()
 				runHost()
 			}
-			awaitLog(t, cpCtr, `msg="A host connected" host=default`)
+			awaitLog(t, cpCtr, `msg=link.host.connected host=default`)
 			awaitOps(t, cpCtr)
 			// The host image has a shell; the control plane's has none.
 			got := docker(t, "run", "--rm", "--entrypoint", "stat", "-v", sock+":/s", "-v", data+":/d", baked("host"),

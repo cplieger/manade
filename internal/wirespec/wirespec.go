@@ -19,7 +19,6 @@ import (
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
-	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -30,22 +29,15 @@ import (
 	"github.com/cplieger/manade/internal/wire"
 )
 
-// The tables' documents and reference pages, relative to the module root.
-// The .gen. names put them under CI's regenerate-and-diff.
+// The documents of the tables and their pages, relative to the module root.
 const (
-	HostDocument      = "internal/hostapi/openapi.gen.json"
-	HostReferenceHTML = "internal/hostapi/api-reference.gen.html"
-	HostReferenceMD   = "internal/hostapi/api-reference.gen.md"
+	HostDocument      = "docs/host-openapi.json"
+	HostReferenceHTML = "docs/host-api-reference.html"
+	HostReferenceMD   = "docs/host-api-reference.md"
 
-	AdminDocument      = "internal/admin/openapi.gen.json"
-	AdminReferenceHTML = "internal/admin/api-reference.gen.html"
-	AdminReferenceMD   = "internal/admin/api-reference.gen.md"
-
-	// The product's document stands in docs too, where people look for it.
-	ProductDocument       = "internal/api/openapi.gen.json"
-	ProductPublicDocument = "docs/openapi.json"
-	ProductReferenceHTML  = "internal/api/api-reference.gen.html"
-	ProductReferenceMD    = "docs/api-reference.gen.md"
+	ProductDocument      = "docs/openapi.json"
+	ProductReferenceHTML = "docs/api-reference.html"
+	ProductReferenceMD   = "docs/api-reference.md"
 )
 
 // HostEnums are the lists of values the host API's types declare.
@@ -60,14 +52,6 @@ func Host() (*wiregen.Registry, error) {
 		Title:       "manade host API",
 		Description: "The API a runner host serves to the control plane over the link it opened.",
 	}, HostEnums...)
-}
-
-// Admin answers the registry of the admin socket's derived table.
-func Admin() (*wiregen.Registry, error) {
-	return goOnly(admin.Table(), wiregen.OpenAPIInfo{
-		Title:       "manade admin socket",
-		Description: "The host-only verbs the control plane serves on its admin socket to `manade admin`.",
-	})
 }
 
 // productEnums are the lists of values the product API's types declare.

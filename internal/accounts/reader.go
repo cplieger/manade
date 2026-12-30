@@ -96,7 +96,7 @@ func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
 		problem, err = r.save(ctx, key, found, began)
 	}
 	if err == nil && problem != key.Problem {
-		r.log.Info("What a key for GitHub reaches was read", "key", key.Name, "problem", problem)
+		r.log.Info("connection.key.read", "key", key.Name, "problem", problem)
 	}
 	return err
 }
@@ -173,7 +173,7 @@ func (r *Reader) Take(ctx context.Context, by *store.Actor, key *store.Credentia
 	}
 	switch {
 	case err != nil:
-		r.log.Warn("A key for GitHub was to serve an account and could not be read", "key", key.Name, "error", err)
+		r.log.Warn("connection.key.read_failed", "detail", "the key was to serve an account and could not be read", "key", key.Name, "error", err)
 		return false, ProblemOf(err), nil
 	case i < 0:
 		return false, "", nil

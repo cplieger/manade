@@ -389,7 +389,7 @@ func TestABackendFailureIsLoggedClean(t *testing.T) {
 	if err := json.Unmarshal(logs.Bytes(), &rec); err != nil || strings.Count(logs.String(), "\n") != 1 {
 		t.Fatalf("logs = %q (%v), want one JSON line", logs.String(), err)
 	}
-	if rec.Msg != "A host API request failed" || rec.Error != "disk on fire\nnext" {
+	if rec.Msg != "host_api.request.failed" || rec.Error != "disk on fire\nnext" {
 		t.Errorf("logged %+v, want the error with its unsafe runes replaced", rec)
 	}
 }

@@ -182,7 +182,7 @@ func (e *Enrol) ServeRenew(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil || a == nil {
-		e.o.Log.Error("A renewal could not be answered", "host", name, "error", err)
+		e.o.Log.Error("enrol.renewal.answer_failed", "host", name, "error", err)
 		codes.Catalog.WriteError(w, r, &httpwire.Error{Code: codes.Unavailable, Message: "the control plane cannot answer renewals now"})
 		return
 	}
@@ -208,7 +208,7 @@ func (e *Enrol) AdmitSocket(ctx context.Context, name string) *httpwire.Error {
 		return err
 	})
 	if err != nil {
-		e.o.Log.Error("A socket host's name could not be checked", "host", name, "error", err)
+		e.o.Log.Error("enrol.host_name.check_failed", "host", name, "error", err)
 		return &httpwire.Error{Code: codes.Unavailable, Message: "the control plane cannot check this host's name now"}
 	}
 	return ref

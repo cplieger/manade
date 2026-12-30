@@ -43,7 +43,7 @@ func TestJobsAreKeptFromTheMachinesOwnAddress(t *testing.T) {
 			t.Helper()
 			synctest.Wait()
 			reason, detail := n.ownHold()
-			if reason != hostapi.ReasonOwnAddressUnknown || !strings.Contains(detail, why) || !strings.Contains(detail, "MANADE_BLOCK") {
+			if reason != hostapi.ReasonOwnAddressUnknown || !strings.Contains(detail, why) || !strings.Contains(detail, "BLOCK") {
 				t.Errorf("%s the hold = %q, %q, want it for %q with the way out", when, reason, detail, why)
 			}
 			if got := blockedOwn(t, f); got != nil {

@@ -212,14 +212,14 @@ type SectionProblem struct {
 // field the variable its comment names. The control plane checks each save
 // against the one the host last reported.
 type Ceiling struct {
-	// AllowPrivate is MANADE_ALLOW_PRIVATE.
+	// AllowPrivate is ALLOW_PRIVATE.
 	AllowPrivate []netip.Prefix `json:"allow_private"`
-	// Block is MANADE_BLOCK.
+	// Block is BLOCK.
 	Block []netip.Prefix `json:"block"`
 	// Warnings name each variable the host read as its narrower meaning.
 	Warnings []string `json:"warnings,omitempty"`
-	// AllowOpen, AllowInternet and AllowIPv6 are MANADE_ALLOW_OPEN,
-	// MANADE_ALLOW_INTERNET and MANADE_ALLOW_IPV6.
+	// AllowOpen, AllowInternet and AllowIPv6 are ALLOW_OPEN,
+	// ALLOW_INTERNET and ALLOW_IPV6.
 	AllowOpen     bool `json:"allow_open"`
 	AllowInternet bool `json:"allow_internet"`
 	AllowIPv6     bool `json:"allow_ipv6"`

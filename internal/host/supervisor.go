@@ -199,7 +199,7 @@ func (s *supervisor) runLinked(ctx context.Context, targets func() []hostlink.Ta
 	wg.Go(func() { up.Run(uctx) })
 	wg.Go(func() { s.keepSaving(uctx) })
 	wg.Go(func() { s.finish(rctx, cancel) })
-	s.log.Info("The runner host starts", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)
+	s.log.Info("host.service.started", "host", s.self.Name, "instance", s.instance, "version", s.opts.Version)
 	err := s.run(ctx, rctx, cancel)
 	cancel(nil)
 	stopAfterStreams(ctx, s.restarting, api, stopUplink)
@@ -257,7 +257,7 @@ func (s *supervisor) run(ctx, rctx context.Context, cancel context.CancelCauseFu
 		return err
 	}
 	if s.oom, err = platform.LoadOOMTotal(rctx, oomFile); err != nil {
-		s.log.Warn("The saved OOM kill total was not read, so the total counts from this start", "error", err)
+		s.log.Warn("host.oom_total.read_failed", "detail", "the total counts from this start", "error", err)
 	}
 	if s.net, err = s.boot(rctx); err != nil {
 		return s.cutShort(ctx, rctx, err)
@@ -285,7 +285,7 @@ func (s *supervisor) cutShort(ctx, rctx context.Context, err error) error {
 	if err == nil || s.phase.Load() == phaseUp || rctx.Err() == nil || ended(ctx, rctx) != nil {
 		return err
 	}
-	s.log.Info("The host was told to stop while it was starting", "cut", err)
+	s.log.Info("host.stop.while_starting", "cut", err)
 	return nil
 }
 
@@ -312,19 +312,19 @@ func (s *supervisor) finish(rctx context.Context, cancel context.CancelCauseFunc
 		return
 	}
 	idle, waiting := s.runners.finish()
-	s.log.Info("The host was told to stop. It takes no new job and stops once the running ones have ended", "runners", waiting, "at_most", finishWait)
+	s.log.Info("host.stop.waiting", "detail", "the host takes no new job and stops once the running ones have ended", "runners", waiting, "at_most", finishWait)
 	t := time.NewTimer(finishWait)
 	defer t.Stop()
 	select {
 	case <-idle:
 	case <-t.C:
-		s.log.Warn("Jobs still run after the longest wait, and end with the host", "waited", finishWait, "runners", s.runners.unfinished())
+		s.log.Warn("host.stop.gave_up", "detail", "jobs still run after the longest wait, and end with the host", "waited", finishWait, "runners", s.runners.unfinished())
 		return
 	case <-rctx.Done():
 		return
 	}
 	if len(waiting) == 0 || sleep(rctx, finishGrace) {
-		s.log.Info("No job runs any more, so the host stops")
+		s.log.Info("host.stop.jobs_ended")
 	}
 }
 
@@ -410,6 +410,10 @@ func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted
 	defer s.sectionMu.Unlock()
 	fb := s.fallback()
 	restart := b.written && (fb == nil || s.ipv6Lost(b, fb.host))
+	s.running = fb
+	if restart {
+		s.running = nil
+	}
 	s.refuse(&next.raw, &hostapi.SectionRefusedError{Errors: errs})
 	st := hostState{}
 	if fb != nil {
@@ -420,21 +424,17 @@ func (s *supervisor) bootRefused(ctx context.Context, b *booting, next *accepted
 	}
 	s.state = st
 	saved := s.save(ctx) == nil
-	s.running = fb
-	if restart {
-		s.running = nil
-	}
 	switch {
 	case restart && saved:
-		s.log.Warn("The failed boot left the host's namespace unlike a fresh one, so the host restarts", "hash", next.hash)
+		s.log.Warn("host.boot.restart_needed", "detail", "the failed boot left the network changed, so the host restarts with a fresh one", "hash", next.hash)
 		return s.restart()
 	case restart:
 		s.restartOwed = true
-		s.log.Error("The failed boot left the host's namespace unlike a fresh one, but the host waits to restart until its state is saved, since a restart would boot the refused section again", "hash", next.hash)
+		s.log.Error("host.boot.restart_waiting", "detail", "the failed boot left the network changed, but the host restarts only once its state is saved, since it would boot the refused section again", "hash", next.hash)
 	case fb == nil:
-		s.log.Warn("The host refused the section it was booting on, so it waits for the control plane's", "hash", next.hash)
+		s.log.Warn("host.boot.section_refused", "detail", "the host waits for another section from the control plane", "hash", next.hash)
 	default:
-		s.log.Warn("The host refused the section it was booting on, so it boots on the section it ran before", "hash", next.hash, "fallback", fb.hash)
+		s.log.Warn("host.boot.fallback_taken", "detail", "the host refused the section it was booting on and boots on the one before", "hash", next.hash, "fallback", fb.hash)
 	}
 	if s.running == nil {
 		s.phase.Store(phaseWaiting)
@@ -463,7 +463,7 @@ func (s *supervisor) fallback() *accepted {
 	}
 	fb, err := check(s.self, s.state.Fallback)
 	if err != nil {
-		s.log.Warn("The fallback section no longer validates", "error", err)
+		s.log.Warn("host.boot.fallback_invalid", "error", err)
 		return nil
 	}
 	return fb
@@ -477,7 +477,7 @@ func (s *supervisor) fallback() *accepted {
 func (s *supervisor) bootSaved(ctx context.Context) {
 	st, ok, err := readState(ctx, s.sectionPath)
 	if err != nil {
-		s.log.Error("The host's state could not be read, so it waits for the control plane's section", "error", err)
+		s.log.Error("host.state.read_failed", "detail", "the host waits for the control plane's section", "error", err)
 	}
 	if !ok {
 		return
@@ -498,7 +498,7 @@ func (s *supervisor) bootSaved(ctx context.Context) {
 	s.running = next
 	s.phase.Store(phaseBooting)
 	s.publish()
-	s.log.Info("The host boots on the section it saved", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
+	s.log.Info("host.boot.section_saved", "detail", "the host boots on the section it had saved", "hash", next.hash, "revision", slog.Int64Value(int64(next.raw.Revision)))
 }
 
 // awaitSection answers the section the host boots on: bootSaved's, or else
@@ -521,7 +521,7 @@ func (s *supervisor) awaitSection(ctx context.Context) *accepted {
 	if booting {
 		return running
 	}
-	s.log.Info("The host waits for its first settings from the control plane", "host", s.self.Name)
+	s.log.Info("host.boot.waiting", "detail", "the host waits for its first settings from the control plane", "host", s.self.Name)
 	select {
 	case <-ctx.Done():
 		return nil
@@ -545,7 +545,7 @@ func (s *supervisor) savedSection(sec *hostapi.Section) *accepted {
 	if err == nil {
 		return next
 	}
-	s.log.Error("The saved section does not validate, so the host waits for the control plane's", "error", err)
+	s.log.Error("host.section.invalid", "detail", "the host waits for the control plane's section", "error", err)
 	if sr, ok := errors.AsType[*hostapi.SectionRefusedError](err); ok {
 		s.refuse(sec, sr)
 	}
@@ -567,7 +567,7 @@ func (s *supervisor) serve(rctx context.Context, cancel context.CancelCauseFunc,
 	if s.info, err = s.dk.Info(rctx); err != nil {
 		return fmt.Errorf("reading the host daemon's info: %w", err)
 	}
-	s.log.Info("The host's daemon answered", "version", s.info.ServerVersion, "api_version", s.dk.APIVersion(),
+	s.log.Info("host.docker.answered", "version", s.info.ServerVersion, "api_version", s.dk.APIVersion(),
 		"storage_driver", s.info.Driver)
 	gid, err := socketGID()
 	if err != nil {
@@ -597,7 +597,7 @@ func (s *supervisor) warnNoMemoryLimit(sv *served, cg *platform.Cgroup) {
 		return
 	}
 	m := memoryStatus(cg, sv.Profiles)
-	s.log.Warn("The host has no memory limit, so it admits no job memory: give its container a memory limit, of which jobs get all but the reserve",
+	s.log.Warn("host.memory_limit.missing", "detail", "the host takes no job: give its container a memory limit, of which jobs get all but the reserve",
 		"reserve_bytes", m.Reserve)
 }
 
@@ -653,7 +653,7 @@ func (s *supervisor) hold(rctx context.Context, cancel context.CancelCauseFunc) 
 	s.phase.Store(phaseUp)
 	s.sectionMu.Unlock()
 	s.serving.Store(true)
-	s.log.Info("The runner host is up on its section", "host", s.self.Name, "hash", s.running.hash)
+	s.log.Info("host.service.ready", "host", s.self.Name, "hash", s.running.hash)
 	s.warnOpen()
 	<-rctx.Done()
 	s.serving.Store(false)
@@ -665,7 +665,7 @@ func (s *supervisor) hold(rctx context.Context, cancel context.CancelCauseFunc) 
 
 func (s *supervisor) warnOpen() {
 	if h := s.host(); h.Egress.Open {
-		s.log.Warn("The host is open: its jobs reach any destination and its proof skips the block checks", "host", h.Name)
+		s.log.Warn("host.isolation.open", "detail", "its jobs reach any destination and its proof skips the block checks", "host", h.Name)
 	}
 }
 
@@ -708,19 +708,19 @@ func (s *supervisor) checked(cfg *config.Config, h *config.Host, spec *jobspec.H
 	for i := range cfg.Findings {
 		f := &cfg.Findings[i]
 		if f.Stops != "" {
-			s.log.Error("A profile is refused on this host until its settings are repaired", "profile", f.Stops, "finding", f.String())
+			s.log.Error("host.profile.invalid", "detail", "the profile runs nowhere here until its settings are repaired", "profile", f.Stops, "finding", f.String())
 		} else {
-			s.log.Warn("A setting is outside what this version takes, so somebody should look at it", "finding", f.String())
+			s.log.Warn("host.setting.outside", "detail", "the setting is outside what this version takes, so somebody should look at it", "finding", f.String())
 		}
 	}
 	var out []*config.Profile
 	for _, p := range servedProfiles(cfg, h.Name) {
 		if err := spec.Check(p); err != nil {
-			s.log.Warn("A profile is refused on this host", "profile", p.Name, "error", err)
+			s.log.Warn("host.profile.refused", "profile", p.Name, "error", err)
 			continue
 		}
 		if g := p.Grants(); len(g) > 0 {
-			s.log.Warn("A profile grants elevated access, so its jobs reach past the default isolation", "profile", p.Name, "grants", strings.Join(g, ","))
+			s.log.Warn("host.profile.elevated", "detail", "its jobs reach past the default isolation", "profile", p.Name, "grants", strings.Join(g, ","))
 		}
 		out = append(out, p)
 	}
@@ -766,7 +766,7 @@ func (s *supervisor) dialsChanged() {
 
 // addressRestarts reports a section whose installation.host_address an enrolled
 // host dials in a family its namespace lacks, which only a restart gives
-// it; MANADE_CONTROL_PLANE, when set, is the only target.
+// it; CONTROL_PLANE, when set, is the only target.
 func (s *supervisor) addressRestarts(next *accepted) bool {
 	if s.link == nil || s.self.ControlPlane.Addr != "" {
 		return false
@@ -823,7 +823,7 @@ func (s *supervisor) outwardAddrs() hostapi.Outward {
 }
 
 // systemSeams is the real kernel and daemon, with host self's echo
-// endpoint and MANADE_BLOCK. It sets the process's net.DefaultResolver, so
+// endpoint and BLOCK. It sets the process's net.DefaultResolver, so
 // it comes before anything that looks a name up.
 func systemSeams(self *config.Self, log *slog.Logger) *seams {
 	net.DefaultResolver = netsetup.Resolver()

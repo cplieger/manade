@@ -30,7 +30,7 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 	defer cancel()
 	kf, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(log))
 	if err != nil {
-		log.Error("The key file at KEY_PATH is refused, so nothing sealed opens until it is fixed and the control plane restarts", keyFileAttrs(err)...)
+		log.Error("store.key_file.refused", keyFileAttrs(err, "detail", "nothing sealed opens until the key file at KEY_PATH is fixed and the control plane restarts")...)
 		return nil
 	}
 	if kf.Sealer().KeyIDs().Current != "" {
@@ -39,14 +39,14 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 	holds, err := st.HoldsSealedValue(ctx)
 	switch {
 	case err != nil:
-		log.Error("The store could not be read for sealed values, so no key file is made and nothing sealed opens until the control plane restarts")
+		log.Error("store.key_file.unchecked", "detail", "the store could not be read for sealed values, so no key file is made and nothing sealed opens until the control plane restarts")
 	case holds:
-		log.Error("There is no key file at KEY_PATH beside the store's sealed values, so no new key is made and nothing sealed opens until the key file is restored and the control plane restarts")
+		log.Error("store.key_file.missing", "detail", "the store has sealed values and there is no key file at KEY_PATH, so no new key is made and nothing sealed opens until the key file is restored and the control plane restarts")
 	default:
 		if err := kf.Create(ctx); err != nil {
-			log.Error("The key file at KEY_PATH could not be created, so nothing can be sealed until the control plane restarts", keyFileAttrs(err)...)
+			log.Error("store.key_file.create_failed", keyFileAttrs(err, "detail", "nothing can be sealed until the control plane restarts")...)
 		} else {
-			log.Info("The control plane created its key file at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
+			log.Info("store.key_file.created", "detail", "it is at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
 		}
 	}
 	return kf
@@ -66,7 +66,7 @@ func closeKeys(kf *sealed.KeyFile, log *slog.Logger) {
 		return
 	}
 	if err := kf.Close(); err != nil {
-		log.Warn("The key file at KEY_PATH did not close cleanly", keyFileAttrs(err)...)
+		log.Warn("store.key_file.close_failed", keyFileAttrs(err)...)
 	}
 }
 
@@ -114,7 +114,7 @@ func startHosts(ctx context.Context, r *cpRun, st *store.Store, secrets *setting
 		return nil, err
 	}
 	if err := h.enrol.Start(ctx); err != nil {
-		r.log.Error("The pool CA does not open, so "+held+" until the key file is restored at KEY_PATH or the CA is reset",
+		r.log.Error("enrol.authority.open_failed", "detail", held+" until the key file is restored at KEY_PATH or the pool CA is reset",
 			"cause", caCause(err))
 	}
 	return h, nil
@@ -124,12 +124,12 @@ func startHosts(ctx context.Context, r *cpRun, st *store.Store, secrets *setting
 // file kind and, when it has one, its class, never the error's text. A
 // *sealed.Error with no class, a cancelled lock wait included, logs only its
 // file; an error that is not a *sealed.Error logs neither.
-func keyFileAttrs(err error) []any {
+func keyFileAttrs(err error, attrs ...any) []any {
 	e, ok := errors.AsType[*sealed.Error](err)
 	if !ok {
-		return nil
+		return attrs
 	}
-	attrs := []any{"file", e.File}
+	attrs = append(attrs, "file", e.File)
 	if e.Class != nil {
 		attrs = append(attrs, "class", e.Class.Error())
 	}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="3b87e8f49595e700">
+<meta name="document-digest" content="8f49531d63c133c0">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -8065,11 +8065,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>grant_consumed</code></td><td>409</td><td>yes</td><td>no</td><td><code>forgewire</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the connection: an earlier request saved this sign-in.</td></tr>
 <tr><td><code>held_limit</code></td><td>429</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for an open request or stream to end, then retry.</td></tr>
 <tr><td><code>holds_control_plane</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Open a smaller range that leaves out manade&#39;s own address.</td></tr>
-<tr><td><code>host_address_unusable</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Set installation.host_address as the message says, then ask for the join token again.</td></tr>
+<tr><td><code>host_address_unusable</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Set installation.host_address as the message says, then ask for the join code again.</td></tr>
 <tr><td><code>host_blocks</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Take the address out: the machine&#39;s own start file blocks it.</td></tr>
 <tr><td><code>host_forbids</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Allow it in the machine&#39;s own start file first.</td></tr>
 <tr><td><code>host_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeHostInUse"><code>Envelope.host_in_use</code></a></td><td>Take the machine out of the kinds of job that name it first, or let them run on every machine.</td></tr>
-<tr><td><code>host_listener_down</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Bring the host listener up as the message says, then ask for the join token again.</td></tr>
+<tr><td><code>host_listener_down</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Bring the host listener up as the message says, then ask for the join code again.</td></tr>
 <tr><td><code>host_name_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give this host another name, or take away the host that has the name.</td></tr>
 <tr><td><code>host_not_allowed</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
 <tr><td><code>host_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the machines, and name one of them.</td></tr>
@@ -8665,7 +8665,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeDoerKind">Shape <code>DoerKind</code></h3>
-<p>Type: one of <code>&#34;person&#34;</code>, <code>&#34;api_key&#34;</code>, <code>&#34;host&#34;</code>, <code>&#34;admin_socket&#34;</code>, <code>&#34;pool&#34;</code></p>
+<p>Type: one of <code>&#34;person&#34;</code>, <code>&#34;api_key&#34;</code>, <code>&#34;host&#34;</code>, <code>&#34;pool&#34;</code></p>
 <h3 id="shapeDraftRequestConnection">Shape <code>DraftRequest_Connection</code></h3>
 <p>A member not listed here is refused.</p>
 <table>

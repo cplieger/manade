@@ -77,11 +77,11 @@ func beginControlPlane(t *testing.T) (out *syncBuffer, ended <-chan int, stop fu
 	code := make(chan int, 1)
 	go func() { code <- serveControlPlane(ctx, out) }()
 	t.Cleanup(cancel)
-	waitFor(t, "the control plane to start", out, "The control plane is running")
+	waitFor(t, "the control plane to start", out, "controlplane.service.ready")
 	return out, code, cancel
 }
 
-var opsRe = regexp.MustCompile(`msg="The control plane is running" .*\bops=(\S+)`)
+var opsRe = regexp.MustCompile(`msg=controlplane.service.ready .*\bops=(\S+)`)
 
 // opsURL answers the ops listener's URL for path, read from the running
 // line.
@@ -209,7 +209,7 @@ func TestControlPlaneAnswersItsHosts(t *testing.T) {
 		up.Run(ctx)
 		close(done)
 	}()
-	waitFor(t, "the host's connection", out, `msg="A host connected" host=default`)
+	waitFor(t, "the host's connection", out, `msg=link.host.connected host=default`)
 	// The control plane writes its line before the host has read the answer.
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
 		if st := up.State(); st.Connected() {
@@ -257,7 +257,7 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		}
 		t.Setenv("HOSTS_SOCKET", filepath.Join(file, "hosts.sock"))
 		var out bytes.Buffer
-		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not listen for its hosts") {
+		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "controlplane.hosts_socket.open_failed") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the socket; log:\n%s", code, out.String())
 		}
 		st, err := openStoreAt(dir)
@@ -282,7 +282,7 @@ func TestControlPlaneRefusesToStart(t *testing.T) {
 		}
 		t.Setenv("ADMIN_SOCKET", filepath.Join(open, "admin.sock"))
 		var out bytes.Buffer
-		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "could not open its admin socket") {
+		if code := serveControlPlane(t.Context(), &out); code != 1 || !strings.Contains(out.String(), "controlplane.admin_socket.open_failed") {
 			t.Errorf("serveControlPlane = %d, want 1 naming the admin socket; log:\n%s", code, out.String())
 		}
 		st, err := openStoreAt(dir)
@@ -317,7 +317,7 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	t.Run("served", func(t *testing.T) {
 		dir := setProxy(t, "http")
 		connectTo(t, fakeAt(t, "app"))
-		saveTokenAt(t, dir, filepath.Join(dir, "keys", "key"), token, tick(11))
+		saveTokenAt(t, dir, filepath.Join(dir, "keys", "manade.key"), token, tick(11))
 		out, stop := startControlPlane(t)
 		waitFor(t, "the pool to serve what the key reaches", out, "accounts=1 repositories=1")
 		awaitHealthy(t, out)
@@ -475,7 +475,7 @@ func connectHost(t *testing.T, sock string, out *syncBuffer, h http.Handler) {
 		cancel()
 		<-done
 	})
-	waitFor(t, "the host's connection", out, `msg="A host connected" host=default`)
+	waitFor(t, "the host's connection", out, `msg=link.host.connected host=default`)
 }
 
 // The pool's shutdown reads its hosts over their links, so the control
@@ -557,7 +557,7 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 		t.Cleanup(func() { listenHosts = old })
 		out, stop := startControlPlane(t)
 		close(fail)
-		waitFor(t, "the hosts listener's failure", out, "The control plane's hosts listener stopped on a failure")
+		waitFor(t, "the hosts listener's failure", out, `msg=controlplane.part.failed part="hosts listener"`)
 		if c := stop(); c != 1 {
 			t.Errorf("serveControlPlane = %d, want 1; log:\n%s", c, out.String())
 		}
@@ -584,7 +584,7 @@ func TestControlPlaneStopsWhenAListenerFails(t *testing.T) {
 		out := &syncBuffer{}
 		code := make(chan int, 1)
 		go func() { code <- serveControlPlane(ctx, out) }()
-		waitFor(t, "the control plane to start", out, "The control plane is running")
+		waitFor(t, "the control plane to start", out, "controlplane.service.ready")
 		close(fail)
 		select {
 		case c := <-code:

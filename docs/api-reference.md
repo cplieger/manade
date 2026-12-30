@@ -6884,11 +6884,11 @@ Every error code
 | `grant_consumed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection\: an earlier request saved this sign-in. |
 | `held_limit` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for an open request or stream to end, then retry. |
 | `holds_control_plane` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open a smaller range that leaves out manade's own address. |
-| `host_address_unusable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Set installation.host\_address as the message says, then ask for the join token again. |
+| `host_address_unusable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Set installation.host\_address as the message says, then ask for the join code again. |
 | `host_blocks` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take the address out\: the machine's own start file blocks it. |
 | `host_forbids` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Allow it in the machine's own start file first. |
 | `host_in_use` | 409 | yes | no | | [`Envelope.host_in_use`](#shape-envelopehost_in_use) | Take the machine out of the kinds of job that name it first, or let them run on every machine. |
-| `host_listener_down` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the host listener up as the message says, then ask for the join token again. |
+| `host_listener_down` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Bring the host listener up as the message says, then ask for the join code again. |
 | `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or take away the host that has the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | `host_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the machines, and name one of them. |
@@ -7456,7 +7456,7 @@ Members of Doer
 
 ### Shape `DoerKind`
 
-Type\: one of `"person"`, `"api_key"`, `"host"`, `"admin_socket"`, `"pool"`
+Type\: one of `"person"`, `"api_key"`, `"host"`, `"pool"`
 
 ### Shape `DraftRequest_Connection`
 

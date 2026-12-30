@@ -48,7 +48,7 @@ func (m *Manager) tidyState() tidyState {
 func (m *Manager) tidy(ctx context.Context) {
 	containers, err := m.daemon.ListContainers(ctx)
 	if err != nil {
-		m.log.Warn("The tidy pass could not list containers, so it removes nothing this time", "err", err)
+		m.log.Warn("tidy.containers.list_failed", "detail", "nothing is removed this time", "error", err)
 		return
 	}
 	s := m.tidyState()
@@ -78,7 +78,7 @@ func (m *Manager) spent(c *docker.Summary, s *tidyState) bool {
 func (m *Manager) tidyVolumes(ctx context.Context, runners map[string]bool) {
 	vols, err := m.daemon.ListVolumes(ctx)
 	if err != nil {
-		m.log.Warn("The tidy pass could not list volumes, so it removes none this time", "err", err)
+		m.log.Warn("tidy.volumes.list_failed", "detail", "none is removed this time", "error", err)
 		return
 	}
 	for _, v := range vols {
@@ -92,7 +92,7 @@ func (m *Manager) tidyVolumes(ctx context.Context, runners map[string]bool) {
 func (m *Manager) tidyImages(ctx context.Context, s *tidyState) {
 	imgs, err := m.daemon.ListImages(ctx)
 	if err != nil {
-		m.log.Warn("The tidy pass could not list images, so it removes none this time", "err", err)
+		m.log.Warn("tidy.images.list_failed", "detail", "none is removed this time", "error", err)
 		return
 	}
 	repos := map[string]bool{}
@@ -182,10 +182,10 @@ func refsOrID(tags []string, id string) []string {
 func (m *Manager) remove(kind, ref string, err error) {
 	switch {
 	case err == nil:
-		m.log.Info("The tidy pass removed an unused "+kind, kind, ref)
+		m.log.Info("tidy.object.removed", kind, ref)
 	case errors.Is(err, docker.ErrConflict):
-		m.log.Debug("The tidy pass left a "+kind+" still in use for its next pass", kind, ref)
+		m.log.Debug("tidy.object.in_use", kind, ref)
 	default:
-		m.log.Warn("The tidy pass could not remove a "+kind+", so its next pass tries again", kind, ref, "err", err)
+		m.log.Warn("tidy.object.remove_failed", "detail", "the next pass tries again", kind, ref, "error", err)
 	}
 }

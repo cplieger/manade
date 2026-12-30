@@ -43,7 +43,7 @@ func (r *record) load(ctx context.Context, log *slog.Logger) {
 		err = json.Unmarshal(b, &refs)
 	}
 	if err != nil {
-		log.Warn("The record of pulled images was not read, so the tidy pass keeps the images it named", "path", r.path, "err", err)
+		log.Warn("image.record.read_failed", "detail", "the tidy pass keeps the images it named", "path", r.path, "error", err)
 		return
 	}
 	for _, ref := range refs {
@@ -93,6 +93,6 @@ func (r *record) update(ctx context.Context, log *slog.Logger, fn func(map[strin
 	}
 	b, _ := json.Marshal(slices.Sorted(maps.Keys(r.refs))) // a list of strings always encodes
 	if _, err := filesafe.WriteFile(ctx, r.path, b, filesafe.WithMode(0o600), filesafe.WithMkdirAll(true)); err != nil {
-		log.Warn("Saving the record of pulled images failed, so a restart may keep an image the host pulled", "path", r.path, "err", err)
+		log.Warn("image.record.save_failed", "detail", "a restart may keep an image the host pulled", "path", r.path, "error", err)
 	}
 }

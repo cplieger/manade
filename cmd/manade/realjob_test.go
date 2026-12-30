@@ -200,7 +200,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 	me.serve(t, gh.number(t), wire.RepositorySettings{})
 	left := func() (sets, kinds int) {
-		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg="A repository has left a profile"`)
+		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg=repository.leaving.finished`)
 	}
 	sets, kinds := left()
 	for deadline := time.Now().Add(6 * time.Minute); sets+kinds > 0 && time.Now().Before(deadline); sets, kinds = left() {
@@ -394,7 +394,7 @@ func realHost(t *testing.T, name, code string) string {
 	// Jobs get the memory of the container's limit, and Docker starts a host
 	// again that ends to restart.
 	dockerRun(t, "run", "-d", "--name", ctr, "--privileged", "--cgroupns=private", "--memory=3g", "--restart=unless-stopped",
-		"-e", "MANADE_JOIN_TOKEN="+code, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
+		"-e", "JOIN_CODE="+code, "-v", "/var/lib/docker", jobspec.RunnerRepo+":host-dev")
 	return ctr
 }
 

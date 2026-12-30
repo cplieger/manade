@@ -151,11 +151,11 @@ func (u *Uplink) Run(ctx context.Context) {
 		u.update(func(st *UplinkState) { st.Err, st.Over = err, "" })
 		wait := u.wait.after(lasted)
 		if refused, ok := errors.AsType[*RefusedError](err); ok {
-			u.opts.Log.Warn("The control plane refused the host's connection; the host dials again", "code", refused.Code, "error", err, "wait", wait)
+			u.opts.Log.Warn("link.controlplane.refused", "detail", "the host dials again", "code", refused.Code, "error", err, "wait", wait)
 		} else if lasted > 0 {
-			u.opts.Log.Info("The host's connection to the control plane closed; the host dials again", "error", err, "connected_for", lasted.Round(time.Second), "wait", wait)
+			u.opts.Log.Info("link.controlplane.closed", "detail", "the host dials again", "error", err, "connected_for", lasted.Round(time.Second), "wait", wait)
 		} else {
-			u.opts.Log.Warn("The host could not reach the control plane; it dials again", "error", err, "wait", wait)
+			u.opts.Log.Warn("link.controlplane.unreachable", "detail", "the host dials again", "error", err, "wait", wait)
 		}
 		t := time.NewTimer(wait)
 		select {
@@ -223,7 +223,7 @@ func (u *Uplink) connect(ctx context.Context) (time.Duration, error) {
 			_ = conn.Close()
 		}
 		u.update(func(st *UplinkState) { st.Err, st.Over = nil, t.Addr; delete(st.Failures, t.Addr) })
-		u.opts.Log.Info("The host is connected to the control plane", "section", hello.Section)
+		u.opts.Log.Info("link.controlplane.connected", "section", hello.Section)
 		u.serve(ctx, &bufferedConn{Conn: conn, r: br})
 		u.cur.Store(nil)
 		return time.Since(since), errClosed

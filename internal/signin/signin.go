@@ -125,6 +125,6 @@ func Audit(log *slog.Logger) func(*http.Request, access.AuditEvent) {
 		if e.Success {
 			return
 		}
-		log.WarnContext(r.Context(), "Somebody was refused", "event", e.Kind, "reason", e.Reason, "client", e.IP, "user_id", e.UserID, "key_id", e.KeyID)
+		log.WarnContext(r.Context(), "signin.request.refused", "event", e.Kind, "reason", e.Reason, "client", e.IP, "user_id", e.UserID, "key_id", e.KeyID)
 	}
 }

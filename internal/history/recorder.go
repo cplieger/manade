@@ -85,7 +85,7 @@ func (rec *Recorder) enqueue(w func(context.Context)) {
 		}
 	default:
 		if rec.dropped.Add(1) == 1 {
-			rec.log.Warn("The history is behind, so messages are dropped from it until it catches up", "queued", queueSize)
+			rec.log.Warn("history.queue.full", "detail", "messages are dropped from the history until it catches up", "queued", queueSize)
 		}
 	}
 }
@@ -144,21 +144,21 @@ func (rec *Recorder) written(ctx context.Context, w func(context.Context)) {
 		return
 	}
 	if n := rec.dropped.Swap(0); n > 0 {
-		rec.log.Info("The history caught up", "dropped", n)
+		rec.log.Info("history.queue.caught_up", "dropped", n)
 	}
 }
 
 func (rec *Recorder) write(ctx context.Context, m *jobMsg) {
 	err := rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error { return job(h, m) })
 	if err != nil && !skipped(ctx, err) {
-		rec.log.Warn("Writing a job message to the run history failed", "scope", m.ss.Name, "job_id", m.e.ID, "error", err)
+		rec.log.Warn("history.job_message.save_failed", "scope", m.ss.Name, "job_id", m.e.ID, "error", err)
 	}
 }
 
 // Exited writes x to the run of its runner.
 func (rec *Recorder) Exited(ctx context.Context, x *pool.RunnerExit) {
 	if err := rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error { return exited(h, x) }); err != nil && !skipped(ctx, err) {
-		rec.log.Warn("Writing a runner's exit to the run history failed", "host", x.Host, "runner", x.Runner, "error", err)
+		rec.log.Warn("history.runner_exit.save_failed", "host", x.Host, "runner", x.Runner, "error", err)
 	}
 }
 
@@ -181,7 +181,7 @@ func (rec *Recorder) Open(ctx context.Context) ([]pool.OpenJob, error) {
 func (rec *Recorder) Listed(ctx context.Context, host string, runners []string) {
 	at := rec.now()
 	if err := rec.st.UpdateHistory(ctx, func(h *store.HistoryTx) error { return listed(h, host, runners, at) }); err != nil && !skipped(ctx, err) {
-		rec.log.Warn("Closing the runs a host no longer holds failed", "host", host, "error", err)
+		rec.log.Warn("history.host_runs.close_failed", "host", host, "error", err)
 	}
 }
 

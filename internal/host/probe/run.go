@@ -248,11 +248,11 @@ func (r *Runner) Run(ctx context.Context) (hostapi.ProbeReport, error) {
 	r.cleanUp(ctx, run, leave, counts)
 	r.ended(run)
 	if errors.Is(context.Cause(base), errSuperseded) {
-		r.cfg.Log.Info("A probe run of a policy hash the host no longer runs was cancelled", "run", run)
+		r.cfg.Log.Info("probe.run.cancelled", "detail", "the host no longer runs the policy it was to prove", "run", run)
 		return hostapi.ProbeReport{}, hostapi.ErrProbeCancelled
 	}
 	if rep.Unproven != "" {
-		r.cfg.Log.Warn("A probe run ended unproven", "run", run, "why", rep.Unproven)
+		r.cfg.Log.Warn("probe.run.unproven", "run", run, "why", rep.Unproven)
 	}
 	return rep, nil
 }
@@ -279,7 +279,7 @@ func (r *Runner) cleanUp(ctx context.Context, run string, leave, counts bool) {
 	defer cancel()
 	if counts {
 		if err := r.cfg.Sets.Clear(cctx); err != nil {
-			r.cfg.Log.Error("Emptying the probe sets failed", "error", err, "bound", callTimeout)
+			r.cfg.Log.Error("probe.sets.empty_failed", "error", err, "bound", callTimeout)
 		}
 	}
 	if !leave {
@@ -407,7 +407,7 @@ func (r *Runner) check(ctx context.Context, c *egress.Check, x *exchanger, dns [
 	took := time.Since(start)
 	v := egress.Judge(c, o, counted)
 	if c.Kind == egress.KindTry {
-		r.cfg.Log.Info("An allow entry's connection", "check", c.Name, "outcome", o.String())
+		r.cfg.Log.Info("probe.allow_entry.tried", "check", c.Name, "outcome", o.String())
 	}
 	leg := "job"
 	if c.Leg == egress.LegOutput {

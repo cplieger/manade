@@ -36,7 +36,7 @@ type identity struct {
 	Cert []byte `json:"cert"`
 	// CA is the pool CA's certificate, DER.
 	CA []byte `json:"ca"`
-	// Token is the SHA-256 of the join token the host spent.
+	// Token is the SHA-256 of the join code the host spent.
 	Token []byte `json:"token"`
 }
 
