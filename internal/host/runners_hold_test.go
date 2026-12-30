@@ -31,15 +31,14 @@ func TestAHoldLeavesTheReasonOfAnotherProcessor(t *testing.T) {
 	rt.img.notReady["small"] = other
 	rt.img.mu.Unlock()
 	rt.r.hold = func() (hostapi.Reason, string) { return hostapi.ReasonOwnAddressUnknown, "not asked yet" }
+	got := map[string]hostapi.ProfileStatus{}
 	for _, p := range rt.r.profileStatus() {
-		if p.Name != "small" {
-			if p.Reason != hostapi.ReasonOwnAddressUnknown {
-				t.Errorf("profile %s = %+v, want it held", p.Name, p)
-			}
-			continue
-		}
-		if p.Ready || p.Reason != other.Reason || p.Detail != other.Detail {
-			t.Errorf("profile %+v, want its own reason alone", p)
-		}
+		got[p.Name] = p
+	}
+	if got["small"] != other {
+		t.Errorf("small is %+v, want its own reason alone", got["small"])
+	}
+	if p := got["large"]; p.Ready || p.Reason != hostapi.ReasonOwnAddressUnknown {
+		t.Errorf("large is %+v, want it held", p)
 	}
 }
