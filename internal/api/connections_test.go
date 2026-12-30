@@ -224,6 +224,13 @@ func TestAFileOfSettingsHasTheKeysWithoutTheirText(t *testing.T) {
 	if v := a.connection(t, "work"); v.Name != "Work" {
 		t.Errorf("a key that the file lacks is %+v, want it to stay", v)
 	}
+	keys[0] = map[string]any{"key": "home", "name": "The App", "kind": "app"}
+	if w := a.bring(t, file); w.Code != http.StatusOK {
+		t.Fatalf("the file was refused: %d %s", w.Code, w.Body)
+	}
+	if v := a.connection(t, "home"); v.Name != "At home" || v.Kind != "token" {
+		t.Errorf("a token that the file calls an App is %+v, want it as it was", v)
+	}
 
 	keys[0] = map[string]any{"key": "NO KEY", "name": "", "kind": "password"}
 	w := a.bring(t, file)

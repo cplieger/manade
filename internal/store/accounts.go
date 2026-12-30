@@ -157,14 +157,16 @@ func GiveConnections(ctx context.Context, t *sqlitestore.Tx) ([]map[string]any, 
 }
 
 // TakeConnections takes the keys for GitHub that a file of settings has, for by: their Key,
-// Name and Kind. One that is here keeps its text and its kind, and a new one waits for its
-// text. One that the file lacks stays, since no file brings a text back.
+// Name and Kind. A new one waits for its text. One that is here keeps its text and takes the
+// name, but stays as it is where the file has one of the other kind. One that the file lacks
+// stays too, since no file brings a text back.
 func (s *Store) TakeConnections(ctx context.Context, st *sqlitestore.Tx, by *Actor, keys []Credential) error {
 	t := tx{ctx: ctx, Tx: st}
 	for i := range keys {
 		k := &keys[i]
 		n, err := t.change(`insert into connections(key, name, kind, binding, problem) values(?, ?, ?, ?, ?)
-			on conflict(key) do update set name = excluded.name where name <> excluded.name`, k.Key, k.Name, k.Kind, creds.NewBinding(), ProblemNoText)
+			on conflict(key) do update set name = excluded.name, kind = excluded.kind
+			where (name <> excluded.name or kind <> excluded.kind) and (kind = excluded.kind or sealed_text is null)`, k.Key, k.Name, k.Kind, creds.NewBinding(), ProblemNoText)
 		if err == nil && n > 0 {
 			err = journalConnection(t, by, actionConnectionSaved, k.Key, k.Name)
 		}

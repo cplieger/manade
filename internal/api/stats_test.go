@@ -105,6 +105,9 @@ func TestADayIsOneOfTheZoneInTheSettings(t *testing.T) {
 		if s := want[backupapi.State](t, a.serve(a.request(t, http.MethodGet, "/backups/state", "")), http.StatusOK); s.TimeZone != zone {
 			t.Errorf("the hour of the backup is one of %q, want %s", s.TimeZone, zone)
 		}
+		if _, at := a.backups.Night(); at.String() != zone {
+			t.Errorf("the next backup is made by the clock of %s, want %s", at, zone)
+		}
 	}
 	if east, west := today("&zone=Pacific/Kiritimati"), today("&zone=Pacific/Pago_Pago"); east == west {
 		t.Errorf("both zones have the day %s", east)

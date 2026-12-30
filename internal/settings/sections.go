@@ -37,7 +37,7 @@ type Sections struct {
 // NewSections answers the settings. None of them is a secret.
 func NewSections() (*Sections, error) {
 	s := &Sections{
-		General:      &settings.Section[config.General]{Name: "general", Default: func() config.General { return config.Defaults().General }},
+		General:      &settings.Section[config.General]{Name: "general", Default: func() config.General { return config.Defaults().General }, Check: checkGeneral},
 		Pool:         &settings.Section[config.Pool]{Name: "pool", Default: func() config.Pool { return config.Defaults().Pool }},
 		Hosts:        &settings.Section[map[string]config.Host]{Name: "hosts", Default: func() map[string]config.Host { return config.Defaults().Hosts }},
 		Profiles:     &settings.Section[map[string]config.Profile]{Name: "profiles", Default: func() map[string]config.Profile { return config.Defaults().Profiles }},
@@ -51,6 +51,12 @@ func NewSections() (*Sections, error) {
 	var err error
 	s.All, err = settings.New("manade", nil, s.General, s.Pool, s.Hosts, s.Profiles, s.Repositories, s.Accounts, s.History, s.Installation, s.Log, s.Backups)
 	return s, err
+}
+
+func checkGeneral(f settings.Findings, g config.General) {
+	if _, err := g.TimeZone.Location(); err != nil {
+		f.Refuse("time_zone", errcode.FieldMalformed, "time_zone")
+	}
 }
 
 // Part is the settings' part of the store's file.
