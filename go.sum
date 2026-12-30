@@ -18,8 +18,8 @@ github.com/cplieger/go/apptest v1.0.0-dev.31 h1:H6P01IAeQtKoNBb/qH1gS9lQGlwvRAoo
 github.com/cplieger/go/apptest v1.0.0-dev.31/go.mod h1:gDrci1hSnbC569eISyGxL3CgZlyJhIErC3P+Ic6QMHA=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.19 h1:nXH7DoGvcqZGBTWVSvSegZY+mzxvrUE53ww/tMtVvDQ=
 github.com/cplieger/go/chartdata/v2 v2.0.0-dev.19/go.mod h1:qkBRHcxMwTXptNIKVaw11oy4vtNBaEGSItrt6yGzvy4=
-github.com/cplieger/go/core v1.0.0-dev.10 h1:6mAlpkIeQBwqnw7gDxOyMXXwPgyXxqPNRLdTbWQmeUA=
-github.com/cplieger/go/core v1.0.0-dev.10/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
+github.com/cplieger/go/core v1.0.0-dev.11 h1:+6hoPikpz40gZ5SEI8EFR26rbzuoWBH8FIbfMKnCOaw=
+github.com/cplieger/go/core v1.0.0-dev.11/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
 github.com/cplieger/go/health/v2 v2.1.0-dev.20 h1:UHhIUQ71ZT05PS/3O27ixsGxKqlB/yH8wms1MN1WKtA=
 github.com/cplieger/go/health/v2 v2.1.0-dev.20/go.mod h1:+bLmDExfVXiVWZgu4uoNivKxvOCyUnSuBlNeYXJdQPA=
 github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3 h1:2zRPxhpQoNIubuLY+Z+hI72Vc9d7/nslobP+d6T2IB0=

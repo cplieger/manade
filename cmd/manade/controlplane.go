@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
-	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -74,7 +73,7 @@ var (
 // listener binds first and stops last, so /healthz and /readyz answer
 // starting while the store opens and draining until the pool has shut down.
 func serveControlPlane(ctx context.Context, stderr io.Writer) int {
-	level := slogx.Setup(slogx.Options{Output: stderr})
+	level := logTo(stderr)
 	log := slog.Default()
 	cfg, err := config.LoadControlPlane()
 	if err != nil {
