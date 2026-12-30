@@ -25,6 +25,9 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
@@ -418,3 +421,16 @@ func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 
 // Now answers what is wrong by the store and the pool of the test.
 func (a *app) Now(ctx context.Context) ([]health.Condition, error) { return a.watch.Now(ctx) }
+
+// A save that the disk refuses counts, also one that a library makes for a call.
+func TestASaveOverTheAPIThatTheDiskRefuses(t *testing.T) {
+	a := newApp(t)
+	was := want[settingsapi.View[config.Pool]](t, a.serve(a.request(t, http.MethodGet, "/settings/pool", "")), http.StatusOK)
+	storetest.RefuseSaves(t, a.store.DB(), sqlitestore.ErrFull)
+	if w := a.serve(a.tagged(t, http.MethodPut, "/settings/pool", was.Tag, strings.Replace(poolBody, "%", "shed", 1))); w.Code < http.StatusInternalServerError {
+		t.Errorf("saved on a full disk: %d %s", w.Code, w.Body)
+	}
+	if files, err := a.store.Files(t.Context()); err != nil || files["manade"].Failed != 1 || files["manade"].FailingSince.IsZero() {
+		t.Errorf("the files are %+v, %v; want one save counted that failed", files, err)
+	}
+}

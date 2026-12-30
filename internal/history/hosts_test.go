@@ -109,7 +109,8 @@ func TestAnObservationReadsTheFile(t *testing.T) {
 	if n := logs.CountLevel(slog.LevelWarn, ""); n != 0 {
 		t.Errorf("an observation that records nothing warned %d times: %v", n, logs.Messages())
 	}
-	if n := st.WriteFailures(); n != 0 {
+	files, err := st.Files(t.Context())
+	if n := files["manade"].Failed; err != nil || n != 0 {
 		t.Errorf("an observation that records nothing counts as %d failed saves", n)
 	}
 }
