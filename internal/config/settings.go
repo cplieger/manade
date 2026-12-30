@@ -201,8 +201,11 @@ type Architecture string
 // Values are those that manade's images are built for.
 func (Architecture) Values() []string { return []string{"amd64", "arm64"} }
 
-// Fits reports whether a machine with the processor machine runs jobs of a.
-func (a Architecture) Fits(machine string) bool { return a == "" || string(a) == machine }
+// Fits reports whether a machine with the processor machine runs jobs of a, or can as far
+// as anybody knows, where it has not said which one it has.
+func (a Architecture) Fits(machine string) bool {
+	return a == "" || machine == "" || string(a) == machine
+}
 
 // Tmpfs is an in-memory mount, counted against the container's memory.
 type Tmpfs struct {

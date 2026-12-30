@@ -221,16 +221,23 @@ func (g *generation) slotReason(w *Waiting, bi int, a *allocation, used []int, n
 	}
 }
 
-// hostWait is host h's reason for a job of profile p that a holds no slot
-// for; claimant reports that a holds h for that job's book. A host whose
-// budget waits on its first report is never too small.
+// hostWait is host h's reason for a job of profile p that a holds no slot for. One whose
+// processor is another one never will have one, whatever else it lacks.
 func (g *generation) hostWait(p, h int, a *allocation, claimant bool, now time.Time) HostWait {
+	if ho := g.hosts[h]; ho.st != nil && !g.cfg.Profiles[p].Architecture.Fits(ho.st.Architecture) {
+		return HostWait{Host: ho.cfg.Name, Reason: hostOtherArchitecture}
+	}
+	return g.slotWait(p, h, a, claimant, now)
+}
+
+// slotWait is hostWait's for a host with the processor that p needs; claimant reports that
+// a holds h for that job's book. A host whose budget waits on its first report is never too
+// small.
+func (g *generation) slotWait(p, h int, a *allocation, claimant bool, now time.Time) HostWait {
 	ho, hb := g.hosts[h], &g.l.hosts[h]
 	w := HostWait{Host: ho.cfg.Name}
 	slot := g.l.slot(p, h)
 	switch {
-	case ho.st != nil && ho.st.Architecture != "" && !g.cfg.Profiles[p].Architecture.Fits(ho.st.Architecture):
-		w.Reason = hostOtherArchitecture
 	case (!hb.reported || ho.st != nil) && !slot.within(hb.budget):
 		w.Reason = hostTooSmall
 	case !ho.reachable || !ho.cfg.Accepting || !ho.current || ho.proof(now) != proofHeld:

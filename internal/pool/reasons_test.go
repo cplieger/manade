@@ -80,13 +80,17 @@ func TestEachHostReasonAndTheJobReasonItGives(t *testing.T) {
 			r.apply(cfg)
 		}},
 		{name: "otherArchitecture", host: hostOtherArchitecture, job: jobOtherArchitecture, set: func(_ *testing.T, r *rig) {
-			r.hosts[0].set(func(f *fakeHost) { f.arch, f.notReady["small"], f.reasons["small"] = "arm64", true, hostapi.ReasonOtherArchitecture })
+			r.hosts[0].set(func(f *fakeHost) {
+				f.arch, f.notReady["small"], f.reasons["small"] = "arm64", true, hostapi.ReasonOtherArchitecture
+			})
 			cfg := cloneConfig(r.cfg)
 			cfg.Profiles[0].Architecture = "amd64"
 			r.apply(cfg)
 		}},
 		{name: "otherArchitectureAndGone", host: hostOtherArchitecture, job: jobOtherArchitecture, set: func(_ *testing.T, r *rig) {
-			r.hosts[0].set(func(f *fakeHost) { f.arch, f.notReady["small"], f.reasons["small"] = "arm64", true, hostapi.ReasonOtherArchitecture })
+			r.hosts[0].set(func(f *fakeHost) {
+				f.arch, f.notReady["small"], f.reasons["small"] = "arm64", true, hostapi.ReasonOtherArchitecture
+			})
 			cfg := cloneConfig(r.cfg)
 			cfg.Profiles[0].Architecture = "amd64"
 			r.apply(cfg)
