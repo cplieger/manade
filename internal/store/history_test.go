@@ -169,7 +169,7 @@ func TestRetain(t *testing.T) {
 func TestTheJournalLosesItsOldest(t *testing.T) {
 	s := newStore(t)
 	history(t, s, func(h *HistoryTx) error {
-		return errors.Join(write(h.t, &JournalEntry{At: at, Action: "first"}), write(h.t, &JournalEntry{At: at, Action: "second"}), write(h.t, &JournalEntry{At: at, Action: "third"}))
+		return errors.Join(write(h.t, &JournalEntry{At: at.Add(time.Hour), Action: "first"}), write(h.t, &JournalEntry{At: at, Action: "second"}), write(h.t, &JournalEntry{At: at, Action: "third"}))
 	})
 	if err := s.Retain(t.Context(), &Retention{JournalRows: 1}); err != nil {
 		t.Fatal(err)
