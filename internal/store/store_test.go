@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -191,26 +192,26 @@ func TestALostStoreIsNoFirstStart(t *testing.T) {
 
 func TestWriteHealth(t *testing.T) {
 	s := newStore(t)
-	old := writeLease
-	t.Cleanup(func() { writeLease = old })
 	save := func(ctx context.Context) error { return s.RecordRoute(ctx, &Route{Repo: "repo/11", WrittenAt: at}) }
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := save(gone); err == nil || failed(t, s) != 0 {
 		t.Errorf("a save whose caller left = %v with %d failures, want an error that counts as none", err, failed(t, s))
 	}
-	undo := storetest.RefuseSaves(t, s.db, sqlitestore.ErrFull)
-	if err := save(t.Context()); !errors.Is(err, sqlitestore.ErrFull) || failed(t, s) != 1 || !s.Healthy() {
-		t.Errorf("a full disk = %v, %d failures, healthy %v; want one failure inside the lease", err, failed(t, s), s.Healthy())
-	}
-	writeLease = 0
-	if s.Healthy() {
-		t.Error("healthy past the lease")
-	}
-	undo()
-	if err := save(t.Context()); err != nil || !s.Healthy() || failed(t, s) != 1 {
-		t.Errorf("a save after the fault = %v, healthy %v, %d failures", err, s.Healthy(), failed(t, s))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		undo := storetest.RefuseSaves(t, s.db, sqlitestore.ErrFull)
+		if err := save(t.Context()); !errors.Is(err, sqlitestore.ErrFull) || failed(t, s) != 1 || !s.Healthy() {
+			t.Errorf("a full disk = %v, %d failures, healthy %v; want one failure that is no fault yet", err, failed(t, s), s.Healthy())
+		}
+		time.Sleep(2 * time.Minute)
+		if s.Healthy() {
+			t.Error("healthy after two minutes on a full disk")
+		}
+		undo()
+		if err := save(t.Context()); err != nil || !s.Healthy() || failed(t, s) != 1 {
+			t.Errorf("a save after the fault = %v, healthy %v, %d failures", err, s.Healthy(), failed(t, s))
+		}
+	})
 }
 
 // failed counts the saves that the disk has refused.

@@ -5,21 +5,17 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"time"
+	"slices"
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/sqlitestore"
 )
 
-// writeLease is how long the disk may refuse the store's saves before it reads
-// unhealthy, so one failed save that the next one clears is no fault; a test seam.
-var writeLease = 2 * time.Minute
-
-// Healthy reports false once the disk has refused the saves of manade's own rows for
-// longer than writeLease, with none done since.
+// Healthy reports false while the disk refuses the saves of manade's own rows, by the
+// library's rule: every one for two minutes or longer.
 func (s *Store) Healthy() bool {
 	st, _ := s.db.State(context.Background()) // what it counts is there whatever the file says
-	return st.FailingSince.IsZero() || time.Since(st.FailingSince) <= writeLease
+	return !slices.Contains(st.Conditions(), sqlitestore.CondFailing)
 }
 
 // Files answers how each file of the store is, by its name. Of one that cannot be read it
