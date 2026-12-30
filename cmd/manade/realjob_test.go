@@ -3,9 +3,12 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -38,6 +41,8 @@ const (
 	otherPort   = "7466"
 	// realVariable is the path of the variable manade keeps at the repository.
 	realVariable = "/actions/variables/MANADE_RUNNER"
+	// realGroups begins the name of a runner group of the test's at an organization.
+	realGroups = "manade-manade-"
 )
 
 // arrange sets manade up from an empty folder, as somebody does with its page or an agent
@@ -86,15 +91,16 @@ func (c *caller) remove(t *testing.T, path, tag string) {
 
 func quoted(tag string) string { return `"` + tag + `"` }
 
-// Three real jobs of a private repository wait at GitHub, "closed" and "open" in the
+// Three real jobs of a private repository, a person's or an organization's, wait at GitHub, "closed" and "open" in the
 // same workflow run as this test and "stopped" in one of its own, which the workflow
 // deletes afterwards. manade takes them, on two machines that joined over TLS, ends the
 // third when it is asked to, and leaves no runner at GitHub and no container behind. The jobs check for themselves what they reach. Then the
 // repository is served no more, and manade takes its scale sets and its variable
 // away at GitHub, and lets the machines go. All of it is asked for over the API.
 func TestARealJobRunsAndLeavesNothing(t *testing.T) {
-	gh := realGitHub{repo: need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), toEnd: need(t, "RUN_TO_END"), key: need(t, "MANADE_TEST_TOKEN")}
-	before := gh.runners(t) // a key that has run out ends the test here, with its sentence
+	gh := realGitHub{repo: "/repos/" + need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), toEnd: need(t, "RUN_TO_END"), key: need(t, "MANADE_TEST_TOKEN")}
+	gh.know(t) // a key that has run out ends the test here, with its sentence
+	before := gh.runners(t)
 	if gw := dockerRun(t, "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"); gw != realGateway {
 		t.Fatalf("Docker's bridge has the address %s, and the jobs try %s", gw, realGateway)
 	}
@@ -109,6 +115,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	t.Cleanup(drop)
 	// As those of an earlier installation, the second one for other jobs.
 	there, others := gh.makeSet(t, "manade-closed", "manade-closed"), gh.makeSet(t, "manade-open", "something-else")
+	groups := gh.groups(t)
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
 	useSocket(t)
@@ -125,20 +132,27 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	})
 	code, _ := onTheServer(t, out, "setup-token")
 	me := setUp(t, out, dir, code)
-	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
+	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number)
 	for _, a := range read[httpwire.List[wire.GitHubAccountView]](t, me.call(t, http.MethodGet, "/api/accounts", nil), http.StatusOK).Items {
 		t.Logf("the key reaches %d private repositories of its account, an organization %v, served by groups: %q", a.Private, a.Organization, a.RunnerGroups)
 	}
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
 
-	me.takesOver(t, gh.number(t), "manade-closed", there)
-	me.takesOver(t, gh.number(t), "manade-open", others)
+	for profile, set := range map[string]int{"manade-closed": there, "manade-open": others} {
+		if gh.org != "" {
+			me.takesOver(t, gh.place, profile, "runner_group", groups["manade-"+profile])
+		}
+		me.takesOver(t, gh.place, profile, "scale_set", set)
+	}
 	now := map[string]int{}
 	for _, s := range gh.sets(t) {
 		now[s.Name] = s.ID
 	}
 	if now["manade-closed"] != there || now["manade-open"] == others || now["manade-open"] == 0 {
 		t.Errorf("the scale sets are %v, want %d kept and %d made anew", now, there, others)
+	}
+	if now := gh.groups(t); !maps.Equal(now, groups) {
+		t.Errorf("the runner groups are %v, want %v kept", now, groups)
 	}
 	me.looksForImages(t, "manade-closed")
 	me.ends(t, &gh, "stopped")
@@ -197,7 +211,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	for _, name := range []string{"closed", "open"} {
 		me.await(t, name, func(h wire.HostView) bool { return h.State.Is == "ready" && h.State.JoinedAt.After(time.Time{}) })
 	}
-	me.serve(t, gh.number(t), wire.RepositorySettings{})
+	me.serve(t, gh.number, wire.RepositorySettings{})
 	left := func() (sets, kinds int) {
 		return len(gh.sets(t)), 2 - strings.Count(later.String(), `msg="A repository has left a profile"`)
 	}
@@ -208,7 +222,10 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	if sets+kinds > 0 {
 		t.Errorf("a repository that is served no more has %d scale sets at GitHub and %d profiles to leave, want none", sets, kinds)
 	}
-	if status, body, err := gh.ask(t.Context(), realVariable); err != nil || status != http.StatusNotFound {
+	if left := gh.groups(t); gh.org != "" && len(left) > 0 {
+		t.Errorf("the organization still has the runner groups %v, want none", left)
+	}
+	if status, body, err := gh.ask(t.Context(), gh.repo+realVariable); err != nil || status != http.StatusNotFound {
 		t.Errorf("GitHub answers %d to its variable: %v %.300s; want it gone", status, err, body)
 	}
 	for _, name := range []string{"closed", "open"} {
@@ -230,15 +247,108 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	}
 }
 
-// takesOver has manade work with the scale set number, which has the name of the kind of
-// job profile at repository repo, once manade says that it is in the way.
-func (c *caller) takesOver(t *testing.T, repo int64, profile string, number int) {
+// An organization gets a paid plan while its jobs run and wait: manade goes from a place for
+// each repository to a runner group for the kind of job, and no job is lost. Somebody has to
+// buy the plan while this runs, so it is started by hand, once. The jobs are called
+// "steady (1)" and so on, and one machine runs them one after another.
+func TestTheChangeToAPaidPlan(t *testing.T) {
+	gh := realGitHub{repo: "/repos/" + need(t, "GITHUB_REPOSITORY"), run: need(t, "GITHUB_RUN_ID"), key: need(t, "MANADE_TEST_TOKEN")}
+	gh.know(t)
+	if gh.org != "" {
+		t.Fatalf("the organization has the plan %q already", gh.plan(t))
+	}
+	t.Cleanup(func() { gh.dropSets(t); gh.dropVariable(t) })
+	gh.dropSets(t)
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	useSocket(t)
+	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
+	out, stop := startControlPlane(t)
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the control plane's log:\n%s", out.String())
+		}
+	})
+	code, _ := onTheServer(t, out, "setup-token")
+	me := setUp(t, out, dir, code)
+	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number)
+	realHost(t, "closed", joins["closed"])
+	// From here on the account's word alone serves the repository.
+	path := "/api/accounts/" + strconv.FormatInt(gh.account, 10)
+	a := read[wire.GitHubAccountView](t, me.call(t, http.MethodGet, path, nil), http.StatusOK)
+	read[wire.GitHubAccountView](t, me.call(t, http.MethodPut, path, wire.SaveGitHubAccount{Value: wire.GitHubAccountSettings{AllRepositories: true, DefaultProfile: "manade-closed"}}, "If-Match", quoted(a.Tag)), http.StatusOK)
+	me.serve(t, gh.number, wire.RepositorySettings{})
+
+	began, was, plan := time.Now(), a.RunnerGroups, gh.plan(t)
+	t.Logf("served by groups: %q, the plan %q", was, plan)
+	for ; a.RunnerGroups != "used"; time.Sleep(20 * time.Second) {
+		if time.Since(began) > 70*time.Minute {
+			t.Fatalf("after 70 minutes manade says %q and GitHub %q, want a paid plan and its groups used", a.RunnerGroups, gh.plan(t))
+		}
+		if r := me.call(t, http.MethodPost, "/api/connections/test/read", nil); r.status != http.StatusAccepted {
+			t.Fatalf("reading what the key reaches: %d %s", r.status, r.body)
+		}
+		a = read[wire.GitHubAccountView](t, me.call(t, http.MethodGet, path, nil), http.StatusOK)
+		if now := gh.plan(t); now != plan || a.RunnerGroups != was {
+			t.Logf("after %v: served by groups %q, the plan %q", time.Since(began).Round(time.Second), a.RunnerGroups, now)
+			plan, was = now, a.RunnerGroups
+		}
+	}
+	changed := time.Now()
+	jobs := gh.steady(t)
+	t.Logf("at the change: %v", jobs)
+	if jobs["queued"] == 0 {
+		t.Error("no job waited at the change, so this says nothing of those that do")
+	}
+	for jobs["completed success"] < jobs["all"] && time.Since(changed) < 60*time.Minute {
+		time.Sleep(30 * time.Second)
+		jobs = gh.steady(t)
+	}
+	t.Logf("%v after the change: %v", time.Since(changed).Round(time.Second), jobs)
+	if jobs["completed success"] != jobs["all"] {
+		t.Errorf("the jobs are %v, want each to succeed", jobs)
+	}
+	if left := gh.sets(t); len(left) != 0 { // at the repository, which has none of its own any more
+		t.Errorf("the repository still has the scale sets %+v", left)
+	}
+	paid := gh
+	paid.know(t)
+	if groups := paid.groups(t); len(groups) == 0 {
+		t.Error("the organization has no runner group of the test")
+	}
+	t.Cleanup(func() { paid.dropSets(t) })
+	if code := stop(); code != 0 {
+		t.Errorf("the control plane ended with %d, want 0", code)
+	}
+}
+
+// steady counts the jobs of this run that TestTheChangeToAPaidPlan runs by how far they are.
+func (g *realGitHub) steady(t *testing.T) map[string]int {
 	t.Helper()
-	place := "repository:" + strconv.FormatInt(repo, 10)
+	var l struct {
+		Jobs []struct{ Name, Status, Conclusion string } `json:"jobs"`
+	}
+	g.get(t, g.repo+"/actions/runs/"+g.run+"/jobs?per_page=100", &l)
+	out := map[string]int{}
+	for _, j := range l.Jobs {
+		if strings.HasPrefix(j.Name, "steady") {
+			out["all"]++
+			out[strings.TrimSpace(j.Status+" "+j.Conclusion)]++
+		}
+	}
+	return out
+}
+
+// takesOver has manade work with the scale set or the runner group number, which has the
+// name of what manade makes at place for the kind of job profile, once manade says that it
+// is in the way.
+func (c *caller) takesOver(t *testing.T, place, profile, kind string, number int) {
+	t.Helper()
 	inTheWay := func() bool {
 		return slices.ContainsFunc(read[wire.StatusView](t, c.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions, func(w health.Condition) bool {
 			it, _ := w.Facts.Text("number")
-			return w.Code == "name_taken" && w.ID == place+":"+profile && it == strconv.Itoa(number)
+			what, _ := w.Facts.Text("kind")
+			return w.Code == "name_taken" && w.ID == place+":"+profile && what == kind && it == strconv.Itoa(number)
 		})
 	}
 	wait := func(want bool, what string) {
@@ -249,11 +359,11 @@ func (c *caller) takesOver(t *testing.T, repo int64, profile string, number int)
 			}
 		}
 	}
-	wait(true, "manade does not say that somebody else's scale set is in the way")
-	if a := c.call(t, http.MethodPost, "/api/connections/take-over", wire.TakeOver{Place: wire.PlaceName(place), Profile: wire.ProfileName(profile), Kind: "scale_set", Number: wire.GitHubID(number)}); a.status != http.StatusAccepted {
-		t.Fatalf("taking the scale set over: %d %s", a.status, a.body)
+	wait(true, "manade does not say that somebody else's "+kind+" is in the way")
+	if a := c.call(t, http.MethodPost, "/api/connections/take-over", wire.TakeOver{Place: wire.PlaceName(place), Profile: wire.ProfileName(profile), Kind: wire.TakenKind(kind), Number: wire.GitHubID(number)}); a.status != http.StatusAccepted {
+		t.Fatalf("taking the %s over: %d %s", kind, a.status, a.body)
 	}
-	wait(false, "the scale set that was taken over is still in the way")
+	wait(false, "the "+kind+" that was taken over is still in the way")
 }
 
 // looksForImages has the machine of profile look for a newer image, and waits until it
@@ -398,10 +508,68 @@ func realHost(t *testing.T, name, code string) string {
 
 // realGitHub reads the repository's workflow run and runners with the test's
 // key.
-type realGitHub struct{ repo, run, toEnd, key string }
+type realGitHub struct {
+	// repo is the repository's path, and org its organization's where runner groups serve
+	// that, "" else.
+	repo, org, run, toEnd, key string
+	// login and account are the owner's.
+	login   string
+	account int64
+	// place is what manade calls the one of the two that has the runners.
+	place  string
+	number int64
+}
 
-// dropSets deletes the scale sets the test's profiles have at the repository, since
-// manade takes none over that another run of it made.
+// know reads who the repository is.
+func (g *realGitHub) know(t *testing.T) {
+	t.Helper()
+	var r struct {
+		Owner struct {
+			Login, Type string
+			ID          int64
+		}
+		ID int64
+	}
+	g.get(t, g.repo, &r)
+	g.login, g.account = r.Owner.Login, r.Owner.ID
+	g.number, g.place = r.ID, "repository:"+strconv.FormatInt(r.ID, 10)
+	if r.Owner.Type == "Organization" && g.plan(t) != "" && g.plan(t) != "free" {
+		g.org, g.place = "/orgs/"+g.login, "organization:"+strconv.FormatInt(g.account, 10)
+	}
+}
+
+// plan is the plan of the organization, "" where GitHub does not show it to the key.
+func (g *realGitHub) plan(t *testing.T) string {
+	t.Helper()
+	var o struct{ Plan struct{ Name string } }
+	g.get(t, "/orgs/"+g.login, &o)
+	return o.Plan.Name
+}
+
+// groups are the test's runner groups by name, or the one that a repository has.
+func (g *realGitHub) groups(t *testing.T) map[string]int {
+	t.Helper()
+	if g.org == "" {
+		return map[string]int{"": 1}
+	}
+	var l struct {
+		Groups []struct {
+			Name string
+			ID   int
+		} `json:"runner_groups"`
+	}
+	g.get(t, g.org+"/actions/runner-groups?per_page=100", &l)
+	out := map[string]int{}
+	for _, one := range l.Groups {
+		if strings.HasPrefix(one.Name, realGroups) {
+			out[one.Name] = one.ID
+		}
+	}
+	return out
+}
+
+// dropSets deletes the scale sets the test's profiles have, and their runner groups,
+// since manade takes none over that another run of it made.
 func (g *realGitHub) dropSets(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Minute)
@@ -412,16 +580,37 @@ func (g *realGitHub) dropSets(t *testing.T) {
 			t.Errorf("deleting the test's scale sets: %v", err)
 		}
 	}
+	if g.org == "" {
+		return
+	}
+	for name, id := range g.groups(t) {
+		if status, body, err := g.send(ctx, http.MethodDelete, g.org+"/actions/runner-groups/"+strconv.Itoa(id), nil); err != nil || status != http.StatusNoContent {
+			t.Errorf("deleting the runner group %s: GitHub answers %d, %v %.300s", name, status, err, body)
+		}
+	}
 }
 
-// makeSet makes a scale set called name for the jobs that ask for label at the
-// repository, and answers its number.
+// makeSet makes a scale set called name for the jobs that ask for label, at an
+// organization in a runner group of its own, and answers its number.
 func (g *realGitHub) makeSet(t *testing.T, name, label string) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
+	group := 1
+	if g.org != "" {
+		ask, _ := json.Marshal(map[string]any{"name": "manade-" + name, "visibility": "selected", "selected_repository_ids": []int64{g.number}})
+		status, body, err := g.send(ctx, http.MethodPost, g.org+"/actions/runner-groups", ask)
+		var made struct{ ID int }
+		if err == nil {
+			err = json.Unmarshal(body, &made)
+		}
+		if err != nil || status != http.StatusCreated {
+			t.Fatalf("making a runner group: GitHub answers %d, %v %.300s", status, err, body)
+		}
+		group = made.ID
+	}
 	c, _ := g.read(ctx, t)
-	s, err := c.CreateRunnerScaleSet(ctx, &scaleset.RunnerScaleSet{Name: name, RunnerGroupID: 1, Labels: []scaleset.Label{{Name: label, Type: "System"}}})
+	s, err := c.CreateRunnerScaleSet(ctx, &scaleset.RunnerScaleSet{Name: name, RunnerGroupID: group, Labels: []scaleset.Label{{Name: label, Type: "System"}}})
 	if err != nil {
 		t.Fatalf("making a scale set: %v", err)
 	}
@@ -433,7 +622,7 @@ func (g *realGitHub) makeSet(t *testing.T, name, label string) int {
 func (g *realGitHub) dropVariable(t *testing.T) {
 	t.Helper()
 	ctx := context.WithoutCancel(t.Context())
-	if status, body, err := g.send(ctx, http.MethodDelete, realVariable); err != nil || status != http.StatusNoContent && status != http.StatusNotFound {
+	if status, body, err := g.send(ctx, http.MethodDelete, g.repo+realVariable, nil); err != nil || status != http.StatusNoContent && status != http.StatusNotFound {
 		t.Errorf("deleting the test's variable: GitHub answers %d, %v %.300s", status, err, body)
 	}
 }
@@ -450,26 +639,20 @@ func (g *realGitHub) sets(t *testing.T) []scaleset.RunnerScaleSet {
 func (g *realGitHub) read(ctx context.Context, t *testing.T) (*scaleset.Client, []scaleset.RunnerScaleSet) {
 	t.Helper()
 	c, err := scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{
-		GitHubConfigURL: "https://github.com/" + g.repo, PersonalAccessToken: g.key, SystemInfo: scaleset.SystemInfo{System: "manade", Subsystem: "test"},
+		GitHubConfigURL: "https://github.com/" + strings.TrimPrefix(cmp.Or(strings.TrimPrefix(g.org, "/orgs/"), g.repo), "/repos/"), PersonalAccessToken: g.key, SystemInfo: scaleset.SystemInfo{System: "manade", Subsystem: "test"},
 	})
 	var sets []scaleset.RunnerScaleSet
-	if err == nil {
-		sets, err = c.ListRunnerScaleSets(ctx, 1)
+	for _, group := range g.groups(t) {
+		if err == nil {
+			var in []scaleset.RunnerScaleSet
+			in, err = c.ListRunnerScaleSets(ctx, group)
+			sets = append(sets, in...)
+		}
 	}
 	if err != nil {
 		t.Errorf("reading the test's scale sets: %v", err)
 	}
 	return c, slices.DeleteFunc(sets, func(s scaleset.RunnerScaleSet) bool { return !strings.HasPrefix(s.Name, "manade-") })
-}
-
-// number is the repository's number.
-func (g *realGitHub) number(t *testing.T) int64 {
-	t.Helper()
-	var r struct {
-		ID int64 `json:"id"`
-	}
-	g.get(t, "", &r)
-	return r.ID
 }
 
 func (g *realGitHub) get(t *testing.T, path string, v any) {
@@ -492,13 +675,13 @@ func (g *realGitHub) get(t *testing.T, path string, v any) {
 }
 
 func (g *realGitHub) ask(ctx context.Context, path string) (status int, body []byte, err error) {
-	return g.send(ctx, http.MethodGet, path)
+	return g.send(ctx, http.MethodGet, path, nil)
 }
 
-func (g *realGitHub) send(ctx context.Context, method, path string) (status int, body []byte, err error) {
+func (g *realGitHub) send(ctx context.Context, method, path string, ask []byte) (status int, body []byte, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, "https://api.github.com/repos/"+g.repo+path, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, method, "https://api.github.com"+path, bytes.NewReader(ask))
 	if err != nil {
 		return 0, nil, err
 	}
@@ -512,13 +695,13 @@ func (g *realGitHub) send(ctx context.Context, method, path string) (status int,
 	return resp.StatusCode, body, err
 }
 
-// runners answers the names of the repository's runners.
+// runners answers the names of the runners that the repository or its organization has.
 func (g *realGitHub) runners(t *testing.T) []string {
 	t.Helper()
 	var l struct {
 		Runners []struct{ Name string } `json:"runners"`
 	}
-	g.get(t, "/actions/runners?per_page=100", &l)
+	g.get(t, cmp.Or(g.org, g.repo)+"/actions/runners?per_page=100", &l)
 	names := make([]string, len(l.Runners))
 	for i, r := range l.Runners {
 		names[i] = r.Name
@@ -533,7 +716,7 @@ func (g *realGitHub) conclusion(t *testing.T, name string) string {
 		var l struct {
 			Jobs []struct{ Name, Conclusion string } `json:"jobs"`
 		}
-		g.get(t, "/actions/runs/"+g.toEnd+"/jobs?per_page=100", &l)
+		g.get(t, g.repo+"/actions/runs/"+g.toEnd+"/jobs?per_page=100", &l)
 		for _, j := range l.Jobs {
 			if j.Name == name && j.Conclusion != "" {
 				return j.Conclusion
@@ -555,7 +738,7 @@ func (g *realGitHub) await(t *testing.T, names ...string) map[string]string {
 				Runner                   string `json:"runner_name"`
 			} `json:"jobs"`
 		}
-		g.get(t, "/actions/runs/"+g.run+"/jobs?per_page=100", &l)
+		g.get(t, g.repo+"/actions/runs/"+g.run+"/jobs?per_page=100", &l)
 		for _, j := range l.Jobs {
 			if s := j.Status + " " + j.Conclusion; last[j.Name] != s {
 				last[j.Name] = s
