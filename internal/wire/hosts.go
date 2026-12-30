@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -61,8 +62,23 @@ type HostView struct {
 	// Accepting is false while it is paused.
 	Accepting bool `json:"accepting"`
 	// Running says that the pool works by these settings already.
-	Running bool                        `json:"running"`
-	Offers  httpwire.Offers[HostOffers] `json:"offers,omitzero"`
+	Running bool `json:"running"`
+	// Limits are what its own start file lets its settings give the jobs, left out until
+	// it has said so. A save beyond them is refused.
+	Limits *HostLimits                 `json:"limits,omitempty"`
+	Offers httpwire.Offers[HostOffers] `json:"offers,omitzero"`
+}
+
+// HostLimits are the lines in a machine's start file that no setting goes beyond.
+type HostLimits struct {
+	// Private are the private addresses, and the IPv6 ones, that jobs may be let to, and
+	// Blocked those that no job reaches.
+	Private []netip.Prefix `json:"private"`
+	Blocked []netip.Prefix `json:"blocked"`
+	// Internet and IPv6 may be given to jobs, and Open is a network without rules.
+	Internet bool `json:"internet"`
+	IPv6     bool `json:"ipv6"`
+	Open     bool `json:"open"`
 }
 
 // HostOffers is what can be done with a machine.
@@ -111,6 +127,8 @@ type HostState struct {
 	// Detail is a code for the cause of a reason that has several.
 	Detail  string `json:"detail,omitempty"`
 	Version string `json:"version,omitempty"`
+	// Architecture is its processor, such as amd64, left out until it has said so.
+	Architecture string `json:"architecture,omitempty"`
 	// Profiles are the kinds of job that name it.
 	Profiles []string `json:"profiles"`
 	// NotPassed are the checks that did not pass, beside check_not_passed.

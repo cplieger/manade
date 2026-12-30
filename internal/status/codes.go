@@ -134,7 +134,7 @@ var Codes = slices.Concat(health.Codes{
 	code(codeProfileStopped, subjectProfile, health.LevelProblem, "The settings of a kind of job break a rule that protects something, so its jobs run nowhere until somebody saves it.",
 		number(factFaults, "How many fields break a rule. profiles.get names them.")),
 	code(codeProfileNotReady, subjectProfile, health.LevelProblem, "No machine can start a job of a kind that repositories use.",
-		text(factReason, "no_host where it names none, no_host_ready where none of them takes jobs, else a code for what the first of them waits for.")),
+		text(factReason, "no_host where it names none, other_architecture where none has the processor that it needs, no_host_ready where none of them takes jobs, else a code for what the first of them waits for.")),
 	code(codeRunnerOutdated, subjectProfile, health.LevelWarning, "GitHub has set the day from which it sends no more jobs to the version of its runner in the image of a kind of job, and that is past or less than 49 days away. A newer image is needed.",
 		text(factRunner, "The version in the image."),
 		health.FactSpec{Name: factNotAfter, Kind: health.FactInstant, Meaning: "When GitHub sends it no more jobs."}),

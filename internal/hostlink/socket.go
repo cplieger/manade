@@ -10,7 +10,7 @@ import (
 
 // SocketPath is where the control plane listens for the hosts on its own
 // machine, in a volume only it and those hosts mount.
-const SocketPath = "/run/manade/hosts.sock"
+const SocketPath = "/run/manade-hosts/hosts.sock"
 
 // SocketUID is the user the control plane's image runs as, so the one that
 // serves its socket.

@@ -88,7 +88,7 @@ func (r *Reader) Read(ctx context.Context, key *store.Credential) error {
 	}
 	var problem string
 	if err != nil {
-		problem = problemOf(err)
+		problem = ProblemOf(err)
 		err = r.store.NoteCredential(ctx, key.Key, key.Binding, problem)
 	} else {
 		problem, err = r.save(ctx, key, found, began)
@@ -143,7 +143,7 @@ func (r *Reader) saveAccount(ctx context.Context, f *reached) (own bool, err err
 	var repos []serving.Repository
 	if f.Problem == "" {
 		if repos, err = f.repositories(ctx); err != nil {
-			f.Problem = problemOf(err)
+			f.Problem = ProblemOf(err)
 		}
 	}
 	switch {
@@ -172,7 +172,7 @@ func (r *Reader) Take(ctx context.Context, by *store.Actor, key *store.Credentia
 	switch {
 	case err != nil:
 		r.log.Warn("A key for GitHub was to serve an account and could not be read", "key", key.Name, "error", err)
-		return false, problemOf(err), nil
+		return false, ProblemOf(err), nil
 	case i < 0:
 		return false, "", nil
 	case found[i].Problem != "":
@@ -327,10 +327,10 @@ func repositoriesOf(found []forgeapi.Repository) []serving.Repository {
 }
 
 // NeedsReconnect reports whether err says that a key has no text to work with.
-func NeedsReconnect(err error) bool { return err != nil && problemOf(err) == problemReconnect }
+func NeedsReconnect(err error) bool { return err != nil && ProblemOf(err) == problemReconnect }
 
-// problemOf is the code of a refusal.
-func problemOf(err error) string {
+// ProblemOf is the code of a refusal.
+func ProblemOf(err error) string {
 	fe, ok := errors.AsType[*forgeapi.Error](err)
 	switch {
 	case errors.Is(err, creds.ErrRecordInvalid) || ok && fe.Code == forgeapi.CodeReconnectRequired:

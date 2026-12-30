@@ -313,7 +313,7 @@ func (m *Metrics) emitStatus(e *measure.Emitter, v *pool.HostView) {
 	e.Emit(d.waitingSection, b2f(state == hostapi.SectionWaiting), h)
 	for i := range st.Profiles {
 		ps := &st.Profiles[i]
-		if !slices.Contains(v.Profiles, ps.Name) {
+		if !slices.Contains(v.Profiles, ps.Name) || ps.Reason == hostapi.ReasonOtherArchitecture {
 			continue
 		}
 		e.Emit(d.profileReady, b2f(ps.Ready), h, ps.Name)

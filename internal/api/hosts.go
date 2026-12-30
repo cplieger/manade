@@ -5,6 +5,7 @@ import (
 	"context"
 	"maps"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"slices"
@@ -56,7 +57,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 		{
 			Name: "hosts.save", Method: http.MethodPut, Path: one, Access: scoped(signin.RightMachines), IfMatch: true,
-			Summary: "Save a machine's settings", Description: "Saves the settings of a machine whole, under the tag they were read with. A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.",
+			Summary: "Save a machine's settings", Description: "Saves the settings of a machine whole, under the tag they were read with. What the lines in its own start file do not allow is refused, once it has said what they are (limits in hosts.get). A machine keeps running its jobs, and takes a change of its network once those that need the old one have ended.",
 			Params: params, Request: reflect.TypeFor[wire.SaveHost](), Response: view, Codes: saves(codes.HostNotFound),
 		},
 		{
@@ -378,6 +379,9 @@ func hostViews(ctx context.Context, o *Options) ([]host, error) {
 			Accepting: h.Accepting, Running: snap.Revision == known.Settings.Revision,
 			State: wire.HostState{Is: "disconnected", Profiles: []string{}, JoinedAt: known.Pins[name].EnrolledAt, JoinEndsAt: known.Joins[name]},
 		}
+		if c := known.Limits[name]; c != nil {
+			v.Limits = &wire.HostLimits{Private: append([]netip.Prefix{}, c.Private...), Blocked: append([]netip.Prefix{}, c.Block...), Internet: !c.NoInternet, IPv6: c.IPv6, Open: c.Open && !c.NoInternet}
+		}
 		if i := slices.IndexFunc(snap.Hosts, func(h pool.HostView) bool { return h.Host == name }); i >= 0 {
 			stateOf(&v.State, &snap.Hosts[i])
 			v.toEnd, v.up = snap.Hosts[i].ToEnd, snap.Hosts[i].Checkable
@@ -415,7 +419,7 @@ func stateOf(s *wire.HostState, h *pool.HostView) {
 	if h.Seen == nil {
 		return
 	}
-	s.Version = h.Seen.Version
+	s.Version, s.Architecture = h.Seen.Version, h.Seen.Architecture
 	if r := h.Seen.Section.Refused; r != nil {
 		for _, e := range r.Errors {
 			s.Refused = append(s.Refused, wire.HostRefusal{Path: e.Path, Reason: e.Message})

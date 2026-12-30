@@ -14,20 +14,22 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 )
 
-// defaultOpsAddr is OPS_LISTEN_ADDR's default, the port after the product's
-// 7463 and the hosts' 7464 that the fleet's port table, IANA and
-// Prometheus's default port allocations all leave free.
-const defaultOpsAddr = ":7465"
-
 // AdminSocket is ADMIN_SOCKET, "" for the usual place.
 func AdminSocket() string { return envx.String(envx.K("ADMIN_SOCKET")) }
 
-// defaultAddr and defaultPlainAddr are LISTEN_ADDR's and PLAIN_LISTEN_ADDR's, of
-// manade's block in cplieger/ci's ports.yaml.
-const defaultAddr, defaultPlainAddr = ":29260", ":29263"
+// The listeners' addresses while nothing sets them, of manade's block in cplieger/ci's
+// ports.yaml.
+const (
+	defaultAddr      = ":29260"
+	defaultOpsAddr   = ":29261"
+	defaultHostsAddr = ":29262"
+	defaultPlainAddr = ":29263"
+)
 
-// defaultHostsAddr is HOSTS_LISTEN_ADDR's while it is unset.
-const defaultHostsAddr = ":7464"
+// OpsAddr is where /metrics and /healthz answer, by OPS_LISTEN_ADDR.
+func OpsAddr() string {
+	return httpserver.ListenAddr(envx.String(envx.K("OPS_LISTEN_ADDR")), defaultOpsAddr)
+}
 
 // ControlPlane is the control plane's environment.
 type ControlPlane struct {
@@ -60,13 +62,13 @@ func LoadControlPlane() (*ControlPlane, error) {
 		DataDir:   cmp.Or(envx.String(envx.K("DATA_DIR")), "/data"),
 		Addr:      httpserver.ListenAddr(envx.String(envx.K("LISTEN_ADDR")), defaultAddr),
 		PlainAddr: httpserver.ListenAddr(envx.String(envx.K("PLAIN_LISTEN_ADDR")), defaultPlainAddr),
-		OpsAddr:   httpserver.ListenAddr(envx.String(envx.K("OPS_LISTEN_ADDR")), defaultOpsAddr),
+		OpsAddr:   OpsAddr(),
 
 		HostsSocket: envx.String(envx.K("HOSTS_SOCKET")),
 		AdminSocket: AdminSocket(),
 	}
-	// The image's /data is 0755, so the key file gets a directory of its
-	// own, which sealed's Create makes at 0700.
+	// A directory of its own, which sealed's Create makes at 0700, whatever
+	// the mode of the volume.
 	cp.KeyPath = cmp.Or(envx.String(envx.K("KEY_PATH")), filepath.Join(cp.DataDir, "keys", "key"))
 	var errs []error
 	if !filepath.IsAbs(cp.DataDir) {

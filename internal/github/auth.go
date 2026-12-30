@@ -49,16 +49,29 @@ var (
 // Missing are the rights that an App whose installation holds held lacks to serve a
 // person or an organization, each as GitHub writes it with its level.
 func Missing(organization bool, held map[string]string) (out []string) {
-	runners := administration // which adds a repository's runners
-	if organization {
-		runners = orgRunners
-	}
-	for _, need := range [][2]string{{runners, write}, {actionsRight, read}, {variablesRight, write}} {
+	for _, need := range needs(organization) {
 		if has := held[need[0]]; has != need[1] && has != write && has != "admin" {
 			out = append(out, need[0]+":"+need[1])
 		}
 	}
 	return out
+}
+
+// Rights are what an App asks for to serve a person or an organization, by GitHub's names.
+func Rights(organization bool) map[string]string {
+	out := map[string]string{metadata: read}
+	for _, need := range needs(organization) {
+		out[need[0]] = need[1]
+	}
+	return out
+}
+
+func needs(organization bool) [][2]string {
+	runners := administration // which adds a repository's runners
+	if organization {
+		runners = orgRunners
+	}
+	return [][2]string{{runners, write}, {actionsRight, read}, {variablesRight, write}}
 }
 
 // use is what a token is for.
