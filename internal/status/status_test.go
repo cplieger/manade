@@ -75,6 +75,11 @@ func TestWhatIsWrong(t *testing.T) {
 		h.State, h.Status, h.Serving = pool.HostState(pool.HostDisconnected), nil, false
 	}
 	const noneReady = " profile_not_ready:small:no_host_ready"
+	needs := func(f *Facts, a config.Architecture) {
+		p := f.Known.Settings.Settings.Profiles["small"]
+		p.Architecture = a
+		f.Known.Settings.Settings.Profiles["small"] = p
+	}
 	for name, tc := range map[string]struct {
 		do   func(*Facts)
 		want string
@@ -97,6 +102,20 @@ func TestWhatIsWrong(t *testing.T) {
 			off(f)
 			host(f).Accepting = false
 		}, " profile_not_ready:small:pulling"},
+		"a paused machine beside one of another kind": {func(f *Facts) {
+			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
+			f.Pool.Hosts[1].Host = "pi"
+			f.Pool.Hosts[1].Status = &hostapi.Status{Architecture: "arm64", Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Reason: "other_architecture"}}}
+			f.Pool.Hosts[1].Seen = f.Pool.Hosts[1].Status
+			f.Known.Pins["pi"] = store.Pin{}
+			needs(f, "amd64")
+			off(f)
+			host(f).Accepting = false
+		}, ""},
+		"no machine of the kind that the jobs need": {func(f *Facts) {
+			host(f).Seen = &hostapi.Status{Architecture: "arm64"}
+			needs(f, "amd64")
+		}, " profile_not_ready:small:other_architecture"},
 		"a machine with a warning beside one without the image": {func(f *Facts) {
 			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
 			f.Pool.Hosts[1].Host = "pi"

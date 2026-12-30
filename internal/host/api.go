@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"runtime"
 	"sync"
 	"time"
 
@@ -147,13 +148,13 @@ func (l *latencies) snapshot() []hostapi.CallLatency {
 // afresh; a host not up yet answers its version and section alone.
 func (s *supervisor) status(ctx context.Context) hostapi.Status {
 	if s.phase.Load() != phaseUp {
-		return hostapi.Status{Version: s.opts.Version, Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling)}
+		return hostapi.Status{Version: s.opts.Version, Architecture: runtime.GOARCH, Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling)}
 	}
 	sv := s.served.Load()
 	h := s.host()
 	n := s.net
 	st := hostapi.Status{
-		Version: s.opts.Version, PolicyHash: n.policyHash(h), PolicyNarrowedFrom: n.narrowedFrom(h), Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
+		Version: s.opts.Version, Architecture: runtime.GOARCH, PolicyHash: n.policyHash(h), PolicyNarrowedFrom: n.narrowedFrom(h), Section: s.sectionStatus(), Link: s.linkStatus(), Ceiling: ceilingStatus(&s.self.Ceiling),
 		Daemon:            hostapi.DaemonStatus{Version: s.info.ServerVersion, StorageDriver: s.info.Driver},
 		Rules:             hostapi.RulesStatus{Restored: hostapi.CountOf(s.restored.Load()), RawOff: n.Kernel.RawOff},
 		DNS:               hostapi.DNSStatus{Configured: h.DNS, Original: n.Original.Addrs, OriginalUnknown: n.Original.Unknown},

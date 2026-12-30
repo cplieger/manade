@@ -5,9 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -18,14 +16,12 @@ import (
 	"time"
 
 	"github.com/cplieger/access/accesshttp"
-	"github.com/cplieger/access/account"
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/signin"
-	"github.com/cplieger/manade/internal/store"
 	"github.com/cplieger/manade/internal/wire"
 )
 
@@ -139,37 +135,31 @@ type poolView = settingsapi.View[config.Pool]
 
 const poolPath = "/api/settings/pool"
 
-// setupCode is what a command on the server prints before the first setup.
-func setupCode(t *testing.T, dir string) string {
+var adminSocketRe = regexp.MustCompile(`msg="The control plane is running" .*\badmin_socket=(\S+)`)
+
+// onTheServer runs `manade admin` beside the control plane whose log out is, and answers
+// the secret it prints, and what it says.
+func onTheServer(t *testing.T, out *syncBuffer, args ...string) (secret, said string) {
 	t.Helper()
-	log := slog.New(slog.DiscardHandler)
-	st, err := store.Open(t.Context(), dir, store.Options{Log: log})
-	if err != nil {
-		t.Fatal(err)
+	m := adminSocketRe.FindStringSubmatch(out.String())
+	if m == nil {
+		t.Fatalf("the running line names no admin socket; log:\n%s", out.String())
 	}
-	keys := openKeys(t.Context(), filepath.Join(dir, "keys", "key"), st, log)
-	db, err := st.People()
-	if err != nil {
-		t.Fatal(err)
+	t.Setenv("ADMIN_SOCKET", m[1])
+	var stdout, stderr bytes.Buffer
+	if code := runAdmin(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("manade admin %v ended with %d: %s%s", args, code, &stdout, &stderr)
 	}
-	people, err := signin.Open(t.Context(), &signin.Options{DB: db, Secrets: secretsOf(keys), Log: log})
-	if err != nil {
-		t.Fatal(err)
-	}
-	code, err := people.IssueSetupToken(t.Context(), account.OutOfBand("test"), time.Hour)
-	if err := errors.Join(err, people.Close(t.Context()), st.Close(), keys.Close()); err != nil {
-		t.Fatal(err)
-	}
-	return code.Reveal()
+	return strings.TrimSuffix(stdout.String(), "\n"), stderr.String()
 }
 
 // Somebody opens manade for the first time, makes it theirs, and gives two programs a
 // key each: one that may change settings and one that may only look.
 func TestAPIFromTheFirstStart(t *testing.T) {
 	dir := t.TempDir()
-	code := setupCode(t, dir)
 	_, out, stop := startProgram(t, dir)
 	person, plain := ports(t, out, dir)
+	code, _ := onTheServer(t, out, "setup-token")
 
 	state := read[accesshttp.StateResponse](t, person.call(t, http.MethodGet, "/api/auth/state", nil), http.StatusOK)
 	if !state.SetupRequired || !state.SetupTokenRequired {
@@ -217,6 +207,23 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 	})
 	t.Run("anotherPagesWrite", func(t *testing.T) {
 		refusal(t, person.call(t, http.MethodPut, poolPath, map[string]any{"value": was.Value}, "If-Match", `"`+saved.Tag+`"`, "Sec-Fetch-Site", "cross-site"), http.StatusForbidden, "cross_origin_refused")
+	})
+	t.Run("nobodyKnowsThePassword", func(t *testing.T) {
+		once, said := onTheServer(t, out, "temporary-password", "alice@home.example")
+		if !strings.Contains(said, "alice@home.example") {
+			t.Errorf("said %q, want whom to give it to", said)
+		}
+		anew := &caller{Client: withoutCookies(person.Client), base: person.base}
+		signIn := func(password string) reply {
+			return anew.call(t, http.MethodPost, "/api/auth/login/password", map[string]string{"username": "alice@home.example", "password": password}, "Account-Expect", "")
+		}
+		if a := signIn("a long enough passphrase"); a.status == http.StatusOK {
+			t.Error("the password from before still signs in")
+		}
+		if a := signIn(once); a.status != http.StatusOK {
+			t.Errorf("the temporary password: %d %s, want it to sign in", a.status, a.body)
+		}
+		refusal(t, program.call(t, http.MethodGet, poolPath, nil), http.StatusUnauthorized, "auth_key_invalid")
 	})
 	if err := stop(); err != nil {
 		t.Errorf("stopped with %v; log:\n%s", err, out.String())

@@ -12,13 +12,22 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/manade/internal/admin"
 	"github.com/cplieger/manade/internal/config"
 )
 
-const adminUsage = "usage: manade admin host-token <name>"
+// adminUsage lists the commands: the one for a machine, then those for the accounts.
+func adminUsage() string {
+	var b strings.Builder
+	b.WriteString("usage:\n  manade admin host-token <name>\n    Prints the code that a machine on another computer joins with once. An earlier code for it ends.\n")
+	for _, v := range accessadmin.Verbs() {
+		b.WriteString(strings.TrimRight("  manade admin "+v.Name+" "+v.Args, " ") + "\n    " + v.Help + "\n")
+	}
+	return b.String()
+}
 
 // adminWait bounds one admin call.
 const adminWait = 30 * time.Second
@@ -26,16 +35,20 @@ const adminWait = 30 * time.Second
 // runAdmin runs `manade admin`: 0 once the verb's answer is printed, 1 on
 // a refusal or an unreachable socket, 2 on a usage error.
 func runAdmin(args []string, stdout, stderr io.Writer) int {
-	q, ok := parseHostToken(args)
-	if !ok {
-		_, _ = fmt.Fprintln(stderr, adminUsage)
-		return 2
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+	socket := cmp.Or(config.AdminSocket(), admin.SocketPath)
+	if len(args) > 0 && accessadmin.Has(args[0]) {
+		return accessadmin.Run(ctx, accessadmin.Command{Program: "manade", Socket: socket, Args: args, Stdout: stdout, Stderr: stderr})
+	}
+	q, ok := parseHostToken(args)
+	if !ok {
+		_, _ = fmt.Fprint(stderr, adminUsage())
+		return 2
+	}
 	ctx, cancel := context.WithTimeout(ctx, adminWait)
 	defer cancel()
-	t, err := admin.CreateHostToken(ctx, cmp.Or(config.AdminSocket(), admin.SocketPath), q)
+	t, err := admin.CreateHostToken(ctx, socket, q)
 	if err != nil {
 		printAdminError(stderr, err)
 		return 1

@@ -111,7 +111,6 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 	there, others := gh.makeSet(t, "manade-closed", "manade-closed"), gh.makeSet(t, "manade-open", "something-else")
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", dir)
-	code := setupCode(t, dir)
 	useSocket(t)
 	t.Setenv("HOSTS_LISTEN_ADDR", realGateway+":"+realPort)
 	// Both hosts are one version behind, as after an update of the control
@@ -124,6 +123,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 			t.Logf("the control plane's log:\n%s", out.String())
 		}
 	})
+	code, _ := onTheServer(t, out, "setup-token")
 	me := setUp(t, out, dir, code)
 	joins := me.arrange(t, realGateway+":"+realPort, gh.key, gh.number(t))
 	hosts := []string{realHost(t, "closed", joins["closed"]), realHost(t, "open", joins["open"])}
