@@ -51,7 +51,7 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Response: view, Codes: unknown,
 		},
 		{
-			Name: "hosts.create", Method: http.MethodPost, Path: "/hosts", Access: scoped(signin.RightMachines), Status: http.StatusCreated,
+			Name: "hosts.create", Method: http.MethodPost, Path: "/hosts", Access: scoped(signin.RightAdd), Status: http.StatusCreated,
 			Summary: "Add a machine", Description: "Adds a machine by name, with the settings given or the usual ones. One on the computer of the control plane joins by itself. Another computer needs a code from hosts.join. A name that is there is refused.",
 			Request: reflect.TypeFor[wire.NewHost](), Response: view, Codes: saves(codes.HostNameInUse),
 		},
@@ -66,12 +66,12 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Codes: []errcode.Code{codes.HostNotFound, codes.HostInUse},
 		},
 		{
-			Name: "hosts.join", Method: http.MethodPost, Path: one + "/join", Access: confirmed(signin.RightJoin), ShownOnce: true,
-			Summary: "Make a join code for a machine", Description: "Answers a code that another computer joins with once, within ten minutes, under this name. Your jobs then run there with their secrets, so a key needs a right for this alone. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
+			Name: "hosts.join", Method: http.MethodPost, Path: one + "/join", Access: confirmed(signin.RightAdd), ShownOnce: true,
+			Summary: "Make a join code for a machine", Description: "Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
 			Params: params, Response: code, Codes: []errcode.Code{codes.HostNotFound, codes.HostAddressUnusable, codes.HostListenerDown},
 		},
 		{
-			Name: "hosts.cancel_join", Method: http.MethodPost, Path: one + "/cancel-join", Access: scoped(signin.RightJoin),
+			Name: "hosts.cancel_join", Method: http.MethodPost, Path: one + "/cancel-join", Access: scoped(signin.RightAdd),
 			Summary: "End a machine's join code", Description: "Ends the join code of a machine that nobody has used. A machine that has joined stays. A repeat changes nothing.",
 			Params: params, Response: view, Codes: unknown,
 		},
