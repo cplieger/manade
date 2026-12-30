@@ -248,7 +248,7 @@ func TestARefusedSaveChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = s.Edit(t.Context(), "test", func(set *config.Settings) error {
-		set.Repositories, set.History = nil, config.History{Runs: 1, Evidence: 7}
+		set.Repositories, set.History = nil, config.History{Runs: 1, Evidence: 7, Journal: 400}
 		return nil
 	})
 	if bad, ok := errors.AsType[errcode.FieldErrors](err); !ok || len(bad) != 1 || bad[0].Path != "history.runs_days" {
