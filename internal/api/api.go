@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/settings"
@@ -36,7 +37,8 @@ type Options struct {
 	Pool    Pool
 	Joining Joining
 	// Status is what is wrong now.
-	Status Status
+	Status  Status
+	Backups *backupapi.Calls
 	// Started is when this build, Version, has begun.
 	Started time.Time
 	Version string
@@ -80,7 +82,7 @@ func Table(o *Options) (*httpwire.Table, []httpwire.Binding, []httpwire.Option, 
 			{Name: "journal", Description: "Who did what to manade, and what it did by itself."},
 			{Name: "connections", Description: "The keys for GitHub, a GitHub App or a personal access token each, and the accounts they serve."},
 		},
-		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
+		Adapters: []httpwire.AdapterUse{use(people, true, waits), use(sections, false, nil), use(o.Backups.Adapter(), false, nil), use(keys, false, []string{"detect", "device"}), use(&self, false, nil)},
 	}
 	var bindings []httpwire.Binding
 	for _, part := range []func(*Options) ([]httpwire.Endpoint, []httpwire.Binding){hosts, profiles, repositories, connections, appForms, jobs, runs, counted, state} {

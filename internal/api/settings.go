@@ -31,7 +31,9 @@ func settingsSet(o *Options) settingsapi.Set {
 			section(o.Store, s.Hosts, func(c *config.Settings) *map[string]config.Host { return &c.Hosts }, settingsapi.Section[map[string]config.Host, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: signin.RightMachines, Codes: store.Codes()}),
 			section(o.Store, s.Profiles, func(c *config.Settings) *map[string]config.Profile { return &c.Profiles }, settingsapi.Section[map[string]config.Profile, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: access.RightCommands, Codes: store.Codes()}),
 			section(o.Store, s.Repositories, func(c *config.Settings) *map[string]config.Repository { return &c.Repositories }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Codes: store.Codes()}),
+			o.Backups.Row(),
 		},
+		Landed: o.Backups.Apply,
 	}
 }
 

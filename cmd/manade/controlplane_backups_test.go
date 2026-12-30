@@ -7,14 +7,23 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
+	"github.com/cplieger/manade/internal/enrol"
+	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -54,6 +63,7 @@ func aBackup(t *testing.T, dataDir string) (*copies, []string) {
 		t.Fatal(err)
 	}
 	out, stop := startControlPlane(t)
+	makeOwner(t, out, dataDir)
 	for wait := time.Now().Add(30 * time.Second); strings.Count(out.String(), "backup.made") < 2; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(wait) {
 			t.Fatalf("no backup of each file after 30 seconds: %s", out)
@@ -71,6 +81,146 @@ func aBackup(t *testing.T, dataDir string) (*copies, []string) {
 		names = append(names, b.Name)
 	}
 	return saved, names
+}
+
+// makeOwner makes alice the owner of the control plane whose log out is, and answers her
+// browser.
+func makeOwner(t *testing.T, out *syncBuffer, dataDir string) *caller {
+	t.Helper()
+	code, _ := onTheServer(t, out, "setup-token")
+	person, _ := ports(t, out, dataDir)
+	read[any](t, person.call(t, http.MethodPost, "/api/auth/setup/password", map[string]string{"username": "alice@home.example", "password": "a long enough passphrase", "token": code}, "Account-Expect", ""), http.StatusOK)
+	return person
+}
+
+// Whoever sets manade up beside old backups could bring them back, so they give the code
+// at home too. An empty share asks for nothing, and neither does manade's own folder before
+// it has an owner.
+func TestOldBackupsAskForTheSetupCode(t *testing.T) {
+	was := backupPlace
+	defer func() { backupPlace = was }()
+	for name, tc := range map[string]struct {
+		put  func(dir, share string) error
+		code bool
+	}{
+		"nothing":        {put: func(_, share string) error { return os.Remove(share) }},
+		"an empty share": {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "lost+found"), 0o700) }},
+		"a share in use": {put: func(_, share string) error { return os.Mkdir(filepath.Join(share, "manade"), 0o700) }, code: true},
+		"a broken share": {put: func(_, share string) error { return errors.Join(os.Remove(share), os.WriteFile(share, nil, 0o600)) }, code: true},
+		"a backup": {put: func(dir, _ string) error {
+			return errors.Join(os.Mkdir(filepath.Join(dir, "backups"), 0o700), os.WriteFile(filepath.Join(dir, "backups", "manade-1.db"), nil, 0o600))
+		}, code: true},
+		"a replaced store": {put: func(string, string) error { return resetStore() }, code: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, share := t.TempDir(), filepath.Join(t.TempDir(), "share")
+			t.Setenv("DATA_DIR", dir)
+			backupPlace = share
+			st, err := store.Open(t.Context(), dir, store.Options{Log: slog.New(slog.DiscardHandler)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(st.Close(), os.Mkdir(share, 0o700), tc.put(dir, share)); err != nil {
+				t.Fatal(err)
+			}
+			if st, err = store.Open(t.Context(), dir, store.Options{Log: slog.New(slog.DiscardHandler)}); err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			saved, err := newCopies(dir, slog.New(slog.DiscardHandler))
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, secrets, p := &cpRun{cfg: &config.ControlPlane{DataDir: dir}, log: slog.New(slog.DiscardHandler)}, settings.NewSecrets(sealed.NewEphemeral()), &apiPorts{}
+			source, err := newFeed(run, st, secrets)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer source.close(t.Context())
+			if _, _, err = p.api(t.Context(), run, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{nil, source}, Joining: &enrol.Enrol{}, Status: &status.Watch{}}); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = p.close(t.Context()) }()
+			home := account.Client{Host: "192.168.177.2:29260", Secure: true, Direct: true, Peer: netip.MustParseAddr("192.168.177.20")}
+			for range 2 {
+				if s, err := p.people.State(t.Context(), home); err != nil || !s.SetupRequired || s.SetupTokenRequired != tc.code {
+					t.Errorf("at home the setup says %+v, %v; want the code asked for: %v", s, err, tc.code)
+				}
+			}
+		})
+	}
+}
+
+// resetStore is `manade store reset`, after which manade has no owner and what it had can
+// come back.
+func resetStore() error {
+	var out bytes.Buffer
+	if code := runStore([]string{"reset", "manade", "accounts"}, &out, &out); code != 0 {
+		return errors.New(out.String())
+	}
+	return nil
+}
+
+// There is no backup before manade has an owner, and one at once from then on.
+func TestTheBackupsWaitForAnOwner(t *testing.T) {
+	was := ownerEach
+	defer func() { ownerEach = was }()
+	ownerEach = time.Millisecond
+	dir := t.TempDir()
+	st, err := store.Open(t.Context(), dir, store.Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	saved, err := newCopies(dir, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved.set.Store(st.Set())
+	made := func(ctx context.Context) int {
+		f, err := saved.List(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+		return len(f.Backups)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	asked, ended := 0, make(chan struct{})
+	go func() {
+		defer close(ended)
+		saved.nights(ctx, func(ctx context.Context) bool {
+			if n := made(ctx); n != 0 {
+				t.Errorf("%d backups before manade has an owner", n)
+			}
+			asked++
+			return asked == 3
+		})
+	}()
+	for wait := time.Now().Add(30 * time.Second); made(t.Context()) < 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(wait) {
+			t.Fatal("no backup 30 seconds after manade had an owner")
+		}
+	}
+	cancel()
+	if <-ended; asked != 3 {
+		t.Errorf("asked %d times for an owner, want until there is one, at the third time", asked)
+	}
+}
+
+// A share that does not answer holds the backups up, and the end does not wait for them.
+func TestTheEndWaitsForNoShare(t *testing.T) {
+	was := endWait
+	defer func() { endWait = was }()
+	endWait = 20 * time.Millisecond
+	out, never := &syncBuffer{}, make(chan struct{})
+	defer close(never)
+	run := loops{stop: func() {}, log: slog.New(slog.NewTextHandler(out, nil))}
+	run.start("API", func() error { return nil })
+	run.start("backups", func() error { <-never; return nil })
+	if code := run.wait(); code != 1 || !strings.Contains(out.String(), "part=backups") || strings.Contains(out.String(), "part=API") {
+		t.Errorf("the end answers %d and says %s; want 1, and the backups named", code, out)
+	}
 }
 
 // A start makes the backup that is due, and carries out what somebody has asked for
@@ -93,6 +243,71 @@ func TestABackupIsMadeAndComesBack(t *testing.T) {
 	}
 }
 
+// Somebody makes a backup in their browser, changes something, and brings the backup back.
+// The control plane ends for it, and its next start has what the backup has. The person is
+// still signed in then, and sees how it went.
+func TestAPersonBringsABackupBack(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DATA_DIR", dir)
+	useSocket(t)
+	out, ended, _ := beginControlPlane(t)
+	person := makeOwner(t, out, dir)
+	hint := person.call(t, http.MethodGet, "/api/auth/me", nil).header.Get("Account-Hint")
+	ask := func(method, path string, body any, more ...string) reply {
+		t.Helper()
+		return person.call(t, method, path, body, append([]string{"Account-Expect", hint}, more...)...)
+	}
+	for wait := time.Now().Add(30 * time.Second); strings.Count(out.String(), "backup.made") < 2 && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+	} // the first nightly one, which a start without any makes at once
+	made := read[backupapi.Attempt](t, ask(http.MethodPost, "/api/backups/make", nil), http.StatusAccepted)
+	for wait := time.Now().Add(30 * time.Second); made.Ended == nil && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+		made = read[backupapi.Attempt](t, ask(http.MethodGet, "/api/backups/attempts/"+string(made.Attempt), nil), http.StatusOK)
+	}
+	if made.Run == "" {
+		t.Fatalf("the backup is not made: %+v; log:\n%s", made, out)
+	}
+	was := read[poolView](t, ask(http.MethodGet, poolPath, nil), http.StatusOK)
+	next := was.Value
+	next.Name = "shed"
+	read[poolView](t, ask(http.MethodPut, poolPath, map[string]any{"value": next}, "If-Match", `"`+was.Tag+`"`), http.StatusOK)
+
+	keeps := read[settingsapi.View[backupapi.Settings]](t, ask(http.MethodGet, "/api/settings/backups", nil), http.StatusOK)
+	keeps.Value.ByHand = 0
+	read[any](t, ask(http.MethodPut, "/api/settings/backups", map[string]any{"value": keeps.Value}, "If-Match", `"`+keeps.Tag+`"`), http.StatusOK)
+
+	asked := read[backupapi.Asked](t, ask(http.MethodPost, "/api/backups/restore", backupapi.Restore{Run: made.Run}), http.StatusAccepted)
+	select {
+	case code := <-ended:
+		if code != 0 {
+			t.Fatalf("the control plane ended with %d; log:\n%s", code, out)
+		}
+	case <-time.After(time.Minute):
+		t.Fatalf("the control plane did not end by itself; log:\n%s", out)
+	}
+
+	out, stop := startControlPlane(t)
+	again, _ := ports(t, out, dir)
+	again.Jar = person.Jar
+	person = again
+	if got := read[poolView](t, ask(http.MethodGet, poolPath, nil), http.StatusOK).Value.Name; got != was.Value.Name {
+		t.Errorf("the pool's name is %q, want %q of the backup", got, was.Value.Name)
+	}
+	if c := read[backupapi.State](t, ask(http.MethodGet, "/api/backups/state", nil), http.StatusOK).Change; c == nil || !c.Asked.Equal(asked.Asked) || c.Ended == nil || c.Refused != "" || c.By != "alice@home.example" || c.Run != made.Run {
+		t.Errorf("the last change is %+v, want what was asked at %v, done", c, asked.Asked)
+	}
+	// How many stay belongs to the installation, and no backup changes it.
+	made = read[backupapi.Attempt](t, ask(http.MethodPost, "/api/backups/make", nil), http.StatusAccepted)
+	for wait := time.Now().Add(30 * time.Second); made.Ended == nil && time.Now().Before(wait); time.Sleep(50 * time.Millisecond) {
+		made = read[backupapi.Attempt](t, ask(http.MethodGet, "/api/backups/attempts/"+string(made.Attempt), nil), http.StatusOK)
+	}
+	if made.Failed != backupapi.TroubleNotKept {
+		t.Errorf("a backup by hand is %+v, want none, as it was set before", made)
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("the control plane ended with %d", code)
+	}
+}
+
 // The backups have what the store has, so a folder of theirs that everybody can read is told.
 func TestAFolderOfBackupsForAllIsTold(t *testing.T) {
 	dir := t.TempDir()
@@ -103,6 +318,7 @@ func TestAFolderOfBackupsForAllIsTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, stop := startControlPlane(t)
+	makeOwner(t, out, dir)
 	const told = `manade_condition{code="data_reach_wide",id="backups:folder"} 1`
 	for wait := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		_, got := opsGet(t, out, http.MethodGet, "/metrics", "")

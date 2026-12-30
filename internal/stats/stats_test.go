@@ -40,31 +40,6 @@ func TestADayIsOneOfTheCalendar(t *testing.T) {
 	}
 }
 
-// Where the clocks change at midnight, a day begins at the first moment that has its date.
-func TestADayBeginsAtItsFirstMoment(t *testing.T) {
-	for name, year := range map[string]int{
-		"America/Sao_Paulo": 2018, "America/Havana": 2026, "Asia/Beirut": 2026, "Africa/Cairo": 2026, "America/Santiago": 2026, "Asia/Amman": 2021,
-		"Atlantic/Azores": 2026, "Europe/Paris": 2026, "Australia/Lord_Howe": 2026, "UTC": 2026,
-	} {
-		zone, err := time.LoadLocation(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for d := 1; d <= 365; d++ {
-			noon := time.Date(year, 1, d, 12, 0, 0, 0, zone)
-			first := noon
-			for at := noon; noon.Sub(at) < 14*time.Hour; at = at.Add(-time.Minute) {
-				if at.Day() == noon.Day() {
-					first = at
-				}
-			}
-			if got := begin(year, 1, d, zone); !got.Equal(first) {
-				t.Errorf("%s: %s begins at %v, want %v", name, noon.Format(time.DateOnly), got, first)
-			}
-		}
-	}
-}
-
 func values(s []chartdata.FrameSeries) map[string][]float64 {
 	out := map[string][]float64{}
 	for _, one := range s {

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/cplieger/access/accessdb"
@@ -91,12 +92,14 @@ func configOf(dataDir string, o *Options, sections *settings.Sections) sqlitesto
 	}
 }
 
-// first makes the store of a first start; missing is why it did not open.
+// first makes the store of a first start; missing is why it did not open. A file in the
+// folder of the backups says that there was one: it is a backup, or names the folder that
+// somebody has chosen for them. A folder in it, such as lost+found, says nothing.
 func first(ctx context.Context, c *sqlitestore.Config, backups string, missing error) (*sqlitestore.Set, error) {
 	switch kept, err := os.ReadDir(backups); {
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return nil, err
-	case len(kept) > 0:
+	case slices.ContainsFunc(kept, func(e fs.DirEntry) bool { return !e.IsDir() }):
 		return nil, missing
 	}
 	set, err := sqlitestore.Create(ctx, *c)

@@ -60,6 +60,17 @@ func useSocket(t *testing.T) string {
 // ends it and answers its exit code.
 func startControlPlane(t *testing.T) (out *syncBuffer, stop func() int) {
 	t.Helper()
+	out, ended, cancel := beginControlPlane(t)
+	return out, func() int {
+		cancel()
+		return <-ended
+	}
+}
+
+// beginControlPlane is startControlPlane for one that can end by itself, with its code on
+// ended.
+func beginControlPlane(t *testing.T) (out *syncBuffer, ended <-chan int, stop func()) {
+	t.Helper()
 	t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
 	ctx, cancel := context.WithCancel(t.Context())
 	out = &syncBuffer{}
@@ -67,10 +78,7 @@ func startControlPlane(t *testing.T) (out *syncBuffer, stop func() int) {
 	go func() { code <- serveControlPlane(ctx, out) }()
 	t.Cleanup(cancel)
 	waitFor(t, "the control plane to start", out, "The control plane is running")
-	return out, func() int {
-		cancel()
-		return <-code
-	}
+	return out, code, cancel
 }
 
 var opsRe = regexp.MustCompile(`msg="The control plane is running" .*\bops=(\S+)`)

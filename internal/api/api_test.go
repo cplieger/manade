@@ -26,7 +26,9 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/config"
@@ -39,17 +41,20 @@ import (
 
 // app is the API over a store of its own, with an owner who has a key.
 type app struct {
-	store  *store.Store
-	people *signin.Service
-	api    *api.API
-	watch  *status.Watch
-	keys   *sealed.KeyFile
-	github *gitHub
-	pool   *poolNow
-	names  httpserver.CredentialNames
-	dir    string
-	key    string
-	owner  int64
+	store   *store.Store
+	people  *signin.Service
+	api     *api.API
+	watch   *status.Watch
+	backups *backupapi.Calls
+	// restarts counts how often somebody has asked for a backup to come back.
+	restarts int
+	keys     *sealed.KeyFile
+	github   *gitHub
+	pool     *poolNow
+	names    httpserver.CredentialNames
+	dir      string
+	key      string
+	owner    int64
 }
 
 func newApp(t *testing.T) *app {
@@ -129,6 +134,21 @@ func (a *app) start(t *testing.T) {
 	if err := a.store.Serve(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	conf, err := store.BackupConfig(a.dir, &store.Options{Log: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf.Open, conf.Changed = a.store.Set, func() { a.backups.Changed() }
+	saved, err := backup.New(conf)
+	if err == nil {
+		a.backups, err = api.NewBackups(saved, &conf, "/backups", func() { a.restarts++ })
+	}
+	if err == nil {
+		err = a.backups.Apply(t.Context())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 	a.pool = &poolNow{t: t, store: a.store}
 	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
 		known, err := a.store.Overview(ctx)
@@ -144,7 +164,7 @@ func (a *app) start(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: &joining{Enrol: join, pool: a.pool}, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}, Status: a, Started: ended, Version: "v0.0.0-test"}); err != nil {
+	if a.api, a.names, err = api.New(&api.Options{People: a.people, Store: a.store, Secrets: secrets, GitHub: a.github, Pool: a.pool, Joining: &joining{Enrol: join, pool: a.pool}, Log: log, KeyRate: httpserver.KeyedRate{Burst: 1000}, Status: a, Backups: a.backups, Started: ended, Version: "v0.0.0-test"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -196,12 +216,12 @@ const poolBody = `{"value":{"name":"%","runner_variable":"MANADE_RUNNER","head_r
 // The guard decides each call by its right, for people and for keys.
 func TestEveryCallAsksForItsRight(t *testing.T) {
 	a := newApp(t)
-	table, _, opts, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github, Pool: a.pool})
+	table, _, opts, _, err := api.Table(&api.Options{People: a.people, Store: a.store, GitHub: a.github, Backups: a.backups, Pool: a.pool})
 	if err != nil {
 		t.Fatal(err)
 	}
 	opts = append(opts, httpwire.WithSchema([]byte(`{"openapi":"3.1.0"}`)), httpwire.WithSealer(sealed.NewEphemeral()))
-	table.Adapters = table.Adapters[:3] // the description's rows are for everybody
+	table.Adapters = table.Adapters[:len(table.Adapters)-1] // the description's rows are for everybody
 	httpwiretest.AccessMatrix(t, table, accesswiretest.Guard(t, signin.Rights()), accesswiretest.Credentials(t, signin.Rights()), accesswiretest.Expect, opts...)
 }
 
@@ -216,6 +236,10 @@ func TestEveryAnswerHasItsShape(t *testing.T) {
 		{"settings.history.get", http.MethodGet, "/settings/history", ""},
 		{"settings.installation.get", http.MethodGet, "/settings/installation", ""},
 		{"settings.log.get", http.MethodGet, "/settings/log", ""},
+		{"settings.backups.get", http.MethodGet, "/settings/backups", ""},
+		{"backups.runs", http.MethodGet, "/backups/runs", ""},
+		{"backups.state", http.MethodGet, "/backups/state", ""},
+		{"backups.replaced", http.MethodGet, "/backups/replaced", ""},
 		{"settings.pool.save", http.MethodPut, "/settings/pool", strings.Replace(poolBody, "%", "shed", 1)},
 		{"settings.pool.save.check", http.MethodPost, "/settings/pool/check", strings.Replace(poolBody, "%", "No Name", 1)},
 		{"settings.log.save", http.MethodPut, "/settings/log", `{"value":{"level":"loud"}}`},
