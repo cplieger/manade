@@ -2,6 +2,9 @@
 package wire
 
 import (
+	"fmt"
+	"io"
+	"log/slog"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -107,6 +110,74 @@ type Reading struct {
 // TakeAccount names an account for a key to serve.
 type TakeAccount struct {
 	Account GitHubID `json:"account"`
+}
+
+// NewApp asks for GitHub's form that makes an App.
+type NewApp struct {
+	// Organization is the one at GitHub that is to own the App and that it then serves,
+	// left out for the account that the browser is signed in to there.
+	Organization GitHubLogin `json:"organization,omitempty"`
+	// Name is what the App is called at GitHub, where no two Apps have the same name, left
+	// out for one that manade makes up. It can be changed in GitHub's form.
+	Name AppName `json:"name,omitempty"`
+	// ReturnTo is the address that GitHub sends the browser to, with the code and the
+	// state behind it: a page over HTTPS at the name or address that manade was called at.
+	ReturnTo string `json:"return_to"`
+}
+
+// GitHubLogin is an account's name at GitHub.
+type GitHubLogin string
+
+// Bytes is GitHub's bound for a login.
+func (GitHubLogin) Bytes() (least, most int) { return 1, 39 }
+
+// AppName is the name of an App at GitHub.
+type AppName string
+
+// Bytes is GitHub's bound for an App's name.
+func (AppName) Bytes() (least, most int) { return 1, 34 }
+
+// AppForm is what a browser sends to GitHub: a POST of a form to url, with manifest in its
+// field "manifest".
+type AppForm struct {
+	// EndsAt is when neither the form nor the code from it counts any more.
+	EndsAt   time.Time `json:"ends_at"`
+	URL      string    `json:"url"`
+	Manifest string    `json:"manifest"`
+	// State comes back beside the code.
+	State string `json:"state"`
+}
+
+// FinishApp is what GitHub has put behind return_to.
+type FinishApp struct {
+	State AppState `json:"state"`
+	Code  AppCode  `json:"code"`
+}
+
+// AppState is the state of an open form.
+type AppState string
+
+// Bytes bounds a state.
+func (AppState) Bytes() (least, most int) { return 1, 128 }
+
+// AppCode stands for an App's key until it is turned in.
+type AppCode string
+
+// Bytes bounds a code.
+func (AppCode) Bytes() (least, most int) { return 1, 256 }
+
+// LogValue keeps a code out of the log.
+func (AppCode) LogValue() slog.Value { return slog.StringValue("[redacted]") }
+
+// Format keeps a code out of every text.
+func (AppCode) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "[redacted]") }
+
+// AppMade is a new App whose key manade has.
+type AppMade struct {
+	Connection ConnectionView `json:"connection"`
+	// InstallURL is GitHub's page on which its owner says what the App may reach. Until
+	// somebody has done that it serves nobody.
+	InstallURL string `json:"install_url"`
 }
 
 // PlaceName is a repository or an organization at GitHub, by its number:
