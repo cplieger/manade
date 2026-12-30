@@ -221,7 +221,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store) int {
 	})
 	var ports *apiPorts
 	watch := &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
-		return factsNow(ctx, st, &status.Facts{Certs: ports.facts(), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving()})
+		return factsNow(ctx, st, &status.Facts{Certs: ports.facts(), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(), APIClosed: !ports.serving()})
 	}}
 	ports, err = openAPI(ctx, r, st, secrets, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
 	if err != nil {

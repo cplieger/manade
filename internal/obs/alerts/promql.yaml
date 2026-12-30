@@ -32,7 +32,7 @@ groups:
             store that does not open.
 
       - alert: ManadeProblem
-        expr: manade_condition{code=~"account_unreadable|account_without_key|connection_unusable|host_certificate_not_renewed|host_check_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_unreadable|store_end_unknown|store_limit_reached|store_unreadable|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
+        expr: manade_condition{code=~"account_unreadable|account_without_key|api_closed|connection_unusable|host_certificate_not_renewed|host_check_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_unreadable|store_end_unknown|store_limit_reached|store_unreadable|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
         for: 10m
         labels:
           severity: critical
