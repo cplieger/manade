@@ -24,7 +24,7 @@ func runHost(args []string, stderr io.Writer) int {
 	switch {
 	case len(args) == 0:
 		return serveHost(stderr)
-	case len(args) == 1 && args[0] == "health":
+	case len(args) == 1 && args[0] == verbHealth:
 		health.RunProbe(host.HealthMarker, health.WithMaxAge(host.HealthLease.Duration()))
 		return 0
 	}

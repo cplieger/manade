@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/manade/internal/hostapi"
+	"github.com/cplieger/manade/internal/hostlink"
 )
 
 const trueProfile = `"tiny": {"image": "base", "milli_cpus": 1000, "memory_bytes": 536870912, "pids": 1024, "max_lifetime_ms": 7200000, "idle_timeout_ms": 600000, "command": ["/bin/true"]}`
@@ -167,10 +169,10 @@ func TestControlPlaneImageSocket(t *testing.T) {
 				_ = exec.Command("docker", "volume", "rm", sock, data).Run()
 			})
 			runCP := func() {
-				docker(t, "run", "-d", "--name", cpCtr, "-v", sock+":/run/manade", "-v", data+":/data", appImage(), "control-plane")
+				docker(t, "run", "-d", "--name", cpCtr, "-v", sock+":"+filepath.Dir(hostlink.SocketPath), "-v", data+":/data", appImage(), "control-plane")
 			}
 			runHost := func() {
-				docker(t, "run", "-d", "--name", hostCtr, "--privileged", cgroupns(t), "-v", sock+":/run/manade", "-v", "/var/lib/docker", baked("host"))
+				docker(t, "run", "-d", "--name", hostCtr, "--privileged", cgroupns(t), "-v", sock+":"+filepath.Dir(hostlink.SocketPath), "-v", "/var/lib/docker", baked("host"))
 			}
 			if hostFirst {
 				runHost()
@@ -186,8 +188,8 @@ func TestControlPlaneImageSocket(t *testing.T) {
 			got := docker(t, "run", "--rm", "--entrypoint", "stat", "-v", sock+":/s", "-v", data+":/d", baked("host"),
 				"-c", "%n %u:%g %A", "/s", "/s/hosts.sock", "/d", "/d/sqlite-live", "/d/sqlite-live/manade.db")
 			want := []string{
-				"/s 65532:65532 drwxr-xr-x", "/s/hosts.sock 65532:65532 srw-------",
-				"/d 65532:65532 drwxr-xr-x", "/d/sqlite-live 65532:65532 drwx------", "/d/sqlite-live/manade.db 65532:65532 -rw-------",
+				"/s 65532:65532 drwx------", "/s/hosts.sock 65532:65532 srw-------",
+				"/d 65532:65532 drwx------", "/d/sqlite-live 65532:65532 drwx------", "/d/sqlite-live/manade.db 65532:65532 -rw-------",
 			}
 			if lines := strings.Split(got, "\n"); !slices.Equal(lines, want) {
 				t.Errorf("the volumes hold\n%s\nwant\n%s", got, strings.Join(want, "\n"))
@@ -204,7 +206,7 @@ func awaitOps(t *testing.T, ctr string) {
 	t.Helper()
 	get := func(path string) (string, error) {
 		out, err := exec.CommandContext(t.Context(), "docker", "run", "--rm", "--network", "container:"+ctr, "--entrypoint", "wget",
-			baked("host"), "-q", "-O", "-", "http://127.0.0.1:7465"+path).CombinedOutput()
+			baked("host"), "-q", "-O", "-", "http://127.0.0.1:29261"+path).CombinedOutput()
 		return string(out), err
 	}
 	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(2 * time.Second) {

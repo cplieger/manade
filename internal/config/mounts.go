@@ -12,7 +12,7 @@ import (
 // interfaces.
 var fixedProtected = []string{
 	"/run/docker.sock", "/var/run/docker.sock", "/run/docker", "/var/lib/docker",
-	"/run/manade", "/tmp", "/proc", "/sys", "/dev",
+	"/run/manade", "/run/manade-hosts", "/tmp", "/proc", "/sys", "/dev",
 }
 
 // Protected answers the paths in a host's container that no job on a host that

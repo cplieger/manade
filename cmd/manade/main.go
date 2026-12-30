@@ -47,7 +47,10 @@ const dockerTimeout = 30 * time.Second
 
 func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
 
-const usage = "usage: manade [health | host [health] | control-plane | admin <verb> | probe [listen] | storage-driver <dir>]"
+// verbHealth is the container healthcheck of each role.
+const verbHealth = "health"
+
+const usage = "usage: manade [health | host [health] | control-plane [health] | admin <verb> | probe [listen] | storage-driver <dir>]"
 
 // run dispatches one command and returns the exit code: 0 after a clean
 // shutdown, 1 when the pool cannot start or stops on a failure, 2 on a usage
@@ -56,7 +59,7 @@ func run(args []string, stderr io.Writer) int {
 	switch {
 	case len(args) == 0:
 		return serve(stderr)
-	case len(args) == 1 && args[0] == "health":
+	case len(args) == 1 && args[0] == verbHealth:
 		health.RunProbe(markerPath, health.WithMaxAge(markerLease.Duration()))
 		return 0
 	case args[0] == "host":
