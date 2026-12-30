@@ -7,8 +7,8 @@ require (
 	github.com/cplieger/access v1.0.0-dev.78
 	github.com/cplieger/access/accessdb v1.0.0-dev.2
 	github.com/cplieger/access/accesswire v1.0.0-dev.7
-	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.9
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.134
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.10
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.135
 	github.com/cplieger/go/apptest v1.0.0-dev.31
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.19
 	github.com/cplieger/go/core v1.0.0-dev.11
@@ -32,7 +32,7 @@ require (
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.4 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.27 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.28 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
