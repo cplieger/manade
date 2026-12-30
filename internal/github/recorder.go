@@ -21,10 +21,11 @@ const (
 	opVisibility Op = "visibility"
 	opQueue      Op = "queue"
 	opVariable   Op = "variable"
+	opRunnerEnd  Op = "runner_end"
 )
 
 // Ops is every Op.
-var Ops = []Op{opSession, OpPoll, opJIT, opScaleSet, opVisibility, opQueue, opVariable}
+var Ops = []Op{opSession, OpPoll, opJIT, opScaleSet, opVisibility, opQueue, opVariable, opRunnerEnd}
 
 // ReadResult is one queued-jobs read's outcome. ReadUnchanged is a 304,
 // which costs no primary rate limit.

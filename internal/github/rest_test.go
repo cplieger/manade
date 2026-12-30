@@ -201,6 +201,45 @@ func scope(t *testing.T, cfg *config.Config, name string) *config.Scope {
 	return nil
 }
 
+// As GitHub answered on 30 December 2026, but for the last two.
+func TestWhenARunnerEnds(t *testing.T) {
+	f := newFake(t)
+	cfg, gh := load(t, false, patLayout)
+	r, m, _ := newTestREST(t, f, gh)
+	path := "/repos/acme/app/actions/runners/deprecations/"
+	f.route(path+"2.339.1", jsonOK(`{"runner_version":"2.339.1","registration_deprecates_at":null,"runtime_deprecates_at":null}`))
+	f.route(path+"2.337.0", jsonOK(`{"runner_version":"2.337.0","registration_deprecates_at":null,"runtime_deprecates_at":"2026-12-25T15:32:22Z"}`))
+	f.route(path+"2.300.0", jsonOK(`{"runner_version":"2.300.0","registration_deprecates_at":"2026-09-29T00:00:00Z","runtime_deprecates_at":"2025-01-15T17:39:44Z"}`))
+	f.route(path+"2.301.0", jsonOK(`{"runner_version":"2.301.0","registration_deprecates_at":"2025-01-01T00:00:00Z","runtime_deprecates_at":"2026-01-15T00:00:00Z"}`))
+	f.route("/orgs/acme/actions/runners/deprecations/2.337.0", jsonOK(`{"runner_version":"2.337.0","registration_deprecates_at":null,"runtime_deprecates_at":"2026-12-25T15:32:22Z"}`))
+	f.route(path+"2.302.0", reply(http.StatusForbidden, `{}`))
+	for _, tc := range []struct{ at, version, want string }{
+		{"acme/app", "2.339.1", ""},
+		{"acme/app", "2.337.0", "2026-12-25T15:32:22Z"},
+		{"acme/app", "2.300.0", "2025-01-15T17:39:44Z"},
+		{"acme/app", "2.301.0", "2025-01-01T00:00:00Z"},
+		{"acme", "2.337.0", "2026-12-25T15:32:22Z"},
+		{"acme/app", "2.302.0", "refused"},
+		{"acme/app", "2.303.0", "refused"},
+		{"acme/app", "2.339.1?page=2", "refused"},
+	} {
+		at, err := r.RunnerEnd(t.Context(), &scope(t, cfg, tc.at).Place, tc.version)
+		got := ""
+		switch {
+		case err != nil:
+			got = "refused"
+		case !at.IsZero():
+			got = at.Format(time.RFC3339)
+		}
+		if got != tc.want {
+			t.Errorf("%s at %s: %q (%v), want %q", tc.version, tc.at, got, err, tc.want)
+		}
+	}
+	if got := sample(t, m, `manade_github_errors_total{op="runner_end"}`); got != 3 {
+		t.Errorf("errors = %v, want each refused one", got)
+	}
+}
+
 func TestRunnerAtScopeURL(t *testing.T) {
 	f := newFake(t)
 	cfg, gh := load(t, false, patLayout)

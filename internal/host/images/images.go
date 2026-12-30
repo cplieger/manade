@@ -261,7 +261,7 @@ func (m *Manager) Missing(name, id string) {
 	now := time.Now()
 	for _, q := range r.profiles {
 		if q.id == id {
-			q.id, q.digest, q.missing = "", "", true
+			q.id, q.digest, q.missing, q.agent = "", "", true, agent{}
 			q.fail(now, failureGone)
 		}
 	}
@@ -338,7 +338,7 @@ func (m *Manager) Status() []hostapi.ProfileStatus {
 	for i, p := range m.profiles {
 		s := hostapi.ProfileStatus{
 			Name: p.cfg.Name, Image: p.ref.name, Digest: p.digest, ImageID: p.id, Ready: p.ready(),
-			CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: hostapi.CountOf(p.failures),
+			Runner: p.agent.runner, CheckedAt: p.checkedAt, Failure: p.failure, FailedAt: p.failedAt, Failures: hostapi.CountOf(p.failures),
 		}
 		switch {
 		case p.ref.refused != nil:
@@ -436,7 +436,13 @@ func (r *ref) dueAt(refresh time.Duration) time.Time {
 	case r.wait > 0 || slices.ContainsFunc(r.profiles, func(p *profile) bool { return p.id == "" }): // it failed, or was never there
 		return r.retry
 	}
-	return r.checked.Add(refresh)
+	at := r.checked.Add(refresh)
+	for _, p := range r.profiles {
+		if !p.agent.looked && !p.agent.again.IsZero() {
+			at = minTime(at, p.agent.again)
+		}
+	}
+	return at
 }
 
 func minTime(a, b time.Time) time.Time {
