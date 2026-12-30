@@ -226,6 +226,7 @@ func TestAPIFromTheFirstStart(t *testing.T) {
 			t.Errorf("said %q, want whom to give it to", said)
 		}
 		anew := &caller{Client: withoutCookies(person.Client), base: person.base}
+		anew.Jar, _ = cookiejar.New(nil) // never fails
 		signIn := func(password string) reply {
 			return anew.call(t, http.MethodPost, "/api/auth/login/password", map[string]string{"username": "alice@home.example", "password": password}, "Account-Expect", "")
 		}

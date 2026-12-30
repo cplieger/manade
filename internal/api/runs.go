@@ -57,7 +57,7 @@ func runs(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Response: reflect.TypeFor[wire.BlockedNames](), Codes: unknown,
 		},
 		{
-			Name: "runs.clear", Method: http.MethodPost, Path: "/runs/clear", Access: byPerson(signin.RightHistory),
+			Name: "runs.clear", Method: http.MethodPost, Path: "/runs/clear", Access: confirmed(signin.RightHistory),
 			Summary: "Delete finished jobs", Description: "Deletes the jobs that ended before a time, with what they left, and answers how many they were. They do not come back. A repeat deletes those that ended before that time and were not there yet.",
 			Request: reflect.TypeFor[wire.ClearRuns](), Response: reflect.TypeFor[wire.RunsCleared](),
 		},

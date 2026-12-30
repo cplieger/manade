@@ -308,7 +308,7 @@ func TestTheCheckSaysWhatTheSaveSays(t *testing.T) {
 		"pool": {strings.Replace(poolBody, "%", "shed", 1), strings.Replace(poolBody, "%", "No Name", 1), `{"value":{"name":"shed","runner_variable":"GITHUB_X","head_reserve_ms":0,"image_refresh_ms":1}}`},
 		// 192.168.1.10 is no machine's, and an address is no port.
 		"installation": {`{"value":{"host_address":"192.168.1.10:7464"}}`, `{"value":{"host_address":"192.168.1.10"}}`, `{"value":{"host_address":""}}`},
-		"history":      {`{"value":{"runs_days":400,"evidence_days":30}}`, `{"value":{"runs_days":3,"evidence_days":31}}`},
+		"history":      {`{"value":{"runs_days":30,"evidence_days":7}}`, `{"value":{"runs_days":3,"evidence_days":31}}`},
 		"log":          {`{"value":{"level":"warn"}}`, `{"value":{"level":""}}`},
 	} {
 		for i, body := range bodies {
@@ -452,37 +452,6 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 	}
 	if now, err := a.store.Settings(t.Context()); err != nil || now.Settings.Hosts["default"].Accepting {
 		t.Errorf("the machine takes jobs after the file, %v; want it paused", err)
-	}
-}
-
-// A shorter time deletes what is older, so a key can only set a longer one, by hand and in
-// a file.
-func TestNoKeyShortensWhatIsKept(t *testing.T) {
-	a := newApp(t)
-	const at = "/settings/history"
-	save := func(r *http.Request) *httptest.ResponseRecorder {
-		r.Header.Set("If-Match", `"`+tagOf(t, a.serve(a.request(t, http.MethodGet, at, "")))+`"`)
-		return a.serve(r)
-	}
-	if w := save(a.request(t, http.MethodPut, at, `{"value":{"runs_days":400,"evidence_days":30}}`)); w.Code != http.StatusOK {
-		t.Fatalf("a longer time by a key: %d %s", w.Code, w.Body)
-	}
-	for _, shorter := range []string{`{"runs_days":399,"evidence_days":30}`, `{"runs_days":400,"evidence_days":29}`} {
-		if w := save(a.request(t, http.MethodPut, at, `{"value":`+shorter+`}`)); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "no API key may") {
-			t.Errorf("%s by a key: %d %s", shorter, w.Code, w.Body)
-		}
-		file := a.export(t)
-		var value map[string]any
-		if err := json.Unmarshal([]byte(shorter), &value); err != nil {
-			t.Fatal(err)
-		}
-		file["sections"].(map[string]any)["history"] = value
-		if w := a.bring(t, file); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "no API key may") {
-			t.Errorf("%s in a file by a key: %d %s", shorter, w.Code, w.Body)
-		}
-	}
-	if w := save(a.person(t, http.MethodPut, at, `{"value":{"runs_days":7,"evidence_days":1}}`)); w.Code != http.StatusOK {
-		t.Errorf("a shorter time by the owner: %d %s", w.Code, w.Body)
 	}
 }
 

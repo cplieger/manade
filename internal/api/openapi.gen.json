@@ -38762,7 +38762,7 @@
     },
     "/api/hosts/{name}/join": {
       "post": {
-        "description": "Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
+        "description": "Answers a code that another computer joins with once, within ten minutes, under this name. Your jobs then run there with their secrets, so a key needs a right for this alone. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
         "operationId": "hosts.join",
         "parameters": [
           {
@@ -38890,9 +38890,9 @@
                     "code": {
                       "enum": [
                         "auth_recent_auth_required",
-                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
+                        "auth_forbidden",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -38908,9 +38908,9 @@
             "description": "Forbidden",
             "x-error-codes": [
               "auth_recent_auth_required",
-              "person_required",
               "auth_right_required",
               "auth_https_required",
+              "auth_forbidden",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -39041,6 +39041,29 @@
               "settings_file_foreign"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -39143,7 +39166,12 @@
         "security": [
           {
             "session": [
-              "machines"
+              "join"
+            ]
+          },
+          {
+            "key": [
+              "join"
             ]
           }
         ],
@@ -39152,14 +39180,9 @@
           "hosts"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "full_sign_in",
-          "scope": "machines"
-        },
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+          "scope": "join"
         },
         "x-resend": {
           "by": "never"
@@ -47657,9 +47680,9 @@
                     "code": {
                       "enum": [
                         "auth_recent_auth_required",
-                        "person_required",
                         "auth_right_required",
                         "auth_https_required",
+                        "auth_forbidden",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -47675,9 +47698,9 @@
             "description": "Forbidden",
             "x-error-codes": [
               "auth_recent_auth_required",
-              "person_required",
               "auth_right_required",
               "auth_https_required",
+              "auth_forbidden",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -47800,6 +47823,29 @@
               "unsupported_media_type"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -47904,6 +47950,11 @@
             "session": [
               "history"
             ]
+          },
+          {
+            "key": [
+              "history"
+            ]
           }
         ],
         "summary": "Delete finished jobs",
@@ -47911,16 +47962,11 @@
           "runs"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "full_sign_in",
           "scope": "history"
         },
         "x-max-body-bytes": 65536,
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        },
         "x-resend": {
           "by": "never"
         }
@@ -51961,7 +52007,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "right_missing",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
@@ -51979,7 +52024,6 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "right_missing",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",
@@ -52460,7 +52504,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "right_missing",
                         "auth_right_required",
                         "auth_https_required",
                         "auth_forbidden",
@@ -52478,7 +52521,6 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "right_missing",
               "auth_right_required",
               "auth_https_required",
               "auth_forbidden",

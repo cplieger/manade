@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/manade/internal/config"
@@ -187,15 +188,19 @@ func TestTheLimitsOfAMachine(t *testing.T) {
 	}
 }
 
-// A machine on another computer joins with a code, which only a person who has just signed in
-// can make: a key that somebody has stolen brings no machine in.
+// A machine on another computer joins with a code. A key makes one only with the right for
+// that, which the one to set machines up is not.
 func TestAMachineOnAnotherComputer(t *testing.T) {
 	a := newApp(t)
 	want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts", `{"name":"shed"}`)), http.StatusCreated)
 	code := func(name string) *http.Request { return a.person(t, http.MethodPost, "/hosts/"+name+"/join", "") }
 	refused(t, a.serve(code("shed")), http.StatusConflict, "host_address_unusable")
 	a.saved(t, func(s *config.Settings) { s.Installation.HostAddress = "192.0.2.1:7464" })
-	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/shed/join", "")), http.StatusForbidden, "person_required")
+	join := func(right string) *http.Request {
+		return a.by(t, a.newKey(t, right, access.RightView, right), http.MethodPost, "/hosts/shed/join", "")
+	}
+	refused(t, a.serve(join(signin.RightMachines)), http.StatusForbidden, "auth_right_required")
+	want[wire.JoinCode](t, a.serve(join(signin.RightJoin)), http.StatusOK)
 	first := want[wire.JoinCode](t, a.serve(code("shed")), http.StatusOK)
 	if left := time.Until(first.EndsAt); first.Code == "" || left > 10*time.Minute || left < 9*time.Minute || !a.host(t, "shed").State.JoinEndsAt.Equal(first.EndsAt) {
 		t.Fatalf("%+v, want a code for ten minutes, and its end at the machine", first)

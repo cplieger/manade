@@ -141,10 +141,8 @@ func TestTheJournalSaysWhoDidWhat(t *testing.T) {
 	a := newApp(t)
 	a.ran(t)
 	const until = `{"before":"2026-12-29T03:02:00Z"}`
-	if w := a.serve(a.request(t, http.MethodPost, "/runs/clear", until)); w.Code != http.StatusForbidden && w.Code != http.StatusUnauthorized {
-		t.Errorf("a key with every right deletes the history: %d %s", w.Code, w.Body)
-	}
-	if n := want[wire.RunsCleared](t, a.serve(a.person(t, http.MethodPost, "/runs/clear", until)), http.StatusOK); n.Runs != 2 {
+	refused(t, a.serve(a.by(t, a.newKey(t, "looks", access.RightView, access.RightSettings), http.MethodPost, "/runs/clear", until)), http.StatusForbidden, "auth_right_required")
+	if n := want[wire.RunsCleared](t, a.serve(a.by(t, a.newKey(t, "clears", signin.RightHistory), http.MethodPost, "/runs/clear", until)), http.StatusOK); n.Runs != 2 {
 		t.Errorf("%d deleted, want 2", n.Runs)
 	}
 	a.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`)
@@ -155,7 +153,7 @@ func TestTheJournalSaysWhoDidWhat(t *testing.T) {
 		got = append(got, fmt.Sprintf("%s %s: %s %s", e.By.Kind, e.By.Name, e.Action, e.Subject))
 	}
 	if want := []string{
-		"api_key alice@home.example (night): settings_saved hosts[default]", "api_key alice@home.example (all): connection_saved home", "person alice@home.example: runs_cleared ",
+		"api_key alice@home.example (night): settings_saved hosts[default]", "api_key alice@home.example (all): connection_saved home", "api_key alice@home.example (clears): runs_cleared ",
 	}; !slices.Equal(got, want) {
 		t.Errorf("the journal %q\nwant %q", got, want)
 	}

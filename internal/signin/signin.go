@@ -24,6 +24,7 @@ const (
 	RightJobs     = "jobs"
 	RightLogs     = "logs"
 	RightMachines = "machines"
+	RightJoin     = "join"
 	RightHistory  = "history"
 )
 
@@ -35,10 +36,11 @@ func Rights() []account.Right {
 		{Name: RightJobs, Label: "Stop jobs and pause machines", Allows: "End a job that runs, and keep a machine from taking new ones."},
 		{Name: RightLogs, Label: "Read job logs", Allows: "Read what a failed job printed, which can hold what the job works with."},
 		{Name: access.RightSettings},
-		{Name: RightMachines, Label: "Add and remove machines", Allows: "Let a machine run jobs, set what its jobs can reach, and take it away."},
+		{Name: RightMachines, Label: "Set up and remove machines", Allows: "Name a machine, set what its jobs can reach, and take it away."},
+		{Name: RightJoin, Label: "Let machines in", Allows: "Make the code that a machine joins with. Your jobs run there, with their secrets, so whoever has such a code can read them."},
 		{Name: access.RightConnections},
 		{Name: access.RightCommands, Allows: "Give a kind of job the rights of the machine it runs on: its Docker, its folders, or all of it."},
-		{Name: RightHistory, Label: "Change how long runs are kept", Allows: "Set how long finished jobs and their logs are kept. A shorter time and deleting them at once take you, signed in."},
+		{Name: RightHistory, Label: "Delete run history", Allows: "Delete finished jobs with their logs, and set how long they are kept."},
 		{Name: access.RightAPIKeys},
 	}
 }

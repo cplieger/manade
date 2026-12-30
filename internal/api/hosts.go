@@ -66,8 +66,8 @@ func hosts(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Params: params, Codes: []errcode.Code{codes.HostNotFound, codes.HostInUse},
 		},
 		{
-			Name: "hosts.join", Method: http.MethodPost, Path: one + "/join", Access: byPerson(signin.RightMachines), ShownOnce: true,
-			Summary: "Make a join code for a machine", Description: "Answers a code that another computer joins with once, within ten minutes, under this name. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
+			Name: "hosts.join", Method: http.MethodPost, Path: one + "/join", Access: confirmed(signin.RightJoin), ShownOnce: true,
+			Summary: "Make a join code for a machine", Description: "Answers a code that another computer joins with once, within ten minutes, under this name. Your jobs then run there with their secrets, so a key needs a right for this alone. It ends an earlier code that nobody has used. A machine that has the name now keeps it until the new one comes, and is then let go. One on the control plane's own computer cannot connect anew while a code is open for its name, so end a code that you do not need with hosts.cancel_join.",
 			Params: params, Response: code, Codes: []errcode.Code{codes.HostNotFound, codes.HostAddressUnusable, codes.HostListenerDown},
 		},
 		{

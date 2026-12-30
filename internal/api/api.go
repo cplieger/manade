@@ -154,8 +154,12 @@ func scoped(right string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Scoped, Scope: right, Schemes: everybody}
 }
 
-// byPerson is for a person with right who has just signed in in full, and for no key: what
-// cannot be undone.
+// confirmed is for a key with right, and for the owner once they have just signed in in full.
+func confirmed(right string) httpwire.Access {
+	return httpwire.Access{Class: httpwire.Scoped, Scope: right, RecentAuth: httpwire.RecentFullSignIn, Schemes: everybody}
+}
+
+// byPerson is for the owner once they have just signed in in full, and for no key.
 func byPerson(right string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Session, Scope: right, PersonOnly: true, RecentAuth: httpwire.RecentFullSignIn, Schemes: []string{accesswire.SchemeSession}}
 }
