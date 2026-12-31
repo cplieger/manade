@@ -171,9 +171,9 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`).
 
 ## Logs
 
-manade and each machine write logfmt lines to standard error, in UTC. `docker logs manade` shows them. The message of a line is a name such as `pool.host.ready`, and `detail` says in words what it means. The level is `info` at first. Change it for manade with [`settings.log.save`](api-reference.md#put-apisettingslog-settingslogsave), and for a machine with `LOG_LEVEL` in its start file.
+manade and each machine write one JSON object a line to standard error, in UTC. `docker logs manade` shows them. `msg` is a name such as `pool.host.ready`, and `detail` says in words what it means. For lines of `name=value` in place of JSON, set `LOG_FORMAT=text` in the start file. The level is `info` at first. Change it for manade with [`settings.log.save`](api-reference.md#put-apisettingslog-settingslogsave), and for a machine with `LOG_LEVEL` in its start file.
 
-No alert rule reads the log. Search it for the names on this page, or for `level=ERROR`.
+No alert rule reads the log. Search it for the names on this page, or for `"level":"ERROR"`.
 
 ## Knowing the app is alive
 

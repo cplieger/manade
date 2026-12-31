@@ -27,6 +27,7 @@ You need none of them to start. The container of manade reads these:
 | `HTTPS_PROXY` | The proxy on the way to GitHub. See [Use a proxy](github.md#use-a-proxy) | _(unset)_ |
 | `HTTP_PROXY` | The proxy for plain HTTP | _(unset)_ |
 | `NO_PROXY` | Names that need no proxy | _(unset)_ |
+| `LOG_FORMAT` | The form of the log: `json`, or `text` for lines of `name=value` | `json` |
 
 To change a port on your computer, change the number before the colon under `ports`. The variables change the port inside the container.
 
@@ -45,6 +46,7 @@ The container of a machine reads these. A machine beside manade needs none.
 | `JOIN_CODE_FILE` | A file with that code, by its absolute path | _(unset)_ |
 | `CONTROL_PLANE` | Another path of the socket of manade, as `unix:///path/to/hosts.sock` | _(unset)_ |
 | `LOG_LEVEL` | How much the machine logs: `debug`, `info`, `warn` or `error` | `info` |
+| `LOG_FORMAT` | The form of the log: `json`, or `text` for lines of `name=value` | `json` |
 | `REGISTRY_AUTH_FILE` | A Docker login file for a private registry, by its absolute path. The machine reads it again at each pull | _(unset)_ |
 | `REGISTRY_AUTH` | The text of such a file. If both are set, the file counts | _(unset)_ |
 | `ADDRESS_ECHO` | The service that tells the machine its public address, or `none` | `https://cloudflare.com/cdn-cgi/trace` |

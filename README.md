@@ -129,7 +129,7 @@ Whoever can push to a served repository runs code on the machine. So serve only 
 
 ## Monitoring
 
-manade serves Prometheus metrics on port `29261` and writes logfmt logs. Alert rules ship in [`alerts/`](alerts/). [Monitoring and alerts](docs/monitoring.md) lists the codes, the rules and the series, and says how to notice that manade has stopped.
+manade serves Prometheus metrics on port `29261` and writes its log as JSON. Alert rules ship in [`alerts/`](alerts/). [Monitoring and alerts](docs/monitoring.md) lists the codes, the rules and the series, and says how to notice that manade has stopped.
 
 ## Documentation
 
