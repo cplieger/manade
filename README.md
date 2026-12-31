@@ -94,8 +94,8 @@ You change the settings while manade runs, over its [API](docs/api-reference.md)
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `ALLOWED_HOSTS` | The names by which a program may call the port for metrics and health. An IP address and `localhost` always work | _(unset)_ |
-| `HTTPS_PROXY` | The proxy on the way to GitHub | _(unset)_ |
+| `ALLOWED_HOSTS` | Names by which a program may call the port for metrics and health, with a comma between. An IP address and `localhost` always work | _(unset)_ |
+| `HTTPS_PROXY` | The proxy on the way to GitHub. See [Use a proxy](docs/github.md#use-a-proxy) | _(unset)_ |
 
 | Mount | Description |
 | --- | --- |
