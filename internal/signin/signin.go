@@ -35,7 +35,7 @@ func Rights() []account.Right {
 	return []account.Right{
 		{Name: access.RightView},
 		{Name: RightJobs, Label: "Stop jobs and pause runners", Allows: "End a job that runs, and keep a runner from taking new ones."},
-		{Name: RightLogs, Label: "Read job logs", Allows: "Read what a failed job printed, which can hold what the job works with."},
+		{Name: RightLogs, Label: "Read job logs", Allows: "Read what GitHub's runner wrote about a job, which can hold what the job works with."},
 		{Name: access.RightSettings},
 		{Name: RightRunners, Label: "Change and remove runners", Allows: "Set what a runner gives its jobs and what they can reach, and take it away."},
 		{Name: RightAdd, Label: "Add new runners", Allows: "Name a new runner and make the code that its machine joins with. Your jobs run there, with their secrets, so whoever has such a code can read them."},
