@@ -77,18 +77,27 @@ func NewREST(gh *Key, tr http.RoundTripper, rec Recorder, log *slog.Logger) *RES
 	return newREST(gh, tr, apiBase, rec, log)
 }
 
+// wayTo is the proxy that proxy names for address, nil for none.
+func wayTo(address string, proxy func(*http.Request) (*url.URL, error)) (*url.URL, error) {
+	to, err := url.Parse(address)
+	if err != nil || proxy == nil {
+		return nil, err
+	}
+	u, err := proxy(&http.Request{URL: to})
+	if err != nil {
+		return nil, errors.New("github: the proxy of the environment cannot be used") // err can hold its password
+	}
+	return u, nil
+}
+
 // Connection is forgeapi's github.com connection with no credential, by the proxy
 // that proxy names for GitHub's API. forgeapi refuses a proxy URL carrying a
 // login, so the login moves to ProxyUsername and ProxyPassword.
 func Connection(proxy func(*http.Request) (*url.URL, error), log *slog.Logger) (forgeapi.Connection, []forgeapi.Option, error) {
 	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub}
-	api, err := url.Parse(apiBase)
+	u, err := wayTo(apiBase, proxy)
 	if err != nil {
 		return conn, nil, err
-	}
-	u, err := proxy(&http.Request{URL: api})
-	if err != nil {
-		return conn, nil, errors.New("github: the proxy of the environment cannot be used") // err can hold its password
 	}
 	if u != nil {
 		out := *u
