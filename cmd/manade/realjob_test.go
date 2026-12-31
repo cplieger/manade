@@ -454,7 +454,7 @@ func realHost(t *testing.T, name, code string) string {
 	// Jobs get the memory of the container's limit, and Docker starts a host
 	// again that ends to restart.
 	dockerRun(t, "run", "-d", "--name", ctr, "--privileged", "--cgroupns=private", "--memory=3g", "--restart=unless-stopped",
-		"--dns="+realGateway, "-e", "JOIN_CODE="+code, "-v", "/var/lib/docker", jobspec.HostImage+":dev")
+		"--dns="+realGateway, "-e", "JOIN_CODE="+code, "-v", "/var/lib/docker", "ghcr.io/escarcelle/manade-host:dev")
 	return ctr
 }
 

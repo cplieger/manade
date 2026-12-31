@@ -6,12 +6,9 @@ import (
 	"github.com/cplieger/manade/internal/config"
 )
 
-// The packages of the images manade ships, one for each: what a profile calls base is
-// published as RunnerImages + "base".
-const (
-	RunnerImages = "ghcr.io/escarcelle/manade-runner-"
-	HostImage    = "ghcr.io/escarcelle/manade-host"
-)
+// RunnerImages begins the package of each job image manade ships: what a profile calls base
+// is published as RunnerImages + "base".
+const RunnerImages = "ghcr.io/escarcelle/manade-runner-"
 
 // stableRe is a release without a prerelease, and its major.
 var stableRe = regexp.MustCompile(`^(v\d{1,6})\.\d{1,6}\.\d{1,6}$`)

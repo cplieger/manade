@@ -34,8 +34,8 @@ import (
 	"github.com/cplieger/manade/internal/r5/pool"
 )
 
-// version is set at build time with -ldflags "-X main.version=<tag>", and by an image that
-// gets its number after it was built and tested with BUILD_VERSION, which main reads.
+// version is BUILD_VERSION, which an image gets when it is published, after it was built and
+// tested.
 var version = "dev"
 
 // stableRe matches a stable release tag. Only such a build runs the shipped

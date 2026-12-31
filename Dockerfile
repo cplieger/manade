@@ -9,12 +9,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY docs/ docs/
-# The release passes its tag; a stable tag makes the pool run the stable
-# runner images, any other value their dev tags.
-ARG BUILD_VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /manade ./cmd/manade
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /manade ./cmd/manade
 RUN mkdir -p /out/data /out/run/manade /out/run/manade-hosts
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY scripts/collect-licenses.sh scripts/
