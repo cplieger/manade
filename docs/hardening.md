@@ -1,98 +1,140 @@
 # Hardening
 
-This page covers what manade can reach, how to narrow it, what each field that grants a job more costs and which risks remain. It is for operators deciding how much to trust the pool and its jobs.
+This page says what manade protects, what it cannot protect and what you do about it. It is for everybody who runs manade.
 
-## What the pool holds
+manade runs the code of your repositories on your own machines. Everybody who can push to a repository that manade serves can run code there.
 
-- The Docker socket. Whoever controls the Docker API is root on the host. A read-only mount of the socket does not change that. manade holds the socket to start containers, so treat the container as root on the host. It runs as the non-root uid 65532 and reaches the socket through the socket's group.
-- The GitHub credential. The App's key, or the token, is read once at start, never logged and never passed to a job. For repository scopes it is administrator of every repository the App is installed on, with their settings, collaborators, branch protection and deletion. For an organization scope it manages the organization's self-hosted runners and runner groups. Install the App on the served repositories only, use it for nothing else, and keep the key file readable by uid 65532 alone.
-- No inbound surface. manade polls GitHub, so it needs no webhook, no callback and no public address. It opens a port only when `METRICS_LISTEN_ADDR` is set.
+## What to do first
 
-## The metrics listener
+1. Create your account right after the first start. Until then, somebody else in your home network could create it. From the internet and from the server itself, that needs a code.
+2. Do not open a port of manade to the internet. GitHub never calls manade, so it needs none.
+3. Give manade a key for GitHub that reaches only the repositories that it serves. [The rights that manade needs](github.md#the-rights-that-manade-needs) lists the rest.
+4. Leave the firewall of each machine on. It is on at first, and jobs reach GitHub only.
+5. Give a kind of job with [more rights](kinds-of-job.md#rights-that-make-a-job-more-dangerous) a machine of its own.
+6. Put the [backups](backups.md#choose-another-folder) on another disk.
 
-`/metrics` and `/healthz` need no login, and the listener checks no `Host` header. The pages are read-only and carry counts, timestamps and the scope and profile names from your config. Keep the port on your own network, or put a proxy with a login in front of it.
+## What manade holds
 
-## Hardened compose settings
+Everything lies in `DATA_DIR`, which is the volume `manade-data` in the example start file.
 
-manade writes only its health marker in `/tmp` and, when `DIAG_DIR` is set, the runners' diagnostics. It needs no capability. Add these lines to the service in `compose.yaml`:
-
-```yaml
-    read_only: true
-    tmpfs:
-      - "/tmp"
-    cap_drop:
-      - ALL
-    security_opt:
-      - "no-new-privileges:true"
-```
-
-With `DIAG_DIR` set, also mount a writable folder there that uid 65532 owns.
-
-## What a job gets by default
-
-Every container manade creates comes from a validated profile. No raw Docker option passes through. A default profile's job gets these settings:
-
-- It runs as the image's own user, which must resolve to a non-root uid and gid in the image's own `/etc/passwd` and `/etc/group`. The shipped images run as `runner`, uid 1001.
-- It drops every Linux capability and runs with `no-new-privileges`, so `sudo` and other setuid programs fail.
-- It gets no Docker socket, no host folder, no volume and no device.
-- It runs on the isolated job network, which the [firewall rules](firewall.md) keep off the host and the LAN.
-- It has hard CPU, memory, swap and process limits, and its container log is capped at three files of 10 MB.
-- Its environment holds only its one-time runner config. That config registers one runner for one job, and GitHub retires the runner after the job.
-
-The job still has its own repository's `GITHUB_TOKEN` and secrets, as on any runner, and reaches the internet.
-
-A workflow cannot change any of this. Its only choice is the profile name in `runs-on`, among the profiles whose `scopes` include its repository. Profiles live in the pool's config file, never in a repository, so pushing a branch cannot grant a job more. Anyone who can edit a workflow can pick any profile allowed to that repository, so a profile's `scopes` is its access list.
-
-## Profiles with extra access
-
-Each field below is off by default and needs explicit `scopes`. The start logs one warning per profile that sets any of them, naming what it grants.
-
-| Field | What it grants | What it costs |
+| Where | What is in it | How it is protected |
 | --- | --- | --- |
-| `allow_privilege_escalation` | `sudo` and setuid programs work | Root inside the container, bound by the capabilities it holds |
-| `capabilities` | Linux capabilities, or Docker's default set | Each one widens what a kernel bug can reach |
-| `allow_root` | An image whose own user is root | Root inside the container owns the image's files |
-| `network: bridge` | The profile's jobs reach each other | One job can attack another job on the same profile |
-| `network: host` | The host's network | The job reaches the LAN and every port on the host, and no firewall rule here applies |
-| `docker: host-socket` | The host's Docker socket, with its group | Root on the host. For trusted repositories only |
-| `runtime: runsc` | gVisor, if the host has it | Some programs behave differently under gVisor |
-| `runtime: sysbox-runc` | Sysbox, if the host has it | Support that its project calls best effort |
-| `privileged` | Every device and capability | Root on the host |
-| `mounts` | Named volumes and host folders | A host folder is the host's data in the job |
+| `sqlite-live/manade.db` | Settings, finished jobs, your keys for GitHub and the key that signs the certificates of machines | The keys are sealed |
+| `sqlite-live/accounts.db` | Your account, your sign-ins and the API keys | manade keeps no password and no API key, only a check value of each. The secret of the authenticator app is sealed |
+| `keys/manade.key` | The key that opens everything sealed | Only the user of manade can read it |
+| `tls` | The private keys of the web certificate | Only the user of manade can read it |
+| `tls-public` | The certificate that your devices trust | It is public |
+| `backups` | The [backups](backups.md) | They hold no secret |
 
-Sysbox ignores Docker's capability settings unless its manager is set to honour them. So a Sysbox profile with `allow_privilege_escalation: true` gives root inside the job every capability within the container's user namespace, whatever `capabilities` lists. The start's warning for that profile says so.
+Whoever has a copy of `sqlite-live` and of the key file has your keys for GitHub. So treat a copy of the whole volume like a password. To keep the two apart, put the key file on another disk with [`KEY_PATH`](configuration.md#variables-of-manade).
 
-For Docker inside a job, a profile on the `docker` image under Sysbox avoids both `privileged` and the host socket. [Configuration](configuration.md#extra-access) shows it.
+A backup has no password, no key and no log. It does have names: your mail address, your repositories and your finished jobs.
 
-## Image trust
+A machine keeps its own certificate in its volume at `/var/lib/docker`. It never gets your keys for GitHub. For each job it gets a registration that GitHub made for one runner.
 
-A moving tag trusts its publisher at every pull. manade does not check image signatures itself. Every image of this repository is signed in GitHub Actions with cosign, and this checks one:
+## The ports, and who can reach them
+
+| Port | What it is for | Who gets in |
+| --- | --- | --- |
+| 29260 | The API, over HTTPS | You with your sign-in, and programs with an API key |
+| 29263 | Plain HTTP | Nobody. It only sends a caller on to HTTPS |
+| 29261 | Metrics and health | Everybody who reaches the port. The example opens it for the same computer only |
+| 29262 | Machines on other computers | Machines with a certificate of this manade, or with a join code. The example keeps it closed |
+
+manade answers to an IP address and to `localhost`. It refuses any other name with 403, and it has no setting for a reverse proxy.
+
+Its certificate names `localhost` only. To use the API from another computer, open a tunnel and keep calling `https://localhost:29260`:
 
 ```sh
-cosign verify \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/cplieger/ci/\.github/workflows/docker-release\.yaml@' \
-  --certificate-github-workflow-repository cplieger/manade \
-  ghcr.io/cplieger/manade-runner:base-dev >/dev/null
+ssh -L 29260:localhost:29260 you@192.0.2.10
 ```
 
-To make every image change a reviewed edit, use `image:` with a digest, such as `ghcr.io/cplieger/manade-runner:base-dev@sha256:<digest>`, in place of `runner_image`. manade never checks a digest for updates, so you move it yourself. Move it within 30 days of each runner release, and at once for a critical security update, or GitHub stops sending jobs to it.
+If you always work this way, write `"127.0.0.1:29260:29260"` under `ports` in the start file. The API is then closed to your network.
 
-## What manade validates
+Whoever can use Docker on the server is the owner of manade in practice. The command `manade admin` makes an API key without a password. A container that mounts the volume `manade-hosts` as root can take the place of a machine there.
 
-- Every config field has an exact form or vocabulary. An unknown value stops the start, never falls back.
-- Every answer from Docker is read through a size cap. An answer may hold 4 MiB, the container list 16 MiB, and one pull or event message 1 MiB. A log tail may hold 4 MiB, of which manade keeps the last 64 KiB. A runner's diagnostics are capped at 8 MiB. Every call has a deadline.
-- manade removes only a container that carries its own pool's labels, and only an image it replaced itself that carries the `manade.runner-image` label and no tag. It cannot delete another stack's container.
-- Job names, workflow references and runner output from GitHub or Docker are cleaned of control characters before they reach a log line, and never become a label or an argument.
+## The sign-in
 
-## Disk
+manade has one person, its owner. A sign-in always needs the password, of at least 15 characters, and a code from your authenticator app. The recovery code replaces the app once.
 
-A profile without `disk` lets a job fill the filesystem that holds its writable layer. Under a classic storage driver, that is Docker's data folder, `/var/lib/docker` by default. Under the containerd image store, the default for new installs of Docker 29, it is containerd's own folder, `/var/lib/containerd` by default, which Docker's `data-root` does not move. There no profile can set `disk`. Put that folder, and Docker's data folder for volumes, on a filesystem or volume with its own quota, so a full disk stops jobs and nothing else. Run `docker info --format '{{.DriverStatus}}'` to see which store your Docker uses.
+A sign-in ends after 30 minutes without use, or after 7 days on a device that you marked as trusted. Some steps need a sign-in that is at most 10 minutes old, such as bringing a backup back or making a join code.
 
-## Risks that remain
+If you cannot sign in any more, use the server:
 
-- A kernel escape. Jobs share the host's kernel. Use `runtime: runsc` where that matters.
-- A job's own secrets. A job can read the secrets its workflow gives it, as on any runner.
-- Internet access. Jobs reach the internet, to download packages and tools.
-- The host firewall. Until the [firewall rules](firewall.md) are in place, a job can reach services on the host and the LAN.
-- Disk. See the section above.
+- `docker exec manade /manade admin temporary-password NAME` prints a password that works once within a day. It removes your API keys, unless you add `--keep-keys`.
+- `docker exec manade /manade admin reset-second-factor NAME` removes the authenticator app and the recovery code. The next sign-in sets up a new app.
+
+[`auth.security_log`](api-reference.md#get-apiauthsecurity-log-authsecurity_log) lists what happened to your account. [`journal.list`](api-reference.md#get-apijournal-journallist) lists who changed what in manade.
+
+## API keys and their rights
+
+Give each program its own key, with only the rights that it needs. [`auth.apikeys.create`](api-reference.md#post-apiauthapikeys-authapikeyscreate) can also set a day on which the key ends. A key that you make on the server has no end.
+
+| Right | What the key can do |
+| --- | --- |
+| `view` | See everything in manade, but never a stored password or key |
+| `jobs` | Stop a job, and pause a machine |
+| `logs` | Read the logs that GitHub's runner wrote for a failed job |
+| `settings` | Change settings, kinds of job and the served repositories, and start a backup |
+| `runners` | Change and remove machines, and set what their jobs can reach |
+| `add_runners` | Add a machine and make its join code |
+| `connections` | Change the keys for GitHub |
+| `commands` | Give a kind of job the rights of its machine |
+| `history` | Delete finished jobs, and set how long they stay |
+| `api_keys` | Make more API keys with at most the same rights. A key from the server cannot have it |
+
+Three rights are as good as your secrets:
+
+- `add_runners`: your jobs run on the new machine with their secrets, so its owner can read them.
+- `commands`: whoever has it can take over a machine.
+- `settings`: it can serve more repositories and start their jobs on your machines.
+
+No API key can bring a backup back or delete one.
+
+## What a job gets
+
+At first, a job gets:
+
+- a new container that nobody used before, and that manade removes after the job
+- a user without root rights, and no Linux capability
+- limits for processors, memory and processes, and an end after 2 hours
+- a network with GitHub and nothing else
+
+It gets no access to the Docker of the machine, to other jobs, to manade or to your home network. [What its jobs can reach](machines.md#what-its-jobs-can-reach) lists what stays closed even with the internet on. manade tests this from inside a container and stops giving jobs to a machine that fails.
+
+A job always has what its workflow gives it, such as the secrets of the repository. manade has no part in that.
+
+## What stays a risk
+
+| Risk | Why it is there | What to do |
+| --- | --- | --- |
+| A machine runs with `privileged: true` | It needs a Docker of its own. Whoever breaks out of a job and into the machine can take over the computer | Put machines on a computer without other important things, or in a virtual machine |
+| All jobs share the kernel of the computer | A container is no virtual machine. A fault in the kernel can let a job out | Install the updates of your system, and restart for a new kernel |
+| Whoever can push can run code | A workflow is a part of the repository | Serve only repositories whose members you trust. Use `github-account:` with care, since it takes new repositories too |
+| A job sends out what it sees | It has to reach GitHub, so it can write there, and into the storage behind GitHub's own downloads, where anybody can have a place. With `egress.internet` it reaches every public address | Give a repository only the secrets that its jobs need |
+| A kind of job with full rights | With `privileged` or `docker_socket`, a job can take over the machine and reach your whole network | [A machine of its own](kinds-of-job.md#build-containers-in-a-job), for repositories that you trust fully |
+| A shared folder or volume | With `mounts`, one job can leave a changed file for the next | Use `read_only`, or give each group of repositories its own kind and folder |
+| The key for GitHub | On your own account it can change and delete the repositories that it reaches | Let it reach no other repository. manade seals it, and no machine gets it |
+| An image of somebody else | It runs before your steps and sees what the job sees | Use images that you trust. Name one by its digest to keep it from changing |
+
+manade never runs the jobs of a public repository, because everybody on GitHub could then propose code for your machines.
+
+## If a secret got out
+
+| What got out | What to do |
+| --- | --- |
+| An API key | Delete it with [`auth.apikeys.delete`](api-reference.md#delete-apiauthapikeysid-authapikeysdelete), or give it a new secret with [`auth.apikeys.rotate`](api-reference.md#post-apiauthapikeysidrotate-authapikeysrotate). Both need you, [signed in](setup-by-api.md#sign-in-again) |
+| The key for GitHub | Make a new one at GitHub and connect it under the same name. Then delete the old one at GitHub |
+| A machine | Remove it with [`hosts.delete`](api-reference.md#delete-apihostsname-hostsdelete). Its certificate then no longer works. Replace the secrets of every repository whose jobs ran there |
+| The whole volume of manade | Do all of the above. Then set a new password, and set up the authenticator app again |
+
+## Check where an image comes from
+
+GitHub keeps a signed record of the workflow that built each image. The command line tool of GitHub checks it:
+
+```sh
+gh attestation verify oci://ghcr.io/escarcelle/manade:dev --owner escarcelle \
+  --signer-workflow escarcelle/ci/.github/workflows/publish.yaml
+```
+
+The images of the machines and of the jobs are checked the same way, such as `ghcr.io/escarcelle/manade-host:dev`. manade does not check this by itself. To decide about each new version yourself, name an image by its digest, such as `manade@sha256:...`.

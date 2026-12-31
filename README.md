@@ -3,23 +3,23 @@
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/manade/badges/size.json)](https://github.com/cplieger/manade/pkgs/container/manade) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/manade/pkgs/container/manade) [![base: Distroless](https://img.shields.io/badge/base-Distroless_nonroot-4285F4?logo=google)](https://github.com/cplieger/manade/blob/main/Dockerfile) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/manade/badges/mutation.json)](https://github.com/cplieger/manade/issues?q=label%3Agremlins-tracker) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/manade/releases)
 
 <!-- hub-overview BEGIN -->
-manade runs the GitHub Actions jobs of your private repositories on your own Docker host. Each job gets a fresh container that is removed when the job ends. It does not run jobs from public repositories.
+manade runs the GitHub Actions jobs of your private repositories on your own computers. Each job gets a new container that is removed when the job ends. It does not run jobs from public repositories.
 
 ## What it does
 
 manade gives your private repositories runners that cost no Actions minutes and appear only while jobs wait.
 
-- Starts a runner about a minute after a job is queued, and runs none while nothing waits.
-- Shares one CPU and memory budget across all your repositories, oldest job first.
-- Lets each job pick a runner size and image by name in `runs-on`.
-- Gives jobs no root and no Docker socket unless a profile you write allows it.
-- Pulls its four runner images and keeps them current on its own.
+- Serves your own account and your organizations from one queue, the oldest job first.
+- Runs jobs on one computer or on several, and says for every waiting job why it waits.
+- Keeps jobs away from your home network with a firewall that it checks by itself.
+- Lets each job pick its size, its image and its rights by one name in `runs-on`.
+- Keeps a history of the jobs, with what each one used and why it failed.
 
 ## Who it is for
 
-manade is built for a personal account or an organization with private repositories and a Linux host to spare. It polls GitHub, so it needs no public address and no webhook.
+manade is built for a person with private repositories and a Linux computer to spare. It asks GitHub for jobs, so you need no public address and no webhook.
 
-You need a Linux host with Docker Engine 19.03 or later, a GitHub App you create for the pool, and root on the host to add the firewall rules.
+You need a Linux host with Docker, a kernel with nftables, at least 6 GB of memory for one job at a time, and a GitHub App or a token that you create for manade.
 
 Consider [Actions Runner Controller](https://github.com/actions/actions-runner-controller) if you run Kubernetes and want runners as pods that it scales.
 
@@ -35,94 +35,118 @@ services:
   manade:
     image: ghcr.io/cplieger/manade:dev
     container_name: manade
+    command: ["control-plane"]
     restart: unless-stopped
-    # Shutdown closes the GitHub sessions and removes idle runners, which takes
-    # up to 45 seconds. Docker's default of 10 seconds cuts it short.
+    # A stop gives idle runners back to GitHub and waits for the last saves.
     stop_grace_period: 60s
-    # The Docker socket's group, so the non-root pool can start containers. Put
-    # the output of "stat -c %g /var/run/docker.sock" in .env as DOCKER_GID.
-    group_add:
-      - "${DOCKER_GID:?set DOCKER_GID in .env}"
     environment:
-      - GITHUB_APP_CLIENT_ID  # the GitHub App's client ID, from .env
-      - "GITHUB_APP_PRIVATE_KEY_FILE=/config/github-app.pem"
+      ALLOWED_HOSTS: "manade"  # the name a program that reads the metrics uses
+    ports:
+      - "29260:29260"  # HTTPS
+      - "29263:29263"  # plain HTTP, which only sends a caller on to HTTPS
+      - "127.0.0.1:29261:29261"  # metrics and health, without a sign-in
     volumes:
-      # Create ./config with config.yaml and github-app.pem in it. Then run
-      # "sudo chown 65532:65532 config/github-app.pem" and "sudo chmod 600 config/github-app.pem".
-      - "./config:/config:ro"
-      # Mount the socket at the path it has on the host: DOCKER_SOCKET names both.
-      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "manade-data:/data"
+      # A folder on another disk or on a network drive. Below it you choose one for the
+      # nightly backups, which lie on the disk of the data until then.
+      # - "/path/to/backups:/backups"
+      - "manade-hosts:/run/manade-hosts"
+    healthcheck:
+      test: ["CMD", "/manade", "control-plane", "health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+
+  # The machine that runs the jobs, with a Docker of its own inside. manade has no access to
+  # the Docker of this computer, and neither has a job.
+  manade-host:
+    image: ghcr.io/cplieger/manade-runner:host-dev
+    container_name: manade-host
+    restart: unless-stopped
+    privileged: true  # for the Docker inside
+    # What all jobs may have together, and about 0.5 GB for the machine itself. A job of the
+    # kind that is there at first takes 4 GB, so 9g lets two run at once, and 5g one.
+    # The computer has to have that much itself. Without a limit the machine takes no job.
+    mem_limit: 9g
+    depends_on:
+      - manade  # so that a stop ends this one first, and its last jobs are still written down
+    # A stop waits for the running jobs, up to three hours. A restart of the computer does not.
+    stop_grace_period: 3h5m
+    volumes:
+      - "manade-hosts:/run/manade-hosts:ro"
+      - "manade-docker:/var/lib/docker"
+
+volumes:
+  manade-data:
+  manade-hosts:
+  manade-docker:
 ```
 
-1. Create a GitHub App and install it on the repositories the pool serves, as [Connecting to GitHub](docs/github.md) shows.
-2. In the folder that holds `compose.yaml`, run `mkdir config`. Save [`config.example.yaml`](config.example.yaml) as `config/config.yaml` and list your repositories under `scopes`.
-3. Save the App's private key as `config/github-app.pem`, then run the two commands in the compose comment.
-4. Create a file named `.env` in the same folder with two lines: `GITHUB_APP_CLIENT_ID=` followed by the App's client ID, and `DOCKER_GID=` followed by the output of `stat -c %g /var/run/docker.sock`.
-5. Add the firewall rules in [Keeping jobs off your network](docs/firewall.md). Without them, a job can reach the host and your LAN.
-6. Run `docker compose up -d`.
-7. Set `runs-on: default` on a job in one of those repositories, and push.
+1. Save the example as `compose.yaml` and run `docker compose up -d`.
+2. Create your account at once, since until then somebody else in your home network could create it. Then connect GitHub and choose a repository. [Set up manade without a web page](docs/setup-by-api.md) shows each step. manade has no web page yet, so you do this in a terminal.
+3. Set `runs-on: default` on a job in that repository, and push.
 
-Run `docker logs manade`. You should see `Runner started` within about a minute of the push. If you see `manade stopped on a failure` instead, its `error` field names every setting to fix.
+Run `docker logs manade`. You should see `controlplane.service.started`. `docker logs manade-host` shows the log of the machine that runs the jobs.
 
 ## Configuration reference
 
-manade reads its environment and `config/config.yaml` once at start, so restart the container after a change. An invalid value stops the start with one error that names every field to fix. A `GITHUB_APP_PRIVATE_KEY_FILE` or `GITHUB_TOKEN_FILE` that is set but blank also stops the start, so remove the one your deployment does not use.
+You change the settings while manade runs, over its [API](docs/api-reference.md). The start file has only what manade needs before that.
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `GITHUB_APP_CLIENT_ID` | The GitHub App's client ID | required, or `GITHUB_TOKEN` |
-| `GITHUB_APP_PRIVATE_KEY` | The App's private key in PEM form. `GITHUB_APP_PRIVATE_KEY_FILE` reads it from a file | required, or `GITHUB_TOKEN` |
-| `GITHUB_TOKEN` | A personal access token in place of the App, the only form an enterprise accepts. `GITHUB_TOKEN_FILE` reads it from a file | _(unset)_ |
-| `DOCKER_SOCKET` | The Docker socket's path, the same on the host and in the container | `/var/run/docker.sock` |
-| `METRICS_LISTEN_ADDR` | Opens `/metrics` and `/healthz` on this address, such as `:9464` | _(unset)_ |
-| `LOG_LEVEL` | `debug`, `info`, `warn` or `error` | `info` |
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `capacity.cpus` | required | The CPUs all runners share |
-| `capacity.memory` | required | The memory all runners share |
-| `scopes` | required | The repositories, organizations or enterprises to serve |
-| `profiles` | required | The runner shapes a job picks by name in `runs-on` |
-| `network.subnet` | `172.30.0.0/24` | The job network's subnet |
+| `ALLOWED_HOSTS` | Names by which a program may call the port for metrics and health, with a comma between. An IP address and `localhost` always work | _(unset)_ |
+| `HTTPS_PROXY` | The proxy on the way to GitHub. See [Use a proxy](docs/github.md#use-a-proxy) | _(unset)_ |
 
 | Mount | Description |
 | --- | --- |
-| `/config` | The config file and the App's key |
-| `/var/run/docker.sock` | The Docker socket |
+| `/data` | The settings, the account, the history and the keys of manade |
+| `/backups` | A folder on another disk for the nightly backups, if you want one |
+| `/run/manade-hosts` | Where a machine on the same computer finds manade |
+| `/var/lib/docker` | In the machine: the images, the running jobs and its own certificate |
 
-manade opens no port unless `METRICS_LISTEN_ADDR` is set. Every other setting and every profile field is in [Configuration](docs/configuration.md).
+| Port | Description |
+| --- | --- |
+| `29260` | The API over HTTPS |
+| `29263` | Plain HTTP, which only sends a caller on to HTTPS |
+| `29261` | Metrics and health, without a login |
+| `29262` | Machines on other computers |
+
+Every other variable and every setting is in [Settings](docs/configuration.md).
 
 ## Security
 
-manade holds the Docker socket, which is root on the host, so run it on a host you trust it with. The App's key is administrator of every repository it is installed on. Install the App on the served repositories only, and keep the key readable by uid 65532 alone. The metrics listener has no login, so keep its port on your own network.
+manade itself runs without root and without access to your Docker. The machine runs privileged, because it has a Docker of its own inside. A job runs in a container as a user without root, reaches GitHub and nothing in your home, and gets more only where you allow it.
 
-A job runs as a non-root user with no capabilities, no privilege escalation and no Docker socket. A profile grants more only through fields you write, and each grant is logged at start. Docker filters no outgoing traffic, so a job reaches your LAN until you add the [firewall rules](docs/firewall.md). [Hardening](docs/hardening.md) covers the fields that grant more, image signatures and the risks that remain.
+Whoever can push to a served repository runs code on the machine. So serve only repositories of people you trust, and keep port `29261` on your own network. [Hardening](docs/hardening.md) says what manade holds, what each right allows and which risks stay.
 
 ## Troubleshooting
 
-The image has a Docker healthcheck. [Knowing the app is alive](docs/monitoring.md#knowing-the-app-is-alive) says what it proves and who is told.
+[`status.get`](docs/api-reference.md#get-apistatus-statusget) lists what is wrong now, each with a code. [What each code means](docs/monitoring.md#what-each-code-means) says what to do about it.
 
-- The container restarts in a loop with `manade stopped on a failure`. The `error` field names each setting to fix.
-- The error names `DOCKER_SOCKET` and `permission denied`. `DOCKER_GID` in `.env` is not the socket's group.
-- A job stays queued. Its `runs-on` must be exactly one profile's name, and that profile's `scopes`, when set, must list the repository.
-- After a crash, the next start waits about 70 seconds before it serves. GitHub holds the old session until it lapses, and manade retries every 5 seconds.
+- A job stays queued. Its `runs-on` must be exactly the name of one kind of job. [`jobs.list`](docs/api-reference.md#get-apijobs-jobslist) says why each job waits.
+- The machine takes no job and the code is `host_without_memory_limit`. Its start file needs `mem_limit`.
+- You cannot sign in any more. `docker exec manade /manade admin temporary-password NAME --keep-keys` prints a password for one sign-in. Without `--keep-keys` it also deletes your API keys.
 
 ## Monitoring
 
-manade writes logfmt logs and can serve a Prometheus metrics page. Alert rules for Prometheus and for Loki ship in [`alerts/`](alerts/). Load one of the two files. The Grafana dashboard needs Grafana 13.2 or later. [Monitoring and alerts](docs/monitoring.md) lists the series and the rules and says who tells you when the pool stops.
+manade serves Prometheus metrics on port `29261` and writes its log as JSON. Alert rules ship in [`alerts/`](alerts/). [Monitoring and alerts](docs/monitoring.md) lists the codes, the rules and the series, and says how to notice that manade has stopped.
 
 ## Documentation
 
-- [Connecting to GitHub](docs/github.md) creates the GitHub App or the token.
-- [Configuration](docs/configuration.md) lists every setting and profile field.
-- [Keeping jobs off your network](docs/firewall.md) gives the firewall rules.
-- [How manade works](docs/how-it-works.md) explains the queue, the runner images and restarts.
-- [Hardening](docs/hardening.md) covers what the pool and its jobs can reach, image signatures and the remaining risks.
-- [Monitoring and alerts](docs/monitoring.md) lists the logs, metrics, alerts and dashboard.
+- [Set up manade without a web page](docs/setup-by-api.md) goes from the first start to the first job.
+- [Connecting to GitHub](docs/github.md) creates the key and names its rights.
+- [Machines](docs/machines.md) adds a computer, and says what jobs can reach.
+- [Kinds of job](docs/kinds-of-job.md) sets the size, the image and the rights of a job.
+- [Settings](docs/configuration.md) lists every setting and variable.
+- [How manade works](docs/how-it-works.md) explains the queue, restarts and updates.
+- [Hardening](docs/hardening.md) covers what manade holds and which risks stay.
+- [Backups](docs/backups.md) covers the nightly backups and how to bring one back.
+- [Monitoring and alerts](docs/monitoring.md) lists what can be wrong and what to do.
+- [API reference](docs/api-reference.md) lists every call.
 
 ## Credits
 
-manade registers runners through [actions/scaleset](https://github.com/actions/scaleset), GitHub's scale set client, and its runner images build on GitHub's [runner image](https://github.com/actions/runner). Its image user check is ported from [moby/sys](https://github.com/moby/sys). Pooling Docker runners across a personal account's repositories follows [gharp](https://github.com/muhac/actions-runner-pool).
+manade registers runners through [actions/scaleset](https://github.com/actions/scaleset), GitHub's scale set client, and its runner images build on GitHub's [runner image](https://github.com/actions/runner). The machine runs [Docker Engine](https://github.com/moby/moby). Pooling Docker runners across a personal account's repositories follows [gharp](https://github.com/muhac/actions-runner-pool).
 
 ## Contributing
 
