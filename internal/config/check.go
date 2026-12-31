@@ -162,6 +162,7 @@ var (
 	// labels without case, and short enough to leave a runner name room.
 	profileNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
 	repositoryRe  = regexp.MustCompile(`^github:[1-9]\d{0,17}$`)
+	accountRe     = regexp.MustCompile(`^` + accountPrefix + `[1-9]\d{0,17}$`)
 )
 
 // IsPoolName reports whether name is spelled as a pool name, which is also
@@ -275,16 +276,20 @@ func Check(s *Settings, ceilings map[string]*Ceiling) []Finding {
 		f.nesting(hosts[name])
 	}
 	for _, key := range slices.Sorted(maps.Keys(s.Repositories)) {
-		f.served("repositories", key, s.Repositories[key].DefaultProfile, s, key)
+		// Whose the repository is stands nowhere in the settings, so a kind for a whole account
+		// may be the right one.
+		f.served("repositories", key, s.Repositories[key].DefaultProfile, s, func(id string) bool { return id == key || accountRe.MatchString(id) })
 	}
 	for _, key := range slices.Sorted(maps.Keys(s.Accounts)) {
-		f.served("accounts", key, s.Accounts[key].DefaultProfile, s, every)
+		whole := accountPrefix + strings.TrimPrefix(key, "github:")
+		f.served("accounts", key, s.Accounts[key].DefaultProfile, s, func(id string) bool { return id == whole })
 	}
 	return f.all
 }
 
-// served judges the entry key of section, whose usual profile name has to serve whom.
-func (f *findings) served(section, key, name string, s *Settings, whom string) {
+// served judges the entry key of section, whose usual profile name has to have an access
+// that whom takes, or the one for all.
+func (f *findings) served(section, key, name string, s *Settings, whom func(access string) bool) {
 	if !repositoryRe.MatchString(key) {
 		f.refuse(section, errcode.FieldPattern)
 		return
@@ -296,7 +301,7 @@ func (f *findings) served(section, key, name string, s *Settings, whom string) {
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
 		f.refuse(at, codeProfileUnknown, ProfilePath(name))
-	case !slices.Contains(p.Access, every) && !slices.Contains(p.Access, whom):
+	case !slices.Contains(p.Access, every) && !slices.ContainsFunc(p.Access, whom):
 		f.refuse(at, codeProfileRefuses, ProfilePath(name)+".access")
 	}
 }
@@ -394,7 +399,7 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 			f.refuse(entry(at, i), errcode.FieldDuplicate, at)
 		case id == every && len(p.Access) > 1:
 			f.stop(name, entry(at, i), codeStarAlone, at)
-		case id != every && !repositoryRe.MatchString(id):
+		case id != every && !repositoryRe.MatchString(id) && !accountRe.MatchString(id):
 			f.refuse(entry(at, i), errcode.FieldPattern, at)
 		}
 	}

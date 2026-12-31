@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/manade/internal/config"
 )
 
 // Connection is what somebody gives a key for GitHub beside the key itself.
@@ -195,6 +196,11 @@ type TakenKind string
 
 // Values are a scale set, and an organization's runner group.
 func (TakenKind) Values() []string { return []string{"scale_set", "runner_group"} }
+
+// TakenOver is how many scale sets and runner groups manade works with from now on.
+type TakenOver struct {
+	Count config.Amount `json:"count"`
+}
 
 // TakeOver names a scale set or a runner group at GitHub that manade did not make, as the
 // condition name_taken of status.get does.

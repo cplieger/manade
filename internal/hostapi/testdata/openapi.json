@@ -731,7 +731,9 @@
           "restart_pending",
           "own_address_unknown",
           "stopping",
-          "other_architecture"
+          "other_architecture",
+          "disk_limit_unsupported",
+          "swap_limit_unsupported"
         ],
         "x-max-bytes": 64,
         "x-min-bytes": 1
@@ -1251,7 +1253,7 @@
   "info": {
     "description": "The API a runner host serves to the control plane over the link it opened.",
     "title": "manade host API",
-    "version": "1.5"
+    "version": "1.6"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2538,7 +2540,9 @@
               "restart_pending",
               "own_address_unknown",
               "stopping",
-              "other_architecture"
+              "other_architecture",
+              "disk_limit_unsupported",
+              "swap_limit_unsupported"
             ],
             "open": true
           }

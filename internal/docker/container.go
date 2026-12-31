@@ -17,16 +17,14 @@ import (
 // The labels this package owns. LabelManaged marks every container and
 // volume the host created, and only those are removed; LabelRunnerImage is baked into
 // each shipped runner image at build, and LabelProbeImage into the probe
-// image the host builds. Every runner image declares the absolute directory
-// of its agent's diagnostics in LabelAgentDiagnostics and the process its
-// agent runs only during a job in LabelAgentJobProcess.
+// image the host builds. LabelAgentDiagnostics is the absolute directory of the
+// diagnostics of a runner image's agent.
 const (
 	LabelManaged          = "manade.managed"
 	labelCreated          = "manade.created"
 	LabelRunnerImage      = "manade.runner-image"
 	LabelProbeImage       = "manade.probe-image"
 	LabelAgentDiagnostics = "manade.agent-diagnostics"
-	LabelAgentJobProcess  = "manade.agent-job-process"
 
 	managedValue = "true"
 )

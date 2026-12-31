@@ -394,9 +394,6 @@ func TestCheckRefusesAnImage(t *testing.T) {
 	}{
 		{name: "rootUser", r: root},
 		{name: "noLabel", r: unlabelled, names: "manade.runner-image"},
-		{name: "noJobProcess", r: labelled("sha256:k1", docker.LabelAgentJobProcess, ""), names: "manade.agent-job-process"},
-		{name: "jobProcessPath", r: labelled("sha256:k2", docker.LabelAgentJobProcess, "/bin/Runner.Worker"), names: "manade.agent-job-process"},
-		{name: "noDiagnostics", r: labelled("sha256:d1", docker.LabelAgentDiagnostics, ""), names: "manade.agent-diagnostics"},
 		{name: "relativeDiagnostics", r: labelled("sha256:d2", docker.LabelAgentDiagnostics, "home/runner/_diag"), names: "manade.agent-diagnostics"},
 		{name: "uncleanDiagnostics", r: labelled("sha256:d3", docker.LabelAgentDiagnostics, "/home/runner/../_diag"), names: "manade.agent-diagnostics"},
 	}
@@ -640,23 +637,23 @@ func TestAProfileForAnotherProcessor(t *testing.T) {
 	})
 }
 
-func TestACustomImageDeclaresItsAgent(t *testing.T) {
-	const ref = "registry.example/team/runner:1"
-	for name, labels := range map[string]map[string]string{"none": nil, "job process only": {docker.LabelAgentJobProcess: testAgentJob}} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				hs := newHarness(t, internetHost(), &config.Profile{Name: "custom", Image: ref})
-				r := shipped("sha256:c1", "", digest(8))
-				r.img.Config.Labels = labels
-				hs.d.serve(ref, r)
-				hs.start()
-				defer hs.stop()
-				if s := hs.status(t, "custom"); s.Ready || !strings.Contains(s.Failure, "manade.agent-") {
-					t.Errorf("status = %+v, want not ready, the failure naming the missing label", s)
-				}
-			})
-		})
-	}
+// GitHub's own image has no label of manade's, and neither has one made from it.
+func TestAnImageWithoutLabelsRuns(t *testing.T) {
+	const ref = "ghcr.io/actions/actions-runner:latest"
+	synctest.Test(t, func(t *testing.T) {
+		hs := newHarness(t, internetHost(), &config.Profile{Name: "custom", Image: ref})
+		r := shipped("sha256:c1", "", digest(8))
+		r.img.Config.Labels, r.img.RepoDigests = nil, []string{"ghcr.io/actions/actions-runner@" + digest(8)}
+		hs.d.serve(ref, r)
+		hs.start()
+		defer hs.stop()
+		if s := hs.status(t, "custom"); !s.Ready {
+			t.Errorf("status = %+v, want it ready", s)
+		}
+		if st, ok := hs.m.ForStart("custom"); !ok || st.Diagnostics != "/home/runner/_diag" || st.Digest != digest(8) {
+			t.Errorf("ForStart = %+v, %v; want the folder that GitHub's image has, and its digest", st, ok)
+		}
+	})
 }
 
 func TestStartAnswersTheImagesAgent(t *testing.T) {

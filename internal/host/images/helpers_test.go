@@ -58,12 +58,11 @@ func shipped(id, name, repoDigest string) remote {
 // The agent every test image declares.
 const (
 	testAgentDiag = "/home/runner/_diag"
-	testAgentJob  = "Runner.Worker"
 )
 
 // agentLabels are the labels every runner image carries.
 func agentLabels() map[string]string {
-	return map[string]string{docker.LabelAgentDiagnostics: testAgentDiag, docker.LabelAgentJobProcess: testAgentJob}
+	return map[string]string{docker.LabelAgentDiagnostics: testAgentDiag}
 }
 
 // forStart is ForStart's image ID.

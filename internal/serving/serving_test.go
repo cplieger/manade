@@ -195,3 +195,19 @@ func TestAPlaceNobodyKnows(t *testing.T) {
 		}
 	}
 }
+
+// A kind of job for a whole account serves each of its repositories that is ticked, and
+// nobody else's.
+func TestAKindForAWholeAccount(t *testing.T) {
+	t.Parallel()
+	set := ticked(map[string][]string{"build": {"*"}, "docker": {config.WholeAccount(alice)}}, app, web, api)
+	var got []int64
+	for _, r := range Next(nil, set, repos, t0) {
+		if r.Profile == "docker" {
+			got = append(got, r.Repository)
+		}
+	}
+	if !slices.Equal(got, []int64{app, web}) {
+		t.Errorf("it serves %v, want both of the account and not acme's", got)
+	}
+}

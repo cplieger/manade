@@ -88,6 +88,7 @@ Version\: `1.0`
   - [`POST /api/connections/start-app` connections.start\_app](#post-apiconnectionsstart-app-connectionsstart_app) - Begin to make a GitHub App
   - [`POST /api/connections/{key}/take-account` connections.take\_account](#post-apiconnectionskeytake-account-connectionstake_account) - Serve an account with this key
   - [`POST /api/connections/take-over` connections.take\_over](#post-apiconnectionstake-over-connectionstake_over) - Work with a scale set that manade did not make
+  - [`POST /api/connections/take-over-all` connections.take\_over\_all](#post-apiconnectionstake-over-all-connectionstake_over_all) - Work with everything that is in the way
 - [Area `document`](#area-document)
   - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog) - Read the API catalog
   - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget) - Read the API document
@@ -430,6 +431,7 @@ Version\: `1.0`
   - [Shape `TakeAccount`](#shape-takeaccount)
   - [Shape `TakeOver`](#shape-takeover)
   - [Shape `TakenKind`](#shape-takenkind)
+  - [Shape `TakenOver`](#shape-takenover)
   - [Shape `TemporaryPasswordRequest`](#shape-temporarypasswordrequest)
   - [Shape `TemporaryPasswordResponse`](#shape-temporarypasswordresponse)
   - [Shape `TemporaryPasswordView`](#shape-temporarypasswordview)
@@ -4082,6 +4084,47 @@ Errors of connections.take\_over
 | 409 Conflict | [`name_not_taken`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/connections/take-over-all` connections.take\_over\_all
+
+Work with everything that is in the way
+
+Does what connections.take\_over does with each scale set and runner group that status.get names under name\_taken now, as after an update from an older manade or with a new store. Take it only where all of them are yours. A runner group that is taken over can hold scale sets that are in the way next, so ask again while status.get names some.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of connections.take\_over\_all
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.take\_over\_all
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`TakenOver`](#shape-takenover) |
+
+Errors of connections.take\_over\_all
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -10401,6 +10444,16 @@ Members of TakeOver
 ### Shape `TakenKind`
 
 Type\: one of `"scale_set"`, `"runner_group"`
+
+### Shape `TakenOver`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of TakenOver
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `count` | integer | yes | `0` to `9007199254740991` |
 
 ### Shape `TemporaryPasswordRequest`
 

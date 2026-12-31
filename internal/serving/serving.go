@@ -116,7 +116,7 @@ func asked(set *config.Settings, private map[int64]int64) map[pair]bool {
 			continue
 		}
 		for name, p := range set.Profiles {
-			if p.Serves(id) {
+			if p.Serves(id, account) {
 				out[pair{name, id, account}] = true
 			}
 		}

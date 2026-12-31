@@ -307,7 +307,6 @@ var failureClasses = []struct {
 	{docker.ErrRegistryTimeout, "the registry did not answer the pull in time"},
 	{errPull, errPull.Error()},
 	{errNotShipped, errNotShipped.Error()},
-	{errJobProcess, errJobProcess.Error()},
 	{errDiagnostics, errDiagnostics.Error()},
 	{errUser, errUser.Error()},
 }

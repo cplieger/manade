@@ -56,6 +56,8 @@ type served struct {
 	Host   string
 	// Profiles are the profiles listing Host whose limits it enforces.
 	Profiles []*config.Profile
+	// Refused are the profiles whose limits this host cannot hold, each with why.
+	Refused []hostapi.ProfileStatus
 }
 
 // The waits of a runner's life, vars so tests can shorten them.
@@ -825,14 +827,15 @@ func (r *runnerSet) held() (reason hostapi.Reason, detail string) {
 // profileStatus is each profile's readiness: the image manager's, with
 // every profile not ready while the host takes no start, a profile already
 // not ready keeping its own reason after the hold's. No hold's end helps one for another
-// processor, so that keeps its reason alone.
+// processor, nor one whose limits this host cannot hold, so these keep their reason alone.
 func (r *runnerSet) profileStatus() []hostapi.ProfileStatus {
 	st := r.images.Status()
 	r.mu.Lock()
 	reason, detail := r.held()
+	refused := r.served.Refused
 	r.mu.Unlock()
 	if reason == "" {
-		return st
+		return append(st, refused...)
 	}
 	for i := range st {
 		if st[i].Reason == hostapi.ReasonOtherArchitecture {
@@ -844,7 +847,7 @@ func (r *runnerSet) profileStatus() []hostapi.ProfileStatus {
 		}
 		st[i].Ready, st[i].Reason, st[i].Detail = false, reason, d
 	}
-	return st
+	return append(st, refused...)
 }
 
 // live reports a container state that has not ended.

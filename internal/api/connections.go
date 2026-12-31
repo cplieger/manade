@@ -111,7 +111,15 @@ func connections(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			Summary: "Work with a scale set that manade did not make", Description: "Has manade work from now on with a scale set or a runner group at GitHub that has the name of one of its kinds of job and that it did not make, such as one of an earlier installation. status.get names each under name_taken. manade changes it as if it were its own: a runner group then lets in the repositories that manade serves and no others, a scale set that takes jobs by other words is made anew, and what no kind of job needs any more is deleted. The answer comes at once, and the condition is gone once manade works with it.",
 			Request: reflect.TypeFor[wire.TakeOver](), Codes: []errcode.Code{httpwire.CodeInvalidBody, codes.NameNotTaken},
 		},
+		{
+			Name: "connections.take_over_all", Method: http.MethodPost, Path: "/connections/take-over-all", Access: scoped(access.RightConnections), Owners: owners, Status: http.StatusAccepted,
+			Summary: "Work with everything that is in the way", Description: "Does what connections.take_over does with each scale set and runner group that status.get names under name_taken now, as after an update from an older manade or with a new store. Take it only where all of them are yours. A runner group that is taken over can hold scale sets that are in the way next, so ask again while status.get names some.",
+			Response: reflect.TypeFor[wire.TakenOver](),
+		},
 	}, []httpwire.Binding{
+		httpwire.Bind("connections.take_over_all", func(ctx context.Context, _ httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (wire.TakenOver, error) {
+			return takeOverAll(ctx, o)
+		}),
 		httpwire.Bind("connections.take_over", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.TakeOver, httpwire.None]) (httpwire.None, error) {
 			return httpwire.None{}, takeOver(ctx, o, &c.Body)
 		}),
@@ -159,14 +167,36 @@ func takeOver(ctx context.Context, o *Options, t *wire.TakeOver) error {
 		if at < 0 || status.PlaceOf(sc.Scope) != string(t.Place) {
 			continue
 		}
-		ok, err := o.Pool.TakeOver(sc.Scope, &sc.Taken[at], func(id int, group int64) error {
-			return o.Store.TakeOver(ctx, actor(ctx), &store.ScaleSet{EnsuredAt: time.Now(), Scope: sc.Scope, Profile: string(t.Profile), ID: id, Group: group}, sc.Name)
-		})
-		if err != nil || ok {
+		if ok, err := takeIt(ctx, o, sc, &sc.Taken[at]); err != nil || ok {
 			return err
 		}
 	}
 	return &httpwire.Error{Code: codes.NameNotTaken, Message: "nothing of this number is in the way there"}
+}
+
+// takeOverAll does it with everything that is in the way now, and counts it.
+func takeOverAll(ctx context.Context, o *Options) (out wire.TakenOver, err error) {
+	snap := o.Pool.Snapshot()
+	for i := range snap.Scopes {
+		sc := &snap.Scopes[i]
+		for _, n := range slices.Clone(sc.Taken) {
+			ok, err := takeIt(ctx, o, sc, &n)
+			if err != nil {
+				return out, err
+			}
+			if ok {
+				out.Count++
+			}
+		}
+	}
+	return out, nil
+}
+
+// takeIt has the pool work with n, which is in the way at sc, and reports whether it does.
+func takeIt(ctx context.Context, o *Options, sc *pool.ScopeStatus, n *pool.TakenName) (bool, error) {
+	return o.Pool.TakeOver(sc.Scope, n, func(id int, group int64) error {
+		return o.Store.TakeOver(ctx, actor(ctx), &store.ScaleSet{EnsuredAt: time.Now(), Scope: sc.Scope, Profile: n.Profile, ID: id, Group: group}, sc.Name)
+	})
 }
 
 func viewOf(ctx context.Context, o *Options, key wire.ConnectionKey) (wire.ConnectionView, error) {

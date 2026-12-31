@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cplieger/manade/internal/config"
@@ -29,7 +28,6 @@ var (
 	errNotCached   = errors.New("the pulled image is not in the daemon's cache")
 	errDigest      = errors.New("the registry did not answer the image's digest")
 	errPull        = errors.New("the image did not pull")
-	errJobProcess  = errors.New("the image's " + docker.LabelAgentJobProcess + " label is not a bare process name")
 	errDiagnostics = errors.New("the image's " + docker.LabelAgentDiagnostics + " label is not an absolute clean path")
 	errUser        = errors.New("the image's user does not resolve through its own passwd and group files")
 	errOutcome     = errors.New("the create's outcome is unknown")
@@ -230,13 +228,14 @@ type agent struct {
 	looked bool
 }
 
-// agentOf reads img's agent, refusing an image that does not declare where
-// its diagnostics are and which process runs only during a job.
+// usualDiagnostics is where GitHub's own runner image has them, and so any image made from
+// it.
+const usualDiagnostics = "/home/runner/_diag"
+
+// agentOf reads img's agent: its diagnostics are where the image's label says, or
+// where GitHub's own image has them.
 func agentOf(img *docker.Image) (agent, error) {
-	a := agent{diagnostics: img.Config.Labels[docker.LabelAgentDiagnostics]}
-	if p := img.Config.Labels[docker.LabelAgentJobProcess]; p == "" || strings.Contains(p, "/") {
-		return agent{}, errJobProcess
-	}
+	a := agent{diagnostics: cmp.Or(img.Config.Labels[docker.LabelAgentDiagnostics], usualDiagnostics)}
 	if !path.IsAbs(a.diagnostics) || path.Clean(a.diagnostics) != a.diagnostics {
 		return agent{}, errDiagnostics
 	}

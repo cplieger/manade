@@ -69,11 +69,6 @@ func TestNoImageFailureNamesWhatItWasGiven(t *testing.T) {
 			_ = hs.d.PullImage(t.Context(), canaryRef, "")
 			hs.d.digestErr[canaryRef] = errors.New("Get https://registry.canary.lan/v2/: canary unreachable")
 		}},
-		"labels the agent cannot use": {host: internetHost, arrange: func(_ *testing.T, hs *harness) {
-			r := shipped("sha256:c2", "", digest(9))
-			r.img.Config.Labels[docker.LabelAgentJobProcess] = "/canary/Runner.Worker"
-			hs.d.serve(canaryRef, r)
-		}},
 		"a diagnostics label the agent cannot use": {host: internetHost, arrange: func(_ *testing.T, hs *harness) {
 			r := shipped("sha256:c3", "", digest(10))
 			r.img.Config.Labels[docker.LabelAgentDiagnostics] = "canary/_diag"
