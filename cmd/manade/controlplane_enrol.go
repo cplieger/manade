@@ -34,27 +34,35 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 		return nil
 	}
 	key, err := st.CheckKey(ctx, kf.Sealer())
+	there := kf.Sealer().KeyIDs().Current != ""
 	switch {
-	case err == nil && key.Foreign:
+	case err != nil && there: // such as beside a damaged file, where the owner still has to sign in
+		log.Warn("store.key_file.unchecked", "detail", "the store could not be read for sealed values, so nobody knows whether the key file is the right one, and manade works with it", "error", err)
+	case err != nil:
+		log.Error("store.key_file.unchecked", "detail", "the store could not be read for sealed values, so no key file is made and nothing sealed opens until the control plane restarts", "error", err)
+	case key.Foreign:
 		log.Error("store.key_file.foreign", "detail", "the key file at KEY_PATH is that of another installation, so nothing sealed opens and nothing new is sealed until the right one is back and the control plane restarts")
 		closeKeys(kf, log)
 		return nil
-	case kf.Sealer().KeyIDs().Current != "":
-	case err != nil:
-		log.Error("store.key_file.unchecked", "detail", "the store could not be read for sealed values, so no key file is made and nothing sealed opens until the control plane restarts")
+	case there:
 	case key.Sealed > 0:
 		log.Error("store.key_file.missing", "detail", "the store has sealed values and there is no key file at KEY_PATH, so no new key is made and nothing sealed opens until the key file is restored and the control plane restarts")
 	default:
-		if err = kf.Create(ctx); err == nil {
-			err = st.NewKey(ctx, kf.Sealer())
-		}
-		if err != nil {
-			log.Error("store.key_file.create_failed", keyFileAttrs(err, "detail", "nothing can be sealed until the control plane restarts")...)
-		} else {
-			log.Info("store.key_file.created", "detail", "it is at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
-		}
+		makeKey(ctx, kf, st, log)
 	}
 	return kf
+}
+
+// makeKey makes the key file kf and has st note its name.
+func makeKey(ctx context.Context, kf *sealed.KeyFile, st *store.Store, log *slog.Logger) {
+	if err := kf.Create(ctx); err != nil {
+		log.Error("store.key_file.create_failed", keyFileAttrs(err, "detail", "nothing can be sealed until the control plane restarts")...)
+		return
+	}
+	log.Info("store.key_file.created", "detail", "it is at KEY_PATH; a backup holding it opens every sealed value, so encrypt it as you would an export")
+	if err := st.NewKey(ctx, kf.Sealer()); err != nil {
+		log.Warn("store.key_file.not_noted", "detail", "the store could not keep the name of its key, so until the next start nobody can tell the key file of another installation from this one", "error", err)
+	}
 }
 
 // secretsOf is what seals under keys, which are nil with no key file.
