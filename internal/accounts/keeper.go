@@ -10,7 +10,6 @@ import (
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/settings"
 	"github.com/cplieger/manade/internal/store"
@@ -19,7 +18,6 @@ import (
 // rows is the store's keys for GitHub.
 type rows interface {
 	Credential(ctx context.Context, key string) (c store.Credential, found bool, err error)
-	PutCredential(ctx context.Context, c *store.Credential) error
 	ResealCredential(ctx context.Context, key string, binding int64, text string) (found bool, err error)
 	SaveConnection(ctx context.Context, by *store.Actor, c *store.Credential, expected int64) (ok bool, err error)
 	RemoveConnection(ctx context.Context, by *store.Actor, key string, expected int64) (ok bool, err error)
@@ -59,23 +57,6 @@ func (k Keeper) Update(ctx context.Context, key string, next creds.Stored) (bool
 		return false, err
 	}
 	return k.Store.ResealCredential(ctx, key, next.Binding, text)
-}
-
-// Put saves rec as the credential named key, called name, in the place of any
-// other there.
-func (k Keeper) Put(ctx context.Context, key, name, kind string, rec *creds.Record) error {
-	stored, err := rec.Stored()
-	if err != nil {
-		return err
-	}
-	return k.save(ctx, &store.Credential{Key: key, Name: name, Kind: kind, Binding: stored.Binding}, stored.Text)
-}
-
-func (k Keeper) save(ctx context.Context, c *store.Credential, text masked.Secret) (err error) {
-	if c.Sealed, err = k.Secrets.SealText(settings.PurposeGitHubKey, text); err != nil {
-		return err
-	}
-	return k.Store.PutCredential(ctx, c)
 }
 
 // SaveConnection saves what forgewire has checked, called name, for by.

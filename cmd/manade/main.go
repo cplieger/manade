@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/manade/internal/r5/config"
 	"github.com/cplieger/manade/internal/r5/docker"
@@ -49,6 +50,9 @@ func main() {
 	version = cmp.Or(strings.TrimSpace(os.Getenv("BUILD_VERSION")), version)
 	os.Exit(run(os.Args[1:], os.Stderr))
 }
+
+// appName is what files, certificates and the log call manade.
+const appName = "manade"
 
 // The commands. verbHealth is the container healthcheck of each role.
 const (
@@ -99,7 +103,7 @@ func run(args []string, stderr io.Writer) int {
 func serve(stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	level := logTo(stderr)
+	level := logAs(stderr, slogx.Text)
 	if err := start(ctx, slog.Default(), level); err != nil {
 		slog.Error("manade stopped on a failure", "error", err)
 		return 1

@@ -25,6 +25,12 @@ func (s *Store) Settings(ctx context.Context) (st *settings.State, err error) {
 	return st, err
 }
 
+// HasData says whether there is anything that the settings could delete, or let jobs onto.
+func HasData(ctx context.Context, q sqlitestore.Queryer) (bool, error) {
+	_, has, err := sqlitestore.One(ctx, q, one, `select 1 where exists(select 1 from connections) or exists(select 1 from accounts) or exists(select 1 from runs) or exists(select 1 from journal)`)
+	return has, err
+}
+
 // Zone answers the time zone that somebody has set. Where nobody has, or this version does
 // not know it any more, which Settings has among what is lost, it is the container's.
 func (s *Store) Zone(ctx context.Context) (zone *time.Location, err error) {
@@ -101,15 +107,18 @@ func journalSettings(t tx, by *Actor, at string, after *settings.State, changed 
 	})
 }
 
-// follow takes the key and the join code of each host that is no more, gives each entry
-// that is new or changed a tag, and works out whom the pool serves.
+// follow takes the key, the join code and the past of each host that is no more, gives each
+// entry that is new or changed a tag, and works out whom the pool serves.
 func (s *Store) follow(t tx, after *config.Settings, changed []string) error {
 	for _, path := range changed {
 		name, _, _ := strings.Cut(strings.TrimPrefix(path, "hosts["), "]")
 		if _, stays := after.Hosts[name]; stays || !strings.HasPrefix(path, "hosts[") {
 			continue
 		}
-		if err := errors.Join(t.exec(`delete from hosts where name = ?`, name), t.exec(`delete from joins where host = ?`, name), t.exec(`delete from host_seen where host = ?`, name)); err != nil {
+		if err := errors.Join(
+			t.exec(`delete from hosts where name = ?`, name), t.exec(`delete from joins where host = ?`, name), t.exec(`delete from host_seen where host = ?`, name),
+			t.exec(`delete from host_events where host = ?`, name), t.exec(`delete from probes where host = ?`, name),
+		); err != nil {
 			return err
 		}
 	}

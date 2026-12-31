@@ -30,6 +30,8 @@ type poolNow struct {
 	named bool
 	// looks counts the snapshots.
 	looks int
+	// asked counts who waited for it.
+	asked int
 	// behind is a pool that does not run by the newest settings.
 	behind bool
 	// mu guards now and named while requests run at the same time.
@@ -65,6 +67,7 @@ func (p *poolNow) Snapshot() pool.Snapshot {
 func (p *poolNow) Running(ctx context.Context) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.asked++
 	if p.named {
 		p.t.Error("the pool is waited for by who holds the name it waits for")
 	}

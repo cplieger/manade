@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -65,6 +66,10 @@ type State struct {
 	Lost []config.Finding
 	// Revision is 1 before the first save and grows with each.
 	Revision uint64
+	// Unconfirmed says that somebody has to confirm the settings, as after a restore, and
+	// Held that no job starts before, and that GitHub stays as it is.
+	Unconfirmed []health.Condition
+	Held        bool
 }
 
 // Read answers the settings of q.
@@ -86,9 +91,17 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 		}
 	}
 	newest, err := s.All.Changes(ctx, q, 0, 1)
-	if err == nil && len(newest) > 0 {
+	if err != nil {
+		return nil, err
+	}
+	if len(newest) > 0 {
 		st.Revision += uint64(newest[0].ID) //nolint:gosec // G115: SQLite counts it from 1
 	}
+	if st.Unconfirmed, err = settingsapi.Conditions(ctx, q); err != nil {
+		return nil, err
+	}
+	may, err := settingsapi.Confirmed(ctx, q, settingsapi.Starts)
+	st.Held = !may
 	return st, err
 }
 

@@ -23,12 +23,12 @@ const (
 	exitRemoved  ExitReason = "removed"
 	exitIdle     ExitReason = "idle"
 	exitLifetime ExitReason = "lifetime"
-	// exitStopped is one that somebody ended with its job.
-	exitStopped ExitReason = "stopped"
+	// exitCancelled is one that somebody ended with its job.
+	exitCancelled ExitReason = "cancelled"
 )
 
 // ExitReasons is every ExitReason.
-var ExitReasons = []ExitReason{ExitCompleted, ExitFailed, ExitOOM, ExitLost, exitRemoved, exitIdle, exitLifetime, exitStopped}
+var ExitReasons = []ExitReason{ExitCompleted, ExitFailed, ExitOOM, ExitLost, exitRemoved, exitIdle, exitLifetime, exitCancelled}
 
 // JobResult is a JobCompleted's result.
 type JobResult string

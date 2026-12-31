@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/settings/settingstest"
 )
 
 func configBelow(t *testing.T, dir string) sqlitestore.Config {
@@ -29,7 +30,7 @@ func configBelow(t *testing.T, dir string) sqlitestore.Config {
 // restoreInto brings backup back into the store below dir, which is closed.
 func restoreInto(t *testing.T, dir, backup string) {
 	t.Helper()
-	if err := sqlitestore.Restore(t.Context(), configBelow(t, dir), sqlitestore.Restoring{File: file, Backup: backup}); err != nil {
+	if err := sqlitestore.Restore(t.Context(), configBelow(t, dir), sqlitestore.Restoring{File: File, Backup: backup}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -58,6 +59,7 @@ func jobOf(name string, id int64, ended bool) *Run {
 // what happened to it since.
 func yesterday(t *testing.T, s *Store) {
 	t.Helper()
+	settingstest.Confirm(t, s.db)
 	if err := errors.Join(
 		serve(t, s, 11),
 		s.PutCredential(t.Context(), &Credential{Key: "home", Name: "as before", Kind: CredentialToken, Binding: 1, Sealed: "old"}),
@@ -125,6 +127,7 @@ var what = map[string]string{
 	"the jobs":                  `select id || ' ' || job || iif(ended_at is null, ' runs', ' ended') from runs order by id`,
 	"what a failed job printed": `select run || ' ' || log from run_evidence order by run`,
 	"how the machines were":     `select host from host_seen order by host`,
+	"whether it is confirmed":   `select 'yes' from settingsapi_confirmed limit 1`,
 	"the last act":              `select action from journal order by id desc limit 1`,
 	"the acts":                  `select action from journal where action in ('connection_removed') order by id`,
 }
@@ -209,7 +212,7 @@ func TestABackupComesBackIntoAnEmptyInstallation(t *testing.T) {
 		want   map[string][]string
 	}{
 		"before its first start": {func(t *testing.T, dir string) {
-			for _, p := range []string{file + ".db", file + ".db-wal", file + ".db-shm"} {
+			for _, p := range []string{File + ".db", File + ".db-wal", File + ".db-shm"} {
 				if err := os.Remove(filepath.Join(dir, Folder, p)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					t.Fatal(err)
 				}

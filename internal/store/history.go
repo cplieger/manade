@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // Run is one job run's row. Key is GitHub's ID of the job from its assignment to its end,
@@ -266,8 +267,19 @@ type Retention struct {
 
 // Retain deletes what r no longer keeps, in small saves: SQLite writes over
 // what it deletes, so an archive goes in a save of its own, and rows in
-// pieces of 500.
+// pieces of 500. It deletes nothing before somebody has confirmed the settings, and what
+// was there when somebody made a time shorter stays a day longer.
 func (s *Store) Retain(ctx context.Context, r *Retention) error {
+	var confirmed bool
+	var spared time.Time
+	if err := s.read(ctx, func(t tx) (err error) {
+		if confirmed, err = settingsapi.Confirmed(t.ctx, t, settingsapi.Deletes); err == nil {
+			spared, err = settingsapi.SparedBefore(t.ctx, t, "history")
+		}
+		return err
+	}); err != nil || !confirmed {
+		return err
+	}
 	held, err := text(append([]string{}, r.Held...))
 	if err != nil {
 		return err
@@ -276,22 +288,42 @@ func (s *Store) Retain(ctx context.Context, r *Retention) error {
 		list, query string
 		args        []any
 	}{
-		{ListRuns, `delete from run_evidence where run = (select run from run_evidence where stored_at < ? order by stored_at limit 1)`, []any{ms(r.Evidence)}},
+		{ListRuns, `delete from run_evidence where run = (select run from run_evidence where stored_at < ? and stored_at > ? order by stored_at limit 1)`, []any{ms(r.Evidence), spared.UnixMilli()}},
 		{ListRuns, `delete from run_evidence where run = (select e.run from runs r join run_evidence e on e.run = r.id
-			where coalesce(r.ended_at, r.seen_at) < ? limit 1)`, []any{ms(r.Runs)}},
+			where coalesce(r.ended_at, r.seen_at) < ? and coalesce(r.ended_at, r.seen_at) > ? limit 1)`, []any{ms(r.Runs), spared.UnixMilli()}},
 		{"", `delete from early_exits where runner = (select runner from early_exits where exited_at < ? limit 1)`, []any{ms(r.Exits)}},
 		{ListRuns, `delete from runs where id in (select id from runs where ended_at is null and runner = '' and seen_at < ? limit 500)`, []any{ms(r.Never)}},
-		{ListRuns, `delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs)}},
-		{"", `delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
-		{"", `delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},
+		{ListRuns, `delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? and coalesce(ended_at, seen_at) > ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs), spared.UnixMilli()}},
+		{ListHostEvents, `delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
+		{ListHostTests, `delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},
 		{"", `delete from joins where hash in (select hash from joins where expires_at < ? limit 500)`, []any{ms(r.Joins)}},
-		{ListJournal, `delete from journal where id in (select id from journal where done_at < ? order by done_at limit 500)`, []any{ms(r.Journal)}},
+		{ListJournal, `delete from journal where id in (select id from journal where done_at < ? and done_at > ? order by done_at limit 500)`, []any{ms(r.Journal), spared.UnixMilli()}},
 		{ListJournal, `delete from journal where id in (select id from journal where id <= (select id from journal order by id desc limit 1 offset ?) order by id limit 500)`, []any{r.JournalRows}},
 		{"", `delete from host_seen where host not in (select value from json_each(?))`, []any{held}},
+		{"", `delete from host_events where id in (select id from host_events where host not in (select value from json_each(?)) limit 500)`, []any{held}},
+		{"", `delete from probes where id in (select id from probes where host not in (select value from json_each(?)) limit 500)`, []any{held}},
 	} {
 		if err := s.pieces(ctx, d.list, d.query, d.args...); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// lossOf are the queries of HistoryLoss, by the field of the settings.
+var lossOf = map[string]string{
+	"runs_days":     `select count(*), min(coalesce(ended_at, seen_at)) from runs where coalesce(ended_at, seen_at) < ?`,
+	"evidence_days": `select count(*), min(stored_at) from run_evidence where stored_at < ?`,
+	"journal_days":  `select count(*), min(done_at) from journal where done_at < ?`,
+}
+
+// HistoryLoss counts what Retain deletes by the time that field sets, once that is before.
+func HistoryLoss(ctx context.Context, q sqlitestore.Queryer, field string, before time.Time) (settingsapi.Loss, error) {
+	loss, _, err := sqlitestore.One(ctx, q, func(rows *sql.Rows) (l settingsapi.Loss, err error) {
+		var oldest sql.NullInt64
+		err = rows.Scan(&l.Count, &oldest)
+		l.OldestAt = timeOf(oldest)
+		return l, err
+	}, lossOf[field], before.UnixMilli())
+	return loss, err
 }

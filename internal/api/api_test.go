@@ -35,10 +35,12 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/enrol"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/settings/settingstest"
 	"github.com/cplieger/manade/internal/signin"
 	"github.com/cplieger/manade/internal/signin/signintest"
 	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
+	"github.com/cplieger/manade/internal/wire"
 )
 
 // app is the API over a store of its own, with an owner who has a key.
@@ -164,7 +166,7 @@ func (a *app) start(t *testing.T) {
 		}, Log: log})
 	}
 	if err == nil {
-		err = a.backups.Apply(t.Context())
+		err = errors.Join(api.Begin(t.Context(), a.store, a.backups), a.backups.Apply(t.Context()))
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +234,7 @@ func (a *app) person(t *testing.T, method, path, body string) *http.Request {
 	r.Header.Del("Authorization")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	for _, name := range a.names.Cookies {
-		r.AddCookie(&http.Cookie{Name: name, Value: a.session}) //nolint:gosec // a request's
+		r.AddCookie(&http.Cookie{Name: name, Value: a.session})
 	}
 	if path != "/auth/me" {
 		r.Header.Set("Account-Expect", a.serve(a.person(t, http.MethodGet, "/auth/me", "")).Header().Get("Account-Hint"))
@@ -511,6 +513,89 @@ func TestAShorterHistoryNeedsTheRightToDelete(t *testing.T) {
 	}
 }
 
+// Whoever makes the history shorter hears how much goes, and has a day to think again.
+func TestAShorterHistoryGoesADayLater(t *testing.T) {
+	a := newApp(t)
+	now := time.Now()
+	old := now.Add(-60 * 24 * time.Hour).UTC().Truncate(time.Millisecond)
+	if err := a.store.UpdateHistory(t.Context(), func(h *store.HistoryTx) error {
+		return h.PutRun(&store.Run{ID: 1, SeenAt: old, EndedAt: old})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const body = `{"value":{"runs_days":30,"evidence_days":7,"evidence_of_all":false,"journal_days":400}}`
+	if w := a.serve(a.person(t, http.MethodPost, "/settings/history/check", body)); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `"count":1`) || !strings.Contains(w.Body.String(), `"oldest_at":"`+old.Format("2006-01-02T15:04:05")) {
+		t.Errorf("the check answers %d %s, want one job that goes and how old it is", w.Code, w.Body)
+	}
+	tag := tagOf(t, a.serve(a.person(t, http.MethodGet, "/settings/history", "")))
+	r := a.person(t, http.MethodPut, "/settings/history", body)
+	r.Header.Set("If-Match", `"`+tag+`"`)
+	if w := a.serve(r); w.Code != http.StatusOK {
+		t.Fatalf("the save answers %d %s", w.Code, w.Body)
+	}
+	kept := func() bool {
+		if err := a.store.Retain(t.Context(), &store.Retention{Runs: now.Add(-30 * 24 * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		_, _, found, err := a.store.Run(t.Context(), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	if !kept() {
+		t.Error("the old job goes at once")
+	}
+	if err := a.store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update settingsapi_shorter set saved_at = ?`, now.Add(-settingsapi.SpareTime-time.Minute).UnixMilli())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if kept() {
+		t.Error("the old job stays though the day is over")
+	}
+}
+
+// After a restore the settings wait for somebody to confirm them, and the pool hears of it.
+func TestSomebodyConfirmsTheSettings(t *testing.T) {
+	a := newApp(t)
+	waits := func() bool {
+		return slices.ContainsFunc(want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions.Conditions, func(c httpwire.Condition[status.ConditionCode]) bool {
+			return c.Code == "settings_unconfirmed" || c.Code == "jobs_held"
+		})
+	}
+	if waits() {
+		t.Error("a new manade waits for its settings to be confirmed")
+	}
+	settingstest.Unconfirm(t, a.store.DB())
+	if err := errors.Join(a.store.NoteAsked(t.Context(), &store.Actor{Kind: store.ActorPerson, ID: "1"}, "tested", "nas"), api.Begin(t.Context(), a.store, a.backups)); err != nil {
+		t.Fatal(err)
+	}
+	if !waits() {
+		t.Error("the status does not say that the settings wait to be confirmed")
+	}
+	told := a.pool.asked
+	confirm := func(tag string) *httptest.ResponseRecorder {
+		r := a.person(t, http.MethodPost, "/settings/confirm", "")
+		r.Header.Set("If-Match", `"`+tag+`"`)
+		return a.serve(r)
+	}
+	read := func() string {
+		return tagOf(t, a.serve(a.person(t, http.MethodGet, "/settings/sections", "")))
+	}
+	seen := read()
+	a.saved(t, func(s *config.Settings) { s.History.Runs-- })
+	refused(t, confirm(seen), http.StatusPreconditionFailed, "stale_version")
+	if w := confirm(read()); w.Code != http.StatusNoContent {
+		t.Fatalf("confirming answers %d %s", w.Code, w.Body)
+	}
+	if waits() || a.pool.asked == told {
+		t.Errorf("after it the settings wait: %v, and the pool was asked %d times; want them to count and the pool to hear of it", waits(), a.pool.asked-told)
+	}
+}
+
 // Whoever read a machine before somebody brought a file saves nothing over it.
 func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 	a := newApp(t)
@@ -528,7 +613,9 @@ func TestAFileChangesTheTagOfWhatItChanges(t *testing.T) {
 }
 
 // Now answers what is wrong by the store and the pool of the test.
-func (a *app) Now(ctx context.Context) ([]health.Condition, error) { return a.watch.Now(ctx) }
+func (a *app) Now(ctx context.Context) ([]health.Condition, map[string][]string) {
+	return a.watch.Now(ctx)
+}
 
 // A save that the disk refuses counts, also one that a library makes for a call.
 func TestASaveOverTheAPIThatTheDiskRefuses(t *testing.T) {

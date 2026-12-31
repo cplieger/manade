@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/pool"
 )
@@ -18,6 +19,22 @@ type ConditionCode string
 
 // Values are the names of Codes.
 func (ConditionCode) Values() []string { return Codes.Names() }
+
+// Open says that a page has to show one that it does not know: an older page meets a newer
+// manade.
+func (ConditionCode) Open() bool { return true }
+
+// Detail is what the condition code means, for the log.
+func Detail(code string) string {
+	i := slices.IndexFunc(Codes, func(c health.Code) bool { return c.Name == code })
+	if i < 0 {
+		return ""
+	}
+	return Codes[i].Meaning
+}
+
+// Bytes is how long one can be.
+func (ConditionCode) Bytes() (lo, hi int) { return 1, 64 }
 
 const (
 	codeHostDisconnected     ConditionCode = "host_disconnected"
@@ -46,25 +63,9 @@ const (
 	codeRunnerVariableNotSet ConditionCode = "runner_variable_not_set"
 	codeJobsUnmatched        ConditionCode = "jobs_without_profile"
 	codeSettingsUnreadable   ConditionCode = "settings_unreadable"
+	codeJobsHeld             ConditionCode = "jobs_held"
 	codeStoreUnreadable      ConditionCode = "store_unreadable"
 	codeAPIClosed            ConditionCode = "api_closed"
-	codeStoreEndUnknown      ConditionCode = sqlitestore.CondUnknown
-	codeStoreFull            ConditionCode = sqlitestore.CondFull
-	codeStoreNearFull        ConditionCode = sqlitestore.CondNearFull
-	codeStoreDiskLow         ConditionCode = sqlitestore.CondDiskLow
-	codeStoreLogLong         ConditionCode = sqlitestore.CondLogLong
-	codeStoreFailing         ConditionCode = sqlitestore.CondFailing
-	codeStoreDamaged         ConditionCode = sqlitestore.CondDamaged
-	codeBackupFolderGone     ConditionCode = backup.CondFolderGone
-	codeBackupFailed         ConditionCode = backup.CondFailed
-	codeBackupLate           ConditionCode = backup.CondLate
-	codeBackupOldStay        ConditionCode = backup.CondOldStay
-	codeRootExpiring         ConditionCode = "tls_root_expiring"
-	codeReissueFailed        ConditionCode = "tls_reissue_failed"
-	codeLeafUnwritten        ConditionCode = "tls_leaf_file_unwritten"
-	codeCandidateRootInvalid ConditionCode = "tls_candidate_root_invalid"
-	codeFilesFailing         ConditionCode = "tls_files_failing"
-	codeFilesExpiring        ConditionCode = "tls_files_expiring"
 )
 
 // What an id names.
@@ -76,30 +77,24 @@ const (
 	subjectPlace      = "place"
 	subjectName       = "name"
 	subjectRepository = "repository"
-	subjectFile       = "file"
+	subjectFile       = "store_file" // sqlitestore's
 )
 
 // The facts.
 const (
-	factReason      = "reason"
-	factWaiting     = "waiting_count"
-	factFaults      = "fault_count"
-	factFields      = "field_count"
-	factRights      = "rights"
-	factState       = "state"
-	factKind        = "kind"
-	factNumber      = "number"
-	factReadAt      = "read_at"
-	factNotAfter    = "not_after_at"
-	factRunner      = "runner"
-	factFingerprint = "root_fingerprint"
-	factInUse       = "in_use_bytes"
-	factMax         = "max_bytes"
-	factFree        = "free_bytes"
-	factFile        = "file"
-	factLog         = "log_bytes"
-	factGoodAt      = "last_good_at"
-	factLimits      = "limits"
+	factReason   = "reason"
+	factHeldBy   = "held_by"
+	factWaiting  = "waiting_count"
+	factFaults   = "fault_count"
+	factFields   = "field_count"
+	factRights   = "rights"
+	factState    = "state"
+	factKind     = "kind"
+	factNumber   = "number"
+	factReadAt   = "read_at"
+	factNotAfter = "not_after_at"
+	factRunner   = "runner"
+	factLimits   = "limits"
 )
 
 // The reasons of codeProfileNotReady beside a host's own.
@@ -134,9 +129,6 @@ func urgent(c health.Code) health.Code {
 
 // codeDataReach is the one that all apps have for a folder that others can get at.
 var codeDataReach = health.DataReachWide()
-
-// goodAt is the fact of each code about the backups.
-var goodAt = health.FactSpec{Name: factGoodAt, Kind: health.FactInstant, Optional: true, Meaning: "When the last good backup of the file was made that has waited longest. Absent where there is none."}
 
 // Codes is the closed list of what can be wrong.
 var Codes = slices.Concat(health.Codes{
@@ -178,7 +170,8 @@ var Codes = slices.Concat(health.Codes{
 	code(codeAccountRightsMissing, subjectAccount, health.LevelWarning, "A GitHub App lacks rights at an account that manade needs there.",
 		text(factRights, "The rights as GitHub writes them, with a space between two.")),
 	code(codePlaceNotServed, subjectPlace, health.LevelProblem, "A repository or an organization gets no runner. The id is repository:<GitHub's number> or organization:<GitHub's number>:<kind of job>.",
-		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served.")),
+		text(factReason, "A code for what stands in the way, the detail of a job that waits for scope_not_served."),
+		health.FactSpec{Name: factHeldBy, Kind: health.FactText, Optional: true, Meaning: "Who takes the jobs there instead, by the name that GitHub gives it, for the reason held_by_other_pool."}),
 	code(codeNameTaken, subjectName, health.LevelProblem, "Something that manade did not make has the name of a kind of job at GitHub, so jobs of that kind wait there. The id is repository:<GitHub's number>:<kind of job> or organization:<GitHub's number>:<kind of job>. connections.take_over has manade work with it, if it is yours.",
 		health.FactSpec{Name: factKind, Kind: health.FactText, Values: []string{"scale_set", "runner_group"}, Meaning: "What it is."},
 		text(factNumber, "GitHub's number of it.")),
@@ -186,24 +179,10 @@ var Codes = slices.Concat(health.Codes{
 		health.FactSpec{Name: factState, Kind: health.FactText, Values: []string{"names_no_profile", "forbidden", "failed"}, Meaning: "Somebody has set it to a kind that the repository may not use, the key may not write it, or the writing failed."}),
 	code(codeJobsUnmatched, subjectRepository, health.LevelWarning, "Jobs of a repository have waited for more than ten minutes for a kind of job that there is not, or that may not serve it. jobs.list names them.",
 		reading(number(factWaiting, "How many jobs."))),
+	code(codeJobsHeld, "", health.LevelProblem, "manade starts no job and changes nothing at GitHub before somebody has confirmed the settings, as after a backup was brought back. Running jobs end as usual. Look at the settings, and call settings.confirm."),
 	code(codeSettingsUnreadable, "", health.LevelProblem, "This version cannot read some of the settings. What they belong to is stopped until somebody saves it.",
 		number(factFields, "How many fields.")),
-	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric has this, since the API cannot answer then.")),
-	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong. The log says why. Only the metric has this, since the API cannot answer then.")),
-	urgent(code(codeStoreEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, so manade starts anew.")),
-	urgent(code(codeStoreFailing, subjectFile, health.LevelProblem, "The disk has refused every save in a file of the store for two minutes or longer. The log says why.")),
-	urgent(code(codeStoreDamaged, subjectFile, health.LevelProblem, "The nightly check found damage in a file of the store. Bring back a backup from before it: a damaged file makes no new one, and the good ones stay.")),
-	urgent(code(codeStoreFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.",
-		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit."))),
-	code(codeStoreNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.",
-		reading(number(factInUse, "What the file holds.")), number(factMax, "The limit.")),
-	code(codeStoreDiskLow, subjectFile, health.LevelWarning, "The disk has less room than a file of the store is large, so an update or a backup may not fit.",
-		reading(number(factFree, "The room left on the disk."))),
-	code(codeStoreLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.",
-		reading(number(factLog, "How long the log is."))),
-	code(codeBackupFolderGone, "", health.LevelProblem, "The folder chosen for the backups was not there at the last try, so none is made. A share that is not mounted is the usual reason.", goodAt),
-	code(codeBackupFailed, "", health.LevelWarning, "The last backup of the store has failed. It is tried again every quarter of an hour, and the log says why.", goodAt),
-	code(codeBackupLate, "", health.LevelProblem, "The nightly backup of the store is two hours late.", goodAt),
-	code(codeBackupOldStay, "", health.LevelWarning, "A backup that is too old could not be deleted, so the folder grows. The log says why.", goodAt),
+	urgent(code(codeAPIClosed, "", health.LevelProblem, "Nobody can sign in and no key works, since the file of the accounts, its key or the certificates did not open at the start. The jobs run on. The log says which one to repair before manade is started anew. Only the metric and the log have this, since the API cannot answer then.")),
+	urgent(code(codeStoreUnreadable, "", health.LevelProblem, "The store cannot be read, so nobody knows what else is wrong and no job starts. The log says why. What was wrong before stays beside it.")),
 	codeDataReach,
-}, httpserver.ConditionCodes())
+}, httpserver.ConditionCodes(), settingsapi.ConditionCodes(), sqlitestore.ConditionCodes(), backup.ConditionCodes())

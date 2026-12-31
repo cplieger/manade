@@ -104,7 +104,7 @@ func unclean(reason ExitReason) bool {
 // keeps reports whether what a runner left is kept: of each one that ended badly, and by
 // the settings of each that had a job.
 func (g *generation) keeps(reason ExitReason) bool {
-	return unclean(reason) || g.cfg.History.EvidenceOfAll && (reason == ExitCompleted || reason == exitStopped)
+	return unclean(reason) || g.cfg.History.EvidenceOfAll && (reason == ExitCompleted || reason == exitCancelled)
 }
 
 // wordLines and wordBytes are how much of an unclean runner's log stands in manade's own.

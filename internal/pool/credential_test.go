@@ -25,6 +25,11 @@ func TestNoCredentialBootsAndACredentialServes(t *testing.T) {
 	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != DetailNotConnected {
 		t.Errorf("job %+v, want scope_not_served (github_not_connected)", w)
 	}
+	r.p.unconfirmed = true
+	snap = r.reg.Snapshot()
+	if w := waitingRun(t, &snap, 1); w.Detail != DetailUnconfirmed || snap.Scopes[0].Detail != DetailUnconfirmed {
+		t.Errorf("job %+v in %+v, want both to wait for the settings to be confirmed", w, snap.Scopes[0])
+	}
 	if h := r.reg.Health(); !h.Booted {
 		t.Errorf("health %+v, want a booted pool with no credential", h)
 	}

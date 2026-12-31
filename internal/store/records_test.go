@@ -29,21 +29,52 @@ func TestWhatAMachineDid(t *testing.T) {
 			h.PutHostSeen("nas", &HostSeen{}), h.PutHostSeen("nas", &seen),
 		)
 	})
+	kinds := func(got Listed[HostEvent]) (out string) {
+		for i := range got.Rows {
+			out += " " + got.Rows[i].Kind
+		}
+		return fmt.Sprint(out[min(1, len(out)):], ", ", got.Before, " of ", got.Total)
+	}
+	read := func(from *Place, backward bool, limit int, of ...string) Listed[HostEvent] {
+		t.Helper()
+		got, err := s.HostEvents(t.Context(), "nas", of, from, backward, limit, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	all := read(nil, false, 10)
+	if got, want := kinds(all), "third second first before, 0 of 4"; got != want || all.Counts["kind"]["first"] != 1 {
+		t.Errorf("the events are %s with %v, want %s", got, all.Counts, want)
+	}
+	first := all.Rows[2]
+	if first.ID = 0; !reflect.DeepEqual(first, *event("nas", 0, "first")) {
+		t.Errorf("an event is %+v", first)
+	}
+	if got, want := kinds(read(new(all.Rows[1].Place()), false, 1)), "first, 2 of 4"; got != want {
+		t.Errorf("the page after the second is %s, want %s", got, want)
+	}
+	if got, want := kinds(read(new(all.Rows[2].Place()), true, 10)), "third second, 0 of 4"; got != want {
+		t.Errorf("the page before the first is %s, want %s", got, want)
+	}
+	if got, want := kinds(read(nil, false, 10, "first", "third")), "third first, 0 of 2"; got != want {
+		t.Errorf("the events of two kinds are %s, want %s", got, want)
+	}
+	tests, err := s.Probes(t.Context(), "nas", nil, false, 10)
+	if err != nil || len(tests.Rows) != 2 || tests.Rows[0].Failure != "newer" {
+		t.Fatalf("the tests are %+v, %v; want the newest first", tests, err)
+	}
+	if got, err := s.Probes(t.Context(), "nas", new(tests.Rows[0].Place()), false, 1); err != nil || got.Before != 1 || len(got.Rows) != 1 || got.Rows[0].ID != tests.Rows[1].ID {
+		t.Errorf("the page after the newest test is %+v, %v", got, err)
+	}
+	one, found, err := s.Probe(t.Context(), "nas", tests.Rows[1].ID)
+	if one.ID = 0; err != nil || !found || tests.Rows[1].Made != 1 || !reflect.DeepEqual(one.Checks, probe.Checks) || one.Instance != "i" || !one.Proven {
+		t.Errorf("a test is %+v, %v, %v; want %+v", one, found, err, probe)
+	}
+	if _, found, err := s.Probe(t.Context(), "nas2", tests.Rows[1].ID); found || err != nil {
+		t.Errorf("another machine has the test too: %v, %v", found, err)
+	}
 	history(t, s, func(h *HistoryTx) error {
-		evs, err := h.HostEvents("nas", at, 10)
-		if err != nil || len(evs) != 3 || !reflect.DeepEqual(evs[0], *event("nas", 0, "first")) || evs[1].Kind != "second" || evs[2].Kind != "third" {
-			t.Errorf("events = %+v, %v; want first, second, third", evs, err)
-		}
-		ps, err := h.Probes("nas", 10)
-		if err != nil || len(ps) != 2 || ps[0].Failure != "newer" || !reflect.DeepEqual(ps[1], probe) {
-			t.Errorf("probes = %+v, %v; want the newest first", ps, err)
-		}
-		if evs, err := h.HostEvents("nas", at, 1); err != nil || len(evs) != 1 {
-			t.Errorf("%d events with a limit of 1, %v", len(evs), err)
-		}
-		if ps, err := h.Probes("nas", 1); err != nil || len(ps) != 1 || ps[0].Failure != "newer" {
-			t.Errorf("probes with a limit of 1 = %+v, %v", ps, err)
-		}
 		if got, found, err := h.HostSeen("nas"); err != nil || !found || !reflect.DeepEqual(got, seen) {
 			t.Errorf("seen = %+v, %v, %v", got, found, err)
 		}

@@ -188,7 +188,7 @@ func (g *generation) scopeDetail(sc *scope) string {
 	case g.stopping:
 		return DetailPoolStopping
 	case !g.connected(&sc.cfg.Place):
-		return DetailNotConnected
+		return g.noKey()
 	case sc.public:
 		return detailPublic
 	case sc.ensureErr != nil:
@@ -196,7 +196,7 @@ func (g *generation) scopeDetail(sc *scope) string {
 	case anySet(func(s *set) bool { return s.lost }):
 		return detailScaleSetLost
 	case anySet(func(s *set) bool { return s.held }):
-		return detailHeldByOtherPool
+		return DetailHeldByOtherPool
 	case anySet(func(s *set) bool { return s.strange(g.now()) }):
 		return detailForeignJob
 	case len(sc.taken) > 0: // which has its own condition, so what others wait for is before it

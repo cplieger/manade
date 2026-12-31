@@ -32,7 +32,7 @@ groups:
             store that does not open.
 
       - alert: ManadeProblem
-        expr: manade_condition{code=~"account_unreadable|account_without_key|api_closed|backup_folder_gone|backup_late|connection_unusable|host_certificate_not_renewed|host_test_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|host_without_memory_limit|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_unreadable|store_damaged|store_end_unknown|store_limit_reached|store_saves_failing|store_unreadable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
+        expr: manade_condition{code=~"account_unreadable|account_without_key|api_closed|backup_folder_gone|backup_late|connection_unusable|host_certificate_not_renewed|host_test_failed|host_disconnected|host_list_empty|host_listener_down|host_room_too_large|host_settings_not_applied|host_stopped|host_without_memory_limit|jobs_held|name_taken|no_connection|place_not_served|profile_not_ready|profile_stopped|settings_unreadable|store_damaged|store_end_unknown|store_gone|store_limit_reached|store_saves_failing|store_unreadable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
         for: 10m
         labels:
           severity: critical
@@ -44,7 +44,7 @@ groups:
             and what to do, and GET /api/status or the log has the details.
 
       - alert: ManadeWarning
-        expr: manade_condition{code=~"account_rights_missing|backup_failed|backup_old_stay|connection_unread|connection_unused|data_reach_wide|host_limits_not_enforced|host_list_refused|host_setting_refused|jobs_without_profile|runner_outdated|runner_variable_not_set|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
+        expr: manade_condition{code=~"account_rights_missing|backup_failed|backup_old_stay|connection_unread|connection_unused|data_reach_wide|host_limits_not_enforced|host_list_refused|host_setting_refused|jobs_without_profile|runner_outdated|runner_variable_not_set|settings_unconfirmed|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
         for: 1h
         labels:
           severity: warning

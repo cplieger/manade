@@ -69,7 +69,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		rows[i].Owners = entryOwners()
 	}
 	return rows, []httpwire.Binding{
-		httpwire.Bind("profiles.list", func(ctx context.Context, c profileListCall) (httpwire.List[wire.ProfileView], error) {
+		bind(o, "profiles.list", func(ctx context.Context, c profileListCall) (httpwire.List[wire.ProfileView], error) {
 			all, err := profileViews(ctx, o)
 			if err != nil {
 				return httpwire.List[wire.ProfileView]{}, err
@@ -77,13 +77,13 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			all = slices.DeleteFunc(all, func(p profile) bool { return !c.Query.Q.Finds(string(p.Name), p.Value.Image) })
 			return offered(ctx, c, "profiles.list", all, (*profile).place, c.Query.Offers, (*profile).offer, func(p *profile) wire.ProfileView { return p.ProfileView })
 		}),
-		httpwire.Bind("profiles.get", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {
+		bind(o, "profiles.get", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {
 			return profileView(ctx, o, c.Params.Name)
 		}),
-		httpwire.Bind("profiles.create", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewProfile, httpwire.None]) (profileAnswer, error) {
+		bind(o, "profiles.create", func(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, wire.NewProfile, httpwire.None]) (profileAnswer, error) {
 			return addProfile(ctx, o, &c.Body)
 		}),
-		httpwire.Bind("profiles.save", func(ctx context.Context, c httpwire.Call[wire.ProfileParams, httpwire.None, wire.SaveProfile, httpwire.None]) (wire.ProfileView, error) {
+		bind(o, "profiles.save", func(ctx context.Context, c httpwire.Call[wire.ProfileParams, httpwire.None, wire.SaveProfile, httpwire.None]) (wire.ProfileView, error) {
 			name := string(c.Params.Name)
 			if err := mayRunCommands(ctx, &c.Body.Value); err != nil {
 				return wire.ProfileView{}, err
@@ -96,7 +96,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			}
 			return profileView(ctx, o, c.Params.Name)
 		}),
-		httpwire.Bind("profiles.pull", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {
+		bind(o, "profiles.pull", func(ctx context.Context, c profileCall) (wire.ProfileView, error) {
 			if _, err := profileAt(ctx, o, c.Params.Name); err != nil {
 				return wire.ProfileView{}, err
 			}
@@ -105,7 +105,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 			}
 			return profileView(ctx, o, c.Params.Name)
 		}),
-		httpwire.Bind("profiles.delete", func(ctx context.Context, c profileCall) (httpwire.None, error) {
+		bind(o, "profiles.delete", func(ctx context.Context, c profileCall) (httpwire.None, error) {
 			return httpwire.None{}, removeProfile(ctx, o, string(c.Params.Name), c.IfMatch)
 		}),
 	}

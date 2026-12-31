@@ -244,6 +244,84 @@ func scanJournal(rows *sql.Rows) (e JournalEntry, err error) {
 	return e, json.Unmarshal([]byte(facts), &e.Facts)
 }
 
+// eventFilters are those of the events of a host, as runFilters.
+var eventFilters = []filter{column("kind")}
+
+// Place is e's among the events of its host.
+func (e *HostEvent) Place() Place { return Place{At: e.At, ID: e.ID} }
+
+var happened = ` from host_events where host = ?2` + where(eventFilters)
+
+// HostEvents answers a page of the events of host as Runs does, of all kinds where kinds is
+// empty.
+func (s *Store) HostEvents(ctx context.Context, host string, kinds []string, from *Place, backward bool, limit int, count bool) (out Listed[HostEvent], err error) {
+	want := Wanted{kinds}
+	args := append(want.args(), host)
+	err = s.read(ctx, func(t tx) error {
+		out, err = newest(t, scanHostEvent, (*HostEvent).Place, from, backward, limit, args, queries{
+			after:  `select id, happened_at, host, kind, state, detail, outcome, instance, profile, image, digest, count` + happened + ` and (?3 is null or (happened_at, id) < (?3, ?4)) order by happened_at desc, id desc limit ?5`,
+			before: `select id, happened_at, host, kind, state, detail, outcome, instance, profile, image, digest, count` + happened + ` and (happened_at, id) > (?3, ?4) order by happened_at, id limit ?5`,
+			newer:  `select count(*)` + happened + ` and (happened_at, id) > (?3, ?4)`,
+			all:    `select count(*)` + happened,
+		})
+		if err == nil && count {
+			out.Counts, err = counted(t, happened, eventFilters, want, args)
+		}
+		return err
+	})
+	return out, err
+}
+
+func scanHostEvent(rows *sql.Rows) (e HostEvent, err error) {
+	var at sql.NullInt64
+	err = rows.Scan(&e.ID, &at, &e.Host, &e.Kind, &e.State, &e.Detail, &e.Outcome, &e.Instance, &e.Profile, &e.Image, &e.Digest, &e.Count)
+	e.At = timeOf(at)
+	return e, err
+}
+
+// Place is p's among the probes of its host.
+func (p *Probe) Place() Place { return Place{At: p.At, ID: p.ID} }
+
+// Probes answers a page of the probes of host as Runs does.
+func (s *Store) Probes(ctx context.Context, host string, from *Place, backward bool, limit int) (out Listed[Probe], err error) {
+	const probed = ` from probes where host = ?1`
+	err = s.read(ctx, func(t tx) error {
+		out, err = newest(t, scanProbe, (*Probe).Place, from, backward, limit, []any{host}, queries{
+			after:  `select id, ended_at, host, instance, proven, unproven, code, failure, json_array_length(checks), dropped` + probed + ` and (?2 is null or (ended_at, id) < (?2, ?3)) order by ended_at desc, id desc limit ?4`,
+			before: `select id, ended_at, host, instance, proven, unproven, code, failure, json_array_length(checks), dropped` + probed + ` and (ended_at, id) > (?2, ?3) order by ended_at, id limit ?4`,
+			newer:  `select count(*)` + probed + ` and (ended_at, id) > (?2, ?3)`,
+			all:    `select count(*)` + probed,
+		})
+		return err
+	})
+	return out, err
+}
+
+func scanProbe(rows *sql.Rows) (p Probe, err error) {
+	var at sql.NullInt64
+	err = rows.Scan(&p.ID, &at, &p.Host, &p.Instance, &p.Proven, &p.Unproven, &p.Code, &p.Failure, &p.Made, &p.Dropped)
+	p.At = timeOf(at)
+	return p, err
+}
+
+// Probe answers the probe id of host with its checks.
+func (s *Store) Probe(ctx context.Context, host string, id int64) (p Probe, found bool, err error) {
+	err = s.read(ctx, func(t tx) error {
+		p, found, err = sqlitestore.One(t.ctx, t, func(rows *sql.Rows) (p Probe, err error) {
+			var at sql.NullInt64
+			var checks string
+			err = rows.Scan(&p.ID, &at, &p.Host, &p.Instance, &p.Proven, &p.Unproven, &p.Code, &p.Failure, &checks, &p.Dropped)
+			if err == nil {
+				err = json.Unmarshal([]byte(checks), &p.Checks)
+			}
+			p.At, p.Made = timeOf(at), len(p.Checks)
+			return p, err
+		}, `select id, ended_at, host, instance, proven, unproven, code, failure, checks, dropped from probes where host = ? and id = ?`, host, id)
+		return err
+	})
+	return p, found, err
+}
+
 // queries read one list: what comes after a place, what before it, how many are newer
 // than one, and how many there are.
 type queries struct{ after, before, newer, all string }

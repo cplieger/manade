@@ -22,11 +22,13 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/manade/internal/accounts"
+	"github.com/cplieger/manade/internal/accounts/accountstest"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/obs"
 	"github.com/cplieger/manade/internal/pool"
 	"github.com/cplieger/manade/internal/serving"
 	"github.com/cplieger/manade/internal/settings"
+	"github.com/cplieger/manade/internal/settings/settingstest"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -68,9 +70,7 @@ func saveToken(t *testing.T, st *store.Store, secrets *settings.Secrets, key, te
 		Family: forgeapi.FamilyGitHub, WebBaseURL: conn.WebBaseURL, Kind: forgeapi.CredKindStatic, Token: masked.NewSecret(text),
 		Issued: time.Now(), Binding: creds.NewBinding(), Destination: at,
 	}
-	if err := (accounts.Keeper{Store: st, Secrets: secrets}).Put(t.Context(), key, "my token", store.CredentialToken, &rec); err != nil {
-		t.Fatal(err)
-	}
+	accountstest.Put(t, st, secrets, &store.Credential{Key: key, Name: "my token", Kind: store.CredentialToken}, &rec)
 }
 
 // saveTokenAt saves a token and what change makes of the settings below dataDir, as if the
@@ -110,11 +110,11 @@ func serveIn(t *testing.T, st *store.Store, ids ...int64) {
 	}
 }
 
-// keyIn puts a key with no text into st, for readings that a test makes up.
+// keyIn puts a key into st whose text nobody can open, for readings that a test makes up.
 func keyIn(t *testing.T, st *store.Store) {
 	t.Helper()
-	if err := st.PutCredential(t.Context(), &store.Credential{Key: "key", Name: "key", Kind: store.CredentialToken, Binding: 7}); err != nil {
-		t.Fatal(err)
+	if ok, err := st.SaveConnection(t.Context(), &store.Actor{}, &store.Credential{Key: "key", Name: "key", Kind: store.CredentialToken, Binding: 7, Sealed: "sealed"}, 0); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 }
 
@@ -374,6 +374,43 @@ func TestWhomThePoolServesOutlastsARestart(t *testing.T) {
 	check("a start later", leaves)
 	reading(false)
 	check("public", nil)
+}
+
+// Until somebody has confirmed the settings the pool has no key, so it starts nothing. What it
+// then takes for gone at GitHub is not, and is not written off.
+func TestThePoolHasNoKeyBeforeSomebodyHasConfirmed(t *testing.T) {
+	st, secrets, gh := openStore(t), settings.NewSecrets(sealed.NewEphemeral()), fakeAt(t, "app", "other")
+	connectTo(t, gh)
+	saveToken(t, st, secrets, "key", "first")
+	serveIn(t, st, 11, 12)
+	a, given := feedOver(t, st, secrets)
+	if _, err := a.first(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	settingstest.Unconfirm(t, st.DB())
+	if err := a.read(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	serveIn(t, st, 11)
+	if !a.runs(t.Context()) {
+		t.Fatal("the pool does not run by the save")
+	}
+	last := (*given)[len(*given)-1]
+	if len(last.Sides) != 0 || !last.Unconfirmed || len(last.Config.Repos) == 0 {
+		t.Fatalf("before somebody has confirmed the pool has %d keys for %+v, want none", len(last.Sides), last.Config.Repos)
+	}
+	leaving := []serving.Out{{Profile: "default", Scope: "repo/1/12", Repository: 12, Account: 1}}
+	a.Settle(last.Turn, leaving, nil)
+	if saved, err := a.saveEnded(t.Context()); saved || err != nil {
+		t.Errorf("what no key can tell is saved: %v, %v", saved, err)
+	}
+	settingstest.Confirm(t, st.DB())
+	if !a.runs(t.Context()) {
+		t.Fatal("the pool does not run by the confirmed settings")
+	}
+	if last = (*given)[len(*given)-1]; len(last.Sides) != 1 || last.Unconfirmed {
+		t.Errorf("after it the pool has %d keys, want one", len(last.Sides))
+	}
 }
 
 // What the pool has read of a repository that leaves is saved, and the pool gets what

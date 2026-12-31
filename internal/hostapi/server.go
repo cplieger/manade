@@ -203,7 +203,7 @@ func (s *Server) Handler() http.Handler {
 		panic("hostapi: the host table does not bind: " + err.Error())
 	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /status", s.bounded(quickTimeout, api))
+	mux.Handle("GET /state", s.bounded(quickTimeout, api))
 	mux.Handle("POST /runners/launch", s.bounded(quickTimeout, api))
 	mux.Handle("GET /runners/all", s.bounded(callBound, api))
 	mux.Handle("DELETE /runners/{name}", s.bounded(deleteBound, api))
@@ -219,7 +219,7 @@ type none = httpwire.None
 
 func (s *Server) bindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("status.get", s.status),
+		httpwire.Bind("state.get", s.status),
 		httpwire.Bind("runners.launch", s.launchRunner),
 		httpwire.Bind("runners.all", s.runners),
 		httpwire.BindProducer("runners.delete", s.deleteRunner),
@@ -521,5 +521,5 @@ func writeBytes(w http.ResponseWriter, contentType string, b []byte) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(b) //nolint:gosec // G705: a log tail or tar, served as text/plain or a tar with nosniff to the control plane, never a browser
+	_, _ = w.Write(b)
 }

@@ -40,7 +40,7 @@ type Housekeeper struct {
 }
 
 // NewHousekeeper answers a housekeeper of st under the settings settings
-// answers at each run; log is slog.Default() when nil.
+// answers at each run, nil for one that keeps everything; log is slog.Default() when nil.
 func NewHousekeeper(st *store.Store, settings func() *config.Config, log *slog.Logger) *Housekeeper {
 	return &Housekeeper{st: st, settings: settings, log: cmp.Or(log, slog.Default()), now: time.Now}
 }
@@ -68,8 +68,14 @@ func (k *Housekeeper) Healthy() bool {
 }
 
 func (k *Housekeeper) run(ctx context.Context) {
+	cfg := k.settings()
+	if cfg == nil {
+		k.since.Store(k.now().UnixNano())
+		k.log.Info("history.housekeeping.skipped", "detail", "nobody can sign in, so nothing goes by its age")
+		return
+	}
 	k.log.Info("history.housekeeping.started")
-	if err := k.keep(ctx, k.now()); err != nil {
+	if err := k.keep(ctx, cfg, k.now()); err != nil {
 		switch {
 		case errors.Is(err, store.ErrClosed):
 			k.log.Info("history.housekeeping.skipped", "detail", "the store is not open, so it runs again in an hour")
@@ -85,8 +91,7 @@ func (k *Housekeeper) run(ctx context.Context) {
 // keep applies the retention at now: runs, evidence, kept exits, host events,
 // probes, join codes and journal rows past their time go, and the hosts the settings no
 // longer hold are forgotten.
-func (k *Housekeeper) keep(ctx context.Context, now time.Time) error {
-	cfg := k.settings()
+func (k *Housekeeper) keep(ctx context.Context, cfg *config.Config, now time.Time) error {
 	held := make([]string, len(cfg.Hosts))
 	for i := range cfg.Hosts {
 		held[i] = cfg.Hosts[i].Name

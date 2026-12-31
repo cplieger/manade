@@ -35,9 +35,9 @@ type copies struct {
 	keys    atomic.Pointer[sealed.KeyFile]
 }
 
-func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
+func newCopies(dataDir string, o *store.Options) (*copies, error) {
 	c := &copies{}
-	conf, err := store.BackupConfig(dataDir, &store.Options{Log: log, Build: version})
+	conf, err := store.BackupConfig(dataDir, o)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 		return nil, err
 	}
 	c.calls, err = api.NewBackups(c.Backups, &conf, &api.BackupsOn{
-		Place: backupPlace, Log: log,
+		Place: backupPlace, Log: o.Log,
 		Restart: func() {
 			if end := c.restart.Load(); end != nil {
 				(*end)()
@@ -91,12 +91,29 @@ func (c *copies) carryOut(ctx context.Context, log *slog.Logger) {
 	}
 }
 
+// restartBy has a restart that somebody asks for end the control plane by stop.
+func (c *copies) restartBy(stop func(), log *slog.Logger) {
+	c.restart.Store(new(func() {
+		log.Info("controlplane.service.restarting", "detail", "somebody has asked to bring something back, which the next start tries")
+		stop()
+	}))
+}
+
 // opened takes the open store with what is set for the backups. It also shows what became of
 // a restore that a power cut ended: the log and the answer to who asked say it from now on.
 func (c *copies) opened(ctx context.Context, st *store.Store, log *slog.Logger) {
 	c.st.Store(st)
 	if _, _, err := c.Last(ctx); err != nil {
 		log.Warn("backup.restore.unknown", "detail", "nobody can say whether what somebody asked to bring back was brought back", "error", err)
+	}
+	if st.Fault() != nil {
+		return
+	}
+	if err := api.Begin(ctx, st, c.calls); err != nil {
+		log.Error("settings.confirmation.failed", "detail", "nobody can say whether somebody has confirmed the settings", "error", err)
+	}
+	if set, err := st.Settings(ctx); err == nil && len(set.Unconfirmed) > 0 {
+		log.Warn("settings.confirmation.awaited", "detail", "status.get says what waits until somebody has looked at the settings and called settings.confirm", "no_job_starts", set.Held)
 	}
 	if err := c.calls.Apply(ctx); err != nil {
 		log.Error("backup.settings.read_failed", "detail", "the usual number of backups stays", "error", err)
@@ -112,7 +129,7 @@ func runStore(args []string, stdout, stderr io.Writer) int {
 	var conf backup.Config
 	if err == nil { // the command itself says what it does, and the log only what it cannot
 		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version})
+		conf, err = store.BackupConfig(cfg.DataDir, &store.Options{Log: log, Build: version, KeyFile: cfg.KeyPath})
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "manade store:", err)

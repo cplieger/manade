@@ -21,6 +21,7 @@ Version\: `1.0`
   - [`GET /api/accounts` accounts.list](#get-apiaccounts-accountslist) - List the accounts at GitHub
   - [`PUT /api/accounts/{id}` accounts.save](#put-apiaccountsid-accountssave) - Save an account at GitHub
 - [Area `auth`](#area-auth)
+  - [`GET /api/auth/activity` auth.activity](#get-apiauthactivity-authactivity) - Answers a page of what happened on the account, and the tries to sign in that failed
   - [`GET /api/auth/admin/apikeys` auth.admin.apikeys](#get-apiauthadminapikeys-authadminapikeys) - Lists every account's API keys
   - [`DELETE /api/auth/admin/apikeys/{id}` auth.admin.apikeys.delete](#delete-apiauthadminapikeysid-authadminapikeysdelete) - Revokes an account's API key; the keys of somebody who manages users are for an owner's session to revoke, and for their own
   - [`GET /api/auth/apikeys` auth.apikeys](#get-apiauthapikeys-authapikeys) - Lists the account's API keys, which a person needs no permission for and an API key needs api\_keys for
@@ -31,6 +32,10 @@ Version\: `1.0`
   - [`POST /api/auth/apikeys/{id}/resume` auth.apikeys.resume](#post-apiauthapikeysidresume-authapikeysresume) - Switches a paused API key on again, with the keys below it that were off for its sake
   - [`POST /api/auth/apikeys/{id}/rights` auth.apikeys.rights](#post-apiauthapikeysidrights-authapikeysrights) - Changes what one of the account's API keys may do, without a new secret
   - [`POST /api/auth/apikeys/{id}/rotate` auth.apikeys.rotate](#post-apiauthapikeysidrotate-authapikeysrotate) - Replaces an API key's secret and answers the new one once
+  - [`GET /api/auth/apikeys/self` auth.apikeys.self](#get-apiauthapikeysself-authapikeysself) - Answers the API key the request came with\: what it may do and when it ends
+  - [`GET /api/auth/browsers` auth.browsers](#get-apiauthbrowsers-authbrowsers) - Lists the browsers the account knows, since the person has signed in on them
+  - [`DELETE /api/auth/browsers/{id}` auth.browsers.delete](#delete-apiauthbrowsersid-authbrowsersdelete) - Forgets one of the account's browsers and ends its sessions
+  - [`POST /api/auth/browsers/forget-others` auth.browsers.forget\_others](#post-apiauthbrowsersforget-others-authbrowsersforget_others) - Ends every session of the account but the current one, and forgets every browser but its own
   - [`POST /api/auth/invite/password` auth.invite.password](#post-apiauthinvitepassword-authinvitepassword) - Accepts an invite with a password and answers a session or a pending sign-in
   - [`POST /api/auth/invites` auth.invites.create](#post-apiauthinvites-authinvitescreate) - Creates an invite for a named account and answers its token once
   - [`DELETE /api/auth/invites/{id}` auth.invites.delete](#delete-apiauthinvitesid-authinvitesdelete) - Withdraws one live invite, by its listed ID
@@ -49,6 +54,7 @@ Version\: `1.0`
   - [`POST /api/auth/register/password` auth.register.password](#post-apiauthregisterpassword-authregisterpassword) - Creates an account with a password where sign-ups are open and answers a session, a pending sign-in or that the account waits for approval
   - [`GET /api/auth/rights` auth.rights](#get-apiauthrights-authrights) - Lists what people and API keys may do in this app, as a form shows it
   - [`GET /api/auth/security-log` auth.security\_log](#get-apiauthsecurity-log-authsecurity_log) - Answers a page of the security log
+  - [`POST /api/auth/session/present` auth.session.present](#post-apiauthsessionpresent-authsessionpresent) - Reports that a page of the current session is open in front of its person, which counts as a use of it
   - [`POST /api/auth/session/renew` auth.session.renew](#post-apiauthsessionrenew-authsessionrenew) - Gives the current session another cookie once its own is an hour old, when the page of somebody using it asks
   - [`GET /api/auth/sessions` auth.sessions](#get-apiauthsessions-authsessions) - Lists the account's sessions
   - [`DELETE /api/auth/sessions/{id}` auth.sessions.delete](#delete-apiauthsessionsid-authsessionsdelete) - Ends one of the account's sessions
@@ -64,7 +70,7 @@ Version\: `1.0`
   - [`POST /api/auth/totp/remove` auth.totp.remove](#post-apiauthtotpremove-authtotpremove) - Removes the account's authenticator app
   - [`GET /api/auth/users` auth.users](#get-apiauthusers-authusers) - Lists the app's accounts with their sign-in methods
   - [`POST /api/auth/users` auth.users.create](#post-apiauthusers-authuserscreate) - Creates an account with no sign-in method
-  - [`DELETE /api/auth/users/{id}` auth.users.delete](#delete-apiauthusersid-authusersdelete) - Deletes an account
+  - [`POST /api/auth/users/delete` auth.users.delete](#post-apiauthusersdelete-authusersdelete) - Deletes the listed accounts and API keys, all of them or none
   - [`POST /api/auth/users/{id}/set-owner` auth.users.set\_owner](#post-apiauthusersidset-owner-authusersset_owner) - Makes an account an owner or removes its owner flag
   - [`POST /api/auth/users/{id}/temporary-password` auth.users.temporary\_password](#post-apiauthusersidtemporary-password-authuserstemporary_password) - Gives an account that forgot its password a temporary one, for the admin to hand over
   - [`POST /api/auth/users/{id}/update` auth.users.update](#post-apiauthusersidupdate-authusersupdate) - Changes an account's rights, whether it is enabled, or its username
@@ -104,6 +110,7 @@ Version\: `1.0`
   - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join) - End a machine's join code
   - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate) - Add a machine
   - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete) - Take a machine away
+  - [`GET /api/hosts/{name}/events` hosts.events](#get-apihostsnameevents-hostsevents) - List what happened to a machine
   - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget) - Read a machine
   - [`POST /api/hosts/{name}/join` hosts.join](#post-apihostsnamejoin-hostsjoin) - Make a join code for a machine
   - [`GET /api/hosts` hosts.list](#get-apihosts-hostslist) - List the machines
@@ -111,6 +118,8 @@ Version\: `1.0`
   - [`POST /api/hosts/{name}/resume` hosts.resume](#post-apihostsnameresume-hostsresume) - Have a machine take jobs again
   - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave) - Save a machine's settings
   - [`POST /api/hosts/{name}/test` hosts.test](#post-apihostsnametest-hoststest) - Test what a machine's jobs can reach
+  - [`GET /api/hosts/{name}/tests` hosts.tests](#get-apihostsnametests-hoststests) - List a machine's tests
+  - [`GET /api/hosts/{name}/tests/{id}` hosts.tests.get](#get-apihostsnametestsid-hoststestsget) - Read a test of a machine
 - [Area `jobs`](#area-jobs)
   - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - End a job
   - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - Read a job that runs or waits
@@ -145,6 +154,7 @@ Version\: `1.0`
   - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave) - Save the settings Backups
   - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck) - Check settings.backups.save
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges) - Page through the history of the settings
+  - [`POST /api/settings/confirm` settings.confirm](#post-apisettingsconfirm-settingsconfirm) - Say that the settings are right
   - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport) - Take the settings away as a file
   - [`GET /api/settings/general` settings.general.get](#get-apisettingsgeneral-settingsgeneralget) - Read the settings General
   - [`PUT /api/settings/general` settings.general.save](#put-apisettingsgeneral-settingsgeneralsave) - Save the settings General
@@ -173,6 +183,8 @@ Version\: `1.0`
 - [Shapes](#shapes)
   - [Shape `AccountDetail`](#shape-accountdetail)
   - [Shape `AccountView`](#shape-accountview)
+  - [Shape `ActivityEntryView`](#shape-activityentryview)
+  - [Shape `ActivityView`](#shape-activityview)
   - [Shape `Allow`](#shape-allow)
   - [Shape `AllowInput`](#shape-allowinput)
   - [Shape `AppAt`](#shape-appat)
@@ -187,6 +199,7 @@ Version\: `1.0`
   - [Shape `BackupCondition`](#shape-backupcondition)
   - [Shape `BinsFrame`](#shape-binsframe)
   - [Shape `BlockedNames`](#shape-blockednames)
+  - [Shape `BrowserView`](#shape-browserview)
   - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
   - [Shape `CheckAnswer`](#shape-checkanswer)
@@ -208,9 +221,12 @@ Version\: `1.0`
   - [Shape `CredentialSetResponse`](#shape-credentialsetresponse)
   - [Shape `CurrentSessionView`](#shape-currentsessionview)
   - [Shape `DayStats`](#shape-daystats)
+  - [Shape `DeleteRequest`](#shape-deleterequest)
+  - [Shape `DeletedResponse`](#shape-deletedresponse)
   - [Shape `Doer`](#shape-doer)
   - [Shape `DoerKind`](#shape-doerkind)
   - [Shape `DraftRequest_Connection`](#shape-draftrequest_connection)
+  - [Shape `Effect`](#shape-effect)
   - [Shape `Egress`](#shape-egress)
   - [Shape `EgressInput`](#shape-egressinput)
   - [Shape `EnrolledResponse`](#shape-enrolledresponse)
@@ -244,6 +260,7 @@ Version\: `1.0`
   - [Shape `FactSpec`](#shape-factspec)
   - [Shape `FactorRemovalRequest`](#shape-factorremovalrequest)
   - [Shape `Facts`](#shape-facts)
+  - [Shape `FailedTriesView`](#shape-failedtriesview)
   - [Shape `Fault`](#shape-fault)
   - [Shape `File`](#shape-file)
   - [Shape `FinishApp`](#shape-finishapp)
@@ -263,6 +280,8 @@ Version\: `1.0`
   - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `HostCheck`](#shape-hostcheck)
   - [Shape `HostCondition`](#shape-hostcondition)
+  - [Shape `HostEvent`](#shape-hostevent)
+  - [Shape `HostEventKind`](#shape-hosteventkind)
   - [Shape `HostLimits`](#shape-hostlimits)
   - [Shape `HostOffers`](#shape-hostoffers)
   - [Shape `HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now)
@@ -275,6 +294,9 @@ Version\: `1.0`
   - [Shape `HostSettings`](#shape-hostsettings)
   - [Shape `HostSettingsInput`](#shape-hostsettingsinput)
   - [Shape `HostState`](#shape-hoststate)
+  - [Shape `HostTest`](#shape-hosttest)
+  - [Shape `HostTestCheck`](#shape-hosttestcheck)
+  - [Shape `HostTestView`](#shape-hosttestview)
   - [Shape `HostView`](#shape-hostview)
   - [Shape `HostWait`](#shape-hostwait)
   - [Shape `HostWaitReason`](#shape-hostwaitreason)
@@ -302,6 +324,7 @@ Version\: `1.0`
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
   - [Shape `List_GitHubAccountView`](#shape-list_githubaccountview)
+  - [Shape `List_HostTest`](#shape-list_hosttest)
   - [Shape `List_HostView`](#shape-list_hostview)
   - [Shape `List_ProfileView`](#shape-list_profileview)
   - [Shape `ListsWord`](#shape-listsword)
@@ -311,9 +334,10 @@ Version\: `1.0`
   - [Shape `LogEntryView`](#shape-logentryview)
   - [Shape `LogInput`](#shape-loginput)
   - [Shape `LogLevel`](#shape-loglevel)
+  - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LoginRequest`](#shape-loginrequest)
+  - [Shape `MakerView`](#shape-makerview)
   - [Shape `MeResponse`](#shape-meresponse)
-  - [Shape `MethodLockView`](#shape-methodlockview)
   - [Shape `MethodsView`](#shape-methodsview)
   - [Shape `Mount`](#shape-mount)
   - [Shape `MountInput`](#shape-mountinput)
@@ -380,6 +404,7 @@ Version\: `1.0`
   - [Shape `RightView`](#shape-rightview)
   - [Shape `Room`](#shape-room)
   - [Shape `RoomInput`](#shape-roominput)
+  - [Shape `Rows_HostEvent`](#shape-rows_hostevent)
   - [Shape `Rows_JobStats`](#shape-rows_jobstats)
   - [Shape `Rows_JobView`](#shape-rows_jobview)
   - [Shape `Rows_JournalLine`](#shape-rows_journalline)
@@ -410,6 +435,8 @@ Version\: `1.0`
   - [Shape `SavedRepositories`](#shape-savedrepositories)
   - [Shape `SecondFactorProof`](#shape-secondfactorproof)
   - [Shape `SecretState`](#shape-secretstate)
+  - [Shape `SectionEffect`](#shape-sectioneffect)
+  - [Shape `SectionLoss`](#shape-sectionloss)
   - [Shape `SectionState`](#shape-sectionstate)
   - [Shape `Sections`](#shape-sections)
   - [Shape `SecurityLogView`](#shape-securitylogview)
@@ -781,6 +808,58 @@ Errors of accounts.save
 ## Area `auth`
 
 Signing in and out, one's own account, and the people and API keys of the app.
+
+### `GET /api/auth/activity` auth.activity
+
+Answers a page of what happened on the account, and the tries to sign in that failed
+
+Answers a page of what happened on the account, and the tries to sign in that failed.
+
+Access\: a signed-in session, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+Parameters of auth.activity
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `kind` | query | no | array of string | `0` to `128` items; one name=value per element | |
+| `sort` | query | no | [`LogOrder`](#shape-logorder) | | |
+| `seq_from` | query | no | integer | `1` to `9007199254740991` | |
+| `seq_to` | query | no | integer | `1` to `9007199254740991` | |
+| `limit` | query | no | integer | `1` to `500` | |
+
+Answers of auth.activity
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ActivityView`](#shape-activityview) |
+
+Reasons of auth.activity
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie` |
+| `bad_query` | `log_kind`, `log_limit`, `log_range` |
+
+Errors of auth.activity
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_query`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ### `GET /api/auth/admin/apikeys` auth.admin.apikeys
 
@@ -1303,6 +1382,188 @@ Errors of auth.apikeys.rotate
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
+### `GET /api/auth/apikeys/self` auth.apikeys.self
+
+Answers the API key the request came with\: what it may do and when it ends
+
+Answers the API key the request came with\: what it may do and when it ends.
+
+Access\: an API key
+
+Credentials\: `key` (HTTP bearer)
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+Answers of auth.apikeys.self
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`KeyView`](#shape-keyview) |
+
+Reasons of auth.apikeys.self
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie` |
+
+Errors of auth.apikeys.self
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_key_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `GET /api/auth/browsers` auth.browsers
+
+Lists the browsers the account knows, since the person has signed in on them
+
+Lists the browsers the account knows, since the person has signed in on them.
+
+Access\: a signed-in session, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+Answers of auth.browsers
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON array of [`BrowserView`](#shape-browserview) or null |
+
+Reasons of auth.browsers
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie` |
+
+Errors of auth.browsers
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `DELETE /api/auth/browsers/{id}` auth.browsers.delete
+
+Forgets one of the account's browsers and ends its sessions
+
+Forgets one of the account's browsers and ends its sessions.
+
+Access\: a signed-in session, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of auth.browsers.delete
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | exactly `32` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+
+Answers of auth.browsers.delete
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of auth.browsers.delete
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
+
+Errors of auth.browsers.delete
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/browsers/forget-others` auth.browsers.forget\_others
+
+Ends every session of the account but the current one, and forgets every browser but its own
+
+Ends every session of the account but the current one, and forgets every browser but its own.
+
+Access\: a signed-in session, after a recent step-up, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of auth.browsers.forget\_others
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+
+Answers of auth.browsers.forget\_others
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of auth.browsers.forget\_others
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie`, `session_gone` |
+
+Errors of auth.browsers.forget\_others
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
 ### `POST /api/auth/invite/password` auth.invite.password
 
 Accepts an invite with a password and answers a session or a pending sign-in
@@ -1352,7 +1613,7 @@ Errors of auth.invite.password
 | --- | --- |
 | 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`bad_query`](#errors), [`auth_password_rejected`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_password_owner_only`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
@@ -1510,7 +1771,6 @@ Reasons of auth.login.code
 | Code | Reasons |
 | --- | --- |
 | `auth_code_invalid` | `code_invalid`, `code_reused`, `method_locked` |
-| `auth_forbidden` | `no_usable_method` |
 | `bad_body` | `body`, `malformed_json`, `trailing_data` |
 | `invalid_body` | `body`, `unknown_field` |
 | `unsupported_media_type` | `content_type` |
@@ -1521,7 +1781,7 @@ Errors of auth.login.code
 | --- | --- |
 | 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_code_invalid`](#errors), [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_https_required`](#errors), [`auth_totp_disabled`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
@@ -1694,7 +1954,7 @@ Errors of auth.login.set\_password
 | --- | --- |
 | 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_password_rejected`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_token_invalid`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_password_login_disabled`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_password_owner_only`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors) |
@@ -1894,7 +2154,7 @@ Errors of auth.password.set
 | --- | --- |
 | 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_password_rejected`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_password_owner_only`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
@@ -2183,7 +2443,7 @@ Errors of auth.register.password
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`auth_username_invalid`](#errors), [`auth_password_rejected`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_registration_closed`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_password_owner_only`](#errors), [`auth_registration_closed`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`auth_username_taken`](#errors), [`wire_mismatch`](#errors) |
@@ -2252,14 +2512,14 @@ Parameters of auth.security\_log
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `kinds` | query | no | array of string | `0` to `128` items; one name=value per element | |
+| `kind` | query | no | array of string | `0` to `128` items; one name=value per element | |
+| `sort` | query | no | [`LogOrder`](#shape-logorder) | | |
 | `user` | query | no | integer | `1` to `9007199254740991` | |
 | `actor` | query | no | integer | `1` to `9007199254740991` | |
 | `actor_key` | query | no | integer | `1` to `9007199254740991` | |
-| `after` | query | no | integer | `1` to `9007199254740991` | |
-| `before` | query | no | integer | `1` to `9007199254740991` | |
+| `seq_from` | query | no | integer | `1` to `9007199254740991` | |
+| `seq_to` | query | no | integer | `1` to `9007199254740991` | |
 | `limit` | query | no | integer | `1` to `500` | |
-| `oldest_first` | query | no | boolean | | |
 
 Answers of auth.security\_log
 
@@ -2286,6 +2546,56 @@ Errors of auth.security\_log
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `POST /api/auth/session/present` auth.session.present
+
+Reports that a page of the current session is open in front of its person, which counts as a use of it
+
+Reports that a page of the current session is open in front of its person, which counts as a use of it.
+
+Access\: a signed-in session, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `access`
+
+Admitted by\: `access`, which decides itself who may call this
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of auth.session.present
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
+
+Answers of auth.session.present
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of auth.session.present
+
+| Code | Reasons |
+| --- | --- |
+| `auth_session_expired` | `old_cookie` |
+
+Errors of auth.session.present
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
@@ -2736,7 +3046,7 @@ Errors of auth.stepup.password
 | --- | --- |
 | 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_password_login_disabled`](#errors), [`auth_second_factor_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`person_required`](#errors), [`auth_https_required`](#errors), [`auth_password_owner_only`](#errors), [`auth_second_factor_required`](#errors), [`auth_cross_origin`](#errors), [`auth_sso_only`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
@@ -2977,12 +3287,6 @@ Adapter\: `access`
 
 Admitted by\: `access`, which decides itself who may call this
 
-Parameters of auth.users
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `key` | query | no | integer | `1` to `9007199254740991` | |
-
 Answers of auth.users
 
 | Status | Answer |
@@ -3000,7 +3304,7 @@ Errors of auth.users
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_query`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
@@ -3068,11 +3372,11 @@ Errors of auth.users.create
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
-### `DELETE /api/auth/users/{id}` auth.users.delete
+### `POST /api/auth/users/delete` auth.users.delete
 
-Deletes an account
+Deletes the listed accounts and API keys, all of them or none
 
-Deletes an account.
+Deletes the listed accounts and API keys, all of them or none.
 
 Access\: an API key with scope `users`, after a recent step-up
 
@@ -3084,11 +3388,12 @@ Admitted by\: `access`, which decides itself who may call this
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
+Request body\: JSON [`DeleteRequest`](#shape-deleterequest)
+
 Parameters of auth.users.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `id` | path | yes | integer | `1` to `9007199254740991` | |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. The adapter access reads it where this row acts on the session or the API key of the request\: a write by a signed-in session must name its account, a key none, and another account is refused account\_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored. |
 
@@ -3096,25 +3401,30 @@ Answers of auth.users.delete
 
 | Status | Answer |
 | --- | --- |
-| 204 No Content | no body |
+| 200 OK | JSON [`DeletedResponse`](#shape-deletedresponse) |
 
 Reasons of auth.users.delete
 
 | Code | Reasons |
 | --- | --- |
-| `auth_forbidden` | `admin_target`, `key_not_current`, `last_owner`, `owner_target`, and reasons not listed here |
+| `auth_forbidden` | `admin_target`, `key_not_current`, `last_owner`, `owner_alone`, `owner_target`, and reasons not listed here |
 | `auth_session_expired` | `old_cookie`, `session_gone` |
+| `bad_body` | `body`, `malformed_json`, `trailing_data` |
+| `invalid_body` | `body`, `no_change`, `unknown_field` |
+| `unsupported_media_type` | `content_type` |
 
 Errors of auth.users.delete
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`auth_mixed_credentials`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_recent_auth_required`](#errors), [`person_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`auth_cross_origin`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
+| 409 Conflict | [`auth_tree_changed`](#errors), [`account_mismatch`](#errors), [`wire_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`accounts_unavailable`](#errors) |
@@ -3886,7 +4196,7 @@ Errors of connections.get
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -3970,7 +4280,7 @@ Errors of connections.refresh
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -4059,7 +4369,7 @@ Errors of connections.take\_account
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
 | 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_not_reached`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -4641,6 +4951,48 @@ Errors of hosts.delete
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `GET /api/hosts/{name}/events` hosts.events
+
+List what happened to a machine
+
+Answers when a machine took jobs and when it did not, and why, its restarts, its new images, and each test with another result than the one before, newest first. manade keeps it for 30 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.events
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `kind` | query | no | array of [`HostEventKind`](#shape-hosteventkind) | `1` to `10` items; one name=value per element | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+| `counts` | query | no | boolean | | |
+
+Answers of hosts.events
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Rows_HostEvent`](#shape-rows_hostevent) |
+
+Errors of hosts.events
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `GET /api/hosts/{name}` hosts.get
 
 Read a machine
@@ -4948,6 +5300,85 @@ Errors of hosts.test
 | 409 Conflict | [`host_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}/tests` hosts.tests
+
+List a machine's tests
+
+Answers the tests of what a machine's jobs can reach, newest first, and why one did not pass. hosts.tests.get has the checks of one. manade keeps them for 30 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.tests
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of hosts.tests
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_HostTest`](#shape-list_hosttest) |
+
+Errors of hosts.tests
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}/tests/{id}` hosts.tests.get
+
+Read a test of a machine
+
+Answers one test with its checks\: what a job tried to reach, and what came of it.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.tests.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of hosts.tests.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HostTestView`](#shape-hosttestview) |
+
+Errors of hosts.tests.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`host_test_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -6038,7 +6469,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`settings.backups.save.check`](#post-apisettingsbackupscheck-settingsbackupssavecheck) takes the same request, changes nothing and says what this call would refuse
+Check\: [`settings.backups.save.check`](#post-apisettingsbackupscheck-settingsbackupssavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `save_deletes`
 
 Request body\: JSON [`Save_Settings_NoSecrets`](#shape-save_settings_nosecrets)
 
@@ -6179,6 +6610,60 @@ Errors of settings.changes
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/settings/confirm` settings.confirm
+
+Say that the settings are right
+
+The app may go by its settings from now on. Where its data is older than its settings, and after a restore, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale\_version\: then nobody says yes to a value they have not seen. Once more changes nothing.
+
+Access\: a signed-in session with scope `settings`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `settings`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `shorten_history`, `keep_fewer_backups`.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of settings.confirm
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of settings.confirm
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Reasons of settings.confirm
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
+Errors of settings.confirm
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/export` settings.export
@@ -6414,7 +6899,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`settings.history.save.check`](#post-apisettingshistorycheck-settingshistorysavecheck) takes the same request, changes nothing and says what this call would refuse
+Check\: [`settings.history.save.check`](#post-apisettingshistorycheck-settingshistorysavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `save_deletes`
 
 Request body\: JSON [`Save_History_NoSecrets`](#shape-save_history_nosecrets)
 
@@ -6518,7 +7003,7 @@ Errors of settings.history.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.
 
 Access\: an API key with scope `settings`
 
@@ -6989,7 +7474,7 @@ Errors of settings.pool.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now, and whether somebody has confirmed the settings\: until then the app deletes, trusts and shares nothing by them.
 
 Access\: an API key with scope `view`
 
@@ -7156,7 +7641,7 @@ Errors of status.codes.all
 
 Read what is wrong now
 
-Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.
+Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well. It answers also where the store does not open, without what stands in it, and names that among the conditions.
 
 Access\: an API key with scope `view`
 
@@ -7180,9 +7665,7 @@ Errors of status.get
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ## Errors
 
@@ -7211,10 +7694,11 @@ Every error code
 | `auth_invalid_credentials` | 401 | no | yes | | [the error envelope](#the-error-envelope) | The credentials are not valid. |
 | `auth_key_invalid` | 401 | yes | yes | | [the error envelope](#the-error-envelope) | The API key is not valid. |
 | `auth_key_label_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | A key with this label already exists. |
+| `auth_key_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This route needs an API key. |
 | `auth_last_method` | 409 | no | no | | [the error envelope](#the-error-envelope) | The last sign-in method cannot be removed. |
 | `auth_mixed_credentials` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Send one credential, a session cookie or an API key, not both. |
 | `auth_passkeys_unavailable` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Passkeys are not available. |
-| `auth_password_login_disabled` | 403 | yes | no | | [the error envelope](#the-error-envelope) | Password sign-in is turned off. |
+| `auth_password_owner_only` | 403 | yes | no | | [the error envelope](#the-error-envelope) | Only the owner may use a password here. |
 | `auth_password_rejected` | 400 | yes | no | | [the error envelope](#the-error-envelope) | The password is not allowed. |
 | `auth_recent_auth_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Confirm it is you to continue. |
 | `auth_registration_closed` | 403 | yes | no | | [the error envelope](#the-error-envelope) | Sign-ups are closed. |
@@ -7228,6 +7712,7 @@ Every error code
 | `auth_sso_only` | 403 | no | no | | [the error envelope](#the-error-envelope) | Use your organisation's sign-in. |
 | `auth_token_invalid` | 401 | no | no | | [the error envelope](#the-error-envelope) | The link is not valid or has expired. |
 | `auth_totp_disabled` | 403 | yes | no | | [the error envelope](#the-error-envelope) | Authenticator apps are turned off in this app. |
+| `auth_tree_changed` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Somebody joined since you looked. Look again before you delete. |
 | `auth_unknown_credential` | 401 | no | no | | [the error envelope](#the-error-envelope) | That passkey is not registered. |
 | `auth_unknown_right` | 400 | yes | no | | [the error envelope](#the-error-envelope) | This app has no such permission. |
 | `auth_username_invalid` | 400 | yes | no | | [the error envelope](#the-error-envelope) | The username is not valid. |
@@ -7251,6 +7736,7 @@ Every error code
 | `connection_forbidden` | 403 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Ask an account that may change the app's forge connections to make this change. |
 | `connection_invalid` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the details of the connection, then check it again. |
 | `connection_refused` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | This app does not take the connection, for the reason it names. |
+| `connection_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the keys for GitHub, and name one of them. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | `forge_app_key_invalid` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the App key or its App id, then check it again. |
@@ -7275,6 +7761,7 @@ Every error code
 | `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or take away the host that has the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | `host_not_up` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again once the machine is connected and has its settings. |
+| `host_test_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the tests of the machine, and name one of them. They go after 30 days. |
 | `host_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Name one of the machines that there are, or add this one first. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
 | `idempotency_key_unsupported` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
@@ -7367,6 +7854,45 @@ Members of AccountView
 | `rights` | array of [`RightView`](#shape-rightview) or null | yes | |
 | `username` | string | yes | |
 
+### Shape `ActivityEntryView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ActivityEntryView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `added` | array of string | no | |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `browser_id` | string | no | |
+| `by` | string | no | |
+| `detail` | string | no | |
+| `former_name` | string | no | |
+| `ip` | string | no | |
+| `key_id` | integer | no | `1` to `9007199254740991` |
+| `key_suffix` | string | no | |
+| `kind` | string | yes | |
+| `label` | string | no | |
+| `method` | string | no | |
+| `new_browser` | boolean | no | |
+| `occurred_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `passkey_id` | integer | no | `1` to `9007199254740991` |
+| `removed` | array of string | no | |
+| `seq` | integer | yes | `1` to `9007199254740991` |
+| `session_ids` | array of string | no | |
+| `user_agent` | string | no | |
+
+### Shape `ActivityView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ActivityView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `entries` | array of [`ActivityEntryView`](#shape-activityentryview) or null | yes | |
+| `failed_tries` | array of [`FailedTriesView`](#shape-failedtriesview) or null | yes | |
+
 ### Shape `Allow`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7435,7 +7961,7 @@ Members of AppRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `issuer` | string | yes | `1` to `128` bytes |
-| `private_key` | string | yes | `1` to `16384` bytes |
+| `private_key` | string | yes | `1` to `16384` bytes; a secret, sent and never answered; format `"password"` |
 
 ### Shape `Architecture`
 
@@ -7498,7 +8024,7 @@ Members of BackupChange
 
 ### Shape `BackupCondition`
 
-Type\: one of `"backup_late"`, `"backup_failed"`, `"backup_folder_gone"`, `"backup_old_stay"`
+Type\: one of `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`
 
 ### Shape `BinsFrame`
 
@@ -7531,6 +8057,22 @@ Members of BlockedNames
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `names` | array of string or null | yes | |
+
+### Shape `BrowserView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BrowserView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `current` | boolean | yes | |
+| `first_used` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | string | yes | |
+| `last_ip` | string | no | |
+| `last_used` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `signed_in` | boolean | yes | |
+| `user_agent` | string | no | |
 
 ### Shape `CapsDetail`
 
@@ -7601,6 +8143,7 @@ Members of CheckedWarning
 | `code` | string | yes | |
 | `count` | integer | no | `-2147483648` to `2147483647` |
 | `field` | string | no | |
+| `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `ClearRuns`
 
@@ -7658,7 +8201,7 @@ Members of Condition
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `code` | string | yes | |
+| `code` | [`ConditionCode`](#shape-conditioncode) | yes | |
 | `facts` | [`Facts`](#shape-facts) | no | |
 | `id` | string | yes | |
 | `level` | [`Level`](#shape-level) | yes | |
@@ -7667,7 +8210,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"store_end_unknown"`, `"store_saves_failing"`, `"store_damaged"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
+Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, or a value a later version adds
 
 ### Shape `Connection`
 
@@ -7811,6 +8354,29 @@ Members of DayStats
 | `runner_time` | [`BinsFrame`](#shape-binsframe) | yes | |
 | `waited` | [`SeriesFrame`](#shape-seriesframe) | yes | |
 
+### Shape `DeleteRequest`
+
+A member not listed here is refused.
+
+Members of DeleteRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `keys` | array of integer or null | no | |
+| `users` | array of integer or null | no | |
+| `whole` | boolean | no | |
+
+### Shape `DeletedResponse`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of DeletedResponse
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `keys` | array of integer or null | yes | |
+| `users` | array of integer or null | yes | |
+
 ### Shape `Doer`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7839,7 +8405,11 @@ Members of DraftRequest\_Connection
 | `device` | string | no | `1` to `64` bytes |
 | `key` | string | yes | `1` to `256` bytes |
 | `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
-| `token` | string | no | `1` to `8192` bytes |
+| `token` | string | no | `1` to `8192` bytes; a secret, sent and never answered; format `"password"` |
+
+### Shape `Effect`
+
+Type\: one of `"deletes"`, `"trusts"`, `"shares"`, `"starts"`
 
 ### Shape `Egress`
 
@@ -8350,6 +8920,18 @@ Members of FactorRemovalRequest
 
 Type\: map of string to any JSON value
 
+### Shape `FailedTriesView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FailedTriesView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `count` | integer | yes | `0` to `9007199254740991` |
+| `locked` | boolean | yes | |
+| `method` | string | yes | |
+
 ### Shape `Fault`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8556,6 +9138,29 @@ Members of HostCheck
 
 Type\: one of `"ready"`, `"disconnected"`, `"draining"`, `"settings_not_applied"`, `"proving"`, `"unproved"`, `"not_ready"`
 
+### Shape `HostEvent`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostEvent
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `detail` | string | no | |
+| `digest` | string | no | |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `image` | string | no | |
+| `is` | [`HostCondition`](#shape-hostcondition) | no | |
+| `kind` | [`HostEventKind`](#shape-hosteventkind) | yes | |
+| `passed` | boolean | no | |
+| `profile` | string | no | |
+| `times` | integer | no | `0` to `9007199254740991` |
+
+### Shape `HostEventKind`
+
+Type\: one of `"state"`, `"restarted"`, `"network_restored"`, `"network_changed"`, `"image_changed"`, `"tested"`
+
 ### Shape `HostLimits`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8713,6 +9318,54 @@ Members of HostState
 | `version` | string | no | |
 | `waited_for` | integer | yes | `-2147483648` to `2147483647` |
 | `waiting` | integer | yes | `-2147483648` to `2147483647` |
+
+### Shape `HostTest`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `checks` | integer | yes | `-2147483648` to `2147483647` |
+| `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `passed` | boolean | yes | |
+| `reason` | string | no | |
+| `said` | string | no | |
+
+### Shape `HostTestCheck`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTestCheck
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `duration_ms` | integer | yes | `0` to `9007199254740991` |
+| `leg` | string | yes | |
+| `name` | string | yes | |
+| `outcome` | string | yes | |
+| `passed` | boolean | yes | |
+| `reason` | string | yes | |
+| `required` | boolean | yes | |
+| `target` | string | yes | |
+
+### Shape `HostTestView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTestView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `checks` | integer | yes | `-2147483648` to `2147483647` |
+| `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `made` | array of [`HostTestCheck`](#shape-hosttestcheck) or null | yes | |
+| `passed` | boolean | yes | |
+| `reason` | string | no | |
+| `said` | string | no | |
 
 ### Shape `HostView`
 
@@ -9056,6 +9709,20 @@ Members of List\_GitHubAccountView
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_HostTest`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_HostTest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`HostTest`](#shape-hosttest) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_HostView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9119,6 +9786,7 @@ Members of LogActorView
 | `session_id` | string | no | |
 | `user_agent` | string | no | |
 | `user_id` | integer | no | `1` to `9007199254740991` |
+| `username` | string | no | |
 
 ### Shape `LogClassView`
 
@@ -9143,12 +9811,15 @@ Members of LogEntryView
 | `actor` | [`LogActorView`](#shape-logactorview) | yes | |
 | `added` | array of string | no | |
 | `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `browser_id` | string | no | |
 | `class` | string | yes | |
 | `detail` | string | no | |
+| `former_name` | string | no | |
 | `ip` | string | no | |
 | `key_id` | integer | no | `1` to `9007199254740991` |
 | `kind` | string | yes | |
 | `method` | string | no | |
+| `new_browser` | boolean | no | |
 | `occurred_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `passkey_id` | integer | no | `1` to `9007199254740991` |
 | `previous_sso_mode` | string | no | at most `32` bytes |
@@ -9156,8 +9827,8 @@ Members of LogEntryView
 | `seq` | integer | yes | `1` to `9007199254740991` |
 | `session_ids` | array of string | no | |
 | `sso_mode` | string | no | at most `32` bytes |
-| `trusted` | boolean | no | |
 | `user_id` | integer | no | `1` to `9007199254740991` |
+| `username` | string | no | |
 
 ### Shape `LogInput`
 
@@ -9173,6 +9844,10 @@ Members of LogInput
 
 Type\: one of `"debug"`, `"info"`, `"warn"`, `"error"`
 
+### Shape `LogOrder`
+
+Type\: one of `"-seq"`, `"seq"`
+
 ### Shape `LoginRequest`
 
 A member not listed here is refused.
@@ -9183,6 +9858,18 @@ Members of LoginRequest
 | --- | --- | --- | --- |
 | `password` | string | yes | |
 | `username` | string | yes | |
+
+### Shape `MakerView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of MakerView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `key` | integer | no | `1` to `9007199254740991` |
+| `name` | string | no | |
+| `user` | integer | no | `1` to `9007199254740991` |
 
 ### Shape `MeResponse`
 
@@ -9200,18 +9887,6 @@ Members of MeResponse
 | `sso_only` | boolean | yes | |
 | `user` | [`AccountView`](#shape-accountview) | yes | |
 
-### Shape `MethodLockView`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of MethodLockView
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `method` | string | yes | |
-| `trusted` | boolean | yes | |
-| `untrusted` | boolean | yes | |
-
 ### Shape `MethodsView`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9220,13 +9895,12 @@ Members of MethodsView
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `locks` | array of [`MethodLockView`](#shape-methodlockview) or null | yes | |
+| `locks` | array of string or null | yes | |
 | `oidc_available` | boolean | yes | |
 | `oidc_linked` | boolean | yes | |
 | `passkey_count` | integer | yes | `0` to `9007199254740991` |
 | `passkeys_available` | boolean | yes | |
 | `password` | boolean | yes | |
-| `password_login` | boolean | yes | |
 | `recovery_code` | boolean | yes | |
 | `second_factor_held` | boolean | yes | |
 | `step_up` | array of string or null | yes | |
@@ -9945,6 +10619,22 @@ Members of RoomInput
 | `memory_bytes` | integer | yes | `0` to `9007199254740991` |
 | `milli_cpus` | integer | yes | `0` to `9007199254740991` |
 
+### Shape `Rows_HostEvent`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Rows\_HostEvent
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`HostEvent`](#shape-hostevent) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `Rows_JobStats`
 
 An answer may carry members not listed here; a client ignores them.
@@ -10195,7 +10885,7 @@ Members of SaveRequest\_Connection
 | `key` | string | yes | `1` to `256` bytes |
 | `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
 | `test_ticket` | string | yes | `1` to `2048` bytes |
-| `token` | string | no | `1` to `8192` bytes |
+| `token` | string | no | `1` to `8192` bytes; a secret, sent and never answered; format `"password"` |
 
 ### Shape `SaveResult`
 
@@ -10316,6 +11006,29 @@ Members of SecondFactorProof
 
 Type\: one of `"not_set"`, `"usable"`, `"again"`
 
+### Shape `SectionEffect`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SectionEffect
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `effect` | [`Effect`](#shape-effect) | yes | |
+| `fields` | array of string or null | yes | |
+
+### Shape `SectionLoss`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SectionLoss
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `count` | integer | yes | `-2147483648` to `2147483647` |
+| `field` | string | yes | |
+| `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `SectionState`
 
 An answer may carry members not listed here; a client ignores them.
@@ -10324,6 +11037,8 @@ Members of SectionState
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `deletes` | array of [`SectionLoss`](#shape-sectionloss) | no | |
+| `effects` | array of [`SectionEffect`](#shape-sectioneffect) or null | yes | |
 | `invalid` | boolean | yes | |
 | `name` | string | yes | |
 | `offered` | boolean | yes | |
@@ -10339,8 +11054,11 @@ Members of Sections
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `confirmed` | boolean | no | |
 | `missing` | array of array of string or null or null | yes | |
 | `sections` | array of [`SectionState`](#shape-sectionstate) or null | yes | |
+| `tag` | string | no | |
+| `waits` | array of [`Effect`](#shape-effect) | no | |
 
 ### Shape `SecurityLogView`
 
@@ -10394,6 +11112,7 @@ Members of SessionView
 | --- | --- | --- | --- |
 | `absolute_deadline` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `auth_time` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `browser_id` | string | no | |
 | `created_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `current` | boolean | yes | |
 | `id` | string | yes | |
@@ -10522,11 +11241,12 @@ Members of StateResponse
 | `https_origin` | string | no | |
 | `https_required` | array of string or null | yes | |
 | `oidc_provider` | string | no | |
+| `owner_passwords_only` | boolean | yes | |
 | `passkey_login` | boolean | yes | |
 | `passkeys` | boolean | yes | |
 | `password_length` | [`PasswordLengthView`](#shape-passwordlengthview) | yes | |
-| `password_login` | boolean | yes | |
 | `registration` | string | yes | |
+| `restored` | boolean | yes | |
 | `secure` | boolean | yes | |
 | `setup_required` | boolean | yes | |
 | `setup_token_required` | boolean | yes | |
@@ -10542,7 +11262,7 @@ Members of StatusView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `conditions` | array of [`Condition`](#shape-condition) or null | yes | |
-| `jobs` | [`JobCounts`](#shape-jobcounts) | yes | |
+| `jobs` | [`JobCounts`](#shape-jobcounts) | no | |
 | `running` | boolean | yes | |
 | `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `time_zone` | string | no | |
@@ -10781,6 +11501,7 @@ Members of TokenView
 | `expires_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `id` | string | yes | |
 | `issued_by_key` | integer | no | `1` to `9007199254740991` |
+| `issued_by_user` | integer | no | `1` to `9007199254740991` |
 | `issuer_lineage` | array of integer | no | |
 | `purpose` | string | yes | |
 | `rights` | array of string | no | |
@@ -10842,7 +11563,7 @@ Members of UserView
 | `display_name` | string | no | |
 | `enabled` | boolean | yes | |
 | `id` | integer | yes | `1` to `9007199254740991` |
-| `key_lineage` | array of integer | no | |
+| `made_by` | array of [`MakerView`](#shape-makerview) | no | |
 | `methods` | [`UserMethodsView`](#shape-usermethodsview) | no | |
 | `oidc_linked` | boolean | yes | |
 | `oidc_name` | string | no | |

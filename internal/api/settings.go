@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/core/errcode"
@@ -26,18 +27,18 @@ import (
 func settingsSet(o *Options) settingsapi.Set {
 	s := o.Store.Sections()
 	return settingsapi.Set{
-		Name: "settings", Settings: s.All, File: func() (*sqlitestore.DB, error) { return o.Store.DB(), nil },
+		Name: "settings", Settings: s.All, File: func() (*sqlitestore.DB, error) { return o.Store.DB(), o.Store.Fault() },
 		Read: scoped(access.RightView), Save: scoped(access.RightSettings), May: may, Who: who,
 		Rows: []settingsapi.Row{
 			section(o.Store, s.General, func(c *config.Settings) *settingsapi.GeneralSettings { return &c.General }, settingsapi.Section[settingsapi.GeneralSettings, settingsapi.NoSecrets]{Title: "General"}),
 			section(o.Store, s.Pool, func(c *config.Settings) *config.Pool { return &c.Pool }, settingsapi.Section[config.Pool, settingsapi.NoSecrets]{Title: "Pool"}),
-			section(o.Store, s.History, func(c *config.Settings) *config.History { return &c.History }, settingsapi.Section[config.History, settingsapi.NoSecrets]{Title: "History", Removes: shorter, RemoveRight: signin.RightHistory, RemoveAction: "shorten_history", RemoveByKey: true}),
+			section(o.Store, s.History, func(c *config.Settings) *config.History { return &c.History }, settingsapi.Section[config.History, settingsapi.NoSecrets]{Title: "History", Removes: shorter, RemoveRight: signin.RightHistory, RemoveAction: "shorten_history", RemoveByKey: true, Losses: historyLoss, Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: historyFields}}}),
 			section(o.Store, s.Installation, func(c *config.Settings) *config.Installation { return &c.Installation }, settingsapi.Section[config.Installation, settingsapi.NoSecrets]{Title: "This installation", Codes: store.Codes()}),
 			section(o.Store, s.Log, func(c *config.Settings) *config.Log { return &c.Log }, settingsapi.Section[config.Log, settingsapi.NoSecrets]{Title: "Log"}),
 			section(o.Store, s.Hosts, func(c *config.Settings) *map[string]config.Host { return &c.Hosts }, settingsapi.Section[map[string]config.Host, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: signin.RightRunners, Codes: store.Codes()}),
 			section(o.Store, s.Profiles, func(c *config.Settings) *map[string]config.Profile { return &c.Profiles }, settingsapi.Section[map[string]config.Profile, settingsapi.NoSecrets]{OwnCalls: true, SaveRight: access.RightCommands, Codes: store.Codes()}),
-			section(o.Store, s.Repositories, func(c *config.Settings) *map[string]config.Repository { return &c.Repositories }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Codes: store.Codes()}),
-			section(o.Store, s.Accounts, func(c *config.Settings) *map[string]config.Repository { return &c.Accounts }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Codes: store.Codes()}),
+			section(o.Store, s.Repositories, func(c *config.Settings) *map[string]config.Repository { return &c.Repositories }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Effects: starts(), Codes: store.Codes()}),
+			section(o.Store, s.Accounts, func(c *config.Settings) *map[string]config.Repository { return &c.Accounts }, settingsapi.Section[map[string]config.Repository, settingsapi.NoSecrets]{OwnCalls: true, Effects: starts(), Codes: store.Codes()}),
 			backupsRow(o.Backups),
 		},
 		Tables: []settingsapi.Table{{
@@ -61,8 +62,29 @@ func settingsSet(o *Options) settingsapi.Set {
 				return len(ones.Value)+len(whole.Value) > 0, errors.Join(err1, err2)
 			},
 		},
-		Landed: o.Backups.Apply,
+		Landed: func(ctx context.Context) error {
+			o.Pool.Running(ctx)
+			return o.Backups.Apply(ctx)
+		},
 	}
+}
+
+// starts is what the repositories and accounts do that are ticked: their jobs run.
+func starts() []settingsapi.SectionEffect {
+	return []settingsapi.SectionEffect{{Effect: settingsapi.Starts, Fields: []string{"default_profile", "write_variable"}}}
+}
+
+// Begin comes before the pool and the backups at each start: it has the settings of st
+// wait for a person where they can be other ones than somebody has seen.
+func Begin(ctx context.Context, st *store.Store, backups *backupapi.Calls) error {
+	set := settingsSet(&Options{Store: st, Backups: backups})
+	return st.DB().Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		has, err := store.HasData(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return set.Begin(ctx, tx, has)
+	})
 }
 
 // What manade cannot work without and no section or table of a file says by itself: a
@@ -101,17 +123,26 @@ func keysOf(rows []map[string]any) ([]store.Credential, error) {
 	return keys, nil
 }
 
+// historyFields are the times of the history, and daysOf what each of them says.
+var historyFields = []string{"runs_days", "evidence_days", "journal_days"}
+
+func daysOf(h config.History) []config.Days { return []config.Days{h.Runs, h.Evidence, h.Journal} }
+
 // shorter names the times of a history that lose what is older now.
 func shorter(was, now config.History) (fields []string) {
-	for _, d := range []struct {
-		field    string
-		was, now config.Days
-	}{{"runs_days", was.Runs, now.Runs}, {"evidence_days", was.Evidence, now.Evidence}, {"journal_days", was.Journal, now.Journal}} {
-		if d.now < d.was {
-			fields = append(fields, d.field)
+	before := daysOf(was)
+	for i, days := range daysOf(now) {
+		if days < before[i] {
+			fields = append(fields, historyFields[i])
 		}
 	}
 	return fields
+}
+
+// historyLoss counts what goes by the days of field, for the moment at which it does.
+func historyLoss(ctx context.Context, q sqlitestore.Queryer, now config.History, field string) (settingsapi.Loss, error) {
+	days := daysOf(now)[slices.Index(historyFields, field)]
+	return store.HistoryLoss(ctx, q, field, time.Now().Add(settingsapi.SpareTime-days.Duration()))
 }
 
 // backupsRow is the settings of the backups, which the owner alone saves, as they alone

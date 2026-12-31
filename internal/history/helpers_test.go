@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
 	"github.com/cplieger/manade/internal/pool"
+	"github.com/cplieger/manade/internal/settings/settingstest"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -38,6 +39,7 @@ func newStore(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	settingstest.Confirm(t, st.DB())
 	return st
 }
 

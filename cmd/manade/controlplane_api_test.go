@@ -114,7 +114,7 @@ func refusal(t *testing.T, a reply, status int, code errcode.Code) httpwire.Enve
 	return e
 }
 
-var portsRe = regexp.MustCompile(`msg=controlplane.service.ready .*\bhttps=(\S+) http=(\S+)`)
+var portsRe = regexp.MustCompile(`msg=(?:controlplane.service.ready|store.files.open_failed) .*\bhttps=(\S+) http=(\S+)`)
 
 // ports answers a caller on each of the API's ports, over HTTPS with the control
 // plane's own root and nothing else.
@@ -271,7 +271,13 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 		ports  bool
 	}{
 		"the people's file": {breaks: broken("sqlite-live/accounts.db"), ports: true},
-		"the certificates":  {breaks: broken("tls/root.pem")},
+		"no people's file": {ports: true, breaks: func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.Remove(filepath.Join(dir, "sqlite-live", "accounts.db")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"the certificates": {breaks: broken("tls/root.pem")},
 		"another key file": {ports: true, breaks: func(t *testing.T, dir string) {
 			t.Helper()
 			other := t.TempDir()
@@ -303,6 +309,7 @@ func TestTheJobsRunWithoutTheAPI(t *testing.T) {
 			if _, body := opsGet(t, out, http.MethodGet, "/metrics", ""); !strings.Contains(body, `manade_condition{code="api_closed",id=""} 1`) {
 				t.Error("no condition says that the API is closed")
 			}
+			waitFor(t, "the history to be kept", out, "msg=history.housekeeping.skipped")
 			if tc.ports {
 				person, _ := ports(t, out, dir)
 				refusal(t, person.call(t, http.MethodGet, "/api/auth/state", nil), http.StatusServiceUnavailable, "accounts_unavailable")

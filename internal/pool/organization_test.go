@@ -551,8 +551,8 @@ func TestATakenNameHidesNothing(t *testing.T) {
 	if got := r.p.scopeDetail(sc); got != DetailNameTaken {
 		t.Errorf("%q, want %q", got, DetailNameTaken)
 	}
-	if s.held = true; r.p.scopeDetail(sc) != detailHeldByOtherPool {
-		t.Errorf("%q, want %q", r.p.scopeDetail(sc), detailHeldByOtherPool)
+	if s.held = true; r.p.scopeDetail(sc) != DetailHeldByOtherPool {
+		t.Errorf("%q, want %q", r.p.scopeDetail(sc), DetailHeldByOtherPool)
 	}
 }
 

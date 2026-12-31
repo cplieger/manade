@@ -76,7 +76,7 @@ func poolSettings(set *config.Settings, at *served, stopped stops) (*pool.Settin
 		}
 		sections[cfg.Hosts[i].Name] = pool.Section{Hash: hash, Body: sec}
 	}
-	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Out: at.out, Revision: at.revision}, nil
+	return &pool.Settings{Config: cfg, Sides: at.sides, Sections: sections, Out: at.out, Revision: at.revision, Unconfirmed: !at.confirmed}, nil
 }
 
 // hostLinks answers the pool each connected host's API.
@@ -94,16 +94,16 @@ func (h hostLinks) LetGo(ctx context.Context, name string) {
 	h.enrol.LetGo(ctx, name)
 }
 
-// factsNow is f with what the store knows.
+// factsNow is f with what the store knows, and f alone with an error.
 func factsNow(ctx context.Context, st *store.Store, f *status.Facts) (*status.Facts, error) {
 	known, err := st.Overview(ctx)
 	if err != nil {
-		return nil, err
+		return f, err
 	}
 	f.Known, f.Reach = &known, st.Reach()
 	f.Reach["backups"] = f.Backups.Reach
-	f.Files, err = st.Files(ctx)
-	return f, err
+	f.Files, _ = st.Files(ctx) // of a file that cannot be asked it has what is known, and names the rest
+	return f, nil
 }
 
 // poolNow is the pool as the API sees it.

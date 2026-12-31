@@ -68,6 +68,9 @@ func (a *API) listening() bool {
 // the settings, from GitHub, from the machines and from the clock, so each is read as its
 // call reads it, which tells the open pages of a change.
 func (a *API) Watch(ctx context.Context) {
+	if a.o.Store.Fault() != nil {
+		return
+	}
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	for {
@@ -92,12 +95,12 @@ func (a *API) look(ctx context.Context) {
 		listAccounts:     fault(accountViews(ctx, a.o)),
 		listConnections:  fault(views(ctx, a.o)),
 		listJobs:         fault(openJobs(ctx, a.o)),
-		listStatus:       fault(statusNow(ctx, a.o)),
 	} {
 		if err != nil && ctx.Err() == nil {
 			a.o.seen.look(list, "not to be read")
 		}
 	}
+	statusNow(ctx, a.o)
 	zone, err := a.o.Store.Zone(ctx)
 	if err != nil {
 		return // the lists above say it

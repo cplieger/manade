@@ -8,21 +8,27 @@ import (
 	"slices"
 
 	"github.com/cplieger/go/core/filesafe"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 )
 
-// Healthy reports false while the disk refuses the saves of manade's own rows, by the
-// library's rule: every one for two minutes or longer.
+// Healthy reports false while nothing of manade's own rows can be saved: the disk has refused
+// every save for two minutes or longer, or the file is no longer in its place.
 func (s *Store) Healthy() bool {
+	if s.db == nil {
+		return false
+	}
 	st, _ := s.db.State(context.Background()) // what it counts is there whatever the file says
-	return !slices.Contains(st.Conditions(), sqlitestore.CondFailing)
+	return !slices.ContainsFunc(st.Conditions, func(c health.Condition) bool {
+		return c.Code == sqlitestore.CondFailing || c.Code == sqlitestore.CondGone
+	})
 }
 
 // Files answers how each file of the store is, by its name. Of one that cannot be read it
 // still has what was counted since it was opened.
 func (s *Store) Files(ctx context.Context) (out map[string]sqlitestore.State, err error) {
 	out = map[string]sqlitestore.State{}
-	for name, db := range map[string]*sqlitestore.DB{file: s.db, accountsFile: s.people} {
+	for name, db := range map[string]*sqlitestore.DB{File: s.db, accountsFile: s.people} {
 		if db == nil {
 			continue
 		}

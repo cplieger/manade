@@ -52,11 +52,10 @@ const (
 )
 
 // RouteStatus is a repository's routing variable in the snapshot: its name, the
-// value GitHub held at the last read (Found false when unset) and its state.
+// value GitHub held at the last read, "" when unset, and its state.
 type RouteStatus struct {
 	Variable, Value string
 	State           RouteState
-	Found           bool
 	// unseen reports a variable the key may not even read.
 	unseen bool
 }
@@ -145,7 +144,7 @@ func (g *generation) route(ctx context.Context, repo *config.Repo, want Route, p
 		st.unseen = errors.Is(err, github.ErrVariablesForbidden)
 		return st, err
 	}
-	st.Value, st.Found = cur, found
+	st.Value = cur
 	if prev, err = g.reg.settle(ctx, &want, cur, prev); err != nil {
 		return st, err
 	}
@@ -161,7 +160,7 @@ func (g *generation) route(ctx context.Context, repo *config.Repo, want Route, p
 		if err := g.write(ctx, &repo.Place, want); err != nil {
 			return st, err
 		}
-		st.Value, st.Found = want.Value, want.Value != ""
+		st.Value = want.Value
 	}
 	if err := g.dropRenamed(ctx, &repo.Place, want, prev); err != nil {
 		return st, err

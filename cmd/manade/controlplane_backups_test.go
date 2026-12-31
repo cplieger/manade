@@ -61,7 +61,7 @@ func aBackup(t *testing.T, dataDir string) (*copies, []string) {
 	t.Helper()
 	t.Setenv("DATA_DIR", dataDir)
 	useSocket(t)
-	saved, err := newCopies(dataDir, slog.New(slog.DiscardHandler))
+	saved, err := newCopies(dataDir, &store.Options{Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer st.Close()
-			saved, err := newCopies(dir, slog.New(slog.DiscardHandler))
+			saved, err := newCopies(dir, &store.Options{Log: slog.New(slog.DiscardHandler)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -147,7 +147,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer source.close(t.Context())
-			if _, _, err = p.api(t.Context(), run, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{nil, source}, Joining: &enrol.Enrol{}, Status: &status.Watch{}}); err != nil {
+			if _, err = p.api(t.Context(), run, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{nil, source}, Joining: &enrol.Enrol{}, Status: &status.Watch{}}); err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = p.close(t.Context()) }()
@@ -181,21 +181,6 @@ func resetStore() error {
 		return errors.New(out.String())
 	}
 	return nil
-}
-
-// A share that does not answer holds the backups up, and the end does not wait for them.
-func TestTheEndWaitsForNoShare(t *testing.T) {
-	was := endWait
-	defer func() { endWait = was }()
-	endWait = 20 * time.Millisecond
-	out, never := &syncBuffer{}, make(chan struct{})
-	defer close(never)
-	run := loops{stop: func() {}, log: slog.New(slog.NewTextHandler(out, nil))}
-	run.start("API", func() error { return nil })
-	run.start("backups", func() error { <-never; return nil })
-	if code := run.wait(); code != 1 || !strings.Contains(out.String(), "part=backups") || strings.Contains(out.String(), "part=API") {
-		t.Errorf("the end answers %d and says %s; want 1, and the backups named", code, out)
-	}
 }
 
 // A start makes the backup that is due, and carries out what somebody has asked for

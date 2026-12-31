@@ -4,12 +4,23 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/cplieger/go/core/envx"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/httpclient/v2"
 )
 
-// logTo has the program log to w, and answers the level it writes. A line about a call that
-// failed has one word for the cause beside the sentence, such as cause=refused.
+// logTo has the program log to w in the form of LOG_FORMAT, and answers the level it writes.
 func logTo(w io.Writer) *slog.LevelVar {
-	return slogx.Setup(slogx.Options{Output: w, Cause: httpclient.CauseWord})
+	form, known := slogx.ParseFormat(envx.String(envx.K("LOG_FORMAT")), slogx.JSON)
+	level := logAs(w, form)
+	if !known {
+		slog.Warn("log.format.unknown", "detail", "LOG_FORMAT is neither json nor text, so the log is JSON")
+	}
+	return level
+}
+
+// logAs has each line about a call that failed say the cause in one word beside the
+// sentence, such as cause=refused.
+func logAs(w io.Writer, form slogx.Format) *slog.LevelVar {
+	return slogx.Setup(slogx.Options{Output: w, Format: form, Cause: httpclient.CauseWord})
 }

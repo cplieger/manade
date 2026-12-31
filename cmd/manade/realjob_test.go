@@ -21,12 +21,12 @@ import (
 
 	"github.com/actions/scaleset"
 	"github.com/cplieger/go/core/masked/maskedtest"
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/jobspec"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/wire"
 )
 
@@ -88,6 +88,26 @@ func (c *caller) remove(t *testing.T, path, tag string) {
 	t.Helper()
 	if a := c.call(t, http.MethodDelete, path, nil, "If-Match", quoted(tag)); a.status != http.StatusNoContent {
 		t.Fatalf("taking %s away: %d %s", path, a.status, a.body)
+	}
+}
+
+// remembers looks up that each of hosts has been ready, and the checks of its last test.
+func (c *caller) remembers(t *testing.T, hosts ...string) {
+	t.Helper()
+	for _, name := range hosts {
+		at := "/api/hosts/" + name
+		if all := read[wire.Rows[wire.HostEvent]](t, c.call(t, http.MethodGet, at+"/events?kind=state", nil), http.StatusOK).Items; !slices.ContainsFunc(all, func(e wire.HostEvent) bool { return e.Is == "ready" }) {
+			t.Errorf("what happened to %s is %+v, want that it was ready", name, all)
+		}
+		tests := read[httpwire.List[wire.HostTest]](t, c.call(t, http.MethodGet, at+"/tests", nil), http.StatusOK).Items
+		if len(tests) == 0 || !tests[0].Passed {
+			t.Errorf("the tests of %s are %+v, want the last one passed", name, tests)
+			continue
+		}
+		one := read[wire.HostTestView](t, c.call(t, http.MethodGet, at+"/tests/"+strconv.FormatInt(int64(tests[0].ID), 10), nil), http.StatusOK)
+		if len(one.Made) == 0 || len(one.Made) != int(one.Checks) {
+			t.Errorf("the last test of %s has %d checks and names %d", name, one.Checks, len(one.Made))
+		}
 	}
 }
 
@@ -180,7 +200,8 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 		t.Errorf("the job was kept from %q, want the package server it tried among them", names)
 	}
 	me.counts(t, "closed", "open")
-	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions) > 0 {
+	me.remembers(t, "closed", "open")
+	if s := read[wire.StatusView](t, me.call(t, http.MethodGet, "/api/status", nil), http.StatusOK); len(s.Conditions.Conditions) > 0 {
 		t.Errorf("after the jobs %+v is wrong, want nothing", s.Conditions)
 	}
 	behind := gone()
@@ -257,7 +278,7 @@ func TestARealJobRunsAndLeavesNothing(t *testing.T) {
 func (c *caller) takesOver(t *testing.T, place, profile, kind string, number int) {
 	t.Helper()
 	inTheWay := func() bool {
-		return slices.ContainsFunc(read[wire.StatusView](t, c.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions, func(w health.Condition) bool {
+		return slices.ContainsFunc(read[wire.StatusView](t, c.call(t, http.MethodGet, "/api/status", nil), http.StatusOK).Conditions.Conditions, func(w httpwire.Condition[status.ConditionCode]) bool {
 			it, _ := w.Facts.Text("number")
 			what, _ := w.Facts.Text("kind")
 			return w.Code == "name_taken" && w.ID == place+":"+profile && what == kind && it == strconv.Itoa(number)
@@ -336,7 +357,7 @@ func (c *caller) ends(t *testing.T, gh *realGitHub, name string) {
 	for deadline := time.Now().Add(time.Minute); r.status == http.StatusNotFound && time.Now().Before(deadline); r = c.call(t, http.MethodGet, "/api/runs/"+id, nil) {
 		time.Sleep(time.Second)
 	}
-	if run := read[wire.RunView](t, r, http.StatusOK); run.Exit != "stopped" {
+	if run := read[wire.RunView](t, r, http.StatusOK); run.Exit != "cancelled" {
 		t.Errorf("the history has %+v, want its runner stopped", run)
 	}
 }

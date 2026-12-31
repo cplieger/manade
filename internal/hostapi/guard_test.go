@@ -28,7 +28,7 @@ func TestTheHostTableAnswersOnlyOnAMarkedConnection(t *testing.T) {
 		t.Errorf("a request off the link reached the backend: created %v, deleted %v, sections %d, probe deadline read %d times", b.created, b.deleted, len(b.sections), b.deadlineAsks)
 	}
 	on := serve(t, &fakeBackend{})
-	if resp, body := do(t, http.MethodGet, on.URL+"/status", ""); resp.StatusCode != http.StatusOK {
-		t.Errorf("status.get on a marked connection: %d %s", resp.StatusCode, body)
+	if resp, body := do(t, http.MethodGet, on.URL+"/state", ""); resp.StatusCode != http.StatusOK {
+		t.Errorf("state.get on a marked connection: %d %s", resp.StatusCode, body)
 	}
 }

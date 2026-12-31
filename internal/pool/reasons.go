@@ -68,7 +68,8 @@ var JobReasons = []JobReason{
 const (
 	detailEnsureFailed       = "ensure_failed"
 	DetailNotConnected       = "github_not_connected"
-	detailHeldByOtherPool    = "held_by_other_pool"
+	DetailUnconfirmed        = "settings_unconfirmed"
+	DetailHeldByOtherPool    = "held_by_other_pool"
 	detailScaleSetLost       = "scale_set_lost"
 	DetailNameTaken          = "name_taken"
 	detailForeignJob         = "foreign_job"
@@ -322,7 +323,7 @@ func (g *generation) runnersOn(h int) int {
 // and, beside held_by_other_pool, the holder; g.mu is held.
 func (g *generation) notServed(w *Waiting, b *book) {
 	w.Reason, w.Detail = jobScopeNotServed, g.unservedDetail(b)
-	if w.Detail == detailHeldByOtherPool {
+	if w.Detail == DetailHeldByOtherPool {
 		w.HeldBy = g.sets[b].holder
 	}
 }
@@ -334,7 +335,7 @@ func (g *generation) unservedDetail(b *book) string {
 	case g.stopping:
 		return DetailPoolStopping
 	case !g.connected(&s.scope.cfg.Place):
-		return DetailNotConnected
+		return g.noKey()
 	case s.scope.public:
 		return detailPublic
 	case s.lost && s.scope.ensureErr != nil:
@@ -342,7 +343,7 @@ func (g *generation) unservedDetail(b *book) string {
 	case s.lost:
 		return detailScaleSetLost
 	case s.held:
-		return detailHeldByOtherPool
+		return DetailHeldByOtherPool
 	case !s.scope.private():
 		return DetailVisibilityUnproved
 	case s.strange(g.now()):
@@ -362,11 +363,15 @@ func (g *generation) unensured() []Waiting {
 			if !sc.cfg.Serves(pr.Name) || g.bookOf(sc.cfg.Key, pr.Name) != nil {
 				continue
 			}
+			detail := g.noKey()
+			if g.connected(&sc.cfg.Place) {
+				detail = sc.unensuredDetail(pr.Name)
+			}
 			jobs, unsure := sc.jobsOf(pr.Name)
 			for _, job := range append(jobs, unsure...) {
 				out = append(out, Waiting{
 					Scope: sc.cfg.Key, Repo: job.Repo, Profile: pr.Name, Created: job.Created, Name: job.Name, RunID: job.RunID,
-					Reason: jobScopeNotServed, Detail: sc.unensuredDetail(pr.Name),
+					Reason: jobScopeNotServed, Detail: detail,
 				})
 			}
 		}
