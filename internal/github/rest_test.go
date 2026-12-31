@@ -46,12 +46,8 @@ func TestNewTransport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := ""; u != nil {
-			if got = u.String(); got != want {
-				t.Errorf("the proxy is %q, want %q", got, want)
-			}
-		} else if want != "" {
-			t.Errorf("no proxy, want %q", want)
+		if (u == nil) != (want == "") || u != nil && u.String() != want {
+			t.Errorf("the proxy is %v, want %q", u, want)
 		}
 		if c := tr.TLSClientConfig; c.RootCAs != nil || c.InsecureSkipVerify || c.MinVersion != tls.VersionTLS12 {
 			t.Errorf("TLS config = %+v, want the system trust store, verification on, TLS 1.2 or newer", c)
