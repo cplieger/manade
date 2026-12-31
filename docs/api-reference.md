@@ -7044,7 +7044,7 @@ Every error code
 
 | Code | Status | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
-| `access_all_elevated` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Name the repositories one by one\: a kind of job with more than the usual rights serves nobody else. |
+| `access_all_elevated` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Name the repositories or the accounts\: a kind of job with more than the usual rights serves nobody else. |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
 | `account_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the accounts, and name one of them. One that is missing there is read once a key for GitHub reaches it. |
 | `account_not_reached` | 409 | yes | no | | [`Envelope.account_not_reached`](#shape-envelopeaccount_not_reached) | Where detail has a problem, GitHub refuses the key there, so repair that first. Else choose an account that the key lists in also\_reaches. |
