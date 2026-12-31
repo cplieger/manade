@@ -20,7 +20,8 @@ type Dials struct {
 
 // Dial is the text of the target name, which is host:port, with the addresses found.
 func Dial(name string, found []netip.Addr) string {
-	text := []string{name}
+	text := make([]string, 1, 1+len(found))
+	text[0] = name
 	for _, a := range found {
 		text = append(text, a.String())
 	}
