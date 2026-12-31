@@ -20,10 +20,11 @@ type Dials struct {
 
 // Dial is the text of the target name, which is host:port, with the addresses found.
 func Dial(name string, found []netip.Addr) string {
+	text := []string{name}
 	for _, a := range found {
-		name += " " + a.String()
+		text = append(text, a.String())
 	}
-	return name
+	return strings.Join(text, " ")
 }
 
 // ParseDial reads a target of Dials: an address, or a name with its addresses, none before
@@ -38,7 +39,7 @@ func ParseDial(text string) (t Target, name, ok bool) {
 		return Target{}, false, false
 	}
 	t.Port = port
-	for _, a := range strings.Fields(rest) {
+	for _, a := range strings.FieldsSeq(rest) {
 		if at, err := netip.ParseAddr(a); err == nil {
 			t.Addrs = append(t.Addrs, at)
 		}
