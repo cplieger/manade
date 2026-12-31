@@ -61,12 +61,6 @@ const (
 	codeBackupFailed         ConditionCode = backup.CondFailed
 	codeBackupLate           ConditionCode = backup.CondLate
 	codeBackupOldStay        ConditionCode = backup.CondOldStay
-	codeRootExpiring         ConditionCode = "tls_root_expiring"
-	codeReissueFailed        ConditionCode = "tls_reissue_failed"
-	codeLeafUnwritten        ConditionCode = "tls_leaf_file_unwritten"
-	codeCandidateRootInvalid ConditionCode = "tls_candidate_root_invalid"
-	codeFilesFailing         ConditionCode = "tls_files_failing"
-	codeFilesExpiring        ConditionCode = "tls_files_expiring"
 )
 
 // What an id names.
@@ -83,25 +77,23 @@ const (
 
 // The facts.
 const (
-	factReason      = "reason"
-	factWaiting     = "waiting_count"
-	factFaults      = "fault_count"
-	factFields      = "field_count"
-	factRights      = "rights"
-	factState       = "state"
-	factKind        = "kind"
-	factNumber      = "number"
-	factReadAt      = "read_at"
-	factNotAfter    = "not_after_at"
-	factRunner      = "runner"
-	factFingerprint = "root_fingerprint"
-	factInUse       = "in_use_bytes"
-	factMax         = "max_bytes"
-	factFree        = "free_bytes"
-	factFile        = "file"
-	factLog         = "log_bytes"
-	factGoodAt      = "last_good_at"
-	factLimits      = "limits"
+	factReason   = "reason"
+	factWaiting  = "waiting_count"
+	factFaults   = "fault_count"
+	factFields   = "field_count"
+	factRights   = "rights"
+	factState    = "state"
+	factKind     = "kind"
+	factNumber   = "number"
+	factReadAt   = "read_at"
+	factNotAfter = "not_after_at"
+	factRunner   = "runner"
+	factInUse    = "in_use_bytes"
+	factMax      = "max_bytes"
+	factFree     = "free_bytes"
+	factLog      = "log_bytes"
+	factGoodAt   = "last_good_at"
+	factLimits   = "limits"
 )
 
 // The reasons of codeProfileNotReady beside a host's own.

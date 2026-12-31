@@ -51,6 +51,9 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stderr))
 }
 
+// appName is what files, certificates and the log call manade.
+const appName = "manade"
+
 // The commands. verbHealth is the container healthcheck of each role.
 const (
 	verbHealth       = "health"

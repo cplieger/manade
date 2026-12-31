@@ -147,7 +147,7 @@ func TestOldBackupsAskForTheSetupCode(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer source.close(t.Context())
-			if _, _, err = p.api(t.Context(), run, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{nil, source}, Joining: &enrol.Enrol{}, Status: &status.Watch{}}); err != nil {
+			if _, err = p.api(t.Context(), run, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{nil, source}, Joining: &enrol.Enrol{}, Status: &status.Watch{}}); err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = p.close(t.Context()) }()

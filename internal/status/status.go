@@ -3,7 +3,6 @@ package status
 import (
 	"cmp"
 	"context"
-	"encoding/hex"
 	"maps"
 	"slices"
 	"strconv"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -34,8 +32,8 @@ type Facts struct {
 	Reach map[string]*filesafe.Reach
 	// Backups is how the backups of the store stand.
 	Backups backup.State
-	// Certs is nil where the API has none.
-	Certs *httpserver.CertFacts
+	// Ports are the conditions of the API's ports.
+	Ports []health.Condition
 	Pool  pool.Snapshot
 	// ListenerDown says that machines on other computers should be able to connect and
 	// cannot.
@@ -208,7 +206,7 @@ func (f *Facts) excused(stopped map[string][]config.Finding) map[string]bool {
 // derive answers what else is wrong by f. A condition whose beginning f does not know has
 // none.
 func derive(f *Facts) conditions {
-	cs, stopped := conditions{}, Stopped(f.Known)
+	cs, stopped := conditions(slices.Clone(f.Ports)), Stopped(f.Known)
 	cs.hosts(f)
 	cs.gitHub(f.Known)
 	cs.settings(f.Known, stopped)
@@ -216,9 +214,6 @@ func derive(f *Facts) conditions {
 	cs.files(f.Files)
 	cs.folders(f.Reach)
 	cs.backups(&f.Backups)
-	if f.Certs != nil {
-		cs.certs(f.Certs)
-	}
 	if f.ListenerDown {
 		cs.add(codeHostListenerDown, "", time.Time{})
 	}
@@ -636,32 +631,6 @@ func (cs *conditions) files(files map[string]sqlitestore.State) {
 			case codeStoreLogLong:
 				facts.SetNumber(factLog, float64(s.LogBytes))
 			}
-		}
-	}
-}
-
-func (cs *conditions) certs(c *httpserver.CertFacts) {
-	if !c.RootFinalWindowSince.IsZero() {
-		f := cs.add(codeRootExpiring, "", c.RootFinalWindowSince)
-		f.SetInstant(factNotAfter, c.RootNotAfter)
-		f.SetText(factFingerprint, health.Text(hex.EncodeToString(c.RootFingerprint[:])))
-	}
-	if !c.FilesFailedSince.IsZero() {
-		f := cs.add(codeFilesFailing, "", c.FilesFailedSince)
-		if e := c.FilesError; e != nil {
-			f.SetText(factFile, health.Text(e.File))
-			f.SetText(factReason, health.Text(e.Reason.String()))
-		}
-	}
-	if !c.FilesExpiringSince.IsZero() {
-		cs.add(codeFilesExpiring, "", c.FilesExpiringSince).SetInstant(factNotAfter, c.FilesNotAfter)
-	}
-	for _, x := range []struct {
-		since time.Time
-		code  ConditionCode
-	}{{c.ReissueFailedSince, codeReissueFailed}, {c.LeafFileUnwrittenSince, codeLeafUnwritten}, {c.CandidateInvalidSince, codeCandidateRootInvalid}} {
-		if !x.since.IsZero() {
-			cs.add(x.code, "", x.since)
 		}
 	}
 }

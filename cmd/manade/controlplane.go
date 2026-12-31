@@ -61,8 +61,6 @@ var (
 	listenHosts = hostlink.ListenSocket
 	listenAdmin = ownersock.Listen
 	listenTLS   = httpserver.Listen
-	listenAPI   = httpserver.ListenTLS
-	listenPlain = httpserver.Listen
 	runOps      = httpserver.RunWithOps
 	connect     = github.Connection
 	drainHook   = func() {}
@@ -128,7 +126,7 @@ var bootEvery = 150 * time.Second
 // on, and once the first look at the hosts has ended. A store that cannot open is no start
 // any more, and says so itself. The function it answers ends that.
 func sayStart(ctx context.Context, log *slog.Logger, h interface{ booted() (yes, never bool) }) (stop func()) {
-	lifecycle.Begin(log, "manade", version)
+	lifecycle.Begin(log, appName, version)
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -188,7 +186,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 		r.log.Error("store.files.in_use", "detail", "another program has the store open, so this one does not start", "folder", folder, "error", err)
 		return 1
 	case errors.Is(err, sqlitestore.ErrNotMounted):
-		r.log.Error("store.folder.not_mounted", "folder", r.cfg.DataDir, "detail", storecmd.Explain("manade", err))
+		r.log.Error("store.folder.not_mounted", "folder", r.cfg.DataDir, "detail", storecmd.Explain(appName, err))
 		return 1
 	case err != nil && ctx.Err() != nil: // a stop says nothing about the files
 		return 0
@@ -209,7 +207,7 @@ func servePool(ctx context.Context, r *cpRun) int {
 // as they were.
 func outage(ctx context.Context, r *cpRun, folder string, err error) int {
 	r.log.Error("store.files.open_failed", "detail", "nothing is served until the store is repaired or replaced and the control plane restarts",
-		"folder", folder, "error", err, "ops", r.ops.String(), "help", storecmd.Explain("manade", err))
+		"folder", folder, "error", err, "ops", r.ops.String(), "help", storecmd.Explain(appName, err))
 	r.health.outage(err)
 	<-ctx.Done()
 	r.health.beginDrain()
@@ -277,7 +275,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	var ports *apiPorts
 	watch := &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
 		return factsNow(ctx, st, &status.Facts{
-			Certs: ports.facts(), Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(), APIClosed: !ports.serving(),
+			Ports: ports.conditions(), Backups: saved.State(time.Now()), Pool: reg.Snapshot(), ListenerDown: r.tls != nil && !hosts.serving(), APIClosed: !ports.serving(),
 		})
 	}}
 	ports, err = openAPI(ctx, r, st, secrets, saved, &api.Options{GitHub: source, Pool: poolNow{reg, source}, Joining: hosts.enrol, Status: watch, Started: time.Now()})
@@ -287,7 +285,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	}
 	defer ports.end(ctx, r.log)
 	keeper := history.NewHousekeeper(st, ports.whileServing(source.config.Load), r.log)
-	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: "manade", Accounts: ports.accounts, Logger: r.log}))
+	adm := httpserver.New(accessadmin.Handler(accessadmin.Config{Program: appName, Accounts: ports.accounts, Logger: r.log}))
 	adm.ConnContext = ownersock.ConnContext
 	r.metrics.Ready(&obs.Sources{Pool: reg.Snapshot, Store: st, Conditions: watch.All, Housekeeping: keeper.Due})
 	r.health.ready(&cpParts{store: st, hosts: health.SignalFunc(hosts.accepting), serving: health.SignalFunc(hosts.serving), api: health.SignalFunc(ports.serving), pool: reg.Health, recorder: rec, housekeeper: keeper, accounts: source})
