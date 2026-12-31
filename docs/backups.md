@@ -82,6 +82,7 @@ The backup brings back the kinds of job, the repositories and accounts that mana
 What stays as it is today:
 
 - your account, your password and the API keys
+- the address of manade, the trusted proxies and the other [settings of the sign-in](configuration.md#the-sign-in-and-the-way-in). When you read one of their sections, `offered` has the values of the backup, and you save them if you want them
 - the keys for GitHub
 - the machines and their settings
 - the list of who did what, and the finished jobs
