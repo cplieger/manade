@@ -7553,6 +7553,9 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "time_zone": {
+            "type": "string"
+          },
           "version": {
             "type": "string"
           }
@@ -62270,7 +62273,7 @@
     },
     "/api/status": {
       "get": {
-        "description": "Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.",
+        "description": "Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.",
         "operationId": "status.get",
         "responses": {
           "200": {

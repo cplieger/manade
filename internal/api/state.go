@@ -25,7 +25,7 @@ func state(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 	return []httpwire.Endpoint{
 		{
 			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: scoped(access.RightView), Owners: owners, Changes: []string{listStatus},
-			Summary: "Read what is wrong now", Description: "Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.",
+			Summary: "Read what is wrong now", Description: "Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.",
 			Response: reflect.TypeFor[wire.StatusView](),
 		},
 		{
@@ -48,10 +48,17 @@ func statusNow(ctx context.Context, o *Options) (wire.StatusView, error) {
 	if err != nil {
 		return wire.StatusView{}, err
 	}
+	zone, err := o.Store.Zone(ctx)
+	if err != nil {
+		return wire.StatusView{}, err
+	}
 	snap := o.Pool.Snapshot()
 	v := wire.StatusView{
 		StartedAt: o.Started, Version: o.Version, Conditions: now, Running: snap.Revision == set.Revision,
 		Jobs: wire.JobCounts{Running: count(len(snap.Busy)), Waiting: count(len(snap.Waiting))},
+	}
+	if name := zone.String(); name != "Local" { // the container has a clock without a name
+		v.TimeZone = name
 	}
 	o.seen.look(listStatus, v)
 	return v, nil

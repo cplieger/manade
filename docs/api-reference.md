@@ -7156,7 +7156,7 @@ Errors of status.codes.all
 
 Read what is wrong now
 
-Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, and the version that runs. An empty list of conditions says that all is well.
+Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.
 
 Access\: an API key with scope `view`
 
@@ -10547,6 +10547,7 @@ Members of StatusView
 | `jobs` | [`JobCounts`](#shape-jobcounts) | yes | |
 | `running` | boolean | yes | |
 | `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `time_zone` | string | no | |
 | `version` | string | yes | |
 
 ### Shape `StepUpCodeRequest`
