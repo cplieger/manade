@@ -448,7 +448,14 @@ func TestAFileIsCheckedBeforeItComesIn(t *testing.T) {
 		}
 		return says
 	}
+	changes := func() string {
+		return a.serve(a.request(t, http.MethodGet, "/settings/changes", "")).Body.String()
+	}
+	before := changes()
 	says := check()
+	if now := changes(); now != before {
+		t.Errorf("the check stands in the history: %s", now)
+	}
 	if len(says.Changed["hosts"]) == 0 || !slices.Contains(says.Changed["history"], "runs_days") || len(says.Changed) != 2 {
 		t.Errorf("the check names %v, want the machines and the days of the history", says.Changed)
 	}
