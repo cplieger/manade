@@ -39,7 +39,7 @@ For a second machine on the same computer, add it with [`hosts.create`](api-refe
 
 The machine connects to manade, so only manade needs an open port.
 
-1. In the start file of manade, open the port `"29262:29262"`, then run `docker compose up -d`. The example has it as a comment.
+1. In the start file of manade, add the port `"29262:29262"`, then run `docker compose up -d`.
 2. Set `host_address` with [`settings.installation.save`](api-reference.md#put-apisettingsinstallation-settingsinstallationsave). It is the address of manade as the other computer sees it, by number or by name, with the port. Examples are `192.0.2.10:29262` and `manade.example:29262`.
 3. Add the machine with `hosts.create`.
 4. Make a join code with [`hosts.join`](api-reference.md#post-apihostsnamejoin-hostsjoin). You see it once. It works once and for 10 minutes.

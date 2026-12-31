@@ -79,7 +79,7 @@ The `id` is `manade` for the settings and the history, or `accounts` for the peo
 | `store_unreadable` | manade cannot read its data, so nobody knows what else is wrong. The API cannot answer | Read the log and check the disk that holds `DATA_DIR` |
 | `store_end_unknown` | manade does not know whether its last save is on the disk. It ends, and Docker starts it again | Nothing, if the code goes away. If it comes back, check the disk |
 | `store_saves_failing` | The disk has refused every save for 2 minutes or longer | Free some space, and check that the disk is not read-only |
-| `store_damaged` | The nightly check found damage in a file | [Bring back a backup](#bring-back-a-backup) from before the damage |
+| `store_damaged` | The nightly check found damage in a file | [Bring back a backup](backups.md#bring-back-a-backup) from before the damage |
 | `store_disk_low` (warning) | The disk has less free space than the file is large, or less than 256 MB. An update or a backup may not fit | Free some space on the disk that holds `DATA_DIR` |
 | `store_log_long` (warning) | The write log of a file is longer than 64 MB. A read stays open, or the disk is slow | If the code stays, restart manade |
 | `backup_folder_gone` | The folder for the backups is not there, so manade makes none | Mount the share again, or choose another folder with [`backups.move`](api-reference.md#post-apibackupsmove-backupsmove) |
@@ -174,19 +174,6 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`).
 manade and each machine write logfmt lines to standard error, in UTC. `docker logs manade` shows them. The message of a line is a name such as `pool.host.ready`, and `detail` says in words what it means. The level is `info` at first. Change it for manade with [`settings.log.save`](api-reference.md#put-apisettingslog-settingslogsave), and for a machine with `LOG_LEVEL` in its start file.
 
 No alert rule reads the log. Search it for the names on this page, or for `level=ERROR`.
-
-## Bring back a backup
-
-What was saved since the backup is then no longer in use. manade sets it aside.
-
-If you can sign in, use [`backups.restore`](api-reference.md#post-apibackupsrestore-backupsrestore). If manade does not start, do it on the server, in the folder of the start file:
-
-1. Run `docker compose stop manade`.
-2. Run `docker compose run --rm manade store backups` to list the backups.
-3. Run `docker compose run --rm manade store restore NAME` with a name from the list.
-4. Run `docker compose up -d`.
-
-`docker compose run --rm manade store back` returns to the state before the restore.
 
 ## Knowing the app is alive
 
