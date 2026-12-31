@@ -424,8 +424,10 @@ func (g *generation) planListed(i int, lr *hostapi.Runner, inst string, begin ui
 	case hostapi.StateFailed:
 		return &action{kind: actFail, b: b, r: r, lr: *lr}
 	case hostapi.StateRunning:
-		if lr.Ran > 0 { // else the time before its container started would count
-			r.created = g.now().Add(-ranFor(lr))
+		// Only later, which leaves out the time before the container started: a clock of
+		// the host that jumps ahead would end a job that has just begun.
+		if from := g.now().Add(-ranFor(lr)); lr.Ran > 0 && from.After(r.created) {
+			r.created = from
 		}
 		return g.judgeRunning(b, r, lr, spare[r])
 	default:
@@ -452,7 +454,10 @@ func (g *generation) planUnheld(i int, b *book, lr *hostapi.Runner, inst string,
 		g.log.Warn("pool.runner.outlived", "detail", "no scale set of the settings holds it and it passed its max_lifetime_ms, so it is removed", "host", g.hosts[i].cfg.Name,
 			"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
 		return &action{kind: actStray, lr: *lr}
-	case st.recheck && (!st.busy || g.scopeConfig(lr.Scope) != nil) && lr.State == hostapi.StateRunning:
+	case !st.recheck || lr.State != hostapi.StateRunning:
+	case st.busy && g.scopeConfig(lr.Scope) == nil: // its key went, so nobody can be asked
+		g.sayHeld(i, lr)
+	default:
 		return &action{kind: actAdopt, b: b, lr: *lr, inst: inst, begin: begin}
 	}
 	return nil
