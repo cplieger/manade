@@ -471,6 +471,14 @@ func TestAStartKnowsWhereTheControlPlaneWas(t *testing.T) {
 	v4, v6, next := netip.MustParseAddr("10.0.0.8"), netip.MustParseAddr("fd00::8"), netip.MustParseAddr("10.0.0.9")
 	l.found(t.Context(), "cp.example:7464", []netip.Addr{v4, v6}, true)
 	l.found(t.Context(), "cp.example:7464", []netip.Addr{next}, false)
+	l.mu.Lock() // as after a write that failed
+	l.id.Addresses = nil
+	if err := writeIdentity(t.Context(), l.path, l.id); err != nil {
+		t.Fatal(err)
+	}
+	l.mu.Unlock()
+	l.found(t.Context(), "cp.example:7464", []netip.Addr{v4, v6}, true)
+	l.found(t.Context(), "cp.example:7464", []netip.Addr{next}, false)
 	again, err := newLink(t.Context(), l.self, l.path, nil)
 	if err != nil {
 		t.Fatal(err)

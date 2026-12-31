@@ -361,10 +361,9 @@ func (l *link) found(ctx context.Context, addr string, addrs []netip.Addr, prove
 	if n.addrs = addrs; proven {
 		n.proven = renewed(n.proven, addrs)
 	}
-	saved := slices.Equal(n.proven, l.names[addr].proven)
 	l.names[addr] = n
 	changed := l.withFound(addr) != before
-	if !saved && l.id != nil {
+	if proven && l.id != nil && !slices.Equal(n.proven, l.id.Addresses[addr]) { // also after a write that failed
 		next := *l.id
 		next.Addresses = l.provenOf(next.Newest, next.LastGood, addr)
 		l.writeLocked(ctx, &next, "addresses of the control plane's name")
