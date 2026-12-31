@@ -51,21 +51,11 @@ var discardDelays = []time.Duration{time.Second, 2 * time.Second}
 var sleep = httpclient.SleepCtx
 
 // NewTransport builds the transport every GitHub request uses: the system
-// trust store, TLS 1.2 or newer, and proxy, GITHUB_PROXY's URL, as the
-// only proxy. The environment's proxy variables are never read, so no
-// process-wide setting can send GitHub traffic where the config does not.
-func NewTransport(proxy masked.Secret) (*http.Transport, error) {
-	t := httpclient.Transport()
-	t.Proxy = nil
-	if !proxy.IsZero() {
-		u, err := config.ParseProxy(proxy.Reveal())
-		if err != nil {
-			return nil, fmt.Errorf("github: transport: GITHUB_PROXY: %w", err)
-		}
-		t.Proxy = http.ProxyURL(u)
-	}
+// trust store, TLS 1.2 or newer, and proxy, the control plane's way out.
+func NewTransport(proxy func(*http.Request) (*url.URL, error)) *http.Transport {
+	t := httpclient.Transport(httpclient.WithProxy(proxy))
 	t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-	return t, nil
+	return t
 }
 
 // REST is one credential's REST side: it makes each scope's token source
@@ -87,23 +77,34 @@ func NewREST(gh *Key, tr http.RoundTripper, rec Recorder, log *slog.Logger) *RES
 	return newREST(gh, tr, apiBase, rec, log)
 }
 
-// Connection is forgeapi's github.com connection with no credential, through
-// proxy where it is set. forgeapi refuses a proxy URL carrying a
+// Connection is forgeapi's github.com connection with no credential, by the proxy
+// that proxy names for GitHub's API. forgeapi refuses a proxy URL carrying a
 // login, so the login moves to ProxyUsername and ProxyPassword.
-func Connection(proxy masked.Secret, log *slog.Logger) (forgeapi.Connection, []forgeapi.Option) {
-	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub, Proxy: proxy.Reveal()}
-	if u, err := config.ParseProxy(conn.Proxy); err == nil && u.User != nil {
-		conn.ProxyUsername = u.User.Username()
-		if p, ok := u.User.Password(); ok {
-			conn.ProxyPassword = masked.NewSecret(p)
+func Connection(proxy func(*http.Request) (*url.URL, error), log *slog.Logger) (forgeapi.Connection, []forgeapi.Option, error) {
+	conn := forgeapi.Connection{WebBaseURL: "https://github.com", Family: forgeapi.FamilyGitHub}
+	api, err := url.Parse(apiBase)
+	if err != nil {
+		return conn, nil, err
+	}
+	u, err := proxy(&http.Request{URL: api})
+	if err != nil {
+		return conn, nil, errors.New("github: the proxy of the environment cannot be used") // err can hold its password
+	}
+	if u != nil {
+		out := *u
+		if out.User != nil {
+			conn.ProxyUsername = out.User.Username()
+			if p, ok := out.User.Password(); ok {
+				conn.ProxyPassword = masked.NewSecret(p)
+			}
+			out.User = nil
 		}
-		u.User = nil
-		conn.Proxy = u.String()
+		conn.Proxy = out.String()
 	}
 	// GitHub is known by its certificate and no redirect leaves it, so its address may
 	// be one of a relay in the house: a VPN's, or 127.0.0.2 on some of GitHub's own
 	// runners.
-	return conn, []forgeapi.Option{forgeapi.WithLogger(log), forgeapi.WithPrivateAddresses(true)}
+	return conn, []forgeapi.Option{forgeapi.WithLogger(log), forgeapi.WithPrivateAddresses(true)}, nil
 }
 
 func newREST(gh *Key, tr http.RoundTripper, api string, rec Recorder, log *slog.Logger) *REST {

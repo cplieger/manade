@@ -1,6 +1,8 @@
 package config
 
 import (
+	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -10,7 +12,7 @@ import (
 func clearControlPlaneEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
-		"DATA_DIR", "LOG_LEVEL", "GITHUB_PROXY", "OPS_LISTEN_ADDR", "ALLOWED_HOSTS",
+		"DATA_DIR", "LOG_LEVEL", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "OPS_LISTEN_ADDR", "ALLOWED_HOSTS",
 		"HOSTS_LISTEN_ADDR", "KEY_PATH",
 	} {
 		t.Setenv(key, "")
@@ -179,33 +181,47 @@ func TestLoadControlPlaneRefusesARelativeDataDir(t *testing.T) {
 	}
 }
 
+// The way out follows the three variables that every program takes.
 func TestLoadControlPlaneProxy(t *testing.T) {
-	for _, want := range []string{"", "http://proxy.lan:3128"} {
-		clearControlPlaneEnv(t)
-		t.Setenv("GITHUB_PROXY", want)
-		if cp, err := LoadControlPlane(); err != nil || cp.Proxy.Reveal() != want {
-			t.Errorf("LoadControlPlane() with the proxy %q = %+v, %v", want, cp, err)
-		}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"none":                  {nil, ""},
+		"for https":             {map[string]string{"HTTPS_PROXY": "http://ci:pass@proxy.lan:3128"}, "http://ci:pass@proxy.lan:3128"},
+		"small letters first":   {map[string]string{"HTTPS_PROXY": "http://one.lan:3128", "https_proxy": "http://two.lan:3128"}, "http://two.lan:3128"},
+		"for http alone":        {map[string]string{"HTTP_PROXY": "http://proxy.lan:3128"}, ""},
+		"not for GitHub's name": {map[string]string{"HTTPS_PROXY": "http://proxy.lan:3128", "NO_PROXY": "github.com"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clearControlPlaneEnv(t)
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			cp, err := LoadControlPlane()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if u, err := cp.Proxy(&http.Request{URL: &url.URL{Scheme: "https", Host: "api.github.com"}}); err != nil {
+				t.Error(err)
+			} else if u != nil {
+				got = u.String()
+			}
+			if got != tc.want {
+				t.Errorf("GitHub is called by %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
+// A proxy that cannot be one ends the start, and no error quotes it: it can hold a password.
 func TestLoadControlPlaneRefusesAProxy(t *testing.T) {
-	for _, raw := range []string{"socks5://p:1080", "http://p:3128/x"} {
+	for _, raw := range []string{"ftp://user:hunter2@p:21", "http://user:hunter2@p:3128/x", "user:hunter2@"} {
 		clearControlPlaneEnv(t)
-		t.Setenv("GITHUB_PROXY", raw)
-		_, err := LoadControlPlane()
-		if want := "GITHUB_PROXY: want an http:// or https:// proxy URL"; err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("LoadControlPlane() with %s = %v, want %q", raw, err, want)
+		t.Setenv("HTTPS_PROXY", raw)
+		if _, err := LoadControlPlane(); err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("LoadControlPlane() = %v, want a refusal that names HTTPS_PROXY and not its value", err)
 		}
-	}
-}
-
-// A proxy password never reaches an error.
-func TestLoadControlPlaneProxyErrorHidesItsValue(t *testing.T) {
-	clearControlPlaneEnv(t)
-	t.Setenv("GITHUB_PROXY", "ftp://user:hunter2@p:21")
-	_, err := LoadControlPlane()
-	if err == nil || strings.Contains(err.Error(), "hunter2") {
-		t.Errorf("LoadControlPlane() = %v, want a refusal that does not quote the value", err)
 	}
 }

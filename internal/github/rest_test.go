@@ -7,13 +7,11 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
-	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/manade/internal/config"
 )
@@ -22,99 +20,65 @@ var patLayout = []config.Scope{
 	served("acme/app", "small", "wide"), grouped("CI", served("acme", "wide")),
 }
 
-func TestNewTransportFailsClosed(t *testing.T) {
-	t.Setenv("HTTPS_PROXY", "http://env-proxy.invalid:3128")
-	const proxy = "http://proxy.invalid:3128"
-	for _, tc := range []struct{ name, proxy, want string }{
-		{name: "direct", proxy: "", want: ""},
-		{name: "githubProxy", proxy: proxy, want: proxy},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tr, err := NewTransport(masked.NewSecret(tc.proxy))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got string
-			if tr.Proxy != nil {
-				u, err := tr.Proxy(&http.Request{URL: &url.URL{Scheme: "https", Host: "api.github.com"}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				got = u.String()
-			}
-			if got != tc.want {
-				t.Errorf("proxy = %q, want %q: the environment's proxy is never read", got, tc.want)
-			}
-			if c := tr.TLSClientConfig; c.RootCAs != nil || c.InsecureSkipVerify || c.MinVersion != tls.VersionTLS12 {
-				t.Errorf("TLS config = %+v, want the system trust store, verification on, TLS 1.2 or newer", c)
-			}
-		})
+// wayOut is the control plane's way out where HTTPS_PROXY is proxy.
+func wayOut(t *testing.T, proxy string) func(*http.Request) (*url.URL, error) {
+	t.Helper()
+	way, err := httpclient.ProxyFunc("", proxy, "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Run("refusesUntrustedCertificate", func(t *testing.T) {
-		f := newFake(t)
-		tr, err := NewTransport(masked.Secret{})
+	return way
+}
+
+// Only the way out that it is given counts, and GitHub is known by its certificate.
+func TestNewTransport(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://env-proxy.invalid:3128")
+	for _, want := range []string{"", "http://proxy.invalid:3128"} {
+		tr := NewTransport(wayOut(t, want))
+		u, err := tr.Proxy(&http.Request{URL: &url.URL{Scheme: "https", Host: "api.github.com"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, f.srv.URL, http.NoBody)
-		if resp, err := (&http.Client{Transport: tr}).Do(req); err == nil {
-			_ = resp.Body.Close()
-			t.Error("a server outside the system trust store was accepted")
+		if got := ""; u != nil {
+			if got = u.String(); got != want {
+				t.Errorf("the proxy is %q, want %q", got, want)
+			}
+		} else if want != "" {
+			t.Errorf("no proxy, want %q", want)
 		}
-	})
-}
-
-// A proxy GITHUB_PROXY's rule refuses builds no transport, and the error
-// keeps its password out.
-func TestNewTransportRefusesABadProxy(t *testing.T) {
-	const password = "proxy-pass-for-the-leak-check"
-	tr, err := NewTransport(masked.NewSecret("ftp://ci:" + password + "@proxy.lan:21"))
-	if err == nil || tr != nil {
-		t.Fatalf("NewTransport = %v, %v; want no transport and an error", tr, err)
+		if c := tr.TLSClientConfig; c.RootCAs != nil || c.InsecureSkipVerify || c.MinVersion != tls.VersionTLS12 {
+			t.Errorf("TLS config = %+v, want the system trust store, verification on, TLS 1.2 or newer", c)
+		}
 	}
-	if strings.Contains(err.Error(), password) {
-		t.Errorf("the error quotes the proxy's password: %v", err)
+	f := newFake(t)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, f.srv.URL, http.NoBody)
+	if resp, err := (&http.Client{Transport: NewTransport(wayOut(t, ""))}).Do(req); err == nil {
+		_ = resp.Body.Close()
+		t.Error("a server outside the system trust store was accepted")
 	}
 }
 
-// GITHUB_PROXY is any http or https proxy URL, so an App credential must
-// start behind a LAN proxy as a PAT does.
-func TestNewRESTAppBehindPrivateProxy(t *testing.T) {
-	cfg, gh := load(t, true, appLayout)
-	log := slog.New(slog.DiscardHandler)
-	for _, tc := range []struct{ name, proxy string }{
-		{name: "privateAddress", proxy: "http://10.1.2.3:3128"},
-		{name: "singleLabel", proxy: "http://proxy:3128"},
-		{name: "withLogin", proxy: "http://ci:proxy-pass@proxy.lan:3128"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			proxy := masked.NewSecret(tc.proxy)
-			tr, err := NewTransport(proxy)
-			if err != nil {
-				t.Fatal(err)
-			}
-			withProxy := *gh
-			withProxy.Connection, withProxy.Options = Connection(proxy, log)
-			r := NewREST(&withProxy, tr, nil, log)
-			if _, err := r.auth.source(&scope(t, cfg, "acme/app").Place); err != nil {
-				t.Errorf("a token source behind %s: %v, want the App's token source built", tc.proxy, err)
-			}
-		})
-	}
-}
-
-// The connection is GitHub's and nobody else's, behind GITHUB_PROXY or not, and it
-// is reached at whatever address the house's resolver gives.
+// The connection is GitHub's and nobody else's, behind a proxy or not, and it is reached
+// at whatever address the house's resolver gives. An App works behind a proxy in the house
+// too, and the proxy's login stands beside its address, where no log shows it.
 func TestConnectionIsGitHubsAtAnyAddress(t *testing.T) {
 	_, gh := load(t, true, appLayout)
-	for _, proxy := range []string{"", "http://10.1.2.3:3128"} {
-		conn, opts := Connection(masked.NewSecret(proxy), slog.New(slog.DiscardHandler))
-		if conn.WebBaseURL != "https://github.com" {
-			t.Errorf("behind %q the connection is %s's, want GitHub's", proxy, conn.WebBaseURL)
+	for _, tc := range []struct{ proxy, address, user, password string }{
+		{},
+		{proxy: "http://10.1.2.3:3128", address: "http://10.1.2.3:3128"},
+		{proxy: "http://proxy:3128", address: "http://proxy:3128"},
+		{proxy: "http://ci:proxy-pass@proxy.lan:3128", address: "http://proxy.lan:3128", user: "ci", password: "proxy-pass"},
+	} {
+		conn, opts, err := Connection(wayOut(t, tc.proxy), slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if conn.WebBaseURL != "https://github.com" || conn.Proxy != tc.address || conn.ProxyUsername != tc.user || conn.ProxyPassword.Reveal() != tc.password {
+			t.Errorf("by the proxy %q the connection is %s's by %q with the login %q, want GitHub's by %q with %q", tc.proxy, conn.WebBaseURL, conn.Proxy, conn.ProxyUsername, tc.address, tc.user)
 		}
 		conn.WebBaseURL = "https://127.0.0.2" // as a relay's address stands for GitHub's
 		if _, err := creds.NewAppSource(conn, gh.App, creds.AppSourceConfig{Installation: creds.InstallationOfOrg("acme"), Grant: creds.AppGrant{Permissions: orgGrant}}, opts...); err != nil {
-			t.Errorf("an address in the house behind %q = %v, want it taken", proxy, err)
+			t.Errorf("an address in the house by the proxy %q = %v, want it taken", tc.proxy, err)
 		}
 	}
 }

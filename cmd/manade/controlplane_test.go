@@ -302,7 +302,7 @@ func TestControlPlaneLogsNoCredential(t *testing.T) {
 	setProxy := func(t *testing.T, scheme string) (dataDir string) {
 		dataDir = t.TempDir()
 		t.Setenv("DATA_DIR", dataDir)
-		t.Setenv("GITHUB_PROXY", scheme+"://ci:"+password+"@proxy.lan:3128")
+		t.Setenv("HTTPS_PROXY", scheme+"://ci:"+password+"@proxy.lan:3128")
 		useSocket(t)
 		return dataDir
 	}
