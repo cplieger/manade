@@ -126,9 +126,9 @@ func (w *Watch) kept(f *Facts, err error) []health.Condition {
 		all.add(sqlitestore.CondDamaged, store.File, time.Time{})
 	}
 	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
-	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed), string(codeStoreUnreadable), sqlitestore.CondDamaged)
+	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed))
 	for _, c := range w.last {
-		if !slices.Contains(asked, c.Code) {
+		if !slices.Contains(asked, c.Code) && !slices.ContainsFunc(all, func(now health.Condition) bool { return now.Code == c.Code && now.ID == c.ID }) {
 			all = append(all, c)
 		}
 	}

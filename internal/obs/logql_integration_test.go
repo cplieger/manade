@@ -36,9 +36,8 @@ func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
 	h, _ := slogx.NewHandler(slogx.Options{Output: &out, Format: form})
 	args := w.fields
 	if w.msg == "controlplane.figures.measured" {
-		args = (&figures{}).after(&figures{})
-		for i := 0; i < len(args); i += 2 {
-			args[i+1] = w.figures[args[i].(string)]
+		for _, name := range []string{"poll_age_seconds", "queue_read_late_seconds", "reconcile_late_seconds", "housekeeping_late_seconds", "image_check_late_seconds", "head_wait_seconds", "assigned_unstarted", "runner_starts_failing"} {
+			args = append(args, name, w.figures[name])
 		}
 	}
 	slog.New(h).Info(w.msg, args...)
@@ -50,6 +49,11 @@ func measured(ago time.Duration, figures map[string]int64) wrote {
 	return wrote{msg: "controlplane.figures.measured", ago: ago, figures: figures}
 }
 
+// ended is a line about a runner that ended for reason so long ago, as internal/pool writes it.
+func ended(ago time.Duration, reason string) wrote {
+	return wrote{msg: "pool.runner.ended", ago: ago, fields: []any{"host", "nas", "reason", reason, "exit_code", 137}}
+}
+
 // condition is a line about a condition so long ago, as health.ConditionLog writes it.
 func condition(ago time.Duration, code string, level health.Level, standing int) wrote {
 	return wrote{msg: "condition.state.stands", ago: ago, fields: []any{"code", code, "id", "", "condition_level", string(level), "standing", standing, "stood_seconds", 60}}
@@ -59,18 +63,9 @@ func condition(ago time.Duration, code string, level health.Level, standing int)
 // where nothing is wrong, in both forms of the log.
 func TestEachRuleOverTheLogFires(t *testing.T) {
 	loki := startLoki(t)
-	well := []wrote{measured(time.Minute, map[string]int64{"runner_starts": 1, "completed_exits": 1})}
 	cases := map[string]struct{ wrong, right []wrote }{
-		"ManadeDown":        {[]wrote{measured(20*time.Minute, nil)}, well},
+		"ManadeDown":        {[]wrote{measured(20*time.Minute, nil)}, []wrote{condition(4*time.Minute, "store_unreadable", health.LevelProblem, 1)}},
 		"ManadeBootStalled": {[]wrote{{msg: "lifecycle.app.started", ago: time.Minute}}, []wrote{{msg: "lifecycle.app.started", ago: 2 * time.Minute}, {msg: "controlplane.service.started", ago: time.Minute}}},
-		"ManadeRunnerStartsFailing": {
-			[]wrote{measured(4*time.Minute, map[string]int64{"runner_start_errors": 2}), measured(time.Minute, nil)},
-			[]wrote{measured(4*time.Minute, map[string]int64{"runner_start_errors": 2}), measured(time.Minute, map[string]int64{"runner_starts": 1})},
-		},
-		"ManadeAssignedNotStarted": {
-			[]wrote{measured(time.Minute, map[string]int64{"assigned_unstarted": 1})},
-			[]wrote{measured(4*time.Minute, map[string]int64{"completed_exits": 1}), measured(time.Minute, map[string]int64{"assigned_unstarted": 1})},
-		},
 		"ManadeProblem": {
 			[]wrote{condition(12*time.Minute, "no_connection", health.LevelProblem, 1)},
 			[]wrote{condition(12*time.Minute, "no_connection", health.LevelProblem, 1), condition(time.Minute, "no_connection", health.LevelProblem, 0), condition(time.Minute, "backup_failed", health.LevelProblem, 1)},
@@ -79,7 +74,7 @@ func TestEachRuleOverTheLogFires(t *testing.T) {
 			[]wrote{condition(12*time.Minute, "backup_failed", health.LevelProblem, 1)},
 			[]wrote{condition(time.Minute, "no_connection", health.LevelProblem, 1), condition(time.Minute, "host_waits_for_jobs", health.LevelWarning, 1)},
 		},
-		"ManadeRunnerOOMKilled": {[]wrote{measured(50*time.Minute, map[string]int64{"oom_exits": 1}), measured(time.Minute, nil)}, well},
+		"ManadeRunnerOOMKilled": {[]wrote{ended(50*time.Minute, "oom")}, []wrote{ended(time.Minute, "completed")}},
 	}
 	for alert, late := range map[string]struct {
 		figure string
@@ -87,6 +82,7 @@ func TestEachRuleOverTheLogFires(t *testing.T) {
 	}{
 		"ManadePollStalled": {"poll_age_seconds", 300}, "ManadeQueueReadsStale": {"queue_read_late_seconds", 300}, "ManadeQueueBackedUp": {"head_wait_seconds", 1800},
 		"ManadeReconcileStalled": {"reconcile_late_seconds", 0}, "ManadeHousekeepingStalled": {"housekeeping_late_seconds", 3600}, "ManadeImageStale": {"image_check_late_seconds", 172800},
+		"ManadeRunnerStartsFailing": {"runner_starts_failing", 0}, "ManadeAssignedNotStarted": {"assigned_unstarted", 0},
 	} {
 		over, at := map[string]int64{late.figure: late.most + 1}, map[string]int64{late.figure: late.most}
 		cases[alert] = struct{ wrong, right []wrote }{[]wrote{measured(4*time.Minute, at), measured(time.Minute, over)}, []wrote{measured(4*time.Minute, over), measured(time.Minute, at)}}

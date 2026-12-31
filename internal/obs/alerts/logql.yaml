@@ -12,7 +12,7 @@ groups:
       - alert: ManadeDown
         expr: |
           absent_over_time({service_name="manade"}
-            |~ `controlplane.figures.measured|controlplane.service.still_starting|lifecycle.app.started` [15m])
+            |~ `controlplane.figures.measured|controlplane.service.still_starting|lifecycle.app.started|condition.state.` [15m])
         for: 5m
         labels:
           severity: critical
@@ -111,48 +111,36 @@ groups:
 
       - alert: ManadeRunnerStartsFailing
         expr: |
-          (sum(sum_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json runner_start_errors="runner_start_errors"
-            | unwrap runner_start_errors [15m])) > 0
-          unless
-          sum(sum_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json runner_starts="runner_starts"
-            | unwrap runner_starts [15m])) > 0)
+          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json runner_starts_failing="runner_starts_failing"
+            | unwrap runner_starts_failing [10m]) by () > 0
           or
-          (sum(sum_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt runner_start_errors
-            | unwrap runner_start_errors [15m])) > 0
-          unless
-          sum(sum_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt runner_starts
-            | unwrap runner_starts [15m])) > 0)
+          last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt runner_starts_failing
+            | unwrap runner_starts_failing [10m]) by () > 0
         for: 0m
         labels:
           severity: critical
         annotations:
           summary: "manade cannot start runners"
           description: >
-            Every start of a runner failed in the last 15 minutes, so jobs wait.
-            Docker refused the image or the container, or GitHub refused the
-            runner. The log names the machine and the kind of job.
+            Every start of a kind of job on a machine failed in the last 15
+            minutes. The machine refused the image or the container, or GitHub
+            refused the runner. The log names both.
 
       - alert: ManadeAssignedNotStarted
         expr: |
-          (last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json assigned_unstarted="assigned_unstarted"
+          last_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json assigned_unstarted="assigned_unstarted"
             | unwrap assigned_unstarted [10m]) by () > 0
-          unless
-          sum(sum_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json completed_exits="completed_exits"
-            | unwrap completed_exits [10m])) > 0)
           or
-          (last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt assigned_unstarted
+          last_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt assigned_unstarted
             | unwrap assigned_unstarted [10m]) by () > 0
-          unless
-          sum(sum_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt completed_exits
-            | unwrap completed_exits [10m])) > 0)
         for: 10m
         labels:
           severity: critical
         annotations:
           summary: "GitHub gave manade jobs that no runner took"
           description: >
-            Jobs that GitHub gave manade have waited 10 minutes for a runner,
-            and none has ended meanwhile. GET /api/jobs says what each one waits
+            For 10 minutes a job that GitHub gave manade had no runner, and no
+            other one of its kind ended. GET /api/jobs says what each job waits
             for.
 
       - alert: ManadeQueueBackedUp
@@ -174,11 +162,7 @@ groups:
 
       - alert: ManadeRunnerOOMKilled
         expr: |
-          sum(sum_over_time({service_name="manade"} |= `"msg":"controlplane.figures.measured"` | json oom_exits="oom_exits"
-            | unwrap oom_exits [1h])) > 0
-          or
-          sum(sum_over_time({service_name="manade"} |= `msg=controlplane.figures.measured` | logfmt oom_exits
-            | unwrap oom_exits [1h])) > 0
+          sum(count_over_time({service_name="manade"} |= `pool.runner.ended` |~ `"reason":"oom"|reason=oom ` [1h])) > 0
         for: 0m
         labels:
           severity: warning

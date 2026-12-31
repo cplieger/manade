@@ -546,6 +546,10 @@ func TestWhatIsKnownWithoutTheStore(t *testing.T) {
 	if got, want := codes(), []string{"backup_late:", "host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
 		t.Errorf("%q are wrong with a damaged store, want %q", got, want)
 	}
+	broken = sqlitestore.ErrBusy
+	if got, want := codes(), []string{"backup_late:", "host_disconnected:nas", "store_damaged:manade", "store_unreadable:"}; !slices.Equal(got, want) {
+		t.Errorf("%q are wrong while the damaged store is busy, want still %q", got, want)
+	}
 	f, broken = well(), nil
 	if got := codes(); len(got) != 0 {
 		t.Errorf("%q are wrong once all is well again", got)
