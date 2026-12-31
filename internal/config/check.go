@@ -314,7 +314,7 @@ func (f *findings) pool(s *Settings) {
 		f.refuse("log.level", errcode.FieldEnum)
 	}
 	f.within("history.runs_days", s.History.Runs, 7, 400)
-	f.within("history.evidence_days", s.History.Evidence, 1, 30)
+	f.within("history.evidence_days", s.History.Evidence, 1, 400)
 	// Whoever may shorten it cannot hide what they did lately.
 	f.within("history.journal_days", s.History.Journal, 90, 3650)
 	if a := s.Installation.HostAddress; a != "" && CheckDialAddress(a) != nil {

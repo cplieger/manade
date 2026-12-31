@@ -17,7 +17,7 @@ import (
 
 const (
 	reconcileEvery = 30 * time.Second
-	// tailLines is how much of an unclean exit's log its run keeps.
+	// tailLines is how much of a runner's log its run keeps.
 	tailLines = 200
 	// eventsRetry spaces reconnects to a failed events stream; the pass
 	// every reconcileEvery catches the exits between.
@@ -333,6 +333,8 @@ func (g *generation) plan(i int, begin uint64, list *hostapi.RunnerList) []*acti
 	acts = append(acts, g.planUnlisted(i, listed, list.InstanceID, begin)...)
 	for name, st := range g.l.strays {
 		if st.host == i && !listed[name] {
+			g.log.Warn("pool.runner.gone", "detail", "no scale set of the settings held it any more and the host no longer lists it, so its room is free", "host", g.hosts[i].cfg.Name,
+				"scope", g.nameOf(st.set.scope), "profile", st.set.profile, "runner", name)
 			g.l.release(name, g.now())
 		}
 	}
@@ -415,14 +417,14 @@ func (g *generation) planListed(i int, lr *hostapi.Runner, inst string, begin ui
 		// takes it over, and kept for every later pass.
 		r.closing = exitReason(r, lr, inst)
 	}
-	r.instance = inst
+	r.instance, r.image = inst, lr.Image
 	switch lr.State {
 	case hostapi.StateExited:
 		return &action{kind: actClose, b: b, r: r, lr: *lr, reason: r.closing}
 	case hostapi.StateFailed:
 		return &action{kind: actFail, b: b, r: r, lr: *lr}
 	case hostapi.StateRunning:
-		return g.judgeRunning(b, r, spare[r])
+		return g.judgeRunning(b, r, lr, spare[r])
 	default:
 		// The host's DELETE waits out a create in flight.
 		if g.sets[b].barred(g.now()) {
@@ -457,18 +459,19 @@ func (g *generation) planUnheld(i int, b *book, lr *hostapi.Runner, inst string,
 // g.mu is held. A stale runner was built for a profile spec a later
 // generation changed, and one on a drained host, or on one told to stop, may
 // take no new job, so each is retired once idle.
-func (g *generation) judgeRunning(b *book, r *runner, spare bool) *action {
+func (g *generation) judgeRunning(b *book, r *runner, lr *hostapi.Runner, spare bool) *action {
 	if r.state == starting {
 		r.state = idle
 	}
 	if !r.counted {
 		r.counted = true
 		g.d.Metrics.RunnerStarted(g.hosts[r.host].cfg.Name, b.ss, true)
+		g.log.Info("pool.runner.started", "host", g.hosts[r.host].cfg.Name, "scope", b.ss.Name, "profile", b.ss.Profile, "runner", r.name, "image", lr.Image)
 	}
 	pr, now := &g.cfg.Profiles[b.profile], g.now()
 	switch {
 	case r.closing == exitLifetime || r.closing == exitStopped || now.Sub(r.created) > pr.MaxLifetime.Duration():
-		return &action{kind: actExpire, b: b, r: r}
+		return &action{kind: actExpire, b: b, r: r, lr: *lr}
 	case r.state == busy:
 		return nil
 	case r.closing == exitIdle || spare || r.stale || g.stopping || g.sets[b].barred(now) || !g.hosts[r.host].cfg.Accepting || g.hosts[r.host].stopping() ||
@@ -577,12 +580,13 @@ func (g *generation) closeExited(ctx context.Context, a *action) {
 	if a.lr.ExitCode != nil {
 		code = int(*a.lr.ExitCode)
 	}
-	level := slog.LevelInfo
-	if unclean(a.reason) {
-		level = slog.LevelWarn
+	said := []any{"host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "image", a.lr.Image,
+		"reason", string(a.reason), "exit_code", code, "oom", a.lr.OOMKilled, "duration", a.lr.ExitedAt.Sub(a.lr.StartedAt).Round(time.Second).String()}
+	if !unclean(a.reason) {
+		g.log.Info("pool.runner.ended", said...)
+		return
 	}
-	g.log.Log(ctx, level, "pool.runner.ended", "host", g.hosts[h].cfg.Name, "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name,
-		"reason", string(a.reason), "exit_code", code, "oom", a.lr.OOMKilled, "duration", a.lr.ExitedAt.Sub(a.lr.StartedAt).Round(time.Second).String())
+	g.log.Warn("pool.runner.ended", append(said, "tail", lastWords(ev.log))...)
 }
 
 // failStart removes a failed start's registration, then its entry with
@@ -642,7 +646,11 @@ func (g *generation) closeDropped(ctx context.Context, a *action) {
 	if !failed {
 		g.closeRecord(ctx, a.b, a.r, a.reason, a.reason != exitIdle, nil)
 	}
-	g.log.Info("pool.runner.gone", "detail", "the host no longer lists it, so its record is closed", "host", g.hosts[a.r.host].cfg.Name,
+	level := slog.LevelInfo
+	if a.reason == exitRemoved && !failed { // by nobody of manade
+		level = slog.LevelWarn
+	}
+	g.log.Log(ctx, level, "pool.runner.gone", "detail", "the host no longer lists it, so its record is closed", "host", g.hosts[a.r.host].cfg.Name,
 		"scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "reason", string(a.reason))
 }
 
@@ -656,10 +664,13 @@ func (g *generation) closeRecord(ctx context.Context, b *book, r *runner, reason
 		return
 	}
 	g.l.end(b, r.name, g.now())
-	completed := r.completed
+	completed, image := r.completed, r.image
 	host := g.hosts[r.host].cfg.Name
 	g.d.Metrics.RunnerExited(host, b.ss, reason)
 	g.mu.Unlock()
+	if ev == nil {
+		ev = &evidence{image: image}
+	}
 	g.exited(ctx, host, r.name, reason, ev)
 	if unreg && !completed {
 		g.unregister(ctx, b.ss.Scope, r.name, r.id)
@@ -703,15 +714,17 @@ func (g *generation) expire(ctx context.Context, a *action) {
 	reason := cmp.Or(a.r.closing, exitLifetime)
 	a.r.closing = reason
 	g.mu.Unlock()
-	if !g.remove(ctx, a.r.host, a.r.name) {
+	ev, ok := g.endContainer(ctx, a.r.host, &a.lr, reason)
+	if !ok {
 		return
 	}
-	g.closeRecord(ctx, a.b, a.r, reason, true, nil)
+	g.closeRecord(ctx, a.b, a.r, reason, true, &ev)
 	if reason == exitStopped {
 		g.log.Info("job.run.stopped", "detail", "somebody asked for it", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
 		return
 	}
-	g.log.Warn("pool.runner.outlived", "detail", "it passed the max_lifetime_ms of its profile, so it was removed", "scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name)
+	g.log.Warn("pool.runner.outlived", "detail", "it passed the max_lifetime_ms of its profile, so it was removed", "host", g.hosts[a.r.host].cfg.Name,
+		"scope", a.b.ss.Name, "profile", a.b.ss.Profile, "runner", a.r.name, "image", a.lr.Image, "tail", lastWords(ev.log))
 }
 
 // exited hands a runner's end to the run history; an idle runner held no
@@ -722,22 +735,24 @@ func (g *generation) exited(ctx context.Context, host, name string, reason ExitR
 	}
 	x := &RunnerExit{At: g.now(), Host: host, Runner: name, Reason: reason}
 	if ev != nil {
-		x.Code, x.Usage, x.Log, x.Diag, x.Blocked = ev.code, ev.usage, ev.log, ev.diag, ev.blocked
+		x.Code, x.Usage, x.Image, x.Log, x.Diag, x.Blocked = ev.code, ev.usage, ev.image, ev.log, ev.diag, ev.blocked
 	}
 	g.d.Runs.Exited(ctx, x)
 }
 
-// endContainer removes ended runner lr's container on host h, reading an
-// unclean exit's log tail first and its _diag tar with the removal, and
-// reports whether the container is gone.
+// endContainer removes runner lr's container on host h, reading its log tail
+// first and its _diag tar with the removal where they are kept, and reports
+// whether the container is gone.
 func (g *generation) endContainer(ctx context.Context, h int, lr *hostapi.Runner, reason ExitReason) (evidence, bool) {
 	name := lr.Name
-	ev := evidence{usage: lr.Usage, blocked: lr.BlockedNames}
+	ev := evidence{usage: lr.Usage, blocked: lr.BlockedNames, image: lr.Image}
 	if lr.ExitCode != nil {
 		code := int(*lr.ExitCode)
 		ev.code = &code
 	}
-	keep := unclean(reason)
+	g.mu.Lock()
+	keep := g.keeps(reason)
+	g.mu.Unlock()
 	if keep {
 		var err error
 		if ev.log, err = g.api(h).Logs(ctx, name, tailLines); err != nil && ctx.Err() == nil {

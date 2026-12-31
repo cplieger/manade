@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"time"
 
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/github"
@@ -28,7 +29,7 @@ func (g *generation) adopt(ctx context.Context, i int, a *action) bool {
 	}
 	switch lr.State {
 	case hostapi.StateExited, hostapi.StateFailed:
-		if !g.endListed(ctx, i, lr) {
+		if !g.endListed(ctx, i, lr, recordlessExit(lr)) {
 			return true
 		}
 		if a.b != nil && lr.State == hostapi.StateExited {
@@ -124,9 +125,10 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 		return
 	}
 	rr := a.b.adopt(lr.Name, i, g.limits(i, &lr.Limits), state)
-	// The lifetime counts from adoption: a host's clock is never compared
-	// with this one's.
-	rr.id, rr.instance, rr.answered, rr.counted, rr.created = int64(lr.RunnerID), a.inst, a.begin, state == busy, g.now()
+	// The lifetime counts from the container's start, over restarts of both sides:
+	// the host says how long ago that was, and no clock is compared with another.
+	rr.id, rr.instance, rr.answered, rr.counted, rr.created = int64(lr.RunnerID), a.inst, a.begin, state == busy, g.now().Add(-ranFor(lr))
+	rr.image = lr.Image
 	rr.repository = g.reg.before.of(lr.Name)
 	g.l.settle(g.now())
 	g.log.Info("pool.runner.adopted", "host", g.hosts[i].cfg.Name, "scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name, "state", string(lr.State))
@@ -138,7 +140,9 @@ func (g *generation) hold(i int, a *action, state runnerState) {
 func (g *generation) holdStray(i int, lr *hostapi.Runner, recheck bool) {
 	st, held := g.l.strays[lr.Name]
 	if !held {
-		st.created, st.busy = g.now(), true
+		st.created, st.busy = g.now().Add(-ranFor(lr)), true
+		g.log.Info("pool.runner.held", "detail", "no scale set of the settings holds it, so its room stays taken until it ends", "host", g.hosts[i].cfg.Name,
+			"scope", g.nameOf(lr.Scope), "profile", lr.Profile, "runner", lr.Name)
 	}
 	g.l.hold(lr.Name, &stray{
 		set: setKey{lr.Scope, lr.Profile}, res: g.limits(i, &lr.Limits), host: i, profile: g.profileIndex(lr.Profile), created: st.created,
@@ -147,30 +151,34 @@ func (g *generation) holdStray(i int, lr *hostapi.Runner, recheck bool) {
 	g.l.settle(g.now())
 }
 
+// ranFor is how long lr has run by its host's word.
+func ranFor(lr *hostapi.Runner) time.Duration { return time.Duration(lr.Ran) * time.Millisecond }
+
 // endStray removes an ended runner of no scale set the settings hold and
 // frees its reservation.
 func (g *generation) endStray(ctx context.Context, i int, lr *hostapi.Runner) {
-	if !g.endListed(ctx, i, lr) {
+	g.mu.Lock()
+	reason := recordlessExit(lr)
+	if lr.State == hostapi.StateRunning { // it is ended here
+		reason = map[bool]ExitReason{true: exitStopped, false: exitLifetime}[g.l.strays[lr.Name].ending]
+	}
+	g.mu.Unlock()
+	if !g.endListed(ctx, i, lr, reason) {
 		return
 	}
 	g.mu.Lock()
-	ending := g.l.strays[lr.Name].ending
 	g.l.release(lr.Name, g.now())
 	g.mu.Unlock()
-	if lr.State == hostapi.StateRunning { // it was ended here
-		g.exited(ctx, g.hosts[i].cfg.Name, lr.Name, map[bool]ExitReason{true: exitStopped, false: exitLifetime}[ending], nil)
-	}
 	g.unregister(ctx, lr.Scope, lr.Name, int64(lr.RunnerID))
 }
 
-// endListed removes an ended runner no record holds, handing an exited
-// one's end to the run history with its evidence, and reports whether its
+// endListed removes a runner no record holds, handing its end to the run
+// history with its evidence unless it never ran, and reports whether its
 // container is gone.
-func (g *generation) endListed(ctx context.Context, i int, lr *hostapi.Runner) bool {
-	if lr.State != hostapi.StateExited {
+func (g *generation) endListed(ctx context.Context, i int, lr *hostapi.Runner, reason ExitReason) bool {
+	if lr.State != hostapi.StateExited && lr.State != hostapi.StateRunning {
 		return g.remove(ctx, i, lr.Name)
 	}
-	reason := recordlessExit(lr)
 	ev, ok := g.endContainer(ctx, i, lr, reason)
 	if ok {
 		g.exited(ctx, g.hosts[i].cfg.Name, lr.Name, reason, &ev)

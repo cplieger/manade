@@ -35,6 +35,8 @@ type Run struct {
 	Profile string
 	Host    string
 	Runner  string
+	// Image is the digest of what its runner was made from, "" while nobody said.
+	Image string
 	// Result is GitHub's verdict on the job and ResultText its own word;
 	// Exit is the pool's verdict on the runner.
 	Result     string
@@ -78,6 +80,7 @@ type Exit struct {
 	Reason string
 	Log    string
 	Runner string
+	Image  string
 	Diag   []byte
 	// Blocked are as a Blob's.
 	Blocked []string
@@ -92,13 +95,13 @@ func (s *Store) UpdateHistory(ctx context.Context, fn func(*HistoryTx) error) er
 }
 
 const runColumns = `id, job_id, run_id, scope, repository, workflow_ref, job, event, profile, host, runner, result, result_text, exit, exit_code,
-	wait_reason, wait_ms, duration_ms, queued_at, assigned_at, started_at, finished_at, exited_at, ended_at, seen_at, cpu_ms, ran_ms, peak_memory_bytes`
+	wait_reason, wait_ms, duration_ms, queued_at, assigned_at, started_at, finished_at, exited_at, ended_at, seen_at, cpu_ms, ran_ms, peak_memory_bytes, image`
 
 func scanRun(rows *sql.Rows) (r Run, err error) {
 	var queued, assigned, started, finished, exited, ended, seen, code sql.NullInt64
 	var u usageRow
 	err = rows.Scan(&r.ID, &r.Key, &r.RunID, &r.Scope, &r.Repository, &r.WorkflowRef, &r.Job, &r.Event, &r.Profile, &r.Host, &r.Runner, &r.Result, &r.ResultText, &r.Exit, &code,
-		&r.WaitReason, &r.WaitMS, &r.DurationMS, &queued, &assigned, &started, &finished, &exited, &ended, &seen, &u.cpu, &u.ran, &u.memory)
+		&r.WaitReason, &r.WaitMS, &r.DurationMS, &queued, &assigned, &started, &finished, &exited, &ended, &seen, &u.cpu, &u.ran, &u.memory, &r.Image)
 	r.QueuedAt, r.AssignedAt, r.StartedAt, r.FinishedAt = timeOf(queued), timeOf(assigned), timeOf(started), timeOf(finished)
 	r.ExitedAt, r.EndedAt, r.SeenAt = timeOf(exited), timeOf(ended), timeOf(seen)
 	r.ExitCode, r.Usage = intOf(code), u.usage()
@@ -145,16 +148,16 @@ func (h *HistoryTx) RunOfJob(key string) (Run, bool, error) {
 // PutRun writes r under its ID, and gives it one where it has none.
 func (h *HistoryTx) PutRun(r *Run) error {
 	u := rowOf(r.Usage)
-	if err := h.t.exec(`insert into runs(`+runColumns+`) values(nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	if err := h.t.exec(`insert into runs(`+runColumns+`) values(nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict(id) do update set job_id = excluded.job_id, run_id = excluded.run_id, scope = excluded.scope, repository = excluded.repository,
 		workflow_ref = excluded.workflow_ref, job = excluded.job, event = excluded.event, profile = excluded.profile, host = excluded.host,
 		runner = excluded.runner, result = excluded.result, result_text = excluded.result_text, exit = excluded.exit, exit_code = excluded.exit_code,
 		wait_reason = excluded.wait_reason, wait_ms = excluded.wait_ms, duration_ms = excluded.duration_ms, queued_at = excluded.queued_at,
 		assigned_at = excluded.assigned_at, started_at = excluded.started_at, finished_at = excluded.finished_at, exited_at = excluded.exited_at,
-		ended_at = excluded.ended_at, seen_at = excluded.seen_at, cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes`,
+		ended_at = excluded.ended_at, seen_at = excluded.seen_at, cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, image = excluded.image`,
 		r.ID, r.Key, r.RunID, r.Scope, r.Repository, r.WorkflowRef, r.Job, r.Event, r.Profile, r.Host, r.Runner, r.Result, r.ResultText, r.Exit, r.ExitCode,
 		r.WaitReason, r.WaitMS, r.DurationMS, ms(r.QueuedAt), ms(r.AssignedAt), ms(r.StartedAt), ms(r.FinishedAt), ms(r.ExitedAt), ms(r.EndedAt), ms(r.SeenAt),
-		u.cpu, u.ran, u.memory); err != nil {
+		u.cpu, u.ran, u.memory, r.Image); err != nil {
 		return err
 	}
 	if r.ID == 0 {
@@ -221,19 +224,19 @@ func (h *HistoryTx) Exit(name string) (Exit, bool, error) {
 		var at, code sql.NullInt64
 		var u usageRow
 		var blocked string
-		err = rows.Scan(&e.Runner, &e.Host, &at, &e.Reason, &code, &u.cpu, &u.ran, &u.memory, &e.Log, &e.Diag, &blocked)
+		err = rows.Scan(&e.Runner, &e.Host, &at, &e.Reason, &code, &u.cpu, &u.ran, &u.memory, &e.Image, &e.Log, &e.Diag, &blocked)
 		e.At, e.Code, e.Usage, e.Blocked = timeOf(at), intOf(code), u.usage(), lines(blocked)
 		return e, err
-	}, `select runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, log, archive, blocked from early_exits where runner = ?`, name)
+	}, `select runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, image, log, archive, blocked from early_exits where runner = ?`, name)
 }
 
 // PutExit keeps e until a job message names its runner.
 func (h *HistoryTx) PutExit(e *Exit) error {
 	u := rowOf(e.Usage)
-	return h.t.exec(`insert into early_exits(runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, log, archive, blocked) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	return h.t.exec(`insert into early_exits(runner, host, exited_at, reason, exit_code, cpu_ms, ran_ms, peak_memory_bytes, image, log, archive, blocked) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict(runner) do update set host = excluded.host, exited_at = excluded.exited_at, reason = excluded.reason, exit_code = excluded.exit_code,
-		cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, log = excluded.log, archive = excluded.archive, blocked = excluded.blocked`,
-		e.Runner, e.Host, ms(e.At), e.Reason, e.Code, u.cpu, u.ran, u.memory, e.Log, e.Diag, strings.Join(e.Blocked, "\n"))
+		cpu_ms = excluded.cpu_ms, ran_ms = excluded.ran_ms, peak_memory_bytes = excluded.peak_memory_bytes, image = excluded.image, log = excluded.log, archive = excluded.archive, blocked = excluded.blocked`,
+		e.Runner, e.Host, ms(e.At), e.Reason, e.Code, u.cpu, u.ran, u.memory, e.Image, e.Log, e.Diag, strings.Join(e.Blocked, "\n"))
 }
 
 // DeleteExit drops the kept exit of the runner named name.

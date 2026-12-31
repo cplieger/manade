@@ -203,7 +203,7 @@ func resultOf(r *store.Run) wire.RunResult { return wire.RunResult(cmp.Or(r.Resu
 func runView(r *store.Run) wire.RunView {
 	v := wire.RunView{
 		ID: wire.RunID(r.ID), WorkflowRun: wire.RunID(r.RunID), QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, EndedAt: r.EndedAt, //nolint:gosec // G115: GitHub counts them from 1
-		Repository: r.Repository, Workflow: r.WorkflowRef, Event: r.Event, Job: r.Job, Profile: r.Profile, Host: r.Host, Runner: r.Runner,
+		Repository: r.Repository, Workflow: r.WorkflowRef, Event: r.Event, Job: r.Job, Profile: r.Profile, Host: r.Host, Runner: r.Runner, Image: r.Image,
 		Result: resultOf(r), ResultText: r.ResultText, Exit: r.Exit, WaitReason: r.WaitReason,
 		Waited: config.Millis(r.WaitMS), Ran: config.Millis(r.DurationMS),
 	}

@@ -714,6 +714,7 @@ func (s *supervisor) checked(cfg *config.Config, h *config.Host, spec *jobspec.H
 		}
 	}
 	var out []*config.Profile
+	var free []string
 	for _, p := range servedProfiles(cfg, h.Name) {
 		if err := spec.Check(p); err != nil {
 			s.log.Warn("host.profile.refused", "profile", p.Name, "error", err)
@@ -722,7 +723,13 @@ func (s *supervisor) checked(cfg *config.Config, h *config.Host, spec *jobspec.H
 		if g := p.Grants(); len(g) > 0 {
 			s.log.Warn("host.profile.elevated", "detail", "its jobs reach past the default isolation", "profile", p.Name, "grants", strings.Join(g, ","))
 		}
+		if p.Disk == 0 {
+			free = append(free, p.Name)
+		}
 		out = append(out, p)
+	}
+	if len(free) > 0 {
+		s.log.Info("host.profile.no_disk_limit", "detail", "a job of these can fill the disk of this host, which then holds back every start until there is room", "profiles", strings.Join(free, ","))
 	}
 	return out
 }

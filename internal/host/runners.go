@@ -639,7 +639,7 @@ func fromDocker(ctr *docker.Container) (*hostapi.Container, bool) {
 	id, _ := strconv.ParseInt(l[jobspec.LabelRunnerID], 10, 64)
 	disk, _ := ctr.DiskBytes()
 	return &hostapi.Container{
-		ID: ctr.ID, Name: name, Profile: l[jobspec.LabelProfile], Scope: l[jobspec.LabelScope], RunnerID: hostapi.RunnerID(id),
+		ID: ctr.ID, Name: name, Image: l[jobspec.LabelImage], Profile: l[jobspec.LabelProfile], Scope: l[jobspec.LabelScope], RunnerID: hostapi.RunnerID(id),
 		State: ctr.State.Status, StartedAt: ctr.State.StartedAt, FinishedAt: ctr.State.FinishedAt,
 		ExitCode: hostapi.ExitCode(ctr.State.ExitCode), OOMKilled: ctr.State.OOMKilled,
 		Limits: hostapi.Limits{
@@ -864,6 +864,9 @@ func (r *runnerSet) listed(name string) (hostapi.Runner, bool) {
 	}
 	run, ok := hostapi.State(r.ctrs[name], rec)
 	run.BlockedNames = slices.Clone(r.blocked[name])
+	if run.State == hostapi.StateRunning && !run.StartedAt.IsZero() {
+		run.Ran = hostapi.Millis(max(0, time.Since(run.StartedAt).Milliseconds()))
+	}
 	return run, ok
 }
 
@@ -1029,7 +1032,7 @@ func (r *runnerSet) accept(_ context.Context, req *hostapi.RunnerRequest) (hosta
 	rr.cancel, rr.done = cancel, make(chan struct{})
 	spec := r.served.Spec
 	job := &jobspec.Runner{
-		Scope: req.Scope, Name: req.RunnerName, ImageID: start.ImageID, Diagnostics: start.Diagnostics,
+		Scope: req.Scope, Name: req.RunnerName, ImageID: start.ImageID, Digest: start.Digest, Diagnostics: start.Diagnostics,
 		Env: environment(req.Agent.Env), ID: int64(req.RunnerID),
 	}
 	r.work.Go(func() {
@@ -1360,8 +1363,8 @@ func (r *runnerSet) removeContainer(ctx context.Context, name string, diag, sett
 	return tar, !ctr.State.StartedAt.IsZero(), nil
 }
 
-// copyDiag answers the runner's diagnostics tar, nil when it has none or it
-// passes hostapi.DiagLimit.
+// copyDiag answers the runner's diagnostics tar, nil when it has none, and the
+// first hostapi.DiagLimit bytes of a longer one.
 func (r *runnerSet) copyDiag(ctx context.Context, ctr *docker.Container) []byte {
 	name := ctr.Config.Labels[jobspec.LabelRunner]
 	dir := ctr.Config.Labels[docker.LabelAgentDiagnostics]
@@ -1371,6 +1374,10 @@ func (r *runnerSet) copyDiag(ctx context.Context, ctr *docker.Container) []byte 
 	}
 	var buf bytes.Buffer
 	found, err := r.daemon.CopyArchive(ctx, ctr.ID, dir, &buf, hostapi.DiagLimit)
+	if errors.Is(err, docker.ErrTooLarge) {
+		r.log.Warn("runner.diagnostics.cut", "detail", "the archive is longer than what is kept, so its end is missing", "runner", name, "limit_bytes", hostapi.DiagLimit)
+		return buf.Bytes()
+	}
 	if err != nil {
 		r.log.Warn("runner.diagnostics.copy_failed", "runner", name, "error", err)
 		return nil

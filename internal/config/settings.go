@@ -132,12 +132,15 @@ type Installation struct {
 }
 
 // History is how long the run history keeps its rows: Runs for run rows,
-// Evidence for a failed run's log tail and diagnostics archive, and Journal for who did
-// what.
+// Evidence for the end of a run's log and what GitHub's runner wrote about itself, and
+// Journal for who did what.
 type History struct {
 	Runs     Days `json:"runs_days"`
 	Evidence Days `json:"evidence_days"`
-	Journal  Days `json:"journal_days"`
+	// EvidenceOfAll keeps these of every job, and not of those alone whose runner ended
+	// badly or ran too long.
+	EvidenceOfAll bool `json:"evidence_of_all"`
+	Journal       Days `json:"journal_days"`
 }
 
 // Host is one runner host.

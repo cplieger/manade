@@ -585,9 +585,15 @@ type Runner struct {
 	// is no host name shows as "(unreadable name)". A restart of the host
 	// forgets them.
 	BlockedNames []string `json:"blocked_names,omitempty"`
+	// Image is the digest of the image that its container was made from, or
+	// the image's own ID where no registry has it.
+	Image string `json:"image,omitempty"`
 	// Orphans are containers of this runner's name that outlived its
 	// failed entry; its DELETE removes them.
-	Orphans   []string `json:"orphans,omitempty"`
+	Orphans []string `json:"orphans,omitempty"`
+	// Ran is how long a running runner's container has run, by this
+	// host's clock.
+	Ran       Millis   `json:"ran_ms,omitempty"`
 	Limits    Limits   `json:"limits"`
 	RunnerID  RunnerID `json:"runner_id"`
 	OOMKilled bool     `json:"oom_killed"`

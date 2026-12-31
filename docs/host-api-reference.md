@@ -942,11 +942,13 @@ Members of Runner
 | `blocked_names` | array of string | no | |
 | `exit_code` | integer | no | `-2147483648` to `2147483647` |
 | `exited_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `image` | string | no | |
 | `limits` | [`Limits`](#shape-limits) | yes | |
 | `name` | string | yes | |
 | `oom_killed` | boolean | yes | |
 | `orphans` | array of string | no | |
 | `profile` | string | yes | |
+| `ran_ms` | integer | no | `0` to `9007199254740991` |
 | `reason` | string | no | |
 | `removed_by` | string | no | |
 | `runner_id` | integer | yes | `0` to `9007199254740991` |

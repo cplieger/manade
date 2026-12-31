@@ -6,6 +6,7 @@
 package jobspec
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -24,6 +25,8 @@ const (
 	LabelRunnerID = "manade.runner-id"
 	LabelScope    = "manade.scope"
 	LabelProfile  = "manade.profile"
+	// LabelImage is the digest of the image a runner was made from, or its ID.
+	LabelImage = "manade.image"
 	// LabelProbe is the probe run a probe or listener container belongs to.
 	LabelProbe = "manade.probe"
 	// LabelImageCheck is the image ID an image check's container reads.
@@ -115,6 +118,8 @@ type Runner struct {
 	// ImageID is the checked image ID the container is created from, never
 	// a tag, so a tag moved since the check cannot slip past it.
 	ImageID string
+	// Digest is what the registry calls it, "" where none has it.
+	Digest string
 	// Diagnostics is the agent's diagnostics directory the image declares,
 	// labelled on the container for the copy at its removal.
 	Diagnostics string
@@ -155,7 +160,7 @@ func (h *Host) Runner(p *config.Profile, r *Runner) (*docker.CreateRequest, erro
 		Env:        slices.Clone(r.Env),
 		Labels: map[string]string{
 			LabelScope: r.Scope, LabelProfile: p.Name, LabelRunner: r.Name, LabelRunnerID: strconv.FormatInt(r.ID, 10),
-			docker.LabelAgentDiagnostics: r.Diagnostics,
+			docker.LabelAgentDiagnostics: r.Diagnostics, LabelImage: cmp.Or(r.Digest, r.ImageID),
 		},
 		HostConfig: *hc,
 	}, nil

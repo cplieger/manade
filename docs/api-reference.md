@@ -8331,6 +8331,7 @@ Members of History
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `evidence_days` | integer | yes | `0` to `3650` |
+| `evidence_of_all` | boolean | yes | |
 | `journal_days` | integer | yes | `0` to `3650` |
 | `runs_days` | integer | yes | `0` to `3650` |
 
@@ -8343,6 +8344,7 @@ Members of HistoryInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `evidence_days` | integer | yes | `0` to `3650` |
+| `evidence_of_all` | boolean | yes | |
 | `journal_days` | integer | yes | `0` to `3650` |
 | `runs_days` | integer | yes | `0` to `3650` |
 
@@ -9870,6 +9872,7 @@ Members of RunView
 | `exit_code` | integer | no | `-2147483648` to `2147483647` |
 | `host` | string | no | |
 | `id` | integer | yes | `1` to `9007199254740991` |
+| `image` | string | no | |
 | `job` | string | yes | |
 | `left` | [`RunLeft`](#shape-runleft) | no | |
 | `profile` | string | yes | |

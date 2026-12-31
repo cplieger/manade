@@ -176,7 +176,7 @@ func (m *Manager) admit(ctx context.Context, r *ref, img *docker.Image, good boo
 			p.digest = digest
 		default:
 			p.id, p.digest, p.missing, p.agent = img.ID, digest, false, ag
-			m.log.Info("image.service.changed", "profile", p.cfg.Name, "id", img.ID)
+			m.log.Info("image.service.changed", "profile", p.cfg.Name, "id", img.ID, "digest", digest)
 		}
 		if err == nil && good {
 			p.checkedAt = time.Now()

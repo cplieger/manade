@@ -2813,6 +2813,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "evidence_of_all": {
+            "type": "boolean"
+          },
           "journal_days": {
             "maximum": 3650,
             "minimum": 0,
@@ -2827,6 +2830,7 @@
         "required": [
           "runs_days",
           "evidence_days",
+          "evidence_of_all",
           "journal_days"
         ],
         "type": "object"
@@ -2839,6 +2843,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "evidence_of_all": {
+            "type": "boolean"
+          },
           "journal_days": {
             "maximum": 3650,
             "minimum": 0,
@@ -2853,6 +2860,7 @@
         "required": [
           "runs_days",
           "evidence_days",
+          "evidence_of_all",
           "journal_days"
         ],
         "type": "object"
@@ -6372,6 +6380,9 @@
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "image": {
+            "type": "string"
           },
           "job": {
             "type": "string"

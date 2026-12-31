@@ -206,7 +206,9 @@ type runner struct {
 	// repository is whose job it runs, by the name a message gave, "" for
 	// one no message named.
 	repository string
-	res        res
+	// image is what its host made it from, "" until the host said so.
+	image string
+	res   res
 	// id is the registration's ID, 0 until GitHub answers its JIT config.
 	id int64
 	// answered is the host's sequence number at the POST's answer, 0

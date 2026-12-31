@@ -64,10 +64,13 @@ type RunView struct {
 	Job      string `json:"job"`
 	// Profile is its kind, and Host and Runner where it ran, left out where it never
 	// did.
-	Profile string    `json:"profile"`
-	Host    string    `json:"host,omitempty"`
-	Runner  string    `json:"runner,omitempty"`
-	Result  RunResult `json:"result"`
+	Profile string `json:"profile"`
+	Host    string `json:"host,omitempty"`
+	Runner  string `json:"runner,omitempty"`
+	// Image is the digest of the image it ran in, as profiles.get has that of today, or the
+	// image's own ID where no registry has it. It is left out where its machine did not say.
+	Image  string    `json:"image,omitempty"`
+	Result RunResult `json:"result"`
 	// ResultText is GitHub's own word where result is other.
 	ResultText string `json:"result_text,omitempty"`
 	// Exit is a code for how its runner ended, such as oom, left out while nobody knows.
@@ -93,8 +96,9 @@ type RunUsage struct {
 	Memory config.Amount `json:"memory_bytes"`
 }
 
-// RunLeft is the sizes of what a job left: a failed one the end of its log, and what
-// GitHub's runner wrote about itself, which runs.log and runs.diagnostics answer. Blocked
+// RunLeft is the sizes of what a job left: the end of its runner's log, and what GitHub's
+// runner wrote about itself, of one whose runner ended badly or ran too long, or of each by
+// history.evidence_of_all, which runs.log and runs.diagnostics answer. Blocked
 // is how many names its machine refused, which runs.blocked answers.
 type RunLeft struct {
 	Log         config.Amount `json:"log_bytes"`
