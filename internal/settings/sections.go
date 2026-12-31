@@ -65,10 +65,10 @@ type State struct {
 	Lost []config.Finding
 	// Revision is 1 before the first save and grows with each.
 	Revision uint64
-	// Confirmed is false while the settings can be other ones than somebody has seen, as
-	// after a restore. Then manade deletes no history, starts no job and leaves GitHub as
-	// it is.
-	Confirmed bool
+	// Waits are the effects that somebody has to confirm the settings for first, as after a
+	// restore. Without settingsapi.Deletes manade deletes no history, and without
+	// settingsapi.Starts it starts no job and leaves GitHub as it is.
+	Waits []settingsapi.Effect
 }
 
 // Read answers the settings of q.
@@ -96,8 +96,14 @@ func (s *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (*State, err
 	if len(newest) > 0 {
 		st.Revision += uint64(newest[0].ID) //nolint:gosec // G115: SQLite counts it from 1
 	}
-	st.Confirmed, err = settingsapi.Confirmed(ctx, q)
-	return st, err
+	for _, e := range []settingsapi.Effect{settingsapi.Deletes, settingsapi.Starts} {
+		if ok, err := settingsapi.Confirmed(ctx, q, e); err != nil {
+			return nil, err
+		} else if !ok {
+			st.Waits = append(st.Waits, e)
+		}
+	}
+	return st, nil
 }
 
 // readHistory reads how long the history stays. With a field that was lost nothing is

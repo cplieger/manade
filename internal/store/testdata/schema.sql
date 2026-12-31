@@ -181,11 +181,12 @@ CREATE TABLE settings_secrets(section text not null, name text not null, binding
 CREATE TABLE settings_sections(name text primary key, body text not null, tag text not null, was text not null, mark text not null, who text not null, at int not null, offered text) strict, without rowid;
 CREATE TABLE settings_unsaved(one int not null primary key check(one = 1), tag text not null) strict;
 CREATE TABLE settingsapi_confirmed(
-  one integer not null primary key check(one = 1),
+  effect text not null primary key,
   confirmed_at integer not null,
   confirmed_by text not null,
+  seen_at integer not null,
   basis text not null
-) strict;
+) strict, without rowid;
 CREATE INDEX host_events_happened on host_events(happened_at);
 CREATE INDEX host_events_host on host_events(host, happened_at);
 CREATE INDEX journal_done on journal(done_at);

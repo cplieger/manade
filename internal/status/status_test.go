@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
 	"github.com/cplieger/manade/internal/pool"
@@ -34,7 +35,7 @@ func well() *Facts {
 	return &Facts{
 		Known: &store.Overview{
 			Pins: map[string]store.Pin{"nas": {}}, Joins: map[string]time.Time{},
-			Settings: &settings.State{Settings: set, Confirmed: true}, Credentials: []store.Credential{{Key: "home"}},
+			Settings: &settings.State{Settings: set}, Credentials: []store.Credential{{Key: "home"}},
 			Accounts: []store.Account{{Credential: "home", ID: 5, Name: "alice"}},
 			Serves:   []serving.Row{{Profile: "small", Account: 5, Repository: 12}},
 		},
@@ -273,7 +274,8 @@ func TestWhatIsWrong(t *testing.T) {
 		"first settings refused": {func(f *Facts) {
 			host(f).Status.Section = hostapi.SectionStatus{State: hostapi.SectionWaiting, Refused: &hostapi.SectionRefusal{At: at}}
 		}, "host_settings_not_applied:nas:section_refused"},
-		"settings that nobody has confirmed": {func(f *Facts) { f.Known.Settings.Confirmed = false }, "settings_unconfirmed"},
+		"settings that nobody has confirmed": {func(f *Facts) { f.Known.Settings.Waits = []settingsapi.Effect{settingsapi.Deletes, settingsapi.Starts} }, "settings_unconfirmed::"},
+		"days that nobody has confirmed":     {func(f *Facts) { f.Known.Settings.Waits = []settingsapi.Effect{settingsapi.Deletes} }, "history_unconfirmed::"},
 		"a place whose key is gone": {func(f *Facts) {
 			f.Pool.Scopes[0] = pool.ScopeStatus{Scope: "repo/5/12", Detail: pool.DetailNotConnected}
 		}, ""},

@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/manade/internal/accounts"
 	"github.com/cplieger/manade/internal/config"
 	"github.com/cplieger/manade/internal/hostapi"
@@ -211,9 +212,7 @@ func derive(f *Facts) conditions {
 	cs.hosts(f)
 	cs.gitHub(f.Known)
 	cs.settings(f.Known, stopped)
-	if !f.Known.Settings.Confirmed {
-		cs.add(codeSettingsUnconfirmed, "", time.Time{})
-	}
+	cs.unconfirmed(f.Known.Settings.Waits)
 	cs.files(f.Files)
 	cs.folders(f.Reach)
 	cs.backups(&f.Backups)
@@ -227,6 +226,16 @@ func derive(f *Facts) conditions {
 		cs.add(codeAPIClosed, "", time.Time{})
 	}
 	return cs
+}
+
+// unconfirmed adds what waits until somebody has confirmed the settings.
+func (cs *conditions) unconfirmed(waits []settingsapi.Effect) {
+	switch {
+	case slices.Contains(waits, settingsapi.Starts):
+		cs.add(codeSettingsUnconfirmed, "", time.Time{})
+	case slices.Contains(waits, settingsapi.Deletes):
+		cs.add(codeHistoryUnconfirmed, "", time.Time{})
+	}
 }
 
 // backups adds what is wrong with them, and when the last good ones were made.

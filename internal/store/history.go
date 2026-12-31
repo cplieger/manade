@@ -270,7 +270,10 @@ type Retention struct {
 // pieces of 500. It deletes nothing before somebody has confirmed the settings.
 func (s *Store) Retain(ctx context.Context, r *Retention) error {
 	var confirmed bool
-	if err := s.read(ctx, func(t tx) (err error) { confirmed, err = settingsapi.Confirmed(t.ctx, t); return err }); !confirmed {
+	if err := s.read(ctx, func(t tx) (err error) {
+		confirmed, err = settingsapi.Confirmed(t.ctx, t, settingsapi.Deletes)
+		return err
+	}); !confirmed {
 		return err
 	}
 	held, err := text(append([]string{}, r.Held...))
