@@ -47,7 +47,7 @@ func settingsSet(o *Options) settingsapi.Set {
 				if err != nil {
 					return err
 				}
-				return o.Store.TakeConnections(ctx, tx, actor(ctx), keys)
+				return store.TakeConnections(ctx, tx, actor(ctx), keys)
 			},
 		}},
 		// Without one of each no job runs.
