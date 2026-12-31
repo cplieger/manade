@@ -115,7 +115,7 @@ func TestTheFinishedJobs(t *testing.T) {
 	if r := want[wire.RunView](t, a.serve(a.request(t, http.MethodGet, "/runs/4", "")), http.StatusOK); r.Left != nil {
 		t.Errorf("%+v, want nothing left", r.Left)
 	}
-	refused(t, a.serve(a.request(t, http.MethodGet, "/runs/99", "")), http.StatusNotFound, "run_not_found")
+	refused(t, a.serve(a.request(t, http.MethodGet, "/runs/99", "")), http.StatusNotFound, "run_unknown")
 }
 
 // What a job printed is a file to save, for those who may read logs alone.
@@ -129,7 +129,7 @@ func TestWhatAFailedJobLeft(t *testing.T) {
 			t.Errorf("%s answers %d %v %q, want %q as a file", path, w.Code, w.Header(), w.Body, want[1])
 		}
 		refused(t, a.serve(a.by(t, looks, http.MethodGet, "/runs/5/"+path, "")), http.StatusForbidden, "auth_right_required")
-		refused(t, a.serve(a.request(t, http.MethodGet, "/runs/4/"+path, "")), http.StatusNotFound, "run_not_found")
+		refused(t, a.serve(a.request(t, http.MethodGet, "/runs/4/"+path, "")), http.StatusNotFound, "run_unknown")
 	}
 }
 
@@ -141,7 +141,7 @@ func TestWhatAJobWasKeptFrom(t *testing.T) {
 		t.Errorf("%q, want the registry", got.Names)
 	}
 	refused(t, a.serve(a.by(t, a.newKey(t, "looks", access.RightView), http.MethodGet, "/runs/5/blocked", "")), http.StatusForbidden, "auth_right_required")
-	refused(t, a.serve(a.request(t, http.MethodGet, "/runs/4/blocked", "")), http.StatusNotFound, "run_not_found")
+	refused(t, a.serve(a.request(t, http.MethodGet, "/runs/4/blocked", "")), http.StatusNotFound, "run_unknown")
 }
 
 // Only who may delete the history does, and the journal says who did what.

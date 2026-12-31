@@ -101,7 +101,7 @@ tests:
         values: 1x100
       - series: 'manade_condition{code="host_certificate_not_renewed", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
-      - series: 'manade_condition{code="host_check_failed", id="nas", job="manade", instance="manade:29261"}'
+      - series: 'manade_condition{code="host_test_failed", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
       - series: 'manade_condition{code="host_disconnected", id="nas", job="manade", instance="manade:29261"}'
         values: 1x100
@@ -248,12 +248,12 @@ tests:
                 details.
           - exp_labels:
               severity: critical
-              code: host_check_failed
+              code: host_test_failed
               id: nas
               job: manade
               instance: manade:29261
             exp_annotations:
-              summary: "manade: host_check_failed nas"
+              summary: "manade: host_test_failed nas"
               description: >
                 Jobs run nowhere, or manade cannot repair something by itself,
                 until somebody acts. docs/monitoring.md says what the code

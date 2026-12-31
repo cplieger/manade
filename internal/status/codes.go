@@ -21,7 +21,7 @@ func (ConditionCode) Values() []string { return Codes.Names() }
 
 const (
 	codeHostDisconnected     ConditionCode = "host_disconnected"
-	codeHostCheckFailed      ConditionCode = "host_check_failed"
+	codeHostTestFailed       ConditionCode = "host_test_failed"
 	codeHostStopped          ConditionCode = "host_stopped"
 	codeHostSettings         ConditionCode = "host_settings_not_applied"
 	codeHostWaits            ConditionCode = "host_waits_for_jobs"
@@ -141,7 +141,7 @@ var goodAt = health.FactSpec{Name: factGoodAt, Kind: health.FactInstant, Optiona
 // Codes is the closed list of what can be wrong.
 var Codes = slices.Concat(health.Codes{
 	code(codeHostDisconnected, subjectHost, health.LevelProblem, "A machine that should take jobs is not connected."),
-	code(codeHostCheckFailed, subjectHost, health.LevelProblem, "The last check of a machine found that its jobs could reach what they must not, or did not end, so the machine takes no job.",
+	code(codeHostTestFailed, subjectHost, health.LevelProblem, "The last test of a machine found that its jobs could reach what they must not, or did not end, so the machine takes no job.",
 		health.FactSpec{Name: factReason, Kind: health.FactText, Values: pool.CheckFailures, Meaning: "How it failed. hosts.get has the checks that did not pass."}),
 	code(codeHostStopped, subjectHost, health.LevelProblem, "The settings of a machine break a rule of its network, or this version cannot read all of them, so it takes no job until somebody saves it.",
 		number(factFaults, "How many fields it is about.")),

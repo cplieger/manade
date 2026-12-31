@@ -49,7 +49,7 @@ func (a *app) repository(t *testing.T, id string) wire.RepositoryView {
 // Somebody has manade run a repository's jobs, and no longer.
 func TestARepositoryFromServingToLeaving(t *testing.T) {
 	a := newApp(t)
-	refused(t, a.serve(a.request(t, http.MethodGet, "/repositories/11", "")), http.StatusNotFound, "repository_not_found")
+	refused(t, a.serve(a.request(t, http.MethodGet, "/repositories/11", "")), http.StatusNotFound, "repository_unknown")
 	a.connect(t, "home", `"token":"`+pasted+`","connection":{"name":"Home","keep":false}`)
 	list := want[httpwire.List[wire.RepositoryView]](t, a.serve(a.request(t, http.MethodGet, "/repositories", "")), http.StatusOK)
 	if len(list.Items) != 2 || list.Items[0].Name != "acme/api" || list.Items[1].Name != "alice/app" {
@@ -105,7 +105,7 @@ func TestARepositoryThatNoKeyReaches(t *testing.T) {
 			t.Errorf("no longer served %+v, want nothing left of it", left)
 		}
 	}
-	refused(t, a.serve(a.tagged(t, http.MethodPut, "/repositories/99", r.Tag, `{"value":{"served":true,"default_profile":"default","write_variable":false}}`)), http.StatusNotFound, "repository_not_found")
+	refused(t, a.serve(a.tagged(t, http.MethodPut, "/repositories/99", r.Tag, `{"value":{"served":true,"default_profile":"default","write_variable":false}}`)), http.StatusNotFound, "repository_unknown")
 	if known, err := a.store.Settings(t.Context()); err != nil || len(known.Settings.Repositories) != 0 {
 		t.Errorf("%+v, %v; want it gone", known.Settings.Repositories, err)
 	}

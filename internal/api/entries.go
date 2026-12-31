@@ -119,13 +119,13 @@ func refusedRows(err error, at map[store.Entry]int) error {
 func missing(at store.Entry) error {
 	switch section, _, _ := strings.Cut(string(at), "["); section {
 	case "hosts":
-		return &httpwire.Error{Code: codes.HostNotFound, Message: "there is no machine of this name"}
+		return &httpwire.Error{Code: codes.HostUnknown, Message: "there is no machine of this name"}
 	case "profiles":
-		return &httpwire.Error{Code: codes.ProfileNotFound, Message: "there is no kind of job of this name"}
+		return &httpwire.Error{Code: codes.ProfileUnknown, Message: "there is no kind of job of this name"}
 	case "accounts":
-		return &httpwire.Error{Code: codes.AccountNotFound, Message: "there is no account of this number"}
+		return &httpwire.Error{Code: codes.AccountUnknown, Message: "there is no account of this number"}
 	}
-	return &httpwire.Error{Code: codes.RepositoryNotFound, Message: "there is no repository of this number"}
+	return &httpwire.Error{Code: codes.RepositoryUnknown, Message: "there is no repository of this number"}
 }
 
 // unread are the fields of the entry at that this version could not read, by their

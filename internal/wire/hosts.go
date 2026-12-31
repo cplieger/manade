@@ -83,7 +83,7 @@ type HostLimits struct {
 type HostOffers struct {
 	Pause      httpwire.Offer[httpwire.None] `offer:"hosts.pause"`
 	Resume     httpwire.Offer[httpwire.None] `offer:"hosts.resume"`
-	Check      httpwire.Offer[httpwire.None] `offer:"hosts.check"`
+	Test       httpwire.Offer[httpwire.None] `offer:"hosts.test"`
 	ApplyNow   httpwire.Offer[httpwire.None] `offer:"hosts.apply_now"`
 	CancelJoin httpwire.Offer[httpwire.None] `offer:"hosts.cancel_join"`
 	Delete     httpwire.Offer[httpwire.None] `offer:"hosts.delete"`
@@ -107,14 +107,14 @@ type HostState struct {
 	// own computer, and JoinEndsAt when a code ends that waits for it.
 	JoinedAt   time.Time `json:"joined_at,omitzero"`
 	JoinEndsAt time.Time `json:"join_ends_at,omitzero"`
-	// ProvedAt is when the last check of what its jobs can reach passed, left out
-	// where none holds, and CheckingUntil when one that runs ends at the latest.
-	ProvedAt      time.Time `json:"proved_at,omitzero"`
-	CheckingUntil time.Time `json:"checking_until,omitzero"`
-	// CheckAskedAt is when somebody asked for a check last, and CheckEndedAt when that one
+	// ProvedAt is when the last test of what its jobs can reach passed, left out
+	// where none holds, and TestingUntil when one that runs ends at the latest.
+	ProvedAt     time.Time `json:"proved_at,omitzero"`
+	TestingUntil time.Time `json:"testing_until,omitzero"`
+	// TestAskedAt is when somebody asked for a test last, and TestEndedAt when that one
 	// ended, left out while it goes on. is and detail say how.
-	CheckAskedAt time.Time `json:"check_asked_at,omitzero"`
-	CheckEndedAt time.Time `json:"check_ended_at,omitzero"`
+	TestAskedAt time.Time `json:"test_asked_at,omitzero"`
+	TestEndedAt time.Time `json:"test_ended_at,omitzero"`
 	// Since is when it came to be so.
 	Since time.Time `json:"since,omitzero"`
 	// Capacity is what its jobs can have together, left out until it has said so, and

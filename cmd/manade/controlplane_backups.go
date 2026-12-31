@@ -67,7 +67,7 @@ func newCopies(dataDir string, log *slog.Logger) (*copies, error) {
 		Zone: func() *time.Location {
 			zone, e := c.st.Load().Zone(context.Background())
 			if e != nil {
-				return time.UTC // a store that cannot be read is said elsewhere
+				return time.Local // a store that cannot be read is said elsewhere
 			}
 			return zone
 		},

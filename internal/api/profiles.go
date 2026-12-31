@@ -42,7 +42,7 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "profiles.get", Method: http.MethodGet, Path: one, Access: scoped(access.RightView), Changes: []string{listProfiles},
 			Summary: "Read a kind of job", Description: "Answers one kind of job as profiles.list does.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.ProfileNotFound},
+			Params: params, Response: view, Codes: []errcode.Code{codes.ProfileUnknown},
 		},
 		{
 			Name: "profiles.create", Method: http.MethodPost, Path: "/profiles", Access: scoped(access.RightSettings), Status: http.StatusCreated,
@@ -52,17 +52,17 @@ func profiles(o *Options) ([]httpwire.Endpoint, []httpwire.Binding) {
 		{
 			Name: "profiles.save", Method: http.MethodPut, Path: one, Access: scoped(access.RightSettings), IfMatch: true,
 			Summary: "Save a kind of job", Description: "Saves the settings of a kind of job whole, under the tag they were read with. Jobs that run keep what they were started with." + commands,
-			Params: params, Request: reflect.TypeFor[wire.SaveProfile](), Response: view, Codes: saves(codes.ProfileNotFound, settingsapi.CodeRightMissing),
+			Params: params, Request: reflect.TypeFor[wire.SaveProfile](), Response: view, Codes: saves(codes.ProfileUnknown, settingsapi.CodeRightMissing),
 		},
 		{
 			Name: "profiles.pull", Method: http.MethodPost, Path: one + "/pull", Access: scoped(signin.RightJobs), Status: http.StatusAccepted,
 			Summary: "Look for a newer image", Description: "Has every machine that the kind of job runs on look for a newer image of it now. Each does so by itself too, as often as the settings of the pool say. The answer comes at once, and images in profiles.get says when each machine has looked. Jobs that run keep the image that they have.",
-			Params: params, Response: view, Codes: []errcode.Code{codes.ProfileNotFound, codes.ProfileNotUp},
+			Params: params, Response: view, Codes: []errcode.Code{codes.ProfileUnknown, codes.ProfileNotUp},
 		},
 		{
-			Name: "profiles.delete", Method: http.MethodDelete, Path: one, Access: scoped(access.RightSettings), IfMatch: true, Gone: codes.ProfileNotFound,
+			Name: "profiles.delete", Method: http.MethodDelete, Path: one, Access: scoped(access.RightSettings), IfMatch: true, Gone: codes.ProfileUnknown,
 			Summary: "Take a kind of job away", Description: "Takes a kind of job out of the settings, and its scale sets away at GitHub. It is refused while a repository uses it or leaves it: give it no repository first, and wait until the last jobs have ended.",
-			Params: params, Codes: []errcode.Code{codes.ProfileNotFound, codes.ProfileInUse},
+			Params: params, Codes: []errcode.Code{codes.ProfileUnknown, codes.ProfileInUse},
 		},
 	}
 	for i := range rows {

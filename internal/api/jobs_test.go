@@ -69,17 +69,17 @@ func (a *app) jobs(t *testing.T, query string) (out []string) {
 func TestTheJobsThatRunOrWait(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
-	if got, want := a.jobs(t, ""), []string{"2 app/build running", "1 app/test running", "0 web/ waiting starting 0", "3 app/lint waiting waiting_for_slot 1", "0 app/deploy waiting scope_not_served other0"}; !slices.Equal(got, want) {
+	if got, want := a.jobs(t, ""), []string{"2 app/build running", "1 app/test running", "0 web/ queued starting 0", "3 app/lint queued waiting_for_slot 1", "0 app/deploy waiting scope_not_served other0"}; !slices.Equal(got, want) {
 		t.Errorf("%q\nwant %q", got, want)
 	}
 	if got := a.jobs(t, "?state=running&host=default"); !slices.Equal(got, []string{"1 app/test running"}) {
 		t.Errorf("on one machine %q", got)
 	}
-	if got := a.jobs(t, "?repository=alice/web"); !slices.Equal(got, []string{"0 web/ waiting starting 0"}) {
+	if got := a.jobs(t, "?repository=alice/web"); !slices.Equal(got, []string{"0 web/ queued starting 0"}) {
 		t.Errorf("of another repository %q", got)
 	}
 	a.pool.now.Waiting = a.pool.now.Waiting[:1] // its runner has come since the store was read
-	if got := a.jobs(t, "?limit=1&state=waiting"); !slices.Equal(got, []string{"3 app/lint waiting starting 0"}) {
+	if got := a.jobs(t, "?limit=1&state=queued"); !slices.Equal(got, []string{"3 app/lint queued starting 0"}) {
 		t.Errorf("%q, want the job that has just got its runner", got)
 	}
 }
@@ -92,25 +92,25 @@ func TestAJobIsEnded(t *testing.T) {
 		t.Helper()
 		return want[wire.JobView](t, a.serve(a.request(t, http.MethodGet, "/jobs/"+id, "")), http.StatusOK)
 	}
-	refused(t, a.serve(a.by(t, a.newKey(t, "looks", access.RightView), http.MethodPost, "/jobs/1/stop", "")), http.StatusForbidden, "auth_right_required")
+	refused(t, a.serve(a.by(t, a.newKey(t, "looks", access.RightView), http.MethodPost, "/jobs/1/cancel", "")), http.StatusForbidden, "auth_right_required")
 	for id, code := range map[string]string{"2": "job_out_of_reach", "3": "job_not_started"} {
-		refused(t, a.serve(a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "")), http.StatusConflict, code)
-		httpwiretest.Offers(t, a.api.API, get(id).Offers, func(string) *http.Request { return a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "") })
+		refused(t, a.serve(a.request(t, http.MethodPost, "/jobs/"+id+"/cancel", "")), http.StatusConflict, code)
+		httpwiretest.Offers(t, a.api.API, get(id).Offers, func(string) *http.Request { return a.request(t, http.MethodPost, "/jobs/"+id+"/cancel", "") })
 	}
-	if o, err := get("1").Offers.Read(); err != nil || !canDo(o.Stop) {
+	if o, err := get("1").Offers.Read(); err != nil || !canDo(o.Cancel) {
 		t.Errorf("%+v, %v; want that it can be ended", o, err)
 	}
 	night := a.newKey(t, "night", signin.RightJobs)
 	for range 2 {
-		j := want[wire.JobView](t, a.serve(a.by(t, night, http.MethodPost, "/jobs/1/stop", "")), http.StatusAccepted)
-		if o, err := j.Offers.Read(); j.State != wire.JobEnding || err != nil || canDo(o.Stop) {
+		j := want[wire.JobView](t, a.serve(a.by(t, night, http.MethodPost, "/jobs/1/cancel", "")), http.StatusAccepted)
+		if o, err := j.Offers.Read(); j.State != wire.JobEnding || err != nil || canDo(o.Cancel) {
 			t.Errorf("%+v, want it ending", j)
 		}
 	}
 	for _, id := range []string{"4", "9"} {
-		refused(t, a.serve(a.request(t, http.MethodPost, "/jobs/"+id+"/stop", "")), http.StatusNotFound, "job_not_found")
+		refused(t, a.serve(a.request(t, http.MethodPost, "/jobs/"+id+"/cancel", "")), http.StatusNotFound, "job_unknown")
 	}
-	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (night): job_stopped alice/app map[host:default id:1 job:test profile:default]"}) {
+	if got := a.journal(t); !slices.Equal(got, []string{"alice@home.example (night): job_cancelled alice/app map[host:default id:1 job:test profile:default]"}) {
 		t.Errorf("the journal %q", got)
 	}
 }
@@ -140,7 +140,7 @@ func TestTheActsOnAMachine(t *testing.T) {
 	httpwiretest.Offers(t, a.api.API, h.Offers, func(call string) *http.Request {
 		return a.request(t, http.MethodPost, "/hosts/default/"+strings.ReplaceAll(strings.TrimPrefix(call, "hosts."), "_", "-"), "")
 	})
-	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/default/check", "")), http.StatusConflict, "host_not_up")
+	refused(t, a.serve(a.request(t, http.MethodPost, "/hosts/default/test", "")), http.StatusConflict, "host_not_up")
 	now := &a.pool.now.Hosts[0]
 	now.Checkable, now.WaitedFor, now.ToEnd = true, 2, 2
 	calls := func(h *wire.HostView) (out []string) {
@@ -149,7 +149,7 @@ func TestTheActsOnAMachine(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, held := range map[string]bool{
-			"pause": canDo(o.Pause), "resume": canDo(o.Resume), "check": canDo(o.Check), "apply": canDo(o.ApplyNow), "cancel": canDo(o.CancelJoin), "delete": canDo(o.Delete),
+			"pause": canDo(o.Pause), "resume": canDo(o.Resume), "test": canDo(o.Test), "apply": canDo(o.ApplyNow), "cancel": canDo(o.CancelJoin), "delete": canDo(o.Delete),
 		} {
 			if held {
 				out = append(out, name)
@@ -159,10 +159,10 @@ func TestTheActsOnAMachine(t *testing.T) {
 		return out
 	}
 	h = a.host(t, "default")
-	if got := calls(&h); !slices.Equal(got, []string{"apply", "check", "delete", "pause"}) || h.State.WaitedFor != 2 {
+	if got := calls(&h); !slices.Equal(got, []string{"apply", "delete", "pause", "test"}) || h.State.WaitedFor != 2 {
 		t.Errorf("can do %q, waited for %d", got, h.State.WaitedFor)
 	}
-	if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/default/check", "")), http.StatusAccepted); !h.State.CheckAskedAt.Equal(ended) || !h.State.CheckEndedAt.IsZero() {
+	if h := want[wire.HostView](t, a.serve(a.request(t, http.MethodPost, "/hosts/default/test", "")), http.StatusAccepted); !h.State.TestAskedAt.Equal(ended) || !h.State.TestEndedAt.IsZero() {
 		t.Errorf("%+v, want the check asked for and open", h.State)
 	}
 	a.pool.behind = true
@@ -210,7 +210,7 @@ func TestTheStatus(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
 	s := want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK)
-	if len(s.Conditions) != 1 || s.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 2, Waiting: 3}) {
+	if len(s.Conditions) != 1 || s.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 2, Queued: 3}) {
 		t.Errorf("%+v, want that there is no key", s)
 	}
 	codes := want[health.Codes](t, a.serve(a.request(t, http.MethodGet, "/status/codes/all", "")), http.StatusOK)
@@ -226,8 +226,8 @@ func TestEveryAnswerAboutAJobHasItsShape(t *testing.T) {
 	httpwiretest.Contract(t, a.api.API, []httpwiretest.Case{
 		{Row: "jobs.list", Request: a.request(t, http.MethodGet, "/jobs?offers=true", "")},
 		{Row: "jobs.get", Request: a.request(t, http.MethodGet, "/jobs/3", "")},
-		{Row: "jobs.stop", Request: a.request(t, http.MethodPost, "/jobs/1/stop", "")},
-		{Row: "hosts.check", Request: a.request(t, http.MethodPost, "/hosts/default/check", "")},
+		{Row: "jobs.cancel", Request: a.request(t, http.MethodPost, "/jobs/1/cancel", "")},
+		{Row: "hosts.test", Request: a.request(t, http.MethodPost, "/hosts/default/test", "")},
 		{Row: "hosts.apply_now", Request: a.request(t, http.MethodPost, "/hosts/default/apply-now", "")},
 		{Row: "hosts.list", Request: a.request(t, http.MethodGet, "/hosts?offers=true", "")},
 		{Row: "profiles.list", Request: a.request(t, http.MethodGet, "/profiles?offers=true", "")},
@@ -433,7 +433,7 @@ func TestTheJobsThatSomebodyLooksFor(t *testing.T) {
 	for repo, name := range map[string]string{"repo/5/12": "lint", "repo/6/13": "build"} {
 		a.pool.now.Waiting = append(a.pool.now.Waiting, pool.Waiting{Scope: repo, Profile: "default", Repo: repo, Name: name, RunID: 1, Created: ended, Reason: "too_large"})
 	}
-	for query, names := range map[string]string{"": "build lint ", "?q=LINT": "lint ", "?q=acme+build": "build ", "?account=acme&account=alice": "build lint ", "?account=alice": "lint ", "?state=running": "", "?state=waiting&state=running&profile=default": "build lint "} {
+	for query, names := range map[string]string{"": "build lint ", "?q=LINT": "lint ", "?q=acme+build": "build ", "?account=acme&account=alice": "build lint ", "?account=alice": "lint ", "?state=running": "", "?state=queued&state=running&profile=default": "build lint "} {
 		l := want[httpwire.List[wire.JobView]](t, a.serve(a.request(t, http.MethodGet, "/jobs"+query, "")), http.StatusOK)
 		all := []string{}
 		for i := range l.Items {
@@ -448,7 +448,7 @@ func TestTheJobsThatSomebodyLooksFor(t *testing.T) {
 			t.Errorf("%s: %q, want %q", query, got, names)
 		}
 	}
-	if s := a.serve(a.request(t, http.MethodGet, "/jobs?counts=true&account=acme", "")).Body.String(); !strings.Contains(s, `"account":{"acme":1,"alice":1}`) || !strings.Contains(s, `"state":{"waiting":1}`) || strings.Contains(s, `"":`) {
+	if s := a.serve(a.request(t, http.MethodGet, "/jobs?counts=true&account=acme", "")).Body.String(); !strings.Contains(s, `"account":{"acme":1,"alice":1}`) || !strings.Contains(s, `"state":{"queued":1}`) || strings.Contains(s, `"":`) {
 		t.Errorf("the numbers behind the filters: %s", s)
 	}
 	for path, total := range map[string]string{"/hosts?q=DEF": `"total":1`, "/hosts?q=nobody": `"total":0`, "/profiles?q=default+base": `"total":1`, "/profiles?q=x": `"total":0`, "/accounts?q=x": `"total":0`, "/connections?q=x": `"total":0`, "/stats/jobs?q=x": `"total":0`, "/journal?q=x&by=person&action=a&action=b": `"total":0`} {
