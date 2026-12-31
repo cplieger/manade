@@ -7,7 +7,7 @@ require (
 	github.com/cplieger/access v1.0.0-dev.78
 	github.com/cplieger/access/accessdb v1.0.0-dev.2
 	github.com/cplieger/access/accesswire v1.0.0-dev.7
-	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.14
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.15
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.136
 	github.com/cplieger/go/apptest v1.0.0-dev.32
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.20
