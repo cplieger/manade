@@ -247,7 +247,7 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 		if keys, err = r.keys(ctx, st, saved, ends); err != nil {
 			return 1
 		}
-		secrets, parts = settings.NewSecrets(keys.sealer()), append(parts, watched(st))
+		secrets, parts = keys.secrets(), append(parts, watched(st))
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -370,7 +370,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	if err != nil {
 		return 1
 	}
-	secrets := settings.NewSecrets(keys.sealer())
+	secrets := keys.secrets()
 	source, err := newFeed(r, st, secrets)
 	if err != nil {
 		r.log.Error("controlplane.github.failed", "detail", "the way to GitHub could not be built", "error", err)

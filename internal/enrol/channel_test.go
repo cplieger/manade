@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/hostlink"
+	"github.com/cplieger/manade/internal/settings"
 )
 
 // enrolled enrols name with a new key and answers the key and its
@@ -234,7 +234,7 @@ func TestRenewRefusesAnExpiredPresentedCertificate(t *testing.T) {
 
 func TestALockedCAMakesNoToken(t *testing.T) {
 	f := newEnrol(t)
-	e, err := f.build(t, sealed.NewEphemeral())
+	e, err := f.build(t, settings.NewSecrets(nil))
 	if err != nil {
 		t.Fatal(err)
 	}

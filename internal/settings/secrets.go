@@ -5,6 +5,7 @@ package settings
 import (
 	"crypto"
 	"crypto/x509"
+	"errors"
 	"fmt"
 
 	"github.com/cplieger/go/core/masked"
@@ -21,11 +22,22 @@ const PurposeGitHubKey sealed.Purpose = "github-key"
 const PurposeSignInKey sealed.Purpose = "sign-in-key"
 
 // Secrets seals and opens manade's secrets under the key file's sealer.
-type Secrets struct{ sealer *sealed.Sealer }
+type Secrets struct {
+	sealer *sealed.Sealer
+	unsure bool
+}
 
 // NewSecrets answers Secrets over sealer, which may be nil: a sealer
 // holding no key answers sealed.ErrNoKey to every seal and open.
 func NewSecrets(sealer *sealed.Sealer) *Secrets { return &Secrets{sealer: sealer} }
+
+// Unsure is x for a key file of which nobody could tell whether it is the right one.
+func (x *Secrets) Unsure() *Secrets { return &Secrets{sealer: x.sealer, unsure: true} }
+
+// GivenUp reports that a value did not open, by err, since its owner has given up the key
+// file that it was sealed with: every start asks first whether the one that is there is the
+// store's own. What manade makes itself may be made anew then.
+func (x *Secrets) GivenUp(err error) bool { return errors.Is(err, sealed.ErrInvalid) && !x.unsure }
 
 // Sealer answers the sealer itself, for a library that seals under a purpose of its own.
 func (x *Secrets) Sealer() *sealed.Sealer { return x.sealer }

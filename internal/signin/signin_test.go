@@ -29,9 +29,9 @@ func theFile(t *testing.T, older bool) (*sqlitestore.DB, *signin.Settings) {
 	return storetest.DB(t, accessdb.Part(), signin.Part, set.Part()), set
 }
 
-func open(t *testing.T, db *sqlitestore.DB, set *signin.Settings, key *sealed.Sealer) *signin.Service {
+func open(t *testing.T, db *sqlitestore.DB, set *signin.Settings, key *settings.Secrets) *signin.Service {
 	t.Helper()
-	s, err := signin.Open(t.Context(), &signin.Options{DB: db, Settings: set, Secrets: settings.NewSecrets(key), Log: slog.New(slog.DiscardHandler)})
+	s, err := signin.Open(t.Context(), &signin.Options{DB: db, Settings: set, Secrets: key, Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func makeOwner(t *testing.T, s *signin.Service) (uri string) {
 // person.
 func TestWhatTheSignInAsksFor(t *testing.T) {
 	db, set := theFile(t, false)
-	s := open(t, db, set, sealed.NewEphemeral())
+	s := open(t, db, set, settings.NewSecrets(sealed.NewEphemeral()))
 	defer func() { _ = s.Close(t.Context()) }()
 	if _, err := s.SetupWithPassword(t.Context(), home, account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("manade manade 2027")}); err == nil {
 		t.Error("the app's own name is a password")
@@ -84,16 +84,17 @@ func TestTheTableAndItsQueries(t *testing.T) {
 // lost: the file can come back, also after another one was made in its place.
 func TestTheAuthenticatorAppNeedsItsKeyFile(t *testing.T) {
 	db, set := theFile(t, false)
-	first := sealed.NewEphemeral()
+	first := settings.NewSecrets(sealed.NewEphemeral())
 	s := open(t, db, set, first)
 	uri := makeOwner(t, s)
 	for _, under := range []struct {
 		name string
-		key  *sealed.Sealer
+		key  *settings.Secrets
 		want error
 	}{
-		{"no key file", &sealed.Sealer{}, account.ErrSecondFactorUnavailable},
-		{"another one in its place", sealed.NewEphemeral(), account.ErrSecondFactorUnavailable},
+		{"no key file", settings.NewSecrets(&sealed.Sealer{}), account.ErrSecondFactorUnavailable},
+		{"one of which nobody could tell", settings.NewSecrets(sealed.NewEphemeral()).Unsure(), account.ErrSecondFactorUnavailable},
+		{"another one in its place", settings.NewSecrets(sealed.NewEphemeral()), account.ErrSecondFactorUnavailable},
 		{"the first one again", first, nil},
 	} {
 		if err := s.Close(t.Context()); err != nil {
@@ -129,7 +130,7 @@ func TestTheFirstSetupAtHomeNeedsNoCode(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			db, set := theFile(t, tc.older)
-			s := open(t, db, set, sealed.NewEphemeral())
+			s := open(t, db, set, settings.NewSecrets(sealed.NewEphemeral()))
 			defer func() { _ = s.Close(t.Context()) }()
 			_, err := s.SetupWithPassword(t.Context(), account.Client{Host: "192.168.177.2:29260", Secure: true, Direct: true, Peer: netip.MustParseAddr(tc.addr)},
 				account.SetupPassword{Username: "alice@home.example", Password: access.NewSecret("a long enough passphrase")})

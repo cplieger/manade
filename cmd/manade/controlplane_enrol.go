@@ -28,6 +28,8 @@ type keyFile struct {
 	*sealed.KeyFile
 	// at is its path, and away the code of the condition, "" while the right key is there.
 	at, away string
+	// unsure says that nobody could tell whether it is the right one.
+	unsure bool
 }
 
 // sealer is what everything is sealed with, one without a key while that is away.
@@ -36,6 +38,14 @@ func (k *keyFile) sealer() *sealed.Sealer {
 		return &sealed.Sealer{}
 	}
 	return k.Sealer()
+}
+
+func (k *keyFile) secrets() *settings.Secrets {
+	s := settings.NewSecrets(k.sealer())
+	if k.unsure {
+		return s.Unsure()
+	}
+	return s
 }
 
 // openKeys opens the key file at path. It makes one only at a first start, whose store
@@ -55,9 +65,10 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 	switch {
 	case err != nil && there: // such as beside a damaged file, where the owner still has to sign in
 		log.Warn("store.key_file.unchecked", "detail", "the store could not be read for sealed values, so nobody knows whether the key file is the right one, and manade works with it", "error", err)
+		return &keyFile{KeyFile: kf, at: path, unsure: true}, nil
 	case key.Foreign:
 		log.Error("store.key_file.foreign", "detail", "the key file at KEY_PATH is that of another installation, so nothing sealed opens: put the right one in its place and restart manade", "sealed", key.Sealed)
-		return &keyFile{kf, path, health.KeyFileForeign().Name}, nil
+		return &keyFile{KeyFile: kf, at: path, away: health.KeyFileForeign().Name}, nil
 	case there:
 	case err != nil || key.Sealed > 0:
 		said := []any{"detail", "there is no key file at KEY_PATH, and what is stored sealed needs it: put it back and restart manade. If it is lost for good, manade admin new-key makes another one", "sealed", key.Sealed}
@@ -65,7 +76,7 @@ func openKeys(ctx context.Context, path string, st *store.Store, log *slog.Logge
 			said = append(said, "error", err)
 		}
 		log.Error("store.key_file.missing", said...)
-		return &keyFile{kf, path, health.KeyFileMissing().Name}, nil
+		return &keyFile{KeyFile: kf, at: path, away: health.KeyFileMissing().Name}, nil
 	default:
 		if err := makeKey(ctx, kf, st); err != nil {
 			log.Error("store.key_file.create_failed", keyFileAttrs(err, "detail", "manade does not start without a key file")...)
@@ -85,8 +96,8 @@ func makeKey(ctx context.Context, kf *sealed.KeyFile, st *store.Store) error {
 }
 
 // newKey makes a key file in the place of one that is lost for good, and answers how many
-// stored values no longer open. They stay but for the pool CA's, for the day on which the old
-// file turns up. manade goes by the new one from its next start.
+// stored values no longer open. They stay, for the day on which the old file turns up. manade
+// goes by the new one from its next start.
 func (k *keyFile) newKey(ctx context.Context, st *store.Store) (lost int, err error) {
 	key, err := st.CheckKey(ctx, k.Sealer())
 	if err != nil {
@@ -97,7 +108,7 @@ func (k *keyFile) newKey(ctx context.Context, st *store.Store) (lost int, err er
 	} else if err != nil {
 		return 0, err
 	}
-	return key.Sealed, st.GiveUpCA(ctx)
+	return key.Sealed, nil
 }
 
 // cpHosts is the control plane's host channel: both listeners' server and
