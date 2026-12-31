@@ -164,6 +164,9 @@ func TestAnExitNoRecordHeldReachesTheRunHistory(t *testing.T) {
 
 // logged is the line of the log that has the event, "" for none.
 func (r *rig) logged(event string) string {
+	if r.log.discard {
+		r.t.Fatal("this rig keeps no log")
+	}
 	for line := range strings.Lines(r.log.String()) {
 		if strings.Contains(line, "msg="+event+" ") {
 			return line
@@ -207,6 +210,23 @@ func TestARunnerThatRanTooLongLeavesWhatItWrote(t *testing.T) {
 				t.Errorf("the log says %q, want the runner and its last words", said)
 			}
 		})
+	}
+}
+
+// A machine whose clock jumps ahead says of a job that has just begun that it ran for hours.
+func TestAClockThatJumpsAheadEndsNoJob(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, oneHost())
+	b := r.small()
+	r.assign(b, 1, 0)
+	runner := r.hosts[0].running()[0]
+	r.pass()
+	r.poll(b, github.Stats{Assigned: 1, Running: 1}, github.Event{Kind: github.Started, ID: "7", Runner: runner, Name: "a", RunID: 1})
+	r.now = r.now.Add(time.Minute)
+	r.hosts[0].ran(runner, 2*r.cfg.Profiles[0].MaxLifetime.Duration())
+	r.pass()
+	if !slices.Contains(r.hosts[0].running(), runner) {
+		t.Error("the job was ended a minute after it began")
 	}
 }
 

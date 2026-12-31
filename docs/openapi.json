@@ -62101,7 +62101,7 @@
   "x-error-codes": {
     "access_all_elevated": {
       "no_effect": true,
-      "remediation": "Name the repositories one by one: a kind of job with more than the usual rights serves nobody else.",
+      "remediation": "Name the repositories or the accounts: a kind of job with more than the usual rights serves nobody else.",
       "status": 422
     },
     "account_mismatch": {

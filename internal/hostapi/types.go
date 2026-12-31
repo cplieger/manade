@@ -441,6 +441,12 @@ func (Reason) Values() []string {
 	}
 }
 
+// Lasting reports that the machine can never run the profile's jobs as it is, so there is
+// nothing to wait for.
+func (r Reason) Lasting() bool {
+	return r == ReasonOtherArchitecture || r == ReasonDiskLimit || r == ReasonSwapLimit
+}
+
 // Open reports that the list may grow: a profile is not ready whatever the
 // reason.
 func (Reason) Open() bool { return true }

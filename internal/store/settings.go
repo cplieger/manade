@@ -156,7 +156,7 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 			leaving = append(leaving, r.Profile)
 		}
 	}
-	found := slices.Concat(config.Check(after, limits), large, elsewhere(after, known))
+	found := slices.Concat(config.Check(after, limits), large, elsewhere(before, after, known))
 	for _, bad := range []errcode.FieldErrors{public(before, after, known), config.WhileLeaving(before, after, leaving, used)} {
 		for _, f := range bad {
 			found = append(found, config.Finding{Field: f, RestsOn: []string{f.Path}})
@@ -165,14 +165,19 @@ func (*Store) Against(ctx context.Context, q sqlitestore.Queryer, before, after 
 	return found, nil
 }
 
-// elsewhere refuses the usual kind of job of a repository of known that is for other
-// accounts alone. The settings themselves do not say whose a repository is.
-func elsewhere(set *config.Settings, known []serving.Repository) (found []config.Finding) {
+// elsewhere refuses the usual kind of job of a repository of known that after makes one
+// for other accounts alone. The settings themselves do not say whose a repository is, so
+// one that moved to another account since before is no fault of after.
+func elsewhere(before, after *config.Settings, known []serving.Repository) (found []config.Finding) {
+	of := func(set *config.Settings, r *serving.Repository) (usual string, others bool) {
+		usual = set.Repositories[config.RepositoryKey(r.ID)].DefaultProfile
+		p, there := set.Profiles[usual]
+		return usual, there && p.ForAccounts() && !p.Serves(r.ID, r.Account)
+	}
 	for i := range known {
-		r, ticked := set.Repositories[config.RepositoryKey(known[i].ID)]
-		p, there := set.Profiles[r.DefaultProfile]
-		if ticked && there && p.ForAccounts() && !p.Serves(known[i].ID, known[i].Account) {
-			found = append(found, config.OfOthers(known[i].ID, r.DefaultProfile))
+		was, already := of(before, &known[i])
+		if usual, others := of(after, &known[i]); others && (!already || usual != was) {
+			found = append(found, config.OfOthers(known[i].ID, usual))
 		}
 	}
 	return found

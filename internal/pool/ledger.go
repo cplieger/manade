@@ -76,9 +76,9 @@ type stray struct {
 	// recheck marks a record a generation change left with no scale set:
 	// the next listing judges it as an adoption, so an idle one is removed.
 	// busy reports that it had a job then, of repository where a message named one, and
-	// ending that somebody has asked for that one's end.
-	recheck, busy, ending bool
-	repository            string
+	// ending that somebody has asked for that one's end. said marks one the log has named.
+	recheck, busy, ending, said bool
+	repository                  string
 	// closing is how the pool ends it, "" until it does: a removal that failed half way
 	// is no reason of its own.
 	closing ExitReason

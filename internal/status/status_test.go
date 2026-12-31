@@ -117,6 +117,13 @@ func TestWhatIsWrong(t *testing.T) {
 			host(f).Seen = &hostapi.Status{Architecture: "arm64"}
 			needs(f, "amd64")
 		}, " profile_not_ready:small:other_architecture"},
+		"a machine that cannot hold the limit beside one without the image": {func(f *Facts) {
+			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
+			f.Pool.Hosts[1].Host = "pi"
+			f.Pool.Hosts[1].Status = &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Reason: "image_missing"}}}
+			f.Known.Pins["pi"] = store.Pin{}
+			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: "disk_limit_unsupported"}}
+		}, " profile_not_ready:small:image_missing"},
 		"a machine with a warning beside one without the image": {func(f *Facts) {
 			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
 			f.Pool.Hosts[1].Host = "pi"

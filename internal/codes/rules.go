@@ -13,7 +13,7 @@ import (
 func rules() map[errcode.Code]httpwire.Spec {
 	out := map[errcode.Code]httpwire.Spec{}
 	for code, help := range map[errcode.Code]string{
-		"access_all_elevated":  "Name the repositories one by one: a kind of job with more than the usual rights serves nobody else.",
+		"access_all_elevated":  "Name the repositories or the accounts: a kind of job with more than the usual rights serves nobody else.",
 		"address_not_private":  "Give an address of a private network.",
 		"beside_open":          "Take the rule away, or close the network again: an open network has no rules.",
 		"holds_control_plane":  "Open a smaller range that leaves out manade's own address.",

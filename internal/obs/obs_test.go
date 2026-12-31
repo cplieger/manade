@@ -397,22 +397,27 @@ func TestReadSeriesComeFromTheSnapshot(t *testing.T) {
 	})
 }
 
-// A kind of job for another processor has no series on a machine, or its image would be
+// A kind of job that a machine can never run has no series there, or its image would be
 // late there for ever.
-func TestAKindForAnotherProcessorHasNoSeries(t *testing.T) {
-	snap := fixture()
-	for i := range snap.Hosts {
-		if st := snap.Hosts[i].Status; st != nil {
-			for j := range st.Profiles {
-				if st.Profiles[j].Name == "large" {
-					st.Profiles[j].Reason = hostapi.ReasonOtherArchitecture
+func TestAKindThatAMachineCannotRunHasNoSeries(t *testing.T) {
+	for _, reason := range []hostapi.Reason{hostapi.ReasonOtherArchitecture, hostapi.ReasonDiskLimit, hostapi.ReasonSwapLimit} {
+		t.Run(string(reason), func(t *testing.T) {
+			snap := fixture()
+			for i := range snap.Hosts {
+				if st := snap.Hosts[i].Status; st != nil {
+					for j := range st.Profiles {
+						if st.Profiles[j].Name == "large" {
+							st.Profiles[j].Reason = reason
+						}
+					}
 				}
 			}
-		}
+			fams := gather(t, newMetrics(t, &snap))
+			wantAbsent(t, fams, "manade_host_image_check_deadline_timestamp_seconds", "default", "large")
+			wantAbsent(t, fams, "manade_host_profile_ready", "default", "large")
+			wantValue(t, fams, 1, "manade_host_profile_ready", "default", "small")
+		})
 	}
-	fams := gather(t, newMetrics(t, &snap))
-	wantAbsent(t, fams, "manade_host_image_check_deadline_timestamp_seconds", "default", "large")
-	wantValue(t, fams, 1, "manade_host_profile_ready", "default", "small")
 }
 
 // A disconnected host's figures leave the page, so absent() sees them go,
