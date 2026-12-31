@@ -9,11 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/manade/internal/status"
 	"github.com/cplieger/manade/internal/store"
 )
 
@@ -34,6 +37,59 @@ func another(t *testing.T, dataDir string, steps ...sqlitestore.Step) {
 }
 
 var outageOpsRe = regexp.MustCompile(`msg=store.files.open_failed .*\bops=(\S+)`)
+
+// The key file says that there was a store, wherever KEY_PATH puts it.
+func TestAKeyWithoutAStoreIsALoss(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "manade.key")
+	if err := os.WriteFile(key, []byte("a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DATA_DIR", t.TempDir())
+	t.Setenv("KEY_PATH", key)
+	t.Setenv("OPS_LISTEN_ADDR", "127.0.0.1:0")
+	useSocket(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	out, code := &syncBuffer{}, make(chan int, 1)
+	go func() { code <- serveControlPlane(ctx, out) }()
+	waitFor(t, "the store's outage", out, "store.files.open_failed")
+	m := outageOpsRe.FindStringSubmatch(out.String())
+	if m == nil {
+		t.Fatalf("the outage line names no ops address; log:\n%s", out.String())
+	}
+	if status, body := get(t, "http://"+m[1]+"/healthz"); status != http.StatusServiceUnavailable || !strings.Contains(body, "the store is gone") {
+		t.Errorf("/healthz = %d %s, want 503 and the loss", status, body)
+	}
+	cancel()
+	if c := <-code; c != 0 {
+		t.Errorf("the stop = %d, want 0", c)
+	}
+}
+
+// A store whose folder goes away meanwhile is unhealthy, and the status still says what is
+// wrong.
+func TestTheStoreGoesAwayWhileManadeRuns(t *testing.T) {
+	dir := t.TempDir()
+	st, err := openStoreAt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	if !st.Healthy() {
+		t.Error("a store in its place is not healthy")
+	}
+	if err := os.Rename(filepath.Join(dir, store.Folder), filepath.Join(dir, "away")); err != nil {
+		t.Fatal(err)
+	}
+	f, err := factsNow(t.Context(), st, &status.Facts{})
+	if err != nil {
+		t.Fatalf("the status cannot be read: %v", err)
+	}
+	gone := func(c health.Condition) bool { return c.Code == sqlitestore.CondGone }
+	if st.Healthy() || !slices.ContainsFunc(f.Files["manade"].Conditions, gone) {
+		t.Errorf("healthy: %v, and wrong is %+v; want the store gone", st.Healthy(), f.Files["manade"].Conditions)
+	}
+}
 
 // A store file that cannot open holds the control plane in its outage:
 // /healthz answers 503 with the class's reason alone, and with the

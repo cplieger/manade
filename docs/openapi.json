@@ -776,6 +776,7 @@
           "host_setting_refused",
           "settings_unconfirmed",
           "store_end_unknown",
+          "store_gone",
           "store_damaged",
           "store_saves_failing",
           "store_limit_reached",

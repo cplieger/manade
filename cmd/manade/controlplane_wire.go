@@ -102,8 +102,8 @@ func factsNow(ctx context.Context, st *store.Store, f *status.Facts) (*status.Fa
 	}
 	f.Known, f.Reach = &known, st.Reach()
 	f.Reach["backups"] = f.Backups.Reach
-	f.Files, err = st.Files(ctx)
-	return f, err
+	f.Files, _ = st.Files(ctx) // of a file that cannot be asked it has what is known, and names the rest
+	return f, nil
 }
 
 // poolNow is the pool as the API sees it.

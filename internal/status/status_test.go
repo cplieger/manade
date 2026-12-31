@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -517,8 +518,9 @@ func TestWhatNobodyCouldAskIsNotOver(t *testing.T) {
 		{sqlitestore.State{}, 0},
 	} {
 		f.Files["manade"] = look.now
-		if got, err := w.Now(t.Context()); err != nil || len(got) != look.want {
-			t.Errorf("with %+v: %+v, %v; want %d", look.now, got, err, look.want)
+		got, err := w.Now(t.Context())
+		if err != nil || len(got) != look.want || len(got) > 0 && !reflect.DeepEqual(got[0], low) {
+			t.Errorf("with %+v: %+v, %v; want %d as at first", look.now, got, err, look.want)
 		}
 	}
 }

@@ -138,7 +138,7 @@ func (h *cpHealth) checks() []health.Check {
 			return p != nil && p.pool().Booted
 		}), Reason: "the control plane is starting: its store has not opened or its first pool generation has not booted"},
 		{Signal: health.SignalFunc(func() bool { return !h.draining.Load() }), Reason: "the control plane is shutting down"},
-		{Signal: set(func(p *cpParts) bool { return p.store.Healthy() }), Reason: "the store's writes have kept failing for 2 minutes"},
+		{Signal: set(func(p *cpParts) bool { return p.store.Healthy() }), Reason: "nothing can be saved: the disk has refused every save for 2 minutes, or the store is no longer in its place"},
 		{Signal: set(func(p *cpParts) bool { return p.hosts.Healthy() }), Reason: "the hosts listener has stopped accepting connections"},
 		{Signal: booted(func(ph pool.Health) bool { return ph.Passing }), Reason: "the pool's pass loop has stalled"},
 		{Signal: booted(func(ph pool.Health) bool { return ph.Reconciling }), Reason: "a host's reconcile loop has stalled"},

@@ -12,11 +12,13 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 )
 
-// Healthy reports false while the disk refuses the saves of manade's own rows, by the
-// library's rule: every one for two minutes or longer.
+// Healthy reports false while nothing of manade's own rows can be saved: the disk has refused
+// every save for two minutes or longer, or the file is no longer in its place.
 func (s *Store) Healthy() bool {
 	st, _ := s.db.State(context.Background()) // what it counts is there whatever the file says
-	return !slices.ContainsFunc(st.Conditions, func(c health.Condition) bool { return c.Code == sqlitestore.CondFailing })
+	return !slices.ContainsFunc(st.Conditions, func(c health.Condition) bool {
+		return c.Code == sqlitestore.CondFailing || c.Code == sqlitestore.CondGone
+	})
 }
 
 // Files answers how each file of the store is, by its name. Of one that cannot be read it

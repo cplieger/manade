@@ -113,8 +113,6 @@ func urgent(c health.Code) health.Code {
 // codeDataReach is the one that all apps have for a folder that others can get at.
 var codeDataReach = health.DataReachWide()
 
-// goodAt is the fact of each code about the backups.
-
 // Codes is the closed list of what can be wrong.
 var Codes = slices.Concat(health.Codes{
 	code(codeHostDisconnected, subjectHost, health.LevelProblem, "A machine that should take jobs is not connected."),
