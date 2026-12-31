@@ -52,12 +52,11 @@ type Watch struct {
 	Log *slog.Logger
 	// began holds when each condition that does not know it itself was first there.
 	began map[key]time.Time
-	// judged is what was wrong by the pool when it last worked by the newest settings, last
-	// all that was wrong at the last look, and things the ids when the store could last be
-	// read.
+	// judged is what was wrong by the pool when it last worked by the newest settings, and
+	// things the ids when the store could last be read.
 	judged conditions
-	last   []health.Condition
 	things map[string][]string
+	known  health.LastKnown
 	mu     sync.Mutex
 }
 
@@ -95,13 +94,16 @@ func (w *Watch) Run(ctx context.Context) {
 func (w *Watch) Now(ctx context.Context) (wrong []health.Condition, things map[string][]string) {
 	w.mu.Lock() // also while it reads: an older look must not end after a newer one
 	defer w.mu.Unlock()
-	switch f, err := w.Read(ctx); {
+	f, err := w.Read(ctx)
+	switch {
 	case err == nil:
-		w.last, w.things = w.since(w.found(f)), f.things()
-	case ctx.Err() == nil:
-		w.last = w.since(w.kept(f, err))
+		wrong, w.things = w.found(f), f.things()
+	case ctx.Err() != nil: // nobody waits for the answer
+		wrong = w.known.Fill(nil, Codes.Names()...)
+	default:
+		wrong = w.unread(f, err)
 	}
-	return slices.Clone(w.last), w.things
+	return w.since(wrong), w.things
 }
 
 // found answers what is wrong by f.
@@ -109,17 +111,16 @@ func (w *Watch) found(f *Facts) []health.Condition {
 	if !f.behind() { // else it may still be so, and whoever is told must not hear that it is over
 		w.judged = byPool(f)
 	}
-	all := append(derive(f), w.judged...)
-	for _, c := range w.last { // what nobody could ask about this time is not over
-		if slices.Contains(f.Files[c.ID].Unasked, c.Code) && !slices.ContainsFunc(all, func(now health.Condition) bool { return now.Code == c.Code && now.ID == c.ID }) {
-			all = append(all, c)
-		}
+	var unasked []string
+	for _, s := range f.Files {
+		unasked = append(unasked, s.Unasked...)
 	}
-	return all
+	return w.known.Fill(append(derive(f), w.judged...), unasked...)
 }
 
-// kept answers what is wrong where the store cannot be read, for err.
-func (w *Watch) kept(f *Facts, err error) []health.Condition {
+// unread answers what is wrong where the store cannot be read, for err: that, what f knows
+// without it, and what was wrong before of all the rest.
+func (w *Watch) unread(f *Facts, err error) []health.Condition {
 	all := beside(f)
 	all.add(codeStoreUnreadable, "", time.Time{})
 	if errors.Is(err, sqlitestore.ErrDamaged) {
@@ -127,12 +128,7 @@ func (w *Watch) kept(f *Facts, err error) []health.Condition {
 	}
 	asked := slices.Concat(httpserver.ConditionCodes(), backup.ConditionCodes()).Names()
 	asked = append(asked, string(codeHostListenerDown), string(codeAPIClosed))
-	for _, c := range w.last {
-		if !slices.Contains(asked, c.Code) && !slices.ContainsFunc(all, func(now health.Condition) bool { return now.Code == c.Code && now.ID == c.ID }) {
-			all = append(all, c)
-		}
-	}
-	return all
+	return w.known.Fill(all, slices.DeleteFunc(Codes.Names(), func(code string) bool { return slices.Contains(asked, code) })...)
 }
 
 // since gives each of all that does not know it the time at which it was first there.
