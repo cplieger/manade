@@ -77,11 +77,11 @@ The `id` is `manade` for the settings and the history, or `accounts` for the peo
 
 | Code | What it means | What to do |
 | --- | --- | --- |
-| `store_unreadable` | manade cannot read its data, so nobody knows what else is wrong. The API cannot answer | Read the log and check the disk that holds `DATA_DIR` |
+| `store_unreadable` | manade cannot read its data, so it starts no job and nobody knows what else is wrong. The codes from before stay beside it. The code has no `id` | With `store_damaged` beside it, [bring back a backup](backups.md#if-the-data-of-today-is-damaged). Else read `store.files.open_failed` in the log, whose `help` says what to do |
 | `store_end_unknown` | manade does not know whether its last save is on the disk. It ends, and Docker starts it again | Nothing, if the code goes away. If it comes back, check the disk |
 | `store_gone` | The folder with the data, or a file in it, was deleted or replaced while manade ran. Nothing can be saved. Reading goes on | Bring the disk or the folder back. Saves then go on by themselves |
 | `store_saves_failing` | The disk has refused every save for 2 minutes or longer | Free some space, and check that the disk is not read-only |
-| `store_damaged` | The nightly check found damage in a file | [Bring back a backup](backups.md#bring-back-a-backup) from before the damage |
+| `store_damaged` | manade cannot read a file, or the nightly check found damage in it | [Bring back a backup](backups.md#bring-back-a-backup) from before the damage |
 | `store_disk_low` (warning) | The disk has less free space than the file is large, or less than 256 MB. An update or a backup may not fit | Free some space on the disk that holds `DATA_DIR` |
 | `store_log_long` (warning) | The write log of a file is longer than 64 MB. A read stays open, or the disk is slow | If the code stays, restart manade |
 | `backup_folder_gone` | The folder for the backups is not there, so manade makes none | Mount the share again, or choose another folder with [`backups.move`](api-reference.md#post-apibackupsmove-backupsmove) |
@@ -99,7 +99,7 @@ These codes have no `id`.
 
 | Code | What it means | What to do |
 | --- | --- | --- |
-| `api_closed` | Nobody can sign in and no API key works. The jobs go on | Read `signin.accounts.open_failed`, `api.certificates.open_failed` or `store.key_file` in the log. Repair what the line names, then restart manade |
+| `api_closed` | Nobody can sign in and no API key works. The jobs go on, if `store_unreadable` is not there too. Each call of the API says what helps | Read `signin.accounts.open_failed`, `api.certificates.open_failed` or `store.key_file` in the log. Repair what the line names, then restart manade |
 | `tls_root_expiring` (warning) | The certificate that your browsers trust for manade ends in less than 90 days | Stop manade, move the folder `DATA_DIR/tls` away and start it. Then let your devices trust the new `DATA_DIR/tls-public/bundle.pem` |
 | `tls_reissue_failed` | manade could not renew its web certificate. It uses the old one and tries again every 10 minutes | If the code stays, restart manade |
 | `tls_leaf_file_unwritten` (warning) | manade uses a new web certificate and could not save it | Free some space, and let manade write in `DATA_DIR/tls` |

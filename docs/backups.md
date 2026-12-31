@@ -102,6 +102,19 @@ manade then restarts by itself, which needs `restart: unless-stopped` in the sta
 
 To bring back the settings alone, without a restart, use [`backups.settings`](api-reference.md#post-apibackupssettings-backupssettings).
 
+### If the data of today is damaged
+
+You can still sign in, since your account is in a file of its own. manade starts no job, and `status.get` has the code `store_damaged` with the name of the file in `id`.
+
+The restore above is then refused with `today_unreadable`, because what only the file of today has would be lost. That is what happened since the backup. If you agree, name the file in `agreed`:
+
+```sh
+person "$API/backups/restore" -H "Account-Expect: $WHO" \
+  -d '{"run": "20260131T020000Z-0123456789ab", "agreed": ["today_unreadable:manade"]}' | jq .
+```
+
+If the file `accounts` is damaged, nobody can sign in. Use the commands on the server then.
+
 ### On the server
 
 This also works if manade does not start. Run the commands in the folder of the start file:
