@@ -306,7 +306,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	// The pool's shutdown removes idle runners over the host links and records their exits, so
 	// what it needs for that comes last.
 	parts := []lifecycle.Part{
-		part("pool", reg.Run), part("status", watch.Run), part("accounts", source.run), part("housekeeping", keeper.Run),
+		part("pool", reg.Run), part("status", watch.Run), part("accounts", source.run), part("housekeeping", keeper.Run), part("figures", r.metrics.RecordFigures),
 		part("backups", func(ctx context.Context) { saved.Nights(ctx, saved.calls.Night) }),
 		{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }},
 		{Name: "recorder", Last: true, Run: func(ctx context.Context) error { rec.Run(ctx); return nil }},

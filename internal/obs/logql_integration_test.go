@@ -1,0 +1,138 @@
+//go:build integration
+
+package obs
+
+import (
+	"bytes"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/apptest/alertrules"
+	"github.com/cplieger/go/core/slogx"
+)
+
+// lokiImage is the version whose answers the rules are held to.
+const lokiImage = "docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e"
+
+// wrote is one line of the log, so long ago.
+type wrote struct {
+	figures map[string]int64 // for a record of figures, those that are not 0
+	msg     string
+	ago     time.Duration
+}
+
+func (w *wrote) in(form slogx.Format, now time.Time) alertrules.Entry {
+	var out bytes.Buffer
+	h, _ := slogx.NewHandler(slogx.Options{Output: &out, Format: form})
+	args := []any{}
+	if w.msg == figuresMeasured {
+		args = (&figures{}).after(&figures{})
+		for i := 0; i < len(args); i += 2 {
+			args[i+1] = w.figures[args[i].(string)]
+		}
+	}
+	slog.New(h).Info(w.msg, args...)
+	return alertrules.Entry{Time: now.Add(-w.ago), Line: strings.TrimSpace(out.String())}
+}
+
+// measured is a record of figures so long ago, all of them 0 but these.
+func measured(ago time.Duration, figures map[string]int64) wrote {
+	return wrote{msg: figuresMeasured, ago: ago, figures: figures}
+}
+
+// Each rule over the log fires on a real Loki in the case it is for, and is silent in one
+// where nothing is wrong, in both forms of the log.
+func TestEachRuleOverTheLogFires(t *testing.T) {
+	loki := startLoki(t)
+	well := []wrote{measured(time.Minute, map[string]int64{"runner_starts": 1, "completed_exits": 1})}
+	cases := map[string]struct{ wrong, right []wrote }{
+		"ManadeDown":        {[]wrote{measured(20*time.Minute, nil)}, well},
+		"ManadeBootStalled": {[]wrote{{msg: "lifecycle.app.started", ago: time.Minute}}, []wrote{{msg: "lifecycle.app.started", ago: 2 * time.Minute}, {msg: "controlplane.service.started", ago: time.Minute}}},
+		"ManadeRunnerStartsFailing": {
+			[]wrote{measured(4*time.Minute, map[string]int64{"runner_start_errors": 2}), measured(time.Minute, nil)},
+			[]wrote{measured(4*time.Minute, map[string]int64{"runner_start_errors": 2}), measured(time.Minute, map[string]int64{"runner_starts": 1})},
+		},
+		"ManadeAssignedNotStarted": {
+			[]wrote{measured(time.Minute, map[string]int64{"assigned_unstarted": 1})},
+			[]wrote{measured(4*time.Minute, map[string]int64{"completed_exits": 1}), measured(time.Minute, map[string]int64{"assigned_unstarted": 1})},
+		},
+		"ManadeRunnerOOMKilled": {[]wrote{measured(50*time.Minute, map[string]int64{"oom_exits": 1}), measured(time.Minute, nil)}, well},
+	}
+	for alert, late := range map[string]struct {
+		figure string
+		most   int64
+	}{
+		"ManadePollStalled": {"poll_age_seconds", 300}, "ManadeQueueReadsStale": {"queue_read_late_seconds", 300}, "ManadeQueueBackedUp": {"head_wait_seconds", 1800},
+		"ManadeReconcileStalled": {"reconcile_late_seconds", 0}, "ManadeHousekeepingStalled": {"housekeeping_late_seconds", 3600}, "ManadeImageStale": {"image_check_late_seconds", 172800},
+	} {
+		over, at := map[string]int64{late.figure: late.most + 1}, map[string]int64{late.figure: late.most}
+		cases[alert] = struct{ wrong, right []wrote }{[]wrote{measured(4*time.Minute, at), measured(time.Minute, over)}, []wrote{measured(4*time.Minute, over), measured(time.Minute, at)}}
+	}
+	for _, r := range alertrules.Load(t, "alerts/logql.yaml") {
+		c, ok := cases[r.Alert]
+		if !ok {
+			t.Errorf("no case in which %s fires", r.Alert)
+			continue
+		}
+		delete(cases, r.Alert)
+		for _, form := range []slogx.Format{slogx.JSON, slogx.Text} {
+			for want, lines := range map[bool][]wrote{true: c.wrong, false: c.right} {
+				now := time.Now().UTC().Truncate(time.Second)
+				entries := make([]alertrules.Entry, len(lines))
+				for i := range lines {
+					entries[i] = lines[i].in(form, now)
+				}
+				got := loki.Push(t, alertrules.Stream{Labels: map[string]string{"service_name": "manade"}, Entries: entries}).Query(t, r.Expr, now)
+				if (len(got) > 0) != want {
+					t.Errorf("%s over %s fires: %v, want %v; it answers %+v", r.Alert, form, len(got) > 0, want, got)
+				}
+			}
+		}
+	}
+	if len(cases) > 0 {
+		t.Errorf("no rule for %v", slices.Sorted(maps.Keys(cases)))
+	}
+}
+
+// startLoki runs one for this test, by the settings that alertrules needs.
+func startLoki(t *testing.T) alertrules.Loki {
+	t.Helper()
+	docker := func(args ...string) string {
+		out, err := exec.CommandContext(t.Context(), "docker", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("docker %s: %v: %s", args[0], err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	module, err := exec.CommandContext(t.Context(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/cplieger/go/apptest").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(strings.TrimSpace(string(module)), "alertrules", "testdata", "loki", "config.yaml")
+	docker("pull", "--quiet", lokiImage)
+	name := docker("run", "--detach", "--publish", "127.0.0.1::3100", "--volume", config+":/etc/loki/test.yaml:ro", lokiImage, "-config.file=/etc/loki/test.yaml")
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "--force", "--volumes", name).Run() })
+	_, port, err := net.SplitHostPort(docker("port", name, "3100/tcp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "http://127.0.0.1:" + port
+	for from := time.Now(); time.Since(from) < 2*time.Minute; time.Sleep(time.Second) {
+		if r, err := http.Get(url + "/ready"); err == nil { //nolint:gosec,noctx // the test's own
+			_ = r.Body.Close()
+			if r.StatusCode == http.StatusOK {
+				return alertrules.Loki{URL: url}
+			}
+		}
+	}
+	t.Fatalf("Loki does not get ready:\n%s", docker("logs", "--tail", "40", name))
+	return alertrules.Loki{}
+}
