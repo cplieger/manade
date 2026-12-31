@@ -11,7 +11,7 @@ This page says "machine" for a computer that runs your jobs. The app calls it a 
 | You run | You get | You set up |
 | --- | --- | --- |
 | Prometheus, Mimir or VictoriaMetrics, with Alertmanager | 13 alerts, `up` and graphs | A scrape job named `manade`, `alerts/promql.yaml` |
-| Loki and Alertmanager, no metric store | No alerts, since the rules need a metric store. The log lines to search | An uptime prober on `/healthz` |
+| Loki and Alertmanager, no metric store | The same 13 alerts, and the log lines to search | `alerts/logql.yaml`. See [If you collect only logs](#if-you-collect-only-logs) |
 | Grafana-managed alerting only | The rules imported into Grafana | A data source for Prometheus, the rules |
 | Docker or Unraid only | Docker health, and the codes from the API | An uptime prober on `/healthz`, or something that watches Docker health |
 
@@ -141,6 +141,16 @@ For the other alerts:
 
 Thresholds and the `severity` labels are starting points.
 
+### If you collect only logs
+
+Load [`alerts/logql.yaml`](../alerts/logql.yaml) into Loki's ruler in place of the file above. It has the same alerts under the same names, so load only one of the two. Three things have to be so:
+
+- manade logs at `info`, as it does at first. The rules read a line with its figures every 2.5 minutes, `controlplane.figures.measured`.
+- The label `service_name` is `manade`. If your log collector gives it another label, change it in the file.
+- One manade writes under that label.
+
+The rules read both forms of the log. They do not say which machine, repository or kind of job it is. The log around that time does.
+
 ## Metrics
 
 manade serves `/metrics` on port 29261, or on the address in `OPS_LISTEN_ADDR`. The page has no login. The example start file opens the port for the same computer only.
@@ -175,7 +185,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`).
 
 manade and each machine write one JSON object a line to standard error, in UTC. `docker logs manade` shows them. `msg` is a name such as `pool.host.ready`, and `detail` says in words what it means. For lines of `name=value` in place of JSON, set `LOG_FORMAT=text` in the start file. The level is `info` at first. Change it for manade with [`settings.log.save`](api-reference.md#put-apisettingslog-settingslogsave), and for a machine with `LOG_LEVEL` in its start file.
 
-No alert rule reads the log. Search it for the names on this page, or for `"level":"ERROR"`.
+Search the log for the names on this page, or for `"level":"ERROR"`.
 
 ## Knowing the app is alive
 
