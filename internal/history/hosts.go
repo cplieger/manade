@@ -79,13 +79,13 @@ func (rec *Recorder) Status(host string, at time.Time, st *hostapi.Status) {
 }
 
 // Proved queues host's proof for its write.
-func (rec *Recorder) Proved(host string, at time.Time, rep *hostapi.ProbeReport, failure string) {
-	p := probeOf(host, at, rep, failure)
+func (rec *Recorder) Proved(host string, at time.Time, rep *hostapi.ProbeReport, code, failure string) {
+	p := probeOf(host, at, rep, code, failure)
 	rec.enqueue(func(ctx context.Context) { rec.writeProbe(ctx, &p) })
 }
 
-func probeOf(host string, at time.Time, rep *hostapi.ProbeReport, failure string) store.Probe {
-	p := store.Probe{At: at, Host: host, Failure: clip(failure)}
+func probeOf(host string, at time.Time, rep *hostapi.ProbeReport, code, failure string) store.Probe {
+	p := store.Probe{At: at, Host: host, Code: code, Failure: clip(failure)}
 	if rep == nil {
 		return p
 	}
@@ -171,7 +171,7 @@ func (rec *Recorder) writeProbe(ctx context.Context, p *store.Probe) {
 		}
 		var evs []store.HostEvent
 		if verdict != s.Proof || p.Failure != s.ProofFailure {
-			evs = []store.HostEvent{{At: p.At, Host: p.Host, Kind: store.HostEventProof, Outcome: verdict, Detail: p.Failure, Instance: p.Instance}}
+			evs = []store.HostEvent{{At: p.At, Host: p.Host, Kind: store.HostEventProof, Outcome: verdict, Detail: p.Code, Instance: p.Instance}}
 		}
 		s.Proof, s.ProofFailure = verdict, p.Failure
 		return evs, p

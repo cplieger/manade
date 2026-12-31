@@ -292,7 +292,7 @@ func fixture() pool.Snapshot {
 			{ScaleSet: small, AssignedUnstarted: 1, Queued: 2, Polled: at.Add(-3 * time.Second), Served: true},
 			{Scope: "repo/11", Name: "acme/app", Profile: "large", Queued: 1},
 		},
-		Orphaned: []pool.Orphan{{Scope: "repo/12", Name: "acme/old", Profile: "tiny", ID: 9}},
+		Orphaned: []github.ScaleSet{{Scope: "repo/12", Name: "acme/old", Profile: "tiny", ID: 9}},
 		Waiting: []pool.Waiting{
 			{ScaleSet: small, Reason: pool.JobStarting, Assigned: true},
 			{ScaleSet: small, Reason: pool.JobWaitingForSlot},

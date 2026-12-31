@@ -95,7 +95,7 @@ func errorOf(t *testing.T, b []byte) httpwire.Envelope {
 
 func TestStatusCarriesTheInstanceID(t *testing.T) {
 	srv := serve(t, &fakeBackend{status: Status{Version: "v1.0.0-dev.11", InstanceID: "stale"}})
-	resp, b := do(t, http.MethodGet, srv.URL+"/status", "")
+	resp, b := do(t, http.MethodGet, srv.URL+"/state", "")
 	var st Status
 	if err := json.Unmarshal(b, &st); err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d %q: %v", resp.StatusCode, b, err)
@@ -642,8 +642,8 @@ func TestProbe(t *testing.T) {
 func TestUnknownRoutes(t *testing.T) {
 	srv := serve(t, &fakeBackend{})
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/v1/status"},
-		{http.MethodPost, "/status"},
+		{http.MethodGet, "/v1/state"},
+		{http.MethodPost, "/state"},
 		{http.MethodPut, "/runners"},
 		{http.MethodPost, "/runners"},
 		{http.MethodGet, "/runners"},

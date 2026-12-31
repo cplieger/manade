@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/manade/internal/api"
 	"github.com/cplieger/manade/internal/codes"
 	"github.com/cplieger/manade/internal/config"
@@ -33,13 +34,16 @@ type apiPorts struct {
 	people *signin.Service   // nil where nobody can sign in
 	ports  *httpserver.Ports // nil where the certificates do not open
 	site   httpserver.Site
-	// calls are nil where nobody can sign in.
+	// calls are nil where nobody can sign in, and why says which file does not open where it
+	// is for that.
 	calls *api.API
+	why   error
 }
 
-// openAPI opens both ports, for calls that act on what on holds beside the store. Where the file of the people or its key does not open they
-// answer that nobody can sign in, and where the certificates do not there are none: a new
-// start would repair neither, and the jobs run all the same.
+// openAPI opens both ports, for calls that act on what on holds beside the store. Where the
+// file of the people or its key does not open, or st is nil, they answer that nobody can sign
+// in, and where the certificates do not there are none: a new start would repair neither, and
+// the jobs run all the same.
 func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, saved *copies, on *api.Options) (*apiPorts, error) {
 	p := &apiPorts{}
 	names, err := p.api(ctx, r, st, secrets, saved, on)
@@ -56,7 +60,11 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 	p.site = httpserver.Site{
 		CredentialNames: func() httpserver.CredentialNames { return names }, Errors: httpwire.ListenerResponder(codes.Catalog),
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-			codes.Catalog.WriteError(w, q, &httpwire.Error{Code: codeAccountsUnavailable, Message: "nobody can sign in, since the accounts or their key did not open at the start; the log of manade says which"})
+			text := "nobody can sign in, since the key of the accounts did not open at the start; the log of manade says why"
+			if p.why != nil {
+				text = "nobody can sign in, since the store does not open: " + storecmd.Explain(appName, p.why)
+			}
+			codes.Catalog.WriteError(w, q, &httpwire.Error{Code: codeAccountsUnavailable, Message: text})
 		}),
 	}
 	if a := p.calls; a != nil {
@@ -73,7 +81,11 @@ func openAPI(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.S
 // api makes the calls, none where nobody can sign in, and answers the names of the
 // credentials they take.
 func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *settings.Secrets, saved *copies, on *api.Options) (names httpserver.CredentialNames, err error) {
+	if st == nil {
+		return names, nil
+	}
 	db, err := st.People()
+	p.why = err
 	var people *signin.Service
 	if err == nil {
 		people, err = signin.Open(ctx, &signin.Options{DB: db, Secrets: secrets, Older: saved.calls.Found, Log: r.log})

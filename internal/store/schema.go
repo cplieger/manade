@@ -197,6 +197,7 @@ create table probes(
 	instance text not null,
 	proven integer not null check(proven in (0, 1)),
 	unproven text not null,
+	code text not null,
 	failure text not null,
 	checks text not null check(json_valid(checks)),
 	dropped integer not null

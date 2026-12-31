@@ -465,7 +465,7 @@ func TestTheTLSListenerAnswersTheEnvelope(t *testing.T) {
 		}
 	})
 	t.Run("404 for another path", func(t *testing.T) {
-		for _, target := range []string{"/", "/status", "/enrol/x"} {
+		for _, target := range []string{"/", "/state", "/enrol/x"} {
 			a := requestAnswer(t, dial, http.MethodPost, target)
 			if env := a.envelope(t); a.status != http.StatusNotFound || env.Code != "not_found" || env.Message != "nothing is served at this path" {
 				t.Errorf("%s: answer = %d %s, want a 404 that echoes no path", target, a.status, a.body)

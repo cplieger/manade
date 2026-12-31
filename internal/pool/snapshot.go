@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -25,7 +26,7 @@ type Snapshot struct {
 	Stops []Stop
 	// Orphaned is every recorded scale set the settings would not ensure,
 	// sorted by scope and profile.
-	Orphaned []Orphan
+	Orphaned []github.ScaleSet
 	// Scopes is every scope's row, in settings order.
 	Scopes []ScopeStatus
 	// Repos is every repository's row, in settings order.
@@ -55,21 +56,13 @@ type SetCounts struct {
 	Served bool
 }
 
-// Orphan is a recorded scale set the settings would not ensure, with the
-// queued jobs of its profile the last read of its scope listed: none once
-// the settings hold no such scope, whose jobs no read sees.
-type Orphan struct {
-	github.ScaleSet
-	Queued int
-}
-
 // ScopeStatus is one scope's row: served, or the scope_not_served detail
-// that keeps it from being served, with each scale set another pool holds
-// and the owner GitHub named for it.
+// that keeps it from being served, and by HeldBy the owner GitHub named for
+// the first scale set there that another pool holds.
 type ScopeStatus struct {
 	Scope, Name string
 	Detail      string
-	Held        []HeldSet
+	HeldBy      string
 	// Taken are the profiles whose name something manade did not make has there.
 	Taken   []TakenName
 	Serving bool
@@ -95,9 +88,6 @@ type TakenName struct {
 	Profile string
 	github.Taken
 }
-
-// HeldSet is a profile's scale set whose session another pool holds.
-type HeldSet struct{ Profile, Owner string }
 
 // BusyRunner is a runner with a job, which is Ending once somebody has asked for its end
 // or the pool has. Registry.Stop can end one that is Endable.
@@ -276,7 +266,7 @@ func (g *generation) scopeStatuses() []ScopeStatus {
 		st.Pending = !st.Serving && !sc.public && sc.failed.IsZero() && sc.proof.IsZero() && sc.ensureErr == nil && g.connected(&sc.cfg.Place)
 		for _, b := range g.l.books {
 			if s := g.sets[b]; s.scope == sc && s.held {
-				st.Held = append(st.Held, HeldSet{Profile: b.ss.Profile, Owner: s.holder})
+				st.HeldBy = cmp.Or(st.HeldBy, s.holder)
 			}
 		}
 		out = append(out, st)
@@ -312,21 +302,13 @@ func (l *ledger) runnerCounts(h int) []RunnerCounts {
 	return out
 }
 
-// orphans counts the queued jobs of each orphaned scale set the scope's
-// last read lists; g.mu is held.
-func (g *generation) orphans(sets []github.ScaleSet) []Orphan {
-	out := make([]Orphan, 0, len(sets))
-	for _, ss := range sets {
-		if sc := g.scopeConfig(ss.Scope); sc != nil {
-			ss.Name = sc.Name
+// orphans are sets with the names of their scopes; g.mu is held.
+func (g *generation) orphans(sets []github.ScaleSet) []github.ScaleSet {
+	out := slices.Clone(sets)
+	for i := range out {
+		if sc := g.scopeConfig(out[i].Scope); sc != nil {
+			out[i].Name = sc.Name
 		}
-		o := Orphan{ScaleSet: ss}
-		if sc := g.scopes[ss.Scope]; sc != nil {
-			for _, r := range sc.repos {
-				o.Queued += len(r.jobsOf(ss.Profile))
-			}
-		}
-		out = append(out, o)
 	}
 	return out
 }

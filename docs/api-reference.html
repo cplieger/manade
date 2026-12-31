@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="899b0344326bf535">
+<meta name="document-digest" content="bbacb41ca02ab9c4">
 <meta name="generator" content="wiregen">
 <title>manade 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -196,6 +196,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opHostsCancelJoin"><code>POST /api/hosts/{name}/cancel-join</code> hosts.cancel_join</a> - End a machine&#39;s join code</li>
 <li><a href="#opHostsCreate"><code>POST /api/hosts</code> hosts.create</a> - Add a machine</li>
 <li><a href="#opHostsDelete"><code>DELETE /api/hosts/{name}</code> hosts.delete</a> - Take a machine away</li>
+<li><a href="#opHostsEvents"><code>GET /api/hosts/{name}/events</code> hosts.events</a> - List what happened to a machine</li>
 <li><a href="#opHostsGet"><code>GET /api/hosts/{name}</code> hosts.get</a> - Read a machine</li>
 <li><a href="#opHostsJoin"><code>POST /api/hosts/{name}/join</code> hosts.join</a> - Make a join code for a machine</li>
 <li><a href="#opHostsList"><code>GET /api/hosts</code> hosts.list</a> - List the machines</li>
@@ -203,6 +204,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opHostsResume"><code>POST /api/hosts/{name}/resume</code> hosts.resume</a> - Have a machine take jobs again</li>
 <li><a href="#opHostsSave"><code>PUT /api/hosts/{name}</code> hosts.save</a> - Save a machine&#39;s settings</li>
 <li><a href="#opHostsTest"><code>POST /api/hosts/{name}/test</code> hosts.test</a> - Test what a machine&#39;s jobs can reach</li>
+<li><a href="#opHostsTests"><code>GET /api/hosts/{name}/tests</code> hosts.tests</a> - List a machine&#39;s tests</li>
+<li><a href="#opHostsTestsGet"><code>GET /api/hosts/{name}/tests/{id}</code> hosts.tests.get</a> - Read a test of a machine</li>
 </ul>
 </li>
 <li><a href="#areaJobs">Area <code>jobs</code></a>
@@ -393,6 +396,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeHistoryInput">Shape <code>HistoryInput</code></a></li>
 <li><a href="#shapeHostCheck">Shape <code>HostCheck</code></a></li>
 <li><a href="#shapeHostCondition">Shape <code>HostCondition</code></a></li>
+<li><a href="#shapeHostEvent">Shape <code>HostEvent</code></a></li>
+<li><a href="#shapeHostEventKind">Shape <code>HostEventKind</code></a></li>
 <li><a href="#shapeHostLimits">Shape <code>HostLimits</code></a></li>
 <li><a href="#shapeHostOffers">Shape <code>HostOffers</code></a></li>
 <li><a href="#shapeHostOffersHostsApplyNow">Shape <code>HostOffers.hosts.apply_now</code></a></li>
@@ -405,6 +410,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeHostSettings">Shape <code>HostSettings</code></a></li>
 <li><a href="#shapeHostSettingsInput">Shape <code>HostSettingsInput</code></a></li>
 <li><a href="#shapeHostState">Shape <code>HostState</code></a></li>
+<li><a href="#shapeHostTest">Shape <code>HostTest</code></a></li>
+<li><a href="#shapeHostTestCheck">Shape <code>HostTestCheck</code></a></li>
+<li><a href="#shapeHostTestView">Shape <code>HostTestView</code></a></li>
 <li><a href="#shapeHostView">Shape <code>HostView</code></a></li>
 <li><a href="#shapeHostWait">Shape <code>HostWait</code></a></li>
 <li><a href="#shapeHostWaitReason">Shape <code>HostWaitReason</code></a></li>
@@ -432,6 +440,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListChange">Shape <code>List_Change</code></a></li>
 <li><a href="#shapeListConnectionView">Shape <code>List_ConnectionView</code></a></li>
 <li><a href="#shapeListGitHubAccountView">Shape <code>List_GitHubAccountView</code></a></li>
+<li><a href="#shapeListHostTest">Shape <code>List_HostTest</code></a></li>
 <li><a href="#shapeListHostView">Shape <code>List_HostView</code></a></li>
 <li><a href="#shapeListProfileView">Shape <code>List_ProfileView</code></a></li>
 <li><a href="#shapeListsWord">Shape <code>ListsWord</code></a></li>
@@ -511,6 +520,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRightView">Shape <code>RightView</code></a></li>
 <li><a href="#shapeRoom">Shape <code>Room</code></a></li>
 <li><a href="#shapeRoomInput">Shape <code>RoomInput</code></a></li>
+<li><a href="#shapeRowsHostEvent">Shape <code>Rows_HostEvent</code></a></li>
 <li><a href="#shapeRowsJobStats">Shape <code>Rows_JobStats</code></a></li>
 <li><a href="#shapeRowsJobView">Shape <code>Rows_JobView</code></a></li>
 <li><a href="#shapeRowsJournalLine">Shape <code>Rows_JournalLine</code></a></li>
@@ -5798,6 +5808,56 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opHostsEvents"><code>GET /api/hosts/{name}/events</code> hosts.events</h3>
+<p>List what happened to a machine</p>
+<p>Answers when a machine took jobs and when it did not, and why, its restarts, its new images, and each test with another result than the one before, newest first. manade keeps it for 30 days.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of hosts.events</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>kind</code></td><td>query</td><td>no</td><td>array of <a href="#shapeHostEventKind"><code>HostEventKind</code></a></td><td><code>1</code> to <code>10</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+<tr><td><code>counts</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.events</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRowsHostEvent"><code>Rows_HostEvent</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.events</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opHostsGet"><code>GET /api/hosts/{name}</code> hosts.get</h3>
 <p>Read a machine</p>
 <p>Answers one machine as hosts.list does.</p>
@@ -6160,6 +6220,101 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>host_not_up</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opHostsTests"><code>GET /api/hosts/{name}/tests</code> hosts.tests</h3>
+<p>List a machine&#39;s tests</p>
+<p>Answers the tests of what a machine&#39;s jobs can reach, newest first, and why one did not pass. hosts.tests.get has the checks of one. manade keeps them for 30 days.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of hosts.tests</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.tests</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListHostTest"><code>List_HostTest</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.tests</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opHostsTestsGet"><code>GET /api/hosts/{name}/tests/{id}</code> hosts.tests.get</h3>
+<p>Read a test of a machine</p>
+<p>Answers one test with its checks: what a job tried to reach, and what came of it.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-manade_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of hosts.tests.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>63</code> bytes</td><td></td></tr>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of hosts.tests.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeHostTestView"><code>HostTestView</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of hosts.tests.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_forbidden</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>host_unknown</code></a>, <a href="#errors"><code>host_test_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -8810,7 +8965,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opStatusGet"><code>GET /api/status</code> status.get</h3>
 <p>Read what is wrong now</p>
-<p>Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.</p>
+<p>Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well. It answers also where the store does not open, without what stands in it, and names that among the conditions.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -8840,9 +8995,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
-<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>accounts_unavailable</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -8942,6 +9095,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>host_name_in_use</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give this host another name, or take away the host that has the name.</td></tr>
 <tr><td><code>host_not_allowed</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
 <tr><td><code>host_not_up</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Try again once the machine is connected and has its settings.</td></tr>
+<tr><td><code>host_test_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the tests of the machine, and name one of them. They go after 30 days.</td></tr>
 <tr><td><code>host_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name one of the machines that there are, or add this one first.</td></tr>
 <tr><td><code>http11_required</code></td><td>426</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry over HTTP/1.1 or HTTP/2.</td></tr>
 <tr><td><code>idempotency_key_unsupported</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend without the Idempotency-Key header; this endpoint does not take one.</td></tr>
@@ -9406,7 +9560,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>code</code></td><td><a href="#shapeConditionCode"><code>ConditionCode</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>facts</code></td><td><a href="#shapeFacts"><code>Facts</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
@@ -9415,7 +9569,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
-<p>Type: one of <code>&#34;host_disconnected&#34;</code>, <code>&#34;host_test_failed&#34;</code>, <code>&#34;host_stopped&#34;</code>, <code>&#34;host_settings_not_applied&#34;</code>, <code>&#34;host_waits_for_jobs&#34;</code>, <code>&#34;host_room_too_large&#34;</code>, <code>&#34;host_without_memory_limit&#34;</code>, <code>&#34;host_limits_not_enforced&#34;</code>, <code>&#34;host_certificate_not_renewed&#34;</code>, <code>&#34;host_listener_down&#34;</code>, <code>&#34;profile_stopped&#34;</code>, <code>&#34;profile_not_ready&#34;</code>, <code>&#34;runner_outdated&#34;</code>, <code>&#34;no_connection&#34;</code>, <code>&#34;connection_unusable&#34;</code>, <code>&#34;connection_unused&#34;</code>, <code>&#34;connection_unread&#34;</code>, <code>&#34;account_unreadable&#34;</code>, <code>&#34;account_without_key&#34;</code>, <code>&#34;queue_unread&#34;</code>, <code>&#34;account_rights_missing&#34;</code>, <code>&#34;place_not_served&#34;</code>, <code>&#34;name_taken&#34;</code>, <code>&#34;runner_variable_not_set&#34;</code>, <code>&#34;jobs_without_profile&#34;</code>, <code>&#34;jobs_held&#34;</code>, <code>&#34;settings_unreadable&#34;</code>, <code>&#34;api_closed&#34;</code>, <code>&#34;store_unreadable&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_gone&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code></p>
+<p>Type: one of <code>&#34;host_disconnected&#34;</code>, <code>&#34;host_test_failed&#34;</code>, <code>&#34;host_stopped&#34;</code>, <code>&#34;host_settings_not_applied&#34;</code>, <code>&#34;host_waits_for_jobs&#34;</code>, <code>&#34;host_room_too_large&#34;</code>, <code>&#34;host_without_memory_limit&#34;</code>, <code>&#34;host_limits_not_enforced&#34;</code>, <code>&#34;host_certificate_not_renewed&#34;</code>, <code>&#34;host_listener_down&#34;</code>, <code>&#34;profile_stopped&#34;</code>, <code>&#34;profile_not_ready&#34;</code>, <code>&#34;runner_outdated&#34;</code>, <code>&#34;no_connection&#34;</code>, <code>&#34;connection_unusable&#34;</code>, <code>&#34;connection_unused&#34;</code>, <code>&#34;connection_unread&#34;</code>, <code>&#34;account_unreadable&#34;</code>, <code>&#34;account_without_key&#34;</code>, <code>&#34;queue_unread&#34;</code>, <code>&#34;account_rights_missing&#34;</code>, <code>&#34;place_not_served&#34;</code>, <code>&#34;name_taken&#34;</code>, <code>&#34;runner_variable_not_set&#34;</code>, <code>&#34;jobs_without_profile&#34;</code>, <code>&#34;jobs_held&#34;</code>, <code>&#34;settings_unreadable&#34;</code>, <code>&#34;api_closed&#34;</code>, <code>&#34;store_unreadable&#34;</code>, <code>&#34;data_reach_wide&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_gone&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeConnection">Shape <code>Connection</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -10383,6 +10537,28 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeHostCondition">Shape <code>HostCondition</code></h3>
 <p>Type: one of <code>&#34;ready&#34;</code>, <code>&#34;disconnected&#34;</code>, <code>&#34;draining&#34;</code>, <code>&#34;settings_not_applied&#34;</code>, <code>&#34;proving&#34;</code>, <code>&#34;unproved&#34;</code>, <code>&#34;not_ready&#34;</code></p>
+<h3 id="shapeHostEvent">Shape <code>HostEvent</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostEvent</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>detail</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>digest</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>image</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>is</code></td><td><a href="#shapeHostCondition"><code>HostCondition</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>kind</code></td><td><a href="#shapeHostEventKind"><code>HostEventKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>passed</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>profile</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>times</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostEventKind">Shape <code>HostEventKind</code></h3>
+<p>Type: one of <code>&#34;state&#34;</code>, <code>&#34;restarted&#34;</code>, <code>&#34;network_restored&#34;</code>, <code>&#34;network_changed&#34;</code>, <code>&#34;image_changed&#34;</code>, <code>&#34;tested&#34;</code></p>
 <h3 id="shapeHostLimits">Shape <code>HostLimits</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -10548,6 +10724,57 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>version</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>waited_for</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>waiting</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostTest">Shape <code>HostTest</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostTest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>checks</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>ended_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>passed</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>said</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostTestCheck">Shape <code>HostTestCheck</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostTestCheck</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>duration_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>leg</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>outcome</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>passed</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>required</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHostTestView">Shape <code>HostTestView</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HostTestView</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>checks</code></td><td>integer</td><td>yes</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
+<tr><td><code>ended_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>made</code></td><td>array of <a href="#shapeHostTestCheck"><code>HostTestCheck</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>passed</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>said</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeHostView">Shape <code>HostView</code></h3>
@@ -10901,6 +11128,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeGitHubAccountView"><code>GitHubAccountView</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListHostTest">Shape <code>List_HostTest</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_HostTest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeHostTest"><code>HostTest</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -11846,6 +12088,23 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>milli_cpus</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeRowsHostEvent">Shape <code>Rows_HostEvent</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Rows_HostEvent</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>counts</code></td><td>map of string to map of string to integer or null</td><td>no</td><td></td></tr>
+<tr><td><code>counts_more</code></td><td>array of string</td><td>no</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeHostEvent"><code>HostEvent</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeRowsJobStats">Shape <code>Rows_JobStats</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -12509,7 +12768,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>conditions</code></td><td>array of <a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>jobs</code></td><td><a href="#shapeJobCounts"><code>JobCounts</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>jobs</code></td><td><a href="#shapeJobCounts"><code>JobCounts</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>running</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>started_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>time_zone</code></td><td>string</td><td>no</td><td></td></tr>

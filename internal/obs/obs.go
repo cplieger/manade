@@ -83,8 +83,8 @@ type Metrics struct {
 	spaceFailing atomic.Bool
 }
 
-// Sources are what the read series read at each scrape; every field is
-// required.
+// Sources are what the read series read at each scrape. Every field is
+// required, but where the store does not open there is Conditions alone.
 type Sources struct {
 	// Pool answers the pool's snapshot.
 	Pool func() pool.Snapshot

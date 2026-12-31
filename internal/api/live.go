@@ -95,12 +95,12 @@ func (a *API) look(ctx context.Context) {
 		listAccounts:     fault(accountViews(ctx, a.o)),
 		listConnections:  fault(views(ctx, a.o)),
 		listJobs:         fault(openJobs(ctx, a.o)),
-		listStatus:       fault(statusNow(ctx, a.o)),
 	} {
 		if err != nil && ctx.Err() == nil {
 			a.o.seen.look(list, "not to be read")
 		}
 	}
+	statusNow(ctx, a.o)
 	zone, err := a.o.Store.Zone(ctx)
 	if err != nil {
 		return // the lists above say it

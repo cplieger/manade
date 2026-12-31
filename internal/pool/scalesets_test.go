@@ -30,22 +30,21 @@ func TestAHeldScopeNamesItsHolder(t *testing.T) {
 	t.Parallel()
 	r := quietRig(t, oneHost())
 	snap := r.reg.Snapshot()
-	if got := scopeStatus(t, &snap, app); !got.Serving || got.Detail != "" || len(got.Held) != 0 {
+	if got := scopeStatus(t, &snap, app); !got.Serving || got.Detail != "" || got.HeldBy != "" {
 		t.Fatalf("scope %+v before any conflict, want served", got)
 	}
 	r.reg.Held(r.small().ss, true, "other-pool")
 	r.listed(app, "small", 1)
 	snap = r.reg.Snapshot()
-	if got := scopeStatus(t, &snap, app); got.Serving || got.Detail != detailHeldByOtherPool ||
-		!slices.Equal(got.Held, []HeldSet{{Profile: "small", Owner: "other-pool"}}) {
-		t.Errorf("scope %+v, want not served, held by other-pool on small", got)
+	if got := scopeStatus(t, &snap, app); got.Serving || got.Detail != DetailHeldByOtherPool || got.HeldBy != "other-pool" {
+		t.Errorf("scope %+v, want not served, held by other-pool", got)
 	}
-	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != detailHeldByOtherPool || w.HeldBy != "other-pool" {
+	if w := waitingRun(t, &snap, 1); w.Reason != jobScopeNotServed || w.Detail != DetailHeldByOtherPool || w.HeldBy != "other-pool" {
 		t.Errorf("job %+v, want scope_not_served (held_by_other_pool) naming other-pool", w)
 	}
 	r.reg.Held(r.small().ss, false, "")
 	snap = r.reg.Snapshot()
-	if got := scopeStatus(t, &snap, app); !got.Serving || got.Detail != "" || len(got.Held) != 0 {
+	if got := scopeStatus(t, &snap, app); !got.Serving || got.Detail != "" || got.HeldBy != "" {
 		t.Errorf("scope %+v once the session opened, want served with no holder", got)
 	}
 }
@@ -296,7 +295,7 @@ func TestAFailedRecordWriteIsRetriedAtTheNextTick(t *testing.T) {
 		t.Errorf("%d record writes after an ensure answered the recorded scale set, want none", n)
 	}
 	r.records.mu.Unlock()
-	want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 41}}
+	want := []github.ScaleSet{{Scope: app, Name: "the " + app, Profile: "small", ID: 41}}
 	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
 	if snap := r.reg.Snapshot(); !slices.Equal(snap.Orphaned, want) {
 		t.Errorf("orphaned %+v once the scope is dropped, want %+v", snap.Orphaned, want)

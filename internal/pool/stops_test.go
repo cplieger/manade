@@ -79,8 +79,8 @@ func TestAStoppingScopeServesItsJobsBeforeItEnds(t *testing.T) {
 	}
 	r.commit(func(cfg *config.Config) { cfg.Repos = nil })
 	snap = r.reg.Snapshot()
-	if want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 1}}; !slices.Equal(snap.Orphaned, want) || len(snap.Stops) != 0 {
-		t.Errorf("orphaned %+v, stops %+v; want the written-off scale set orphaned with nothing queued", snap.Orphaned, snap.Stops)
+	if want := []github.ScaleSet{{Scope: app, Name: "the " + app, Profile: "small", ID: 1}}; !slices.Equal(snap.Orphaned, want) || len(snap.Stops) != 0 {
+		t.Errorf("orphaned %+v, stops %+v; want the written-off scale set orphaned", snap.Orphaned, snap.Stops)
 	}
 }
 
@@ -156,9 +156,9 @@ func TestStopNowLeavesTheNamedJobsOnAnOrphanedScaleSet(t *testing.T) {
 	}
 	r.commit(func(cfg *config.Config) { takeAway(cfg, "small", app) })
 	snap = r.reg.Snapshot()
-	want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 2, Queued: 2}}
+	want := []github.ScaleSet{{Scope: app, Name: "the " + app, Profile: "small", ID: 2}}
 	if !slices.Equal(snap.Orphaned, want) || len(snap.Stops) != 0 || r.small() != nil {
-		t.Errorf("orphaned %+v, stops %+v; want small's scale set orphaned with its 2 jobs and no longer served", snap.Orphaned, snap.Stops)
+		t.Errorf("orphaned %+v, stops %+v; want small's scale set orphaned and no longer served", snap.Orphaned, snap.Stops)
 	}
 }
 
@@ -180,8 +180,8 @@ func TestADeletedProfileStoppedNowFreesItsName(t *testing.T) {
 	deleted.Profiles = deleted.Profiles[:1]
 	r.apply(deleted)
 	snap = r.reg.Snapshot()
-	if want := []Orphan{{Scope: app, Name: "the " + app, Profile: "small", ID: 2, Queued: 1}}; !slices.Equal(snap.Orphaned, want) {
-		t.Errorf("orphaned %+v, want small's scale set with its 1 job", snap.Orphaned)
+	if want := []github.ScaleSet{{Scope: app, Name: "the " + app, Profile: "small", ID: 2}}; !slices.Equal(snap.Orphaned, want) {
+		t.Errorf("orphaned %+v, want small's scale set", snap.Orphaned)
 	}
 	r.commit(func(cfg *config.Config) {
 		cfg.Profiles = append(cfg.Profiles, config.Profile{Name: "small", Hosts: []string{"default"}, MilliCPUs: 1000, Memory: gib, MaxLifetime: config.MillisOf(time.Hour), IdleTimeout: config.MillisOf(idleFor)})

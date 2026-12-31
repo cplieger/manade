@@ -187,7 +187,7 @@ func TestARepositoryIsGoneAtOnce(t *testing.T) {
 	for _, body := range []string{`{"value":{"served":true,"default_profile":"default","write_variable":false}}`, `{"value":{"served":false,"default_profile":"","write_variable":false}}`} {
 		want[wire.RepositoryView](t, a.serve(a.tagged(t, http.MethodPut, path, a.repository(t, "11").Tag, body)), http.StatusOK)
 	}
-	a.pool.now.Stops = []pool.Stop{{Repo: "repo/1/11", Name: "alice/app", Profile: "default", Queued: 1, Assigned: 2, Running: 2}}
+	a.pool.now.Stops = []pool.Stop{{Repo: "repo/1/11", Profile: "default", Queued: 1, Assigned: 2, Running: 2}}
 	r := want[wire.RepositoryView](t, a.serve(a.request(t, http.MethodGet, path, "")), http.StatusOK)
 	if len(r.State.Leaving) != 1 || r.State.Leaving[0].Jobs != 3 || r.State.Leaving[0].Running != 2 {
 		t.Fatalf("%+v, want three jobs of which two run", r.State.Leaving)
@@ -210,11 +210,12 @@ func TestTheStatus(t *testing.T) {
 	a := newApp(t)
 	a.atWork(t)
 	s := want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK)
-	if len(s.Conditions) != 1 || s.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs != (wire.JobCounts{Running: 2, Queued: 3}) {
+	if len(s.Conditions.Conditions) != 1 || s.Conditions.Conditions[0].Code != "no_connection" || s.Version != "v0.0.0-test" || s.Jobs == nil || *s.Jobs != (wire.JobCounts{Running: 2, Queued: 3}) {
 		t.Errorf("%+v, want that there is no key", s)
 	}
 	codes := want[health.Codes](t, a.serve(a.request(t, http.MethodGet, "/status/codes/all", "")), http.StatusOK)
-	if err := codes.Check(s.Conditions[0]); err != nil {
+	is := s.Conditions.Conditions[0]
+	if err := codes.Check(health.Condition{Code: string(is.Code), ID: is.ID, Level: is.Level, Since: is.Since, Facts: is.Facts}); err != nil {
 		t.Error(err)
 	}
 }
@@ -252,7 +253,7 @@ func TestATakenNameIsTakenOver(t *testing.T) {
 		{Scope: "org/7/default", Name: "acme", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", ID: 4, Group: true}}},
 	}
 	named := func() (out []string) {
-		for _, c := range want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions {
+		for _, c := range want[wire.StatusView](t, a.serve(a.request(t, http.MethodGet, "/status", "")), http.StatusOK).Conditions.Conditions {
 			if number, ok := c.Facts.Text("number"); ok {
 				kind, _ := c.Facts.Text("kind")
 				out = append(out, c.ID+" "+kind+" "+number)

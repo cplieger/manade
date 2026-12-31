@@ -294,12 +294,14 @@ func (s *Store) Retain(ctx context.Context, r *Retention) error {
 		{"", `delete from early_exits where runner = (select runner from early_exits where exited_at < ? limit 1)`, []any{ms(r.Exits)}},
 		{ListRuns, `delete from runs where id in (select id from runs where ended_at is null and runner = '' and seen_at < ? limit 500)`, []any{ms(r.Never)}},
 		{ListRuns, `delete from runs where id in (select id from runs where coalesce(ended_at, seen_at) < ? and coalesce(ended_at, seen_at) > ? order by coalesce(ended_at, seen_at) limit 500)`, []any{ms(r.Runs), spared.UnixMilli()}},
-		{"", `delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
-		{"", `delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},
+		{ListHostEvents, `delete from host_events where id in (select id from host_events where happened_at < ? order by happened_at limit 500)`, []any{ms(r.Hosts)}},
+		{ListHostTests, `delete from probes where id in (select id from probes where ended_at < ? order by ended_at limit 500)`, []any{ms(r.Hosts)}},
 		{"", `delete from joins where hash in (select hash from joins where expires_at < ? limit 500)`, []any{ms(r.Joins)}},
 		{ListJournal, `delete from journal where id in (select id from journal where done_at < ? and done_at > ? order by done_at limit 500)`, []any{ms(r.Journal), spared.UnixMilli()}},
 		{ListJournal, `delete from journal where id in (select id from journal where id <= (select id from journal order by id desc limit 1 offset ?) order by id limit 500)`, []any{r.JournalRows}},
 		{"", `delete from host_seen where host not in (select value from json_each(?))`, []any{held}},
+		{"", `delete from host_events where id in (select id from host_events where host not in (select value from json_each(?)) limit 500)`, []any{held}},
+		{"", `delete from probes where id in (select id from probes where host not in (select value from json_each(?)) limit 500)`, []any{held}},
 	} {
 		if err := s.pieces(ctx, d.list, d.query, d.args...); err != nil {
 			return err

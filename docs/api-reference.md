@@ -110,6 +110,7 @@ Version\: `1.0`
   - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join) - End a machine's join code
   - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate) - Add a machine
   - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete) - Take a machine away
+  - [`GET /api/hosts/{name}/events` hosts.events](#get-apihostsnameevents-hostsevents) - List what happened to a machine
   - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget) - Read a machine
   - [`POST /api/hosts/{name}/join` hosts.join](#post-apihostsnamejoin-hostsjoin) - Make a join code for a machine
   - [`GET /api/hosts` hosts.list](#get-apihosts-hostslist) - List the machines
@@ -117,6 +118,8 @@ Version\: `1.0`
   - [`POST /api/hosts/{name}/resume` hosts.resume](#post-apihostsnameresume-hostsresume) - Have a machine take jobs again
   - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave) - Save a machine's settings
   - [`POST /api/hosts/{name}/test` hosts.test](#post-apihostsnametest-hoststest) - Test what a machine's jobs can reach
+  - [`GET /api/hosts/{name}/tests` hosts.tests](#get-apihostsnametests-hoststests) - List a machine's tests
+  - [`GET /api/hosts/{name}/tests/{id}` hosts.tests.get](#get-apihostsnametestsid-hoststestsget) - Read a test of a machine
 - [Area `jobs`](#area-jobs)
   - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - End a job
   - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - Read a job that runs or waits
@@ -277,6 +280,8 @@ Version\: `1.0`
   - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `HostCheck`](#shape-hostcheck)
   - [Shape `HostCondition`](#shape-hostcondition)
+  - [Shape `HostEvent`](#shape-hostevent)
+  - [Shape `HostEventKind`](#shape-hosteventkind)
   - [Shape `HostLimits`](#shape-hostlimits)
   - [Shape `HostOffers`](#shape-hostoffers)
   - [Shape `HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now)
@@ -289,6 +294,9 @@ Version\: `1.0`
   - [Shape `HostSettings`](#shape-hostsettings)
   - [Shape `HostSettingsInput`](#shape-hostsettingsinput)
   - [Shape `HostState`](#shape-hoststate)
+  - [Shape `HostTest`](#shape-hosttest)
+  - [Shape `HostTestCheck`](#shape-hosttestcheck)
+  - [Shape `HostTestView`](#shape-hosttestview)
   - [Shape `HostView`](#shape-hostview)
   - [Shape `HostWait`](#shape-hostwait)
   - [Shape `HostWaitReason`](#shape-hostwaitreason)
@@ -316,6 +324,7 @@ Version\: `1.0`
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
   - [Shape `List_GitHubAccountView`](#shape-list_githubaccountview)
+  - [Shape `List_HostTest`](#shape-list_hosttest)
   - [Shape `List_HostView`](#shape-list_hostview)
   - [Shape `List_ProfileView`](#shape-list_profileview)
   - [Shape `ListsWord`](#shape-listsword)
@@ -395,6 +404,7 @@ Version\: `1.0`
   - [Shape `RightView`](#shape-rightview)
   - [Shape `Room`](#shape-room)
   - [Shape `RoomInput`](#shape-roominput)
+  - [Shape `Rows_HostEvent`](#shape-rows_hostevent)
   - [Shape `Rows_JobStats`](#shape-rows_jobstats)
   - [Shape `Rows_JobView`](#shape-rows_jobview)
   - [Shape `Rows_JournalLine`](#shape-rows_journalline)
@@ -4941,6 +4951,48 @@ Errors of hosts.delete
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `GET /api/hosts/{name}/events` hosts.events
+
+List what happened to a machine
+
+Answers when a machine took jobs and when it did not, and why, its restarts, its new images, and each test with another result than the one before, newest first. manade keeps it for 30 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.events
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `kind` | query | no | array of [`HostEventKind`](#shape-hosteventkind) | `1` to `10` items; one name=value per element | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+| `counts` | query | no | boolean | | |
+
+Answers of hosts.events
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Rows_HostEvent`](#shape-rows_hostevent) |
+
+Errors of hosts.events
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `GET /api/hosts/{name}` hosts.get
 
 Read a machine
@@ -5248,6 +5300,85 @@ Errors of hosts.test
 | 409 Conflict | [`host_not_up`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}/tests` hosts.tests
+
+List a machine's tests
+
+Answers the tests of what a machine's jobs can reach, newest first, and why one did not pass. hosts.tests.get has the checks of one. manade keeps them for 30 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.tests
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of hosts.tests
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_HostTest`](#shape-list_hosttest) |
+
+Errors of hosts.tests
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}/tests/{id}` hosts.tests.get
+
+Read a test of a machine
+
+Answers one test with its checks\: what a job tried to reach, and what came of it.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.tests.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `id` | path | yes | integer | `1` to `9007199254740991` | |
+
+Answers of hosts.tests.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HostTestView`](#shape-hosttestview) |
+
+Errors of hosts.tests.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`host_test_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -7510,7 +7641,7 @@ Errors of status.codes.all
 
 Read what is wrong now
 
-Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well.
+Answers what is wrong now, each as a code with its facts and since when, how many jobs run and wait, the time zone, and the version that runs. An empty list of conditions says that all is well. It answers also where the store does not open, without what stands in it, and names that among the conditions.
 
 Access\: an API key with scope `view`
 
@@ -7534,9 +7665,7 @@ Errors of status.get
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ## Errors
 
@@ -7632,6 +7761,7 @@ Every error code
 | `host_name_in_use` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give this host another name, or take away the host that has the name. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | `host_not_up` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Try again once the machine is connected and has its settings. |
+| `host_test_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the tests of the machine, and name one of them. They go after 30 days. |
 | `host_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Name one of the machines that there are, or add this one first. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
 | `idempotency_key_unsupported` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
@@ -8071,7 +8201,7 @@ Members of Condition
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `code` | string | yes | |
+| `code` | [`ConditionCode`](#shape-conditioncode) | yes | |
 | `facts` | [`Facts`](#shape-facts) | no | |
 | `id` | string | yes | |
 | `level` | [`Level`](#shape-level) | yes | |
@@ -8080,7 +8210,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`
+Type\: one of `"host_disconnected"`, `"host_test_failed"`, `"host_stopped"`, `"host_settings_not_applied"`, `"host_waits_for_jobs"`, `"host_room_too_large"`, `"host_without_memory_limit"`, `"host_limits_not_enforced"`, `"host_certificate_not_renewed"`, `"host_listener_down"`, `"profile_stopped"`, `"profile_not_ready"`, `"runner_outdated"`, `"no_connection"`, `"connection_unusable"`, `"connection_unused"`, `"connection_unread"`, `"account_unreadable"`, `"account_without_key"`, `"queue_unread"`, `"account_rights_missing"`, `"place_not_served"`, `"name_taken"`, `"runner_variable_not_set"`, `"jobs_without_profile"`, `"jobs_held"`, `"settings_unreadable"`, `"api_closed"`, `"store_unreadable"`, `"data_reach_wide"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"settings_unconfirmed"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, or a value a later version adds
 
 ### Shape `Connection`
 
@@ -9008,6 +9138,29 @@ Members of HostCheck
 
 Type\: one of `"ready"`, `"disconnected"`, `"draining"`, `"settings_not_applied"`, `"proving"`, `"unproved"`, `"not_ready"`
 
+### Shape `HostEvent`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostEvent
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `detail` | string | no | |
+| `digest` | string | no | |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `image` | string | no | |
+| `is` | [`HostCondition`](#shape-hostcondition) | no | |
+| `kind` | [`HostEventKind`](#shape-hosteventkind) | yes | |
+| `passed` | boolean | no | |
+| `profile` | string | no | |
+| `times` | integer | no | `0` to `9007199254740991` |
+
+### Shape `HostEventKind`
+
+Type\: one of `"state"`, `"restarted"`, `"network_restored"`, `"network_changed"`, `"image_changed"`, `"tested"`
+
 ### Shape `HostLimits`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9165,6 +9318,54 @@ Members of HostState
 | `version` | string | no | |
 | `waited_for` | integer | yes | `-2147483648` to `2147483647` |
 | `waiting` | integer | yes | `-2147483648` to `2147483647` |
+
+### Shape `HostTest`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `checks` | integer | yes | `-2147483648` to `2147483647` |
+| `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `passed` | boolean | yes | |
+| `reason` | string | no | |
+| `said` | string | no | |
+
+### Shape `HostTestCheck`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTestCheck
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `duration_ms` | integer | yes | `0` to `9007199254740991` |
+| `leg` | string | yes | |
+| `name` | string | yes | |
+| `outcome` | string | yes | |
+| `passed` | boolean | yes | |
+| `reason` | string | yes | |
+| `required` | boolean | yes | |
+| `target` | string | yes | |
+
+### Shape `HostTestView`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTestView
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `checks` | integer | yes | `-2147483648` to `2147483647` |
+| `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `made` | array of [`HostTestCheck`](#shape-hosttestcheck) or null | yes | |
+| `passed` | boolean | yes | |
+| `reason` | string | no | |
+| `said` | string | no | |
 
 ### Shape `HostView`
 
@@ -9503,6 +9704,20 @@ Members of List\_GitHubAccountView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`GitHubAccountView`](#shape-githubaccountview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_HostTest`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_HostTest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`HostTest`](#shape-hosttest) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -10404,6 +10619,22 @@ Members of RoomInput
 | `memory_bytes` | integer | yes | `0` to `9007199254740991` |
 | `milli_cpus` | integer | yes | `0` to `9007199254740991` |
 
+### Shape `Rows_HostEvent`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Rows\_HostEvent
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`HostEvent`](#shape-hostevent) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `Rows_JobStats`
 
 An answer may carry members not listed here; a client ignores them.
@@ -11031,7 +11262,7 @@ Members of StatusView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `conditions` | array of [`Condition`](#shape-condition) or null | yes | |
-| `jobs` | [`JobCounts`](#shape-jobcounts) | yes | |
+| `jobs` | [`JobCounts`](#shape-jobcounts) | no | |
 | `running` | boolean | yes | |
 | `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `time_zone` | string | no | |
