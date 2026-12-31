@@ -35,6 +35,8 @@ type Container struct {
 	Name    string
 	Profile string
 	Scope   string
+	// Image is the digest of its image, or the image's ID.
+	Image string
 	// State is the container's Docker state.
 	State     string
 	Limits    Limits
@@ -140,7 +142,7 @@ func describe(c *Container, r *Record) Runner {
 	if c == nil {
 		return run
 	}
-	run.Name, run.Profile, run.Scope, run.RunnerID = c.Name, c.Profile, c.Scope, c.RunnerID
+	run.Name, run.Profile, run.Scope, run.RunnerID, run.Image = c.Name, c.Profile, c.Scope, c.RunnerID, c.Image
 	if c.State != docker.StateCreated {
 		run.StartedAt = c.StartedAt
 	}

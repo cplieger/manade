@@ -405,3 +405,23 @@ func TestAJobThatIsNoLongerOurs(t *testing.T) {
 		}
 	}
 }
+
+// After an update from an older manade everything is in the way at once, and one call has it
+// all.
+func TestAllThatIsInTheWayIsTakenOver(t *testing.T) {
+	a := newApp(t)
+	a.pool.now.Booted = true
+	a.pool.now.Scopes = []pool.ScopeStatus{
+		{Scope: "repo/5/12", Name: "alice/app", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", ID: 9, Name: "default"}, {Profile: "docker", ID: 10, Name: "docker"}}},
+		{Scope: "repo/5/13", Name: "alice/web", Detail: "name_taken", Taken: []pool.TakenName{{Profile: "default", ID: 11, Name: "default"}}},
+	}
+	refused(t, a.serve(a.by(t, a.newKey(t, "jobs", signin.RightJobs), http.MethodPost, "/connections/take-over-all", "")), http.StatusForbidden, "auth_right_required")
+	for _, count := range []config.Amount{3, 0} {
+		if got := want[wire.TakenOver](t, a.serve(a.request(t, http.MethodPost, "/connections/take-over-all", "")), http.StatusAccepted); got.Count != count {
+			t.Errorf("%d taken over, want %d", got.Count, count)
+		}
+	}
+	if got := a.journal(t); len(got) != 3 {
+		t.Errorf("the journal %q, want a line for each", got)
+	}
+}

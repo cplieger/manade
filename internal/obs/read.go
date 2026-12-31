@@ -318,6 +318,9 @@ func (m *Metrics) emitStatus(e *measure.Emitter, v *pool.HostView) {
 			continue
 		}
 		e.Emit(d.profileReady, b2f(ps.Ready), h, ps.Name)
+		if ps.Reason.Lasting() { // its image would be late there for ever
+			continue
+		}
 		e.Emit(d.imageChecked, unixSeconds(ps.CheckedAt), h, ps.Name)
 		due := 0.0
 		if !ps.CheckedAt.IsZero() {

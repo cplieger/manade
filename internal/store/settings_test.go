@@ -365,3 +365,62 @@ func TestNothingIsGivenWhileARepositoryLeaves(t *testing.T) {
 		t.Errorf("once it is gone: %q, want it saved", bad)
 	}
 }
+
+// The usual kind of job of a repository may be one for its whole account, and none for
+// another account, which the settings alone cannot tell.
+func TestTheUsualKindIsForTheRepositorysAccount(t *testing.T) {
+	for access, refused := range map[string]bool{config.WholeAccount(1): false, config.WholeAccount(6): true} {
+		t.Run(access, func(t *testing.T) {
+			s := newStoreWithKey(t)
+			if err := saved(s.SaveReading(t.Context(), reading(1, "alice", at), []serving.Repository{{ID: 11, Name: "app", Private: true}})); err != nil {
+				t.Fatal(err)
+			}
+			err := s.Edit(t.Context(), "test", func(set *config.Settings) error {
+				p := set.Profiles["default"]
+				p.Access = []string{access}
+				set.Profiles["default"] = p
+				set.Repositories = map[string]config.Repository{config.RepositoryKey(11): {DefaultProfile: "default"}}
+				return nil
+			})
+			bad, _ := errors.AsType[errcode.FieldErrors](err)
+			if got := len(bad) == 1 && bad[0].Path == "repositories[github:11].default_profile" && bad[0].Code == "profile_refuses"; got != refused || err != nil && !refused {
+				t.Errorf("%v, %+v; want it refused: %t", err, bad, refused)
+			}
+		})
+	}
+}
+
+// A repository that moved to another account leaves its usual kind of job behind. Nobody
+// saved that, so it is in the way of no other change.
+func TestARepositoryThatMovedIsInTheWayOfNoSave(t *testing.T) {
+	s := newStoreWithKey(t)
+	read := func(account int64, name string) {
+		t.Helper()
+		if err := saved(s.SaveReading(t.Context(), reading(account, name, at), []serving.Repository{{ID: 11, Name: "app", Private: true}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit := func(access ...string) error {
+		return s.Edit(t.Context(), "test", func(set *config.Settings) error {
+			p := set.Profiles["default"]
+			p.Access = access
+			set.Profiles["default"] = p
+			set.Repositories = map[string]config.Repository{config.RepositoryKey(11): {DefaultProfile: "default"}}
+			return nil
+		})
+	}
+	read(1, "alice")
+	if err := edit(config.WholeAccount(1)); err != nil {
+		t.Fatal(err)
+	}
+	read(6, "bob")
+	if err := edit(config.WholeAccount(1), config.RepositoryKey(99)); err != nil {
+		t.Errorf("another change of its kind: %v, want it saved", err)
+	}
+	if err := edit(config.WholeAccount(6)); err != nil {
+		t.Errorf("the kind for the new account: %v, want it saved", err)
+	}
+	if err := edit(config.WholeAccount(1)); err == nil {
+		t.Error("the kind taken from the account again was saved, want it refused")
+	}
+}

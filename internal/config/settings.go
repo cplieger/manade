@@ -101,6 +101,12 @@ func RepositoryKey(id int64) string { return "github:" + strconv.FormatInt(id, 1
 // AccountKey names the person or organization GitHub knows by id.
 func AccountKey(id int64) string { return RepositoryKey(id) }
 
+// WholeAccount names every repository of the person or organization GitHub knows by id, those
+// to come too, in the Access of a profile.
+func WholeAccount(id int64) string { return accountPrefix + strconv.FormatInt(id, 10) }
+
+const accountPrefix = "github-account:"
+
 // Serving answers what holds for the repository of account, and false where manade does not
 // serve it. What somebody set for the repository itself comes before what they set for the
 // account.
@@ -132,12 +138,15 @@ type Installation struct {
 }
 
 // History is how long the run history keeps its rows: Runs for run rows,
-// Evidence for a failed run's log tail and diagnostics archive, and Journal for who did
-// what.
+// Evidence for the end of a run's log and what GitHub's runner wrote about itself, and
+// Journal for who did what.
 type History struct {
 	Runs     Days `json:"runs_days"`
 	Evidence Days `json:"evidence_days"`
-	Journal  Days `json:"journal_days"`
+	// EvidenceOfAll keeps these of every job, and not of those alone whose runner ended
+	// badly or ran too long.
+	EvidenceOfAll bool `json:"evidence_of_all"`
+	Journal       Days `json:"journal_days"`
 }
 
 // Host is one runner host.
@@ -183,8 +192,9 @@ type Profile struct {
 	// Name is the profile's key in Settings: the scale set's name and the
 	// label a job asks for.
 	Name string `json:"-"`
-	// Access lists the repositories the profile may serve, each as
-	// github:<id>, or holds every alone.
+	// Access lists whose jobs the profile may run: a repository as github:<number>, every
+	// one of a person or an organization, those to come too, as github-account:<number>, or
+	// * alone for all that manade serves.
 	Access []string `json:"access"`
 	// Hosts lists the hosts that may serve the profile, in order of
 	// preference, or holds every alone.
@@ -195,10 +205,13 @@ type Profile struct {
 	MaxRunners Count `json:"max_runners"`
 }
 
-// Serves reports whether p may run the jobs of repository id.
-func (p *Profile) Serves(id int64) bool {
-	return slices.Contains(p.Access, every) || slices.Contains(p.Access, RepositoryKey(id))
+// Serves reports whether p may run the jobs of repository, which is one of account.
+func (p *Profile) Serves(repository, account int64) bool {
+	return slices.Contains(p.Access, every) || slices.Contains(p.Access, RepositoryKey(repository)) || slices.Contains(p.Access, WholeAccount(account))
 }
+
+// ForAccounts reports that p names an account in its Access.
+func (p *Profile) ForAccounts() bool { return slices.ContainsFunc(p.Access, accountRe.MatchString) }
 
 // On reports whether the host name may run the jobs of p.
 func (p *Profile) On(name string) bool {

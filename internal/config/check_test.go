@@ -176,7 +176,7 @@ func TestRulesOfThePool(t *testing.T) {
 		"no evidence":                {func(s *Settings) { s.History.Evidence = 0 }, "history.evidence_days: range"},
 		"the journal too long":       {func(s *Settings) { s.History.Journal = 3651 }, "history.journal_days: range"},
 		"the journal too short":      {func(s *Settings) { s.History.Journal = 89 }, "history.journal_days: range"},
-		"evidence too long":          {func(s *Settings) { s.History.Evidence = 31 }, "history.evidence_days: range"},
+		"evidence too long":          {func(s *Settings) { s.History.Evidence = 401 }, "history.evidence_days: range"},
 		"an address":                 {func(s *Settings) { s.Installation.HostAddress = "192.168.1.77:7464" }, ""},
 		"an address by name":         {func(s *Settings) { s.Installation.HostAddress = "cp.example:7464" }, "installation.host_address: pattern"},
 		"every address":              {func(s *Settings) { s.Installation.HostAddress = "0.0.0.0:7464" }, "installation.host_address: pattern"},
@@ -321,6 +321,9 @@ func TestWhomAProfileServes(t *testing.T) {
 		"number zero":          {func(_ *Host, p *Profile) { p.Access = []string{"github:0"} }, "profiles[p].access[0]: pattern"},
 		"one twice":            {func(_ *Host, p *Profile) { p.Access = []string{"github:1", "github:1"} }, "profiles[p].access[1]: duplicate"},
 		"every one and one":    {func(_ *Host, p *Profile) { p.Access = []string{"*", "github:1"} }, "p! profiles[p].access[0]: star_alone"},
+		"a whole account":      {func(_ *Host, p *Profile) { p.Access = []string{"github-account:7", "github:1"} }, ""},
+		"an account number 0":  {func(_ *Host, p *Profile) { p.Access = []string{"github-account:0"} }, "profiles[p].access[0]: pattern"},
+		"an account, as root":  {func(_ *Host, p *Profile) { p.Access, p.AllowRoot = []string{"github-account:7"}, true }, ""},
 		"with escalation":      {openHost(func(p *Profile) { p.AllowPrivilegeEscalation, p.Privileged = true, true }), refused},
 		"with a capability":    {every(func(_ *Host, p *Profile) { p.Capabilities = []string{"NET_ADMIN"} }), refused},
 		"as root":              {every(func(_ *Host, p *Profile) { p.AllowRoot = true }), refused},
@@ -391,5 +394,40 @@ func TestConfigSortsByName(t *testing.T) {
 	}
 	if _, ok := c.Host("lan"); ok || len(c.Scopes) != 1 || len(c.Repos) != 1 || c.Pool != s.Pool || c.History != s.History {
 		t.Errorf("config = %+v", c)
+	}
+}
+
+// The usual kind of job of a whole account has to be for all or for that account. Whose a
+// repository is stands nowhere in the settings, so there any account may be the one.
+func TestTheUsualKindOfAnAccount(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		access   string
+		at, want string
+	}{
+		"for all":           {"*", "accounts", ""},
+		"for this account":  {"github-account:7", "accounts", ""},
+		"for another one":   {"github-account:8", "accounts", "accounts[github:7].default_profile"},
+		"for a repository":  {"github:7", "accounts", "accounts[github:7].default_profile"},
+		"of a repository":   {"github-account:8", "repositories", ""},
+		"of no such number": {"github:8", "repositories", "repositories[github:7].default_profile"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := changed(func(_ *Host, p *Profile) { p.Access = []string{tc.access} })
+			one := map[string]Repository{"github:7": {DefaultProfile: "p"}}
+			if tc.at == "accounts" {
+				s.Accounts = one
+			} else {
+				s.Repositories = one
+			}
+			found := ""
+			for _, f := range Check(s, nil) {
+				found += f.Path
+			}
+			if found != tc.want {
+				t.Errorf("found %q, want %q", found, tc.want)
+			}
+		})
 	}
 }

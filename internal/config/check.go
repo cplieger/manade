@@ -162,6 +162,7 @@ var (
 	// labels without case, and short enough to leave a runner name room.
 	profileNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
 	repositoryRe  = regexp.MustCompile(`^github:[1-9]\d{0,17}$`)
+	accountRe     = regexp.MustCompile(`^` + accountPrefix + `[1-9]\d{0,17}$`)
 )
 
 // IsPoolName reports whether name is spelled as a pool name, which is also
@@ -275,16 +276,20 @@ func Check(s *Settings, ceilings map[string]*Ceiling) []Finding {
 		f.nesting(hosts[name])
 	}
 	for _, key := range slices.Sorted(maps.Keys(s.Repositories)) {
-		f.served("repositories", key, s.Repositories[key].DefaultProfile, s, key)
+		// Whose the repository is stands nowhere in the settings, so a kind for a whole account
+		// may be the right one.
+		f.served("repositories", key, s.Repositories[key].DefaultProfile, s, func(id string) bool { return id == key || accountRe.MatchString(id) })
 	}
 	for _, key := range slices.Sorted(maps.Keys(s.Accounts)) {
-		f.served("accounts", key, s.Accounts[key].DefaultProfile, s, every)
+		whole := accountPrefix + strings.TrimPrefix(key, "github:")
+		f.served("accounts", key, s.Accounts[key].DefaultProfile, s, func(id string) bool { return id == whole })
 	}
 	return f.all
 }
 
-// served judges the entry key of section, whose usual profile name has to serve whom.
-func (f *findings) served(section, key, name string, s *Settings, whom string) {
+// served judges the entry key of section, whose usual profile name has to have an access
+// that whom takes, or the one for all.
+func (f *findings) served(section, key, name string, s *Settings, whom func(access string) bool) {
 	if !repositoryRe.MatchString(key) {
 		f.refuse(section, errcode.FieldPattern)
 		return
@@ -296,9 +301,17 @@ func (f *findings) served(section, key, name string, s *Settings, whom string) {
 		f.refuse(at, errcode.FieldRequired)
 	case !ok:
 		f.refuse(at, codeProfileUnknown, ProfilePath(name))
-	case !slices.Contains(p.Access, every) && !slices.Contains(p.Access, whom):
+	case !slices.Contains(p.Access, every) && !slices.ContainsFunc(p.Access, whom):
 		f.refuse(at, codeProfileRefuses, ProfilePath(name)+".access")
 	}
+}
+
+// OfOthers is the finding that the usual profile name of repository id is for repositories
+// and accounts that it is none of. Check cannot see it where the profile names an account,
+// since whose a repository is stands nowhere in the settings.
+func OfOthers(id int64, name string) Finding {
+	at := RepositoryPath(RepositoryKey(id)) + ".default_profile"
+	return Finding{Path: at, Code: codeProfileRefuses, RestsOn: []string{at, ProfilePath(name) + ".access"}}
 }
 
 func (f *findings) pool(s *Settings) {
@@ -314,7 +327,7 @@ func (f *findings) pool(s *Settings) {
 		f.refuse("log.level", errcode.FieldEnum)
 	}
 	f.within("history.runs_days", s.History.Runs, 7, 400)
-	f.within("history.evidence_days", s.History.Evidence, 1, 30)
+	f.within("history.evidence_days", s.History.Evidence, 1, 400)
 	// Whoever may shorten it cannot hide what they did lately.
 	f.within("history.journal_days", s.History.Journal, 90, 3650)
 	if a := s.Installation.HostAddress; a != "" && CheckDialAddress(a) != nil {
@@ -394,7 +407,7 @@ func (f *findings) access(name string, p *Profile, hosts map[string]*placement) 
 			f.refuse(entry(at, i), errcode.FieldDuplicate, at)
 		case id == every && len(p.Access) > 1:
 			f.stop(name, entry(at, i), codeStarAlone, at)
-		case id != every && !repositoryRe.MatchString(id):
+		case id != every && !repositoryRe.MatchString(id) && !accountRe.MatchString(id):
 			f.refuse(entry(at, i), errcode.FieldPattern, at)
 		}
 	}

@@ -22,7 +22,7 @@ import (
 // work together whatever their Minors, so what came with a Minor is asked only
 // of a host that has it. TestTheVersionFitsTheDocument says when to raise
 // which; a new protection raises Major although no document shows it.
-var Version = httpwire.APIVersion{Major: 1, Minor: 4}
+var Version = httpwire.APIVersion{Major: 1, Minor: 6}
 
 // The bounds of each request, shared by the server, which cuts a request at
 // its bound, and the client, which waits a little longer for that answer.
@@ -419,6 +419,11 @@ const (
 	// ReasonOtherArchitecture is a profile whose jobs need another processor than the
 	// machine has. Its image is not pulled.
 	ReasonOtherArchitecture Reason = "other_architecture"
+	// ReasonDiskLimit is a profile with a limit on the disk of a job, on a machine that
+	// cannot hold a job to one: it needs overlay2 over XFS mounted with pquota.
+	ReasonDiskLimit Reason = "disk_limit_unsupported"
+	// ReasonSwapLimit is a profile with swap, on a machine whose kernel does not count it.
+	ReasonSwapLimit Reason = "swap_limit_unsupported"
 )
 
 // Values are the reasons.
@@ -426,7 +431,14 @@ func (Reason) Values() []string {
 	return []string{
 		string(ReasonPulling), string(ReasonImageMissing), string(ReasonRefused), string(ReasonDataFull), string(ReasonEgressChangePending),
 		string(ReasonEgressChangeFailed), string(ReasonRestartPending), string(ReasonOwnAddressUnknown), string(ReasonStopping), string(ReasonOtherArchitecture),
+		string(ReasonDiskLimit), string(ReasonSwapLimit),
 	}
+}
+
+// Lasting reports that the machine can never run the profile's jobs as it is, so there is
+// nothing to wait for.
+func (r Reason) Lasting() bool {
+	return r == ReasonOtherArchitecture || r == ReasonDiskLimit || r == ReasonSwapLimit
 }
 
 // Open reports that the list may grow: a profile is not ready whatever the
@@ -585,9 +597,15 @@ type Runner struct {
 	// is no host name shows as "(unreadable name)". A restart of the host
 	// forgets them.
 	BlockedNames []string `json:"blocked_names,omitempty"`
+	// Image is the digest of the image that its container was made from, or
+	// the image's own ID where no registry has it.
+	Image string `json:"image,omitempty"`
 	// Orphans are containers of this runner's name that outlived its
 	// failed entry; its DELETE removes them.
-	Orphans   []string `json:"orphans,omitempty"`
+	Orphans []string `json:"orphans,omitempty"`
+	// Ran is how long a running runner's container has run, by this
+	// host's clock.
+	Ran       Millis   `json:"ran_ms,omitempty"`
 	Limits    Limits   `json:"limits"`
 	RunnerID  RunnerID `json:"runner_id"`
 	OOMKilled bool     `json:"oom_killed"`

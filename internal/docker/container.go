@@ -10,21 +10,21 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cplieger/go/core/textsafe"
 )
 
 // The labels this package owns. LabelManaged marks every container and
 // volume the host created, and only those are removed; LabelRunnerImage is baked into
 // each shipped runner image at build, and LabelProbeImage into the probe
-// image the host builds. Every runner image declares the absolute directory
-// of its agent's diagnostics in LabelAgentDiagnostics and the process its
-// agent runs only during a job in LabelAgentJobProcess.
+// image the host builds. LabelAgentDiagnostics is the absolute directory of the
+// diagnostics of a runner image's agent.
 const (
 	LabelManaged          = "manade.managed"
 	labelCreated          = "manade.created"
 	LabelRunnerImage      = "manade.runner-image"
 	LabelProbeImage       = "manade.probe-image"
 	LabelAgentDiagnostics = "manade.agent-diagnostics"
-	LabelAgentJobProcess  = "manade.agent-job-process"
 
 	managedValue = "true"
 )
@@ -115,8 +115,7 @@ type Result struct {
 }
 
 // errCreateWarnings is a create the daemon answered with warnings, such as a
-// limit the kernel discarded. The container is already removed. The error's
-// text never carries the warnings, which can quote the request's paths.
+// limit the kernel discarded. The container is already removed.
 var errCreateWarnings = errors.New("docker create: the daemon warned")
 
 // Create creates a container named name, labelled managed over any labels in
@@ -213,7 +212,7 @@ func (c *Client) created(ctx context.Context, id string, warnings []string) Resu
 	if len(warnings) == 0 {
 		return Result{Outcome: Done, ID: id}
 	}
-	werr := fmt.Errorf("%w %d times", errCreateWarnings, len(warnings))
+	werr := fmt.Errorf("%w: %s", errCreateWarnings, textsafe.SanitizeSingleLineBounded(strings.Join(warnings, "; "), 512))
 	if err := c.remove(ctx, id); err != nil {
 		return Result{Outcome: Failed, ID: id, Err: errors.Join(werr, err)}
 	}

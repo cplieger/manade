@@ -53,16 +53,9 @@ An idle events stream writes a heartbeat every 30 seconds, and a client treats a
 
 ## Runner images
 
-A runner image declares its agent in two labels, and the host checks both when it brings the image into service:
+Any image that runs GitHub's runner can be one, GitHub's own `ghcr.io/actions/actions-runner` among them. The host has to know where the runner writes its own logs, and looks into `/home/runner/_diag`, where GitHub's image has them. An image that has them elsewhere says so in the label `manade.agent-diagnostics`, with the absolute, clean path of the folder. An image whose label is no such path stays out of service, and its profile reports the failure naming the label.
 
-| Label | Value |
-| --- | --- |
-| `manade.agent-diagnostics` | The absolute, clean path of the folder the agent writes its diagnostics to |
-| `manade.agent-job-process` | The name of the process the agent runs only while it runs a job, with no `/` |
-
-An image missing either label, or with a malformed value, stays out of service, and its profile reports the failure naming the label.
-
-The host also reads which version of GitHub's runner the image has, from the file `bin/Runner.Listener.deps.json` beside the folder of the first label, where GitHub's own image has it. GitHub sets a day from which it sends no more jobs to an old version, and manade warns as soon as that day is less than 49 days away. An image without the file works, but nobody is warned.
+The host also reads which version of GitHub's runner the image has, from the file `bin/Runner.Listener.deps.json` beside that folder, where GitHub's own image has it. GitHub sets a day from which it sends no more jobs to an old version, and manade warns as soon as that day is less than 49 days away. An image without the file works, but nobody is warned.
 
 ## How a section applies
 

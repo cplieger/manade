@@ -153,7 +153,7 @@ func exit(h *store.HistoryTx, r *store.Run, x *store.Exit) error {
 	if r.Exit != "" {
 		return nil
 	}
-	r.Exit, r.ExitCode, r.ExitedAt, r.Usage = x.Reason, x.Code, x.At, x.Usage
+	r.Exit, r.ExitCode, r.ExitedAt, r.Usage, r.Image = x.Reason, x.Code, x.At, x.Usage, x.Image
 	if r.Host == "" {
 		r.Host = x.Host
 	}
@@ -178,7 +178,7 @@ func end(r *store.Run, at time.Time) {
 // exited writes x to the run of its runner, or keeps it until a job
 // message names the runner.
 func exited(h *store.HistoryTx, x *pool.RunnerExit) error {
-	kept := store.Exit{At: x.At, Code: x.Code, Usage: usage(x.Usage), Host: x.Host, Runner: x.Runner, Reason: string(x.Reason), Diag: x.Diag, Blocked: names(x.Blocked)}
+	kept := store.Exit{At: x.At, Code: x.Code, Usage: usage(x.Usage), Host: x.Host, Runner: x.Runner, Image: textsafe.SanitizeSingleLineBounded(x.Image, 128), Reason: string(x.Reason), Diag: x.Diag, Blocked: names(x.Blocked)}
 	if x.Log != nil {
 		kept.Log = logTail(x.Log)
 	}

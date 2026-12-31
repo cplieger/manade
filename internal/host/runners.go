@@ -56,6 +56,8 @@ type served struct {
 	Host   string
 	// Profiles are the profiles listing Host whose limits it enforces.
 	Profiles []*config.Profile
+	// Refused are the profiles whose limits this host cannot hold, each with why.
+	Refused []hostapi.ProfileStatus
 }
 
 // The waits of a runner's life, vars so tests can shorten them.
@@ -639,7 +641,7 @@ func fromDocker(ctr *docker.Container) (*hostapi.Container, bool) {
 	id, _ := strconv.ParseInt(l[jobspec.LabelRunnerID], 10, 64)
 	disk, _ := ctr.DiskBytes()
 	return &hostapi.Container{
-		ID: ctr.ID, Name: name, Profile: l[jobspec.LabelProfile], Scope: l[jobspec.LabelScope], RunnerID: hostapi.RunnerID(id),
+		ID: ctr.ID, Name: name, Image: l[jobspec.LabelImage], Profile: l[jobspec.LabelProfile], Scope: l[jobspec.LabelScope], RunnerID: hostapi.RunnerID(id),
 		State: ctr.State.Status, StartedAt: ctr.State.StartedAt, FinishedAt: ctr.State.FinishedAt,
 		ExitCode: hostapi.ExitCode(ctr.State.ExitCode), OOMKilled: ctr.State.OOMKilled,
 		Limits: hostapi.Limits{
@@ -825,14 +827,15 @@ func (r *runnerSet) held() (reason hostapi.Reason, detail string) {
 // profileStatus is each profile's readiness: the image manager's, with
 // every profile not ready while the host takes no start, a profile already
 // not ready keeping its own reason after the hold's. No hold's end helps one for another
-// processor, so that keeps its reason alone.
+// processor, nor one whose limits this host cannot hold, so these keep their reason alone.
 func (r *runnerSet) profileStatus() []hostapi.ProfileStatus {
 	st := r.images.Status()
 	r.mu.Lock()
 	reason, detail := r.held()
+	refused := r.served.Refused
 	r.mu.Unlock()
 	if reason == "" {
-		return st
+		return append(st, refused...)
 	}
 	for i := range st {
 		if st[i].Reason == hostapi.ReasonOtherArchitecture {
@@ -844,7 +847,7 @@ func (r *runnerSet) profileStatus() []hostapi.ProfileStatus {
 		}
 		st[i].Ready, st[i].Reason, st[i].Detail = false, reason, d
 	}
-	return st
+	return append(st, refused...)
 }
 
 // live reports a container state that has not ended.
@@ -864,6 +867,9 @@ func (r *runnerSet) listed(name string) (hostapi.Runner, bool) {
 	}
 	run, ok := hostapi.State(r.ctrs[name], rec)
 	run.BlockedNames = slices.Clone(r.blocked[name])
+	if run.State == hostapi.StateRunning && !run.StartedAt.IsZero() {
+		run.Ran = hostapi.Millis(max(0, time.Since(run.StartedAt).Milliseconds()))
+	}
 	return run, ok
 }
 
@@ -1029,7 +1035,7 @@ func (r *runnerSet) accept(_ context.Context, req *hostapi.RunnerRequest) (hosta
 	rr.cancel, rr.done = cancel, make(chan struct{})
 	spec := r.served.Spec
 	job := &jobspec.Runner{
-		Scope: req.Scope, Name: req.RunnerName, ImageID: start.ImageID, Diagnostics: start.Diagnostics,
+		Scope: req.Scope, Name: req.RunnerName, ImageID: start.ImageID, Digest: start.Digest, Diagnostics: start.Diagnostics,
 		Env: environment(req.Agent.Env), ID: int64(req.RunnerID),
 	}
 	r.work.Go(func() {
@@ -1360,8 +1366,8 @@ func (r *runnerSet) removeContainer(ctx context.Context, name string, diag, sett
 	return tar, !ctr.State.StartedAt.IsZero(), nil
 }
 
-// copyDiag answers the runner's diagnostics tar, nil when it has none or it
-// passes hostapi.DiagLimit.
+// copyDiag answers the runner's diagnostics tar, nil when it has none, and the
+// first hostapi.DiagLimit bytes of a longer one.
 func (r *runnerSet) copyDiag(ctx context.Context, ctr *docker.Container) []byte {
 	name := ctr.Config.Labels[jobspec.LabelRunner]
 	dir := ctr.Config.Labels[docker.LabelAgentDiagnostics]
@@ -1371,6 +1377,10 @@ func (r *runnerSet) copyDiag(ctx context.Context, ctr *docker.Container) []byte 
 	}
 	var buf bytes.Buffer
 	found, err := r.daemon.CopyArchive(ctx, ctr.ID, dir, &buf, hostapi.DiagLimit)
+	if errors.Is(err, docker.ErrTooLarge) {
+		r.log.Warn("runner.diagnostics.cut", "detail", "the archive is longer than what is kept, so its end is missing", "runner", name, "limit_bytes", hostapi.DiagLimit)
+		return buf.Bytes()
+	}
 	if err != nil {
 		r.log.Warn("runner.diagnostics.copy_failed", "runner", name, "error", err)
 		return nil

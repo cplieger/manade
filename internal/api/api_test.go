@@ -334,7 +334,7 @@ func TestTheCheckSaysWhatTheSaveSays(t *testing.T) {
 		"pool": {strings.Replace(poolBody, "%", "shed", 1), strings.Replace(poolBody, "%", "No Name", 1), `{"value":{"name":"shed","runner_variable":"GITHUB_X","head_reserve_ms":0,"image_refresh_ms":1}}`},
 		// 192.168.1.10 is no machine's, and an address is no port.
 		"installation": {`{"value":{"host_address":"192.168.1.10:7464"}}`, `{"value":{"host_address":"192.168.1.10"}}`, `{"value":{"host_address":""}}`},
-		"history":      {`{"value":{"runs_days":30,"evidence_days":7,"journal_days":400}}`, `{"value":{"runs_days":3,"evidence_days":31}}`},
+		"history":      {`{"value":{"runs_days":30,"evidence_days":7,"evidence_of_all":true,"journal_days":400}}`, `{"value":{"runs_days":3,"evidence_days":401,"evidence_of_all":false,"journal_days":400}}`},
 		"general":      {`{"value":{"time_zone":"Europe/Paris"}}`, `{"value":{"time_zone":"Nowhere/Else"}}`, `{"value":{"time_zone":"Local"}}`, `{"value":{"time_zone":""}}`},
 		"log":          {`{"value":{"level":"warn"}}`, `{"value":{"level":""}}`},
 	} {
@@ -485,7 +485,7 @@ func TestAFileOfSettingsNeedsEveryRightInIt(t *testing.T) {
 // A shorter time deletes what is older, so it takes the right to delete that too.
 func TestAShorterHistoryNeedsTheRightToDelete(t *testing.T) {
 	a := newApp(t)
-	const body = `{"value":{"runs_days":%d,"evidence_days":%d,"journal_days":%d}}` // 90, 7 and 400 at first
+	const body = `{"value":{"runs_days":%d,"evidence_days":%d,"evidence_of_all":false,"journal_days":%d}}` // 90, 7 and 400 at first
 	sets, deletes := a.newKey(t, "sets", access.RightView, access.RightSettings), a.newKey(t, "deletes", access.RightView, access.RightSettings, signin.RightHistory)
 	save := func(key string, runs, evidence, journal int) *httptest.ResponseRecorder {
 		r := a.by(t, key, http.MethodPut, "/settings/history", fmt.Sprintf(body, runs, evidence, journal))

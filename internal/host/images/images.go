@@ -233,9 +233,10 @@ func (m *Manager) Pull(name string) bool {
 }
 
 // Start is what a runner of a ready profile is created from: the checked
-// image ID and the agent that image declares.
+// image ID, its digest where a registry has it, and the agent it declares.
 type Start struct {
 	ImageID     string
+	Digest      string
 	Diagnostics string
 }
 
@@ -253,7 +254,7 @@ func (m *Manager) ForStart(name string) (Start, bool) {
 		r.due = true
 		m.kick()
 	}
-	return Start{ImageID: p.id, Diagnostics: p.agent.diagnostics}, true
+	return Start{ImageID: p.id, Digest: p.digest, Diagnostics: p.agent.diagnostics}, true
 }
 
 // Missing takes id out of service for profile name after a create the
@@ -306,7 +307,6 @@ var failureClasses = []struct {
 	{docker.ErrRegistryTimeout, "the registry did not answer the pull in time"},
 	{errPull, errPull.Error()},
 	{errNotShipped, errNotShipped.Error()},
-	{errJobProcess, errJobProcess.Error()},
 	{errDiagnostics, errDiagnostics.Error()},
 	{errUser, errUser.Error()},
 }

@@ -33,6 +33,7 @@ CREATE TABLE early_exits(
 	cpu_ms integer,
 	ran_ms integer,
 	peak_memory_bytes integer,
+	image text not null,
 	log text not null,
 	archive blob,
 	blocked text not null
@@ -154,7 +155,8 @@ CREATE TABLE runs(
 	seen_at integer not null,
 	cpu_ms integer,
 	ran_ms integer,
-	peak_memory_bytes integer
+	peak_memory_bytes integer,
+	image text not null -- the digest of what its runner was made from
 ) strict;
 CREATE TABLE scale_sets(
 	scope text not null,

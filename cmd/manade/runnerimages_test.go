@@ -26,9 +26,6 @@ func TestEveryRunnerImageDeclaresItsAgent(t *testing.T) {
 		}
 		runners++
 		t.Run(name, func(t *testing.T) {
-			if p := labels[docker.LabelAgentJobProcess]; p != "Runner.Worker" {
-				t.Errorf("%s: %s = %q, want Runner.Worker, the process GitHub's runner starts per job", f, docker.LabelAgentJobProcess, p)
-			}
 			if d := labels[docker.LabelAgentDiagnostics]; !path.IsAbs(d) || path.Clean(d) != d {
 				t.Errorf("%s: %s = %q, want an absolute clean path", f, docker.LabelAgentDiagnostics, d)
 			}

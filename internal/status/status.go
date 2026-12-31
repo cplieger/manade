@@ -407,10 +407,15 @@ func (f *Facts) unready(name string, excused map[string]bool) string {
 	if len(hosts) == 0 {
 		return reasonNoHost
 	}
-	needs := f.Known.Settings.Settings.Profiles[name].Architecture
-	hosts = slices.DeleteFunc(hosts, func(h *pool.HostView) bool { return h.Seen != nil && !needs.Fits(h.Seen.Architecture) })
+	// One that never can run its jobs is none of its machines.
+	needs, never := f.Known.Settings.Settings.Profiles[name].Architecture, hostapi.Reason("")
+	hosts = slices.DeleteFunc(hosts, func(h *pool.HostView) bool {
+		reason := neverOn(h, name, needs)
+		never = cmp.Or(never, reason)
+		return reason != ""
+	})
 	if len(hosts) == 0 {
-		return string(hostapi.ReasonOtherArchitecture)
+		return string(never)
 	}
 	why := ""
 	for _, h := range hosts {
@@ -426,6 +431,24 @@ func (f *Facts) unready(name string, excused map[string]bool) string {
 		}
 	}
 	return why
+}
+
+// neverOn is why h, as it was seen last, can never run a job of the profile name, which
+// needs a processor; "" where it can, or nobody knows.
+func neverOn(h *pool.HostView, name string, needs config.Architecture) hostapi.Reason {
+	st := cmp.Or(h.Seen, h.Status)
+	if st == nil {
+		return ""
+	}
+	if !needs.Fits(st.Architecture) {
+		return hostapi.ReasonOtherArchitecture
+	}
+	for i := range st.Profiles {
+		if p := &st.Profiles[i]; p.Name == name && p.Reason.Lasting() {
+			return p.Reason
+		}
+	}
+	return ""
 }
 
 // hostsOf are the hosts that the profile name names.

@@ -76,6 +76,12 @@ func TestWhatIsWrong(t *testing.T) {
 		h.State, h.Status, h.Serving = pool.HostState(pool.HostDisconnected), nil, false
 	}
 	const noneReady = " profile_not_ready:small:no_host_ready"
+	beside := func(f *Facts, reason hostapi.Reason) { // a second machine that has it for the kind
+		f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
+		f.Pool.Hosts[1].Host = "pi"
+		f.Pool.Hosts[1].Status = &hostapi.Status{Section: hostapi.SectionStatus{State: hostapi.SectionRunning}, Profiles: []hostapi.ProfileStatus{{Name: "small", Reason: reason}}}
+		f.Known.Pins["pi"] = store.Pin{}
+	}
 	needs := func(f *Facts, a config.Architecture) {
 		p := f.Known.Settings.Settings.Profiles["small"]
 		p.Architecture = a
@@ -117,6 +123,22 @@ func TestWhatIsWrong(t *testing.T) {
 			host(f).Seen = &hostapi.Status{Architecture: "arm64"}
 			needs(f, "amd64")
 		}, " profile_not_ready:small:other_architecture"},
+		"a machine that cannot hold the limit beside one without the image": {func(f *Facts) {
+			beside(f, "image_missing")
+			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: "disk_limit_unsupported"}}
+		}, " profile_not_ready:small:image_missing"},
+		"a paused machine beside one that cannot hold the limit": {func(f *Facts) {
+			beside(f, "disk_limit_unsupported")
+			host(f).Accepting = false
+		}, ""},
+		"a machine that is gone beside one that cannot hold the limit": {func(f *Facts) {
+			beside(f, "swap_limit_unsupported")
+			off(f)
+		}, "host_disconnected:nas:"},
+		"no machine that holds the limit": {func(f *Facts) {
+			beside(f, "swap_limit_unsupported")
+			host(f).Status.Profiles = []hostapi.ProfileStatus{{Name: "small", Reason: "disk_limit_unsupported"}}
+		}, " profile_not_ready:small:disk_limit_unsupported"},
 		"a machine with a warning beside one without the image": {func(f *Facts) {
 			f.Pool.Hosts = append(f.Pool.Hosts, f.Pool.Hosts[0])
 			f.Pool.Hosts[1].Host = "pi"

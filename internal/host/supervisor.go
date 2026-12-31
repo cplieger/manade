@@ -688,7 +688,7 @@ func (s *supervisor) supersede() {
 
 func (s *supervisor) newServed(cfg *config.Config, h *config.Host) *served {
 	sv := &served{Config: cfg, Host: h.Name, Spec: jobspec.NewHost(cfg, h, &s.plat)}
-	sv.Profiles = s.checked(cfg, h, sv.Spec)
+	sv.Profiles, sv.Refused = s.checked(cfg, h, sv.Spec)
 	return sv
 }
 
@@ -703,8 +703,9 @@ func (s *supervisor) host() *config.Host {
 }
 
 // checked answers the profiles host h serves whose limits it can enforce;
-// each refused one is logged, and what the rules have against the others.
-func (s *supervisor) checked(cfg *config.Config, h *config.Host, spec *jobspec.Host) []*config.Profile {
+// each refused one is logged and answered with why, and what the rules have against the
+// others is logged.
+func (s *supervisor) checked(cfg *config.Config, h *config.Host, spec *jobspec.Host) (served []*config.Profile, refused []hostapi.ProfileStatus) {
 	for i := range cfg.Findings {
 		f := &cfg.Findings[i]
 		if f.Stops != "" {
@@ -713,18 +714,33 @@ func (s *supervisor) checked(cfg *config.Config, h *config.Host, spec *jobspec.H
 			s.log.Warn("host.setting.outside", "detail", "the setting is outside what this version takes, so somebody should look at it", "finding", f.String())
 		}
 	}
-	var out []*config.Profile
+	var free []string
 	for _, p := range servedProfiles(cfg, h.Name) {
 		if err := spec.Check(p); err != nil {
 			s.log.Warn("host.profile.refused", "profile", p.Name, "error", err)
+			refused = append(refused, hostapi.ProfileStatus{Name: p.Name, Image: p.Image, Reason: s.lacks(p), Detail: err.Error()})
 			continue
 		}
 		if g := p.Grants(); len(g) > 0 {
 			s.log.Warn("host.profile.elevated", "detail", "its jobs reach past the default isolation", "profile", p.Name, "grants", strings.Join(g, ","))
 		}
-		out = append(out, p)
+		if p.Disk == 0 {
+			free = append(free, p.Name)
+		}
+		served = append(served, p)
 	}
-	return out
+	if len(free) > 0 {
+		s.log.Info("host.profile.no_disk_limit", "detail", "a job of these can fill the disk of this host, which then holds back every start until there is room", "profiles", strings.Join(free, ","))
+	}
+	return served, refused
+}
+
+// lacks is the limit of p that this host cannot hold.
+func (s *supervisor) lacks(p *config.Profile) hostapi.Reason {
+	if p.Disk > 0 && !s.plat.Disk {
+		return hostapi.ReasonDiskLimit
+	}
+	return hostapi.ReasonSwapLimit
 }
 
 func (s *supervisor) onRestored(string) { s.restored.Add(1) }

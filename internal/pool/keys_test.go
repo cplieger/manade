@@ -2,6 +2,7 @@ package pool
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,7 +19,7 @@ func twoAccounts(t *testing.T) (r *rig, alice, bob *fakeGitHub) {
 		[]profileSpec{{name: "small", hosts: []string{"default"}, cpus: 2, mem: 4}}, "alice/app", "bob/app")
 	cfg.Repos[0].Account, cfg.Repos[1].Account = 1, 2
 	seat(cfg)
-	r = quietRig(t, cfg)
+	r = newRig(t, cfg)
 	alice, bob = newFakeGitHub(cfg), newFakeGitHub(cfg)
 	r.sides = map[int64]*GitHub{1: sideOf(alice), 2: sideOf(bob)}
 	r.apply(cloneConfig(r.cfg))
@@ -181,6 +182,9 @@ func TestARefusedKeyStopsOnlyItsOwnAccount(t *testing.T) {
 	if used := r.p.l.used()[0]; used != 2 {
 		t.Errorf("room is held for %d runners, want 2", used)
 	}
+	if said := r.logged("pool.runner.held"); said != "" {
+		t.Errorf("the log says %q of a runner whose scale set is there", said)
+	}
 	alice.set(func(g *fakeGitHub) { g.refuses = false })
 	r.pass()
 	r.pass()
@@ -204,6 +208,29 @@ func TestARunnerNobodyKnowsOutlivesItsKey(t *testing.T) {
 	r.pass()
 	if got := len(r.hosts[0].running()); got != 1 {
 		t.Errorf("%d runners after the refused key went, want the one kept", got)
+	}
+}
+
+// While GitHub does not answer nobody knows whether a scale set holds the runner. Once
+// its repository is taken out of the settings the log says that none does, once.
+func TestTheLogNamesARunnerThatNothingHoldsOnce(t *testing.T) {
+	t.Parallel()
+	r, alice, _ := twoAccounts(t)
+	r.assign(r.book("alice/app", "small"), 1, 0)
+	alice.set(func(g *fakeGitHub) { g.refuses, g.busy[1] = true, true })
+	r.restart()
+	r.pass()
+	if said := r.logged("pool.runner.held"); said != "" {
+		t.Fatalf("the log says %q before anybody knows", said)
+	}
+	next := cloneConfig(r.cfg)
+	next.Scopes = slices.DeleteFunc(next.Scopes, func(s config.Scope) bool { return s.Key == "alice/app" })
+	r.apply(next)
+	for range 3 {
+		r.pass()
+	}
+	if n := strings.Count(r.log.String(), "msg=pool.runner.held "); n != 1 || len(r.hosts[0].running()) != 1 {
+		t.Errorf("the log names it %d times and %d run, want it named once and running", n, len(r.hosts[0].running()))
 	}
 }
 

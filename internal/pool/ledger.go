@@ -76,9 +76,12 @@ type stray struct {
 	// recheck marks a record a generation change left with no scale set:
 	// the next listing judges it as an adoption, so an idle one is removed.
 	// busy reports that it had a job then, of repository where a message named one, and
-	// ending that somebody has asked for that one's end.
-	recheck, busy, ending bool
-	repository            string
+	// ending that somebody has asked for that one's end. said marks one the log has named.
+	recheck, busy, ending, said bool
+	repository                  string
+	// closing is how the pool ends it, "" until it does: a removal that failed half way
+	// is no reason of its own.
+	closing ExitReason
 }
 
 // hostBook is one host's budget and gates.
@@ -206,7 +209,9 @@ type runner struct {
 	// repository is whose job it runs, by the name a message gave, "" for
 	// one no message named.
 	repository string
-	res        res
+	// image is what its host made it from, "" until the host said so.
+	image string
+	res   res
 	// id is the registration's ID, 0 until GitHub answers its JIT config.
 	id int64
 	// answered is the host's sequence number at the POST's answer, 0

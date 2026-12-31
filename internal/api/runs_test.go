@@ -28,7 +28,7 @@ func (a *app) ran(t *testing.T) {
 		for i := range uint64(5) {
 			code := 1
 			err = errors.Join(err, h.PutRun(&store.Run{
-				ID: i + 1, RunID: 70, Repository: "alice/app", Job: "test", Profile: "default", Host: "nas", Runner: fmt.Sprint("r", i), Result: "failed", Exit: "failed", ExitCode: &code,
+				ID: i + 1, RunID: 70, Repository: "alice/app", Job: "test", Profile: "default", Host: "nas", Runner: fmt.Sprint("r", i), Image: "sha256:image", Result: "failed", Exit: "failed", ExitCode: &code,
 				SeenAt: ended, EndedAt: ended.Add(time.Duration(i) * time.Minute), WaitMS: 1500, DurationMS: 60000, Usage: &store.Usage{CPUMS: 9, PeakMemory: 1 << 30},
 			}))
 		}
@@ -101,8 +101,8 @@ func TestTheFinishedJobs(t *testing.T) {
 	}
 
 	r := want[wire.RunView](t, a.serve(a.request(t, http.MethodGet, "/runs/5", "")), http.StatusOK)
-	if r.Left == nil || r.Left.Blocked != 1 || r.Left.Log != 26 || r.Left.Diagnostics != 3 || r.Used == nil || r.Waited != 1500 || r.ExitCode == nil || *r.ExitCode != 1 {
-		t.Errorf("%+v, want what it left and what it used", r)
+	if r.Left == nil || r.Left.Blocked != 1 || r.Left.Log != 26 || r.Left.Diagnostics != 3 || r.Used == nil || r.Waited != 1500 || r.ExitCode == nil || *r.ExitCode != 1 || r.Image != "sha256:image" {
+		t.Errorf("%+v, want what it left, what it used and its image", r)
 	}
 	if r := want[wire.RunView](t, a.serve(a.request(t, http.MethodGet, "/runs/4", "")), http.StatusOK); r.Left != nil {
 		t.Errorf("%+v, want nothing left", r.Left)
