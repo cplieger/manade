@@ -65,7 +65,7 @@ func TestTheRulesOverTheLogReadWhatIsWritten(t *testing.T) {
 	for _, r := range alertrules.Load(t, "../../alerts/logql.yaml") {
 		released[r.Alert] = ""
 	}
-	alertrules.CheckLogQL(t, "alerts", alertrules.LogQL{
+	alertrules.CheckLogQL(t, "../../alerts", alertrules.LogQL{
 		Lines: append(logged(t, slogx.JSON), logged(t, slogx.Text)...), Codes: status.Codes, Released: released, Alternative: true,
 	})
 }

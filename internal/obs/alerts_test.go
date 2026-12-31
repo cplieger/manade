@@ -29,7 +29,7 @@ var alertedAs = map[string]health.Level{
 // Every series and code that a rule reads is on the page, every code has a rule, and each
 // rule a case in which it fires.
 func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
-	alertrules.CheckPromQL(t, "alerts", alertrules.PromQL{
+	alertrules.CheckPromQL(t, "../../alerts", alertrules.PromQL{
 		Build: func(t testing.TB, read alertrules.ConditionRead) *measure.Registry {
 			t.Helper()
 			snap := fixture()
