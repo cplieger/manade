@@ -97,7 +97,7 @@ func (p *apiPorts) api(ctx context.Context, r *cpRun, st *store.Store, secrets *
 	p.why = err
 	var people *signin.Service
 	if err == nil {
-		people, err = signin.Open(ctx, &signin.Options{DB: db, Settings: st.SignIn(), Secrets: secrets, Log: r.log})
+		people, err = signin.Open(ctx, &signin.Options{DB: db, Settings: st.SignIn(), Secrets: secrets, Proxies: r.proxies, Log: r.log})
 	}
 	if err != nil {
 		r.log.Error("signin.accounts.open_failed", "detail", "nobody can sign in and no key works until this is repaired and the control plane restarts; the jobs run on", "error", err)
@@ -139,7 +139,7 @@ func (p *apiPorts) facts(ctx context.Context, st *store.Store, keys *keyFile, f 
 		f.Ports = p.ports.Conditions()
 	}
 	if keys != nil {
-		f.KeyAway, f.KeyPath = keys.away, keys.at
+		f.KeyAway, f.KeyPath = keys.wrong(), keys.at
 	}
 	if p.people != nil {
 		var err error

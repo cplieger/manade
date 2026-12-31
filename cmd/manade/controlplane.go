@@ -9,6 +9,7 @@ import (
 	stdlog "log"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/memlimit"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -244,10 +246,12 @@ func outage(ctx context.Context, r *cpRun, folder string, st *store.Store, saved
 			return 0
 		}
 		var err error
-		if keys, err = r.keys(ctx, st, saved, ends); err != nil {
-			return 1
+		if keys, err = r.keys(ctx, st, saved, ends); err == nil {
+			secrets = keys.secrets()
+		} else { // the log says why, and whoever is signed in can still bring a backup back
+			secrets = settings.NewSecrets(&sealed.Sealer{})
 		}
-		secrets, parts = settings.NewSecrets(keys.sealer()), append(parts, watched(st))
+		parts = append(parts, watched(st))
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -288,6 +292,14 @@ func watched(st *store.Store) lifecycle.Part {
 	return lifecycle.Part{Name: "store", Last: true, Run: func(ctx context.Context) error { return storeEnds(ctx, st) }}
 }
 
+// proxies are the reverse proxies whose word counts now, by the settings that the ports are at.
+func (r *cpRun) proxies() []netip.Prefix {
+	if p := r.ports.Load(); p != nil {
+		return p.TrustedProxies().Live()
+	}
+	return nil
+}
+
 // admin opens the socket of the commands on the server, nil where it does not open.
 func (r *cpRun) admin() net.Listener {
 	aln, err := listenAdmin(ownersock.Config{Path: r.cfg.AdminSocket, Logger: r.log})
@@ -305,6 +317,8 @@ func (r *cpRun) commands(st *store.Store, keys *keyFile, ports *apiPorts, aln ne
 		c.SetAddress = func(ctx context.Context, to string) (account.RulesImpact, error) {
 			return st.SignIn().SetAddress(ctx, ports.accounts(), to)
 		}
+	}
+	if keys != nil {
 		c.NewKey = func(ctx context.Context) (int, error) { return keys.newKey(ctx, st) }
 	}
 	adm := httpserver.New(accessadmin.Handler(c))
@@ -370,7 +384,7 @@ func serveStore(ctx context.Context, r *cpRun, st *store.Store, saved *copies) i
 	if err != nil {
 		return 1
 	}
-	secrets := settings.NewSecrets(keys.sealer())
+	secrets := keys.secrets()
 	source, err := newFeed(r, st, secrets)
 	if err != nil {
 		r.log.Error("controlplane.github.failed", "detail", "the way to GitHub could not be built", "error", err)

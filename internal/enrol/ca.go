@@ -64,22 +64,17 @@ func (e *Enrol) Start(ctx context.Context) error {
 		return err
 	}
 	if !found {
-		a, cerr := e.newCA()
-		if cerr != nil {
-			return cerr
-		}
-		err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error { return tx.PutCA(&a.row) })
-		if err != nil {
-			return err
-		}
-		e.setAuthority(a.authority)
-		return nil
+		return e.makeCA(ctx)
 	}
 	cert, err := x509.ParseCertificate(c.Cert)
 	if err != nil {
 		return fmt.Errorf("enrol: the stored pool CA does not parse: %w", err)
 	}
 	key, current, err := e.o.Secrets.OpenKey(settings.PurposePoolCAKey, c.SealedKey)
+	if e.o.Secrets.GivenUp(err) {
+		e.o.Log.Warn("enrol.authority.replaced", "detail", "the key file that the certificate authority of the machines was sealed with is given up, so there is a new one: each machine on another computer needs a new join code")
+		return e.makeCA(ctx)
+	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", errCAKeyLocked, err)
 	}
@@ -89,6 +84,19 @@ func (e *Enrol) Start(ctx context.Context) error {
 		}
 	}
 	e.setAuthority(newAuthority(cert, key))
+	return nil
+}
+
+// makeCA makes a pool CA and saves it in the place of any other.
+func (e *Enrol) makeCA(ctx context.Context) error {
+	a, err := e.newCA()
+	if err == nil {
+		err = e.o.Store.UpdateEnrol(ctx, func(tx *store.EnrolTx) error { return tx.PutCA(&a.row) })
+	}
+	if err != nil {
+		return err
+	}
+	e.setAuthority(a.authority)
 	return nil
 }
 

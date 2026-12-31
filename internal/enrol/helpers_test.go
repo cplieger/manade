@@ -136,7 +136,7 @@ func newEnrol(t *testing.T) *fixture {
 // start answers a started Enrol over f's store under s.
 func (f *fixture) start(t *testing.T, s *sealed.Sealer) *Enrol {
 	t.Helper()
-	e, err := f.build(t, s)
+	e, err := f.build(t, settings.NewSecrets(s))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,10 +146,10 @@ func (f *fixture) start(t *testing.T, s *sealed.Sealer) *Enrol {
 	return e
 }
 
-func (f *fixture) build(t *testing.T, s *sealed.Sealer) (*Enrol, error) {
+func (f *fixture) build(t *testing.T, s *settings.Secrets) (*Enrol, error) {
 	t.Helper()
 	return New(&Options{
-		Store: f.store, Secrets: settings.NewSecrets(s), Locks: keylock.New(strings.Compare),
+		Store: f.store, Secrets: s, Locks: keylock.New(strings.Compare),
 		Record: f.rec, CloseHost: f.closer.close, TLSServing: func() bool { return true }, Now: f.clock.Now,
 		Log: slog.New(slog.DiscardHandler),
 	})

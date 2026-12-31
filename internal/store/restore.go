@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // A backup says what people had decided: the settings. What stands at GitHub and on the
@@ -51,8 +50,7 @@ func restored(ctx context.Context, today, older *sqlitestore.Tx) error {
 // or a machine, is there again.
 func wentBack(ctx context.Context, today, older *sqlitestore.Tx) error {
 	t := tx{ctx: ctx, Tx: older}
-	// The yes in that state is one to its settings over the jobs of then, not over today's.
-	if err := errors.Join(clean(t), settingsapi.AskAgain(ctx, older)); err != nil {
+	if err := clean(t); err != nil {
 		return err
 	}
 	if today == nil {
