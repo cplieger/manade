@@ -171,3 +171,79 @@ type JoinCode struct {
 	// Code is what the machine is started with, shown in this answer alone.
 	Code string `json:"code"`
 }
+
+// HostEventsQuery is a page of what happened to a machine, newest first.
+type HostEventsQuery struct {
+	Kind HostEventKinds `json:"kind,omitempty"`
+	httpwire.Page
+	httpwire.AskCounts
+}
+
+// HostEventKinds are several, an event being of one of them.
+type HostEventKinds []HostEventKind
+
+// Count bounds how many a filter takes.
+func (HostEventKinds) Count() (least, most int) { return 1, 10 }
+
+// HostEventKind is what can happen to a machine.
+type HostEventKind string
+
+// Values are: it takes jobs or not from then on; its container has started anew; it loaded
+// the rules of its network again, or other ones; it has another image for a kind of job; its
+// test of what jobs can reach has another result than the one before.
+func (HostEventKind) Values() []string {
+	return []string{"state", "restarted", "network_restored", "network_changed", "image_changed", "tested"}
+}
+
+// Bytes bounds one.
+func (HostEventKind) Bytes() (least, most int) { return 1, 32 }
+
+// HostEvent is something that happened to a machine.
+type HostEvent struct {
+	At time.Time `json:"at"`
+	// Passed is there for the kind tested alone.
+	Passed *bool         `json:"passed,omitempty"`
+	Kind   HostEventKind `json:"kind"`
+	// Is is how the machine was from then on, for the kind state. It is left out where
+	// nobody looked, as while manade was stopped.
+	Is HostCondition `json:"is,omitempty"`
+	// Detail is a code for the cause.
+	Detail string `json:"detail,omitempty"`
+	// Profile, Image and Digest are those of the kind image_changed.
+	Profile string `json:"profile,omitempty"`
+	Image   string `json:"image,omitempty"`
+	Digest  string `json:"digest,omitempty"`
+	ID      RunID  `json:"id"`
+	// Times is how often it loaded the rules again, for the kind network_restored.
+	Times config.Amount `json:"times,omitempty"`
+}
+
+// HostTestsQuery is a page of the tests of a machine, newest first.
+type HostTestsQuery struct{ httpwire.Page }
+
+// HostTest is one test of what the jobs of a machine can reach.
+type HostTest struct {
+	// EndedAt is when it ended.
+	EndedAt time.Time `json:"ended_at"`
+	// Reason is the code of why it did not pass, one of the reasons of host_test_failed, and
+	// Said the same in words.
+	Reason string          `json:"reason,omitempty"`
+	Said   string          `json:"said,omitempty"`
+	Checks []HostTestCheck `json:"checks"`
+	ID     RunID           `json:"id"`
+	// LeftOut is how many checks more there were than are kept.
+	LeftOut int32 `json:"left_out"`
+	Passed  bool  `json:"passed"`
+}
+
+// HostTestCheck is one check of a test. Reason says what happened instead where it did not
+// pass.
+type HostTestCheck struct {
+	HostCheck
+	// Outcome is what the check found, in the machine's own words.
+	Outcome  string        `json:"outcome"`
+	Duration config.Amount `json:"duration_ms"`
+	Passed   bool          `json:"passed"`
+	// Required says that the test passes only with it.
+	Required bool `json:"required"`
+}

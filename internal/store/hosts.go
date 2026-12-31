@@ -16,16 +16,16 @@ const (
 	// it; a gap when State is empty.
 	HostEventState = "state"
 	// HostEventRestart is a new instance of the host's supervisor.
-	HostEventRestart = "restart"
+	HostEventRestart = "restarted"
 	// HostEventRulesRestored is the host loading its egress rules again,
 	// Count times since the last event.
-	HostEventRulesRestored = "rules_restored"
+	HostEventRulesRestored = "network_restored"
 	// HostEventPostureRebuilt is a new policy hash.
-	HostEventPostureRebuilt = "posture_rebuilt"
+	HostEventPostureRebuilt = "network_changed"
 	// HostEventImagePulled is a new image in service for Profile.
-	HostEventImagePulled = "image_pulled"
+	HostEventImagePulled = "image_changed"
 	// HostEventProof is a change of the proof's verdict, Outcome.
-	HostEventProof = "proof"
+	HostEventProof = "tested"
 )
 
 // The proof outcomes a probe and a proof event record.
@@ -34,10 +34,11 @@ const (
 	ProofFailed = "failed"
 )
 
-// HostEvent is one host transition. Detail is a state's detail, a failed
-// proof's check or a gap's cause.
+// HostEvent is one host transition. Detail is a state's detail, the code of
+// a failed proof or a gap's cause.
 type HostEvent struct {
 	At       time.Time
+	ID       int64
 	Host     string
 	Kind     string
 	State    string
@@ -50,14 +51,16 @@ type HostEvent struct {
 	Count    uint64
 }
 
-// Probe is one completed proof of a host: At is when it ended, Failure the
-// verdict's reason, empty when it passed, and Dropped the checks past the
-// ones kept.
+// Probe is one completed proof of a host: At is when it ended, Code and
+// Failure the verdict's reason as a code and in words, empty when it passed,
+// and Dropped the checks past the ones kept.
 type Probe struct {
 	At       time.Time
+	ID       int64
 	Host     string
 	Instance string
 	Unproven string
+	Code     string
 	Failure  string
 	Checks   []ProbeCheck
 	Dropped  int
@@ -96,20 +99,11 @@ type HostSeen struct {
 
 // PutHostEvent appends e to the host events.
 func (h *HistoryTx) PutHostEvent(e *HostEvent) error {
+	if err := h.t.moved(ListHostEvents); err != nil {
+		return err
+	}
 	return h.t.exec(`insert into host_events(host, happened_at, kind, state, detail, outcome, instance, profile, image, digest, count) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.Host, ms(e.At), e.Kind, e.State, e.Detail, e.Outcome, e.Instance, e.Profile, e.Image, e.Digest, e.Count)
-}
-
-// HostEvents answers the first limit of host's events at or after from,
-// oldest first.
-func (h *HistoryTx) HostEvents(host string, from time.Time, limit int) ([]HostEvent, error) {
-	return sqlitestore.All(h.t.ctx, h.t, func(rows *sql.Rows) (e HostEvent, err error) {
-		var at sql.NullInt64
-		err = rows.Scan(&e.Host, &at, &e.Kind, &e.State, &e.Detail, &e.Outcome, &e.Instance, &e.Profile, &e.Image, &e.Digest, &e.Count)
-		e.At = timeOf(at)
-		return e, err
-	}, `select host, happened_at, kind, state, detail, outcome, instance, profile, image, digest, count from host_events
-		where host = ? and happened_at >= ? order by happened_at, id limit ?`, host, from.UnixMilli(), limit)
 }
 
 // PutProbe appends p to the probes.
@@ -118,22 +112,11 @@ func (h *HistoryTx) PutProbe(p *Probe) error {
 	if err != nil {
 		return err
 	}
-	return h.t.exec(`insert into probes(host, ended_at, instance, proven, unproven, failure, checks, dropped) values(?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.Host, ms(p.At), p.Instance, p.Proven, p.Unproven, p.Failure, checks, p.Dropped)
-}
-
-// Probes answers host's newest limit probes, newest first.
-func (h *HistoryTx) Probes(host string, limit int) ([]Probe, error) {
-	return sqlitestore.All(h.t.ctx, h.t, func(rows *sql.Rows) (p Probe, err error) {
-		var at sql.NullInt64
-		var checks string
-		err = rows.Scan(&p.Host, &at, &p.Instance, &p.Proven, &p.Unproven, &p.Failure, &checks, &p.Dropped)
-		if err == nil {
-			err = json.Unmarshal([]byte(checks), &p.Checks)
-		}
-		p.At = timeOf(at)
-		return p, err
-	}, `select host, ended_at, instance, proven, unproven, failure, checks, dropped from probes where host = ? order by ended_at desc, id desc limit ?`, host, limit)
+	if err := h.t.moved(ListHostTests); err != nil {
+		return err
+	}
+	return h.t.exec(`insert into probes(host, ended_at, instance, proven, unproven, code, failure, checks, dropped) values(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.Host, ms(p.At), p.Instance, p.Proven, p.Unproven, p.Code, p.Failure, checks, p.Dropped)
 }
 
 // HostSeen answers what the history last recorded of host.

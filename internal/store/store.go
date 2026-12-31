@@ -181,8 +181,10 @@ func (t tx) exec(query string, args ...any) error {
 
 // The lists of the history, as a save says that one has changed ([sqlitestore.DB.OnSaved]).
 const (
-	ListRuns    = "runs"
-	ListJournal = "journal"
+	ListRuns       = "runs"
+	ListJournal    = "journal"
+	ListHostEvents = "host_events"
+	ListHostTests  = "host_tests"
 )
 
 // moved says that the save changes list.

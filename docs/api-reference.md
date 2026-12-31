@@ -110,6 +110,7 @@ Version\: `1.0`
   - [`POST /api/hosts/{name}/cancel-join` hosts.cancel\_join](#post-apihostsnamecancel-join-hostscancel_join) - End a machine's join code
   - [`POST /api/hosts` hosts.create](#post-apihosts-hostscreate) - Add a machine
   - [`DELETE /api/hosts/{name}` hosts.delete](#delete-apihostsname-hostsdelete) - Take a machine away
+  - [`GET /api/hosts/{name}/events` hosts.events](#get-apihostsnameevents-hostsevents) - List what happened to a machine
   - [`GET /api/hosts/{name}` hosts.get](#get-apihostsname-hostsget) - Read a machine
   - [`POST /api/hosts/{name}/join` hosts.join](#post-apihostsnamejoin-hostsjoin) - Make a join code for a machine
   - [`GET /api/hosts` hosts.list](#get-apihosts-hostslist) - List the machines
@@ -117,6 +118,7 @@ Version\: `1.0`
   - [`POST /api/hosts/{name}/resume` hosts.resume](#post-apihostsnameresume-hostsresume) - Have a machine take jobs again
   - [`PUT /api/hosts/{name}` hosts.save](#put-apihostsname-hostssave) - Save a machine's settings
   - [`POST /api/hosts/{name}/test` hosts.test](#post-apihostsnametest-hoststest) - Test what a machine's jobs can reach
+  - [`GET /api/hosts/{name}/tests` hosts.tests](#get-apihostsnametests-hoststests) - List a machine's tests
 - [Area `jobs`](#area-jobs)
   - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - End a job
   - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - Read a job that runs or waits
@@ -277,6 +279,8 @@ Version\: `1.0`
   - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `HostCheck`](#shape-hostcheck)
   - [Shape `HostCondition`](#shape-hostcondition)
+  - [Shape `HostEvent`](#shape-hostevent)
+  - [Shape `HostEventKind`](#shape-hosteventkind)
   - [Shape `HostLimits`](#shape-hostlimits)
   - [Shape `HostOffers`](#shape-hostoffers)
   - [Shape `HostOffers.hosts.apply_now`](#shape-hostoffershostsapply_now)
@@ -289,6 +293,8 @@ Version\: `1.0`
   - [Shape `HostSettings`](#shape-hostsettings)
   - [Shape `HostSettingsInput`](#shape-hostsettingsinput)
   - [Shape `HostState`](#shape-hoststate)
+  - [Shape `HostTest`](#shape-hosttest)
+  - [Shape `HostTestCheck`](#shape-hosttestcheck)
   - [Shape `HostView`](#shape-hostview)
   - [Shape `HostWait`](#shape-hostwait)
   - [Shape `HostWaitReason`](#shape-hostwaitreason)
@@ -316,6 +322,7 @@ Version\: `1.0`
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_ConnectionView`](#shape-list_connectionview)
   - [Shape `List_GitHubAccountView`](#shape-list_githubaccountview)
+  - [Shape `List_HostTest`](#shape-list_hosttest)
   - [Shape `List_HostView`](#shape-list_hostview)
   - [Shape `List_ProfileView`](#shape-list_profileview)
   - [Shape `ListsWord`](#shape-listsword)
@@ -395,6 +402,7 @@ Version\: `1.0`
   - [Shape `RightView`](#shape-rightview)
   - [Shape `Room`](#shape-room)
   - [Shape `RoomInput`](#shape-roominput)
+  - [Shape `Rows_HostEvent`](#shape-rows_hostevent)
   - [Shape `Rows_JobStats`](#shape-rows_jobstats)
   - [Shape `Rows_JobView`](#shape-rows_jobview)
   - [Shape `Rows_JournalLine`](#shape-rows_journalline)
@@ -4941,6 +4949,48 @@ Errors of hosts.delete
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `GET /api/hosts/{name}/events` hosts.events
+
+List what happened to a machine
+
+Answers when a machine took jobs and when it did not, and why, its restarts, its new images, and each test with another result than the one before, newest first. manade keeps it for 30 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.events
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `kind` | query | no | array of [`HostEventKind`](#shape-hosteventkind) | `1` to `10` items; one name=value per element | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+| `counts` | query | no | boolean | | |
+
+Answers of hosts.events
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Rows_HostEvent`](#shape-rows_hostevent) |
+
+Errors of hosts.events
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `GET /api/hosts/{name}` hosts.get
 
 Read a machine
@@ -5252,6 +5302,46 @@ Errors of hosts.test
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`accounts_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/hosts/{name}/tests` hosts.tests
+
+List a machine's tests
+
+Answers the tests of what a machine's jobs can reach, newest first, each with its checks. manade keeps them for 30 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-manade_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of hosts.tests
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `name` | path | yes | string | `1` to `63` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of hosts.tests
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_HostTest`](#shape-list_hosttest) |
+
+Errors of hosts.tests
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`auth_mixed_credentials`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 401 Unauthorized | [`auth_required`](#errors), [`auth_session_expired`](#errors), [`auth_invalid_credentials`](#errors), [`auth_key_invalid`](#errors) |
+| 403 Forbidden | [`auth_right_required`](#errors), [`auth_https_required`](#errors), [`auth_forbidden`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`host_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `jobs`
@@ -9006,6 +9096,29 @@ Members of HostCheck
 
 Type\: one of `"ready"`, `"disconnected"`, `"draining"`, `"settings_not_applied"`, `"proving"`, `"unproved"`, `"not_ready"`
 
+### Shape `HostEvent`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostEvent
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `detail` | string | no | |
+| `digest` | string | no | |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `image` | string | no | |
+| `is` | [`HostCondition`](#shape-hostcondition) | no | |
+| `kind` | [`HostEventKind`](#shape-hosteventkind) | yes | |
+| `passed` | boolean | no | |
+| `profile` | string | no | |
+| `times` | integer | no | `0` to `9007199254740991` |
+
+### Shape `HostEventKind`
+
+Type\: one of `"state"`, `"restarted"`, `"network_restored"`, `"network_changed"`, `"image_changed"`, `"tested"`
+
 ### Shape `HostLimits`
 
 An answer may carry members not listed here; a client ignores them.
@@ -9163,6 +9276,39 @@ Members of HostState
 | `version` | string | no | |
 | `waited_for` | integer | yes | `-2147483648` to `2147483647` |
 | `waiting` | integer | yes | `-2147483648` to `2147483647` |
+
+### Shape `HostTest`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `checks` | array of [`HostTestCheck`](#shape-hosttestcheck) or null | yes | |
+| `ended_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | integer | yes | `1` to `9007199254740991` |
+| `left_out` | integer | yes | `-2147483648` to `2147483647` |
+| `passed` | boolean | yes | |
+| `reason` | string | no | |
+| `said` | string | no | |
+
+### Shape `HostTestCheck`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HostTestCheck
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `duration_ms` | integer | yes | `0` to `9007199254740991` |
+| `leg` | string | yes | |
+| `name` | string | yes | |
+| `outcome` | string | yes | |
+| `passed` | boolean | yes | |
+| `reason` | string | yes | |
+| `required` | boolean | yes | |
+| `target` | string | yes | |
 
 ### Shape `HostView`
 
@@ -9501,6 +9647,20 @@ Members of List\_GitHubAccountView
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`GitHubAccountView`](#shape-githubaccountview) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_HostTest`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_HostTest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`HostTest`](#shape-hosttest) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -10401,6 +10561,22 @@ Members of RoomInput
 | `max_runners` | integer | yes | `0` to `2147483647` |
 | `memory_bytes` | integer | yes | `0` to `9007199254740991` |
 | `milli_cpus` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `Rows_HostEvent`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Rows\_HostEvent
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
+| `items` | array of [`HostEvent`](#shape-hostevent) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
 
 ### Shape `Rows_JobStats`
 
